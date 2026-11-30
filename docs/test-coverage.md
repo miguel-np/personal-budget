@@ -35,6 +35,12 @@ El umbral por área permite detectar una regresión de cobertura MCP aunque otra
 - Algunas pruebas de scripts utilizan el ejecutor nativo `node:test` y se ejecutan por separado en CI: `scripts/local-acceptance-origin.test.mjs`, `scripts/quality/repository-checks.test.mjs` y las pruebas `scripts/web-search-live-acceptance-*.test.mjs`. No se incluyen en el porcentaje Vitest.
 - Las pruebas opt-in/live contra proveedores o servicios externos no se ejecutan como parte de la cobertura ordinaria.
 
+### Integración financiera entre capas
+
+La suite `services/api/tests/financial-contract.integration.test.ts` ejecuta la misma fixture sintética publicada por `finance-core` y consumida por la suite de conformidad del adaptador Actual. La respuesta del informe HTTP se contrasta con importes esperados escritos en el test, no con una segunda llamada al mismo cálculo de producción. Así se comprueba la normalización de splits y la exclusión de transferencias en el límite de API.
+
+Las pruebas unitarias de resumen verifican por separado reembolsos, conversiones con fecha efectiva, divisa desconocida y periodos que atraviesan límites de mes/año. La suite de integración de ámbito y divisa conserva la regresión de tipo de cambio ausente y lectura tras reinicio del estado local.
+
 ## Umbrales y lectura del informe
 
 Se mantienen los umbrales globales de Vitest:
