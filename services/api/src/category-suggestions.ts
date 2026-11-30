@@ -50,7 +50,7 @@ interface ClassificationDiagnostics {
 }
 
 interface ClassificationDependencies {
-  readonly localAi: LocalAiClient;
+  readonly localAi: Pick<LocalAiClient, 'classifyCategories'>;
   readonly aiEnabled: boolean;
   readonly aiCategoryClassificationEnabled: boolean;
   readonly includePayee: boolean;

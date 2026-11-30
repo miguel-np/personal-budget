@@ -131,3 +131,16 @@ Medición sobre la rama de trabajo a partir de `main` en `003af48780668f0cb4cfe1
 
 Los seis cuerpos de ruta se trasladan sin cambios. La explicación local mantiene cancelación por desconexión, listeners, contexto agregado y códigos de error. `app.ts` permanece por encima del presupuesto de módulo y requiere más extracciones independientes.
 
+## Extracción de presupuestos, informes e insights — issue #179
+
+La extracción traslada cinco endpoints a `services/api/src/budget-insights-routes.ts`. El helper compartido `openAccountTransactions` permanece en `app.ts` y se inyecta al plugin porque también lo consumen los flujos de categorización y previsión. El acceso de IA de las sugerencias se estrecha al método `classifyCategories`; las reglas y límites del servicio no cambian.
+
+Medición sobre la rama de trabajo a partir de `main` en `4e4c3ca2f232d806b6928a351c50a89fb4ae82cf`:
+
+| Fichero | Antes | Después |
+|---|---:|---:|
+| `services/api/src/app.ts` | 1.069 líneas · 53.924 bytes | 913 líneas · 44.678 bytes |
+| `services/api/src/budget-insights-routes.ts` | No existía | 240 líneas · 12.392 bytes |
+
+Los cuerpos de las cinco rutas y sus schemas se trasladan literalmente. `app.ts` continúa por encima del presupuesto global y seguirá reduciéndose por dominios independientes.
+
