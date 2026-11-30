@@ -168,7 +168,7 @@ Medición sobre la rama de trabajo a partir de `main` en `094ad585964f03c4ea2f5d
 | Fichero | Antes | Después |
 |---|---:|---:|
 | `services/api/src/app.ts` | 849 líneas · 40.404 bytes | 797 líneas · 37.645 bytes |
-| `services/api/src/simulation-routes.ts` | No existía | 128 líneas · 5346 bytes |
+| `services/api/src/simulation-routes.ts` | No existía | 128 líneas · 5358 bytes |
 
 Los tres handlers y los dos schemas se trasladan literalmente. Las simulaciones y previews mantienen su carácter no persistente y no modifican Actual Budget.
 
