@@ -34,8 +34,6 @@ import { handlePlanningConversationPreview } from './planning-conversation.js';
 import { createCashFlowProjection } from './cash-flow-service.js';
 import { loadBudgetImprovementContext as buildBudgetImprovementContext } from './budget-improvement-context.js';
 
-
-
 const TransactionQuerySchema = z.object({
   accountId: z.string().trim().min(1).max(128).optional(),
   categoryId: z.string().trim().min(1).max(128).optional(),
@@ -352,7 +350,6 @@ function sanitizedErrorResponse(error: unknown): { statusCode: number; body: { e
   return { statusCode: 502, body: { error: { code: 'UPSTREAM_FAILURE', message: 'The local finance service could not complete this request.' } } };
 }
 
-
 function currencyFractionDigits(currency: string): number {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
 }
@@ -470,7 +467,6 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     if (!repository.isConfigured) return reply.code(503).send({ status: 'not_configured' });
     return { status: 'configured' };
   });
-
 
   async function currencyPreferences(): Promise<CurrencyPreferences> {
     return readCurrencyPreferences(config.actualDataDir, config.budgetCurrency);
@@ -740,17 +736,13 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
       if (typeof repository.importTransactions !== 'function') {
         return reply.code(503).send({ error: { code: 'IMPORT_NOT_SUPPORTED', message: 'The configured local adapter does not support transaction imports.' } });
       }
-      const [accounts, categories, preferences] = await Promise.all([
-        repository.listAccounts(),
-        repository.listCategories(),
-        currencyPreferences(),
-      ]);
+      const [accounts, categories, prefs] = await Promise.all([repository.listAccounts(), repository.listCategories(), currencyPreferences()]);
       const destinationAccount = accounts.find((account) => account.id === parsed.accountId && !account.closed);
       if (!destinationAccount) {
         return reply.code(400).send({ error: { code: 'INVALID_ACCOUNT', message: 'Choose an open account from the configured budget.' } });
       }
       if (parsed.sourceFormat === 'ofx') {
-        const destinationCurrency = accountNativeCurrency(destinationAccount, preferences) ?? '';
+        const destinationCurrency = accountNativeCurrency(destinationAccount, prefs) ?? '';
         if (parsed.sourceCurrencyCode && destinationCurrency && parsed.sourceCurrencyCode !== destinationCurrency) {
           return reply.code(409).send({
             error: { code: 'IMPORT_CURRENCY_MISMATCH', message: 'The OFX statement currency does not match the destination account native currency. No transactions were written.' },
@@ -1221,7 +1213,6 @@ function monthsBefore(date: string, months: number): string {
     }
   });
 
-
   app.get('/api/v1/reviews/periodic', async (_request, reply) => {
     try {
       const state = await readPeriodicReviewState(config.actualDataDir);
@@ -1309,7 +1300,6 @@ function monthsBefore(date: string, months: number): string {
     }
   });
 
-
   function shiftPlanningMonth(month: string, offset: number): string {
     const year = Number(month.slice(0, 4));
     const monthNumber = Number(month.slice(5, 7));
@@ -1354,7 +1344,6 @@ function monthsBefore(date: string, months: number): string {
     const targetMonth = Number(targetDate.slice(0, 4)) * 12 + Number(targetDate.slice(5, 7)) - 1;
     if (targetMonth - currentMonth > 120) throw new RangeError('La fecha objetivo no puede superar diez años desde hoy.');
   }
-
 
   app.post('/api/v1/planning/conversation/preview', async (request, reply) => {
     return handlePlanningConversationPreview(request, reply, {

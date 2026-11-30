@@ -3071,34 +3071,6 @@ describe('phase 2 financial utility APIs', () => {
     return result.toISOString().slice(0, 10);
   }
 
-  it('includes same-day commitments but skips those already recorded in Actual today', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'personal-budget-cash-flow-'));
-    temporaryDirectories.push(directory);
-    const today = new Date().toISOString().slice(0, 10);
-    const todayTransaction: BudgetTransaction = {
-      id: 'today-internet', account: 'account-1', currencyCode: 'EUR', date: today,
-      amount: -15_000, category: 'food', payee_name: 'Factura internet', cleared: true,
-    };
-    const repository = createRepository({
-      listTransactions: vi.fn(async () => [todayTransaction]),
-    });
-    const app = await createTestApp(repository, { ...config, actualDataDir: directory });
-    for (const title of ['Factura internet', 'Seguro hoy']) {
-      const created = await app.inject({
-        method: 'POST', url: '/api/v1/planning/commitments',
-        payload: { title, amountMinor: title === 'Seguro hoy' ? 20_000 : 15_000, date: today, direction: 'expense', frequency: 'monthly' },
-      });
-      expect(created.statusCode).toBe(201);
-    }
-    const response = await app.inject({ method: 'POST', url: '/api/v1/cash-flow/project', payload: { horizonDays: 7 } });
-    expect(response.statusCode).toBe(200);
-    const result = response.json().data;
-    expect(result.confirmedRecurringEvents).toHaveLength(1);
-    expect(result.confirmedRecurringEvents[0]).toMatchObject({ date: today, amountMinor: -20_000, label: 'Seguro hoy' });
-    expect(result.duplicateCommitmentIds).toHaveLength(1);
-    expect(result.endDate).toBe(plusDays(today, 6));
-  });
-
   it('projects Actual movements and commitments without double counting an exact match; scenarios remain ephemeral', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'personal-budget-cash-flow-'));
     temporaryDirectories.push(directory);

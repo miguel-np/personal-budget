@@ -1,0 +1,183 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { isValidIsoDate } from './csv-import.js';
+import { FormAlert } from './MovementFormAlert.js';
+import { localToday, newIdentifier, parseMoney, sendTransfer } from './movement-api.js';
+import type { MovementAccount, MovementCommand, TransferRequestPayload, TransferResult } from './movement-types.js';
+
+interface TransferFormProps {
+  open: boolean;
+  openAccounts: readonly MovementAccount[];
+  currency: string;
+  command: MovementCommand | null;
+  onImported: (notice?: string) => void;
+}
+
+function destinationFor(openAccounts: readonly MovementAccount[], sourceId: string): string {
+  const source = openAccounts.find((account) => account.id === sourceId);
+  const sourceCurrency = source?.currencyCode ?? source?.nativeCurrencyCode;
+  if (!source || !sourceCurrency) return '';
+  return openAccounts.find((account) => {
+    if (account.id === sourceId) return false;
+    const destinationCurrency = account.currencyCode ?? account.nativeCurrencyCode;
+    return destinationCurrency === sourceCurrency &&
+      (source.offBudget === undefined || account.offBudget === undefined || source.offBudget === account.offBudget);
+  })?.id ?? '';
+}
+function canConfirm(result: TransferResult | null): boolean {
+  return Boolean(result?.dryRun && result.linkedTransfer && result.errors === 0 && result.added + result.updated > 0);
+}
+function resultText(result: TransferResult): string {
+  const summary = result.dryRun
+    ? 'Previsualización: ' + result.added + ' nueva(s), ' + result.updated + ' actualizable(s), ' + result.errors + ' error(es).'
+    : 'Resultado confirmado por Actual: ' + result.added + ' añadida(s), ' + result.updated + ' actualizada(s).';
+  return summary + ' ' + (result.linkedTransfer ? 'Vinculación de transferencia identificada.' : 'No se ha confirmado una pareja vinculada.');
+}
+function accountOptions(accounts: readonly MovementAccount[]) {
+  return accounts.map((account) => <option value={account.id} key={account.id}>{account.name}</option>);
+}
+
+export function TransferForm({ open, openAccounts, currency, command, onImported }: TransferFormProps) {
+  const [sourceId, setSourceId] = useState(openAccounts[0]?.id ?? '');
+  const [destinationId, setDestinationId] = useState(openAccounts.find((account) => account.id !== openAccounts[0]?.id)?.id ?? '');
+  const [date, setDate] = useState(localToday);
+  const [amount, setAmount] = useState('');
+  const [notes, setNotes] = useState('');
+  const [importId, setImportId] = useState(newIdentifier);
+  const [result, setResult] = useState<TransferResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const source = openAccounts.find((account) => account.id === sourceId);
+  const transferCurrency = source?.currencyCode ?? source?.nativeCurrencyCode ?? currency;
+
+  useEffect(() => {
+    if (!command) return;
+    if (command.type === 'close') {
+      setResult(null);
+      setMessage('');
+      setError('');
+      return;
+    }
+    const nextSource = openAccounts[0]?.id ?? '';
+    setSourceId(nextSource);
+    setDestinationId(destinationFor(openAccounts, nextSource));
+    setDate(localToday());
+    setAmount('');
+    setNotes('');
+    setImportId(newIdentifier());
+    setResult(null);
+    setMessage('');
+    setError('');
+  }, [command]);
+
+  function clearFeedback(): void {
+    setResult(null);
+    setMessage('');
+    setError('');
+  }
+  function payload(amountMinor: number): TransferRequestPayload {
+    return {
+      sourceAccountId: sourceId,
+      destinationAccountId: destinationId,
+      date,
+      amountMinor,
+      importedId: importId,
+      ...(notes.trim() ? { notes: notes.trim() } : {}),
+    };
+  }
+  function previewError(): string | null {
+    if (!sourceId || !openAccounts.some((account) => account.id === sourceId)) return 'Selecciona una cuenta de origen abierta dentro del ámbito global.';
+    if (!destinationId || !openAccounts.some((account) => account.id === destinationId)) return 'Selecciona una cuenta de destino abierta dentro del ámbito global.';
+    if (sourceId === destinationId) return 'El origen y el destino deben ser cuentas distintas.';
+    return isValidIsoDate(date) ? null : 'Introduce una fecha válida.';
+  }
+
+  async function preview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError('');
+    setMessage('');
+    setResult(null);
+    const invalid = previewError();
+    if (invalid) {
+      setError(invalid);
+      return;
+    }
+    const amountMinor = parseMoney(amount);
+    if (amountMinor === null || amountMinor <= 0) {
+      setError('Introduce un importe positivo distinto de cero con un máximo de dos decimales.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const response = await sendTransfer('/api/v1/transfers/preview', payload(amountMinor));
+      setResult(response);
+      setMessage(response.added === 0 && response.updated === 0
+        ? 'Actual no propone cambios para esta transferencia; no hay ninguna operación para confirmar.'
+        : 'Previsualización recibida de Actual. Todavía no se ha escrito ningún cambio; confirma solo si el origen, destino e importe son correctos.');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'No se ha podido previsualizar la transferencia.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function commit() {
+    const previewed = result;
+    if (!previewed || !previewed.dryRun || !previewed.linkedTransfer || previewed.errors !== 0 ||
+        previewed.added + previewed.updated === 0 ||
+        previewed.sourceAccountId !== sourceId || previewed.destinationAccountId !== destinationId) {
+      setError('Vuelve a previsualizar la transferencia antes de confirmarla.');
+      return;
+    }
+    const amountMinor = parseMoney(amount);
+    if (amountMinor === null || amountMinor <= 0) {
+      setError('El importe ha cambiado. Previsualiza de nuevo antes de confirmar.');
+      setResult(null);
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const response = await sendTransfer('/api/v1/transfers/commit', payload(amountMinor));
+      setResult(response);
+      setAmount('');
+      setNotes('');
+      setImportId(newIdentifier());
+      onImported('Actual ha confirmado la operación. La transferencia se registra como pareja vinculada, no como ingreso y gasto independientes.');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'No se ha podido confirmar la transferencia.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!open) return null;
+  const tooFew = openAccounts.length < 2;
+  return (
+    <form className="tool-panel" onSubmit={preview}>
+      <div className="panel-heading"><div><p className="eyebrow">TRANSFERENCIA VINCULADA</p><h4>Entre cuentas de Actual Budget</h4></div><span className="muted-label">Importe en moneda de las cuentas</span></div>
+      {tooFew ? <FormAlert error>Necesitas al menos dos cuentas abiertas dentro del ámbito global para registrar una transferencia.</FormAlert> : null}
+      <div className="manual-form-grid">
+        <label className="field-label">Cuenta de origen<select value={sourceId} onChange={(event) => { const nextSource = event.currentTarget.value; setSourceId(nextSource); setDestinationId(destinationFor(openAccounts, nextSource)); clearFeedback(); }} required><option value="">Selecciona origen…</option>{accountOptions(openAccounts)}</select></label>
+        <label className="field-label">Cuenta de destino<select value={destinationId} onChange={(event) => { setDestinationId(event.currentTarget.value); clearFeedback(); }} required><option value="">Selecciona destino…</option>{accountOptions(openAccounts.filter((account) => account.id !== sourceId))}</select></label>
+        <label className="field-label">Fecha<input type="date" value={date} onChange={(event) => { setDate(event.currentTarget.value); clearFeedback(); }} required /></label>
+        <label className="field-label">Importe positivo ({transferCurrency})<input type="text" inputMode="decimal" autoComplete="off" placeholder="Por ejemplo, 125,00" value={amount} onChange={(event) => { setAmount(event.currentTarget.value); clearFeedback(); }} required /></label>
+        <label className="field-label">Notas (opcional)<input type="text" maxLength={2000} value={notes} onChange={(event) => { setNotes(event.currentTarget.value); clearFeedback(); }} /></label>
+      </div>
+      <p className="tool-hint">El importe se introduce en la divisa nativa del origen ({transferCurrency}); se descuenta del origen y Actual crea la contrapartida vinculada en el destino a través del beneficiario de transferencia oficial. Solo se admiten dos cuentas abiertas del ámbito activo, de la misma divisa y ambas dentro o ambas fuera de presupuesto. No se guarda nada hasta confirmar.</p>
+      <div className="tool-actions">
+        <button className="button primary" type="submit" disabled={busy || tooFew}>{busy ? 'Comprobando…' : 'Previsualizar transferencia'}</button>
+        {canConfirm(result)
+          ? <button className="button primary" type="button" disabled={busy} onClick={() => void commit()}>{busy ? 'Guardando…' : 'Confirmar transferencia'}</button>
+          : null}
+        {result?.dryRun
+          ? <button className="button secondary" type="button" disabled={busy} onClick={() => { setResult(null); setMessage('Previsualización cancelada. Actual no se ha modificado.'); setError(''); }}>Cancelar previsualización</button>
+          : null}
+      </div>
+      {result ? <FormAlert>{resultText(result)}</FormAlert> : null}
+      {message ? <FormAlert>{message}</FormAlert> : null}
+      {error ? <FormAlert error>{error}</FormAlert> : null}
+    </form>
+  );
+}

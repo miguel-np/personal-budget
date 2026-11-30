@@ -274,12 +274,7 @@ export function expandCommitmentOccurrences(
   );
 }
 
-/**
- * Projects a savings goal using deterministic monthly cash flow, explicit
- * manual commitments and no assumed interest. Contributions are capped at the
- * non-negative cash available in each month.
- */
-export function projectSavingsGoal(input: SavingsGoalInput): SavingsGoalProjection {
+function validateGoalInput(input: SavingsGoalInput): void {
   if (!isIsoDate(input.asOfDate) || !isIsoDate(input.targetDate)) {
     throw new RangeError('Goal dates must be valid ISO calendar dates.');
   }
@@ -294,22 +289,17 @@ export function projectSavingsGoal(input: SavingsGoalInput): SavingsGoalProjecti
   if (input.targetDate.slice(0, 4) > String(Number(input.asOfDate.slice(0, 4)) + 10)) {
     throw new RangeError('Savings goal horizon cannot exceed ten years.');
   }
-  const initialBalance = input.initialAmountMinor;
-  const goalReachedInitially = initialBalance >= input.targetAmountMinor;
-  const currentMonthNumber = monthNumber(input.asOfDate.slice(0, 7));
-  const targetMonthNumber = monthNumber(input.targetDate.slice(0, 7));
-  const targetMonthEnd = monthEnd(input.targetDate.slice(0, 7));
-  // Only count a target-month contribution when the deadline allows the full calendar month.
-  const months = Math.max(0, targetMonthNumber - currentMonthNumber - (input.targetDate === targetMonthEnd ? 0 : 1));
-  if (months > 120) throw new RangeError('Savings goal horizon cannot exceed 120 months.');
-  const projectedMonths = Array.from({ length: months }, (_item, index) => monthKeyFromNumber(currentMonthNumber + index + 1));
-  const windowStart = projectedMonths.length ? monthStart(projectedMonths[0]!) : input.targetDate;
-  const commitments = input.commitments.filter((commitment) => commitment.status === 'active');
-  const mismatchedCurrencies = commitments.filter((commitment) => commitment.currency !== input.currency);
-  const sameCurrencyCommitments = commitments.filter((commitment) => commitment.currency === input.currency);
-  const occurrences = expandCommitmentOccurrences(sameCurrencyCommitments, windowStart, input.targetDate);
+}
+
+type CommitmentTotals = ReadonlyMap<string, { readonly income: number; readonly expense: number }>;
+
+function totalCommitmentsByMonth(
+  commitments: readonly PlanningCommitment[],
+  windowStart: string,
+  targetDate: string,
+): CommitmentTotals {
   const byMonth = new Map<string, { income: number; expense: number }>();
-  for (const occurrence of occurrences) {
+  for (const occurrence of expandCommitmentOccurrences(commitments, windowStart, targetDate)) {
     const month = occurrence.occurrenceDate.slice(0, 7);
     const aggregate = byMonth.get(month) ?? { income: 0, expense: 0 };
     if (occurrence.direction === 'income') aggregate.income += occurrence.amountMinor;
@@ -318,9 +308,17 @@ export function projectSavingsGoal(input: SavingsGoalInput): SavingsGoalProjecti
     safeMinor(aggregate.expense, 'commitment expense');
     byMonth.set(month, aggregate);
   }
-  let balance = initialBalance;
-  let maximumBalance = initialBalance;
-  let projectedCompletionDate: string | null = goalReachedInitially ? input.asOfDate : null;
+  return byMonth;
+}
+
+function simulateGoalMonths(
+  input: SavingsGoalInput,
+  projectedMonths: readonly string[],
+  byMonth: CommitmentTotals,
+) {
+  let balance = input.initialAmountMinor;
+  let maximumBalance = input.initialAmountMinor;
+  let completionMonthEnd: string | null = null;
   const monthlyProjection: SavingsGoalMonthlyRow[] = [];
   for (const month of projectedMonths) {
     const commitment = byMonth.get(month) ?? { income: 0, expense: 0 };
@@ -331,9 +329,7 @@ export function projectSavingsGoal(input: SavingsGoalInput): SavingsGoalProjecti
     maximumBalance += Math.max(0, availableCashMinor);
     safeMinor(balance, 'projected balance');
     safeMinor(maximumBalance, 'maximum achievable balance');
-    if (!projectedCompletionDate && balance >= input.targetAmountMinor) {
-      projectedCompletionDate = monthEnd(month);
-    }
+    if (!completionMonthEnd && balance >= input.targetAmountMinor) completionMonthEnd = monthEnd(month);
     monthlyProjection.push({
       month,
       incomeMinor: input.monthlyIncomeMinor,
@@ -346,25 +342,68 @@ export function projectSavingsGoal(input: SavingsGoalInput): SavingsGoalProjecti
       projectedBalanceMinor: balance,
     });
   }
+  return { balance, maximumBalance, completionMonthEnd, monthlyProjection };
+}
+
+function buildGoalWarnings(
+  input: SavingsGoalInput,
+  state: {
+    readonly months: number;
+    readonly goalReachedInitially: boolean;
+    readonly achievableUnderCashFlow: boolean;
+    readonly balance: number;
+    readonly monthlyProjection: readonly SavingsGoalMonthlyRow[];
+    readonly mismatchedCurrencyCount: number;
+  },
+): string[] {
+  const warnings: string[] = [];
+  if (state.months === 0 && !state.goalReachedInitially) warnings.push('La fecha objetivo cae en el mes actual: no hay meses completos para nuevas aportaciones periódicas.');
+  if (input.monthlyIncomeMinor <= 0) warnings.push('Los ingresos supuestos son cero o negativos; la proyección no atribuye capacidad de ahorro a ingresos no demostrados.');
+  if (input.monthlyIncomeMinor - input.monthlyExpenseMinor <= 0) warnings.push('El flujo mensual base es cero o negativo antes de compromisos; las aportaciones quedan limitadas al efectivo positivo disponible.');
+  if (state.monthlyProjection.some((row) => row.actualContributionMinor < row.plannedContributionMinor)) {
+    warnings.push('En uno o más meses la aportación se limita al efectivo estimado disponible después de compromisos; no se supone financiación adicional.');
+  }
+  if (state.mismatchedCurrencyCount > 0) {
+    warnings.push('Se han excluido ' + state.mismatchedCurrencyCount + ' compromiso(s) cuya divisa no coincide con la divisa objetivo.');
+  }
+  if (!state.achievableUnderCashFlow && !state.goalReachedInitially) {
+    warnings.push('El objetivo no es alcanzable dentro del horizonte con el flujo de caja y los compromisos activos actuales.');
+  }
+  if (state.balance < input.targetAmountMinor && state.achievableUnderCashFlow) {
+    warnings.push('La aportación configurada no alcanza el objetivo, aunque el flujo máximo estimado podría permitirlo; aumenta la aportación o revisa los supuestos.');
+  }
+  return warnings;
+}
+
+/**
+ * Projects a savings goal using deterministic monthly cash flow, explicit
+ * manual commitments and no assumed interest. Contributions are capped at the
+ * non-negative cash available in each month.
+ */
+export function projectSavingsGoal(input: SavingsGoalInput): SavingsGoalProjection {
+  validateGoalInput(input);
+  const initialBalance = input.initialAmountMinor;
+  const goalReachedInitially = initialBalance >= input.targetAmountMinor;
+  const currentMonthNumber = monthNumber(input.asOfDate.slice(0, 7));
+  const targetMonthNumber = monthNumber(input.targetDate.slice(0, 7));
+  const targetMonthEnd = monthEnd(input.targetDate.slice(0, 7));
+  // Only count a target-month contribution when the deadline allows the full calendar month.
+  const months = Math.max(0, targetMonthNumber - currentMonthNumber - (input.targetDate === targetMonthEnd ? 0 : 1));
+  if (months > 120) throw new RangeError('Savings goal horizon cannot exceed 120 months.');
+  const projectedMonths = Array.from({ length: months }, (_item, index) => monthKeyFromNumber(currentMonthNumber + index + 1));
+  const windowStart = projectedMonths.length ? monthStart(projectedMonths[0]!) : input.targetDate;
+  const commitments = input.commitments.filter((commitment) => commitment.status === 'active');
+  const sameCurrencyCommitments = commitments.filter((commitment) => commitment.currency === input.currency);
+  const byMonth = totalCommitmentsByMonth(sameCurrencyCommitments, windowStart, input.targetDate);
+  const { balance, maximumBalance, completionMonthEnd, monthlyProjection } = simulateGoalMonths(input, projectedMonths, byMonth);
+  const projectedCompletionDate = goalReachedInitially ? input.asOfDate : completionMonthEnd;
   const gap = Math.max(0, input.targetAmountMinor - initialBalance);
   const requiredMonthlyContributionMinor = months > 0 ? Math.ceil(gap / months) : (gap === 0 ? 0 : null);
   const achievableUnderCashFlow = maximumBalance >= input.targetAmountMinor;
-  const warnings: string[] = [];
-  if (months === 0 && !goalReachedInitially) warnings.push('La fecha objetivo cae en el mes actual: no hay meses completos para nuevas aportaciones periódicas.');
-  if (input.monthlyIncomeMinor <= 0) warnings.push('Los ingresos supuestos son cero o negativos; la proyección no atribuye capacidad de ahorro a ingresos no demostrados.');
-  if (input.monthlyIncomeMinor - input.monthlyExpenseMinor <= 0) warnings.push('El flujo mensual base es cero o negativo antes de compromisos; las aportaciones quedan limitadas al efectivo positivo disponible.');
-  if (monthlyProjection.some((row) => row.actualContributionMinor < row.plannedContributionMinor)) {
-    warnings.push('En uno o más meses la aportación se limita al efectivo estimado disponible después de compromisos; no se supone financiación adicional.');
-  }
-  if (mismatchedCurrencies.length > 0) {
-    warnings.push('Se han excluido ' + mismatchedCurrencies.length + ' compromiso(s) cuya divisa no coincide con la divisa objetivo.');
-  }
-  if (!achievableUnderCashFlow && !goalReachedInitially) {
-    warnings.push('El objetivo no es alcanzable dentro del horizonte con el flujo de caja y los compromisos activos actuales.');
-  }
-  if (balance < input.targetAmountMinor && achievableUnderCashFlow) {
-    warnings.push('La aportación configurada no alcanza el objetivo, aunque el flujo máximo estimado podría permitirlo; aumenta la aportación o revisa los supuestos.');
-  }
+  const warnings = buildGoalWarnings(input, {
+    months, goalReachedInitially, achievableUnderCashFlow, balance, monthlyProjection,
+    mismatchedCurrencyCount: commitments.length - sameCurrencyCommitments.length,
+  });
   const assumptions = [
     'La divisa de análisis es ' + input.currency + '; solo se suman compromisos con esa misma divisa.',
     'Las aportaciones empiezan el próximo mes natural y no se aplica interés, revalorización ni inflación.',
