@@ -159,3 +159,16 @@ Medición sobre la rama de trabajo a partir de `main` en `01d76116e332366fa64993
 
 Las cuatro rutas y `TransactionQuerySchema` se trasladan literalmente. No se modifican el límite de escaneo de 100.000, la paginación, los rangos mensuales ni el heap acotado.
 
+## Extracción de simulación y proyección — issue #183
+
+La extracción traslada las rutas de previsión, previsualización conversacional y flujo de caja a `services/api/src/simulation-routes.ts`. Los algoritmos siguen en `finance-core`, `planning-conversation.ts` y `cash-flow-service.ts`; los esquemas persistentes, almacenes y permisos no cambian. Las dependencias se tipan reutilizando los contratos de los dos servicios existentes y un contrato mínimo para la previsión.
+
+Medición sobre la rama de trabajo a partir de `main` en `094ad585964f03c4ea2f5d7f76be80991c847d7f`:
+
+| Fichero | Antes | Después |
+|---|---:|---:|
+| `services/api/src/app.ts` | 849 líneas · 40.404 bytes | 797 líneas · 37.645 bytes |
+| `services/api/src/simulation-routes.ts` | No existía | 128 líneas · 5358 bytes |
+
+Los tres handlers y los dos schemas se trasladan literalmente. Las simulaciones y previews mantienen su carácter no persistente y no modifican Actual Budget.
+

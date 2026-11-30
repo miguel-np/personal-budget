@@ -1,7 +1,7 @@
 import Fastify, { LogController, type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import helmet from '@fastify/helmet';
-import { calculateSummary, convertAmountMinor, isIsoDate, normalizeCurrencyCode, normalizeTransactions, projectSavings, validatePeriod, BudgetRepositoryError } from '@personal-budget/finance-core';
-import type { BudgetRepository, BudgetTransaction, FinancialFinding, ForecastScenario, ImportRecord, PlanningCommitment } from '@personal-budget/finance-core';
+import { calculateSummary, convertAmountMinor, isIsoDate, normalizeCurrencyCode, normalizeTransactions, validatePeriod, BudgetRepositoryError } from '@personal-budget/finance-core';
+import type { BudgetRepository, BudgetTransaction, FinancialFinding, ImportRecord, PlanningCommitment } from '@personal-budget/finance-core';
 import { z, ZodError } from 'zod';
 import type { AppConfig } from './config.js';
 import { validateRequestBoundary } from './request-boundary.js';
@@ -24,11 +24,10 @@ import { handleAssistantWebSearch } from './assistant-web-search.js';
 import { generateIntelligenceData } from './intelligence-service.js';
 import type { IntelligenceAnomalyOptions } from './intelligence-service.js';
 import { handleCategorizeRequest } from './categorize-route.js';
-import { handlePlanningConversationPreview } from './planning-conversation.js';
-import { createCashFlowProjection } from './cash-flow-service.js';
 import { FinancialFindingContractSchema } from './finding-contract.js';
 import { loadBudgetImprovementContext as buildBudgetImprovementContext } from './budget-improvement-context.js';
 import { registerIntelligenceRoutes } from './intelligence-routes.js';
+import { registerSimulationRoutes } from './simulation-routes.js';
 import { registerAccountRoutes, registerTransactionRoutes } from './ledger-routes.js';
 
 const ImportRecordSchema = z.object({
@@ -63,17 +62,6 @@ const TransferRequestSchema = z.object({
   notes: z.string().max(2_000).optional(),
   importedId: z.string().trim().min(1).max(500),
 }).strict();
-const ForecastScenarioSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('category_reduction'), categoryId: z.string().trim().min(1).max(128), percent: z.number().min(0).max(100) }).strict(),
-  z.object({ type: z.literal('income_change'), percent: z.number().min(-100).max(1000) }).strict(),
-]);
-const ForecastRequestSchema = z.object({
-  startDate: z.string().refine(isIsoDate, 'startDate must be a valid YYYY-MM-DD date.'),
-  endDate: z.string().refine(isIsoDate, 'endDate must be a valid YYYY-MM-DD date.'),
-  horizonMonths: z.number().int().min(1).max(60),
-  scenario: ForecastScenarioSchema,
-}).strict();
-
 const AssistantRequestSchema = z.object({
   question: z.string().trim().min(1).max(2_000),
   startDate: z.string().refine(isIsoDate, 'startDate must be a valid YYYY-MM-DD date.'),
@@ -698,32 +686,23 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     });
   });
 
-  app.post('/api/v1/forecasts/simulate', async (request, reply) => {
-    try {
-      const parsed = ForecastRequestSchema.parse(request.body);
-      assertPeriod(parsed.startDate, parsed.endDate);
-      const [accounts, categories, preferences, preference] = await Promise.all([
-        repository.listAccounts(), repository.listCategories(), currencyPreferences(), accountScopePreference(),
-      ]);
-      const scope = resolveAccountScope(accounts, preference);
-      const transactions = await transactionsForAccounts(scope.accounts, parsed.startDate, parsed.endDate, preferences);
-      const converted = convertTransactionsForAnalysis(transactions, preferences);
-      const result = projectSavings(
-        converted.transactions,
-        categories,
-        parsed.scenario as ForecastScenario,
-        {
-          currency: preferences.displayCurrency,
-          horizonMonths: parsed.horizonMonths,
-          startDate: parsed.startDate,
-          endDate: parsed.endDate,
-        },
-      );
-      return { data: { ...result, warnings: [...result.warnings, ...converted.warnings], accountScope: scope.metadata } };
-    } catch (error) {
-      const normalized = sanitizedErrorResponse(error);
-      return reply.code(normalized.statusCode).send(normalized.body);
-    }
+  await registerSimulationRoutes(app, {
+    config,
+    repository,
+    localAi,
+    currencyPreferences,
+    accountScopePreference,
+    transactionsForAccounts,
+    convertTransactionsForAnalysis,
+    planningScopeMatches,
+    toPlanningCommitment,
+    majorToMinor,
+    currencyFractionDigits,
+    shiftPlanningMonth,
+    validateGoalWindow,
+    accountNativeCurrency,
+    assertPeriod,
+    sanitizedErrorResponse,
   });
 
   function shiftPlanningMonth(month: string, offset: number): string {
@@ -770,37 +749,6 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     const targetMonth = Number(targetDate.slice(0, 4)) * 12 + Number(targetDate.slice(5, 7)) - 1;
     if (targetMonth - currentMonth > 120) throw new RangeError('La fecha objetivo no puede superar diez años desde hoy.');
   }
-
-  app.post('/api/v1/planning/conversation/preview', async (request, reply) => {
-    return handlePlanningConversationPreview(request, reply, {
-      config, repository, localAi, currencyPreferences, accountScopePreference,
-      transactionsForAccounts, convertTransactionsForAnalysis,
-      planningScopeMatches, toPlanningCommitment, majorToMinor,
-      currencyFractionDigits, shiftPlanningMonth, validateGoalWindow,
-      sanitizedErrorResponse,
-    });
-  });
-
-  app.post('/api/v1/cash-flow/project', async (request, reply) => {
-    try {
-      const result = await createCashFlowProjection(request.body, {
-        config,
-        repository,
-        currencyPreferences,
-        accountScopePreference,
-        transactionsForAccounts,
-        convertTransactionsForAnalysis,
-        planningScopeMatches,
-        toPlanningCommitment,
-        accountNativeCurrency,
-      });
-      if ('statusCode' in result) return reply.code(result.statusCode).send(result.body);
-      return result;
-    } catch (error) {
-      const normalized = sanitizedErrorResponse(error);
-      return reply.code(normalized.statusCode).send(normalized.body);
-    }
-  });
 
   async function loadBudgetImprovementContext(periodMonths: 3 | 6 | 12) {
     return buildBudgetImprovementContext(periodMonths, {
