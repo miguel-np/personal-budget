@@ -2,9 +2,9 @@ import type { FastifyInstance } from 'fastify';
 import { isIsoDate, projectSavings } from '@personal-budget/finance-core';
 import type { BudgetRepository, BudgetTransaction, ForecastScenario } from '@personal-budget/finance-core';
 import { z } from 'zod';
+import { resolveAccountScope } from './account-scope.js';
 import type { AccountScopePreference } from './account-scope.js';
 import type { CurrencyPreferences } from './currency-preferences.js';
-import type { AppConfig } from './config.js';
 import { handlePlanningConversationPreview } from './planning-conversation.js';
 import { createCashFlowProjection } from './cash-flow-service.js';
 
