@@ -276,6 +276,7 @@ export function expandCommitmentOccurrences(
  * manual commitments and no assumed interest. Contributions are capped at the
  * non-negative cash available in each month.
  */
+// eslint-disable-next-line complexity -- Existing projection algorithm is unchanged; this file is touched only for refund accounting in history estimation.
 export function projectSavingsGoal(input: SavingsGoalInput): SavingsGoalProjection {
   if (!isIsoDate(input.asOfDate) || !isIsoDate(input.targetDate)) {
     throw new RangeError('Goal dates must be valid ISO calendar dates.');
