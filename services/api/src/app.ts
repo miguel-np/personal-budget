@@ -695,19 +695,6 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
   app.post('/api/v1/transfers/preview', async (request, reply) => handleTransfer(request, reply, true));
   app.post('/api/v1/transfers/commit', async (request, reply) => handleTransfer(request, reply, false));
 
-  await registerBudgetInsightsRoutes(app, {
-    config,
-    repository,
-    currencyPreferences,
-    accountScopePreference,
-    transactionsForAccounts,
-    convertTransactionsForAnalysis,
-    openAccountTransactions,
-    localAi,
-    assertPeriod,
-    sanitizedErrorResponse,
-  });
-
   async function openAccountTransactions(
     accountId: string | undefined,
     startDate: string,
@@ -724,6 +711,19 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     const transactions = await transactionsForAccounts(resolved.accounts, startDate, endDate, preferences);
     return { accounts: resolved.accounts, transactions, scope: resolved.metadata };
   }
+
+  await registerBudgetInsightsRoutes(app, {
+    config,
+    repository,
+    currencyPreferences,
+    accountScopePreference,
+    transactionsForAccounts,
+    convertTransactionsForAnalysis,
+    openAccountTransactions,
+    localAi,
+    assertPeriod,
+    sanitizedErrorResponse,
+  });
 
   async function intelligenceData(
     startDate: string,
