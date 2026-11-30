@@ -27,8 +27,9 @@ No confundas `ACTUAL_SERVER_PASSWORD` con una contraseña bancaria. Personal Bud
 | `APP_HOST` | Host de escucha | `127.0.0.1` |
 | `APP_PORT` | Puerto API | `3000` |
 | `APP_ALLOWED_ORIGINS` | Lista exacta de orígenes permitidos | Localhost de la plantilla |
+| `APP_MAGICDNS_ORIGIN` | Origin HTTPS exacto de Tailscale Serve, opcional | Vacío |
 
-La API y la web deben permanecer en loopback salvo que exista un diseño de seguridad y despliegue distinto expresamente aprobado. No publiques los puertos en LAN o Internet.
+La API y la web deben permanecer en loopback. `APP_MAGICDNS_ORIGIN` añade únicamente ese origin y su Host a la frontera del navegador y a Vite; no cambia las interfaces de escucha ni habilita CORS general. Debe ser un origin HTTPS canónico de un nombre completo `dispositivo.tailnet.ts.net`, sin ruta ni barra final. Consulta [Operación local](operations.md) antes de habilitar el acceso remoto. No publiques los puertos en LAN o Internet.
 
 ## IA local opcional: Ollama
 

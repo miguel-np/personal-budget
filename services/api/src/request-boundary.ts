@@ -66,7 +66,9 @@ function allowedHostValues(input: RequestBoundaryInput): ReadonlySet<string> {
     try {
       const parsed = new URL(origin);
       const port = Number(parsed.port || (parsed.protocol === 'https:' ? 443 : 80));
-      values.add(normalizedHostPort(parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase(), port));
+      const hostname = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+      values.add(normalizedHostPort(hostname, port));
+      if (!parsed.port) values.add(hostname.includes(':') ? '[' + hostname + ']' : hostname);
     } catch {
       // Configuration validation rejects malformed origins before the server starts.
     }
@@ -78,7 +80,10 @@ function allowedHostValues(input: RequestBoundaryInput): ReadonlySet<string> {
 
   // Fastify's in-memory inject transport uses localhost:80 when no Host is
   // supplied. This test-only compatibility does not affect a listening server.
-  if (input.environment === 'test') values.add(normalizedHostPort('localhost', 80));
+  if (input.environment === 'test') {
+    values.add(normalizedHostPort('localhost', 80));
+    values.add('localhost');
+  }
   return values;
 }
 
@@ -86,10 +91,11 @@ function parseHostAuthority(value: string): string | null {
   const ipv6 = /^\[([0-9a-f:]+)\](?::([0-9]{1,5}))?$/i.exec(value);
   const hostnameMatch = /^([a-z0-9.-]+)(?::([0-9]{1,5}))?$/i.exec(value);
   const rawHostname = ipv6?.[1]?.toLowerCase() ?? hostnameMatch?.[1]?.toLowerCase();
-  if (!rawHostname || !LOOPBACK_HOSTNAMES.has(rawHostname)) return null;
+  if (!rawHostname) return null;
 
   const portText = ipv6?.[2] ?? hostnameMatch?.[2];
-  const port = portText === undefined ? 80 : Number(portText);
+  if (portText === undefined) return ipv6 ? '[' + rawHostname + ']' : rawHostname;
+  const port = Number(portText);
   if (!Number.isInteger(port) || port < 1 || port > 65_535) return null;
   if (portText !== undefined && String(port) !== portText) return null;
   return normalizedHostPort(rawHostname, port);

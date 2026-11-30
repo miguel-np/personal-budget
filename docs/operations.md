@@ -29,6 +29,21 @@ npm run start:local
 
 Abre http://127.0.0.1:4173. El runtime compila, inicia API y web y coordina el cierre. Para detenerlo, pulsa Ctrl+C en la terminal del runtime.
 
+## Acceso opcional con Tailscale Serve
+
+Tailscale Serve puede publicar la web compilada por HTTPS dentro de tu tailnet, manteniendo Vite y la API en loopback. Configura MagicDNS y HTTPS en Tailscale y, en `.env`, establece el origin exacto del dispositivo, por ejemplo `APP_MAGICDNS_ORIGIN=https://dispositivo.tailnet.ts.net` (sin barra final). Reinicia Personal Budget. En el mismo entorno de red donde escucha la web, comprueba primero `tailscale serve status` y que no vas a sobrescribir una publicación existente; después configura Serve:
+
+```bash
+tailscale serve --bg 4173
+tailscale serve status
+```
+
+Accede mediante el origin configurado. El navegador usa ese mismo origin para la web y la API; Vite reenvía `/api`, `/health` y `/ready` a la API local. No expongas directamente el puerto 3000, ni uses Tailscale Funnel. Si Tailscale y Personal Budget están en entornos de red distintos, configura el proxy de forma que alcance el loopback correcto; no sustituyas la escucha por `0.0.0.0`.
+
+El ejemplo utiliza HTTPS en el puerto 443. Si se usa otro puerto, debe coincidir en el origin y en la opción `--https` de Serve.
+
+**La aplicación no autentica usuarios:** cualquier dispositivo o usuario autorizado a acceder a ese servicio mediante Tailscale puede leer y modificar los datos. Limita el acceso con las políticas de la tailnet, verifica el estado de Serve y desactívalo cuando no lo necesites. Las cabeceras Host/Origin no sustituyen esa autorización y un proceso local también puede llamar a la API. Para retirar la publicación, consulta la configuración de Serve y elimina solo el servicio correspondiente.
+
 ## Desarrollo
 
 Desde la raíz del repositorio, inicia API y frontend en una sola terminal:

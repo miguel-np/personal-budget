@@ -85,6 +85,24 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ APP_ALLOWED_ORIGINS: 'http://localhost:5173/path' })).toThrow();
   });
 
+  it('opts in to one exact HTTPS MagicDNS origin without relaxing local service or origin rules', () => {
+    const origin = 'https://budget.example-tailnet.ts.net';
+    expect(loadConfig({ APP_MAGICDNS_ORIGIN: origin }).allowedOrigins).toContain(origin);
+    expect(loadConfig({ APP_MAGICDNS_ORIGIN: origin + ':8443' }).allowedOrigins).toContain(origin + ':8443');
+    expect(loadConfig({ APP_MAGICDNS_ORIGIN: '' }).allowedOrigins).not.toContain(origin);
+    for (const invalid of [
+      'http://budget.example-tailnet.ts.net', 'https://example.com',
+      'https://ts.net', 'https://budget.example-tailnet.ts.net.evil.example',
+      'https://budget.example-tailnet.ts.net/', 'https://user@budget.example-tailnet.ts.net',
+      'https://budget.example-tailnet.ts.net:443', 'https://Budget.example-tailnet.ts.net',
+      'https://-budget.example-tailnet.ts.net', 'https://budget.example-tailnet.ts.net?x=1',
+    ]) {
+      expect(() => loadConfig({ APP_MAGICDNS_ORIGIN: invalid }), invalid).toThrow();
+    }
+    expect(() => loadConfig({ APP_MAGICDNS_ORIGIN: origin, APP_ALLOWED_ORIGINS: 'https://attacker.example' })).toThrow();
+    expect(() => loadConfig({ APP_MAGICDNS_ORIGIN: origin, APP_HOST: '0.0.0.0' })).toThrow();
+  });
+
   it('rejects non-canonical numeric loopback aliases in browser origin configuration', () => {
     for (const origin of [
       'http://127.1:5173',

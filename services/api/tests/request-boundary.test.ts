@@ -11,6 +11,7 @@ function validate(options: {
   rawHeaders?: string[];
   environment?: 'development' | 'test' | 'production';
   apiPort?: number;
+  allowedOrigins?: readonly string[];
 } = {}) {
   const headers: IncomingHttpHeaders = { host, ...options.headers };
   const rawHeaders = options.rawHeaders ?? Object.entries(headers).flatMap(([name, value]) =>
@@ -20,7 +21,7 @@ function validate(options: {
     method: options.method ?? 'POST',
     headers,
     rawHeaders,
-    allowedOrigins,
+    allowedOrigins: options.allowedOrigins ?? allowedOrigins,
     apiPort: options.apiPort ?? 3000,
     environment: options.environment ?? 'production',
   });
@@ -93,5 +94,19 @@ describe('validateRequestBoundary', () => {
     expect(validate({ headers: { host: 'localhost:80' }, environment: 'test' })).toEqual({ allowed: true });
     expect(validate({ headers: { host: 'localhost:80' }, environment: 'production' }))
       .toMatchObject({ allowed: false, code: 'HOST_NOT_ALLOWED' });
+  });
+
+  it('accepts only the configured MagicDNS host and exact browser origin through the proxy', () => {
+    const origin = 'https://budget.example-tailnet.ts.net';
+    const origins = [...allowedOrigins, origin];
+    expect(validate({ allowedOrigins: origins, headers: { host: 'budget.example-tailnet.ts.net', origin, 'sec-fetch-site': 'same-origin' } })).toEqual({ allowed: true });
+    expect(validate({ allowedOrigins: origins, headers: { host: 'budget.example-tailnet.ts.net:443', referer: origin + '/settings' } })).toEqual({ allowed: true });
+    expect(validate({ headers: { host: 'budget.example-tailnet.ts.net', origin } })).toMatchObject({ allowed: false, code: 'HOST_NOT_ALLOWED' });
+    expect(validate({ allowedOrigins: origins, headers: { host: 'budget.example-tailnet.ts.net:80', origin } })).toMatchObject({ allowed: false, code: 'HOST_NOT_ALLOWED' });
+    expect(validate({ allowedOrigins: origins, headers: { host: 'other.example-tailnet.ts.net', origin } })).toMatchObject({ allowed: false, code: 'HOST_NOT_ALLOWED' });
+    expect(validate({ allowedOrigins: origins, headers: { host: 'budget.example-tailnet.ts.net', origin: 'https://other.example-tailnet.ts.net' } })).toMatchObject({ allowed: false, code: 'ORIGIN_NOT_ALLOWED' });
+    expect(validate({ allowedOrigins: origins, headers: { host: 'budget.example-tailnet.ts.net', origin, 'sec-fetch-site': 'cross-site' } })).toMatchObject({ allowed: false, code: 'ORIGIN_NOT_ALLOWED' });
+    expect(validate({ allowedOrigins: [origin + ':8443'], headers: { host: 'budget.example-tailnet.ts.net:8443', origin: origin + ':8443' } })).toEqual({ allowed: true });
+    expect(validate({ allowedOrigins: [origin + ':8443'], headers: { host: 'budget.example-tailnet.ts.net', origin: origin + ':8443' } })).toMatchObject({ allowed: false, code: 'HOST_NOT_ALLOWED' });
   });
 });

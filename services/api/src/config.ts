@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseMagicDnsOrigin } from './magicdns-origin.js';
 
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 const DEFAULT_ALLOWED_ORIGINS = [
@@ -106,6 +107,7 @@ const EnvironmentSchema = z.object({
   ACTUAL_DATA_DIR: z.string().trim().min(1).max(1024).default('./.local/actual-api'),
   BUDGET_CURRENCY: z.string().regex(/^[A-Z]{3}$/).default('EUR'),
   APP_ALLOWED_ORIGINS: z.string().default(DEFAULT_ALLOWED_ORIGINS.join(',')),
+  APP_MAGICDNS_ORIGIN: z.string().optional(),
 });
 
 export interface AppConfig {
@@ -139,6 +141,7 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
   const normalizedBudgetId = parsed.ACTUAL_BUDGET_ID?.trim();
   const normalizedPassword = parsed.ACTUAL_SERVER_PASSWORD;
   const normalizedModel = parsed.OLLAMA_MODEL?.trim();
+  const magicDnsOrigin = parseMagicDnsOrigin(parsed.APP_MAGICDNS_ORIGIN);
 
   return {
     environment: parsed.NODE_ENV,
@@ -163,6 +166,6 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     ...(normalizedBudgetId ? { actualBudgetId: normalizedBudgetId } : {}),
     actualDataDir: parsed.ACTUAL_DATA_DIR,
     budgetCurrency: parsed.BUDGET_CURRENCY,
-    allowedOrigins: parseAllowedOrigins(parsed.APP_ALLOWED_ORIGINS),
+    allowedOrigins: [...new Set([...parseAllowedOrigins(parsed.APP_ALLOWED_ORIGINS), ...(magicDnsOrigin ? [magicDnsOrigin] : [])])],
   };
 }
