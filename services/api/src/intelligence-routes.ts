@@ -123,12 +123,11 @@ export async function registerIntelligenceRoutes(
     accountScopePreference,
     transactionsForAccounts,
     assertPeriod,
-    generateIntelligenceData,
+    generateIntelligenceData: intelligenceData,
     localAi,
     civilDateInTimeZone,
     sanitizedErrorResponse,
   } = dependencies;
-  const defaultAnomalyOptions = IntelligenceAnomalyOptionsSchema.parse({});
 
   app.get('/api/v1/intelligence/findings', async (request, reply) => {
     try {
