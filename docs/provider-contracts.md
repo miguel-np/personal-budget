@@ -24,7 +24,7 @@ Véase la documentación del interfaz en `packages/finance-core/src/domain.ts`. 
 - **Opcionales (solo si el proveedor las soporta de verdad):** `updateTransaction`, `updateTransactionSafely`, `updateTransactionCategoriesBatch`, `updateTransactionCategory`, `getBudgetMonth`, `getBudgetAllocations`, `setBudgetAmount`, `listTransferPayees`, `importTransactions`. Los consumidores las sondean con `typeof`; nunca deben simularse con datos falsos.
 - **Semántica de errores:** toda falla distinguible se lanza como `BudgetRepositoryError` (`INVALID_INPUT`, `NOT_CONFIGURED`, `CLOSED`, `UPSTREAM_FAILURE`). Los errores nativos inesperados se envuelven como `UPSTREAM_FAILURE`; nunca se convierten en éxitos silenciosos. `ActualAdapterError` extiende la clase de dominio, de modo que la API sanea errores sin conocer el proveedor.
 - **Garantías de persistencia:** las escrituras sincronizan con el proveedor; un resultado `verified: true` solo se emite después de que el nuevo estado es observable en una lectura posterior (`updateTransactionSafely`). El lote de categorías es no atómico: preflight completo, conflictos y fallos parciales explícitos en `TransactionCategoryBatchResult`, sin "compensaciones" silenciosas.
-- **Ciclo de vida:** `init`/`close`/`shutdown` forman parte del contrato del adaptador concreto, no del límite de lectura/escritura. `main.ts` los invoca sobre el tipo concreto.
+- **Ciclo de vida:** `init`/`close`/`shutdown` forman parte del contrato del adaptador concreto, no de este límite de lectura/escritura. `main.ts` los invoca sobre el tipo concreto.
 
 ## Capacidades y limitaciones del proveedor actual
 
@@ -52,6 +52,12 @@ Se ejecuta en dos escenarios:
 2. **Adaptador real sobre un contrato SDK sintético** (`services/actual-adapter/tests/repository-conformance.test.ts`): demuestra que `ActualBudgetAdapter` satisface la frontera sin tocar el cliente oficial.
 
 Cubre: importes en unidades menores, fechas civiles, moneda, transferencias, movimientos divididos, orden determinista, cuentas cerradas, fallos parciales, confirmación de persistencia, importación dry-run por defecto y rechazo de rangos inválidos con la taxonomía de errores de dominio.
+
+### Integración del mismo escenario con la API
+
+`services/api/tests/financial-contract.integration.test.ts` reutiliza exactamente `conformanceFixture` como fuente de cuentas, categorías y movimientos para verificar el contrato HTTP `GET /api/v1/reports/summary`. La prueba fija los resultados esperados independientemente del cálculo de producción y comprueba que las transferencias vinculadas se excluyen y que el padre de un split no se suma además de sus líneas hijas.
+
+La suite unitaria de `finance-core` complementa ese recorrido con reembolsos, conversión USD/EUR fechada, divisa nativa desconocida y un periodo que cruza el cambio de año. La prueba API de ámbito/divisa cubre además la ausencia de tipo de cambio sin convertir importes desconocidos a cero.
 
 ## Alcance y límite de esta abstracción
 

@@ -16,6 +16,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Presupuestos de tamaño y plan incremental de modularización para los módulos de API y web.
 - Plantillas estructuradas de issues y PR, y declaración de CODEOWNERS.
 - Evidencia fechada de CI, cobertura y auditorías de seguridad; política de contribución con comandos reales y uso de correo GitHub noreply.
+- Escenario financiero sintético compartido entre la suite de conformidad de proveedores y el contrato HTTP de informes; regresiones de reembolsos, conversiones fechadas, divisa desconocida y límites de año.
 
 ### Changed
 - Se alinean operación y troubleshooting con el arranque conjunto `npm run dev` y se completa el recorrido documentado de `check`, preparación E2E y `validate`.
