@@ -144,3 +144,18 @@ Medición sobre la rama de trabajo a partir de `main` en `4e4c3ca2f232d806b6928a
 
 Los cuerpos de las cinco rutas y sus schemas se trasladan literalmente. `app.ts` continúa por encima del presupuesto global y seguirá reduciéndose por dominios independientes.
 
+## Extracción del libro mayor — issue #181
+
+La extracción traslada las rutas de cuentas, categorías, consulta y edición individual de movimientos a `services/api/src/ledger-routes.ts`. El módulo expone registros separados de cuentas y transacciones para conservar el orden relativo original respecto a las rutas de preferencias. `openAccountTransactions` permanece en `app.ts` y se inyecta como dependencia porque otros flujos lo reutilizan.
+
+La lógica de consulta (`transaction-query.ts`), la edición segura (`transaction-update.ts`) y el acceso a Actual no cambian. Las importaciones CSV/OFX y el preview/commit de transferencias siguen en `app.ts`.
+
+Medición sobre la rama de trabajo a partir de `main` en `01d76116e332366fa649937ba5065cc8a6a67fec`:
+
+| Fichero | Antes | Después |
+|---|---:|---:|
+| `services/api/src/app.ts` | 913 líneas · 44.678 bytes | 849 líneas · 40.404 bytes |
+| `services/api/src/ledger-routes.ts` | No existía | 149 líneas · 7034 bytes |
+
+Las cuatro rutas y `TransactionQuerySchema` se trasladan literalmente. No se modifican el límite de escaneo de 100.000, la paginación, los rangos mensuales ni el heap acotado.
+
