@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import Fastify, { LogController, type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import helmet from '@fastify/helmet';
-import { calculateSummary, convertAmountMinor, detectRecurringCandidates, isIsoDate, normalizeCurrencyCode, normalizeTransactions, projectSavings, simulateBudgetImprovement, validatePeriod, BudgetRepositoryError } from '@personal-budget/finance-core';
+import { calculateSummary, convertAmountMinor, detectRecurringCandidates, isIsoDate, normalizeCurrencyCode, normalizeTransactions, projectSavings, projectSavingsGoal, simulateBudgetImprovement, validatePeriod, BudgetRepositoryError } from '@personal-budget/finance-core';
 import type { BudgetRepository, BudgetTransaction, FinancialFinding, ForecastScenario, ImportRecord, PlanningCommitment } from '@personal-budget/finance-core';
 import { z, ZodError } from 'zod';
 import type { AppConfig } from './config.js';
