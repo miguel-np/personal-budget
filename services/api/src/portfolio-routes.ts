@@ -239,7 +239,6 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
     }
   });
 
-  // eslint-disable-next-line complexity -- This pre-existing route is intentionally kept in scope only for its currency and coverage calculation fix.
   app.get('/api/v1/wealth/summary', async (_request, reply) => {
     try {
       const [wealth, accounts, preferences, scopePreference] = await Promise.all([
@@ -428,7 +427,6 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
     } catch { return error(reply, 500, 'DOCUMENT_FILE_UNAVAILABLE', 'El archivo no está disponible o no supera su comprobación de integridad.'); }
   });
 
-  // eslint-disable-next-line complexity -- Existing export orchestration is outside this focused financial calculation change.
   app.get('/api/v1/portable-export', async (request, reply) => {
     try {
       const query = z.object({
@@ -484,7 +482,6 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
               budgetRepository.getBudgetMonth(month),
               typeof budgetRepository.getBudgetAllocations === 'function' ? budgetRepository.getBudgetAllocations(month) : Promise.resolve(null),
             ]);
-            // eslint-disable-next-line max-depth -- Existing nested export loop; refactoring it is outside this financial bug fix.
             if (allocations === null) explicitAllocationAvailable = false;
             const allocationByCategory = new Map((allocations ?? []).map((item) => [item.categoryId, item.amountMinor]));
             const groups = budget.categoryGroups.map((group) => ({
@@ -516,11 +513,9 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
           const files: Array<{ documentId: string; fileName: string; mediaType: string; base64: string }> = [];
           if (query.includeDocumentFiles === 'true') {
             let total = 0;
-            // eslint-disable-next-line max-depth -- Existing bounded document-export loop; keep this PR focused.
             for (const record of index.documents) {
               const contents = await readDocumentFile(directory, record);
               total += contents.length;
-              // eslint-disable-next-line max-depth -- Existing size guard inside the bounded document-export loop.
               if (total > 20 * 1024 * 1024) return error(reply, 413, 'PORTABLE_EXPORT_TOO_LARGE', 'Selecciona menos documentos: la exportación portable admite hasta 20 MiB de contenido binario.');
               files.push({ documentId: record.id, fileName: record.fileName, mediaType: record.mediaType, base64: contents.toString('base64') });
             }
