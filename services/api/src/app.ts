@@ -14,15 +14,12 @@ import type { CurrencyPreferences } from './currency-preferences.js';
 import { AccountScopeError, readAccountScope, resolveAccountScope } from './account-scope.js';
 import type { AccountScopePreference, AccountScopeMetadata } from './account-scope.js';
 import type { StoredPlanningCommitment } from './planning-store.js';
-import { readWealthData } from './wealth-store.js';
 import { registerPortfolioRoutes } from './portfolio-routes.js';
 import { registerPreferencesRoutes } from './preferences-routes.js';
 import { registerPlanningRoutes } from './planning-routes.js';
 import { registerBudgetImprovementRoutes } from './budget-improvement-routes.js';
 import { registerBudgetAlertRoutes } from './budget-alerts-routes.js';
 import { registerBudgetInsightsRoutes } from './budget-insights-routes.js';
-import { queryTransactions, TransactionQueryTooBroadError } from './transaction-query.js';
-import { handleTransactionUpdate } from './transaction-update.js';
 import { handleAssistantWebSearch } from './assistant-web-search.js';
 import { generateIntelligenceData } from './intelligence-service.js';
 import type { IntelligenceAnomalyOptions } from './intelligence-service.js';
@@ -32,19 +29,8 @@ import { createCashFlowProjection } from './cash-flow-service.js';
 import { FinancialFindingContractSchema } from './finding-contract.js';
 import { loadBudgetImprovementContext as buildBudgetImprovementContext } from './budget-improvement-context.js';
 import { registerIntelligenceRoutes } from './intelligence-routes.js';
+import { registerAccountRoutes, registerTransactionRoutes } from './ledger-routes.js';
 
-const TransactionQuerySchema = z.object({
-  accountId: z.string().trim().min(1).max(128).optional(),
-  categoryId: z.string().trim().min(1).max(128).optional(),
-  search: z.string().trim().max(200).optional(),
-  uncategorized: z.enum(['true', 'false']).optional(),
-  startDate: z.string().refine(isIsoDate, 'startDate must be a valid YYYY-MM-DD date.'),
-  endDate: z.string().refine(isIsoDate, 'endDate must be a valid YYYY-MM-DD date.'),
-  limit: z.coerce.number().int().min(1).max(200).default(50),
-  offset: z.coerce.number().int().min(0).max(100_000).default(0),
-  sortBy: z.enum(['date', 'amount', 'description']).default('date'),
-  order: z.enum(['asc', 'desc']).default('desc'),
-}).strict();
 const ImportRecordSchema = z.object({
   date: z.string().refine(isIsoDate, 'date must be a valid YYYY-MM-DD date.'),
   amount: z.number().int().refine(Number.isSafeInteger, 'amount must be a safe integer.').refine((amount) => amount !== 0, 'amount cannot be zero.'),
@@ -468,71 +454,21 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     }
   });
 
-  app.get('/api/v1/accounts', async (_request, reply) => {
-    try {
-      const [accounts, preferences, wealth] = await Promise.all([repository.listAccounts(), currencyPreferences(), readWealthData(config.actualDataDir)]);
-      const accountClassifications = new Map(wealth.accountClassifications.map((item) => [item.accountId, item.classification]));
-      const today = new Date().toISOString().slice(0, 10);
-      return { data: accounts.map((account) => {
-        const nativeCurrencyCode = normalizeCurrencyCode(account.currencyCode);
-        const currencyCode = accountNativeCurrency(account, preferences);
-        const conversion = account.currentBalanceMinor === null || currencyCode === null
-          ? null
-          : convertAmountMinor(account.currentBalanceMinor, currencyCode, preferences.displayCurrency, today, preferences.exchangeRates);
-        return {
-          ...account, classification: accountClassifications.get(account.id) ?? null,
-          nativeCurrencyCode, currencyCode, displayCurrency: preferences.displayCurrency,
-          displayBalanceMinor: conversion?.amountMinor ?? null,
-          balanceConversion: conversion ? {
-            fromCurrency: conversion.fromCurrency, toCurrency: conversion.toCurrency, rate: conversion.rate,
-            effectiveDate: conversion.effectiveDate, source: conversion.source, inverseRate: conversion.inverseRate,
-            ...(conversion.warning ? { warning: conversion.warning } : {}),
-          } : { warning: currencyCode === null ? 'La divisa nativa es desconocida.' : 'El saldo no está disponible.' },
-        };
-      }) };
-    } catch (error) { const normalized = sanitizedErrorResponse(error); return reply.code(normalized.statusCode).send(normalized.body); }
-  });
-  app.get('/api/v1/categories', async (_request, reply) => {
-    try { return { data: await repository.listCategories() }; }
-    catch (error) { const normalized = sanitizedErrorResponse(error); return reply.code(normalized.statusCode).send(normalized.body); }
-  });
+  const ledgerRouteDependencies = {
+    config,
+    repository,
+    currencyPreferences,
+    accountScopePreference,
+    accountNativeCurrency,
+    openAccountTransactions,
+    assertPeriod,
+    sanitizedErrorResponse,
+  };
+  await registerAccountRoutes(app, ledgerRouteDependencies);
+
   await registerPreferencesRoutes(app, { repository, config, currencyPreferences, accountScopePreference, sanitizedErrorResponse });
 
-  app.get('/api/v1/transactions', async (request, reply) => {
-    try {
-      const query = TransactionQuerySchema.parse(request.query);
-      assertPeriod(query.startDate, query.endDate);
-      const [allAccounts, preferences, preference, categories] = await Promise.all([
-        repository.listAccounts(), currencyPreferences(), accountScopePreference(), repository.listCategories(),
-      ]);
-      const scope = resolveAccountScope(allAccounts, preference, query.accountId);
-      const allAccountsById = new Map(allAccounts.map((account) => [account.id, account]));
-      const scopedAccounts = scope.accounts.map((account) => allAccountsById.get(account.id))
-        .filter((account): account is NonNullable<typeof account> => account !== undefined);
-      const result = await queryTransactions(query, scopedAccounts, categories, preferences, repository);
-      return { ...result, accountScope: scope.metadata };
-    } catch (error) {
-      if (error instanceof TransactionQueryTooBroadError) {
-        return reply.code(422).send({ error: {
-          code: 'TRANSACTION_QUERY_TOO_BROAD',
-          message: 'La consulta supera el límite de 100.000 movimientos. Reduce el rango de fechas o selecciona una cuenta.',
-        } });
-      }
-      const normalized = sanitizedErrorResponse(error);
-      return reply.code(normalized.statusCode).send(normalized.body);
-    }
-  });
-
-  app.put('/api/v1/transactions/:transactionId', async (request, reply) => {
-    try {
-      return await handleTransactionUpdate(request.params, request.body, reply, {
-        repository, openAccountTransactions, assertPeriod,
-      });
-    } catch (error) {
-      const normalized = sanitizedErrorResponse(error);
-      return reply.code(normalized.statusCode).send(normalized.body);
-    }
-  });
+  await registerTransactionRoutes(app, ledgerRouteDependencies);
 
   const handleImport = async (
     request: FastifyRequest,
