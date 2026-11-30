@@ -32,9 +32,8 @@ import { createPeriodicReviewReport } from './periodic-review-service.js';
 import { handleCategorizeRequest } from './categorize-route.js';
 import { handlePlanningConversationPreview } from './planning-conversation.js';
 import { createCashFlowProjection } from './cash-flow-service.js';
+import { FinancialFindingContractSchema } from './finding-contract.js';
 import { loadBudgetImprovementContext as buildBudgetImprovementContext } from './budget-improvement-context.js';
-
-
 
 const TransactionQuerySchema = z.object({
   accountId: z.string().trim().min(1).max(128).optional(),
@@ -91,51 +90,6 @@ const InsightsQuerySchema = z.object({
   startDate: z.string().refine(isIsoDate, 'startDate must be a valid YYYY-MM-DD date.'),
   endDate: z.string().refine(isIsoDate, 'endDate must be a valid YYYY-MM-DD date.'),
 }).strict();
-const FinancialFindingContractSchema = z.object({
-  schemaVersion: z.literal(1),
-  id: z.string().min(1).max(200),
-  identityKey: z.string().regex(/^[0-9a-f]{16}$/),
-  evidenceFingerprint: z.string().regex(/^[0-9a-f]{16}$/),
-  fingerprint: z.string().regex(/^[0-9a-f]{16}$/),
-  type: z.enum(['expense-change', 'income-change', 'budget-overspend', 'pending-categorization', 'commitment-upcoming', 'recurring-candidate-upcoming', 'goal-at-risk', 'goal-progress', 'financial-anomaly']),
-  title: z.string().min(1).max(200),
-  explanation: z.string().min(1).max(2_000),
-  period: z.object({
-    startDate: z.string().refine(isIsoDate),
-    endDate: z.string().refine(isIsoDate),
-  }).strict().superRefine((period, context) => {
-    if (period.startDate > period.endDate) context.addIssue({ code: 'custom', path: ['endDate'], message: 'Finding period is inverted.' });
-  }),
-  accountScope: z.object({
-    mode: z.enum(['all', 'selected']),
-    accountIds: z.array(z.string().min(1).max(128)).max(2_000),
-    label: z.string().min(1).max(500),
-  }).strict(),
-  currency: z.string().regex(/^[A-Z]{3}$/),
-  confidence: z.enum(['observed', 'estimated', 'candidate', 'suggestion']),
-  priority: z.enum(['low', 'medium', 'high']),
-  priorityReason: z.string().min(1).max(500),
-  impactMinor: z.number().int().nonnegative().refine(Number.isSafeInteger).nullable(),
-  metrics: z.record(z.string().max(100), z.union([z.number().finite(), z.string().max(1_000), z.boolean(), z.null()])),
-  evidence: z.array(z.object({
-    label: z.string().min(1).max(200),
-    value: z.union([z.number().finite(), z.string().max(1_000)]),
-    source: z.string().min(1).max(200),
-    rule: z.string().min(1).max(1_000),
-  }).strict()).max(100),
-  limitations: z.array(z.string().min(1).max(1_000)).max(100),
-  calculatedAt: z.string().datetime(),
-  reviewStatus: z.enum(['new', 'reviewed', 'expected', 'dismissed', 'snoozed']),
-  snoozedUntil: z.string().refine(isIsoDate).optional(),
-  navigationTarget: z.enum(['/reports', '/movements', '/budgets', '/planning', '/goals']),
-}).strict().superRefine((finding, context) => {
-  if (finding.reviewStatus === 'snoozed' && !finding.snoozedUntil) {
-    context.addIssue({ code: 'custom', path: ['snoozedUntil'], message: 'Snoozed findings require an expiry date.' });
-  }
-  if (finding.reviewStatus !== 'snoozed' && finding.snoozedUntil !== undefined) {
-    context.addIssue({ code: 'custom', path: ['snoozedUntil'], message: 'Only snoozed findings may have an expiry date.' });
-  }
-});
 const IntelligenceDatesSchema = z.object({
   startDate: z.string().refine(isIsoDate, 'startDate must be a valid YYYY-MM-DD date.'),
   endDate: z.string().refine(isIsoDate, 'endDate must be a valid YYYY-MM-DD date.'),
@@ -352,7 +306,6 @@ function sanitizedErrorResponse(error: unknown): { statusCode: number; body: { e
   return { statusCode: 502, body: { error: { code: 'UPSTREAM_FAILURE', message: 'The local finance service could not complete this request.' } } };
 }
 
-
 function currencyFractionDigits(currency: string): number {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
 }
@@ -470,7 +423,6 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     if (!repository.isConfigured) return reply.code(503).send({ status: 'not_configured' });
     return { status: 'configured' };
   });
-
 
   async function currencyPreferences(): Promise<CurrencyPreferences> {
     return readCurrencyPreferences(config.actualDataDir, config.budgetCurrency);
@@ -740,16 +692,13 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
       if (typeof repository.importTransactions !== 'function') {
         return reply.code(503).send({ error: { code: 'IMPORT_NOT_SUPPORTED', message: 'The configured local adapter does not support transaction imports.' } });
       }
-      const [accounts, categories] = await Promise.all([
-        repository.listAccounts(),
-        repository.listCategories(),
-      ]);
+      const [accounts, categories, prefs] = await Promise.all([repository.listAccounts(), repository.listCategories(), currencyPreferences()]);
       const destinationAccount = accounts.find((account) => account.id === parsed.accountId && !account.closed);
       if (!destinationAccount) {
         return reply.code(400).send({ error: { code: 'INVALID_ACCOUNT', message: 'Choose an open account from the configured budget.' } });
       }
       if (parsed.sourceFormat === 'ofx') {
-        const destinationCurrency = destinationAccount.currencyCode?.trim().toUpperCase() ?? '';
+        const destinationCurrency = accountNativeCurrency(destinationAccount, prefs) ?? '';
         if (parsed.sourceCurrencyCode && destinationCurrency && parsed.sourceCurrencyCode !== destinationCurrency) {
           return reply.code(409).send({
             error: { code: 'IMPORT_CURRENCY_MISMATCH', message: 'The OFX statement currency does not match the destination account native currency. No transactions were written.' },
@@ -1220,7 +1169,6 @@ function monthsBefore(date: string, months: number): string {
     }
   });
 
-
   app.get('/api/v1/reviews/periodic', async (_request, reply) => {
     try {
       const state = await readPeriodicReviewState(config.actualDataDir);
@@ -1308,7 +1256,6 @@ function monthsBefore(date: string, months: number): string {
     }
   });
 
-
   function shiftPlanningMonth(month: string, offset: number): string {
     const year = Number(month.slice(0, 4));
     const monthNumber = Number(month.slice(5, 7));
@@ -1353,7 +1300,6 @@ function monthsBefore(date: string, months: number): string {
     const targetMonth = Number(targetDate.slice(0, 4)) * 12 + Number(targetDate.slice(5, 7)) - 1;
     if (targetMonth - currentMonth > 120) throw new RangeError('La fecha objetivo no puede superar diez años desde hoy.');
   }
-
 
   app.post('/api/v1/planning/conversation/preview', async (request, reply) => {
     return handlePlanningConversationPreview(request, reply, {

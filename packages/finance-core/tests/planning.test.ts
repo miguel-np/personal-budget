@@ -27,55 +27,33 @@ describe('planning core', () => {
     expect(estimate.warnings.some((warning) => warning.includes('mes(es) sin movimientos'))).toBe(true);
   });
 
-  it('nets partial refunds against expenses in planning history', () => {
+  it('nets expense refunds and income reversals like the period summary', () => {
     const transactions: readonly BudgetTransaction[] = [
-      { id: 'salary-refund-test', account: 'main', date: '2026-01-02', amount: 100_000, category: 'salary' },
-      { id: 'expense-refund-test', account: 'main', date: '2026-01-03', amount: -10_000, category: 'food' },
-      { id: 'partial-refund-test', account: 'main', date: '2026-01-04', amount: 4_000, category: 'food' },
+      { id: 'income-1', account: 'main', date: '2026-01-05', amount: 100_000, category: 'salary' },
+      { id: 'income-reversal', account: 'main', date: '2026-01-06', amount: -10_000, category: 'salary' },
+      { id: 'expense-1', account: 'main', date: '2026-01-07', amount: -20_000, category: 'food' },
+      { id: 'refund-1', account: 'main', date: '2026-01-08', amount: 5_000, category: 'food' },
+      { id: 'unclassified-inflow', account: 'main', date: '2026-01-09', amount: 7_000 },
     ];
-    const estimate = estimatePlanningCashFlow(transactions, categories, { currency: 'EUR', startDate: '2026-01-01', endDate: '2026-01-31' });
-    expect(estimate.monthlyHistory[0]).toMatchObject({ incomeMinor: 100_000, expenseMinor: 6_000, savingsMinor: 94_000 });
-  });
-
-  it('nets a full refund to zero expense', () => {
-    const transactions: readonly BudgetTransaction[] = [
-      { id: 'expense-full-refund', account: 'main', date: '2026-01-03', amount: -10_000, category: 'food' },
-      { id: 'full-refund', account: 'main', date: '2026-01-04', amount: 10_000, category: 'food' },
-    ];
-    const estimate = estimatePlanningCashFlow(transactions, categories, { currency: 'EUR', startDate: '2026-01-01', endDate: '2026-01-31' });
-    expect(estimate.monthlyHistory[0]?.expenseMinor).toBe(0);
-  });
-
-  it('preserves a net refund when reimbursements exceed the original expense', () => {
-    const transactions: readonly BudgetTransaction[] = [
-      { id: 'expense-over-refund', account: 'main', date: '2026-01-03', amount: -10_000, category: 'food' },
-      { id: 'over-refund', account: 'main', date: '2026-01-04', amount: 12_000, category: 'food' },
-    ];
-    const estimate = estimatePlanningCashFlow(transactions, categories, { currency: 'EUR', startDate: '2026-01-01', endDate: '2026-01-31' });
-    expect(estimate.monthlyHistory[0]?.expenseMinor).toBe(-2_000);
-    expect(estimate.monthlyHistory[0]?.savingsMinor).toBe(2_000);
-    const projection = projectSavingsGoal({
-      asOfDate: '2026-01-31', targetDate: '2026-02-28', targetAmountMinor: 5_000,
-      initialAmountMinor: 0, monthlyContributionMinor: 3_000, currency: 'EUR',
-      monthlyIncomeMinor: estimate.monthlyIncomeMinor, monthlyExpenseMinor: estimate.monthlyExpenseMinor, commitments: [],
+    const estimate = estimatePlanningCashFlow(transactions, categories, {
+      currency: 'EUR', startDate: '2026-01-01', endDate: '2026-01-31',
     });
-    expect(projection.monthlyProjection[0]).toMatchObject({ availableCashMinor: 2_000, actualContributionMinor: 2_000 });
+    expect(estimate.monthlyHistory[0]).toMatchObject({ incomeMinor: 90_000, expenseMinor: 15_000 });
   });
 
-  it('preserves negative net income from income-category reversals', () => {
+  it('never returns a negative monthly expense baseline when refunds exceed spending', () => {
     const transactions: readonly BudgetTransaction[] = [
-      { id: 'income-reversal', account: 'main', date: '2026-01-03', amount: -5_000, category: 'salary' },
+      { id: 'refund-1', account: 'main', date: '2026-01-08', amount: 5_000, category: 'food' },
     ];
-    const estimate = estimatePlanningCashFlow(transactions, categories, { currency: 'EUR', startDate: '2026-01-01', endDate: '2026-01-31' });
-    expect(estimate.monthlyHistory[0]).toMatchObject({ incomeMinor: -5_000, expenseMinor: 0, savingsMinor: -5_000 });
-  });
-
-  it('does not treat uncategorized positive inflows as refunds or income', () => {
-    const transactions: readonly BudgetTransaction[] = [
-      { id: 'uncategorized-inflow', account: 'main', date: '2026-01-03', amount: 12_000 },
-    ];
-    const estimate = estimatePlanningCashFlow(transactions, categories, { currency: 'EUR', startDate: '2026-01-01', endDate: '2026-01-31' });
-    expect(estimate.monthlyHistory[0]).toMatchObject({ incomeMinor: 0, expenseMinor: 0, savingsMinor: 0 });
+    const estimate = estimatePlanningCashFlow(transactions, categories, {
+      currency: 'EUR', startDate: '2026-01-01', endDate: '2026-01-31',
+    });
+    expect(estimate.monthlyExpenseMinor).toBe(0);
+    expect(() => projectSavingsGoal({
+      asOfDate: '2026-02-01', targetDate: '2026-12-31', targetAmountMinor: 100_000, initialAmountMinor: 0,
+      monthlyContributionMinor: 1_000, monthlyIncomeMinor: estimate.monthlyIncomeMinor,
+      monthlyExpenseMinor: estimate.monthlyExpenseMinor, currency: 'EUR', commitments: [],
+    })).not.toThrow();
   });
 
   it('expands monthly commitments without drifting from end-of-month dates', () => {

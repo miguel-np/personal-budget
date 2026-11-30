@@ -97,7 +97,11 @@ Los títulos describen el problema, no la prioridad. Una vez creadas las etiquet
 
 Una issue tendrá una etiqueta de prioridad, una de tipo y una o varias de área. La prioridad se ordena por impacto y riesgo, no por fecha ni por preferencia. No se debe quitar el prefijo histórico de prioridad de los títulos hasta haber creado y aplicado las etiquetas al backlog abierto.
 
-**Estado de aplicación:** en el snapshot auditado de 15-nov-2026, el backlog abierto no tenía estas etiquetas. La conexión de mantenimiento usada para esta intervención no expone una operación para crear etiquetas; por tanto, la taxonomía queda definida, pero su alta y aplicación masiva requieren una acción administrativa posterior. No se afirma que estén aplicadas.
+**Estado de aplicación:** las etiquetas `priority:*`, `type:*` y `area:*` se crearon en GitHub el 30-nov-2026 y se aplicaron a las diez issues abiertas en ese momento. El prefijo histórico `[Pn]` de los títulos se conserva por ahora; puede retirarse en una limpieza posterior, ya que la prioridad vive en las etiquetas.
+
+## Protección de `main`
+
+El 30-nov-2026 se configuró una **protección de rama clásica** (no un ruleset) en `main` y se comprobó tras guardarla: cambios solo mediante Pull Request, sin force-push ni borrado, y checks requeridos con la rama al día (`strict`): `quality`, `browser-e2e`, `actual-container-smoke`, `windows-quality`, `actual-update-acceptance` y `dependency-and-secret-scan`. No se exigen aprobaciones de revisores (mantenimiento unipersonal; revisar si cambia el equipo). `enforce_admins` está desactivado, así que los administradores quedan fuera de la regla. El repositorio pertenece a una cuenta personal y la lista de rulesets del repositorio está vacía.
 
 ## Cambios de alcance
 
