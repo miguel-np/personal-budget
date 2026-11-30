@@ -105,3 +105,16 @@ Medición sobre el contenido versionado de esta intervención, partiendo de `mai
 
 El plugin queda dentro del presupuesto de 600 líneas y 40 KiB. `app.ts` sigue por encima de ese presupuesto: conserva la composición Fastify, hooks y rutas de otros dominios, por lo que esta extracción es progreso incremental y no la finalización de la modularización global. La equivalencia de comportamiento se valida con las pruebas API existentes de planificación y debe confirmarse en CI sobre el SHA definitivo de la PR.
 
+## Extracción de mejoras presupuestarias — issue #175
+
+La PR asociada traslada las seis rutas de `/api/v1/budget-improvements` a `services/api/src/budget-improvement-routes.ts`. El composition root conserva el servicio de ensamblado de contexto y lo inyecta como callback tipado; el plugin posee sus schemas HTTP y coordina las operaciones de persistencia ya existentes.
+
+Medición sobre la rama de trabajo a partir de `main` en `4abf51104dda815a2e737be7b1e04ed8423425b0`:
+
+| Fichero | Antes | Después |
+|---|---:|---:|
+| `services/api/src/app.ts` | 1.516 líneas · 79.080 bytes | 1303 líneas · 67.145 bytes |
+| `services/api/src/budget-improvement-routes.ts` | No existía | 255 líneas · 13.416 bytes |
+
+La extracción es estructural: mantiene los cuerpos de las seis rutas y la lógica financiera existentes. `app.ts` continúa por encima del presupuesto general y debe seguir reduciéndose por dominios independientes.
+
