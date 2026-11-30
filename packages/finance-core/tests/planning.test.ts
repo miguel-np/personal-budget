@@ -54,6 +54,20 @@ describe('planning core', () => {
     const estimate = estimatePlanningCashFlow(transactions, categories, { currency: 'EUR', startDate: '2026-01-01', endDate: '2026-01-31' });
     expect(estimate.monthlyHistory[0]?.expenseMinor).toBe(-2_000);
     expect(estimate.monthlyHistory[0]?.savingsMinor).toBe(2_000);
+    const projection = projectSavingsGoal({
+      asOfDate: '2026-01-31', targetDate: '2026-02-28', targetAmountMinor: 5_000,
+      initialAmountMinor: 0, monthlyContributionMinor: 3_000, currency: 'EUR',
+      monthlyIncomeMinor: estimate.monthlyIncomeMinor, monthlyExpenseMinor: estimate.monthlyExpenseMinor, commitments: [],
+    });
+    expect(projection.monthlyProjection[0]).toMatchObject({ availableCashMinor: 2_000, actualContributionMinor: 2_000 });
+  });
+
+  it('preserves negative net income from income-category reversals', () => {
+    const transactions: readonly BudgetTransaction[] = [
+      { id: 'income-reversal', account: 'main', date: '2026-01-03', amount: -5_000, category: 'salary' },
+    ];
+    const estimate = estimatePlanningCashFlow(transactions, categories, { currency: 'EUR', startDate: '2026-01-01', endDate: '2026-01-31' });
+    expect(estimate.monthlyHistory[0]).toMatchObject({ incomeMinor: -5_000, expenseMinor: 0, savingsMinor: -5_000 });
   });
 
   it('does not treat uncategorized positive inflows as refunds or income', () => {

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { convertAmountMinor } from '@personal-budget/finance-core';
+import { convertAmountMinor, normalizeCurrencyCode } from '@personal-budget/finance-core';
 import type { BudgetAccount, BudgetRepository } from '@personal-budget/finance-core';
 import { z, ZodError } from 'zod';
 import type { AppConfig } from './config.js';
@@ -74,10 +74,7 @@ function dayAge(from: string, to: string): number {
   return Math.floor((Date.parse(to + 'T00:00:00.000Z') - Date.parse(from + 'T00:00:00.000Z')) / 86_400_000);
 }
 function accountCurrency(account: BudgetAccount, overrides: Readonly<Record<string, string>>): string | null {
-  const nativeCurrency = account.currencyCode;
-  if (typeof nativeCurrency === 'string' && /^[A-Z]{3}$/.test(nativeCurrency)) return nativeCurrency;
-  const override = overrides[account.id];
-  return typeof override === 'string' && /^[A-Z]{3}$/.test(override) ? override : null;
+  return normalizeCurrencyCode(account.currencyCode) ?? normalizeCurrencyCode(overrides[account.id]);
 }
 function safeDisplayName(value: string): string { return value.replace(/[\r\n"\\]/g, '_').slice(0, 160); }
 
@@ -263,33 +260,39 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
       let externalLiabilitiesMinor = 0;
       const unclassifiedAccountIds: string[] = [];
       const unconvertibleAccountIds: string[] = [];
-      for (const account of includedAccounts) {
-        const classification = accountClassifications.get(account.id);
-        if (!classification) { complete = false; actualComplete = false; unclassifiedAccountIds.push(account.id); continue; }
-        if (account.currentBalanceMinor === null) { complete = false; actualComplete = false; unconvertibleAccountIds.push(account.id); continue; }
-        const conversion = convertAmountMinor(account.currentBalanceMinor, accountCurrency(account, preferences.accountCurrencyOverrides), displayCurrency, todayDate, preferences.exchangeRates);
-        if (conversion.amountMinor === null) { complete = false; actualComplete = false; unconvertibleAccountIds.push(account.id); continue; }
-        const amount = classification === 'liability' ? -Math.abs(conversion.amountMinor) : conversion.amountMinor;
-        actualMinor += amount;
-        if (classification === 'liability') actualLiabilitiesMinor += Math.abs(conversion.amountMinor);
-        else actualAssetsMinor += conversion.amountMinor;
+      function calculateActual(): void {
+        for (const account of includedAccounts) {
+          const classification = accountClassifications.get(account.id);
+          if (!classification) { complete = false; actualComplete = false; unclassifiedAccountIds.push(account.id); continue; }
+          if (account.currentBalanceMinor === null) { complete = false; actualComplete = false; unconvertibleAccountIds.push(account.id); continue; }
+          const conversion = convertAmountMinor(account.currentBalanceMinor, accountCurrency(account, preferences.accountCurrencyOverrides), displayCurrency, todayDate, preferences.exchangeRates);
+          if (conversion.amountMinor === null) { complete = false; actualComplete = false; unconvertibleAccountIds.push(account.id); continue; }
+          const amount = classification === 'liability' ? -Math.abs(conversion.amountMinor) : conversion.amountMinor;
+          actualMinor += amount;
+          if (classification === 'liability') actualLiabilitiesMinor += Math.abs(conversion.amountMinor);
+          else actualAssetsMinor += conversion.amountMinor;
+        }
       }
       const staleAssets: string[] = [];
       const missingValuations: string[] = [];
       const excludedAsDuplicates: string[] = [];
-      for (const item of externalItems) {
-        if (!item.includeInNetWorth || item.actualAccountId) { excludedAsDuplicates.push(item.id); continue; }
-        const valuation = latestValuation(item);
-        if (!valuation) { complete = false; missingValuations.push(item.id); continue; }
-        const age = dayAge(valuation.valuedAt, todayDate);
-        if (age < 0 || age > wealth.settings.staleAfterDays) { complete = false; staleAssets.push(item.id); continue; }
-        const conversion = convertAmountMinor(valuation.amountMinor, valuation.currency, displayCurrency, valuation.valuedAt, preferences.exchangeRates);
-        if (conversion.amountMinor === null) { complete = false; staleAssets.push(item.id); continue; }
-        const amount = isLiability(item.kind) ? -Math.abs(conversion.amountMinor) : conversion.amountMinor;
-        externalMinor += amount;
-        if (isLiability(item.kind)) externalLiabilitiesMinor += conversion.amountMinor;
-        else externalAssetsMinor += conversion.amountMinor;
+      function calculateExternal(): void {
+        for (const item of externalItems) {
+          if (!item.includeInNetWorth || item.actualAccountId) { excludedAsDuplicates.push(item.id); continue; }
+          const valuation = latestValuation(item);
+          if (!valuation) { complete = false; missingValuations.push(item.id); continue; }
+          const age = dayAge(valuation.valuedAt, todayDate);
+          if (age < 0 || age > wealth.settings.staleAfterDays) { complete = false; staleAssets.push(item.id); continue; }
+          const conversion = convertAmountMinor(valuation.amountMinor, valuation.currency, displayCurrency, valuation.valuedAt, preferences.exchangeRates);
+          if (conversion.amountMinor === null) { complete = false; staleAssets.push(item.id); continue; }
+          const amount = isLiability(item.kind) ? -Math.abs(conversion.amountMinor) : conversion.amountMinor;
+          externalMinor += amount;
+          if (isLiability(item.kind)) externalLiabilitiesMinor += conversion.amountMinor;
+          else externalAssetsMinor += conversion.amountMinor;
+        }
       }
+      calculateActual();
+      calculateExternal();
       totalMinor = actualMinor + externalMinor;
       if (![actualMinor, externalMinor, totalMinor, actualAssetsMinor, actualLiabilitiesMinor, externalAssetsMinor, externalLiabilitiesMinor].every(Number.isSafeInteger)) {
         complete = false;
@@ -462,68 +465,75 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
           const value = await readWealthData(directory);
           add(dataset, 1, 'personal-budget-manual-valuations', value, value.assets.length + value.accountClassifications.length);
         } else if (dataset === 'budgets') {
-          const months = query.budgetMonths?.split(',').map((item) => item.trim()).filter(Boolean) ?? [today().slice(0, 7)];
-          const requestedMonths = [...new Set(z.array(z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)).min(1).max(12).parse(months))];
-          const budgetRepository = repository as BudgetRepository & {
-            getBudgetMonth?: (month: string) => Promise<{ readonly month: string; readonly totalBudgeted?: number | null; readonly totalSpent?: number | null; readonly totalBalance?: number | null; readonly totalIncome?: number | null; readonly incomeAvailable?: number | null; readonly toBudget?: number | null; readonly categoryGroups: readonly { readonly id: string; readonly name: string; readonly is_income?: boolean; readonly hidden?: boolean; readonly categories?: readonly { readonly id: string; readonly name: string; readonly budgeted?: number | null; readonly spent?: number | null; readonly balance?: number | null; readonly hidden?: boolean; readonly carryover?: boolean | null }[] }[] }>;
-            getBudgetAllocations?: (month: string) => Promise<readonly { readonly categoryId: string; readonly amountMinor: number }[]>;
-          };
-          if (typeof budgetRepository.getBudgetMonth !== 'function') {
-            manifest.push({ id: dataset, schemaVersion: 1, source: 'actual-budget-api', recordCount: 0, included: false, limitations: ['El adaptador conectado no expone la consulta mensual de presupuestos; no se ha generado un conjunto vacío engañoso.'] });
-            continue;
-          }
-          const categories = await repository.listCategories();
-          const categoriesById = new Map(categories.map((category) => [category.id, category]));
-          const budgetSnapshots = [];
-          let recordCount = 0;
-          let explicitAllocationAvailable = true;
-          for (const month of requestedMonths) {
-            const [budget, allocations] = await Promise.all([
-              budgetRepository.getBudgetMonth(month),
-              typeof budgetRepository.getBudgetAllocations === 'function' ? budgetRepository.getBudgetAllocations(month) : Promise.resolve(null),
-            ]);
-            if (allocations === null) explicitAllocationAvailable = false;
-            const allocationByCategory = new Map((allocations ?? []).map((item) => [item.categoryId, item.amountMinor]));
-            const groups = budget.categoryGroups.map((group) => ({
-              id: group.id, name: group.name, isIncome: group.is_income ?? false,
-              categories: (group.categories ?? []).map((category) => {
-                recordCount += 1;
-                const explicit = allocationByCategory.get(category.id);
-                const metadata = categoriesById.get(category.id);
-                return {
-                  id: category.id, name: metadata?.name ?? category.name,
-                  budgetedMinor: allocations !== null ? (explicit ?? 0) : (category.budgeted ?? null),
-                  spentMinor: category.spent === undefined || category.spent === null ? null : Math.abs(category.spent),
-                  availableMinor: category.balance ?? null,
-                  hidden: category.hidden ?? group.hidden ?? false,
-                  categoryGroup: group.name, state: allocations !== null ? (explicit === undefined ? 'unbudgeted' : explicit === 0 ? 'zero' : 'budgeted') : 'allocation-detail-unavailable',
-                };
-              }),
-            }));
-            budgetSnapshots.push({
-              month: budget.month,
-              totals: { totalBudgetedMinor: budget.totalBudgeted ?? null, totalSpentMinor: budget.totalSpent === undefined || budget.totalSpent === null ? null : Math.abs(budget.totalSpent), totalBalanceMinor: budget.totalBalance ?? null, totalIncomeMinor: budget.totalIncome ?? null, incomeAvailableMinor: budget.incomeAvailable ?? null, toBudgetMinor: budget.toBudget ?? null },
-              groups,
-              source: 'actual-budget-api',
-            });
-          }
-          add(dataset, 1, 'actual-budget-api', { months: budgetSnapshots }, recordCount, explicitAllocationAvailable ? [] : ['El adaptador no expone asignaciones de presupuesto explícitas; no se puede distinguir un cero guardado de una categoría sin asignación.']);
-        } else if (dataset === 'documents') {
-          const index = await readDocumentIndex(directory);
-          const files: Array<{ documentId: string; fileName: string; mediaType: string; base64: string }> = [];
-          if (query.includeDocumentFiles === 'true') {
-            let total = 0;
-            for (const record of index.documents) {
-              const contents = await readDocumentFile(directory, record);
-              total += contents.length;
-              if (total > 20 * 1024 * 1024) return error(reply, 413, 'PORTABLE_EXPORT_TOO_LARGE', 'Selecciona menos documentos: la exportación portable admite hasta 20 MiB de contenido binario.');
-              files.push({ documentId: record.id, fileName: record.fileName, mediaType: record.mediaType, base64: contents.toString('base64') });
+          async function exportBudgets(): Promise<void> {
+            const months = query.budgetMonths?.split(',').map((item) => item.trim()).filter(Boolean) ?? [today().slice(0, 7)];
+            const requestedMonths = [...new Set(z.array(z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/)).min(1).max(12).parse(months))];
+            const budgetRepository = repository as BudgetRepository & {
+              getBudgetMonth?: (month: string) => Promise<{ readonly month: string; readonly totalBudgeted?: number | null; readonly totalSpent?: number | null; readonly totalBalance?: number | null; readonly totalIncome?: number | null; readonly incomeAvailable?: number | null; readonly toBudget?: number | null; readonly categoryGroups: readonly { readonly id: string; readonly name: string; readonly is_income?: boolean; readonly hidden?: boolean; readonly categories?: readonly { readonly id: string; readonly name: string; readonly budgeted?: number | null; readonly spent?: number | null; readonly balance?: number | null; readonly hidden?: boolean; readonly carryover?: boolean | null }[] }[] }>;
+              getBudgetAllocations?: (month: string) => Promise<readonly { readonly categoryId: string; readonly amountMinor: number }[]>;
+            };
+            if (typeof budgetRepository.getBudgetMonth !== 'function') {
+              manifest.push({ id: dataset, schemaVersion: 1, source: 'actual-budget-api', recordCount: 0, included: false, limitations: ['El adaptador conectado no expone la consulta mensual de presupuestos; no se ha generado un conjunto vacío engañoso.'] });
+              return;
             }
+            const categories = await repository.listCategories();
+            const categoriesById = new Map(categories.map((category) => [category.id, category]));
+            const budgetSnapshots = [];
+            let recordCount = 0;
+            let explicitAllocationAvailable = true;
+            for (const month of requestedMonths) {
+              const [budget, allocations] = await Promise.all([
+                budgetRepository.getBudgetMonth(month),
+                typeof budgetRepository.getBudgetAllocations === 'function' ? budgetRepository.getBudgetAllocations(month) : Promise.resolve(null),
+              ]);
+              if (allocations === null) explicitAllocationAvailable = false;
+              const allocationByCategory = new Map((allocations ?? []).map((item) => [item.categoryId, item.amountMinor]));
+              const groups = budget.categoryGroups.map((group) => ({
+                id: group.id, name: group.name, isIncome: group.is_income ?? false,
+                categories: (group.categories ?? []).map((category) => {
+                  recordCount += 1;
+                  const explicit = allocationByCategory.get(category.id);
+                  const metadata = categoriesById.get(category.id);
+                  return {
+                    id: category.id, name: metadata?.name ?? category.name,
+                    budgetedMinor: allocations !== null ? (explicit ?? 0) : (category.budgeted ?? null),
+                    spentMinor: category.spent === undefined || category.spent === null ? null : Math.abs(category.spent),
+                    availableMinor: category.balance ?? null,
+                    hidden: category.hidden ?? group.hidden ?? false,
+                    categoryGroup: group.name, state: allocations !== null ? (explicit === undefined ? 'unbudgeted' : explicit === 0 ? 'zero' : 'budgeted') : 'allocation-detail-unavailable',
+                  };
+                }),
+              }));
+              budgetSnapshots.push({
+                month: budget.month,
+                totals: { totalBudgetedMinor: budget.totalBudgeted ?? null, totalSpentMinor: budget.totalSpent === undefined || budget.totalSpent === null ? null : Math.abs(budget.totalSpent), totalBalanceMinor: budget.totalBalance ?? null, totalIncomeMinor: budget.totalIncome ?? null, incomeAvailableMinor: budget.incomeAvailable ?? null, toBudgetMinor: budget.toBudget ?? null },
+                groups,
+                source: 'actual-budget-api',
+              });
+            }
+            add(dataset, 1, 'actual-budget-api', { months: budgetSnapshots }, recordCount, explicitAllocationAvailable ? [] : ['El adaptador no expone asignaciones de presupuesto explícitas; no se puede distinguir un cero guardado de una categoría sin asignación.']);
           }
-          add(dataset, 1, 'personal-budget-local-files', {
-            metadata: index,
-            ...(query.includeDocumentFiles === 'true' ? { files } : {}),
-          }, index.documents.length, query.includeDocumentFiles === 'true' ? [] : ['Se exportan los metadatos y vínculos; el contenido binario de los justificantes queda fuera.']);
+          await exportBudgets();
+        } else if (dataset === 'documents') {
+          async function exportDocuments(): Promise<boolean> {
+            const index = await readDocumentIndex(directory);
+            const files: Array<{ documentId: string; fileName: string; mediaType: string; base64: string }> = [];
+            if (query.includeDocumentFiles === 'true') {
+              let total = 0;
+              for (const record of index.documents) {
+                const contents = await readDocumentFile(directory, record);
+                total += contents.length;
+                if (total > 20 * 1024 * 1024) return false;
+                files.push({ documentId: record.id, fileName: record.fileName, mediaType: record.mediaType, base64: contents.toString('base64') });
+              }
+            }
+            add(dataset, 1, 'personal-budget-local-files', {
+              metadata: index,
+              ...(query.includeDocumentFiles === 'true' ? { files } : {}),
+            }, index.documents.length, query.includeDocumentFiles === 'true' ? [] : ['Se exportan los metadatos y vínculos; el contenido binario de los justificantes queda fuera.']);
+            return true;
+          }
+          if (!await exportDocuments()) return error(reply, 413, 'PORTABLE_EXPORT_TOO_LARGE', 'Selecciona menos documentos: la exportación portable admite hasta 20 MiB de contenido binario.');
         }
       }
       const [exportCurrency, exportScope] = await Promise.all([

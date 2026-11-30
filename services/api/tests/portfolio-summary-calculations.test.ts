@@ -67,6 +67,24 @@ describe('wealth summary financial calculations', () => {
     expect(summary.json().data.netWorthMinor).toBe(108_000);
   });
 
+  it('normalizes native currency before considering an override', async () => {
+    const { app, directory } = await createTestApp(createRepository([{ ...account, currencyCode: ' usd ' }]));
+    await writeCurrencyPreferences(directory, {
+      displayCurrency: 'USD',
+      accountCurrencyOverrides: { 'actual-account-001': 'EUR' },
+      exchangeRates: [],
+    });
+    const classification = await app.inject({
+      method: 'PUT', url: '/api/v1/wealth/accounts/actual-account-001/classification',
+      payload: { classification: 'asset' },
+    });
+    expect(classification.statusCode).toBe(200);
+    const summary = await app.inject({ method: 'GET', url: '/api/v1/wealth/summary' });
+    expect(summary.statusCode).toBe(200);
+    expect(summary.json().data.status).toBe('available');
+    expect(summary.json().data.actual.netWorthMinor).toBe(100_000);
+  });
+
   it('does not publish an Actual subtotal when account coverage is incomplete', async () => {
     const accounts: readonly BudgetAccount[] = [
       { ...account, currencyCode: 'EUR' },
