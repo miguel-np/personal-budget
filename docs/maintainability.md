@@ -100,8 +100,8 @@ Medición sobre el contenido versionado de esta intervención, partiendo de `mai
 
 | Fichero | Antes | Después |
 |---|---:|---:|
-| `services/api/src/app.ts` | 1.858 líneas · 100.595 bytes | 1.517 líneas · 79,061 bytes |
-| `services/api/src/planning-routes.ts` | No existía | 438 líneas · 24,787 bytes |
+| `services/api/src/app.ts` | 1.858 líneas · 100.595 bytes | 1.517 líneas · 79.061 bytes |
+| `services/api/src/planning-routes.ts` | No existía | 438 líneas · 24.787 bytes |
 
 El plugin queda dentro del presupuesto de 600 líneas y 40 KiB. `app.ts` sigue por encima de ese presupuesto: conserva la composición Fastify, hooks y rutas de otros dominios, por lo que esta extracción es progreso incremental y no la finalización de la modularización global. La equivalencia de comportamiento se valida con las pruebas API existentes de planificación y debe confirmarse en CI sobre el SHA definitivo de la PR.
 

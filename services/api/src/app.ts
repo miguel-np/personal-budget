@@ -14,7 +14,6 @@ import { readCurrencyPreferences } from './currency-preferences.js';
 import type { CurrencyPreferences } from './currency-preferences.js';
 import { AccountScopeError, readAccountScope, resolveAccountScope } from './account-scope.js';
 import type { AccountScopePreference, AccountScopeMetadata } from './account-scope.js';
-
 import type { StoredPlanningCommitment } from './planning-store.js';
 import { updateFindingReviewState } from './intelligence-store.js';
 import { readPeriodicReviewState, updatePeriodicReviewItem } from './periodic-review-store.js';
