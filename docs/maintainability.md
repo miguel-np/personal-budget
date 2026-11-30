@@ -82,7 +82,7 @@ Antes de cada extracción:
 
 El gate npm run quality:repo convierte en comprobaciones automáticas parte de estas reglas:
 
-- Los workspaces no pueden importar internals de capas superiores ni dependencias reservadas a otro componente. La API puede depender de finance-core y actual-adapter; el adaptador puede depender de finance-core; el frontend y MCP permanecen aislados de los paquetes de backend.
+- Los workspaces no pueden importar internals de capas superiores ni dependencias reservadas a otro componente. La API puede depender de app-config, finance-core y actual-adapter; la web solo puede depender de app-config; el adaptador puede depender de finance-core; MCP permanece aislado de los paquetes de backend.
 - Los paquetes internos declarados en los manifiestos deben respetar la misma dirección de dependencias.
 - Los ficheros nuevos de código no pueden superar 600 líneas ni 40 KiB.
 - Un fichero heredado que ya supere alguno de esos límites no puede crecer en líneas ni bytes en una contribución.

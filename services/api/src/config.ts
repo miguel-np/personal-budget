@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { parseMagicDnsOrigin } from '@personal-budget/app-config';
 
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 const DEFAULT_ALLOWED_ORIGINS = [
@@ -10,39 +11,40 @@ const DEFAULT_ALLOWED_ORIGINS = [
   'http://localhost:3000',
 ];
 
+function parseAuthority(authorityText: string): { hostname: string; portText: string | undefined } | undefined {
+  if (authorityText.startsWith('[')) {
+    const closingBracket = authorityText.indexOf(']');
+    if (closingBracket < 0) return undefined;
+    const hostname = authorityText.slice(1, closingBracket).toLowerCase();
+    if (!/^[0-9a-f:]+$/i.test(hostname)) return undefined;
+    const suffix = authorityText.slice(closingBracket + 1);
+    if (suffix === '') return { hostname, portText: undefined };
+    if (!suffix.startsWith(':')) return undefined;
+    const portText = suffix.slice(1);
+    return /^[0-9]{1,5}$/.test(portText) ? { hostname, portText } : undefined;
+  }
+  const authority = /^([a-z0-9.-]+)(?::([0-9]{1,5}))?$/i.exec(authorityText);
+  if (!authority?.[1]) return undefined;
+  return { hostname: authority[1].toLowerCase(), portText: authority[2] };
+}
+
+function isValidPort(portText: string | undefined): boolean {
+  if (portText === undefined) return true;
+  const port = Number(portText);
+  return Number.isInteger(port) && port >= 1 && port <= 65_535 && String(port) === portText;
+}
+
 function isLoopbackUrl(value: string): boolean {
   try {
     const parsed = new URL(value);
     const separator = value.indexOf('://');
     if (separator < 0) return false;
-    const authorityText = value.slice(separator + 3).split(/[/?#]/, 1)[0]!;
-
-    let hostname: string | undefined;
-    let portText: string | undefined;
-    if (authorityText.startsWith('[')) {
-      const closingBracket = authorityText.indexOf(']');
-      if (closingBracket < 0) return false;
-      hostname = authorityText.slice(1, closingBracket).toLowerCase();
-      if (!/^[0-9a-f:]+$/i.test(hostname)) return false;
-      const suffix = authorityText.slice(closingBracket + 1);
-      if (suffix !== '') {
-        if (!suffix.startsWith(':')) return false;
-        portText = suffix.slice(1);
-        if (!/^[0-9]{1,5}$/.test(portText)) return false;
-      }
-    } else {
-      const authority = /^([a-z0-9.-]+)(?::([0-9]{1,5}))?$/i.exec(authorityText);
-      hostname = authority?.[1]?.toLowerCase();
-      portText = authority?.[2];
-      if (!authority) return false;
-    }
-
-    const port = portText === undefined ? undefined : Number(portText);
+    const authority = parseAuthority(value.slice(separator + 3).split(/[/?#]/, 1)[0]!);
     return Boolean(
-      hostname &&
-      LOCAL_HOSTS.has(hostname) &&
+      authority &&
+      LOCAL_HOSTS.has(authority.hostname) &&
       (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
-      (port === undefined || (Number.isInteger(port) && port >= 1 && port <= 65_535 && String(port) === portText)),
+      isValidPort(authority.portText),
     );
   } catch {
     return false;
@@ -106,6 +108,7 @@ const EnvironmentSchema = z.object({
   ACTUAL_DATA_DIR: z.string().trim().min(1).max(1024).default('./.local/actual-api'),
   BUDGET_CURRENCY: z.string().regex(/^[A-Z]{3}$/).default('EUR'),
   APP_ALLOWED_ORIGINS: z.string().default(DEFAULT_ALLOWED_ORIGINS.join(',')),
+  APP_MAGICDNS_ORIGIN: z.string().optional(),
 });
 
 export interface AppConfig {
@@ -139,6 +142,7 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
   const normalizedBudgetId = parsed.ACTUAL_BUDGET_ID?.trim();
   const normalizedPassword = parsed.ACTUAL_SERVER_PASSWORD;
   const normalizedModel = parsed.OLLAMA_MODEL?.trim();
+  const magicDnsOrigin = parseMagicDnsOrigin(parsed.APP_MAGICDNS_ORIGIN);
 
   return {
     environment: parsed.NODE_ENV,
@@ -163,6 +167,6 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     ...(normalizedBudgetId ? { actualBudgetId: normalizedBudgetId } : {}),
     actualDataDir: parsed.ACTUAL_DATA_DIR,
     budgetCurrency: parsed.BUDGET_CURRENCY,
-    allowedOrigins: parseAllowedOrigins(parsed.APP_ALLOWED_ORIGINS),
+    allowedOrigins: [...new Set([...parseAllowedOrigins(parsed.APP_ALLOWED_ORIGINS), ...(magicDnsOrigin ? [magicDnsOrigin] : [])])],
   };
 }

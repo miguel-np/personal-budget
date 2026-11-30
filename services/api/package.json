@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@personal-budget/app-config": "0.1.0",
     "@personal-budget/actual-adapter": "0.1.0",
     "@personal-budget/finance-core": "0.1.0",
     "@fastify/helmet": "13.2.0",

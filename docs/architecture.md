@@ -20,9 +20,9 @@ flowchart TD
 
 ## Frontera del navegador y runtime local
 
-El frontend compilado se sirve en loopback y entrega una CSP efectiva desde Vite Preview. La política permite scripts, hojas de estilo y conexiones del mismo origen, limita imágenes/fuentes a los esquemas locales necesarios y bloquea objetos, framing, bases y formularios externos. No habilita `unsafe-eval` ni `unsafe-inline` en scripts o elementos de estilo. La única excepción es `style-src-attr 'unsafe-inline'`, limitada a atributos dinámicos usados por barras de progreso; `style-src-elem` sigue restringido a recursos del mismo origen. El servidor de desarrollo y Preview aceptan solo los hosts loopback previstos y no habilitan CORS general. Ni Vite Preview ni Helmet emiten HSTS en el runtime HTTP local.
+El frontend compilado se sirve en loopback y entrega una CSP efectiva desde Vite Preview. La política permite scripts, hojas de estilo y conexiones del mismo origen, limita imágenes/fuentes a los esquemas locales necesarios y bloquea objetos, framing, bases y formularios externos. No habilita `unsafe-eval` ni `unsafe-inline` en scripts o elementos de estilo. La única excepción es `style-src-attr 'unsafe-inline'`, limitada a atributos dinámicos usados por barras de progreso; `style-src-elem` sigue restringido a recursos del mismo origen. El servidor de desarrollo y Preview permiten el hostname MagicDNS configurado opcionalmente, además de los hosts locales, y no habilitan CORS general. Ni Vite Preview ni Helmet emiten HSTS en el runtime HTTP local.
 
-La API comprueba Host, Origin, Referer y Fetch Metadata mediante un hook `onRequest`, anterior al parseo del cuerpo y a los controladores. Host debe pertenecer a los hostnames loopback y puertos configurados. Origin debe coincidir exactamente con `APP_ALLOWED_ORIGINS`; `null`, duplicados y valores malformados se rechazan. Referer, cuando aparece, debe tener un origen permitido. Las peticiones marcadas como `cross-site` se rechazan.
+La API comprueba Host, Origin, Referer y Fetch Metadata mediante un hook `onRequest`, anterior al parseo del cuerpo y a los controladores. Host debe pertenecer a los hostnames loopback y puertos configurados o al origin exacto opcional `APP_MAGICDNS_ORIGIN`. Origin debe coincidir exactamente con `APP_ALLOWED_ORIGINS` o ese origin MagicDNS; `null`, duplicados y valores malformados se rechazan. Referer, cuando aparece, debe tener un origen permitido. Las peticiones marcadas como `cross-site` se rechazan. El acceso opcional mediante Tailscale Serve termina HTTPS antes de Vite y conserva el proxy del mismo origen hacia la API; no habilita CORS general ni autenticación propia.
 
 Las peticiones sin cabeceras de procedencia de navegador se conservan para herramientas locales/automatización. Esta decisión no autentica al llamante y no impide que un proceso local invoque la API directamente. No se confía en `X-Forwarded-Host` ni se habilita exposición LAN/Internet. CORS es una política de navegador, no el control de autorización del backend.
 
@@ -42,6 +42,7 @@ Las peticiones sin cabeceras de procedencia de navegador se conservan para herra
 |---|---|---|
 | Frontend | Dashboard, formularios, gráficos, chat y confirmaciones | No guarda credenciales ni llama directamente a Actual/Ollama/SearXNG. |
 | Backend | Validación, ámbito, permisos, límites, cálculo coordinado y persistencia | Escucha en loopback por defecto. |
+| packages/app-config | Validación de configuración compartida entre API y herramientas web | No depende de capas de aplicación ni de servicios. |
 | packages/finance-core | Contratos de dominio y cálculos financieros deterministas | No conoce SDK ni transporte del proveedor. |
 | services/actual-adapter | Inicializar @actual-app/api, abrir presupuesto y adaptar estructuras/errores | Único paquete runtime que importa el SDK. |
 | Actual Budget | Fuente de verdad de cuentas, categorías, presupuestos y movimientos | No se modifica SQLite ni archivos internos directamente. |
@@ -54,7 +55,7 @@ Las peticiones sin cabeceras de procedencia de navegador se conservan para herra
 
 ## Fuente de verdad y dominio financiero
 
-Actual Budget conserva la fuente de verdad. services/api depende de BudgetRepository y de contratos neutrales declarados en finance-core. El adaptador traduce tipos y errores específicos de Actual; los scripts operativos son excepciones documentadas. La suite de conformidad permite probar otro proveedor sin sustituir automáticamente el libro de datos.
+Actual Budget conserva la fuente de verdad. services/api depende de BudgetRepository y de contratos neutrales declarados en finance-core. El adaptador traduce tipos y errores específicos de Actual; los scripts operativos son excepciones documentadas. La configuración neutral compartida vive en app-config y no depende de la API. La suite de conformidad permite probar otro proveedor sin sustituir automáticamente el libro de datos.
 
 Los cálculos se realizan con importes en unidades menores enteras. Las monedas distintas no se suman sin conversión local explícita y fechada; los datos desconocidos permanecen desconocidos, no se convierten en cero.
 

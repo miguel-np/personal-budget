@@ -4,6 +4,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   resolve: {
     alias: [
+      { find: '@personal-budget/app-config', replacement: fileURLToPath(new URL('./packages/app-config/src/index.ts', import.meta.url)) },
       { find: '@personal-budget/finance-core', replacement: fileURLToPath(new URL('./packages/finance-core/src/index.ts', import.meta.url)) },
       { find: '@personal-budget/actual-adapter', replacement: fileURLToPath(new URL('./services/actual-adapter/src/index.ts', import.meta.url)) },
     ],
@@ -18,6 +19,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       include: [
+        'packages/app-config/src/**/*.ts',
         'packages/finance-core/src/**/*.ts',
         'services/actual-adapter/src/**/*.ts',
         'services/api/src/**/*.ts',
