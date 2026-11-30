@@ -738,8 +738,7 @@ describe('local API', () => {
     expect(data.period.endDate).toBe(today);
     const previousMonthLastDay = new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1, 0));
     const previousMonthStart = previousMonthLastDay.toISOString().slice(0, 7) + '-01';
-    const isMonthEnd = today === new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0)).toISOString().slice(0, 10);
-    const previousMonthEndDay = isMonthEnd ? previousMonthLastDay.getUTCDate() : Math.min(Number(today.slice(8, 10)), previousMonthLastDay.getUTCDate());
+    const previousMonthEndDay = Math.min(Number(today.slice(8, 10)), previousMonthLastDay.getUTCDate());
     const previousMonthEnd = previousMonthStart.slice(0, 8) + String(previousMonthEndDay).padStart(2, '0');
     expect(data.comparison.period).toEqual({ startDate: previousMonthStart, endDate: previousMonthEnd });
     expect(data.warnings.some((warning: string) => warning.includes('incompleto'))).toBe(
