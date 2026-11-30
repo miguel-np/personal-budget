@@ -18,6 +18,8 @@ test('enforces workspace dependency direction', () => {
   assert.match(getImportBoundaryViolation('packages/finance-core/src/domain.ts', '@personal-budget/actual-adapter') ?? '', /forbidden workspace boundary/u);
   assert.match(getImportBoundaryViolation('apps/web/src/App.tsx', '@actual-app/api') ?? '', /exclusively to services\/actual-adapter/u);
   assert.equal(getImportBoundaryViolation('services/api/src/app.ts', '@personal-budget/finance-core'), undefined);
+  assert.equal(getImportBoundaryViolation('apps/web/vite.config.ts', '@personal-budget/app-config'), undefined);
+  assert.equal(getImportBoundaryViolation('packages/finance-core/src/domain.ts', '@personal-budget/app-config')?.includes('forbidden workspace boundary'), true);
   assert.equal(getImportBoundaryViolation('services/actual-adapter/src/adapter.ts', '@actual-app/api'), undefined);
 });
 
@@ -57,6 +59,9 @@ test('enforces internal workspace boundaries across every dependency section', (
   assert.match(violations[1] ?? '', /peerDependencies/u);
   assert.equal(getManifestBoundaryViolations('services/api/package.json', {
     devDependencies: { '@personal-budget/finance-core': '0.1.0' },
+  }).length, 0);
+  assert.equal(getManifestBoundaryViolations('apps/web/package.json', {
+    dependencies: { '@personal-budget/app-config': '0.1.0' },
   }).length, 0);
   assert.equal(getManifestBoundaryViolations('package.json', {
     devDependencies: { '@personal-budget/api': '0.1.0' },

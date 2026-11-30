@@ -9,14 +9,15 @@
     "npm": ">=11.20.0"
   },
   "workspaces": [
+    "packages/app-config",
     "packages/finance-core",
     "services/actual-adapter",
     "services/api",
     "apps/web"
   ],
   "scripts": {
-    "build": "npm run build --workspace=@personal-budget/finance-core && npm run build --workspace=@personal-budget/actual-adapter && npm run build --workspace=@personal-budget/api && npm run build --workspace=@personal-budget/web",
-    "typecheck": "npm run build --workspace=@personal-budget/finance-core && npm run build --workspace=@personal-budget/actual-adapter && npm run typecheck --workspace=@personal-budget/api && npm run typecheck --workspace=@personal-budget/web && tsc --noEmit -p tsconfig.tests.json",
+    "build": "npm run build --workspace=@personal-budget/app-config && npm run build --workspace=@personal-budget/finance-core && npm run build --workspace=@personal-budget/actual-adapter && npm run build --workspace=@personal-budget/api && npm run build --workspace=@personal-budget/web",
+    "typecheck": "npm run build --workspace=@personal-budget/app-config && npm run build --workspace=@personal-budget/finance-core && npm run build --workspace=@personal-budget/actual-adapter && npm run typecheck --workspace=@personal-budget/api && npm run typecheck --workspace=@personal-budget/web && tsc --noEmit -p tsconfig.tests.json",
     "check": "npm run lint && npm run typecheck && npm run test:coverage",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
@@ -24,8 +25,8 @@
     "test:watch": "vitest",
     "audit": "npm audit --audit-level=moderate",
     "audit:production": "npm audit --omit=dev --audit-level=moderate",
-    "dev": "node scripts/dev.mjs",
-    "dev:api": "npm run build --workspace=@personal-budget/finance-core && npm run build --workspace=@personal-budget/actual-adapter && npm run dev --workspace=@personal-budget/api",
+    "dev": "npm run build --workspace=@personal-budget/app-config && node scripts/dev.mjs",
+    "dev:api": "npm run build --workspace=@personal-budget/app-config && npm run build --workspace=@personal-budget/finance-core && npm run build --workspace=@personal-budget/actual-adapter && npm run dev --workspace=@personal-budget/api",
     "dev:web": "npm run dev --workspace=@personal-budget/web",
     "backup:actual": "tsx scripts/actual-backup.ts backup",
     "restore:actual": "tsx scripts/actual-backup.ts restore",
@@ -43,7 +44,7 @@
     "test:runtime:lifecycle": "node scripts/runtime-lifecycle-smoke.mjs",
     "test:backup:acceptance": "tsx scripts/backup-restore-acceptance.ts",
     "test:planning-ai:acceptance": "vitest run services/api/tests/planning-intent-live-acceptance.test.ts",
-    "benchmark:api": "npm run build --workspace=@personal-budget/finance-core && npm run build --workspace=@personal-budget/actual-adapter && npm run build --workspace=@personal-budget/api && node scripts/api-load-benchmark.mjs",
+    "benchmark:api": "npm run build --workspace=@personal-budget/app-config && npm run build --workspace=@personal-budget/finance-core && npm run build --workspace=@personal-budget/actual-adapter && npm run build --workspace=@personal-budget/api && node scripts/api-load-benchmark.mjs",
     "acceptance:web-search": "node scripts/web-search-live-acceptance.mjs",
     "quality:repo": "node scripts/quality/repository-checks.mjs",
     "quality:repo:test": "node --test scripts/quality/repository-checks.test.mjs"

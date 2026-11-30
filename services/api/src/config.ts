@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { parseMagicDnsOrigin } from './magicdns-origin.js';
+import { parseMagicDnsOrigin } from '@personal-budget/app-config';
 
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 const DEFAULT_ALLOWED_ORIGINS = [

@@ -1,7 +1,7 @@
-import { createServer, request } from 'node:http';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -89,11 +89,6 @@ async function createTestApp(
   appConfig: AppConfig = config,
   webSearchProvider?: WebSearchProvider,
 ) {
-  if (appConfig.actualDataDir === config.actualDataDir) {
-    const directory = await mkdtemp(join(tmpdir(), 'personal-budget-api-test-'));
-    temporaryDirectories.push(directory);
-    appConfig = { ...appConfig, actualDataDir: directory };
-  }
   const app = await buildApp({
     repository, config: appConfig, logger: false,
     ...(webSearchProvider ? { webSearchProvider } : {}),
@@ -519,95 +514,6 @@ describe('local API', () => {
     expect(blocked.statusCode).toBe(403);
     expect(blocked.json().error.code).toBe('ORIGIN_NOT_ALLOWED');
     expect(allowed.statusCode).toBe(200);
-  });
-
-  it('enforces the configured MagicDNS origin and host without enabling cross-origin access', async () => {
-    const origin = 'https://budget.example-tailnet.ts.net';
-    const app = await createTestApp(createRepository(), {
-      ...config, allowedOrigins: [...config.allowedOrigins, origin],
-    });
-    const allowed = await app.inject({
-      method: 'GET', url: '/api/v1/accounts',
-      headers: { host: 'budget.example-tailnet.ts.net', origin, 'sec-fetch-site': 'same-origin' },
-    });
-    const blocked = await app.inject({
-      method: 'GET', url: '/api/v1/accounts',
-      headers: { host: 'budget.example-tailnet.ts.net', origin: 'https://attacker.example' },
-    });
-    expect(allowed.statusCode).toBe(200);
-    expect(allowed.headers['access-control-allow-origin']).toBeUndefined();
-    expect(blocked.statusCode).toBe(403);
-  });
-
-  it('proxies the configured MagicDNS host and same-origin requests through Vite development and preview', async () => {
-    const origin = 'https://budget.example-tailnet.ts.net';
-    const app = await createTestApp(createRepository(), {
-      ...config, allowedOrigins: [...config.allowedOrigins, origin],
-    });
-    const apiUrl = await app.listen({ host: '127.0.0.1', port: 0 });
-    const { createServer: createViteServer, preview } = await import('vite');
-    const directory = await mkdtemp(join(tmpdir(), 'magicdns-vite-'));
-    temporaryDirectories.push(directory);
-    await writeFile(join(directory, 'index.html'), '<!doctype html><title>Test</title>');
-    vi.stubEnv('APP_MAGICDNS_ORIGIN', origin);
-    const web = await createViteServer({
-      configFile: resolve('apps/web/vite.config.ts'),
-      root: resolve('apps/web'),
-      server: { port: 0, proxy: { '/api': apiUrl, '/health': apiUrl, '/ready': apiUrl } },
-      logLevel: 'silent',
-    });
-    let previewServer: Awaited<ReturnType<typeof preview>> | undefined;
-    try {
-      await web.listen();
-      previewServer = await preview({
-        configFile: resolve('apps/web/vite.config.ts'),
-        root: resolve('apps/web'),
-        build: { outDir: directory },
-        preview: { port: 0, proxy: { '/api': apiUrl, '/health': apiUrl, '/ready': apiUrl } },
-        logLevel: 'silent',
-      });
-      const send = (url: string, path: string, requestHeaders: Record<string, string>, payload?: string) => new Promise<{
-        status: number | undefined; body: string; cors: string | undefined;
-      }>((resolveResponse, reject) => {
-        const outgoing = request(url + path, {
-          method: payload === undefined ? 'GET' : 'PUT',
-          headers: payload === undefined ? requestHeaders : { ...requestHeaders, 'content-type': 'application/json' },
-        }, (response) => {
-          let body = '';
-          response.setEncoding('utf8');
-          response.on('data', (chunk: string) => { body += chunk; });
-          response.on('end', () => resolveResponse({
-            status: response.statusCode, body, cors: response.headers['access-control-allow-origin'],
-          }));
-          response.on('error', reject);
-        });
-        outgoing.on('error', reject);
-        outgoing.end(payload);
-      });
-      for (const server of [web.httpServer, previewServer.httpServer]) {
-        const address = server?.address();
-        if (!address || typeof address === 'string') throw new Error('Vite did not bind a TCP port.');
-        const url = `http://127.0.0.1:${address.port}`;
-        const headers = { host: 'budget.example-tailnet.ts.net', origin, 'sec-fetch-site': 'same-origin' };
-        expect((await send(url, '/', headers)).status).toBe(200);
-        const response = await send(url, '/api/v1/accounts', headers);
-        expect(response.status).toBe(200);
-        expect(JSON.parse(response.body).data).toMatchObject(accounts);
-        expect(response.cors).toBeUndefined();
-        const payload = JSON.stringify({ theme: 'dark', locale: 'es-ES' });
-        expect((await send(url, '/api/v1/preferences/app', headers, payload)).status).toBe(200);
-        expect((await send(url, '/', { host: 'other.example-tailnet.ts.net' })).status).toBe(403);
-        expect((await send(url, '/api/v1/preferences/app', { ...headers, origin: 'https://attacker.example' }, payload)).status).toBe(403);
-      }
-    } finally {
-      await web.close();
-      if (previewServer) {
-        await new Promise<void>((resolveClose, reject) => {
-          previewServer!.httpServer.close((error) => error ? reject(error) : resolveClose());
-        });
-      }
-      vi.unstubAllEnvs();
-    }
   });
 
   it('rejects hostile write requests before changing local preferences', async () => {

@@ -19,6 +19,7 @@ personal-budget/
 │   ├── actual-adapter/      # Integración oficial con Actual
 │   └── mcp/                 # Servidor MCP por stdio
 ├── packages/
+│   ├── app-config/         # Configuración neutral compartida
 │   └── finance-core/        # Dominio financiero y cálculos puros
 ├── scripts/                 # Diagnóstico, runtime, backup y actualización
 ├── docs/                    # Documentación funcional y técnica
@@ -31,6 +32,7 @@ personal-budget/
 
 | Workspace | Responsabilidad | Qué no debe hacer |
 |---|---|---|
+| `packages/app-config` | Validaciones de configuración reutilizadas por la API y Vite. | Depender de workspaces de aplicación o servicios. |
 | `packages/finance-core` | Tipos neutrales, contratos financieros, validaciones y cálculos deterministas. | Depender de React, Fastify o del SDK de Actual. |
 | `services/actual-adapter` | Encapsular `@actual-app/api`, mapear datos y errores de Actual. | Propagar tipos crudos del SDK a la web o al núcleo. |
 | `services/api` | Exponer endpoints Fastify, validar entradas, aplicar ámbito y coordinar dominio/adaptador. | Acceder directamente a SQLite de Actual o permitir herramientas arbitrarias a modelos. |
@@ -55,7 +57,7 @@ Para desarrollar la interfaz y la API, utiliza una sola terminal desde la raíz:
 npm run dev
 ```
 
-Este comando inicia `dev:api` y `dev:web` en paralelo. La API compila primero `finance-core` y `actual-adapter`; después arranca Fastify con recarga de cambios. Vite sirve la interfaz con recarga en caliente.
+Este comando compila primero `app-config` e inicia `dev:api` y `dev:web` en paralelo. La API compila además `finance-core` y `actual-adapter`; después arranca Fastify con recarga de cambios. Vite sirve la interfaz con recarga en caliente.
 
 Abre http://127.0.0.1:5173. La API utiliza http://127.0.0.1:3000.
 
