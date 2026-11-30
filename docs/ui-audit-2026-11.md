@@ -76,3 +76,10 @@ El seguimiento adicional de #124 eleva a 12 px el tamaño base de las celdas de 
 - Movimiento reducido: se comprueba que desaparece la traslación de botones activos, que el feedback de hover permanece y que las transiciones/scroll se reducen.
 
 La revisión manual continúa pendiente y no se declara conformidad WCAG 2.2 AA completa. Estas pruebas no sustituyen la inspección visual real de zoom de navegador al 200 % y 400 %, árbol de accesibilidad y NVDA/VoiceOver, ni la revisión humana de todos los estados hover/focus/disabled/error/empty y de cada flujo con scroll real. La PR y los checks CI deberán asociarse al SHA definitivo antes de considerar estas regresiones validadas.
+
+
+## Seguimiento adicional — 2026-11-30
+
+- Se ejecutó localmente Playwright Chromium contra la build (servidor sintético): 48/48 tras corregir un localizador ambiguo en el E2E del editor de movimientos (`getByLabel('Fecha')` coincidía también con «Sincronizar también la fecha»; ahora `exact: true`). No fue un defecto de producto.
+- Nuevo E2E de recorrido con Tab en las doce rutas y ambos temas a 320 × 256 CSS px (equivalente a 400 % de zoom): sin trampas de foco, sin foco tapado o fuera de pantalla y sin overflow horizontal. El enlace «Saltar al contenido» se mide una vez terminada su transición.
+- Siguen sin ejecutarse y sin evidencia: lector de pantalla (NVDA/VoiceOver), zoom real del navegador al 200 %/400 %, revisión humana de contraste en hover/disabled/error/empty y de movimiento reducido en todos los flujos. No se declara conformidad WCAG 2.2 AA completa; la issue #124 debe permanecer abierta hasta documentar esos checks.

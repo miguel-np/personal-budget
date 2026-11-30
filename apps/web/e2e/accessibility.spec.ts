@@ -65,3 +65,43 @@ test('keyboard users can reach a visible control with a visible focus indicator'
   expect(parseFloat(outlineWidth), 'focused control must have a visible outline').toBeGreaterThan(0);
   expect(outlineStyle).not.toBe('none');
 });
+
+test('keyboard traversal never traps focus or hides it at the 400% zoom equivalent', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 320, height: 256 });
+  for (const section of sections) {
+    await page.goto(section.route);
+    await expect(page.getByRole('heading', { name: section.heading, level: 1 })).toBeVisible();
+    for (const theme of ['dark', 'light'] as const) {
+      await page.evaluate((selected) => { document.documentElement.dataset.theme = selected; }, theme);
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      const seen = new Set<string>();
+      const hidden: string[] = [];
+      let escaped = false;
+      for (let step = 0; step < 150; step += 1) {
+        await page.keyboard.press('Tab');
+        await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined))));
+        const state = await page.evaluate(() => {
+          const element = document.activeElement as HTMLElement | null;
+          if (!element || element === document.body) return { id: 'body', hidden: false };
+          const rect = element.getBoundingClientRect();
+          const cx = Math.min(Math.max(rect.left + rect.width / 2, 0), window.innerWidth - 1);
+          const cy = Math.min(Math.max(rect.top + rect.height / 2, 0), window.innerHeight - 1);
+          const top = document.elementFromPoint(cx, cy);
+          const covered = !!top && top !== element && !element.contains(top) && !top.contains(element);
+          const outside = rect.bottom < 0 || rect.top > window.innerHeight || rect.right < 0 || rect.left > window.innerWidth;
+          const label = element.tagName.toLowerCase() + '|' + (element.getAttribute('aria-label') ?? element.textContent?.trim().slice(0, 30) ?? '') + '|' + Math.round(rect.top + window.scrollY) + '|' + Math.round(rect.left);
+          return { id: label, hidden: covered || outside };
+        });
+        if (state.id === 'body') { escaped = true; break; }
+        if (seen.has(state.id)) { escaped = true; break; }
+        seen.add(state.id);
+        if (state.hidden) hidden.push(state.id);
+      }
+      expect(escaped, section.route + ' / ' + theme + ' keyboard focus must cycle out of the page').toBe(true);
+      expect(hidden, section.route + ' / ' + theme + ' focus hidden by overlay or off-screen').toEqual([]);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow, section.route + ' / ' + theme + ' reflow overflow').toBeLessThanOrEqual(1);
+    }
+  }
+});

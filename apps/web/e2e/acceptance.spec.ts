@@ -1053,13 +1053,13 @@ test('movement editor previews validated changes before writing to Actual', asyn
   await page.goto('/movements');
   await expect(page.getByRole('heading', { name: 'Transacciones' })).toBeVisible();
 
-  const editButton = page.getByRole('button', { name: 'Editar' }).first();
+  const editButton = page.locator('[data-transaction-edit="synthetic-tx-1"]');
   await editButton.focus();
   await page.keyboard.press('Enter');
 
   const dialog = page.getByRole('dialog', { name: 'Revisar cambios' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel('Fecha')).toBeFocused();
+  await expect(dialog.getByLabel('Fecha', { exact: true })).toBeFocused();
 
   // The first and last controls wrap in both directions; Escape closes without writing.
   await dialog.getByRole('button', { name: 'Cerrar' }).focus();
