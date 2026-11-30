@@ -73,9 +73,11 @@ function latestValuation(asset: ExternalAsset) {
 function dayAge(from: string, to: string): number {
   return Math.floor((Date.parse(to + 'T00:00:00.000Z') - Date.parse(from + 'T00:00:00.000Z')) / 86_400_000);
 }
-function accountCurrency(account: BudgetAccount): string | null {
-  const value = account.currencyCode;
-  return typeof value === 'string' && /^[A-Z]{3}$/.test(value) ? value : null;
+function accountCurrency(account: BudgetAccount, overrides: Readonly<Record<string, string>>): string | null {
+  const nativeCurrency = account.currencyCode;
+  if (typeof nativeCurrency === 'string' && /^[A-Z]{3}$/.test(nativeCurrency)) return nativeCurrency;
+  const override = overrides[account.id];
+  return typeof override === 'string' && /^[A-Z]{3}$/.test(override) ? override : null;
 }
 function safeDisplayName(value: string): string { return value.replace(/[\r\n"\\]/g, '_').slice(0, 160); }
 
@@ -251,6 +253,7 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
       const warnings: string[] = [];
       const externalItems = wealth.assets.filter((item) => item.status === 'active');
       let complete = includedAccounts.length > 0 || externalItems.some((item) => item.includeInNetWorth && !item.actualAccountId);
+      let actualComplete = includedAccounts.length > 0;
       let totalMinor = 0;
       let actualMinor = 0;
       let externalMinor = 0;
@@ -262,10 +265,10 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
       const unconvertibleAccountIds: string[] = [];
       for (const account of includedAccounts) {
         const classification = accountClassifications.get(account.id);
-        if (!classification) { complete = false; unclassifiedAccountIds.push(account.id); continue; }
-        if (account.currentBalanceMinor === null) { complete = false; unconvertibleAccountIds.push(account.id); continue; }
-        const conversion = convertAmountMinor(account.currentBalanceMinor, accountCurrency(account), displayCurrency, todayDate, preferences.exchangeRates);
-        if (conversion.amountMinor === null) { complete = false; unconvertibleAccountIds.push(account.id); continue; }
+        if (!classification) { complete = false; actualComplete = false; unclassifiedAccountIds.push(account.id); continue; }
+        if (account.currentBalanceMinor === null) { complete = false; actualComplete = false; unconvertibleAccountIds.push(account.id); continue; }
+        const conversion = convertAmountMinor(account.currentBalanceMinor, accountCurrency(account, preferences.accountCurrencyOverrides), displayCurrency, todayDate, preferences.exchangeRates);
+        if (conversion.amountMinor === null) { complete = false; actualComplete = false; unconvertibleAccountIds.push(account.id); continue; }
         const amount = classification === 'liability' ? -Math.abs(conversion.amountMinor) : conversion.amountMinor;
         actualMinor += amount;
         if (classification === 'liability') actualLiabilitiesMinor += Math.abs(conversion.amountMinor);
@@ -289,7 +292,9 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
       }
       totalMinor = actualMinor + externalMinor;
       if (![actualMinor, externalMinor, totalMinor, actualAssetsMinor, actualLiabilitiesMinor, externalAssetsMinor, externalLiabilitiesMinor].every(Number.isSafeInteger)) {
-        complete = false; warnings.push('El total excede el rango entero seguro; no se publica una cifra consolidada.');
+        complete = false;
+        if (![actualMinor, actualAssetsMinor, actualLiabilitiesMinor].every(Number.isSafeInteger)) actualComplete = false;
+        warnings.push('El total excede el rango entero seguro; no se publica una cifra consolidada.');
       }
       if (unclassifiedAccountIds.length) warnings.push('Hay ' + unclassifiedAccountIds.length + ' cuenta(s) de Actual sin clasificación explícita de activo/pasivo.');
       if (unconvertibleAccountIds.length) warnings.push('Hay ' + unconvertibleAccountIds.length + ' cuenta(s) con saldo o conversión no disponible.');
@@ -300,7 +305,7 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
       return { data: {
         asOfDate: todayDate, currency: displayCurrency, status: complete ? 'available' : 'incomplete',
         netWorthMinor: complete && Number.isSafeInteger(totalMinor) ? totalMinor : null,
-        actual: { netWorthMinor: Number.isSafeInteger(actualMinor) ? actualMinor : null, assetsMinor: actualAssetsMinor, liabilitiesMinor: actualLiabilitiesMinor, accountCount: includedAccounts.length },
+        actual: { netWorthMinor: actualComplete && Number.isSafeInteger(actualMinor) ? actualMinor : null, assetsMinor: actualAssetsMinor, liabilitiesMinor: actualLiabilitiesMinor, accountCount: includedAccounts.length },
         external: { netWorthMinor: Number.isSafeInteger(externalMinor) ? externalMinor : null, assetsMinor: externalAssetsMinor, liabilitiesMinor: externalLiabilitiesMinor, itemCount: externalItems.length },
         liquidity: { cashLikeExternalMinor: externalItems.filter((item) => item.kind === 'cash_external' && item.includeInNetWorth && !item.actualAccountId).reduce((sum, item) => {
           const value = latestValuation(item);

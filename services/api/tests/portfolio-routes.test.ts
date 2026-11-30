@@ -7,6 +7,7 @@ import type { BudgetAccount, BudgetCategory, BudgetRepository, BudgetTransaction
 import { buildApp } from '../src/app.js';
 import type { AppConfig } from '../src/config.js';
 import { readDocumentIndex } from '../src/documents-store.js';
+import { writeCurrencyPreferences } from '../src/currency-preferences.js';
 
 const accounts: readonly BudgetAccount[] = [{
   id: 'actual-account-001', name: 'Cuenta corriente', currencyCode: 'EUR',
@@ -120,6 +121,39 @@ describe('wealth, local evidence and portable export contracts', () => {
     expect(stale.json().data.status).toBe('incomplete');
     expect(stale.json().data.netWorthMinor).toBeNull();
     expect(stale.json().data.coverage.staleAssetIds).toContain(staleAssetId);
+  });
+
+  it('uses a manual account currency override when Actual has no native currency', async () => {
+    const repository = createRepository({ listAccounts: async () => [{ ...accounts[0]!, currencyCode: null }] });
+    const { app, directory } = await createTestApp(repository);
+    const today = new Date().toISOString().slice(0, 10);
+    await writeCurrencyPreferences(directory, {
+      displayCurrency: 'USD',
+      accountCurrencyOverrides: { 'actual-account-001': 'EUR' },
+      exchangeRates: [{ fromCurrency: 'EUR', toCurrency: 'USD', rate: '1.08', effectiveDate: today, source: 'synthetic-test' }],
+    });
+    const classification = await app.inject({ method: 'PUT', url: '/api/v1/wealth/accounts/actual-account-001/classification', payload: { classification: 'asset' } });
+    expect(classification.statusCode).toBe(200);
+    const summary = await app.inject({ method: 'GET', url: '/api/v1/wealth/summary' });
+    expect(summary.statusCode).toBe(200);
+    expect(summary.json().data.status).toBe('available');
+    expect(summary.json().data.actual.netWorthMinor).toBe(108_000);
+    expect(summary.json().data.netWorthMinor).toBe(108_000);
+  });
+
+  it('does not publish an Actual subtotal when account coverage is incomplete', async () => {
+    const repository = createRepository({
+      listAccounts: async () => [...accounts, { id: 'actual-account-002', name: 'Cuenta sin clasificar', currencyCode: 'EUR', closed: false, offBudget: false, currentBalanceMinor: 75_000 }],
+    });
+    const { app } = await createTestApp(repository);
+    const classification = await app.inject({ method: 'PUT', url: '/api/v1/wealth/accounts/actual-account-001/classification', payload: { classification: 'asset' } });
+    expect(classification.statusCode).toBe(200);
+    const summary = await app.inject({ method: 'GET', url: '/api/v1/wealth/summary' });
+    expect(summary.statusCode).toBe(200);
+    expect(summary.json().data.status).toBe('incomplete');
+    expect(summary.json().data.netWorthMinor).toBeNull();
+    expect(summary.json().data.actual.netWorthMinor).toBeNull();
+    expect(summary.json().data.coverage.unclassifiedAccountIds).toContain('actual-account-002');
   });
 
   it('stores supported files privately, verifies signatures and links only real Actual movements', async () => {
