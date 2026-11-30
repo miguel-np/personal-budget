@@ -91,7 +91,9 @@ function futureMatchKey(date: string, amountMinor: number, direction: 'expense' 
 
 function buildFutureLedger(converted: ConvertedTransactions, asOfDate: string): FutureLedger {
   const entries = normalizeTransactions(converted.transactions);
-  const future = entries.filter((entry) => entry.date > asOfDate && entry.amountMinor !== 0);
+  // Same-day movements are already in the opening balance but still identify duplicate commitments.
+  const matchable = entries.filter((entry) => entry.date >= asOfDate && entry.amountMinor !== 0);
+  const future = matchable.filter((entry) => entry.date > asOfDate);
   const actualEvents: CashFlowEvent[] = future.map((entry) => ({
     id: 'actual:' + entry.id,
     date: entry.date,
@@ -101,10 +103,10 @@ function buildFutureLedger(converted: ConvertedTransactions, asOfDate: string): 
     clearedStatus: entry.cleared === true ? 'cleared' : entry.cleared === false ? 'pending' : 'unknown',
     isTransfer: entry.isTransfer,
   }));
-  const actualMatchKeys = new Set(future.map((entry) =>
+  const actualMatchKeys = new Set(matchable.map((entry) =>
     futureMatchKey(entry.date, Math.abs(entry.amountMinor), entry.amountMinor < 0 ? 'expense' : 'income') +
       '|' + normalizedActionLabel(entry.payeeLabel ?? '')));
-  const actualAmountKeys = new Set(future.map((entry) =>
+  const actualAmountKeys = new Set(matchable.map((entry) =>
     futureMatchKey(entry.date, Math.abs(entry.amountMinor), entry.amountMinor < 0 ? 'expense' : 'income')));
   return { entries, actualEvents, actualMatchKeys, actualAmountKeys };
 }
@@ -140,7 +142,7 @@ async function buildCommitmentEvents(
   const duplicateCommitmentIds: string[] = [];
   const possibleDuplicateCommitments: string[] = [];
   for (const occurrence of manualOccurrences) {
-    if (occurrence.occurrenceDate <= asOfDate) continue;
+    if (occurrence.occurrenceDate < asOfDate) continue;
     const signedAmount = occurrence.direction === 'expense' ? -occurrence.amountMinor : occurrence.amountMinor;
     const key = futureMatchKey(occurrence.occurrenceDate, occurrence.amountMinor, occurrence.direction);
     const label = normalizedActionLabel(occurrence.title);
@@ -272,7 +274,7 @@ export async function createCashFlowProjection(
 ) {
   const parsed = CashFlowRequestSchema.parse(requestBody);
   const asOfDate = new Date().toISOString().slice(0, 10);
-  const endDate = addCivilDays(asOfDate, parsed.horizonDays);
+  const endDate = addCivilDays(asOfDate, parsed.horizonDays - 1);
   const [accounts, preferences, accountPreference, planning] = await Promise.all([
     dependencies.repository.listAccounts(),
     dependencies.currencyPreferences(),
