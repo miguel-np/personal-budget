@@ -53,6 +53,12 @@ function monthKey(date: string): string {
   return date.slice(0, 7);
 }
 
+function monthsBetween(startDate: string, endDate: string): number {
+  const [startYear, startMonth] = startDate.split('-').map(Number);
+  const [endYear, endMonth] = endDate.split('-').map(Number);
+  return (endYear! - startYear!) * 12 + endMonth! - startMonth! + 1;
+}
+
 function nextMonths(startMonth: string, count: number): readonly string[] {
   const [year, month] = startMonth.split('-').map(Number);
   const months: string[] = [];
@@ -161,6 +167,10 @@ export function projectSavings(
   const warnings: string[] = [];
   if (byMonth.size < 3) {
     warnings.push(`El historial contiene ${byMonth.size} mes(es) con datos; la estimación es poco fiable con menos de tres meses.`);
+  }
+  const calendarMonths = monthsBetween(options.startDate, options.endDate);
+  if (byMonth.size >= 1 && calendarMonths > byMonth.size) {
+    warnings.push(`El periodo de historial abarca ${calendarMonths} meses pero solo ${byMonth.size} tienen datos; las medianas se calculan solo con los meses con datos y los ${calendarMonths - byMonth.size} meses vacíos no se tratan como cero.`);
   }
   if (baselineMonthlyIncomeMinor <= 0) {
     warnings.push('Los ingresos del historial son cero o irregulares; la tasa de ahorro proyectada no es fiable.');

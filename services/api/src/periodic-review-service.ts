@@ -83,7 +83,7 @@ function buildReviewPeriod(
   }
   const endDate = scheduledEndDate > asOfDate ? asOfDate : scheduledEndDate;
   assertPeriod(startDate, endDate);
-  return { startDate, endDate, scheduledEndDate, complete: endDate === scheduledEndDate };
+  return { startDate, endDate, scheduledEndDate, complete: scheduledEndDate < asOfDate };
 }
 
 function previousReviewPeriod(

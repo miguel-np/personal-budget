@@ -27,6 +27,35 @@ describe('planning core', () => {
     expect(estimate.warnings.some((warning) => warning.includes('mes(es) sin movimientos'))).toBe(true);
   });
 
+  it('nets expense refunds and income reversals like the period summary', () => {
+    const transactions: readonly BudgetTransaction[] = [
+      { id: 'income-1', account: 'main', date: '2026-01-05', amount: 100_000, category: 'salary' },
+      { id: 'income-reversal', account: 'main', date: '2026-01-06', amount: -10_000, category: 'salary' },
+      { id: 'expense-1', account: 'main', date: '2026-01-07', amount: -20_000, category: 'food' },
+      { id: 'refund-1', account: 'main', date: '2026-01-08', amount: 5_000, category: 'food' },
+      { id: 'unclassified-inflow', account: 'main', date: '2026-01-09', amount: 7_000 },
+    ];
+    const estimate = estimatePlanningCashFlow(transactions, categories, {
+      currency: 'EUR', startDate: '2026-01-01', endDate: '2026-01-31',
+    });
+    expect(estimate.monthlyHistory[0]).toMatchObject({ incomeMinor: 90_000, expenseMinor: 15_000 });
+  });
+
+  it('never returns a negative monthly expense baseline when refunds exceed spending', () => {
+    const transactions: readonly BudgetTransaction[] = [
+      { id: 'refund-1', account: 'main', date: '2026-01-08', amount: 5_000, category: 'food' },
+    ];
+    const estimate = estimatePlanningCashFlow(transactions, categories, {
+      currency: 'EUR', startDate: '2026-01-01', endDate: '2026-01-31',
+    });
+    expect(estimate.monthlyExpenseMinor).toBe(0);
+    expect(() => projectSavingsGoal({
+      asOfDate: '2026-02-01', targetDate: '2026-12-31', targetAmountMinor: 100_000, initialAmountMinor: 0,
+      monthlyContributionMinor: 1_000, monthlyIncomeMinor: estimate.monthlyIncomeMinor,
+      monthlyExpenseMinor: estimate.monthlyExpenseMinor, currency: 'EUR', commitments: [],
+    })).not.toThrow();
+  });
+
   it('expands monthly commitments without drifting from end-of-month dates', () => {
     const commitment: PlanningCommitment = {
       id: 'rent', title: 'Alquiler', amountMinor: 85_000, date: '2026-01-31',

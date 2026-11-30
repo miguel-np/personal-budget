@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { parseCsv, parseCsvMoney, parseDate, isValidIsoDate, type DateFormat, type Delimiter } from './csv-import.js';
 import { decodeOfxBytes, MAX_OFX_FILE_BYTES, parseOfx, type OfxParseResult } from './ofx-import.js';
 
@@ -147,6 +147,8 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
   const [categoryId, setCategoryId] = useState('');
   const [notes, setNotes] = useState('');
   const [manualRecords, setManualRecords] = useState<ImportRecord[] | null>(null);
+  const [manualPreviewAccountId, setManualPreviewAccountId] = useState('');
+  const manualVersion = useRef(0);
   const [manualResult, setManualResult] = useState<ImportResult | null>(null);
   const [manualBusy, setManualBusy] = useState(false);
   const [manualMessage, setManualMessage] = useState('');
@@ -163,6 +165,8 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
   const [transferBusy, setTransferBusy] = useState(false);
   const [transferMessage, setTransferMessage] = useState('');
   const [transferError, setTransferError] = useState('');
+  const selectedManualAccount = openAccounts.find((account) => account.id === accountId);
+  const manualCurrency = (selectedManualAccount?.currencyCode ?? selectedManualAccount?.nativeCurrencyCode)?.trim().toUpperCase() || 'divisa de la cuenta';
   const selectedTransferSource = openAccounts.find((account) => account.id === transferSourceId);
   const transferCurrency = selectedTransferSource?.currencyCode ?? selectedTransferSource?.nativeCurrencyCode ?? currency;
 
@@ -183,6 +187,8 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
   const [csvCategoryColumn, setCsvCategoryColumn] = useState('');
   const [invertCsvAmountSign, setInvertCsvAmountSign] = useState(false);
   const [csvRecords, setCsvRecords] = useState<ImportRecord[] | null>(null);
+  const [csvPreviewAccountId, setCsvPreviewAccountId] = useState('');
+  const csvVersion = useRef(0);
   const [csvResult, setCsvResult] = useState<ImportResult | null>(null);
   const [csvBusy, setCsvBusy] = useState(false);
   const [csvMessage, setCsvMessage] = useState('');
@@ -233,6 +239,17 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
     setManualMessage('');
     setManualError('');
   }, [quickRequest]);
+
+  // Any edit while a preview is in flight makes its response stale.
+  useEffect(() => {
+    manualVersion.current += 1;
+    setManualRecords(null);
+  }, [accountId, date, amount, payee, categoryId, notes]);
+  useEffect(() => {
+    csvVersion.current += 1;
+    setCsvRecords(null);
+  }, [csvAccountId, csvRows, fileFormat, ofxParsed, ofxCurrencyAcknowledged, delimiter, decimalSeparator, dateFormat,
+    invertCsvAmountSign, csvDateColumn, csvDescriptionColumn, csvAmountColumn, csvDebitColumn, csvCreditColumn, csvCategoryColumn]);
 
   async function previewTransfer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -349,6 +366,8 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
       return;
     }
     setManualBusy(true);
+    const previewAccountId = accountId;
+    const version = manualVersion.current;
     try {
       const record: ImportRecord = {
         date,
@@ -359,8 +378,10 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
         ...(categoryId ? { category: categoryId } : {}),
         ...(notes.trim() ? { notes: notes.trim() } : {}),
       };
-      const result = await sendImport('/api/v1/import/preview', accountId, [record]);
+      const result = await sendImport('/api/v1/import/preview', previewAccountId, [record]);
+      if (version !== manualVersion.current) return;
       setManualRecords([record]);
+      setManualPreviewAccountId(previewAccountId);
       setManualResult(result);
       setManualMessage('Previsualización calculada. Actual no se ha modificado.');
     } catch (error) {
@@ -371,11 +392,17 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
   }
   async function commitManual() {
     if (!manualRecords) return;
+    if (manualPreviewAccountId !== accountId) {
+      setManualRecords(null);
+      setManualResult(null);
+      setManualError('La cuenta destino ha cambiado desde la previsualización. Previsualiza de nuevo antes de confirmar.');
+      return;
+    }
     setManualBusy(true);
     setManualError('');
     setManualMessage('');
     try {
-      const result = await sendImport('/api/v1/import/commit', accountId, manualRecords);
+      const result = await sendImport('/api/v1/import/commit', manualPreviewAccountId, manualRecords);
       setManualResult(result);
       setManualRecords(null);
       setAmount('');
@@ -535,6 +562,8 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
     setCsvRecords(null);
     setCsvResult(null);
     setCsvBusy(true);
+    const previewAccountId = csvAccountId;
+    const version = csvVersion.current;
     try {
       if (!csvAccountId || !openAccounts.some((account) => account.id === csvAccountId)) {
         throw new Error('Selecciona explícitamente una cuenta de destino abierta.');
@@ -564,8 +593,10 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
             allowUnverifiedCurrency: ofxNeedsCurrencyAcknowledgement && ofxCurrencyAcknowledged,
           }
         : undefined;
-      const result = await sendImport('/api/v1/import/preview', csvAccountId, records, sourceOptions);
+      const result = await sendImport('/api/v1/import/preview', previewAccountId, records, sourceOptions);
+      if (version !== csvVersion.current) return;
       setCsvRecords(records);
+      setCsvPreviewAccountId(previewAccountId);
       setCsvResult(result);
       if (fileFormat === 'ofx' && ofxParsed) {
         setCsvMessage(
@@ -585,6 +616,12 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
   }
   async function commitCsv() {
     if (!csvRecords) return;
+    if (csvPreviewAccountId !== csvAccountId) {
+      setCsvRecords(null);
+      setCsvResult(null);
+      setCsvError('La cuenta destino ha cambiado desde la previsualización. Previsualiza de nuevo antes de confirmar.');
+      return;
+    }
     setCsvBusy(true);
     setCsvError('');
     setCsvMessage('');
@@ -612,7 +649,7 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
             allowUnverifiedCurrency: ofxNeedsCurrencyAcknowledgement && ofxCurrencyAcknowledged,
           }
         : undefined;
-      const result = await sendImport('/api/v1/import/commit', csvAccountId, csvRecords, sourceOptions);
+      const result = await sendImport('/api/v1/import/commit', csvPreviewAccountId, csvRecords, sourceOptions);
       setCsvResult(result);
       setCsvRecords(null);
       onImported(
@@ -633,7 +670,7 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
   })), [headers]);
   const selectedImportAccount = openAccounts.find((account) => account.id === csvAccountId);
   const selectedImportCurrency = (selectedImportAccount?.nativeCurrencyCode ?? selectedImportAccount?.currencyCode)?.trim().toUpperCase() ?? '';
-  const importCurrency = fileFormat === 'ofx' ? selectedImportCurrency || ofxParsed?.currencyCode || 'XXX' : currency;
+  const importCurrency = fileFormat === 'ofx' ? selectedImportCurrency || ofxParsed?.currencyCode || 'XXX' : (selectedImportAccount?.currencyCode ?? selectedImportAccount?.nativeCurrencyCode)?.trim().toUpperCase() || 'XXX';
   const ofxCurrencyMismatch = Boolean(fileFormat === 'ofx' && ofxParsed?.currencyCode && selectedImportCurrency && ofxParsed.currencyCode !== selectedImportCurrency);
   const ofxNeedsCurrencyAcknowledgement = Boolean(fileFormat === 'ofx' && ofxParsed && (!ofxParsed.currencyCode || !selectedImportCurrency));
   const hasImportSource = fileFormat === 'csv' ? csvRows.length > 0 : fileFormat === 'ofx' ? (ofxParsed?.records.length ?? 0) > 0 : false;
@@ -651,11 +688,11 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
 
       {manualOpen ? (
         <form className="tool-panel" onSubmit={previewManual}>
-          <div className="panel-heading"><div><p className="eyebrow">REGISTRO MANUAL</p><h4>{manualKind === 'income' ? 'Registrar ingreso' : manualKind === 'expense' ? 'Registrar gasto' : 'Añadir a Actual Budget'}</h4></div><span className="muted-label">Importe en {currency}</span></div>
+          <div className="panel-heading"><div><p className="eyebrow">REGISTRO MANUAL</p><h4>{manualKind === 'income' ? 'Registrar ingreso' : manualKind === 'expense' ? 'Registrar gasto' : 'Añadir a Actual Budget'}</h4></div><span className="muted-label">Importe en {manualCurrency}</span></div>
           <div className="manual-form-grid">
             <label className="field-label">Cuenta destino<select value={accountId} onChange={(event) => { setAccountId(event.currentTarget.value); setManualRecords(null); }} required>{openAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
             <label className="field-label">Fecha<input type="date" value={date} onChange={(event) => { setDate(event.currentTarget.value); setManualRecords(null); }} required /></label>
-            <label className="field-label">Importe ({currency})<input type="text" inputMode="decimal" autoComplete="off" placeholder={manualKind === 'income' ? 'Importe positivo, por ejemplo 1500' : manualKind === 'expense' ? 'Importe negativo, por ejemplo -25,99' : '-25,99 gasto · 1500 ingreso'} value={amount} onChange={(event) => { setAmount(event.currentTarget.value); setManualRecords(null); }} required /></label>
+            <label className="field-label">Importe ({manualCurrency})<input type="text" inputMode="decimal" autoComplete="off" placeholder={manualKind === 'income' ? 'Importe positivo, por ejemplo 1500' : manualKind === 'expense' ? 'Importe negativo, por ejemplo -25,99' : '-25,99 gasto · 1500 ingreso'} value={amount} onChange={(event) => { setAmount(event.currentTarget.value); setManualRecords(null); }} required /></label>
             <label className="field-label">Concepto<input type="text" maxLength={200} value={payee} onChange={(event) => { setPayee(event.currentTarget.value); setManualRecords(null); }} placeholder="Supermercado, nómina…" required /></label>
             <label className="field-label">Categoría<select value={categoryId} onChange={(event) => { setCategoryId(event.currentTarget.value); setManualRecords(null); }}><option value="">Sin categoría</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
             <label className="field-label">Notas (opcional)<input type="text" maxLength={2000} value={notes} onChange={(event) => { setNotes(event.currentTarget.value); setManualRecords(null); }} /></label>
@@ -663,7 +700,7 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
           <p className="tool-hint">Los gastos usan importes negativos y los ingresos positivos{manualKind === 'income' ? '; este formulario valida que el importe sea positivo.' : manualKind === 'expense' ? '; este formulario valida que el importe sea negativo.' : '.'} Antes de escribir, se muestra una previsualización de conciliación de Actual Budget.</p>
           <div className="tool-actions">
             <button className="button primary" type="submit" disabled={manualBusy || openAccounts.length === 0}>{manualBusy ? 'Comprobando…' : 'Previsualizar'}</button>
-            {manualRecords ? <button className="button primary" type="button" disabled={manualBusy} onClick={() => void commitManual()}>{manualBusy ? 'Guardando…' : 'Confirmar y registrar'}</button> : null}
+            {manualRecords && manualPreviewAccountId === accountId ? <button className="button primary" type="button" disabled={manualBusy} onClick={() => void commitManual()}>{manualBusy ? 'Guardando…' : 'Confirmar y registrar'}</button> : null}
             {manualRecords ? <button className="button secondary" type="button" disabled={manualBusy} onClick={() => { setManualRecords(null); setManualMessage('Previsualización cancelada. No se ha modificado el presupuesto.'); }}>{'Cancelar'}</button> : null}
           </div>
           {manualResult ? <FormAlert>{manualResult.dryRun ? 'Previsualización: ' + manualResult.added + ' nuevos, ' + manualResult.updated + ' actualizables, ' + manualResult.errors + ' errores.' : 'Resultado: ' + manualResult.added + ' añadidos, ' + manualResult.updated + ' actualizados.'}</FormAlert> : null}
@@ -784,7 +821,7 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
           ) : null}
           <div className="tool-actions">
             <button className="button primary" type="button" disabled={csvBusy || !hasImportSource || !csvAccountId || openAccounts.length === 0 || ofxCurrencyMismatch || (ofxNeedsCurrencyAcknowledgement && !ofxCurrencyAcknowledged)} onClick={() => void previewCsv()}>{csvBusy ? 'Analizando…' : 'Validar y previsualizar'}</button>
-            {csvRecords ? <button className="button primary" type="button" disabled={csvBusy} onClick={() => void commitCsv()}>{csvBusy ? 'Importando…' : 'Confirmar importación (' + csvRecords.length + ')'}</button> : null}
+            {csvRecords && csvPreviewAccountId === csvAccountId ? <button className="button primary" type="button" disabled={csvBusy} onClick={() => void commitCsv()}>{csvBusy ? 'Importando…' : 'Confirmar importación (' + csvRecords.length + ')'}</button> : null}
             {csvRecords ? <button className="button secondary" type="button" disabled={csvBusy} onClick={() => { setCsvRecords(null); setCsvMessage('Confirmación cancelada. No se han escrito movimientos.'); }}>{'Cancelar'}</button> : null}
           </div>
           {csvResult ? <FormAlert>{csvResult.dryRun ? 'Previsualización: ' + csvResult.added + ' nuevos, ' + csvResult.updated + ' posibles coincidencias, ' + csvResult.errors + ' errores.' : 'Resultado confirmado: ' + csvResult.added + ' añadidos, ' + csvResult.updated + ' actualizados, ' + csvResult.errors + ' errores.'}</FormAlert> : null}

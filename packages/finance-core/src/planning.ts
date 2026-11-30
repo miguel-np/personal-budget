@@ -172,13 +172,15 @@ export function estimatePlanningCashFlow(
     const aggregate = values.get(month);
     if (!aggregate) continue;
     const category = entry.categoryId ? categoriesById.get(entry.categoryId) : undefined;
-    if (category?.isIncome && entry.amountMinor > 0) aggregate.income += entry.amountMinor;
-    else if (entry.amountMinor < 0) aggregate.expense += -entry.amountMinor;
+    // Same netting as calculateSummary: income reversals reduce income and refunds reduce expenses.
+    if (category?.isIncome) aggregate.income += entry.amountMinor;
+    else if (entry.amountMinor > 0 && entry.categoryId === null) { /* unclassified inflow */ }
+    else aggregate.expense += -entry.amountMinor;
     aggregate.count += 1;
   }
   for (const aggregate of values.values()) {
-    safeMinor(aggregate.income, 'monthly income');
-    safeMinor(aggregate.expense, 'monthly expense');
+    safeMinor(aggregate.income, 'monthly income', true);
+    safeMinor(aggregate.expense, 'monthly expense', true);
   }
   const monthlyHistory = months.map((month) => {
     const row = values.get(month)!;
@@ -191,7 +193,8 @@ export function estimatePlanningCashFlow(
     };
   });
   const monthlyIncomeMinor = stableMedian(monthlyHistory.map((row) => row.incomeMinor)) ?? 0;
-  const monthlyExpenseMinor = stableMedian(monthlyHistory.map((row) => row.expenseMinor)) ?? 0;
+  // Refunds can net a month's expense below zero; a goal baseline cannot be a negative outflow.
+  const monthlyExpenseMinor = Math.max(0, stableMedian(monthlyHistory.map((row) => row.expenseMinor)) ?? 0);
   const nonTransferCount = entries.filter((entry) => !entry.isTransfer).length;
   const emptyMonths = monthlyHistory.filter((row) => row.transactionCount === 0).length;
   const warnings: string[] = [];

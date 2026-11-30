@@ -254,7 +254,7 @@ function buildBaseline(
     endDate,
     periodMonths,
     monthlyIncomeMinor: Math.round(summary.incomeMinor / periodMonths),
-    monthlyExpenseMinor: Math.round(summary.expenseMinor / periodMonths),
+    monthlyExpenseMinor: Math.max(0, Math.round(summary.expenseMinor / periodMonths)),
     monthlySavingsMinor: Math.round(summary.savingsMinor / periodMonths),
     savingsRatePercent: summary.savingsRatePercent,
     transactionCount: summary.transactionCount,

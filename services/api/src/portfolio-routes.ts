@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply } from 'fastify';
-import { convertAmountMinor } from '@personal-budget/finance-core';
+import { convertAmountMinor, normalizeCurrencyCode } from '@personal-budget/finance-core';
 import type { BudgetAccount, BudgetRepository } from '@personal-budget/finance-core';
 import { z, ZodError } from 'zod';
 import type { AppConfig } from './config.js';
@@ -73,9 +73,8 @@ function latestValuation(asset: ExternalAsset) {
 function dayAge(from: string, to: string): number {
   return Math.floor((Date.parse(to + 'T00:00:00.000Z') - Date.parse(from + 'T00:00:00.000Z')) / 86_400_000);
 }
-function accountCurrency(account: BudgetAccount): string | null {
-  const value = account.currencyCode;
-  return typeof value === 'string' && /^[A-Z]{3}$/.test(value) ? value : null;
+function accountCurrency(account: BudgetAccount, overrides: Readonly<Record<string, string>>): string | null {
+  return normalizeCurrencyCode(account.currencyCode) ?? normalizeCurrencyCode(overrides[account.id]);
 }
 function safeDisplayName(value: string): string { return value.replace(/[\r\n"\\]/g, '_').slice(0, 160); }
 
@@ -264,7 +263,7 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
         const classification = accountClassifications.get(account.id);
         if (!classification) { complete = false; unclassifiedAccountIds.push(account.id); continue; }
         if (account.currentBalanceMinor === null) { complete = false; unconvertibleAccountIds.push(account.id); continue; }
-        const conversion = convertAmountMinor(account.currentBalanceMinor, accountCurrency(account), displayCurrency, todayDate, preferences.exchangeRates);
+        const conversion = convertAmountMinor(account.currentBalanceMinor, accountCurrency(account, preferences.accountCurrencyOverrides), displayCurrency, todayDate, preferences.exchangeRates);
         if (conversion.amountMinor === null) { complete = false; unconvertibleAccountIds.push(account.id); continue; }
         const amount = classification === 'liability' ? -Math.abs(conversion.amountMinor) : conversion.amountMinor;
         actualMinor += amount;

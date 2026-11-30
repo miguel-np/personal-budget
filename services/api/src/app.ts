@@ -740,16 +740,17 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
       if (typeof repository.importTransactions !== 'function') {
         return reply.code(503).send({ error: { code: 'IMPORT_NOT_SUPPORTED', message: 'The configured local adapter does not support transaction imports.' } });
       }
-      const [accounts, categories] = await Promise.all([
+      const [accounts, categories, preferences] = await Promise.all([
         repository.listAccounts(),
         repository.listCategories(),
+        currencyPreferences(),
       ]);
       const destinationAccount = accounts.find((account) => account.id === parsed.accountId && !account.closed);
       if (!destinationAccount) {
         return reply.code(400).send({ error: { code: 'INVALID_ACCOUNT', message: 'Choose an open account from the configured budget.' } });
       }
       if (parsed.sourceFormat === 'ofx') {
-        const destinationCurrency = destinationAccount.currencyCode?.trim().toUpperCase() ?? '';
+        const destinationCurrency = accountNativeCurrency(destinationAccount, preferences) ?? '';
         if (parsed.sourceCurrencyCode && destinationCurrency && parsed.sourceCurrencyCode !== destinationCurrency) {
           return reply.code(409).send({
             error: { code: 'IMPORT_CURRENCY_MISMATCH', message: 'The OFX statement currency does not match the destination account native currency. No transactions were written.' },
