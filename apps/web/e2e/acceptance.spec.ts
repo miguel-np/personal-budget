@@ -1053,8 +1053,8 @@ test('movement editor previews validated changes before writing to Actual', asyn
   await page.goto('/movements');
   await expect(page.getByRole('heading', { name: 'Transacciones' })).toBeVisible();
 
-  const editButton = page.locator('[data-transaction-edit="synthetic-tx-1"]');
-  await editButton.focus();
+  const edit = page.locator('[data-transaction-edit]').first();
+  await edit.focus();
   await page.keyboard.press('Enter');
 
   const dialog = page.getByRole('dialog', { name: 'Revisar cambios' });
@@ -1069,7 +1069,7 @@ test('movement editor previews validated changes before writing to Actual', asyn
   await expect(dialog.getByRole('button', { name: 'Cerrar' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
-  await expect(editButton).toBeFocused();
+  await expect(edit).toBeFocused();
   expect((await (await request.get(fixtureApi + '/__test__/state')).json()).transactionWrites).toBe(0);
 
   // Re-open from the restored trigger and exercise the explicit preview/commit path.
