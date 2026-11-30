@@ -123,12 +123,14 @@ export function buildWealthSummary(input: WealthSummaryInput) {
   const totalMinor = actual.netMinor + external.netMinor;
   const safe = [actual.netMinor, external.netMinor, totalMinor, actual.assetsMinor, actual.liabilitiesMinor, external.assetsMinor, external.liabilitiesMinor]
     .every(Number.isSafeInteger);
+  const actualComplete = includedAccounts.length > 0 && actual.complete
+    && [actual.netMinor, actual.assetsMinor, actual.liabilitiesMinor].every(Number.isSafeInteger);
   const complete = (includedAccounts.length > 0 || externalItems.some((item) => item.includeInNetWorth && !item.actualAccountId))
     && actual.complete && external.complete && safe;
   return {
     asOfDate: todayDate, currency: preferences.displayCurrency, status: complete ? 'available' : 'incomplete',
     netWorthMinor: complete && Number.isSafeInteger(totalMinor) ? totalMinor : null,
-    actual: { netWorthMinor: Number.isSafeInteger(actual.netMinor) ? actual.netMinor : null, assetsMinor: actual.assetsMinor, liabilitiesMinor: actual.liabilitiesMinor, accountCount: includedAccounts.length },
+    actual: { netWorthMinor: actualComplete ? actual.netMinor : null, assetsMinor: actual.assetsMinor, liabilitiesMinor: actual.liabilitiesMinor, accountCount: includedAccounts.length },
     external: { netWorthMinor: Number.isSafeInteger(external.netMinor) ? external.netMinor : null, assetsMinor: external.assetsMinor, liabilitiesMinor: external.liabilitiesMinor, itemCount: externalItems.length },
     liquidity: { cashLikeExternalMinor: sumCashLikeExternal(input, externalItems) },
     coverage: {

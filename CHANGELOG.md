@@ -4,6 +4,11 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ## [Unreleased]
 
+### Fixed
+- La planificación descuenta los reembolsos categorizados como gasto y mantiene sin clasificar los abonos positivos sin categoría.
+- El patrimonio utiliza la divisa manual de una cuenta cuando Actual no proporciona una divisa nativa válida, sin desplazar una divisa nativa válida.
+- El desglose de patrimonio deja de publicar el subtotal neto de Actual cuando la cobertura de sus cuentas incluidas es incompleta.
+
 ### Added
 - Comando `npm run dev` para iniciar API y frontend en paralelo, con cierre coordinado de procesos y pruebas multiplataforma del supervisor.
 - Comandos `npm run check`, `npm run validate` y `npm run setup:e2e` para simplificar la validación local y la preparación de Playwright.

@@ -27,9 +27,10 @@ Un elemento vinculado a una cuenta de Actual queda excluido automáticamente del
 
 GET /api/v1/wealth/summary consolida los saldos de las cuentas Actual incluidas en el ámbito global con el último snapshot elegible de cada elemento externo:
 
-- Las cuentas Actual requieren clasificación explícita, saldo conocido y conversión válida.
+- Las cuentas Actual requieren clasificación explícita, saldo conocido y conversión válida. Si Actual no proporciona una divisa nativa válida, se utiliza la divisa manual configurada para esa cuenta; una divisa nativa válida de Actual tiene precedencia.
 - La conversión usa solo los tipos de cambio locales cuya fecha efectiva sea igual o anterior a la fecha del saldo/valoración. No se consultan tipos de cambio ni precios externos.
 - Cada valoración tiene una fecha de vigencia. Si falta, está fuera del periodo configurable o no tiene conversión fechada, el patrimonio neto consolidado se marca incomplete y netWorthMinor pasa a null; no se presenta un total parcial como si fuera completo.
+- El subtotal neto de Actual también pasa a null si alguna cuenta incluida carece de clasificación, saldo o conversión; un subtotal parcial no se presenta como patrimonio de Actual. Si la cobertura de Actual es completa pero la externa no, el subtotal completo de Actual sigue disponible.
 - Activos y pasivos se muestran por separado. El patrimonio neto descuenta pasivos con signo. Efectivo externo se identifica como liquidez separada, pero no se interpreta como saldo presupuestario ni como dinero automáticamente disponible.
 - Elementos archivados, duplicados por Actual o excluidos expresamente no contribuyen al total y se identifican en la cobertura.
 
