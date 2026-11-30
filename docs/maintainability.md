@@ -127,7 +127,7 @@ Medición sobre la rama de trabajo a partir de `main` en `003af48780668f0cb4cfe1
 | Fichero | Antes | Después |
 |---|---:|---:|
 | `services/api/src/app.ts` | 1303 líneas · 67.145 bytes | 1069 líneas · 53.924 bytes |
-| `services/api/src/intelligence-routes.ts` | No existía | 313 líneas · 16.012 bytes |
+| `services/api/src/intelligence-routes.ts` | No existía | 313 líneas · 15.954 bytes |
 
 Los seis cuerpos de ruta se trasladan sin cambios. La explicación local mantiene cancelación por desconexión, listeners, contexto agregado y códigos de error. `app.ts` permanece por encima del presupuesto de módulo y requiere más extracciones independientes.
 
