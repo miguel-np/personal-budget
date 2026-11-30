@@ -91,3 +91,17 @@ El gate npm run quality:repo convierte en comprobaciones automáticas parte de e
 La comparación de tamaño usa el merge-base del PR (o el commit anterior en un push) y solo evalúa los ficheros de código modificados. Los módulos heredados grandes siguen siendo deuda técnica: el gate evita ampliarlos, pero no afirma que estén modularizados ni que SOLID se pueda certificar automáticamente.
 
 ESLint se ejecuta sin tolerancia a warnings y TypeScript mantiene strict, noUnusedLocals y noUnusedParameters. Para los ficheros de código modificados, el gate incremental invoca las reglas nativas de ESLint `complexity` (máximo 20) y `max-depth` (máximo 4). Se evalúa el fichero completo, de modo que modificar un módulo heredado que ya supere esos límites exige reducir la complejidad o justificar y resolver la excepción antes de integrarlo. No se usa un analizador AST propio. La duplicación y la cohesión siguen requiriendo revisión técnica: una métrica automática no sustituye el análisis de responsabilidades ni los contratos entre módulos.
+
+## Seguimiento de modularización — 30 de noviembre de 2026
+
+La extracción de la issue [#173](https://github.com/miguel-np/personal-budget/issues/173) mueve la agenda, los objetivos, los compromisos y el restablecimiento local a `services/api/src/planning-routes.ts`, registrado desde `app.ts` mediante dependencias explícitas.
+
+Medición sobre el contenido versionado de esta intervención, partiendo de `main` en `e7c731ccbfcd99a876fef7eaa2342a5d5b3ee647`:
+
+| Fichero | Antes | Después |
+|---|---:|---:|
+| `services/api/src/app.ts` | 1.858 líneas · 100.595 bytes | 1.517 líneas · 79.061 bytes |
+| `services/api/src/planning-routes.ts` | No existía | 438 líneas · 24.787 bytes |
+
+El plugin queda dentro del presupuesto de 600 líneas y 40 KiB. `app.ts` sigue por encima de ese presupuesto: conserva la composición Fastify, hooks y rutas de otros dominios, por lo que esta extracción es progreso incremental y no la finalización de la modularización global. La equivalencia de comportamiento se valida con las pruebas API existentes de planificación y debe confirmarse en CI sobre el SHA definitivo de la PR.
+
