@@ -173,9 +173,7 @@ export function estimatePlanningCashFlow(
     if (!aggregate) continue;
     const category = entry.categoryId ? categoriesById.get(entry.categoryId) : undefined;
     if (category?.isIncome) aggregate.income += entry.amountMinor;
-    else if (entry.amountMinor > 0 && entry.categoryId === null) {
-      // Match calculateSummary: an uncategorized inflow is not assumed to be income or a refund.
-    } else aggregate.expense += -entry.amountMinor;
+    else if (entry.amountMinor < 0 || entry.categoryId !== null) aggregate.expense += -entry.amountMinor;
     aggregate.count += 1;
   }
   for (const aggregate of values.values()) {
