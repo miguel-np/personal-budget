@@ -281,7 +281,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
       {fileName ? <p className="file-caption">Archivo cargado: <strong>{fileName}</strong>{fileFormat === 'ofx' ? ' · Extracto OFX local' : ' · ' + csvRows.length + ' filas de datos'}</p> : null}
       {isOfx ? (
         <OfxSummary
-          parsed={ofxParsed}
+          parsed={ofxParsed!}
           mismatch={ofxCurrencyMismatch}
           needsAcknowledgement={ofxNeedsAcknowledgement}
           accountSelected={Boolean(accountId)}
