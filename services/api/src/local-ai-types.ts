@@ -1,5 +1,3 @@
-import type { WebSearchProvider, WebSearchResponse } from './web-search.js';
-
 export interface LocalAiConfig {
   readonly enabled: boolean;
   readonly baseURL: string;
