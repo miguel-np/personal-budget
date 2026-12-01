@@ -4,6 +4,10 @@
 
 Esta política define requisitos de diseño y operación. **No certifica que una versión esté libre de vulnerabilidades.** El carácter local-first reduce ciertas exposiciones, pero no protege frente a malware local, acceso al sistema operativo, dependencias comprometidas, pérdida de backups o errores de configuración.
 
+## Auditoría focalizada más reciente — 1-dic-2026
+
+La revisión estática de dependencias, secretos, SSRF, XSS y CSRF sobre el commit [`2b4678f2bf7d596329551fbd079a8b9c855f2b27`](https://github.com/miguel-np/personal-budget/commit/2b4678f2bf7d596329551fbd079a8b9c855f2b27) está documentada en [docs/security-audit.md](docs/security-audit.md). No se confirmó una vulnerabilidad explotable en las rutas examinadas; se añadió una CSP específica al documento de impresión. Los resultados de CI, npm audit, Gitleaks y CodeQL deben consultarse para el SHA final de la PR. Esta revisión no equivale a pentest ni certifica que el historial Git esté libre de secretos.
+
 ## Evidencia automatizada de referencia
 
 **Ejecución auditada:** 15-nov-2026, commit [`98bdbb270101116f1fb5fe032101e78558c63035`](https://github.com/miguel-np/personal-budget/commit/98bdbb270101116f1fb5fe032101e78558c63035), antes de esta intervención documental.

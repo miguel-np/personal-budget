@@ -8,8 +8,10 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La planificación descuenta los reembolsos categorizados como gasto y mantiene sin clasificar los abonos positivos sin categoría.
 - El patrimonio utiliza la divisa manual de una cuenta cuando Actual no proporciona una divisa nativa válida, sin desplazar una divisa nativa válida.
 - El desglose de patrimonio deja de publicar el subtotal neto de Actual cuando la cobertura de sus cuentas incluidas es incompleta.
+- Se actualiza la dependencia transitiva de desarrollo `cross-spawn` a 7.1.2 para corregir avisos críticos/altos de inyección de comandos y argumentos en Windows.
 
 ### Added
+- Auditoría focalizada de dependencias, secretos, SSRF, XSS y CSRF; CSP adicional para los documentos HTML locales de impresión.
 - Comando `npm run dev` para iniciar API y frontend en paralelo, con cierre coordinado de procesos y pruebas multiplataforma del supervisor.
 - Comandos `npm run check`, `npm run validate` y `npm run setup:e2e` para simplificar la validación local y la preparación de Playwright.
 - Política explícita de alcance y criterios de entrada/salida para nuevas capacidades.
