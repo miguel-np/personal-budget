@@ -29,9 +29,15 @@ La ausencia de un hallazgo confirmado no equivale a certificar el producto como 
 
 ### Resultado y límite
 
-La configuración permite auditar dependencias de desarrollo y producción y detectar avisos conocidos publicados en el momento de la ejecución. Esta revisión estática no ejecuta `npm audit` localmente ni afirma un número de vulnerabilidades. El resultado vigente debe obtenerse del job `dependency-and-secret-scan` y de `quality` para el SHA final de la PR.
+El primer run de Security de esta PR (`46735195565`, sobre el SHA inicial `ffa2fabca02167fc2cd317d321ff677e60456d26`) detectó una vulnerabilidad crítica en `cross-spawn@7.0.6` y detuvo el job antes de Gitleaks. El paquete estaba marcado como dependencia de desarrollo (`dev: true`) y era requerido por los rangos transitivos `^7.0.5` de `@modelcontextprotocol/sdk` y `^7.0.6` de ESLint. No aparecía una copia adicional ni era una dependencia de producción en el lockfile revisado.
 
-Un resultado limpio de `npm audit` no demuestra que una dependencia sea segura, que no exista una vulnerabilidad aún no publicada ni que el código de instalación/build sea inocuo.
+La revisión upstream identificó tres avisos relacionados en Windows: [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m) (inyección de comandos con archivos batch), [GHSA-w3gc-668g-rf8f](https://github.com/moxystudio/node-cross-spawn/security/advisories/GHSA-w3gc-668g-rf8f) (detección eludible del comando batch) y [GHSA-m6qr-m48x-3xhh](https://github.com/moxystudio/node-cross-spawn/security/advisories/GHSA-m6qr-m48x-3xhh) (inyección de argumentos mediante barras inversas). La versión upstream [7.1.2](https://github.com/moxystudio/node-cross-spawn/blob/v7.1.2/CHANGELOG.md) incorpora las correcciones de 7.1.0/7.1.1 y corrige además la regresión de resolución de batch files en Windows introducida durante esa secuencia.
+
+**Corrección aplicada:** `package-lock.json` actualiza la única entrada resuelta de `cross-spawn` de `7.0.6` a `7.1.2`, con tarball e integridad SHA-512 correspondientes. Los rangos existentes de `@modelcontextprotocol/sdk` y ESLint ya aceptan esa versión; no se modifica `package.json`, no se introduce override y no se cambia la versión mayor. Se debe confirmar con `npm ci`, ambas auditorías y el job Windows de la PR que el grafo se instala íntegramente y que no quedan copias vulnerables.
+
+La exposición es condicional: el advisory afecta a Windows cuando se pasan argumentos no confiables a comandos ejecutados a través de `cmd.exe`; estar en el árbol de desarrollo no demuestra por sí solo que el producto exponga un camino explotable. Sí representa riesgo para tareas de desarrollo/CI en Windows que utilicen las rutas vulnerables, por lo que se corrige en el lockfile.
+
+Un resultado limpio de `npm audit` no demuestra que una dependencia sea segura, que no exista una vulnerabilidad aún no publicada ni que el código de instalación/build sea inocuo. El resultado actual debe obtenerse del job `dependency-and-secret-scan` y de `quality` para el SHA final de la PR.
 
 ## 2. Secretos y credenciales
 
