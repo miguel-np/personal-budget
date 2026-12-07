@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import type { ConfirmFunction } from './ConfirmDialog.js';
+import { confirmBatchCategoryChange, type ConfirmFunction } from './movement-confirmations.js';
 import { formatCivilDate, formatMoney } from './finance-format.js';
 import { downloadTextFile, downloadXlsxFile, exportDateStamp, escapeHtml, formatMinorAmount, minorUnitsToMajor, printHtmlDocument, serializeCsv, type XlsxCellValue, type XlsxSheet } from './export-utils.js';
 
@@ -575,7 +575,7 @@ export function MovementManager(props: MovementManagerProps) {
       setBatchError('La previsualización ya no cubre todos los movimientos seleccionados. Vuelve a previsualizar el lote.');
       return;
     }
-    const confirmed = await confirm('¿Aplicar?', 'Aplica «' + (categoryNames.get(batchCategoryId) ?? batchCategoryId) + '» a ' + selectedTransactions.length + ' gastos; se valida antes.', 'Cambiar');
+    const confirmed = await confirmBatchCategoryChange(confirm, selectedTransactions.length, categoryNames.get(batchCategoryId) ?? batchCategoryId);
     if (!confirmed) return;
     setBatchBusy(true); setBatchError(''); setBatchNotice('');
     try {

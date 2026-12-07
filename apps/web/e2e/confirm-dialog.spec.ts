@@ -18,6 +18,12 @@ test('bulk categorization previews all eligible rows and confirms a reported out
   await expect(cancelDialog).toHaveCount(0);
   expect((await (await request.get(fixtureApi + '/__test__/state')).json()).categoryWrites).toBe(0);
   await page.getByRole('button', { name: 'Confirmar lote' }).click();
+  const escapeDialog = page.getByRole('alertdialog', { name: /Cambiar la categoría de/ });
+  await expect(escapeDialog.getByRole('button', { name: 'Cancelar' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(escapeDialog).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Confirmar lote' })).toBeFocused();
+  await page.getByRole('button', { name: 'Confirmar lote' }).click();
   await page.getByRole('alertdialog', { name: /Cambiar la categoría de/ }).getByRole('button', { name: 'Cambiar categoría' }).click();
   await expect(page.locator('.movement-operation-notice')).toContainText('Se ha confirmado la categoría de 1 movimiento en Actual Budget');
   const state = await (await request.get(fixtureApi + '/__test__/state')).json();
