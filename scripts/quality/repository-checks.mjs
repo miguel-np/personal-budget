@@ -178,11 +178,15 @@ function lineCount(content) {
     return value.length > 0 && !/^(?:import|export\s+type)\b/u.test(value);
   }).length;
 }
+function normalizedByteLength(content) {
+  return Buffer.byteLength(content.toString('utf8').replace(/\r\n/gu, '\n'), 'utf8');
+}
+
 export function evaluateFileBudget(previous, current, filePath) {
   const previousLines = previous === null ? 0 : lineCount(previous.toString('utf8'));
   const currentLines = lineCount(current.toString('utf8'));
-  const previousBytes = previous?.byteLength ?? 0;
-  const currentBytes = current.byteLength;
+  const previousBytes = previous === null ? 0 : normalizedByteLength(previous);
+  const currentBytes = normalizedByteLength(current);
   const wasOverBudget = previous !== null && (previousLines > FILE_LINE_LIMIT || previousBytes > FILE_BYTE_LIMIT);
 
   if (previous === null) {
@@ -207,7 +211,7 @@ export function evaluateFileBudget(previous, current, filePath) {
 function readChangedSourcePaths(base, head) {
   const changedOutput = execFileSync('git', [
     'diff', '--name-only', '--diff-filter=ACMR', '-z', base + '...' + head,
-  ], { cwd: ROOT, encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 });
+  ], { cwd: ROOT, encoding: 'utf8', maxBuffer: 10 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
   return changedOutput.split('\0').filter((file) => file && SOURCE_EXTENSIONS.has(path.extname(file)));
 }
 
@@ -227,7 +231,7 @@ async function checkChangedFileBudgets() {
     let previous = null;
     try {
       previous = execFileSync('git', ['show', base + ':' + filePath], {
-        cwd: ROOT, maxBuffer: 10 * 1024 * 1024,
+        cwd: ROOT, maxBuffer: 10 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'],
       });
     } catch {
       // New paths receive the full file budget.

@@ -126,3 +126,9 @@ test('complexity gate fails closed when ESLint diagnostics cannot be read', () =
     { ruleId: 'complexity-check', message: 'ESLint did not return valid JSON diagnostics.', line: 1 },
   ], 'broken.ts').length, 1);
 });
+
+test('maintainability byte budgets normalize Windows CRLF line endings', () => {
+  const lf = Buffer.from('const value = 1;\n'.repeat(601));
+  const crlf = Buffer.from('const value = 1;\r\n'.repeat(601));
+  assert.equal(evaluateFileBudget(lf, crlf, 'windows-line-endings.ts'), undefined);
+});
