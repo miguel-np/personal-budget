@@ -9,6 +9,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - El patrimonio utiliza la divisa manual de una cuenta cuando Actual no proporciona una divisa nativa válida, sin desplazar una divisa nativa válida.
 - El desglose de patrimonio deja de publicar el subtotal neto de Actual cuando la cobertura de sus cuentas incluidas es incompleta.
 - Se actualiza la dependencia transitiva de desarrollo `cross-spawn` a 7.1.2 para corregir avisos críticos/altos de inyección de comandos y argumentos en Windows.
+- Se actualiza el override y la resolución de desarrollo `minimatch` a 11.0.10 para corregir GHSA-3924-r96c-gp9w, manteniendo sincronizados `package.json` y `package-lock.json`.
 
 ### Added
 - Auditoría focalizada de dependencias, secretos, SSRF, XSS y CSRF; CSP adicional para los documentos HTML locales de impresión.
