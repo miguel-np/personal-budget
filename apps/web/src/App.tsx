@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
-import type { ConfirmFunction } from './ConfirmDialog.js';
+import { confirmPreferencesReset, type ConfirmFunction } from './settings-confirmations.js';
 import { DashboardSignals } from './DashboardSignals.js';
 import { GoalsDashboardSummary } from './GoalsDashboardSummary.js';
 import { formatAccountBalance, formatCivilDate, formatMoney as sharedFormatMoney, setFinanceLocale } from './finance-format.js';
@@ -561,7 +561,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
 
   async function resetApplicationPreferences(): Promise<void> {
     if (preferencesResetting) return;
-    const confirmed = await confirm('¿Restablecer preferencias?', 'Sin cambios financieros.', 'Restablecer');
+    const confirmed = await confirmPreferencesReset(confirm);
     if (!confirmed) return;
     setPreferencesResetting(true); setPreferencesResetError(''); setPreferencesResetNotice(''); setAppPreferencesError(''); setAppPreferencesNotice('');
     try {
