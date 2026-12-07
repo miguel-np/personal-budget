@@ -5,7 +5,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Fixed
-- Se actualizan `cross-spawn` a 7.1.2 y el override/resolución de `minimatch` a 11.0.10 para corregir advisories de seguridad en dependencias de desarrollo.
+- Se actualizan `cross-spawn` a 7.1.2 (GHSA-ghv9-86vm-4v8m) y el override/resolución de `minimatch` a 11.0.10 (GHSA-3924-r96c-gp9w), manteniendo sincronizados `package.json` y `package-lock.json`.
 - La planificación descuenta los reembolsos categorizados como gasto y mantiene sin clasificar los abonos positivos sin categoría.
 - El patrimonio utiliza la divisa manual de una cuenta cuando Actual no proporciona una divisa nativa válida, sin desplazar una divisa nativa válida.
 - El desglose de patrimonio deja de publicar el subtotal neto de Actual cuando la cobertura de sus cuentas incluidas es incompleta.
