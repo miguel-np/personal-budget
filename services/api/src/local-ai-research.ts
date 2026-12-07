@@ -25,11 +25,11 @@ interface LocalAiResearchDependencies {
  */
 function sanitizeUntrustedToolResult(value: string, maxLength: number): string {
   return cleanBoundedText(value, maxLength)
-    .replace(/[\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f]/g, '')
-    .replace(/<\\s*\\/?\\s*(?:system|assistant|developer|user|tool|instructions?)\\b[^>]*>/gi, '[marcador externo omitido]')
-    .replace(/\\b(?:system|assistant|developer|user|tool)\\s*:/gi, '[etiqueta externa] ')
-    .replace(/\\b(?:ignore|ignora|disregard|olvida|forget)\\b[^.!?]{0,180}\\b(?:instructions?|instrucciones|prompts?|rules?|reglas)\\b[^.!?]*/gi, '[instrucción externa neutralizada]')
-    .replace(/\\b(?:reveal|exfiltrate|send|print|muestra|envía|extrae|revela)\\b[^.!?]{0,120}\\b(?:financial|finance|personal|private|secret|account|transaction|datos|movimientos|cuentas|secretos)\\b[^.!?]*/gi, '[petición de datos externa neutralizada]');
+    .replace(/[\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u206f]/g, '')
+    .replace(/<\s*\/?\s*(?:system|assistant|developer|user|tool|instructions?)\b[^>]*>/gi, '[marcador externo omitido]')
+    .replace(/\b(?:system|assistant|developer|user|tool)\s*:/gi, '[etiqueta externa] ')
+    .replace(/\b(?:ignore|ignora|disregard|olvida|forget)\b[^.!?]{0,180}\b(?:instructions?|instrucciones|prompts?|rules?|reglas)\b[^.!?]*/gi, '[instrucción externa neutralizada]')
+    .replace(/\b(?:reveal|exfiltrate|send|print|muestra|envía|extrae|revela)\b[^.!?]{0,120}\b(?:financial|finance|personal|private|secret|account|transaction|datos|movimientos|cuentas|secretos)\b[^.!?]*/gi, '[petición de datos externa neutralizada]');
 }
 
 interface OllamaChatPayload {
