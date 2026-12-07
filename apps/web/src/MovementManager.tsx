@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useConfirm } from './ConfirmDialog.js';
 import { formatCivilDate, formatMoney } from './finance-format.js';
 import { downloadTextFile, downloadXlsxFile, exportDateStamp, escapeHtml, formatMinorAmount, minorUnitsToMajor, printHtmlDocument, serializeCsv, type XlsxCellValue, type XlsxSheet } from './export-utils.js';
 
@@ -289,6 +290,7 @@ function SortDirectionIcon({ ascending }: { ascending: boolean }) {
 }
 
 export function MovementManager(props: MovementManagerProps) {
+  const { confirm, confirmDialog } = useConfirm();
   const {
     transactions, total, accounts, categories, currency, locale, startDate, endDate,
     accountFilter, categoryFilter, searchText, uncategorizedOnly, sortKey, sortAscending,
@@ -574,7 +576,11 @@ export function MovementManager(props: MovementManagerProps) {
       setBatchError('La previsualización ya no cubre todos los movimientos seleccionados. Vuelve a previsualizar el lote.');
       return;
     }
-    const confirmed = window.confirm('Se cambiará la categoría de ' + selectedTransactions.length + ' movimientos ordinarios de gasto a «' + (categoryNames.get(batchCategoryId) ?? batchCategoryId) + '». Se comprobará que cada categoría siga igual que en la previsualización. Si falla una escritura, solo se volverán a seleccionar los movimientos pendientes; no se realizará una deshacer automática. ¿Continuar?');
+    const confirmed = await confirm({
+      title: '¿Cambiar la categoría de ' + selectedTransactions.length + ' movimientos?',
+      description: 'Se cambiará la categoría de ' + selectedTransactions.length + ' movimientos ordinarios de gasto a «' + (categoryNames.get(batchCategoryId) ?? batchCategoryId) + '». Se comprobará que cada categoría siga igual que en la previsualización. Si falla una escritura, solo se volverán a seleccionar los movimientos pendientes; no se realizará un deshacer automático.',
+      confirmLabel: 'Cambiar categoría',
+    });
     if (!confirmed) return;
     setBatchBusy(true); setBatchError(''); setBatchNotice('');
     try {
@@ -826,6 +832,7 @@ export function MovementManager(props: MovementManagerProps) {
       {transactions.length === 0 ? <div className="empty-state"><span className="empty-symbol" aria-hidden="true" /><h3>No se han encontrado movimientos</h3><p>Cambia el periodo o los filtros. Esta vista no inventa datos cuando Actual no devuelve resultados.</p></div> : (
         <div className="table-wrap" role="region" aria-label="Movimientos paginados; desplázate horizontalmente para ver todas las columnas" tabIndex={0}>
           <table className="transactions-table">
+            <caption className="sr-only">Movimientos del periodo con fecha, concepto, cuenta, categoría, importe y estado</caption>
             <thead><tr>
               <th scope="col"><input type="checkbox" aria-label="Seleccionar todos los gastos ordinarios de esta página" checked={allSelectableSelected} onChange={(event) => { const checked = event.currentTarget.checked; setSelectedIds(checked ? selectableTransactions.map((item) => item.id) : []); setBatchPreview(false); setBatchExpectedCategories({}); setBatchNotice(''); }} /></th>
               <th scope="col" aria-sort={sortKey === 'date' ? (sortAscending ? 'ascending' : 'descending') : undefined}>
@@ -920,6 +927,7 @@ export function MovementManager(props: MovementManagerProps) {
           </div>
         </div>
       ) : null}
+      {confirmDialog}
     </section>
   );
 }

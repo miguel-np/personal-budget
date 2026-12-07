@@ -214,7 +214,8 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
   };
 
   await app.register(helmet, {
-    contentSecurityPolicy: false,
+    // The API only returns JSON; the document CSP is served by the frontend.
+    contentSecurityPolicy: { useDefaults: false, directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] } },
     // The local runtime uses HTTP loopback; do not persist browser HSTS state.
     strictTransportSecurity: false,
     crossOriginResourcePolicy: { policy: 'same-origin' },

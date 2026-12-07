@@ -92,7 +92,8 @@ async function toolCallResponse(id, params, incrementCalls) {
 
 export function createMcpHandler() {
  let calls = 0;
- const methods = new Map([
+ /** @type {Map<string, (id: unknown, params?: any) => unknown>} */
+ const methods = new Map(/** @type {any} */ ([
   ['initialize', (id) => ({
    jsonrpc: '2.0',
    id,
@@ -107,7 +108,7 @@ export function createMcpHandler() {
   ['prompts/list', (id) => ({ jsonrpc: '2.0', id, result: { prompts } })],
   ['prompts/get', (id, params) => promptResponse(id, params)],
   ['tools/call', (id, params) => toolCallResponse(id, params, () => ++calls)]
- ]);
+ ]));
 
  return async function handle(message) {
   if (!message || typeof message !== 'object' || message.jsonrpc !== '2.0' || typeof message.method !== 'string') {

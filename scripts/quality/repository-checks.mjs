@@ -13,6 +13,7 @@ const INTERNAL_PACKAGE_PATHS = new Map([
   ['@personal-budget/actual-adapter', 'services/actual-adapter'],
   ['@personal-budget/api', 'services/api'],
   ['@personal-budget/web', 'apps/web'],
+  ['@personal-budget/mcp', 'services/mcp'],
 ]);
 const ALLOWED_WORKSPACE_IMPORTS = new Map([
   ['packages/app-config', new Set(['packages/app-config'])],
@@ -37,6 +38,7 @@ const MANIFEST_RULES = new Map([
   ['services/actual-adapter/package.json', new Set(['@personal-budget/finance-core'])],
   ['services/api/package.json', new Set(['@personal-budget/app-config', '@personal-budget/finance-core', '@personal-budget/actual-adapter'])],
   ['apps/web/package.json', new Set(['@personal-budget/app-config'])],
+  ['services/mcp/package.json', new Set()],
 ]);
 const MANIFEST_DEPENDENCY_SECTIONS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
 

@@ -21,6 +21,15 @@ Los componentes nuevos deben usar estos tokens y evitar valores hexadecimales re
 
 Los controles deben tener reposo, hover, foco, activo y desactivado; los mensajes identifican espera, éxito, aviso y error. El estado no se comunica solo mediante color. Se respeta `prefers-reduced-motion`, y los campos/botones conservan foco de teclado. Los controles principales y destinos de navegación mantienen objetivos de al menos 44 × 44 CSS px; no se admiten excepciones compactas que reduzcan la zona pulsable de una acción. Los nombres de campo, importes, celdas y encabezados de tablas deben priorizar legibilidad: tamaño base de 12 px para etiquetas e importes tabulares y al menos 11 px para encabezados compactos.
 
+## Tipografía, objetivos y confirmaciones (auditoría P1, 2026-12)
+
+- **Escala mínima:** `--text-xs` (12 px) para etiquetas, importes y metadatos; `--text-2xs` (11 px) solo para insignias compactas y encabezados de tabla. No se usan 9–10 px ni se reduce el tamaño en móvil.
+- **Objetivos:** `--target-size` (44 px) como altura mínima de `.button`, `.check-field` y controles de fila; no se admiten excepciones compactas.
+- **Texto terciario:** `--text-tertiary` se define una sola vez por tema (oscuro `#91a4bb`, claro `#61748a`), con contraste ≥ 4,5:1 sobre las superficies. No se redefine en bloques posteriores.
+- **Tablas:** todas llevan `<caption class="sr-only">`, `th scope="col"` (o `row`) y, si desbordan, un contenedor `role="region"` con nombre y `tabIndex=0`.
+- **Confirmaciones:** no se usa `window.confirm`. `useConfirm()` (`ConfirmDialog.tsx`) abre un `<dialog role="alertdialog">` modal con título y consecuencia, foco inicial en «Cancelar», Esc y clic en el fondo para cancelar, y retorno del foco al control de origen. El botón de confirmación nombra la acción («Eliminar objetivo») y usa `danger` si es destructiva o irreversible.
+- **CSS único:** el foco visible (3 px) y `prefers-reduced-motion` se declaran una sola vez; `.button` no se redefine.
+
 ## Reglas responsive
 
 - Escritorio: navegación lateral y paneles en dos columnas cuando el espacio lo permite.

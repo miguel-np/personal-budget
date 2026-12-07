@@ -1211,8 +1211,14 @@ test('bulk categorization previews all eligible rows and confirms a reported out
   await page.getByRole('button', { name: 'Previsualizar lote' }).click();
   await expect(page.locator('.movement-actions-toolbar').getByRole('status')).toContainText('todavía no se ha modificado ningún movimiento');
   expect((await (await request.get(fixtureApi + '/__test__/state')).json()).categoryWrites).toBe(0);
-  page.once('dialog', (dialog) => { void dialog.accept(); });
   await page.getByRole('button', { name: 'Confirmar lote' }).click();
+  const cancelDialog = page.getByRole('alertdialog', { name: /Cambiar la categoría de/ });
+  await expect(cancelDialog.getByRole('button', { name: 'Cancelar' })).toBeFocused();
+  await cancelDialog.getByRole('button', { name: 'Cancelar' }).click();
+  await expect(cancelDialog).toHaveCount(0);
+  expect((await (await request.get(fixtureApi + '/__test__/state')).json()).categoryWrites).toBe(0);
+  await page.getByRole('button', { name: 'Confirmar lote' }).click();
+  await page.getByRole('alertdialog', { name: /Cambiar la categoría de/ }).getByRole('button', { name: 'Cambiar categoría' }).click();
   await expect(page.locator('.movement-operation-notice')).toContainText('Se ha confirmado la categoría de 1 movimiento en Actual Budget');
   const state = await (await request.get(fixtureApi + '/__test__/state')).json();
   expect(state.categoryWrites).toBe(1);
@@ -1232,15 +1238,15 @@ test('bulk category commit rejects a stale preview and requires a refreshed base
   await request.post(fixtureApi + '/__test__/change-category', {
     data: { transactionId: 'synthetic-tx-1', categoryId: 'synthetic-restaurants' },
   });
-  page.once('dialog', (dialog) => { void dialog.accept(); });
   await page.getByRole('button', { name: 'Confirmar lote' }).click();
+  await page.getByRole('alertdialog', { name: /Cambiar la categoría de/ }).getByRole('button', { name: 'Cambiar categoría' }).click();
   await expect(page.locator('.movement-actions-toolbar').getByRole('alert')).toContainText('La categoría cambió después de la previsualización');
   expect(await rowCheckbox.isChecked()).toBe(true);
   expect((await (await request.get(fixtureApi + '/__test__/state')).json()).categoryWrites).toBe(0);
 
   await page.getByRole('button', { name: 'Previsualizar lote' }).click();
-  page.once('dialog', (dialog) => { void dialog.accept(); });
   await page.getByRole('button', { name: 'Confirmar lote' }).click();
+  await page.getByRole('alertdialog', { name: /Cambiar la categoría de/ }).getByRole('button', { name: 'Cambiar categoría' }).click();
   await expect(page.locator('.movement-operation-notice')).toContainText('Se ha confirmado la categoría de 1 movimiento');
   const state = await (await request.get(fixtureApi + '/__test__/state')).json();
   expect(state.categoryWrites).toBe(0); // the concurrent change already satisfied the requested final state
@@ -1257,8 +1263,8 @@ test('bulk category partial result keeps only pending rows selected for a fresh 
   await page.getByLabel('Categoría de gasto para el lote').selectOption('synthetic-restaurants');
   await page.getByRole('button', { name: 'Previsualizar lote' }).click();
   await request.post(fixtureApi + '/__test__/mode', { data: { batchFailAtTransactionId: 'synthetic-tx-3' } });
-  page.once('dialog', (dialog) => { void dialog.accept(); });
   await page.getByRole('button', { name: 'Confirmar lote' }).click();
+  await page.getByRole('alertdialog', { name: /Cambiar la categoría de/ }).getByRole('button', { name: 'Cambiar categoría' }).click();
 
   await expect(page.locator('.movement-actions-toolbar').getByRole('status')).toContainText('Solo quedan seleccionados los movimientos pendientes');
   expect(await first.isChecked()).toBe(false);
@@ -1269,8 +1275,8 @@ test('bulk category partial result keeps only pending rows selected for a fresh 
 
   await page.getByRole('button', { name: 'Previsualizar lote' }).click();
   await expect(page.locator('.movement-actions-toolbar').getByRole('status')).toContainText('1 movimientos de gasto');
-  page.once('dialog', (dialog) => { void dialog.accept(); });
   await page.getByRole('button', { name: 'Confirmar lote' }).click();
+  await page.getByRole('alertdialog', { name: /Cambiar la categoría de/ }).getByRole('button', { name: 'Cambiar categoría' }).click();
   await expect(page.locator('.movement-operation-notice')).toContainText('Se ha confirmado la categoría de 1 movimiento');
   state = await (await request.get(fixtureApi + '/__test__/state')).json();
   expect(state.categoryWrites).toBe(2);
@@ -1353,8 +1359,8 @@ test('settings persist theme and regional formatting and reset only local prefer
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en-GB');
 
-  page.once('dialog', (dialog) => { void dialog.accept(); });
   await page.getByRole('button', { name: 'Restablecer preferencias locales' }).click();
+  await page.getByRole('alertdialog', { name: '¿Restablecer las preferencias?' }).getByRole('button', { name: 'Restablecer preferencias' }).click();
   await expect(page.locator('.settings-center').getByRole('status').filter({ hasText: 'Preferencias locales restablecidas' })).toBeVisible();
   await expect.poll(async () => {
     const state = await (await request.get(fixtureApi + '/__test__/state')).json();
@@ -1627,7 +1633,7 @@ test('budget alerts can create, edit, trigger, snooze and deduplicate an in-app 
   await alertsPanel.getByLabel('Umbral (%)').fill('15');
   await alertsPanel.getByRole('button', { name: 'Actualizar regla' }).click();
   await alertsPanel.getByRole('button', { name: 'Guardar reglas' }).click();
-  await expect(alertsPanel.getByText('15 %')).toBeVisible();
+  await expect(alertsPanel.getByText('Exceso relativo sobre presupuesto · 15 %', { exact: true })).toBeVisible();
   await expect(alertsPanel.getByRole('heading', { name: 'Avisos del periodo (1)' })).toBeVisible();
   await alertsPanel.getByRole('button', { name: 'Posponer 7 días' }).click();
   await expect(alertsPanel.getByRole('heading', { name: 'Avisos del periodo (0)' })).toBeVisible();

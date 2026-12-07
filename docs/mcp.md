@@ -1,32 +1,54 @@
 # MCP: herramientas locales y límites
 
-El servidor experimental se ejecuta por stdio con npm run mcp:serve. Debe lanzarse desde la raíz y requiere la API local en http://127.0.0.1:3000. PERSONAL_BUDGET_API_URL se puede configurar, pero solo se aceptan hosts loopback. No abre un puerto MCP de red.
+# MCP: herramientas locales y límites
 
-Herramientas: get_monthly_summary, get_spending_by_category, compare_periods, get_yearly_overview, get_uncategorized_transactions, get_recurring_candidates y simulate_budget_change. Todas son de solo lectura; simulaciones tienen persisted=false y no actualizan Actual. Los movimientos sin categoría no devuelven conceptos ni notas. Los candidatos recurrentes son patrones históricos, no garantías.
+El servidor MCP de Personal Budget (`personal-budget-readonly`, versión de servidor `0.2.0`, protocolo `2024-11-05`) se ejecuta por stdio con `npm run mcp:serve`. Es una integración opcional de solo consulta: no abre un puerto de red y debe lanzarse desde la raíz del repositorio con la API local en marcha.
 
-El protocolo JSON-RPC por líneas usa stdin/stdout; logs/diagnósticos solo en stderr. La lista de herramientas es cerrada: sin SQL libre, shell, filesystem, red pública ni escrituras. Rechaza parámetros extra, periodos inválidos o mayores de cinco años, respuestas por encima de 64 KiB y más de 24 llamadas por sesión. Las respuestas HTTP se leen con un límite de bytes en streaming, evitando almacenar cuerpos ilimitados antes de comprobar su tamaño. Las peticiones a la API expiran a los cinco segundos por defecto; `PERSONAL_BUDGET_MCP_API_TIMEOUT_MS` permite configurar de 100 a 30000 ms.
+## Conexión
 
-Las pruebas de protocolo lanzan el servidor como subproceso y usan una API sintética. Cubren inicialización, catálogo read-only, llamadas válidas, herramientas desconocidas, argumentos inválidos, límite de respuesta, timeout y rechazo de endpoints no loopback. No requieren Internet, Ollama ni datos reales. La interoperabilidad visual con el cliente MCP de escritorio elegido sigue siendo una comprobación manual; no habilitar escrituras desde el modelo.
+- API de destino: `http://127.0.0.1:3000` por defecto. `PERSONAL_BUDGET_API_URL` solo admite hosts loopback (`127.0.0.1`, `localhost`, `::1`) sin credenciales en la URL; en caso contrario el servidor termina con error.
+- Timeout de las peticiones a la API: 5000 ms por defecto; `PERSONAL_BUDGET_MCP_API_TIMEOUT_MS` admite enteros de 100 a 30000.
+- Protocolo JSON-RPC por líneas en stdin/stdout; los diagnósticos van solo a stderr.
+- Para un cliente de escritorio, configura el comando `node` con `services/mcp/server.mjs` del checkout local.
 
-Además, `services/mcp/tests/sdk-client.test.ts` valida la interoperabilidad con el **cliente oficial del SDK `@modelcontextprotocol/sdk`** (el mismo stack de protocolo que usan los clientes de escritorio): handshake de inicialización, listado de herramientas, llamadas estructuradas y fallos cerrados, contra una API sintética.
+## Herramientas (12)
 
-Validación en vivo (25-oct-2026): el cliente SDK oficial conectado por stdio al servidor MCP del checkout, con la API local real en `127.0.0.1:3000`, listó las 7 herramientas, devolvió `get_monthly_summary`, `compare_periods` y `simulate_budget_change` con datos reales del presupuesto sintético y rechazó herramientas desconocidas. La comprobación con un cliente de escritorio concreto (Claude Desktop u otro) en el equipo del usuario sigue siendo una verificación opcional adicional.
-
-
-## Herramientas financieras y flujos MCP (v0.2)
-
-El servidor mantiene el transporte stdio y el límite loopback de la API. Además de las siete herramientas originales, expone estas herramientas agregadas:
+Todas son de consulta o simulación no persistente. Los esquemas rechazan parámetros adicionales.
 
 | Herramienta | Fuente local | Alcance |
 |---|---|---|
-| `get_financial_findings` | `GET /api/v1/intelligence/findings` | Hallazgos y evidencias para un periodo explícito; no devuelve IDs de cuentas. |
-| `get_budget_alerts` | `GET /api/v1/budget-alerts` | Alertas activas y resumen por categoría de un mes. |
-| `get_budget_improvement_context` | `GET /api/v1/budget-improvements` | Línea base determinista, propuestas, supuestos y contexto de objetivos. |
-| `project_cash_flow` | `POST /api/v1/cash-flow/project` | Proyección 7/30/90 días. El endpoint calcula una estimación sin persistirla; se omiten IDs de eventos y nombres de cuentas en la respuesta MCP. |
-| `get_net_worth_summary` | `GET /api/v1/wealth/summary` | Totales patrimoniales y cobertura; los identificadores de cuentas/activos se reducen a recuentos. |
+| `get_monthly_summary` | `GET /api/v1/reports/summary` | Totales deterministas de un mes natural (`month`, `YYYY-MM`). |
+| `get_spending_by_category` | `GET /api/v1/reports/summary` | Totales por categoría de un periodo explícito. |
+| `compare_periods` | `GET /api/v1/reports/summary` | Compara dos periodos (`currentStartDate`, `currentEndDate`, `previousStartDate`, `previousEndDate`). |
+| `get_yearly_overview` | `GET /api/v1/reports/summary` | Resumen de cada mes de un año (2000–2100). |
+| `get_uncategorized_transactions` | `GET /api/v1/transactions` | Hasta 200 movimientos sin categoría: ID, fecha, importe y cuenta; sin conceptos ni notas. |
+| `get_recurring_candidates` | `GET /api/v1/transactions` | Candidatos históricos de recurrencia (`limit` 1–50). Son patrones, no garantías. |
+| `simulate_budget_change` | `GET /api/v1/reports/summary` | Reducción hipotética de una categoría (`reductionPercent` 0–100); devuelve `isEstimate: true` y `persisted: false`. |
+| `get_financial_findings` | `GET /api/v1/intelligence/findings` | Hallazgos y evidencias de un periodo explícito; omite IDs de cuentas. |
+| `get_budget_alerts` | `GET /api/v1/budget-alerts` | Alertas activas y resumen por categoría de un mes (`month` opcional). |
+| `get_budget_improvement_context` | `GET /api/v1/budget-improvements` | Línea base determinista, propuestas, supuestos y contexto de objetivos (`periodMonths`: 3, 6 o 12). |
+| `project_cash_flow` | `POST /api/v1/cash-flow/project` | Estimación a 7, 30 o 90 días (`horizonDays`), con `reserveMinor` y hasta 50 `recurringCandidateIds` (`rc_` + 24 hex) opcionales. |
+| `get_net_worth_summary` | `GET /api/v1/wealth/summary` | Totales patrimoniales y cobertura; los identificadores de cuentas y activos se reducen a recuentos. |
 
-Todas las herramientas MCP son de consulta o simulación no persistente. El uso de POST en `project_cash_flow` no modifica datos: es el contrato de cálculo de una proyección y no crea compromisos ni aplica escenarios.
+El `POST` de `project_cash_flow` no modifica datos: es el contrato de cálculo de una proyección, no persiste nada y no crea compromisos. Su respuesta MCP omite IDs de eventos y nombres de cuentas, y limita los candidatos devueltos a 30 (`truncated` lo indica).
 
-El servidor también publica cinco prompts MCP reutilizables mediante `prompts/list` y `prompts/get`: `monthly_financial_review`, `budget_coaching`, `cash_flow_review`, `recurring_payment_audit` y `wealth_review`. Los prompts orientan al cliente para que utilice únicamente las herramientas compatibles y separe hechos observados, estimaciones y candidatos.
+## Prompts (5)
 
-El asistente Ollama integrado en la aplicación sigue sin herramientas. Estas capacidades solo están disponibles para un cliente MCP externo al que el usuario conecte expresamente. Los resultados financieros se entregan a ese cliente/modelo cuando invoca las herramientas; el transporte local no garantiza que un modelo remoto procese la información localmente.
+Publicados con `prompts/list` y `prompts/get`: `monthly_financial_review`, `budget_coaching`, `cash_flow_review`, `recurring_payment_audit` y `wealth_review`. Orientan al cliente a usar solo las herramientas compatibles y a separar hechos observados, estimaciones y candidatos. Argumentos y skills asociadas: [Workflows y Skills de IA](ai-workflows.md).
+
+## Límites
+
+- Lista de herramientas cerrada: sin SQL libre, shell, filesystem, red pública ni escrituras.
+- Periodos ordenados y de como máximo cinco años; fechas `YYYY-MM-DD` válidas.
+- Respuestas de hasta 64 KiB (65 536 caracteres serializados) y lectura HTTP con límite de bytes en streaming.
+- Hasta 24 llamadas de herramienta por sesión; líneas de entrada de hasta 8192 caracteres.
+
+## Pruebas y validación
+
+- `services/mcp/tests/` incluye pruebas de protocolo (subproceso con API sintética), de interoperabilidad con el cliente oficial `@modelcontextprotocol/sdk` y de límites. No requieren Internet, Ollama ni datos reales.
+- Validación en vivo histórica (25-oct-2026, anterior a v0.2): el cliente SDK conectado a la API local real listó entonces las 7 herramientas originales. El catálogo actual tiene 12; esa validación no cubre las cinco herramientas añadidas ni los prompts.
+- La comprobación con un cliente de escritorio concreto sigue siendo manual y opcional.
+
+## Privacidad
+
+El asistente Ollama integrado en la aplicación sigue sin herramientas. Estas capacidades solo están disponibles para un cliente MCP externo que el usuario conecte expresamente. Los resultados se entregan a ese cliente y modelo cuando invoca una herramienta; el transporte local no garantiza que un modelo remoto procese la información localmente. Consulta [Privacidad](privacy.md) y [ADR-0003](decisions/0003-mcp-permissions.md).

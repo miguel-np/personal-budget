@@ -8,6 +8,8 @@ updates:
       time: '08:00'
       timezone: Europe/Madrid
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 3
     groups:
       npm-patch-and-minor:
         update-types:
@@ -16,6 +18,9 @@ updates:
       npm-major:
         update-types:
           - major
+    ignore:
+      # Moves together with the Actual server image via docs/safe-updates.md.
+      - dependency-name: '@actual-app/api'
     commit-message:
       prefix: chore(deps)
   - package-ecosystem: github-actions
@@ -26,5 +31,13 @@ updates:
       time: '08:00'
       timezone: Europe/Madrid
     open-pull-requests-limit: 5
+    cooldown:
+      default-days: 3
+    groups:
+      github-actions:
+        patterns:
+          - '*'
     commit-message:
       prefix: chore(actions)
+  # No docker-compose ecosystem on purpose: a Dependabot bump of the Actual image
+  # tag would bypass `npm run update:actual` (backup + verified transition).

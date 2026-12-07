@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BudgetAccount, BudgetRepository } from '@personal-budget/finance-core';
 import { buildApp } from '../src/app.js';
 import type { AppConfig } from '../src/config.js';
@@ -41,9 +41,15 @@ async function createTestApp(repository: BudgetRepository) {
   return { app, directory };
 }
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-15T12:00:00.000Z'));
+});
+
 afterEach(async () => {
   await Promise.all(apps.splice(0).map((app) => app.close()));
   await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
+  vi.useRealTimers();
 });
 
 describe('wealth summary financial calculations', () => {

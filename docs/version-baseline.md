@@ -1,6 +1,6 @@
 # Baseline de versiones y política de seguridad
 
-**Baseline revisada: 22 de noviembre de 2026.** Las dependencias directas están fijadas a versiones exactas para reproducir el entorno. La fecha de esta tabla identifica la revisión de versiones, no garantiza que sigan siendo las últimas disponibles.
+**Baseline revisada: 7 de diciembre de 2026** (versiones contrastadas con `package.json` y `package-lock.json`). Las dependencias directas están fijadas a versiones exactas para reproducir el entorno. La fecha de esta tabla identifica la revisión de versiones, no garantiza que sigan siendo las últimas disponibles.
 
 ## Versiones principales
 
@@ -14,13 +14,14 @@
 | @fastify/helmet | 13.2.0 | [NPM](https://www.npmjs.com/package/@fastify/helmet) |
 | Zod | 4.6.7 | [NPM](https://www.npmjs.com/package/zod) |
 | React / React DOM | 19.3.1 | [Versiones React](https://react.dev/versions) |
-| Vite | 8.3.8 | [Release](https://github.com/vitejs/vite/releases/tag/v8.3.8) · [Lanzamientos](https://vite.dev/releases) |
+| Vite (`apps/web`) | 8.4.0 | [Lanzamientos](https://vite.dev/releases) · [Release 8.3.8](https://github.com/vitejs/vite/releases/tag/v8.3.8) (copia hoisted usada por Vitest) |
 | TypeScript | 6.0.3 | [Release oficial](https://github.com/microsoft/TypeScript/releases) |
-| @types/node | 26.6.6 | [NPM](https://www.npmjs.com/package/@types/node) |
-| typescript-eslint | 8.72.0 | [Release](https://github.com/typescript-eslint/typescript-eslint/releases) |
-| Vitest + coverage | 5.1.1 | [Vitest 5.1](https://vitest.dev/blog/vitest-5-1) · [NPM](https://www.npmjs.com/package/vitest) |
+| @types/node | 26.6.11 | [NPM](https://www.npmjs.com/package/@types/node) |
+| typescript-eslint | 8.74.0 | [Release](https://github.com/typescript-eslint/typescript-eslint/releases) |
+| Vitest + coverage | 5.1.2 | [Vitest 5.1](https://vitest.dev/blog/vitest-5-1) · [NPM](https://www.npmjs.com/package/vitest) |
 | Playwright Test | 1.65.1 | [Release notes](https://playwright.dev/docs/release-notes) |
-| ESLint | 10.15.0 | [Release oficial](https://eslint.org/blog/2026/11/eslint-v10.15.0-released/) · [Versiones ESLint](https://eslint.org/docs/latest/versions/) |
+| ESLint | 10.16.0 | [Versiones ESLint](https://eslint.org/docs/latest/versions/) |
+| minimatch (override, desarrollo) | 11.0.10 | [NPM](https://www.npmjs.com/package/minimatch) · [auditoría de seguridad](security-audit.md) |
 
 ## Actual Budget 26.11.0
 

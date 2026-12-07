@@ -1,0 +1,10 @@
+{
+  "name": "@personal-budget/mcp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Read-only MCP stdio server for Personal Budget",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  }
+}

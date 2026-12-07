@@ -12,18 +12,33 @@ Los flujos están diseñados para reutilizar los cálculos existentes de `financ
 |---|---|---|
 | `personal-finance-review` | Revisión de un periodo y comparación temporal | `compare_periods`, `get_financial_findings`, `get_spending_by_category` |
 | `budget-coach` | Interpretar alertas y evaluar ajustes | `get_budget_alerts`, `get_budget_improvement_context`, `simulate_budget_change` |
-| `cash-flow-review` | Revisar previsión de liquidez | `project_cash_flow`, `get_recurring_candidates` |
+| `cash-flow-review` | Revisar previsión de liquidez | `project_cash_flow` (con `reserveMinor` opcional), `get_recurring_candidates` |
 | `recurring-payment-audit` | Revisar patrones candidatos de recurrencia | `get_recurring_candidates` |
 | `wealth-review` | Revisar patrimonio y cobertura | `get_net_worth_summary` |
 | `tax-research` | Investigar información fiscal pública con fuentes | Flujo de investigación web de la aplicación; no requiere ni recibe datos financieros MCP |
 
 ## Prompts MCP
 
-- `monthly_financial_review`: requiere fechas de periodo actual y de comparación.
-- `budget_coaching`: admite mes y ventana histórica de 3, 6 o 12 meses.
-- `cash_flow_review`: admite horizonte de 7, 30 o 90 días.
-- `recurring_payment_audit`: requiere fechas de inicio y fin.
+Cinco prompts, uno por cada skill con herramientas MCP; `tax-research` no tiene prompt porque no usa MCP.
+
+- `monthly_financial_review`: requiere `startDate`, `endDate`, `previousStartDate` y `previousEndDate` (`YYYY-MM-DD`). Atención: la herramienta `compare_periods` nombra los campos del periodo actual `currentStartDate` y `currentEndDate`.
+- `budget_coaching`: admite `month` (`YYYY-MM`, por defecto el mes actual de la aplicación) y `periodMonths` de 3, 6 o 12 (por defecto 6).
+- `cash_flow_review`: admite `horizonDays` de 7, 30 o 90 (por defecto 30).
+- `recurring_payment_audit`: requiere `startDate` y `endDate`.
 - `wealth_review`: no requiere argumentos.
+
+## Parámetros de herramientas que conviene conocer
+
+- `project_cash_flow`: `horizonDays` (7, 30 o 90), `reserveMinor` (entero ≥ 0, umbral de reserva en unidades menores) y `recurringCandidateIds` (hasta 50 IDs con formato `rc_` + 24 hexadecimales). Los candidatos solo se incluyen si la persona los selecciona expresamente.
+- `get_recurring_candidates`: `limit` de 1 a 50.
+- `simulate_budget_change`: `reductionPercent` de 0 a 100; devuelve `persisted: false`.
+- Los periodos de las herramientas deben estar ordenados y no superar cinco años.
+
+Catálogo completo en [MCP](mcp.md).
+
+## Uso de las Skills
+
+Las Skills viven en `.agents/skills/<nombre>/SKILL.md`. Cada agente compatible con este formato debe cargarlas explícitamente; este repositorio no documenta ni verifica un procedimiento de instalación específico para un cliente concreto.
 
 ## Reglas de uso
 
@@ -32,7 +47,7 @@ Los flujos están diseñados para reutilizar los cálculos existentes de `financ
 3. Un patrimonio con cobertura incompleta no se presenta como total consolidado. Si `netWorthMinor` es `null`, explicar el motivo y no fabricar una cifra alternativa.
 4. Las propuestas presupuestarias son hipótesis revisables. Usar simulaciones no persistentes; no guardar escenarios ni cambiar categorías, objetivos o presupuestos desde estos flujos.
 5. La proyección de caja es un estimado basado en saldos comunicados por Actual, movimientos futuros registrados, compromisos y recurrencias confirmadas. No equivale a saldo bancario disponible o garantizado.
-6. Para investigación fiscal, exigir que la persona indique jurisdicción, materia, ejercicio y fecha de referencia; usar fuentes oficiales y mantener la búsqueda externa separada del contexto financiero.
+6. Para investigación fiscal, exigir que la persona indique jurisdicción, materia, ejercicio fiscal, año de presentación y fecha de referencia (comunidad autónoma, municipio, tipo de contribuyente o fecha del hecho solo si son relevantes y los aporta); usar fuentes oficiales y mantener la búsqueda externa separada del contexto financiero. La investigación es informativa y no sustituye asesoramiento fiscal o jurídico cualificado.
 7. No enviar movimientos, extractos, nombres, cuentas ni documentos a proveedores cloud sin una autorización independiente y explícita. No hay fallback remoto implícito.
 
 ## Seguridad y privacidad
