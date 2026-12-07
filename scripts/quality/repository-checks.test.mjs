@@ -110,3 +110,8 @@ test('maintainability line budgets ignore blank lines but retain byte limits', (
   const formatted = Buffer.from('const value = 1;\\n\\n\\n');
   assert.equal(evaluateFileBudget(source, formatted, 'formatting-only.ts'), undefined);
 });
+
+test('maintainability line budgets exclude imports while retaining the byte budget', () => {
+  const importsOnly = Buffer.from('import { value } from "module";\\n'.repeat(601));
+  assert.equal(evaluateFileBudget(null, importsOnly, 'imports-only.ts'), undefined);
+});

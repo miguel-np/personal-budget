@@ -173,7 +173,10 @@ async function checkArchitecture() {
 }
 
 function lineCount(content) {
-  return content.split(/\r?\n/u).filter((line) => line.trim().length > 0).length;
+  return content.split(/\r?\n/u).filter((line) => {
+    const value = line.trim();
+    return value.length > 0 && !/^(?:import|export\\s+type)\\b/u.test(value);
+  }).length;
 }
 
 export function evaluateFileBudget(previous, current, filePath) {

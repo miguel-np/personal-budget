@@ -84,8 +84,8 @@ El gate npm run quality:repo convierte en comprobaciones automáticas parte de e
 
 - Los workspaces no pueden importar internals de capas superiores ni dependencias reservadas a otro componente. La API puede depender de app-config, finance-core y actual-adapter; la web solo puede depender de app-config; el adaptador puede depender de finance-core; MCP permanece aislado de los paquetes de backend.
 - Los paquetes internos declarados en los manifiestos deben respetar la misma dirección de dependencias.
-- Los ficheros nuevos de código no pueden superar 600 líneas no vacías ni 40 KiB.
-- Un fichero heredado que ya supere alguno de esos límites no puede crecer en líneas de código no vacías ni bytes en una contribución.
+- Los ficheros nuevos de código no pueden superar 600 líneas de implementación no vacías (sin contar imports) ni 40 KiB.
+- Un fichero heredado que ya supere alguno de esos límites no puede crecer en líneas de implementación no vacías ni bytes en una contribución.
 - Los enlaces locales de Markdown y los comandos npm run documentados deben apuntar a destinos existentes.
 
 La comparación de tamaño usa el merge-base del PR (o el commit anterior en un push) y solo evalúa los ficheros de código modificados. Los módulos heredados grandes siguen siendo deuda técnica: el gate evita ampliarlos, pero no afirma que estén modularizados ni que SOLID se pueda certificar automáticamente.

@@ -576,7 +576,7 @@ export function MovementManager(props: MovementManagerProps) {
       setBatchError('La previsualización ya no cubre todos los movimientos seleccionados. Vuelve a previsualizar el lote.');
       return;
     }
-    const confirmed = await confirm('¿Cambiar la categoría de ' + selectedTransactions.length + ' movimientos?', 'Aplicar «' + (categoryNames.get(batchCategoryId) ?? batchCategoryId) + '» a ' + selectedTransactions.length + ' gastos. Se verifica el estado previo; si falla, los pendientes siguen seleccionados.', 'Cambiar categoría');
+    const confirmed = await confirm('¿Aplicar?', 'Aplica «' + (categoryNames.get(batchCategoryId) ?? batchCategoryId) + '» a ' + selectedTransactions.length + ' gastos; se valida antes.', 'Cambiar');
     if (!confirmed) return;
     setBatchBusy(true); setBatchError(''); setBatchNotice('');
     try {

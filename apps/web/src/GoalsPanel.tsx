@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { useGoalConfirmations } from './goals-confirmations.js';
+import { confirmDeleteAllPlanning, confirmGoalDeletion, confirmCommitmentDeletion, type ConfirmFunction } from './goals-confirmations.js';
 import { formatMoney as sharedFormatMoney } from './finance-format.js';
 
 type Direction = 'expense' | 'income';
@@ -259,8 +259,7 @@ function GoalScenarioComparator({ goal, baseline }: { goal: Goal; baseline: Goal
 }
 
 
-export function GoalsPanel({ currency }: { currency: string }) {
-  const { confirmDeleteAllPlanning, confirmGoalDeletion, confirmCommitmentDeletion } = useGoalConfirmations();
+export function GoalsPanel({ currency, confirm }: { currency: string; confirm: ConfirmFunction }) {
   const [data, setData] = useState<PlanningData | null>(null);
   const [month, setMonth] = useState(monthNow);
   const [reloadKey, setReloadKey] = useState(0);
@@ -396,7 +395,7 @@ export function GoalsPanel({ currency }: { currency: string }) {
   }
 
   async function deleteAllPlanningData(): Promise<void> {
-    const accepted = await confirmDeleteAllPlanning();
+    const accepted = await confirmDeleteAllPlanning(confirm);
     if (!accepted) return;
     const deleted = await runMutation('/api/v1/planning/reset', 'POST', { confirmation: 'DELETE_PLANNING_DATA' }, 'Se han eliminado los objetivos y compromisos locales.');
     if (!deleted) return;
@@ -541,8 +540,7 @@ export function GoalsPanel({ currency }: { currency: string }) {
                           <summary>Ver evolución mensual y supuestos</summary>
                           {projection.monthlyProjection.length ? (
                             <div className="goal-projection-table-wrap" role="region" tabIndex={0} aria-label={'Proyección mensual de ' + goal.name}>
-                              <table className="goal-projection-table">
-                                
+                              <table className="goal-projection-table" aria-label={'Proyección de ' + goal.name}>
                                 <thead><tr><th scope="col">Mes</th><th scope="col">Efectivo disponible</th><th scope="col">Compromisos</th><th scope="col">Aportación</th><th scope="col">Saldo estimado</th></tr></thead>
                                 <tbody>{projection.monthlyProjection.map((row) => (
                                   <tr key={row.month}>
@@ -566,7 +564,7 @@ export function GoalsPanel({ currency }: { currency: string }) {
                     <div className="button-row goal-actions">
                       <button className="button secondary" type="button" disabled={busy} onClick={() => editGoal(goal)}>Editar</button>
                       <button className="button secondary" type="button" disabled={busy} onClick={() => { void runMutation('/api/v1/planning/goals/' + goal.id + '/status', 'PATCH', { status: goal.status === 'active' ? 'paused' : 'active' }, goal.status === 'active' ? 'Objetivo pausado.' : 'Objetivo reanudado.'); }}>{goal.status === 'active' ? 'Pausar' : 'Reanudar'}</button>
-                      <button className="button danger" type="button" disabled={busy} onClick={() => confirmGoalDeletion(goal.name, () => runMutation('/api/v1/planning/goals/' + goal.id, 'DELETE', undefined, 'Objetivo eliminado.'))}>Eliminar</button>
+                      <button className="button danger" type="button" disabled={busy} onClick={() => confirmGoalDeletion(confirm, goal.name, () => runMutation('/api/v1/planning/goals/' + goal.id, 'DELETE', undefined, 'Objetivo eliminado.'))}>Eliminar</button>
                     </div>
                   </article>
                 );
@@ -636,7 +634,7 @@ export function GoalsPanel({ currency }: { currency: string }) {
                   <div className="button-row">
                     <button className="button secondary" type="button" disabled={busy} onClick={() => editCommitment(commitment)}>Editar</button>
                     <button className="button secondary" type="button" disabled={busy} onClick={() => { void runMutation('/api/v1/planning/commitments/' + commitment.id + '/status', 'PATCH', { status: commitment.status === 'active' ? 'paused' : 'active' }, commitment.status === 'active' ? 'Compromiso pausado.' : 'Compromiso reanudado.'); }}>{commitment.status === 'active' ? 'Pausar' : 'Reanudar'}</button>
-                    <button className="button danger" type="button" disabled={busy} onClick={() => confirmCommitmentDeletion(commitment.title, () => runMutation('/api/v1/planning/commitments/' + commitment.id, 'DELETE', undefined, 'Compromiso eliminado.'))}>Eliminar</button>
+                    <button className="button danger" type="button" disabled={busy} onClick={() => confirmCommitmentDeletion(confirm, commitment.title, () => runMutation('/api/v1/planning/commitments/' + commitment.id, 'DELETE', undefined, 'Compromiso eliminado.'))}>Eliminar</button>
                   </div>
                 </article>
               ))}
