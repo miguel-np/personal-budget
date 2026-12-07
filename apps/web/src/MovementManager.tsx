@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import { useConfirm } from './ConfirmDialog.js';
+import type { ConfirmFunction } from './ConfirmDialog.js';
 import { formatCivilDate, formatMoney } from './finance-format.js';
 import { downloadTextFile, downloadXlsxFile, exportDateStamp, escapeHtml, formatMinorAmount, minorUnitsToMajor, printHtmlDocument, serializeCsv, type XlsxCellValue, type XlsxSheet } from './export-utils.js';
 
@@ -49,7 +49,7 @@ interface MovementManagerProps {
   filterKey: string;
   accountScopeLabel: string;
   onSort: (key: SortKey) => void;
-  onUpdated: (notice: string, refresh?: boolean) => void;
+  onUpdated: (notice: string, refresh?: boolean) => void; confirm: ConfirmFunction;
 }
 interface ApiResult<T> {
   data?: T;
@@ -290,11 +290,10 @@ function SortDirectionIcon({ ascending }: { ascending: boolean }) {
 }
 
 export function MovementManager(props: MovementManagerProps) {
-  const { confirm } = useConfirm();
   const {
     transactions, total, accounts, categories, currency, locale, startDate, endDate,
     accountFilter, categoryFilter, searchText, uncategorizedOnly, sortKey, sortAscending,
-    filterKey, accountScopeLabel, onSort, onUpdated,
+    filterKey, accountScopeLabel, onSort, onUpdated, confirm,
   } = props;
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [batchCategoryId, setBatchCategoryId] = useState('');
@@ -828,7 +827,6 @@ export function MovementManager(props: MovementManagerProps) {
       {transactions.length === 0 ? <div className="empty-state"><span className="empty-symbol" aria-hidden="true" /><h3>No se han encontrado movimientos</h3><p>Cambia el periodo o los filtros. Esta vista no inventa datos cuando Actual no devuelve resultados.</p></div> : (
         <div className="table-wrap" role="region" aria-label="Movimientos paginados; desplázate horizontalmente para ver todas las columnas" tabIndex={0}>
           <table className="transactions-table">
-            
             <thead><tr>
               <th scope="col"><input type="checkbox" aria-label="Seleccionar todos los gastos ordinarios de esta página" checked={allSelectableSelected} onChange={(event) => { const checked = event.currentTarget.checked; setSelectedIds(checked ? selectableTransactions.map((item) => item.id) : []); setBatchPreview(false); setBatchExpectedCategories({}); setBatchNotice(''); }} /></th>
               <th scope="col" aria-sort={sortKey === 'date' ? (sortAscending ? 'ascending' : 'descending') : undefined}>

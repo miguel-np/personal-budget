@@ -255,16 +255,16 @@ export function buildComplexityLintArgs(files, eslintPath) {
 export function evaluateComplexityDiagnostics(previousMessages, currentMessages, filePath) {
   const metric = (message, ruleId) => {
     const match = ruleId === 'complexity'
-      ? message.match(/complexity of (\\d+)/u)
-      : message.match(/nested too deeply \\((\\d+)\\)/u);
+      ? message.match(/complexity of (\d+)/u)
+      : message.match(/nested too deeply \((\d+)\)/u);
     return match ? Number(match[1]) : null;
   };
   const identity = (diagnostic) => {
     if (diagnostic.ruleId === 'complexity') {
       const named = diagnostic.message.match(/^(?:Async )?function '([^']+)'/iu);
-      return diagnostic.ruleId + ':' + (diagnostic.nodeType ?? '') + ':' + (named?.[1] ?? diagnostic.message.replace(/\\d+/gu, '#'));
+      return diagnostic.ruleId + ':' + (diagnostic.nodeType ?? '') + ':' + (named?.[1] ?? diagnostic.message.replace(/\d+/gu, '#'));
     }
-    return diagnostic.ruleId + ':' + (diagnostic.nodeType ?? '') + ':' + diagnostic.message.replace(/\\d+/gu, '#');
+    return diagnostic.ruleId + ':' + (diagnostic.nodeType ?? '') + ':' + diagnostic.message.replace(/\d+/gu, '#');
   };
   const previous = new Map();
   for (const diagnostic of previousMessages) {
@@ -274,18 +274,26 @@ export function evaluateComplexityDiagnostics(previousMessages, currentMessages,
     const key = identity(diagnostic);
     previous.set(key, [...(previous.get(key) ?? []), value].sort((a, b) => b - a));
   }
-  const seen = new Map();
-  const errors = [];
+  const current = new Map();
   for (const diagnostic of currentMessages) {
     if (!['complexity', 'max-depth'].includes(diagnostic.ruleId)) continue;
     const value = metric(diagnostic.message, diagnostic.ruleId);
     if (value === null) continue;
     const key = identity(diagnostic);
-    const index = seen.get(key) ?? 0;
-    seen.set(key, index + 1);
-    const prior = previous.get(key)?.[index];
-    const limit = diagnostic.ruleId === 'complexity' ? 20 : 4;
-    if (value > limit && (prior === undefined || value > prior)) errors.push(filePath + ':' + diagnostic.line + ' ' + diagnostic.message);
+    current.set(key, [...(current.get(key) ?? []), { value, diagnostic }]);
+  }
+  const errors = [];
+  for (const [key, entries] of current) {
+    entries.sort((a, b) => b.value - a.value);
+    const baseline = previous.get(key) ?? [];
+    for (let index = 0; index < entries.length; index += 1) {
+      const { value, diagnostic } = entries[index];
+      const prior = baseline[index];
+      const limit = diagnostic.ruleId === 'complexity' ? 20 : 4;
+      if (value > limit && (prior === undefined || value > prior)) {
+        errors.push(filePath + ':' + diagnostic.line + ' ' + diagnostic.message);
+      }
+    }
   }
   return errors;
 }
