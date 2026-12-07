@@ -106,12 +106,17 @@ test('complexity gate blocks only new or increased violations against the baseli
 });
 
 test('maintainability line budgets ignore blank lines but retain byte limits', () => {
-  const source = Buffer.from('const value = 1;\\n');
-  const formatted = Buffer.from('const value = 1;\\n\\n\\n');
+  const source = Buffer.from('const value = 1;\n');
+  const formatted = Buffer.from('const value = 1;\n\n\n');
   assert.equal(evaluateFileBudget(source, formatted, 'formatting-only.ts'), undefined);
 });
 
 test('maintainability line budgets exclude imports while retaining the byte budget', () => {
-  const importsOnly = Buffer.from('import { value } from "module";\\n'.repeat(601));
+  const importsOnly = Buffer.from('import { value } from "module";\n'.repeat(601));
   assert.equal(evaluateFileBudget(null, importsOnly, 'imports-only.ts'), undefined);
+});
+
+test('complexity diagnostics are paired by descending complexity', () => {
+  const diagnostic = (value) => ({ ruleId: 'complexity', nodeType: 'ArrowFunctionExpression', message: 'Arrow function has a complexity of ' + value + '. Maximum allowed is 20.', line: 1 });
+  assert.equal(evaluateComplexityDiagnostics([diagnostic(25), diagnostic(22)], [diagnostic(23), diagnostic(24)], 'arrows.ts').length, 1);
 });

@@ -175,10 +175,9 @@ async function checkArchitecture() {
 function lineCount(content) {
   return content.split(/\r?\n/u).filter((line) => {
     const value = line.trim();
-    return value.length > 0 && !/^(?:import|export\\s+type)\\b/u.test(value);
+    return value.length > 0 && !/^(?:import|export\s+type)\b/u.test(value);
   }).length;
 }
-
 export function evaluateFileBudget(previous, current, filePath) {
   const previousLines = previous === null ? 0 : lineCount(previous.toString('utf8'));
   const currentLines = lineCount(current.toString('utf8'));
@@ -297,7 +296,6 @@ export function evaluateComplexityDiagnostics(previousMessages, currentMessages,
   }
   return errors;
 }
-
 function lintComplexityMessages(source, filePath, eslintPath) {
   const args = [eslintPath, '--stdin', '--stdin-filename', filePath, '--format', 'json',
     '--rule', 'complexity:["error",20]', '--rule', 'max-depth:["error",4]'];
