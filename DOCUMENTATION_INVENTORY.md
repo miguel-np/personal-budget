@@ -44,24 +44,25 @@ Este inventario facilita encontrar la documentación versionada. La ruta de entr
 - docs/implementation-status.md — capacidades y evidencias técnicas.
 - docs/roadmap.md — dirección estratégica del proyecto.
 - docs/scope-policy.md — ciclo de vida y criterios de entrada/salida.
-- docs/update-compatibility.json — transiciones de Actual verificadas.
+- docs/update-compatibility.json — transiciones de Actual verificadas (datos versionados, no documento narrativo).
 
 ## IA e integraciones
 
 - docs/local-ai.md — Ollama, contexto, privacidad y límites.
 - docs/web-search.md — SearXNG, consentimiento, fuentes oficiales y límites.
-- docs/mcp.md — transporte stdio y permisos MCP.
-- docs/ai-workflows.md — workflows y Skills de IA.
+- docs/mcp.md — servidor MCP stdio: 12 herramientas de solo consulta, 5 prompts, límites y validación.
+- docs/ai-workflows.md — workflows MCP y seis Skills de IA (`.agents/skills/`), con parámetros y reglas de uso.
 - docs/legal-tax-corpus.md — corpus de regresión jurídico-fiscal.
 
 ## Privacidad, operación y gobernanza
 
 - docs/privacy.md — privacidad y flujos de datos.
 - SECURITY.md — política de seguridad y canal de reporte.
-- docs/security-audit.md — auditoría de dependencias, secretos, SSRF, XSS, CSRF y riesgos residuales.
+- docs/security-audit.md — auditoría fechada (1-dic-2026) de dependencias, secretos, SSRF, XSS, CSRF y riesgos residuales.
 - docs/backup-restore.md — backup/restauración cifrados.
 - docs/safe-updates.md — actualización segura y rollback.
 - docs/p2-acceptance.md — criterios y aceptación P2.
+- docs/ui-audit-2026-11.md — informe fechado (2026-11-05) de la auditoría de UI y su evidencia.
 - docs/licensing.md — licencias de terceros y datos del usuario.
 - CONTRIBUTING.md — contribuciones y validación.
 - SUPPORT.md — soporte.
@@ -77,3 +78,10 @@ Este inventario facilita encontrar la documentación versionada. La ruta de entr
 - docs/decisions/0004-actual-budget-dependency.md — dependencia de Actual y evolución del proveedor.
 - .github/ISSUE_TEMPLATE/* — plantillas de issues.
 - .github/PULL_REQUEST_TEMPLATE.md — plantilla de PR.
+
+## Skills y perfiles de agentes
+
+- .agents/skills/personal-finance-review/SKILL.md, budget-coach, cash-flow-review, recurring-payment-audit, wealth-review y tax-research (cada una en su `SKILL.md`) — Skills financieras del proyecto, descritas en docs/ai-workflows.md.
+- .agents/skills/impeccable/ — skill de diseño con su propio `NOTICE.md`; no es una Skill financiera. Su hook está en .codex/hooks.json.
+- .github/agents/*.agent.md — perfiles de agentes de mantenimiento (arquitectura, DevOps/release, documentación, UX frontend, producto, QA, repositorio y seguridad).
+- .github/workflows/ci.yml y security.yml — workflows de CI y seguridad citados por docs/security-audit.md.

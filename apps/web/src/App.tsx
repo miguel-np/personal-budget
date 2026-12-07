@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { confirmPreferencesReset, type ConfirmFunction } from './settings-confirmations.js';
 import { DashboardSignals } from './DashboardSignals.js';
 import { GoalsDashboardSummary } from './GoalsDashboardSummary.js';
 import { formatAccountBalance, formatCivilDate, formatMoney as sharedFormatMoney, setFinanceLocale } from './finance-format.js';
@@ -269,7 +270,7 @@ function StatCard({ label, value, detail, tone = 'default' }: { label: string; v
   return <article className={'stat-card ' + tone}><p>{label}</p><strong>{value}</strong><span>{detail}</span></article>;
 }
 
-export function App() {
+export function App({ confirm }: { confirm: ConfirmFunction }) {
   const [connection, setConnection] = useState<ConnectionState>('checking');
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -560,7 +561,7 @@ export function App() {
 
   async function resetApplicationPreferences(): Promise<void> {
     if (preferencesResetting) return;
-    const confirmed = window.confirm('Se restablecerán solo el tema, el formato regional, la divisa de análisis y el ámbito de cuentas. No se borrará ni modificará ningún movimiento, categoría, presupuesto, backup o archivo descargado. ¿Continuar?');
+    const confirmed = await confirmPreferencesReset(confirm);
     if (!confirmed) return;
     setPreferencesResetting(true); setPreferencesResetError(''); setPreferencesResetNotice(''); setAppPreferencesError(''); setAppPreferencesNotice('');
     try {
@@ -854,7 +855,7 @@ export function App() {
                         filterKey={[period.startDate, period.endDate, accountFilter, categoryFilter, searchText, uncategorizedOnly, page, sortKey, sortAscending].join('|')}
                         accountScopeLabel={accountScope?.label ?? (accountScope?.mode === 'selected' ? 'Cuentas seleccionadas' : 'Todas las cuentas abiertas')}
                         onSort={changeSort}
-                        onUpdated={(notice, refresh = true) => { setMovementNotice(notice); if (refresh) setRefreshKey((value) => value + 1); }}
+                        onUpdated={(notice, refresh = true) => { setMovementNotice(notice); if (refresh) setRefreshKey((value) => value + 1); }} confirm={confirm}
                       />
                     </Suspense>
                                         <div className="table-footer"><span>Página {currentPage} de {pageCount} · {transactionTotal} movimientos</span><div className="pagination"><button className="button secondary" type="button" disabled={currentPage <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Anterior</button><button className="button secondary" type="button" disabled={currentPage >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))}>Siguiente</button></div></div>
@@ -906,7 +907,7 @@ export function App() {
             {route === '/planning' && <Suspense fallback={<LoadingState />}><PlanningPanel currency={currency} /></Suspense>}
             {route === '/intelligence' && <Suspense fallback={<LoadingState />}><FinancialIntelligencePanel key={period.startDate + ':' + period.endDate} startDate={period.startDate} endDate={period.endDate} refreshKey={refreshKey} onNavigate={(target) => navigateTo(target)} /></Suspense>}
             {route === '/review' && <Suspense fallback={<LoadingState />}><PeriodicReviewPanel onNavigate={(target) => navigateTo(target)} /></Suspense>}
-            {route === '/goals' && <Suspense fallback={<LoadingState />}><GoalsPanel currency={currency} /></Suspense>}
+            {route === '/goals' && <Suspense fallback={<LoadingState />}><GoalsPanel currency={currency} confirm={confirm} /></Suspense>}
             {route === '/patrimony' && <Suspense fallback={<LoadingState />}><WealthDocumentsPanel accounts={accounts} currency={currency} /></Suspense>}
 
             {route === '/settings' && (

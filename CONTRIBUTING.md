@@ -34,7 +34,7 @@ npm run setup:e2e
 npm run validate
 ~~~
 
-`npm run setup:e2e` instala Chromium una vez por entorno. Durante el desarrollo, `npm run check` ejecuta lint, typecheck y tests con cobertura. Antes de abrir una PR, `npm run validate` agrupa esos controles, el build, las auditorías y E2E. La preparación del navegador se mantiene explícita para evitar descargas implícitas.
+`npm run setup:e2e` instala Chromium una vez por entorno. Durante el desarrollo, `npm run check` ejecuta las pruebas independientes de scripts, lint, typecheck y tests con cobertura. Antes de abrir una PR, `npm run validate` agrupa esos controles, el build, las auditorías y E2E. La preparación del navegador se mantiene explícita para evitar descargas implícitas.
 
 Comandos y alcance:
 
@@ -42,12 +42,13 @@ Comandos y alcance:
 |---|---|
 | `npm ci` | Instala exactamente el árbol del lockfile. |
 | `npm run dev` | Inicia API y frontend en paralelo desde una sola terminal. |
-| `npm run check` | Ejecuta lint, typecheck y tests con cobertura. |
+| `npm run check` | Ejecuta pruebas Node.js independientes, lint, typecheck y tests Vitest con cobertura. |
 | `npm run validate` | Ejecuta build, auditorías y E2E además de los controles de `check`. |
 | `npm run setup:e2e` | Instala Chromium para Playwright; basta con hacerlo una vez por entorno. |
 | `npm run lint` | ESLint sobre el repositorio. |
 | `npm run typecheck` | Compila los workspaces necesarios, comprueba tipos de API/web y tests. |
 | `npm run test:coverage` | Ejecuta las pruebas unitarias/de integración y aplica umbrales de cobertura. |
+| `npm run test:scripts` | Ejecuta las pruebas independientes de scripts con `node:test`. |
 | `npm run build` | Construye los workspaces de producción. |
 | `npm run audit` | `npm audit --audit-level=moderate` para el árbol completo. |
 | `npm run audit:production` | Auditoría de dependencias de producción. |

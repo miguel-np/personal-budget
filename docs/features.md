@@ -60,11 +60,13 @@ Incluye informes por periodo y comparación, categorías, ingresos y gastos. La 
 
 **Para qué sirve:** comparar las asignaciones de Actual Budget con el gasto observado y revisar alertas locales.
 
-Las alertas se calculan bajo demanda y se muestran dentro de la aplicación. No hay notificaciones push, correo, daemon ni alertas del sistema operativo.
+Incluye:
+- **Alertas de presupuesto:** reglas y eventos calculados bajo demanda y mostrados dentro de la aplicación. No hay notificaciones push, correo, daemon ni alertas del sistema operativo.
+- **Propuestas de mejora:** sugerencias basadas en evidencia, con escenarios, simulación no persistente y registro de decisiones.
 
-**Cómo utilizarlo:** revisa la categoría, el periodo, el importe asignado y el gasto utilizado. Investiga las alertas antes de cambiar una asignación.
+**Cómo utilizarlo:** revisa la categoría, el periodo, el importe asignado y el gasto utilizado. Investiga las alertas antes de cambiar una asignación y compara los escenarios de una propuesta antes de decidir.
 
-**Límite:** una alerta no modifica el presupuesto. Las propuestas y simulaciones no deben confundirse con cambios aplicados en Actual.
+**Límite:** una alerta o una propuesta no modifica el presupuesto. Las propuestas y simulaciones no deben confundirse con cambios aplicados en Actual.
 
 ### 7. Planificación
 
@@ -74,10 +76,11 @@ Incluye:
 - **Pagos recurrentes candidatos:** patrones históricos de fechas e importes que podrían corresponder a pagos periódicos.
 - **Sugerencias de categoría:** propuestas para movimientos sin clasificar, basadas en evidencia determinista y, opcionalmente, IA local.
 - **Previsiones:** simulaciones de cambios de gasto o ingresos con supuestos y horizonte definidos.
+- **Flujo de caja:** proyección de 7, 30 o 90 días con reserva mínima y primera fecha de posible déficit, a partir de movimientos futuros, compromisos y los candidatos recurrentes que selecciones.
 
 **Cómo utilizarlo:** revisa las señales y advertencias de cada candidato. Previsualiza las sugerencias y confirma explícitamente las que quieras aplicar.
 
-**Límites:** un candidato recurrente no confirma una suscripción ni garantiza un cargo futuro. Una previsión es una estimación, no una promesa. La IA opcional puede abstenerse y requerir revisión manual.
+**Límites:** un candidato recurrente no confirma una suscripción ni garantiza un cargo futuro. Una proyección de caja es una estimación; un saldo inicial desconocido no se trata como cero. Una previsión es una estimación, no una promesa. La IA opcional puede abstenerse y requerir revisión manual.
 
 ### 8. Inteligencia financiera
 

@@ -86,7 +86,8 @@ También puedes iniciar cada parte por separado con `npm run dev:api` y `npm run
 | `npm run typecheck` | Comprueba tipos de API, web y tests y construye dependencias internas. |
 | `npm run test` | Ejecuta Vitest. |
 | `npm run test:coverage` | Ejecuta Vitest con cobertura y umbrales configurados. |
-| `npm run check` | Agrupa lint, typecheck y tests con cobertura. |
+| `npm run test:scripts` | Ejecuta las pruebas independientes de scripts con `node:test`. |
+| `npm run check` | Ejecuta pruebas Node.js independientes, lint, typecheck y tests Vitest con cobertura. |
 | `npm run build` | Construye los workspaces de producción. |
 | `npm run audit` | Audita dependencias con umbral moderate. |
 | `npm run audit:production` | Audita solo dependencias de producción. |
@@ -113,7 +114,7 @@ Durante el desarrollo, valida los cambios con:
 npm run check
 ```
 
-`check` ejecuta ESLint, la comprobación de tipos y Vitest con cobertura. Antes de abrir una PR, ejecuta la validación completa:
+`check` ejecuta las pruebas independientes de scripts, ESLint, la comprobación de tipos y Vitest con cobertura. Antes de abrir una PR, ejecuta la validación completa:
 
 ```bash
 npm run validate

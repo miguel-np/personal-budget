@@ -42,6 +42,8 @@ Accede mediante el origin configurado. El navegador usa ese mismo origin para la
 
 El ejemplo utiliza HTTPS en el puerto 443. Si se usa otro puerto, debe coincidir en el origin y en la opción `--https` de Serve.
 
+**Riesgo de `APP_MAGICDNS_ORIGIN`:** activarlo elimina el aislamiento de "solo este equipo": el origin configurado pasa a ser un Host/Origin válido, y la API no tiene autenticación ni rate limiting global. Actívalo solo con ACLs de tailnet restrictivas, sin dispositivos compartidos, y déjalo vacío cuando no uses Serve.
+
 **La aplicación no autentica usuarios:** cualquier dispositivo o usuario autorizado a acceder a ese servicio mediante Tailscale puede leer y modificar los datos. Limita el acceso con las políticas de la tailnet, verifica el estado de Serve y desactívalo cuando no lo necesites. Las cabeceras Host/Origin no sustituyen esa autorización y un proceso local también puede llamar a la API. Para retirar la publicación, consulta la configuración de Serve y elimina solo el servicio correspondiente.
 
 ## Desarrollo

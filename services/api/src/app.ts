@@ -4,7 +4,7 @@ import { calculateSummary, convertAmountMinor, isIsoDate, normalizeCurrencyCode,
 import type { BudgetRepository, BudgetTransaction, FinancialFinding, ImportRecord, PlanningCommitment } from '@personal-budget/finance-core';
 import { z, ZodError } from 'zod';
 import type { AppConfig } from './config.js';
-import { validateRequestBoundary } from './request-boundary.js';
+import { apiContentSecurityPolicy, validateRequestBoundary } from './request-boundary.js';
 import { LocalAiBusyError, LocalAiCancelledError, LocalAiClient, LocalAiContextBudgetError, LocalAiUnavailableError } from './local-ai.js';
 import type { AssistantContext } from './local-ai.js';
 import { OFFICIAL_SOURCE_DOMAINS, SearXNGSearchProvider } from './web-search.js';
@@ -214,8 +214,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
   };
 
   await app.register(helmet, {
-    contentSecurityPolicy: false,
-    // The local runtime uses HTTP loopback; do not persist browser HSTS state.
+    contentSecurityPolicy: apiContentSecurityPolicy,
     strictTransportSecurity: false,
     crossOriginResourcePolicy: { policy: 'same-origin' },
   });

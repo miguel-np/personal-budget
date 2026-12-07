@@ -393,6 +393,7 @@ function ForecastPanel({ categories, accounts }: { categories: readonly Category
           {result.warnings.map((warning) => <p key={warning} className="form-alert warning" role="note">{warning}</p>)}
           <div className="trend-table-wrap" role="region" tabIndex={0} aria-label="Proyección mensual de ingresos, gastos y ahorro">
             <table className="trend-table">
+              <caption className="sr-only">Proyección mensual de ingresos, gastos y ahorro</caption>
               <thead><tr><th scope="col">Mes</th><th scope="col">Ingresos</th><th scope="col">Gastos</th><th scope="col">Ahorro</th></tr></thead>
               <tbody>{result.monthlyProjection.map((row) => (
                 <tr key={row.month}>

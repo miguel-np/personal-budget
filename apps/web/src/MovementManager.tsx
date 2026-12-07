@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { confirmBatchCategoryChange, type ConfirmFunction } from './movement-confirmations.js';
 import { formatCivilDate, formatMoney } from './finance-format.js';
 import { downloadTextFile, downloadXlsxFile, exportDateStamp, escapeHtml, formatMinorAmount, minorUnitsToMajor, printHtmlDocument, serializeCsv, type XlsxCellValue, type XlsxSheet } from './export-utils.js';
 
@@ -48,7 +49,7 @@ interface MovementManagerProps {
   filterKey: string;
   accountScopeLabel: string;
   onSort: (key: SortKey) => void;
-  onUpdated: (notice: string, refresh?: boolean) => void;
+  onUpdated: (notice: string, refresh?: boolean) => void; confirm: ConfirmFunction;
 }
 interface ApiResult<T> {
   data?: T;
@@ -292,7 +293,7 @@ export function MovementManager(props: MovementManagerProps) {
   const {
     transactions, total, accounts, categories, currency, locale, startDate, endDate,
     accountFilter, categoryFilter, searchText, uncategorizedOnly, sortKey, sortAscending,
-    filterKey, accountScopeLabel, onSort, onUpdated,
+    filterKey, accountScopeLabel, onSort, onUpdated, confirm,
   } = props;
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [batchCategoryId, setBatchCategoryId] = useState('');
@@ -574,7 +575,7 @@ export function MovementManager(props: MovementManagerProps) {
       setBatchError('La previsualización ya no cubre todos los movimientos seleccionados. Vuelve a previsualizar el lote.');
       return;
     }
-    const confirmed = window.confirm('Se cambiará la categoría de ' + selectedTransactions.length + ' movimientos ordinarios de gasto a «' + (categoryNames.get(batchCategoryId) ?? batchCategoryId) + '». Se comprobará que cada categoría siga igual que en la previsualización. Si falla una escritura, solo se volverán a seleccionar los movimientos pendientes; no se realizará una deshacer automática. ¿Continuar?');
+    const confirmed = await confirmBatchCategoryChange(confirm, selectedTransactions.length, categoryNames.get(batchCategoryId) ?? batchCategoryId);
     if (!confirmed) return;
     setBatchBusy(true); setBatchError(''); setBatchNotice('');
     try {

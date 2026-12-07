@@ -66,7 +66,6 @@ Los endpoints remotos requieren HTTPS. Una instancia SearXNG autohospedada puede
 
 MCP es opcional y se ejecuta por stdio; no abre un puerto TCP por defecto.
 
-- `MCP_ENABLED`: interruptor de configuración, desactivado por defecto.
 - `PERSONAL_BUDGET_API_URL`: URL de la API local cuando la configure el cliente MCP; solo se permiten hosts loopback.
 - `PERSONAL_BUDGET_MCP_API_TIMEOUT_MS`: timeout de llamadas, con límites validados por el servidor.
 

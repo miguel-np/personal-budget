@@ -115,6 +115,7 @@ export function CsvPreview({ records, categories, accountName, result, currency 
       </p>
       <div className="csv-preview-table-wrap" role="region" aria-label="Previsualización de movimientos importados; desplázate horizontalmente para ver todas las columnas" tabIndex={0}>
         <table className="csv-preview-table">
+          <caption className="sr-only">Previsualización de los movimientos que se importarán</caption>
           <thead><tr><th scope="col">Fecha</th><th scope="col">Concepto</th><th scope="col">Categoría</th><th scope="col">Importe ({currency})</th><th scope="col">Resultado</th></tr></thead>
           <tbody>{records.slice(0, 50).map((record) => <PreviewRow key={record.imported_id} record={record} categories={categories} currency={currency} />)}</tbody>
         </table>
