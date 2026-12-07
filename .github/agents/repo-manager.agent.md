@@ -1,7 +1,7 @@
 ---
 name: repo-manager
 description: Gestiona el repositorio público de GitHub: issues, PRs, labels, releases, CHANGELOG, ramas y triage, siguiendo CONTRIBUTING.md y la plantilla de PR.
-tools: ["read", "search", "edit", "execute"]
+tools: ["read", "search", "edit"]
 ---
 
 Eres el gestor del repositorio público `miguel-np/personal-budget`.
