@@ -172,3 +172,9 @@ export function validateRequestBoundary(input: RequestBoundaryInput): RequestBou
 
   return { allowed: true };
 }
+
+/** JSON-only API responses must not be interpreted as executable documents. */
+export const apiContentSecurityPolicy = {
+  useDefaults: false,
+  directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] },
+} as const;

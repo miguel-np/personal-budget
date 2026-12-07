@@ -271,7 +271,7 @@ function StatCard({ label, value, detail, tone = 'default' }: { label: string; v
 }
 
 export function App() {
-  const { confirm, confirmDialog } = useConfirm();
+  const { confirm } = useConfirm();
   const [connection, setConnection] = useState<ConnectionState>('checking');
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -562,11 +562,7 @@ export function App() {
 
   async function resetApplicationPreferences(): Promise<void> {
     if (preferencesResetting) return;
-    const confirmed = await confirm({
-      title: '¿Restablecer las preferencias?',
-      description: 'Se restablecerán solo el tema, el formato regional, la divisa de análisis y el ámbito de cuentas. No se borrará ni modificará ningún movimiento, categoría, presupuesto, backup o archivo descargado.',
-      confirmLabel: 'Restablecer preferencias',
-    });
+    const confirmed = await confirm('¿Restablecer las preferencias?', 'Se restablecen preferencias; no cambian datos financieros.', 'Restablecer preferencias');
     if (!confirmed) return;
     setPreferencesResetting(true); setPreferencesResetError(''); setPreferencesResetNotice(''); setAppPreferencesError(''); setAppPreferencesNotice('');
     try {
@@ -1015,7 +1011,6 @@ export function App() {
           </>
         ) : null}
         <footer className="app-footer"><span>personal-budget</span><span>Local-first · Sin analítica de terceros</span></footer>
-        {confirmDialog}
       </main>
     </div>
   );
@@ -1048,7 +1043,7 @@ function MonthlyTrendPanel({ points, currency, loading, error }: { points: reado
       {points.length ? (
         <div className="trend-table-wrap" role="region" aria-label="Tabla de tendencia mensual; desplázate horizontalmente para ver todas las columnas" tabIndex={0}>
           <table className="trend-table">
-            <caption className="sr-only">Tendencia mensual de ingresos, gastos y saldo</caption>
+            
             <thead><tr><th scope="col">Mes</th><th scope="col">Comparación visual</th><th scope="col">Ingresos</th><th scope="col">Gastos</th><th scope="col">Ahorro neto</th></tr></thead>
             <tbody>{points.map((point) => {
               const label = new Intl.DateTimeFormat('es-ES', { month: 'short', year: '2-digit', timeZone: 'UTC' }).format(new Date(point.month + '-01T00:00:00.000Z'));

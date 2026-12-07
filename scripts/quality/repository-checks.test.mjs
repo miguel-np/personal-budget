@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildComplexityLintArgs, evaluateFileBudget, extractMarkdownLinks, extractNpmCommands, getImportBoundaryViolation, getManifestBoundaryViolations } from './repository-checks.mjs';
+import { buildComplexityLintArgs, evaluateComplexityDiagnostics, evaluateFileBudget, extractMarkdownLinks, extractNpmCommands, getImportBoundaryViolation, getManifestBoundaryViolations } from './repository-checks.mjs';
 
 test('extracts local Markdown links and ignores code examples and external URLs', () => {
   const markdown = [
@@ -79,4 +79,34 @@ test('uses native ESLint complexity rules for changed source files', () => {
     '--rule', 'max-depth:["error",4]',
     'apps/web/src/new-view.tsx',
   ]);
+});
+
+test('complexity gate blocks only new or increased violations against the baseline', () => {
+  const diagnostic = (ruleId, message, nodeType = 'FunctionDeclaration') => ({ ruleId, message, nodeType, line: 10 });
+  const baseline = [
+    diagnostic('complexity', "Function 'App' has a complexity of 107. Maximum allowed is 20."),
+    diagnostic('max-depth', 'Blocks are nested too deeply (5). Maximum allowed is 4.', 'IfStatement'),
+  ];
+  const unchanged = [
+    diagnostic('complexity', "Function 'App' has a complexity of 107. Maximum allowed is 20."),
+    diagnostic('max-depth', 'Blocks are nested too deeply (5). Maximum allowed is 4.', 'IfStatement'),
+  ];
+  assert.deepEqual(evaluateComplexityDiagnostics(baseline, unchanged, 'App.tsx'), []);
+  assert.equal(evaluateComplexityDiagnostics(baseline, [
+    diagnostic('complexity', "Function 'App' has a complexity of 109. Maximum allowed is 20."),
+    ...unchanged.slice(1),
+  ], 'App.tsx').length, 1);
+  assert.equal(evaluateComplexityDiagnostics([], [
+    diagnostic('complexity', "Function 'NewPanel' has a complexity of 21. Maximum allowed is 20."),
+  ], 'NewPanel.tsx').length, 1);
+  assert.equal(evaluateComplexityDiagnostics(baseline, [
+    diagnostic('complexity', "Function 'App' has a complexity of 90. Maximum allowed is 20."),
+    diagnostic('max-depth', 'Blocks are nested too deeply (6). Maximum allowed is 4.', 'IfStatement'),
+  ], 'App.tsx').length, 1);
+});
+
+test('maintainability line budgets ignore blank lines but retain byte limits', () => {
+  const source = Buffer.from('const value = 1;\\n');
+  const formatted = Buffer.from('const value = 1;\\n\\n\\n');
+  assert.equal(evaluateFileBudget(source, formatted, 'formatting-only.ts'), undefined);
 });

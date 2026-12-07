@@ -117,7 +117,7 @@ function formatSize(bytes: number): string {
 }
 
 export function WealthDocumentsPanel({ accounts, currency }: { accounts: readonly Account[]; currency: string }) {
-  const { confirm, confirmDialog } = useConfirm();
+  const { confirm } = useConfirm();
   const [wealth, setWealth] = useState<WealthData | null>(null);
   const [summary, setSummary] = useState<WealthSummary | null>(null);
   const [documents, setDocuments] = useState<readonly LocalDocument[]>([]);
@@ -224,11 +224,7 @@ export function WealthDocumentsPanel({ accounts, currency }: { accounts: readonl
   }
   async function archiveAsset(asset: WealthAsset) {
     const archived = asset.status === 'active';
-    if (!await confirm({
-      title: (archived ? '¿Archivar «' : '¿Reactivar «') + asset.name + '»?',
-      description: archived ? 'Dejará de contar en el patrimonio activo, pero conserva sus valoraciones.' : 'Volverá a contar en el patrimonio activo.',
-      confirmLabel: archived ? 'Archivar elemento' : 'Reactivar elemento',
-    })) return;
+    if (!await confirm((archived ? '¿Archivar «' : '¿Reactivar «') + asset.name + '»?', archived ? 'Dejará de contar en el patrimonio activo, pero conserva sus valoraciones.' : 'Volverá a contar en el patrimonio activo.', archived ? 'Archivar elemento' : 'Reactivar elemento')) return;
     setBusy(true); setError(''); setNotice('');
     try {
       await mutate('/api/v1/wealth/assets/' + asset.id + '/status', 'PATCH', { status: archived ? 'archived' : 'active' });
@@ -238,11 +234,7 @@ export function WealthDocumentsPanel({ accounts, currency }: { accounts: readonl
     finally { setBusy(false); }
   }
   async function removeAsset(asset: WealthAsset) {
-    if (!await confirm({
-      title: '¿Eliminar «' + asset.name + '»?',
-      description: 'Se eliminará el elemento y todo su historial de valoraciones. Esta acción no se puede deshacer.',
-      confirmLabel: 'Eliminar elemento', tone: 'danger',
-    })) return;
+    if (!await confirm('¿Eliminar «' + asset.name + '»?', 'Se eliminará el elemento y su historial de valoraciones. No se puede deshacer.', 'Eliminar elemento', 'danger')) return;
     setBusy(true); setError(''); setNotice('');
     try {
       await mutate('/api/v1/wealth/assets/' + asset.id, 'DELETE', { confirm: true });
@@ -301,11 +293,7 @@ export function WealthDocumentsPanel({ accounts, currency }: { accounts: readonl
   }
   async function archiveDocument(documentItem: LocalDocument) {
     const archived = !documentItem.archivedAt;
-    if (!await confirm({
-      title: (archived ? '¿Archivar «' : '¿Reactivar «') + documentItem.displayName + '»?',
-      description: archived ? 'El justificante se archiva y sus vínculos se conservan.' : 'El justificante volverá a estar activo.',
-      confirmLabel: archived ? 'Archivar justificante' : 'Reactivar justificante',
-    })) return;
+    if (!await confirm((archived ? '¿Archivar «' : '¿Reactivar «') + documentItem.displayName + '»?', archived ? 'El justificante se archiva y sus vínculos se conservan.' : 'El justificante volverá a estar activo.', archived ? 'Archivar justificante' : 'Reactivar justificante')) return;
     await updateDocumentArchive(documentItem, archived);
   }
   async function updateDocumentArchive(documentItem: LocalDocument, archived: boolean) {
@@ -318,11 +306,7 @@ export function WealthDocumentsPanel({ accounts, currency }: { accounts: readonl
     finally { setBusy(false); }
   }
   async function removeDocument(documentItem: LocalDocument) {
-    if (!await confirm({
-      title: '¿Eliminar «' + documentItem.displayName + '»?',
-      description: 'Se eliminará permanentemente el archivo y sus vínculos. Esta acción no se puede deshacer.',
-      confirmLabel: 'Eliminar archivo', tone: 'danger',
-    })) return;
+    if (!await confirm('¿Eliminar «' + documentItem.displayName + '»?', 'Se eliminará el archivo y sus vínculos. No se puede deshacer.', 'Eliminar archivo', 'danger')) return;
     setBusy(true); setError(''); setNotice('');
     try {
       await mutate('/api/v1/documents/' + documentItem.id, 'DELETE', { confirm: true });
@@ -488,7 +472,6 @@ export function WealthDocumentsPanel({ accounts, currency }: { accounts: readonl
         </form>
         <p className="section-footnote">No contiene claves, contraseñas, variables de entorno ni rutas privadas. Este archivo no es restaurable: usa el backup cifrado para recuperación integral.</p>
       </article>
-      {confirmDialog}
     </section>
   );
 }

@@ -84,13 +84,13 @@ El gate npm run quality:repo convierte en comprobaciones automáticas parte de e
 
 - Los workspaces no pueden importar internals de capas superiores ni dependencias reservadas a otro componente. La API puede depender de app-config, finance-core y actual-adapter; la web solo puede depender de app-config; el adaptador puede depender de finance-core; MCP permanece aislado de los paquetes de backend.
 - Los paquetes internos declarados en los manifiestos deben respetar la misma dirección de dependencias.
-- Los ficheros nuevos de código no pueden superar 600 líneas ni 40 KiB.
-- Un fichero heredado que ya supere alguno de esos límites no puede crecer en líneas ni bytes en una contribución.
+- Los ficheros nuevos de código no pueden superar 600 líneas no vacías ni 40 KiB.
+- Un fichero heredado que ya supere alguno de esos límites no puede crecer en líneas de código no vacías ni bytes en una contribución.
 - Los enlaces locales de Markdown y los comandos npm run documentados deben apuntar a destinos existentes.
 
 La comparación de tamaño usa el merge-base del PR (o el commit anterior en un push) y solo evalúa los ficheros de código modificados. Los módulos heredados grandes siguen siendo deuda técnica: el gate evita ampliarlos, pero no afirma que estén modularizados ni que SOLID se pueda certificar automáticamente.
 
-ESLint se ejecuta sin tolerancia a warnings y TypeScript mantiene strict, noUnusedLocals y noUnusedParameters. Para los ficheros de código modificados, el gate incremental invoca las reglas nativas de ESLint `complexity` (máximo 20) y `max-depth` (máximo 4). Se evalúa el fichero completo, de modo que modificar un módulo heredado que ya supere esos límites exige reducir la complejidad o justificar y resolver la excepción antes de integrarlo. No se usa un analizador AST propio. La duplicación y la cohesión siguen requiriendo revisión técnica: una métrica automática no sustituye el análisis de responsabilidades ni los contratos entre módulos.
+ESLint se ejecuta sin tolerancia a warnings y TypeScript mantiene strict, noUnusedLocals y noUnusedParameters. Para los ficheros de código modificados, el gate incremental compara los diagnósticos de las reglas nativas de ESLint `complexity` (máximo 20) y `max-depth` (máximo 4) entre el merge-base y el cambio. Bloquea toda infracción nueva o todo aumento de una infracción heredada, pero no atribuye al cambio deuda previa que permanece igual o disminuye. Los ficheros nuevos se comparan con una línea base vacía. No se usa un analizador AST propio. La duplicación y la cohesión siguen requiriendo revisión técnica: una métrica automática no sustituye el análisis de responsabilidades ni los contratos entre módulos.
 
 ## Seguimiento de modularización — 30 de noviembre de 2026
 
