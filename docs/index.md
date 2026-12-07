@@ -62,6 +62,7 @@ Elige la ruta que corresponda a lo que quieres hacer. No necesitas leer toda la 
 
 - [Privacidad y flujo de datos](privacy.md)
 - [Política de seguridad](../SECURITY.md)
+- [Auditoría focalizada SSRF, XSS y CSRF](security-audit.md)
 - [Configuración segura](configuration.md)
 - [Backup y restauración](backup-restore.md)
 - [Actualizaciones seguras](safe-updates.md)
