@@ -49,7 +49,7 @@ interface MovementManagerProps {
   filterKey: string;
   accountScopeLabel: string;
   onSort: (key: SortKey) => void;
-  onUpdated: (notice: string, refresh?: boolean) => void; confirm: ConfirmFunction; confirm: ConfirmFunction;
+  onUpdated: (notice: string, refresh?: boolean) => void; confirm: ConfirmFunction;
 }
 interface ApiResult<T> {
   data?: T;
@@ -293,7 +293,7 @@ export function MovementManager(props: MovementManagerProps) {
   const {
     transactions, total, accounts, categories, currency, locale, startDate, endDate,
     accountFilter, categoryFilter, searchText, uncategorizedOnly, sortKey, sortAscending,
-    filterKey, accountScopeLabel, onSort, onUpdated, confirm, confirm,
+    filterKey, accountScopeLabel, onSort, onUpdated, confirm,
   } = props;
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [batchCategoryId, setBatchCategoryId] = useState('');

@@ -5,7 +5,7 @@ export function confirmDeleteAllPlanning(confirm: ConfirmFunction): Promise<bool
   return confirm('¿Eliminar todos los objetivos y compromisos?', 'Se eliminarán objetivos y compromisos locales; no cambiarán movimientos ni presupuestos.', 'Eliminar todo', 'danger');
 }
 
-export function confirmGoalDeletion(confirm: ConfirmFunction, name: string, action: () => void | Promise<void>): void {
+export function confirmGoalDeletion(confirm: ConfirmFunction, name: string, action: () => void | Promise<unknown>): void {
   void confirm('¿Eliminar el objetivo «' + name + '»?', 'No se modificará Actual Budget.', 'Eliminar objetivo', 'danger').then((accepted) => { if (accepted) void action(); });
 }
 
