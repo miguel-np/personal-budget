@@ -271,6 +271,10 @@ export function selectBoeHistoricalVersion(history: BoeBlockHistory, eventDate: 
   return { status: 'selected', version: first, consideredVersionCount: published.length };
 }
 
+function escapeRegExpLiteral(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 export function findExplicitBoeArticleTitles(
   query: string, index: readonly BoeBlockIndexEntry[], maximum = 5,
 ): readonly BoeBlockIndexEntry[] {
@@ -282,7 +286,9 @@ export function findExplicitBoeArticleTitles(
   for (const article of requested) {
     const suffix = article.split(' ')[1];
     const number = article.split(' ')[0]!;
-    const matcher = new RegExp('^articulo\\s+' + number + (suffix ? '\\s+' + suffix : '') + '$', 'i');
+    const safeNumber = escapeRegExpLiteral(number);
+    const safeSuffix = suffix ? escapeRegExpLiteral(suffix) : '';
+    const matcher = new RegExp('^articulo\\s+' + safeNumber + (safeSuffix ? '\\s+' + safeSuffix : '') + '$', 'i');
     const entry = index.find((block) => matcher.test(normalize(block.title)));
     if (entry) found.push(entry);
   }
