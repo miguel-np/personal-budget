@@ -18,6 +18,20 @@ interface LocalAiResearchDependencies {
   readonly invalidateStatus: () => void;
 }
 
+/**
+ * Treat retrieved web content as inert evidence before placing it in a model message.
+ * This is defense in depth: the synthesis call has no tools, and common role/override
+ * markers are neutralized so source text cannot masquerade as conversation structure.
+ */
+function sanitizeUntrustedToolResult(value: string, maxLength: number): string {
+  return cleanBoundedText(value, maxLength)
+    .replace(/[\\u007f-\\u009f\\u200b-\\u200f\\u202a-\\u202e\\u2060-\\u206f]/g, '')
+    .replace(/<\\s*\\/?\\s*(?:system|assistant|developer|user|tool|instructions?)\\b[^>]*>/gi, '[marcador externo omitido]')
+    .replace(/\\b(?:system|assistant|developer|user|tool)\\s*:/gi, '[etiqueta externa] ')
+    .replace(/\\b(?:ignore|ignora|disregard|olvida|forget)\\b[^.!?]{0,180}\\b(?:instructions?|instrucciones|prompts?|rules?|reglas)\\b[^.!?]*/gi, '[instrucción externa neutralizada]')
+    .replace(/\\b(?:reveal|exfiltrate|send|print|muestra|envía|extrae|revela)\\b[^.!?]{0,120}\\b(?:financial|finance|personal|private|secret|account|transaction|datos|movimientos|cuentas|secretos)\\b[^.!?]*/gi, '[petición de datos externa neutralizada]');
+}
+
 interface OllamaChatPayload {
   readonly message?: {
     readonly content?: string;
@@ -204,7 +218,8 @@ export async function executeWebResearch(
     sources: boundedSources,
     noResults: boundedSources.length === 0,
   });
-  if (toolResult.length > dependencies.config.maxContextChars) throw new LocalAiContextBudgetError();
+  const safeToolResult = sanitizeUntrustedToolResult(toolResult, dependencies.config.maxContextChars);
+  if (safeToolResult.length > dependencies.config.maxContextChars) throw new LocalAiContextBudgetError();
   const finalPayload = await sendChat({
     model: dependencies.config.model,
     stream: false,
@@ -217,7 +232,7 @@ export async function executeWebResearch(
         content: firstPayload.message?.content ?? '',
         tool_calls: toolCalls,
       },
-      { role: 'tool', tool_name: 'web_search', content: toolResult },
+      { role: 'tool', tool_name: 'web_search', content: safeToolResult },
     ],
   });
   if ((finalPayload.message?.tool_calls?.length ?? 0) > 0) throw new LocalAiToolCallUnsupportedError();
