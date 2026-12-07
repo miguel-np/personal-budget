@@ -120,3 +120,9 @@ test('complexity diagnostics are paired by descending complexity', () => {
   const diagnostic = (value) => ({ ruleId: 'complexity', nodeType: 'ArrowFunctionExpression', message: 'Arrow function has a complexity of ' + value + '. Maximum allowed is 20.', line: 1 });
   assert.equal(evaluateComplexityDiagnostics([diagnostic(25), diagnostic(22)], [diagnostic(23), diagnostic(24)], 'arrows.ts').length, 1);
 });
+
+test('complexity gate fails closed when ESLint diagnostics cannot be read', () => {
+  assert.equal(evaluateComplexityDiagnostics([], [
+    { ruleId: 'complexity-check', message: 'ESLint did not return valid JSON diagnostics.', line: 1 },
+  ], 'broken.ts').length, 1);
+});

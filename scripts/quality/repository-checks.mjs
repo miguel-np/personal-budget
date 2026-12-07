@@ -252,6 +252,8 @@ export function buildComplexityLintArgs(files, eslintPath) {
 }
 
 export function evaluateComplexityDiagnostics(previousMessages, currentMessages, filePath) {
+  const checkerFailure = [...previousMessages, ...currentMessages].find((diagnostic) => diagnostic.ruleId === 'complexity-check');
+  if (checkerFailure) return [filePath + ': ' + checkerFailure.message];
   const metric = (message, ruleId) => {
     const match = ruleId === 'complexity'
       ? message.match(/complexity of (\d+)/u)
