@@ -1359,7 +1359,15 @@ test('settings persist theme and regional formatting and reset only local prefer
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en-GB');
 
-  await page.getByRole('button', { name: 'Restablecer preferencias locales' }).click();
+  const resetPreferencesButton = page.getByRole('button', { name: 'Restablecer preferencias locales' });
+  await resetPreferencesButton.click();
+  const resetPreferencesDialog = page.getByRole('alertdialog', { name: '¿Restablecer las preferencias?' });
+  await expect(resetPreferencesDialog.getByRole('button', { name: 'Cancelar' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(resetPreferencesDialog).toHaveCount(0);
+  await expect(resetPreferencesButton).toBeFocused();
+
+  await resetPreferencesButton.click();
   await page.getByRole('alertdialog', { name: '¿Restablecer las preferencias?' }).getByRole('button', { name: 'Restablecer preferencias' }).click();
   await expect(page.locator('.settings-center').getByRole('status').filter({ hasText: 'Preferencias locales restablecidas' })).toBeVisible();
   await expect.poll(async () => {

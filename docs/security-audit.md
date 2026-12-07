@@ -23,7 +23,7 @@ La ausencia de un hallazgo confirmado no equivale a certificar el producto como 
 - El repositorio mantiene un `package-lock.json` con `lockfileVersion: 3`; CI instala el árbol fijado mediante `npm ci`.
 - `npm run audit` ejecuta `npm audit --audit-level=moderate` sobre el árbol completo.
 - `npm run audit:production` ejecuta `npm audit --omit=dev --audit-level=moderate`.
-- Tanto [CI](../.github/workflows/ci.yml) como [Security](../.github/workflows/security.yml) ejecutan las dos auditorías.
+- Las auditorías completa y de producción se ejecutan en [Security](../.github/workflows/security.yml). El workflow [CI](../.github/workflows/ci.yml) se centra en calidad, pruebas, build y aceptación; no duplica el análisis de dependencias.
 - Las GitHub Actions de terceros observadas en los workflows están fijadas a SHA completos, no a tags mutables.
 - CodeQL analiza JavaScript/TypeScript mediante la Action fijada a un SHA completo.
 
@@ -124,7 +124,7 @@ Las peticiones sin `Origin`, `Referer` ni `Sec-Fetch-Site` se admiten para clien
 
 | Área | Resultado de revisión | Evidencia y límite |
 |---|---|---|
-| Dependencias | Controles presentes; resultado de ejecución pendiente | Lockfile, `npm ci`, auditorías full/prod y CodeQL definidos en CI. Debe revisarse el resultado del SHA final. |
+| Dependencias | Controles presentes; resultado de ejecución pendiente | `npm ci` en CI; auditorías full/prod y Gitleaks en Security, además de CodeQL. Debe revisarse el resultado del SHA final. |
 | Secretos | Controles presentes; historial completo no certificado | Gitleaks está fijado y aislado. PR/push son incrementales; el historial completo depende de runs programados/manuales. |
 | SSRF | Mitigaciones estáticas verificadas; aceptación live pendiente | Resolución completa, filtro de direcciones, DNS pinning, HTTPS, no redirects, límites y allowlist exacta. |
 | XSS | Sin explotación confirmada en las rutas examinadas; defensa adicional aplicada | Callers escapan los datos; CSP añadida al documento imprimible y cubierta por test. El helper sigue aceptando HTML de confianza. |
@@ -134,8 +134,8 @@ Las peticiones sin `Origin`, `Referer` ni `Sec-Fetch-Site` se admiten para clien
 
 Antes de integrar deben completarse y verificarse los workflows de la PR sobre su último SHA:
 
-- [ ] CI: instalación reproducible, auditoría completa y de producción, lint, typecheck, cobertura, build, E2E y jobs de Windows/Actual.
-- [ ] Security: Gitleaks sobre el rango de la PR y CodeQL.
+- [ ] CI: instalación reproducible, pruebas de scripts, lint, typecheck, cobertura, build, E2E y jobs de Windows/Actual.
+- [ ] Security: auditorías npm completa y de producción, Gitleaks sobre el rango de la PR y CodeQL.
 - [ ] Confirmar que no hay checks pendientes, fallidos, conflictos o revisiones bloqueantes.
 - [ ] Revisar el diff final y comprobar que el resultado de los workflows corresponde al último commit.
 
