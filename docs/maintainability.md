@@ -181,7 +181,7 @@ Medición sobre `main` en `f564788c0d95c736c0484842379651c3e6127a16` y la rama d
 
 | Fichero | Antes | Después |
 |---|---:|---:|
-| `services/api/src/app.ts` | 797 líneas · 37.625 bytes | 669 líneas · 29,768 bytes |
-| `services/api/src/assistant-routes.ts` | No existía | 203 líneas · 10,249 bytes |
+| `services/api/src/app.ts` | 796 líneas · 37.645 bytes | 668 líneas · 29.741 bytes |
+| `services/api/src/assistant-routes.ts` | No existía | 202 líneas · 10.255 bytes |
 
 La extracción no cambia métodos, URLs, esquemas, payloads, respuestas, códigos HTTP ni persistencia. El chat sigue enviando únicamente agregados calculados por backend a Ollama local y no adquiere herramientas ni permisos de escritura. La búsqueda continúa desactivada por defecto, con consentimiento explícito, allowlist, límites y control de frecuencia. Las pruebas de integración de `services/api/tests/app.test.ts` y las suites específicas de IA/búsqueda permanecen como regresión.

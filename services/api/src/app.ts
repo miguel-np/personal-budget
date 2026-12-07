@@ -1,6 +1,6 @@
 import Fastify, { LogController, type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import helmet from '@fastify/helmet';
-import { calculateSummary, convertAmountMinor, isIsoDate, normalizeCurrencyCode, normalizeTransactions, validatePeriod, BudgetRepositoryError } from '@personal-budget/finance-core';
+import { convertAmountMinor, isIsoDate, normalizeCurrencyCode, validatePeriod, BudgetRepositoryError } from '@personal-budget/finance-core';
 import type { BudgetRepository, BudgetTransaction, FinancialFinding, ImportRecord, PlanningCommitment } from '@personal-budget/finance-core';
 import { z, ZodError } from 'zod';
 import type { AppConfig } from './config.js';
