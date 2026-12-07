@@ -58,6 +58,7 @@ Este inventario facilita encontrar la documentación versionada. La ruta de entr
 
 - docs/privacy.md — privacidad y flujos de datos.
 - SECURITY.md — política de seguridad y canal de reporte.
+- docs/security-audit.md — auditoría de dependencias, secretos, SSRF, XSS, CSRF y riesgos residuales.
 - docs/backup-restore.md — backup/restauración cifrados.
 - docs/safe-updates.md — actualización segura y rollback.
 - docs/p2-acceptance.md — criterios y aceptación P2.

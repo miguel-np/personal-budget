@@ -418,6 +418,7 @@ export function escapeHtml(value: unknown): string {
 export function buildPrintableDocument(title: string, bodyHtml: string): string {
   return '<!doctype html><html lang="es"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'none\'; style-src \'unsafe-inline\'; object-src \'none\'; base-uri \'none\'; form-action \'none\'">' +
     '<meta name="referrer" content="no-referrer"><title>' + escapeHtml(title) + '</title>' +
     '<style>' +
     '@page{size:A4;margin:14mm}@page appendix{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{font:11px/1.45 Arial,Helvetica,sans-serif;color:#172033;margin:0}' +
