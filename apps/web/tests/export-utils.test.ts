@@ -112,6 +112,11 @@ describe('local XLSX/PDF export helpers', () => {
     const html = buildPrintableDocument(title, '<p>' + escapeHtml('<script>unsafe()</script>') + '</p>');
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
     expect(html).toContain('&lt;script&gt;unsafe()&lt;/script&gt;');
+    expect(html).toContain('http-equiv="Content-Security-Policy"');
+    expect(html).toContain("default-src 'none'");
+    expect(html).toContain("script-src 'none'");
+    expect(html).toContain("style-src 'unsafe-inline'");
+    expect(html).toContain("object-src 'none'");
     expect(html).toContain('@page{size:A4');
     expect(html).toContain('name="referrer" content="no-referrer"');
     expect(html).not.toContain('https://fonts.googleapis.com');
