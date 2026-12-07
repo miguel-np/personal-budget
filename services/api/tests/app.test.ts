@@ -47,6 +47,11 @@ const config: AppConfig = {
 const openApps: Array<{ close: () => Promise<void> }> = [];
 const temporaryDirectories: string[] = [];
 
+function freezeBudgetImprovementClock(): void {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-15T12:00:00.000Z'));
+}
+
 async function createOllamaFixture(chatStatus = 200, narrative = 'Los gastos parecen estables.') {
   const server = createServer((request, response) => {
     response.setHeader('content-type', 'application/json');
@@ -82,6 +87,7 @@ async function createOllamaFixture(chatStatus = 200, narrative = 'Los gastos par
 afterEach(async () => {
   await Promise.all(openApps.splice(0).map((app) => app.close()));
   await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
+  vi.useRealTimers();
 });
 
 async function createTestApp(
@@ -3046,6 +3052,7 @@ describe('phase 2 financial utility APIs', () => {
   });
 
   it('creates proposals from completed-month Actual budget evidence and preserves protected classifications', async () => {
+    freezeBudgetImprovementClock();
     const directory = await mkdtemp(join(tmpdir(), 'personal-budget-improvement-evidence-'));
     temporaryDirectories.push(directory);
     const expenseCategories: BudgetCategory[] = [
@@ -3188,6 +3195,7 @@ describe('phase 2 financial utility APIs', () => {
   });
 
   it('prioritizes proposals by the selected budget improvement goal', async () => {
+    freezeBudgetImprovementClock();
     const directory = await mkdtemp(join(tmpdir(), 'personal-budget-goal-priority-'));
     temporaryDirectories.push(directory);
     const expenseCategories: BudgetCategory[] = [
@@ -3249,6 +3257,7 @@ describe('phase 2 financial utility APIs', () => {
   });
 
   it('nets refunds into monthly proposal evidence and avoids suggesting cuts from gross charges alone', async () => {
+    freezeBudgetImprovementClock();
     const directory = await mkdtemp(join(tmpdir(), 'personal-budget-improvement-refunds-'));
     temporaryDirectories.push(directory);
     const refundCategory: BudgetCategory = { id: 'refunds', name: 'Compras reembolsadas', groupId: 'spend', isIncome: false };
