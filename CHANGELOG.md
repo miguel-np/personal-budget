@@ -22,6 +22,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Escenario financiero sintético compartido entre la suite de conformidad de proveedores y el contrato HTTP de informes; regresiones de reembolsos, conversiones fechadas, divisa desconocida y límites de año.
 
 ### Changed
+- Se actualizan las dependencias de desarrollo del grupo patch/minor: tipos de Node/React, Vitest y cobertura, ESLint, TypeScript ESLint y Vite.
 - Se alinean operación y troubleshooting con el arranque conjunto `npm run dev` y se completa el recorrido documentado de `check`, preparación E2E y `validate`.
 - Se reorganizan las guías para principiantes, se documentan las doce secciones de la interfaz y se añade un glosario; se corrigen referencias de instalación, puertos, versiones y aceptación.
 - El runtime de desarrollo, CI y diagnóstico pasa a Node.js 26.13.1 Active LTS con npm 11.20.0; se actualizan los tipos de Node y los requisitos de instalación.
