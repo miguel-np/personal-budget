@@ -172,3 +172,15 @@ Medición sobre la rama de trabajo a partir de `main` en `094ad585964f03c4ea2f5d
 
 Los tres handlers y los dos schemas se trasladan literalmente. Las simulaciones y previews mantienen su carácter no persistente y no modifican Actual Budget.
 
+## Extracción del asistente local — issue #185
+
+Las rutas de estado, chat y búsqueda web consentida se trasladan a `services/api/src/assistant-routes.ts`, registrado como plugin Fastify desde `buildApp`. El composition root conserva la creación de clientes, configuración, límites temporales y funciones compartidas; el plugin recibe un contrato explícito y tipado para repositorio de lectura, ámbitos, preferencias, lectura agregada, modelo local, búsqueda y saneamiento de errores.
+
+Medición sobre el `main` actual antes de la extracción y la rama sincronizada:
+
+| Fichero | Antes | Después |
+|---|---:|---:|
+| `services/api/src/app.ts` | 844 líneas · 37.590 bytes | 668 líneas · 29.692 bytes |
+| `services/api/src/assistant-routes.ts` | No existía | 202 líneas · 10.249 bytes |
+
+La extracción no cambia métodos, URLs, esquemas, payloads, respuestas, códigos HTTP ni persistencia. El chat sigue enviando únicamente agregados calculados por backend a Ollama local y no adquiere herramientas ni permisos de escritura. La búsqueda continúa desactivada por defecto, con consentimiento explícito, allowlist, límites y control de frecuencia. Las pruebas de integración de `services/api/tests/app.test.ts` y las suites específicas de IA/búsqueda permanecen como regresión.
