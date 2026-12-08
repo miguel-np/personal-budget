@@ -166,18 +166,18 @@ describe('synthetic API load and recovery contracts', () => {
   it('releases admission capacity when an incomplete body reaches the socket timeout', async () => {
     const { baseUrl } = await createListeningApp(createRepository(), 1, 500);
     const timedOut = new Promise<void>((resolve, reject) => {
-      const incomplete = httpRequest(baseUrl + '/api/v1/import/commit', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'content-length': '1024' },
-      }, (response) => {
-        response.resume();
-        resolve();
-      });
       const timeout = setTimeout(() => reject(new Error('The incomplete request socket did not time out.')), 5_000);
       const finish = () => {
         clearTimeout(timeout);
         resolve();
       };
+      const incomplete = httpRequest(baseUrl + '/api/v1/import/commit', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'content-length': '1024' },
+      }, (response) => {
+        response.resume();
+        finish();
+      });
       incomplete.once('error', finish);
       incomplete.once('close', finish);
       incomplete.flushHeaders();
