@@ -11,7 +11,7 @@ Necesitas:
 - Un equipo con Windows 11 y WSL2. Ubuntu es la distribución recomendada.
 - Docker Desktop con integración WSL2 activada, o Docker Engine y Compose instalados dentro de Ubuntu.
 - Git.
-- Node.js 26.13.1 y npm 11.20.0.
+- Node.js 26.14.0 y npm 11.21.3.
 - Conexión a Internet para descargar dependencias e imágenes durante la instalación.
 
 Ollama, SearXNG y un cliente MCP son opcionales. No los instales para empezar: la aplicación financiera básica no los necesita.
@@ -82,8 +82,8 @@ npm ci
 
 Resultados esperados:
 
-- Node: `v26.13.1`.
-- npm: `11.20.0`.
+- Node: `v26.14.0`.
+- npm: `11.21.3`.
 
 Si las versiones no coinciden, no continúes: comprueba que nvm está activo y que estás dentro de la carpeta del proyecto. `npm ci` instala exactamente las dependencias del lockfile; no lo sustituyas por `npm install` para una instalación reproducible.
 

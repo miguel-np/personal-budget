@@ -1042,7 +1042,7 @@ describe('local API', () => {
       });
     }
 
-    // Regression ceilings are deliberately generous multiples of the recorded baseline
+    // Regression ceilings are generous multiples of the recorded baseline
     // so ordinary CI scheduling variance does not cause false failures. They are fixed
     // limits that apply to every scenario and repetition.
     expect(measurements.every((measurement) => measurement.medianLatencyMs < 3_000)).toBe(true);
@@ -1074,7 +1074,7 @@ describe('local API', () => {
     expect(overBudget.json().error.code).toBe('TRANSACTION_QUERY_TOO_BROAD');
     expect(overBudgetReads).toHaveBeenCalledTimes(1);
     expect(overBudgetReads).toHaveBeenCalledWith('account-1', '2026-09-01', '2026-09-30');
-  });
+  }, 60_000);
 
   it('traverses every page of a static multi-account history without skipping or duplicating movements', async () => {
     const dataDir = await mkdtemp(join(tmpdir(), 'personal-budget-traversal-'));

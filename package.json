@@ -5,8 +5,8 @@
   "type": "module",
   "description": "Local-first personal finance web application",
   "engines": {
-    "node": ">=26.13.1 <27",
-    "npm": ">=11.20.0"
+    "node": ">=26.14.0 <27",
+    "npm": ">=11.21.3"
   },
   "workspaces": [
     "packages/app-config",
@@ -43,7 +43,6 @@
     "validate": "npm run check && npm run build && npm run audit && npm run audit:production && npm run test:e2e",
     "update:actual": "tsx scripts/safe-update.ts",
     "test:update:acceptance": "tsx scripts/actual-update-acceptance.ts",
-    "test:actual:import-acceptance": "tsx scripts/actual-import-acceptance.ts",
     "test:runtime:lifecycle": "node scripts/runtime-lifecycle-smoke.mjs",
     "test:backup:acceptance": "tsx scripts/backup-restore-acceptance.ts",
     "test:planning-ai:acceptance": "vitest run services/api/tests/planning-intent-live-acceptance.test.ts",
@@ -51,7 +50,8 @@
     "acceptance:web-search": "node scripts/web-search-live-acceptance.mjs",
     "quality:repo": "node scripts/quality/repository-checks.mjs",
     "quality:repo:test": "node --test scripts/quality/repository-checks.test.mjs",
-    "test:scripts": "node --test \"scripts/**/*.test.mjs\""
+    "test:scripts": "node --test \"scripts/**/*.test.mjs\"",
+    "test:actual:import-acceptance": "tsx scripts/actual-import-acceptance.ts"
   },
   "dependencies": {
     "@actual-app/api": "26.11.0",
