@@ -11,7 +11,23 @@ El servidor MCP de Personal Budget (`personal-budget-readonly`, versión de serv
 - Protocolo JSON-RPC por líneas en stdin/stdout; los diagnósticos van solo a stderr.
 - Para un cliente de escritorio, configura el comando `node` con `services/mcp/server.mjs` del checkout local.
 
-## Herramientas (12)
+## Autorización explícita de datos
+
+El servidor deniega el acceso financiero por defecto. Si `PERSONAL_BUDGET_MCP_ALLOWED_TOOLS` no existe o está vacío, el handshake sigue disponible, pero `tools/list` y `prompts/list` no publican herramientas ni prompts financieros y las llamadas directas se rechazan sin consultar la API.
+
+Para autorizar el intercambio, configura `PERSONAL_BUDGET_MCP_ALLOWED_TOOLS` en el **entorno del proceso MCP que inicia el cliente**, con una lista separada por comas de nombres exactos. Por ejemplo:
+
+```text
+PERSONAL_BUDGET_MCP_ALLOWED_TOOLS=get_monthly_summary,get_net_worth_summary
+```
+
+La concesión se aplica tanto a la enumeración como a la ejecución. No se admiten comodines, nombres desconocidos, entradas vacías ni duplicados; la configuración inválida impide iniciar el servidor. Cada prompt solo se publica si todas las herramientas que necesita están autorizadas.
+
+La lista es también la decisión explícita de entregar esas respuestas al cliente MCP. **No acredita que el cliente o su modelo sean locales**: si el cliente reenvía resultados a un proveedor remoto, ese proveedor puede recibir los datos financieros autorizados. El servidor MCP no controla ni puede verificar ese tratamiento posterior. Autoriza únicamente las herramientas necesarias y revisa la política del cliente/proveedor antes de conceder acceso.
+
+Para revocar el permiso, elimina la variable o déjala vacía en la configuración del cliente y reinicia el proceso MCP. La revocación no puede retirar datos que un cliente ya haya recibido.
+
+## Herramientas (12; solo se publican las autorizadas)
 
 Todas son de consulta o simulación no persistente. Los esquemas rechazan parámetros adicionales.
 
@@ -34,7 +50,7 @@ El `POST` de `project_cash_flow` no modifica datos: es el contrato de cálculo d
 
 ## Prompts (5)
 
-Publicados con `prompts/list` y `prompts/get`: `monthly_financial_review`, `budget_coaching`, `cash_flow_review`, `recurring_payment_audit` y `wealth_review`. Orientan al cliente a usar solo las herramientas compatibles y a separar hechos observados, estimaciones y candidatos. Argumentos y skills asociadas: [Workflows y Skills de IA](ai-workflows.md).
+Publicados con `prompts/list` y `prompts/get` solo cuando todas sus herramientas requeridas están autorizadas: `monthly_financial_review`, `budget_coaching`, `cash_flow_review`, `recurring_payment_audit` y `wealth_review`. Orientan al cliente a usar solo las herramientas compatibles y a separar hechos observados, estimaciones y candidatos. Argumentos y skills asociadas: [Workflows y Skills de IA](ai-workflows.md).
 
 ## Límites
 
