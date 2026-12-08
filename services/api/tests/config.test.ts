@@ -6,10 +6,19 @@ describe('loadConfig', () => {
     const config = loadConfig({});
     expect(config.host).toBe('127.0.0.1');
     expect(config.port).toBe(3000);
+    expect(config.apiMaxInFlightRequests).toBe(96);
     expect(config.actualServerURL).toBe('http://127.0.0.1:5006');
     expect(config.budgetCurrency).toBe('EUR');
     expect(config.allowedOrigins).toContain('http://127.0.0.1:5173');
   });
+  it('validates the bounded global API in-flight request limit', () => {
+    expect(loadConfig({ API_MAX_INFLIGHT_REQUESTS: '1' }).apiMaxInFlightRequests).toBe(1);
+    expect(loadConfig({ API_MAX_INFLIGHT_REQUESTS: '128' }).apiMaxInFlightRequests).toBe(128);
+    for (const value of ['0', '-1', '1.5', '129', 'NaN', 'Infinity']) {
+      expect(() => loadConfig({ API_MAX_INFLIGHT_REQUESTS: value })).toThrow();
+    }
+  });
+
   it('rejects binding to a non-loopback interface', () => {
     expect(() => loadConfig({ APP_HOST: '0.0.0.0' })).toThrow();
   });
