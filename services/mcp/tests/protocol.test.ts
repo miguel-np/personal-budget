@@ -301,7 +301,7 @@ describe('MCP stdio protocol and failure boundaries', () => {
 
   it('refuses non-loopback API endpoints before starting the server', async () => {
     const child = spawn(process.execPath, [resolve('services/mcp/server.mjs')], {
-      env: { ...process.env, PERSONAL_BUDGET_API_URL: 'https://example.com' },
+      env: { ...process.env, PERSONAL_BUDGET_API_URL: 'https://example.com', PERSONAL_BUDGET_MCP_ALLOWED_TOOLS: ALL_TOOL_NAMES.join(',') },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     const [code] = await once(child, 'exit') as [number | null, NodeJS.Signals | null];
@@ -327,7 +327,7 @@ describe('MCP stdio protocol and failure boundaries', () => {
 
   it('rejects timeout configuration outside the bounded range', async () => {
     const child = spawn(process.execPath, [resolve('services/mcp/server.mjs')], {
-      env: { ...process.env, PERSONAL_BUDGET_MCP_API_TIMEOUT_MS: '999999' },
+      env: { ...process.env, PERSONAL_BUDGET_MCP_API_TIMEOUT_MS: '999999', PERSONAL_BUDGET_MCP_ALLOWED_TOOLS: ALL_TOOL_NAMES.join(',') },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     const [code] = await once(child, 'exit') as [number | null, NodeJS.Signals | null];
