@@ -57,6 +57,7 @@ test('critical application sections retain basic accessible semantics', async ({
 
 test('keyboard users can reach a visible control with a visible focus indicator', async ({ page }) => {
   await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Resumen financiero' })).toBeVisible();
   await page.keyboard.press('Tab');
   const focused = page.locator(':focus');
   await expect(focused).toBeVisible();

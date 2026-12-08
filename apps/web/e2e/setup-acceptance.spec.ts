@@ -1,0 +1,135 @@
+import { expect, test } from '@playwright/test';
+
+const fixtureApi = 'http://127.0.0.1:3000';
+
+test('guided setup configures scope, analysis currency and history without changing financial records', async ({ page, request }) => {
+  await request.post(fixtureApi + '/__test__/reset');
+
+  let appPreferences = {
+    theme: 'system' as const,
+    locale: 'es-ES' as const,
+    setupCompleted: false,
+    analysisHistoryMonths: 12,
+  };
+  let accountScope = { mode: 'all' as 'all' | 'selected', accountIds: [] as string[] };
+  let currencyPreferences = { displayCurrency: 'EUR', accountCurrencyOverrides: {}, exchangeRates: [] };
+  const financialWrites: string[] = [];
+
+  page.on('request', (requestEvent) => {
+    const method = requestEvent.method();
+    const pathname = new URL(requestEvent.url()).pathname;
+    if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) &&
+      /\/api\/v1\/(transactions|categories|budgets)(\/|$)/.test(pathname)) {
+      financialWrites.push(method + ' ' + pathname);
+    }
+  });
+
+  await page.route('**/api/v1/preferences/app', async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({ json: { data: appPreferences } });
+      return;
+    }
+    appPreferences = route.request().postDataJSON() as typeof appPreferences;
+    await route.fulfill({ json: { data: appPreferences } });
+  });
+
+  await page.route('**/api/v1/preferences/accounts', async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({ json: { data: {
+        ...accountScope,
+        label: accountScope.mode === 'all' ? 'Todas las cuentas abiertas' : 'Cuentas seleccionadas',
+        activeAccountIds: accountScope.accountIds,
+        accountNames: [],
+      } } });
+      return;
+    }
+    accountScope = route.request().postDataJSON() as typeof accountScope;
+    await route.fulfill({ json: { data: {
+      ...accountScope,
+      label: accountScope.mode === 'all' ? 'Todas las cuentas abiertas' : 'Cuentas seleccionadas',
+      activeAccountIds: accountScope.accountIds,
+      accountNames: [],
+    } } });
+  });
+
+  await page.route('**/api/v1/preferences/currency', async (route) => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({ json: { data: { ...currencyPreferences, budgetCurrency: 'EUR' } } });
+      return;
+    }
+    currencyPreferences = route.request().postDataJSON() as typeof currencyPreferences;
+    await route.fulfill({ json: { data: { ...currencyPreferences, budgetCurrency: 'EUR' } } });
+  });
+
+  await page.route('**/api/v1/setup', async (route) => route.fulfill({ json: { data: {
+    activeBudgetName: 'Presupuesto sintético',
+    budgetNameAvailable: true,
+    actualDefaultCurrencyCode: 'EUR',
+    serverVersion: '26.12.0',
+    lastSuccessfulSyncAt: '2026-12-08T17:00:00.000Z',
+    importHistoryStatus: 'not_recorded',
+  } } }));
+
+  await page.route('**/api/v1/reports/summary*', async (route) => {
+    const url = new URL(route.request().url());
+    const startDate = url.searchParams.get('startDate') ?? '2026-10-01';
+    const endDate = url.searchParams.get('endDate') ?? new Date().toISOString().slice(0, 10);
+    const openCount = 3;
+    const includedCount = accountScope.mode === 'all' ? openCount : accountScope.accountIds.length;
+    await route.fulfill({ json: { data: {
+      currency: currencyPreferences.displayCurrency,
+      startDate, endDate,
+      incomeMinor: 0, expenseMinor: 0, savingsMinor: 0, savingsRatePercent: null,
+      uncategorizedOutflowMinor: 0, unclassifiedInflowMinor: 0,
+      excludedTransferCount: 0, transactionCount: 0, unconvertedTransactionCount: 0,
+      exchangeRatesUsed: [], expensesByCategory: [], incomeByCategory: [], warnings: [],
+      coverage: {
+        period: { startDate, endDate, temporalStatus: endDate >= new Date().toISOString().slice(0, 10) ? 'open' : 'ended', completeness: 'not_verified' },
+        accounts: { totalCount: 3, openCount, closedCount: 0, includedCount, excludedOpenCount: openCount - includedCount, unknownCurrencyCount: 0 },
+        transactions: {
+          observedCount: 0, oldestObservedDate: null, newestObservedDate: null, uncategorizedCount: 0,
+          unknownCurrencyCount: 0, unconvertedCount: 0, excludedTransferCount: 0,
+        },
+        importHistoryStatus: 'not_recorded',
+      },
+    } } });
+  });
+
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Prepara tu análisis financiero' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tu presupuesto de Actual' })).toBeVisible();
+  await expect(page.getByText('Presupuesto sintético', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Continuar' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Elige las cuentas que participan' })).toBeVisible();
+  await page.getByRole('radio', { name: 'Seleccionar cuentas' }).check();
+  await page.getByRole('checkbox', { name: /Cuenta sintética secundaria/ }).check();
+  await page.getByRole('button', { name: 'Guardar y continuar' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Elige la divisa del análisis' })).toBeVisible();
+  await page.getByLabel(/Divisa para el análisis/).fill('GBP');
+  await page.getByRole('button', { name: 'Guardar y continuar' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Define el periodo que quieres analizar' })).toBeVisible();
+  await page.getByLabel('Historial que quieres analizar').selectOption('6');
+  await expect(page.getByText('1 de 3 abiertas')).toBeVisible();
+  await expect(page.getByText('Estado del periodo')).toBeVisible();
+  await expect(page.getByText('En curso', { exact: true })).toBeVisible();
+  await expect(page.getByText('No verificada', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Guardar configuración' }).click();
+
+  await expect(page.getByRole('heading', { name: 'Resumen financiero' })).toBeVisible();
+  const completedUrl = new URL(page.url());
+  await expect(page.locator('.period-panel input[type="date"]').nth(0)).toHaveValue(completedUrl.searchParams.get('startDate') ?? '');
+  await expect(page.locator('.period-panel input[type="date"]').nth(1)).toHaveValue(completedUrl.searchParams.get('endDate') ?? '');
+  expect(appPreferences).toMatchObject({ setupCompleted: true, analysisHistoryMonths: 6 });
+  expect(accountScope).toEqual({ mode: 'selected', accountIds: ['synthetic-account-2'] });
+  expect(currencyPreferences.displayCurrency).toBe('GBP');
+  expect(financialWrites).toEqual([]);
+
+  await page.getByRole('link', { name: 'Configuración' }).click();
+  await page.getByRole('link', { name: 'Revisar configuración inicial' }).click();
+  await expect(page.getByRole('heading', { name: 'Tu presupuesto de Actual' })).toBeVisible();
+  await page.getByRole('button', { name: 'Volver a Configuración' }).click();
+  await expect(page.getByRole('heading', { name: 'Centro de configuración' })).toBeVisible();
+});

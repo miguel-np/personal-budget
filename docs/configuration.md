@@ -72,6 +72,13 @@ MCP es opcional y se ejecuta por stdio; no abre un puerto TCP por defecto.
 
 Consulta [MCP](mcp.md) para configurar un cliente compatible y conocer el catálogo de herramientas.
 
+
+## Configuración inicial y preferencias de análisis
+
+En la primera ejecución, la aplicación ofrece un asistente para configurar el ámbito de cuentas, la divisa de presentación y una ventana histórica de hasta cinco años. El nombre del presupuesto activo se muestra como información de solo lectura; para cambiar de presupuesto será necesario un futuro aislamiento de datos propios por presupuesto.
+
+El estado de finalización y la ventana histórica se guardan en `app-preferences.json`, dentro del directorio de datos de Personal Budget. No alteran las variables de conexión a Actual ni los registros financieros. La marca temporal de sincronización que se muestra durante la sesión no se conserva entre reinicios y no representa una sincronización bancaria.
+
 ## Variables operativas de backup
 
 Los scripts de backup utilizan variables adicionales como `BACKUP_DIR`, `BACKUP_ENCRYPTION_KEY_FILE` y `BACKUP_RETENTION_DAYS`. Las rutas relativas se resuelven desde la raíz del repositorio. Consulta [Backup y restauración](backup-restore.md) antes de cambiarlas.

@@ -1,0 +1,156 @@
+import { useEffect, useRef, useState } from 'react';
+import type {
+  HistoryMonths, SetupAccount, SetupAppPreferences, SetupCoverage, SetupCurrencyPreferences,
+  SetupMetadata, SetupScope,
+} from './setup-contracts.js';
+import { coveragePeriod } from './setup-contracts.js';
+import {
+  AccountSetupStep, BudgetSetupStep, CoverageSetupStep, CurrencySetupStep,
+} from './SetupWizardSteps.js';
+
+interface SetupWizardProps {
+  readonly metadata: SetupMetadata;
+  readonly accounts: readonly SetupAccount[];
+  readonly accountScope: SetupScope;
+  readonly currencyPreferences: SetupCurrencyPreferences;
+  readonly appPreferences: SetupAppPreferences;
+  readonly onSaveScope: (scope: SetupScope) => Promise<void>;
+  readonly onSaveCurrency: (preferences: SetupCurrencyPreferences) => Promise<void>;
+  readonly onComplete: (historyMonths: HistoryMonths) => Promise<void>;
+  readonly onClose: () => void;
+}
+
+interface CoverageState {
+  readonly value: SetupCoverage | null;
+  readonly loading: boolean;
+  readonly error: string;
+}
+
+function useSetupCoverage(months: HistoryMonths, scope: SetupScope): CoverageState {
+  const [value, setValue] = useState<SetupCoverage | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const scopeKey = scope.mode + ':' + [...scope.accountIds].sort().join(',');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError('');
+    void fetch('/api/v1/reports/summary?' + new URLSearchParams(coveragePeriod(months)), {
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    }).then(async (response) => {
+      const result = await response.json() as { data?: { coverage?: SetupCoverage }; error?: { message?: string } };
+      if (!response.ok || !result.data?.coverage) throw new Error(result.error?.message ?? 'No se pudo consultar la cobertura disponible.');
+      if (!controller.signal.aborted) setValue(result.data.coverage);
+    }).catch((reason: unknown) => {
+      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'No se pudo consultar la cobertura disponible.');
+    }).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [months, scopeKey]);
+
+  return { value, loading, error };
+}
+
+interface AdvanceStepArgs {
+  readonly step: number;
+  readonly saving: boolean;
+  readonly scope: SetupScope;
+  readonly displayCurrency: string;
+  readonly preferences: SetupCurrencyPreferences;
+  readonly historyMonths: HistoryMonths;
+  readonly onSaveScope: (scope: SetupScope) => Promise<void>;
+  readonly onSaveCurrency: (preferences: SetupCurrencyPreferences) => Promise<void>;
+  readonly onComplete: (months: HistoryMonths) => Promise<void>;
+  readonly setStep: (update: (step: number) => number) => void;
+  readonly setSaving: (value: boolean) => void;
+  readonly setError: (message: string) => void;
+}
+
+async function advanceWizardStep(args: AdvanceStepArgs): Promise<void> {
+  if (args.saving) return;
+  args.setError('');
+  if (args.step === 1 && args.scope.mode === 'selected' && args.scope.accountIds.length === 0) {
+    args.setError('Selecciona al menos una cuenta o utiliza todas las cuentas abiertas.');
+    return;
+  }
+  if (args.step === 2 && !/^[A-Z]{3}$/.test(args.displayCurrency.trim().toUpperCase())) {
+    args.setError('Introduce un código de divisa de tres letras.');
+    return;
+  }
+  args.setSaving(true);
+  try {
+    if (args.step === 1) await args.onSaveScope(args.scope);
+    if (args.step === 2) await args.onSaveCurrency({
+      ...args.preferences,
+      displayCurrency: args.displayCurrency.trim().toUpperCase(),
+    });
+    if (args.step === 3) await args.onComplete(args.historyMonths);
+    else args.setStep((step) => step + 1);
+  } catch (reason) {
+    args.setError(reason instanceof Error ? reason.message : 'No se pudo guardar esta preferencia.');
+  } finally {
+    args.setSaving(false);
+  }
+}
+
+export function SetupWizard(props: SetupWizardProps) {
+  const {
+    metadata, accounts, accountScope, currencyPreferences, appPreferences,
+    onSaveScope, onSaveCurrency, onComplete, onClose,
+  } = props;
+  const [step, setStep] = useState(0);
+  const [scope, setScope] = useState<SetupScope>({ mode: accountScope.mode, accountIds: [...accountScope.accountIds] });
+  const [displayCurrency, setDisplayCurrency] = useState(currencyPreferences.displayCurrency);
+  const [historyMonths, setHistoryMonths] = useState<HistoryMonths>(appPreferences.analysisHistoryMonths);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const coverage = useSetupCoverage(historyMonths, accountScope);
+  useEffect(() => { headingRef.current?.focus(); }, [step]);
+
+  const stepContent = [
+    <BudgetSetupStep key="budget" metadata={metadata} headingRef={headingRef} />,
+    <AccountSetupStep key="accounts" accounts={accounts} scope={scope} onChange={setScope} headingRef={headingRef} />,
+    <CurrencySetupStep key="currency" metadata={metadata} displayCurrency={displayCurrency}
+      onChange={setDisplayCurrency} headingRef={headingRef} />,
+    <CoverageSetupStep key="coverage" historyMonths={historyMonths} onChange={setHistoryMonths}
+      coverage={coverage.value} loading={coverage.loading} error={coverage.error} headingRef={headingRef} />,
+  ];
+
+  const advance = () => advanceWizardStep({
+    step, saving, scope, displayCurrency, preferences: currencyPreferences, historyMonths,
+    onSaveScope, onSaveCurrency, onComplete, setStep, setSaving, setError: setSaveError,
+  });
+  const canContinue = !saving && !(step === 1 && scope.mode === 'selected' && scope.accountIds.length === 0);
+  const nextLabel = saving ? 'Guardando…' : step === 3 ? 'Guardar configuración' : step === 1 || step === 2 ? 'Guardar y continuar' : 'Continuar';
+
+  return (
+    <section className="content-section setup-wizard" aria-labelledby="setup-heading">
+      <div className="section-heading">
+        <div>
+          <p className="eyebrow">CONFIGURACIÓN INICIAL</p>
+          <h2 id="setup-heading">Prepara tu análisis financiero</h2>
+          <p className="setting-hint">Cuatro pasos para revisar el origen de los datos, elegir el ámbito y entender sus límites. Puedes volver a esta guía desde Configuración.</p>
+        </div>
+        {appPreferences.setupCompleted ? <button className="button secondary" type="button" onClick={onClose}>Volver a Configuración</button> : null}
+      </div>
+      <ol className="setup-progress" aria-label="Pasos de configuración">
+        {['Presupuesto', 'Cuentas', 'Divisa', 'Historial y cobertura'].map((name, index) => (
+          <li aria-current={index === step ? 'step' : undefined} key={name}>{index + 1}. {name}</li>
+        ))}
+      </ol>
+      {stepContent[step]}
+      {saveError ? <p role="alert" className="form-alert error">{saveError}</p> : null}
+      <div className="button-row">
+        {step > 0 ? <button className="button secondary" type="button" disabled={saving}
+          onClick={() => { setSaveError(''); setStep((current) => current - 1); }}>Anterior</button> : null}
+        <button className="button primary" type="button" disabled={!canContinue} onClick={() => { void advance(); }}>
+          {nextLabel}
+        </button>
+      </div>
+    </section>
+  );
+}

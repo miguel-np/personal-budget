@@ -2647,21 +2647,21 @@ describe('local API', () => {
     expect(updateTransactionCategoriesBatch).toHaveBeenCalledTimes(callsBeforeInvalidRequest);
   });
 
-  it('persists app preferences locally and scopes reset to app-owned preference files', async () => {
+  it('persists app preferences locally and scopes reset to app-owned files', async () => {
     const dataDirectory = await mkdtemp(join(tmpdir(), 'personal-budget-preferences-api-test-'));
     temporaryDirectories.push(dataDirectory);
     const app = await createTestApp(createRepository(), { ...config, actualDataDir: dataDirectory });
 
     const initial = await app.inject({ method: 'GET', url: '/api/v1/preferences/app' });
     expect(initial.statusCode).toBe(200);
-    expect(initial.json().data).toEqual({ theme: 'system', locale: 'es-ES' });
+    expect(initial.json().data).toMatchObject({theme:'system',locale:'es-ES'});
 
     const saved = await app.inject({
       method: 'PUT', url: '/api/v1/preferences/app',
       payload: { theme: 'dark', locale: 'en-GB' },
     });
     expect(saved.statusCode).toBe(200);
-    expect(saved.json().data).toEqual({ theme: 'dark', locale: 'en-GB' });
+    expect(saved.json().data).toMatchObject({theme:'dark',locale:'en-GB'});
 
     const invalid = await app.inject({
       method: 'PUT', url: '/api/v1/preferences/app',

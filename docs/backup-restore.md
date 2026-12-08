@@ -14,7 +14,7 @@ La whitelist de estado de Personal Budget es:
 
 | Archivo | Contenido recuperado |
 |---|---|
-| app-preferences.json | Tema e idioma |
+| app-preferences.json | Tema, idioma, estado de configuración guiada y ventana histórica de análisis |
 | account-scope-preferences.json | Selección de cuentas |
 | currency-preferences.json | Divisa visible, excepciones por cuenta y tipos de cambio |
 | financial-intelligence-state.json | Decisiones/metadatos de revisión de hallazgos |

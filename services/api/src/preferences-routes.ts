@@ -106,7 +106,10 @@ export async function registerPreferencesRoutes(
   });
   app.put('/api/v1/preferences/app', async (request, reply) => {
     try {
-      const preferences = AppPreferencesSchema.parse(request.body);
+      const preferences = AppPreferencesSchema.parse({
+        ...(await readAppPreferences(config.actualDataDir)),
+        ...(request.body as Record<string, unknown>),
+      });
       await writeAppPreferences(config.actualDataDir, preferences);
       return { data: await readAppPreferences(config.actualDataDir) };
     } catch (error) {

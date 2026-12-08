@@ -5,11 +5,21 @@ Esta guía explica cómo orientarte en Personal Budget y cómo interpretar sus r
 ## Antes de utilizarla
 
 - Actual Budget debe estar iniciado y el presupuesto debe estar configurado.
+- En la primera ejecución, completa la configuración guiada para elegir las cuentas, la divisa de análisis y el periodo histórico.
 - Comprueba que el ámbito de cuentas y la divisa son los correctos.
 - Recuerda que Actual es la fuente de verdad de cuentas, movimientos, categorías y presupuestos.
 - No confundas una estimación con un saldo bancario disponible.
 
 ## Recorrido recomendado
+
+
+### Configuración guiada
+
+Comprueba el nombre del presupuesto activo y que Actual sigue siendo la fuente de verdad. Selecciona solo las cuentas que deban participar en el análisis y una divisa de presentación válida. La ventana histórica modifica el periodo inicial de los informes; no descarga datos ni cambia el presupuesto en Actual.
+
+Lee la cobertura observada y sus limitaciones antes de interpretar los totales. Una fecha mínima y máxima no garantiza que el historial esté completo; los datos sin categoría, divisa o tipo de cambio no equivalen a cero. La aplicación no conserva un registro global de extractos/importaciones.
+
+Puedes volver a abrir el asistente desde **Configuración → Revisar configuración inicial**. Completarlo o revisarlo solo guarda preferencias locales.
 
 ### 1. Resumen: entiende el periodo
 

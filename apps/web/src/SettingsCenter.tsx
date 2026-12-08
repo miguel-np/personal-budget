@@ -128,6 +128,7 @@ export function SettingsCenter(props: SettingsCenterProps) {
         <div className="settings-link-row">
           <a className="button secondary" href="/movements">Abrir Movimientos</a>
           <a className="button secondary" href="/reports">Abrir informes</a>
+          <a className="button secondary" href="/setup">Revisar configuración inicial</a>
         </div>
         <p className="setting-hint">En Movimientos puedes importar CSV con previsualización y descargar todos los resultados filtrados. La exportación se construye en el navegador y no se conserva en el servidor; para borrar un CSV ya descargado, elimínalo desde el gestor de archivos del sistema.</p>
       </article>

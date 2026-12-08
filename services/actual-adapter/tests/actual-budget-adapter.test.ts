@@ -25,6 +25,47 @@ const config = { serverURL: 'http://127.0.0.1:5006', dataDir: resolve(tmpdir(), 
 
 describe('ActualBudgetAdapter', () => {
 
+  it('returns read-only active-budget metadata without exposing provider identifiers', async () => {
+    const api = createApi({
+      getBudgets: vi.fn(async () => [
+        { name: 'Presupuesto sintético', cloudFileId: 'budget-uuid', groupId: 'local-group', id: 'local-id' },
+        { name: 'Presupuesto remoto', cloudFileId: 'remote-id', groupId: 'remote-group', state: 'remote' },
+      ]),
+      getPreferences: vi.fn(async () => ({ defaultCurrencyCode: 'eur' })),
+      getServerVersion: vi.fn(async () => ({ version: '26.12.0' })),
+    });
+    const adapter = new ActualBudgetAdapter(config, api);
+    const metadata = await adapter.getSetupInfo();
+    expect(metadata).toMatchObject({
+      activeBudgetName: 'Presupuesto sintético',
+      budgetNameAvailable: true,
+      actualDefaultCurrencyCode: 'EUR',
+      serverVersion: '26.12.0',
+    });
+    expect(metadata.lastSuccessfulSyncAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(metadata).not.toHaveProperty('budgetId');
+    expect(metadata).not.toHaveProperty('cloudFileId');
+    expect(metadata).not.toHaveProperty('groupId');
+    expect(metadata).not.toHaveProperty('id');
+    expect(api.sync).toHaveBeenCalledOnce();
+    await adapter.close();
+  });
+
+  it('reports ambiguous active-budget metadata as unavailable instead of guessing', async () => {
+    const api = createApi({
+      getBudgets: vi.fn(async () => [
+        { name: 'Primero', cloudFileId: 'budget-uuid' },
+        { name: 'Segundo', cloudFileId: 'budget-uuid' },
+      ]),
+    });
+    const adapter = new ActualBudgetAdapter(config, api);
+    await expect(adapter.getSetupInfo()).resolves.toMatchObject({
+      activeBudgetName: null,
+      budgetNameAvailable: true,
+    });
+    await adapter.close();
+  });
+
   it('maps absent optional Actual fields to explicit defaults', () => {
     expect(mapActualAccount({ id: 'account-2', name: 'Ahorro' })).toEqual({
       id: 'account-2', name: 'Ahorro', currencyCode: null, closed: false, offBudget: false, currentBalanceMinor: null,

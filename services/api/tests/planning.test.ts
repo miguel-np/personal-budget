@@ -280,7 +280,7 @@ describe('local planning API', () => {
     expect(read.json().data.goals).toEqual([]);
     const appPreferences = await app.inject({ method: 'GET', url: '/api/v1/preferences/app' });
     expect(appPreferences.statusCode).toBe(200);
-    expect(appPreferences.json().data).toEqual({ theme: 'system', locale: 'es-ES' });
+    expect(appPreferences.json().data).toMatchObject({theme:'system',locale:'es-ES'});
   });
 
 
