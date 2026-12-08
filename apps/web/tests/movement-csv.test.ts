@@ -69,7 +69,11 @@ describe('buildCsvRecords', () => {
     const omitted = await buildCsvRecords(rows, categories, options(), 'omit');
     expect(omitted.records).toHaveLength(1);
 
+    const single = await buildCsvRecords([rows[0]!], categories, options());
+    expect(omitted.records[0]?.imported_id).toBe(single.records[0]?.imported_id);
+
     const kept = await buildCsvRecords(rows, categories, options(), 'keep');
+    expect(kept.records[0]?.imported_id).toBe(single.records[0]?.imported_id);
     expect(kept.records).toHaveLength(2);
     expect(kept.records[0]?.imported_id).not.toBe(kept.records[1]?.imported_id);
     expect(kept.records.map((record) => record.imported_id)).toEqual([
