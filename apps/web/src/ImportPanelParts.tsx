@@ -2,14 +2,13 @@ import type { ChangeEvent } from 'react';
 import { CsvDiagnostics, CsvMapping, CsvPreview, OfxSummary } from './ImportParts.js';
 import { FormAlert } from './MovementFormAlert.js';
 import { LoadingState } from './AsyncStates.js';
+import type { DateFormat, Delimiter } from './csv-import.js';
 import type { OfxParseResult } from './ofx-import.js';
 import type { CsvBuildResult, CsvColumns, CsvDuplicatePolicy } from './movement-csv.js';
 import type { ImportRecord, ImportResult, MovementAccount, MovementCategory } from './movement-types.js';
 
 export type FileFormat = 'csv' | 'ofx';
 export type RecoveryState = 'none' | 'partial' | 'unknown';
-
-type RecoveryState = 'none' | 'partial' | 'unknown';
 
 interface ImportSourceFieldsProps {
   openAccounts: readonly MovementAccount[];
