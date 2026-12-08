@@ -7,7 +7,8 @@ import { buildApp } from '../src/app.js';
 import type { AppConfig } from '../src/config.js';
 
 const config: AppConfig = {
-  environment: 'test', host: '127.0.0.1', port: 3000, logLevel: 'silent',
+  environment: 'test', host: '127.0.0.1', port: 3000,
+    apiMaxInFlightRequests: 96, logLevel: 'silent',
   actualServerURL: 'http://127.0.0.1:5006', actualDataDir: './.local/actual-api',
   ollamaBaseURL: 'http://127.0.0.1:11434', aiEnabled: false, aiCategoryClassificationEnabled: false,
   aiCategoryClassificationIncludePayee: true, ollamaTimeoutMs: 120_000, aiMaxContextChars: 4_000,
