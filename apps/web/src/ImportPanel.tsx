@@ -93,18 +93,12 @@ function deriveView(input: ViewInput) {
 }
 
 
-type RecoveryState = 'none' | 'partial' | 'unknown';
-
-interface ImportSourceFieldsProps {
-  openAccounts: readonly MovementAccount[];
-  accountId: string;
-  fileName: string;
-  fileFormat: FileFormat | null;
-  csvRows: readonly string[][];
-  delimiter: Delimiter;
-  decimalSeparator: ',' | '.';
-  dateFormat: DateFormat;
-  invertSign: booleatDecimalSeparator] = useState<',' | '.'>(',');
+export function ImportPanel({ open, resetKey, openAccounts, categories, onImported }: ImportPanelProps) {
+  const [accountId, setAccountId] = useState('');
+  const [fileName, setFileName] = useState('');
+  const [csvText, setCsvText] = useState('');
+  const [delimiter, setDelimiter] = useState<Delimiter>(';');
+  const [decimalSeparator, setDecimalSeparator] = useState<',' | '.'>(',');
   const [dateFormat, setDateFormat] = useState<DateFormat>('dmy');
   const [headers, setHeaders] = useState<string[]>([]);
   const [csvRows, setCsvRows] = useState<string[][]>([]);
