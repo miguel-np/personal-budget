@@ -2,7 +2,7 @@
 
 # MCP: herramientas locales y límites
 
-El servidor MCP de Personal Budget (`personal-budget-readonly`, versión de servidor `0.2.0`, protocolo `2024-11-05`) se ejecuta por stdio con `npm run mcp:serve`. Es una integración opcional de solo consulta: no abre un puerto de red y debe lanzarse desde la raíz del repositorio con la API local en marcha.
+El servidor MCP de Personal Budget (`personal-budget-readonly`, versión de servidor `0.3.0`, protocolo `2024-11-05`) se ejecuta por stdio con `npm run mcp:serve`. Es una integración opcional de solo consulta: no abre un puerto de red y debe lanzarse desde la raíz del repositorio con la API local en marcha.
 
 ## Conexión
 
