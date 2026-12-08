@@ -6,8 +6,8 @@
 
 | Tecnología | Versión fijada | Fuente oficial |
 |---|---:|---|
-| Node.js Active LTS | 26.13.1 | [Release de seguridad](https://nodejs.org/en/blog/release/v26.13.1) · [Calendario](https://nodejs.org/en/about/previous-releases) |
-| npm | 11.20.0 | [Incluido en Node.js 26.13.1](https://nodejs.org/en/download/archive/v26.13.1) |
+| Node.js Active LTS | 26.14.0 | [Release de seguridad](https://nodejs.org/en/blog/release/v26.14.0) · [Calendario](https://nodejs.org/en/about/previous-releases) |
+| npm | 11.21.3 | [Incluido en Node.js 26.14.0](https://nodejs.org/en/download/archive/v26.14.0) |
 | Actual Budget server | 26.11.0 | [Release](https://github.com/actualbudget/actual/releases/tag/v26.11.0) |
 | @actual-app/api | 26.11.0 | [API oficial](https://actualbudget.org/docs/api/) |
 | Fastify | 5.12.8 | [Release](https://github.com/fastify/fastify/releases/tag/v5.12.8) · [Política LTS](https://fastify.dev/docs/latest/Reference/LTS/) |
@@ -32,7 +32,7 @@
 
 ## Actualizaciones de seguridad de noviembre de 2026
 
-- **Node.js 26.13.1** es una publicación de seguridad del 11 de noviembre de 2026 con varias correcciones de severidad alta. Node.js 26 pasó a Active LTS el 28 de octubre de 2026 y recibe soporte previsto hasta abril de 2029. Node.js 26.13.1 incluye npm 11.20.0. [Release](https://nodejs.org/en/blog/release/v26.13.1) · [Calendario](https://nodejs.org/en/blog/announcements/evolving-the-nodejs-release-schedule) · [Archivo](https://nodejs.org/en/download/archive/v26.13.1).
+- **Node.js 26.14.0** es la versión LTS publicada el 30 de noviembre de 2026. Incluye npm 11.21.3 y actualizaciones de runtime, entre ellas mejoras de `child_process` y correcciones criptográficas. Node.js 26 está en Active LTS y tiene soporte previsto hasta abril de 2029. [Release](https://nodejs.org/en/blog/release/v26.14.0) · [Calendario](https://nodejs.org/en/blog/announcements/evolving-the-nodejs-release-schedule) · [Archivo](https://nodejs.org/en/download/archive/v26.14.0).
 - **Fastify 5.12.8** corrige [GHSA-3qgw-9275-xf8w](https://github.com/fastify/fastify/security/advisories/GHSA-3qgw-9275-xf8w). El aviso requiere la combinación de `handlerTimeout` distinto de cero y respuestas de streaming; no se encontró esa configuración en el runtime auditado. Se actualiza igualmente para incorporar la versión corregida.
 - **Vite 8.3.8** incorpora la corrección para [GHSA-p4f5-76q4-ffq7](https://github.com/vitejs/vite/security/advisories/GHSA-p4f5-76q4-ffq7), que afecta a Vite 8.3.0–8.3.6 cuando el servidor de desarrollo está expuesto a la red. El script de desarrollo de este repositorio lo enlaza a `127.0.0.1`; la actualización elimina igualmente el uso de la versión afectada.
 
@@ -40,8 +40,8 @@ Se selecciona TypeScript 6.0.3, no la versión 7.0.2, porque la versión estable
 
 ## Controles
 
-- `.nvmrc` fija Node.js 26.13.1; `package.json` exige Node `>=26.13.1 <27` y npm `>=11.20.0`.
-- `@types/node` se alinea en 26.6.6; su dependencia `undici-types` queda fijada en 8.9.0 en el lockfile.
+- `.nvmrc` fija Node.js 26.14.0; `package.json` exige Node `>=26.14.0 <27` y npm `>=11.21.3`.
+- `@types/node` se fija en 26.6.11; su dependencia `undici-types` queda fijada en 8.9.0 en el lockfile.
 - Las GitHub Actions de checkout y setup-node están fijadas por SHA completo; setup-node se actualiza a v7.2.0 en los workflows CI y Security.
 - `actions/upload-artifact` v7.0.2 se fija al commit `cf430e030ddbb5b0abf93d22962f4752f3646cd9` y utiliza el runtime Node.js 24; publica cobertura y diagnósticos E2E con retención limitada.
 - CI ejecuta `npm audit --audit-level=moderate`, lint, typecheck, pruebas con cobertura, build y auditoría de dependencias de producción.
@@ -57,7 +57,7 @@ No puede garantizarse ausencia de vulnerabilidades para siempre. Las bases de av
 
 ## Tooling de CI y actualizaciones
 
-- GitHub CodeQL Action v4.39.4 se fija al commit 1bd86f2fdb4b86187fa4059f16f31a3202acc9ea; las actualizaciones semanales de GitHub Actions se gestionan con Dependabot y deben conservar el pin SHA completo.
+- GitHub CodeQL Action v4.39.5 se fija al commit 915412ff23e8b7659517e607487dbeae018f2934; las actualizaciones semanales de GitHub Actions se gestionan con Dependabot y deben conservar el pin SHA completo.
 - Dependabot revisa semanalmente npm workspaces y GitHub Actions. Agrupa actualizaciones patch/minor y major por separado; todas llegan como PR y deben superar la CI antes de integrarse.
 - Las imágenes de Actual Budget no se actualizan automáticamente con Dependabot: `compose.yaml` no es reconocido por el updater Docker configurado y, además, la actualización debe pasar por `scripts/safe-update.ts`, backup cifrado, preflight y aceptación sintética. Consulta [actualizaciones seguras](safe-updates.md).
 - Los informes de cobertura de Vitest se publican como artefactos de CI con retención de siete días. La cobertura ampliada incluye utilidades web ejercitadas por pruebas unitarias y diagnósticos runtime; los componentes visuales se verifican además mediante Playwright.
