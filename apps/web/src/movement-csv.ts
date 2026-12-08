@@ -144,9 +144,13 @@ export async function buildCsvRecords(
   if (!options.accountId.trim()) throw new Error('Selecciona una cuenta destino antes de analizar el CSV.');
   if (columns.date === '' || columns.description === '') throw new Error('Asigna las columnas de fecha y concepto.');
   if (columns.amount === '' && columns.debit === '' && columns.credit === '') throw new Error('Asigna una columna de importe o de cargo/abono.');
-  if (columns.date === columns.description || [columns.amount, columns.debit, columns.credit, columns.category, columns.sourceId]
-    .filter(Boolean).includes(columns.date) || [columns.amount, columns.debit, columns.credit, columns.category, columns.sourceId]
-    .filter(Boolean).includes(columns.description)) throw new Error('Una misma columna no puede utilizarse para fecha y concepto.');
+  if (columns.amount !== '' && (columns.debit !== '' || columns.credit !== '')) {
+    throw new Error('Asigna el importe firmado o las columnas de cargo/abono, pero no ambas opciones.');
+  }
+  const mappedColumns = [columns.date, columns.description, columns.amount, columns.debit, columns.credit, columns.category, columns.sourceId].filter(Boolean);
+  if (new Set(mappedColumns).size !== mappedColumns.length) {
+    throw new Error('Asigna cada campo a una columna distinta; no reutilices una columna para varios datos.');
+  }
 
   const categoryMap = new Map(categories.map((category) => [normalizeText(category.name), category.id]));
   const candidates: Candidate[] = [];
