@@ -166,13 +166,11 @@ export function buildCsvRecords(
   }
 
   const duplicateGroups: CsvDuplicateGroup[] = [];
-  const conflicted = new Set<number>();
   const accepted: Candidate[] = [];
   for (const group of groups.values()) {
     const signature = group[0]!.payloadSignature;
     if (group.some((candidate) => candidate.payloadSignature !== signature)) {
       for (const candidate of group) {
-        conflicted.add(candidate.rowNumber);
         rejected.push({ rowNumber: candidate.rowNumber, reason: 'colisión de identidad: el mismo identificador corresponde a datos distintos' });
       }
       continue;
@@ -197,12 +195,12 @@ export function buildCsvRecords(
   });
 
   const records: ImportRecord[] = [];
-  const duplicateIdentity = new Set(duplicateGroups.map((group) => group.rowNumbers[0]));
+  const duplicateRows = new Set(duplicateGroups.flatMap((group) => group.rowNumbers));
   const emitted = new Set<string>();
   const occurrence = new Map<string, number>();
   for (const candidate of validCandidates) {
     const baseId = 'personal-budget-csv:' + stableHash(candidate.identityKey);
-    const isDuplicateGroup = duplicateIdentity.has(candidate.rowNumber);
+    const isDuplicateGroup = duplicateRows.has(candidate.rowNumber);
     if (isDuplicateGroup && duplicatePolicy === 'omit' && emitted.has(candidate.identityKey)) continue;
     const copyNumber = (occurrence.get(candidate.identityKey) ?? 0) + 1;
     occurrence.set(candidate.identityKey, copyNumber);
