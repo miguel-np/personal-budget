@@ -1,6 +1,6 @@
 # Baseline de versiones y política de seguridad
 
-**Baseline revisada: 7 de diciembre de 2026** (versiones contrastadas con `package.json` y `package-lock.json`). Las dependencias directas están fijadas a versiones exactas para reproducir el entorno. La fecha de esta tabla identifica la revisión de versiones, no garantiza que sigan siendo las últimas disponibles.
+**Baseline revisada: 8 de diciembre de 2026** (versiones contrastadas con `package.json` y `package-lock.json`). Las dependencias directas están fijadas a versiones exactas para reproducir el entorno. La fecha de esta tabla identifica la revisión de versiones, no garantiza que sigan siendo las últimas disponibles.
 
 ## Versiones principales
 
@@ -11,15 +11,15 @@
 | Actual Budget server | 26.11.0 | [Release](https://github.com/actualbudget/actual/releases/tag/v26.11.0) |
 | @actual-app/api | 26.11.0 | [API oficial](https://actualbudget.org/docs/api/) |
 | Fastify | 5.12.8 | [Release](https://github.com/fastify/fastify/releases/tag/v5.12.8) · [Política LTS](https://fastify.dev/docs/latest/Reference/LTS/) |
-| @fastify/helmet | 13.2.0 | [NPM](https://www.npmjs.com/package/@fastify/helmet) |
+| @fastify/helmet | 13.2.1 | [NPM](https://www.npmjs.com/package/@fastify/helmet) |
 | Zod | 4.6.7 | [NPM](https://www.npmjs.com/package/zod) |
 | React / React DOM | 19.3.1 | [Versiones React](https://react.dev/versions) |
-| Vite (`apps/web`) | 8.4.0 | [Lanzamientos](https://vite.dev/releases) · [Release 8.3.8](https://github.com/vitejs/vite/releases/tag/v8.3.8) (copia hoisted usada por Vitest) |
+| Vite (`apps/web`) | 8.4.1 | [Lanzamientos](https://vite.dev/releases) · [Release 8.3.8](https://github.com/vitejs/vite/releases/tag/v8.3.8) (copia hoisted usada por Vitest) |
 | TypeScript | 6.0.3 | [Release oficial](https://github.com/microsoft/TypeScript/releases) |
 | @types/node | 26.6.11 | [NPM](https://www.npmjs.com/package/@types/node) |
 | typescript-eslint | 8.74.0 | [Release](https://github.com/typescript-eslint/typescript-eslint/releases) |
 | Vitest + coverage | 5.1.2 | [Vitest 5.1](https://vitest.dev/blog/vitest-5-1) · [NPM](https://www.npmjs.com/package/vitest) |
-| Playwright Test | 1.65.1 | [Release notes](https://playwright.dev/docs/release-notes) |
+| Playwright Test | 1.65.2 | [Release notes](https://playwright.dev/docs/release-notes) |
 | ESLint | 10.16.0 | [Versiones ESLint](https://eslint.org/docs/latest/versions/) |
 | minimatch (override, desarrollo) | 11.0.10 | [NPM](https://www.npmjs.com/package/minimatch) · [auditoría de seguridad](security-audit.md) |
 
@@ -42,7 +42,7 @@ Se selecciona TypeScript 6.0.3, no la versión 7.0.2, porque la versión estable
 
 - `.nvmrc` fija Node.js 26.13.1; `package.json` exige Node `>=26.13.1 <27` y npm `>=11.20.0`.
 - `@types/node` se alinea en 26.6.6; su dependencia `undici-types` queda fijada en 8.9.0 en el lockfile.
-- Las GitHub Actions de checkout y setup-node están fijadas por SHA completo.
+- Las GitHub Actions de checkout y setup-node están fijadas por SHA completo; setup-node se actualiza a v7.2.0 en los workflows CI y Security.
 - `actions/upload-artifact` v7.0.2 se fija al commit `cf430e030ddbb5b0abf93d22962f4752f3646cd9` y utiliza el runtime Node.js 24; publica cobertura y diagnósticos E2E con retención limitada.
 - CI ejecuta `npm audit --audit-level=moderate`, lint, typecheck, pruebas con cobertura, build y auditoría de dependencias de producción.
 - Ejecutar auditorías semanalmente y antes de cada release.
