@@ -1,6 +1,25 @@
 export type Delimiter = ',' | ';' | '\t';
 export type DateFormat = 'iso' | 'dmy' | 'mdy';
 
+export const MAX_CSV_FILE_BYTES = 350_000;
+export const MAX_CSV_DATA_ROWS = 2_000;
+export const MAX_CSV_COLUMNS = 64;
+export const MAX_CSV_FIELD_LENGTH = 2_000;
+
+export function decodeCsvBytes(bytes: Uint8Array): string {
+  if (bytes.byteLength === 0) throw new Error('El archivo CSV está vacío.');
+  if (bytes.byteLength > MAX_CSV_FILE_BYTES) throw new Error('El CSV supera el límite de 350 KB.');
+  if ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff) ||
+      (bytes[0] === 0x00 && bytes[1] === 0x00) || (bytes[0] === 0x00 && bytes[1] === 0x3c)) {
+    throw new Error('El CSV debe estar codificado en UTF-8. Exporta el archivo de nuevo sin UTF-16/UTF-32.');
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error('El CSV no contiene UTF-8 válido. Exporta el archivo como UTF-8; no se convertirá la codificación de forma implícita.');
+  }
+}
+
 export function parseCsvMoney(raw: string, decimalSeparator: ',' | '.'): number | null {
   let value = raw.trim().replace(/[\s€$£]/g, '');
   if (!value) return null;
@@ -34,41 +53,65 @@ export function parseDate(raw: string, format: DateFormat): string | null {
 }
 export function parseCsv(source: string, delimiter: Delimiter): string[][] {
   const text = source.replace(/^\uFEFF/, '');
+  if (new TextEncoder().encode(text).byteLength > MAX_CSV_FILE_BYTES) throw new Error('El CSV supera el límite de 350 KB.');
+  if (text.includes('\u0000')) throw new Error('El CSV contiene bytes nulos y se ha rechazado.');
   const rows: string[][] = [];
   let row: string[] = [];
   let field = '';
   let quoted = false;
+  let quoteClosed = false;
+
+  const append = (value: string): void => {
+    field += value;
+    if (field.length > MAX_CSV_FIELD_LENGTH) throw new Error('El CSV contiene un campo que supera los 2.000 caracteres.');
+  };
+  const pushField = (): void => {
+    if (row.length >= MAX_CSV_COLUMNS) throw new Error('El CSV supera el límite de 64 columnas.');
+    row.push(field);
+    field = '';
+    quoteClosed = false;
+  };
+  const pushRow = (): void => {
+    pushField();
+    if (row.some((cell) => cell.trim() !== '')) rows.push(row);
+    row = [];
+    if (rows.length > MAX_CSV_DATA_ROWS + 1) throw new Error('El CSV supera el límite de 2.000 filas de datos.');
+  };
+
   for (let index = 0; index < text.length; index += 1) {
     const character = text[index]!;
     if (quoted) {
       if (character === '"') {
         if (text[index + 1] === '"') {
-          field += '"';
+          append('"');
           index += 1;
-        } else quoted = false;
-      } else field += character;
+        } else {
+          quoted = false;
+          quoteClosed = true;
+        }
+      } else {
+        append(character);
+      }
       continue;
     }
-    if (character === '"' && field.length === 0) {
-      quoted = true;
-    } else if (character === delimiter) {
-      row.push(field);
-      field = '';
+    if (quoteClosed && character !== delimiter && character !== '\n' && character !== '\r') {
+      throw new Error('El CSV contiene caracteres después del cierre de un campo entre comillas.');
+    }
+    if (character === delimiter) {
+      pushField();
     } else if (character === '\n' || character === '\r') {
       if (character === '\r' && text[index + 1] === '\n') index += 1;
-      row.push(field);
-      if (row.some((cell) => cell.trim() !== '')) rows.push(row);
-      row = [];
-      field = '';
-      if (rows.length > 2_001) throw new Error('El CSV supera el límite de 2.000 filas de datos.');
+      pushRow();
+    } else if (character === '"') {
+      if (field.length !== 0) throw new Error('El CSV contiene comillas dentro de un campo no entrecomillado.');
+      quoted = true;
     } else {
-      field += character;
+      append(character);
     }
   }
   if (quoted) throw new Error('El CSV contiene un campo entre comillas sin cerrar.');
-  row.push(field);
-  if (row.some((cell) => cell.trim() !== '')) rows.push(row);
+  pushRow();
   if (rows.length === 0) throw new Error('El archivo CSV no contiene filas.');
-  if (rows.length > 2_001) throw new Error('El CSV supera el límite de 2.000 filas de datos.');
+  if (rows.length > MAX_CSV_DATA_ROWS + 1) throw new Error('El CSV supera el límite de 2.000 filas de datos.');
   return rows;
 }

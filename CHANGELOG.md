@@ -5,6 +5,10 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Fixed
+- CSV/OFX: parser CSV con UTF-8 estricto y límites de bytes, filas, columnas y celdas; identidad CSV SHA-256 estable por cuenta/operación; diagnóstico de filas inválidas y duplicados con decisión explícita; rechazo de identidades de origen incompatibles y campos OFX singleton repetidos.
+- Importaciones: conservar conteos saneados de respuestas parciales de Actual, distinguir fallos rechazados/parciales/inciertos, bloquear reenvíos directos tras escrituras parciales o con respuesta perdida y exigir nueva previsualización más revisión manual. Lecturas asíncronas de ficheros y previsualizaciones obsoletas quedan invalidadas al cambiar el origen o su configuración.
+
+### Fixed
 - La planificación descuenta los reembolsos categorizados como gasto y mantiene sin clasificar los abonos positivos sin categoría.
 - El patrimonio utiliza la divisa manual de una cuenta cuando Actual no proporciona una divisa nativa válida, sin desplazar una divisa nativa válida.
 - El desglose de patrimonio deja de publicar el subtotal neto de Actual cuando la cobertura de sus cuentas incluidas es incompleta.
@@ -26,6 +30,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Escenario financiero sintético compartido entre la suite de conformidad de proveedores y el contrato HTTP de informes; regresiones de reembolsos, conversiones fechadas, divisa desconocida y límites de año.
 
 ### Changed
+- La identidad CSV nueva no migra los identificadores row-based generados por versiones anteriores. La guía y la interfaz advierten que los extractos ya importados deben revisarse en Actual antes de reimportarlos.
 - Se extraen las cuatro rutas HTTP del asistente local a un plugin Fastify con dependencias tipadas, preservando los contratos, la CSP del API y los límites de privacidad existentes.
 - Se actualizan las dependencias de desarrollo del grupo patch/minor: tipos de Node/React, Vitest y cobertura, ESLint, TypeScript ESLint y Vite.
 - Se alinean operación y troubleshooting con el arranque conjunto `npm run dev` y se completa el recorrido documentado de `check`, preparación E2E y `validate`.
