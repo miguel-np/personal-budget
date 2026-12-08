@@ -420,7 +420,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
         if (controller.signal.aborted) return;
         if (error instanceof ApiError && (error.code === 'NOT_CONFIGURED' || error.code === 'CLOSED')) {
           setConnection('unconfigured');
-          setBootError('Configura ACTUAL_BUDGET_ID en .env y comprueba Actual.');
+          setBootError('Configura ACTUAL_BUDGET_ID en el archivo .env y comprueba que Actual Budget está iniciado.');
         } else {
           setConnection('error');
           setBootError(error instanceof Error ? error.message : 'No se han podido cargar los datos locales.');
@@ -591,7 +591,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
       setAccountScopeDraft({ mode: 'all', accountIds: [] });
       setAccountFilter('all'); setCategoryFilter('all'); setUncategorizedOnly(false); setSearchText(''); setPage(1);
       setRefreshKey((value) => value + 1);
-      setPreferencesResetNotice('Preferencias locales restablecidas. No se modificó el presupuesto.');
+      setPreferencesResetNotice('Preferencias locales restablecidas. El presupuesto y sus movimientos no se han modificado.');
     } catch (error) {
       setPreferencesResetError(error instanceof Error ? error.message : 'No se pudieron restablecer las preferencias locales.');
     } finally { setPreferencesResetting(false); }
@@ -647,7 +647,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
         <header className="page-header">
           <div>
             <h1 tabIndex={-1}>{route === '/' ? 'Resumen financiero' : route === '/movements' ? 'Movimientos' : route === '/reports' ? 'Informes' : route === '/assistant' ? 'Asistente' : route === '/settings' ? 'Configuración' : pageTitle}</h1>
-            <p className="page-subtitle">Cálculos verificables, sin compartir tus datos financieros.</p>
+            <p className="page-subtitle">Tus finanzas, con cálculos verificables y sin enviar datos a terceros.</p>
           </div>
           <div className="header-status" role="status"><span className={'status-dot ' + connection} />
             {connection === 'connected' ? 'Actual Budget' : connection === 'checking' ? 'Conectando…' : connection === 'unconfigured' ? 'Configura tu presupuesto' : 'API no disponible'}
@@ -1008,7 +1008,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
             )}
           </>
         ) : null}
-        <footer className="app-footer"><span>personal-budget</span><span>Local-first · Sin analítica externa</span></footer>
+        <footer className="app-footer"><span>personal-budget</span><span>Local-first · Sin analítica de terceros</span></footer>
       </main>
     </div>
   );
