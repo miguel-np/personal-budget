@@ -110,7 +110,7 @@ describe('Actual imported transaction reconciliation', () => {
       ],
     });
     expect(query.select).toHaveBeenCalledWith([
-      'id', 'account', 'date', 'amount', 'payee_name', 'imported_payee', 'imported_id', 'category', 'notes', 'cleared',
+      'id', 'account', 'date', 'amount', 'imported_payee', 'imported_id', 'category', 'notes', 'cleared',
     ]);
     expect(query.limit).toHaveBeenCalledWith(10_001);
     expect(aqlQuery).toHaveBeenCalledOnce();
