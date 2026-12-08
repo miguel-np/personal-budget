@@ -57,6 +57,23 @@ Esta aceptación completa los controles automatizados que no demuestran por sí 
 
 ### 5.1. Diálogo de confirmación y tecnología asistiva
 
+Antes de evaluar el diálogo, recorre los tres flujos solicitados por la issue usando solo Tab, Mayús+Tab, Enter y Espacio:
+
+- **Movimientos:** navega por filtros, tabla, selección de un movimiento, editor y controles de previsualización. Comprueba que cada control tiene nombre accesible, que el foco es visible y que puedes salir del editor y de la tabla sin quedar atrapado.
+- **Planificación:** recorre los campos agrupados como parámetros del escenario, cambia un valor sintético y ejecuta la simulación. Comprueba etiquetas, leyendas, foco visible y que el recorrido continúa tanto hacia delante como hacia atrás.
+- **Importación:** carga un CSV sintético de una sola fila, recorre el selector de archivo y la asignación de columnas, y ejecuta la previsualización. Comprueba que abrir el mapeo o previsualizar no escribe movimientos. Confirma la importación solo en el Actual desechable y verifica que se crea exactamente el movimiento de prueba.
+
+En esos flujos registra también los cuatro estados:
+
+| Estado | Cómo provocarlo de forma segura | Comportamiento esperado |
+|---|---|---|
+| Vacío | Presupuesto sintético recién creado, sin movimientos o sugerencias | Explicación contextual y acción útil; no una región vacía o un cero que oculte la ausencia de datos |
+| Carga | Recarga con limitación de red del navegador activada | Mensaje de carga breve y anunciado sin robar el foco |
+| Error | Detén temporalmente el Actual desechable y vuelve a cargar; reinícialo al terminar | Mensaje de error anunciado, sin datos sensibles, y recuperación posible al restaurar el servicio |
+| Éxito | Completa una sola categorización y, en el entorno desechable, una importación sintética | Resultado anunciado una vez y estado persistido comprobable en Actual |
+
+No detengas el contenedor que utiliza el presupuesto habitual para provocar el estado de error. Restaura la conexión y comprueba la recuperación antes de continuar.
+
 Registra sistema operativo, versión del navegador y versión del lector de pantalla. Usa NVDA con Firefox o Chrome; si hay un equipo macOS disponible, añade VoiceOver con Safari.
 
 1. Abre **Movimientos**, selecciona un movimiento sintético y asigna una categoría distinta.
