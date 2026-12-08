@@ -84,7 +84,7 @@ export function historyPeriod(months: HistoryMonths, today = new Date().toISOStr
   const year = Number(today.slice(0, 4));
   const month = Number(today.slice(5, 7));
   return {
-    startDate: new Date(Date.UTC(year, month - months, 1)).toISOString().slice(0, 10),
+    startDate: new Date(Date.UTC(year, month - months + 1, 1)).toISOString().slice(0, 10),
     endDate: today,
   };
 }
