@@ -59,7 +59,7 @@ function createRepository(overrides: Partial<BudgetRepository> = {}): BudgetRepo
 async function createListeningApp(
   repository: BudgetRepository,
   apiMaxInFlightRequests = 96,
-  connectionTimeoutMs = 30_000,
+  requestTimeoutMs = 30_000,
 ) {
   const directory = await mkdtemp(join(tmpdir(), 'personal-budget-api-load-test-'));
   temporaryDirectories.push(directory);
@@ -67,7 +67,7 @@ async function createListeningApp(
     repository,
     config: { ...baseConfig, actualDataDir: directory, apiMaxInFlightRequests },
     logger: false,
-    connectionTimeoutMs,
+    requestTimeoutMs,
   });
   openApps.push(app);
   await app.listen({ host: '127.0.0.1', port: 0 });
