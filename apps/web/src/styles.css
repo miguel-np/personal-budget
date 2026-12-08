@@ -1162,6 +1162,8 @@ textarea::placeholder {
 .form-alert > strong { display: block; margin-bottom: 4px; }
 .loading-state.compact { margin: 10px 0; padding: 10px 12px; }
 .form-section { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.edit-fields-grid.form-section { margin-top: 18px; gap: 14px; }
+.edit-fields-grid.form-section > legend { grid-column: 1 / -1; }
 .form-section > legend {
   display: block;
   width: 100%;
