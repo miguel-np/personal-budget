@@ -16,6 +16,12 @@ Este documento describe cómo iniciar, detener y comprobar los servicios una vez
 
 Los servicios de Personal Budget y Actual deben permanecer ligados a loopback. No publiques sus puertos en LAN o Internet.
 
+## Capacidad global de la API
+
+La API admite hasta `API_MAX_INFLIGHT_REQUESTS` solicitudes normales simultáneas por proceso. El valor predeterminado es `96` y el rango permitido es `1`–`128`. Puedes ajustarlo en `.env`; el servidor rechaza la configuración fuera de ese rango al arrancar. No hay cola: cuando se alcanza la capacidad, las rutas normales responden `503 API_OVERLOADED` con `Retry-After: 1`; vuelve a intentarlo después de ese intervalo. `/health` y `/ready` permanecen disponibles durante la saturación, siempre después de validar Host/Origin/Referer/Fetch Metadata.
+
+La capacidad es compartida por todas las rutas y todos los clientes del proceso. No distingue procesos, usuarios ni direcciones IP y no sustituye autenticación ni rate limiting por cliente. No protege frente a malware ni procesos con los mismos permisos locales. Los límites independientes se mantienen: cuerpo de 1 MiB, plazo de 30 segundos para recibir la petición completa, timeout de inactividad del socket de 30 segundos y límites específicos de Ollama y búsqueda web. Si el cliente cancela o vence uno de esos límites con el cuerpo incompleto, la plaza se libera; si el cuerpo ya llegó y el controlador sigue trabajando, la plaza permanece ocupada hasta que termine ese trabajo.
+
 ## Arranque diario
 
 Desde WSL, en la raíz del repositorio:

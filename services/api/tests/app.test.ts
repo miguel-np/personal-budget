@@ -37,7 +37,7 @@ function createRepository(overrides: Partial<BudgetRepository> = {}): BudgetRepo
 }
 
 const config: AppConfig = {
-  environment: 'test', host: '127.0.0.1', port: 3000, logLevel: 'silent',
+  environment: 'test', host: '127.0.0.1', port: 3000, apiMaxInFlightRequests: 96, logLevel: 'silent',
   actualServerURL: 'http://127.0.0.1:5006', actualDataDir: './.local/actual-api',
   ollamaBaseURL: 'http://127.0.0.1:11434', aiEnabled: false, aiCategoryClassificationEnabled: false, aiCategoryClassificationIncludePayee: true, ollamaTimeoutMs: 120_000, aiMaxContextChars: 4_000,
   webSearchEnabled: false, webSearchBaseURL: 'http://127.0.0.1:8080', webSearchTimeoutMs: 8_000,
@@ -2942,7 +2942,7 @@ describe('phase 2 financial utility APIs', () => {
     });
   });
 
-  it('keeps projected balances and deficit dates unknown if any selected account balance is unavailable', async () => {
+  it('keeps projected balances and deficit dates unknown when a selected balance is unavailable', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'personal-budget-cash-flow-'));
     temporaryDirectories.push(directory);
     const repository = createRepository({
@@ -3009,7 +3009,7 @@ describe('phase 2 financial utility APIs', () => {
     expect(nextPeriod.json().data.alerts[0].eventId).not.toBe(event.eventId);
   });
 
-  it('requires an explicit category classification and returns deterministic budget-improvement baselines', async () => {
+  it('requires category classification for deterministic budget-improvement baselines', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'personal-budget-improvements-'));
     temporaryDirectories.push(directory);
     const app = await createTestApp(createRepository(), { ...config, actualDataDir: directory });

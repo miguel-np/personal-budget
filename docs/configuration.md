@@ -26,6 +26,7 @@ No confundas `ACTUAL_SERVER_PASSWORD` con una contraseña bancaria. Personal Bud
 | `LOG_LEVEL` | Nivel de registro | `info` |
 | `APP_HOST` | Host de escucha | `127.0.0.1` |
 | `APP_PORT` | Puerto API | `3000` |
+| `API_MAX_INFLIGHT_REQUESTS` | Máximo de solicitudes API normales admitidas simultáneamente por proceso; sin cola | `96` (entre `1` y `128`) |
 | `APP_ALLOWED_ORIGINS` | Lista exacta de orígenes permitidos | Localhost de la plantilla |
 | `APP_MAGICDNS_ORIGIN` | Origin HTTPS exacto de Tailscale Serve, opcional | Vacío |
 

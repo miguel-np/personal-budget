@@ -4,7 +4,7 @@ import { convertAmountMinor, isIsoDate, normalizeCurrencyCode, validatePeriod, B
 import type { BudgetRepository, BudgetTransaction, FinancialFinding, ImportRecord, PlanningCommitment } from '@personal-budget/finance-core';
 import { z, ZodError } from 'zod';
 import type { AppConfig } from './config.js';
-import { apiContentSecurityPolicy, validateRequestBoundary } from './request-boundary.js';
+import { apiContentSecurityPolicy } from './request-boundary.js';
 import { LocalAiClient } from './local-ai.js';
 import { SearXNGSearchProvider } from './web-search.js';
 import type { WebSearchProvider } from './web-search.js';
@@ -20,6 +20,7 @@ import { registerBudgetImprovementRoutes } from './budget-improvement-routes.js'
 import { registerBudgetAlertRoutes } from './budget-alerts-routes.js';
 import { registerBudgetInsightsRoutes } from './budget-insights-routes.js';
 import { assistantRoutesPlugin } from './assistant-routes.js';
+import { registerRequestAdmissionHooks } from './request-admission.js';
 import { generateIntelligenceData } from './intelligence-service.js';
 import type { IntelligenceAnomalyOptions } from './intelligence-service.js';
 import { handleCategorizeRequest } from './categorize-route.js';
@@ -66,6 +67,8 @@ export interface AppDependencies {
   readonly repository: BudgetRepository;
   readonly config: AppConfig;
   readonly logger?: FastifyServerOptions['logger'];
+  /** Test seam for the socket inactivity timeout; production remains 30 seconds. */
+  readonly connectionTimeoutMs?: number;
   /** Test seam; production defaults to the configured SearXNG provider. */
   readonly webSearchProvider?: WebSearchProvider;
 }
@@ -144,6 +147,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     },
     logController: new LogController({ disableRequestLogging: true }),
     bodyLimit: 1_048_576,
+    connectionTimeout: dependencies.connectionTimeoutMs ?? 30_000,
     requestTimeout: 30_000,
     routerOptions: { maxParamLength: 128 },
     forceCloseConnections: true,
@@ -181,20 +185,11 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     crossOriginResourcePolicy: { policy: 'same-origin' },
   });
 
-  app.addHook('onRequest', async (request, reply) => {
-    const boundary = validateRequestBoundary({
-      method: request.method,
-      headers: request.headers,
-      rawHeaders: request.raw.rawHeaders,
-      allowedOrigins: config.allowedOrigins,
-      apiPort: request.raw.socket.localPort || config.port,
-      environment: config.environment,
-    });
-    if (!boundary.allowed) {
-      return reply.code(boundary.statusCode).send({
-        error: { code: boundary.code, message: boundary.message },
-      });
-    }
+  registerRequestAdmissionHooks(app, {
+    maxInFlight: config.apiMaxInFlightRequests,
+    allowedOrigins: config.allowedOrigins,
+    port: config.port,
+    environment: config.environment,
   });
 
   app.setErrorHandler((error, request, reply) => {

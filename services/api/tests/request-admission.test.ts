@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { RequestAdmissionController } from '../src/request-admission.js';
+
+describe('RequestAdmissionController', () => {
+  it('admits requests up to the configured capacity and rejects excess without queuing', () => {
+    const admission = new RequestAdmissionController(2);
+    const first = admission.tryAcquire();
+    const second = admission.tryAcquire();
+
+    expect(first).toBeTypeOf('function');
+    expect(second).toBeTypeOf('function');
+    expect(admission.inFlightCount).toBe(2);
+    expect(admission.tryAcquire()).toBeNull();
+    expect(admission.inFlightCount).toBe(2);
+
+    first?.();
+    expect(admission.inFlightCount).toBe(1);
+    expect(admission.tryAcquire()).toBeTypeOf('function');
+  });
+
+  it('makes release idempotent and restores capacity after completion', () => {
+    const admission = new RequestAdmissionController(1);
+    const release = admission.tryAcquire();
+
+    expect(release).toBeTypeOf('function');
+    expect(admission.tryAcquire()).toBeNull();
+
+    release?.();
+    release?.();
+
+    expect(admission.inFlightCount).toBe(0);
+    expect(admission.tryAcquire()).toBeTypeOf('function');
+  });
+
+  it('rejects invalid capacity at construction', () => {
+    for (const value of [0, -1, 1.5, 129, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => new RequestAdmissionController(value)).toThrow(RangeError);
+    }
+  });
+});
