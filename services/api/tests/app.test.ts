@@ -139,6 +139,10 @@ describe('local API', () => {
       expect(overloaded.json().error.code).toBe('API_OVERLOADED');
       expect(repository.listTransactions).toHaveBeenCalledTimes(1);
 
+      const unknownRoute = await app.inject({ method: 'GET', url: '/api/v1/unknown-route' });
+      expect(unknownRoute.statusCode).toBe(503);
+      expect(unknownRoute.json().error.code).toBe('API_OVERLOADED');
+
       const rejectedOrigin = await app.inject({
         method: 'GET',
         url,
