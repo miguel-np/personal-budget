@@ -119,6 +119,9 @@ test('guided setup configures scope, analysis currency and history without chang
   await page.getByRole('button', { name: 'Guardar configuración' }).click();
 
   await expect(page.getByRole('heading', { name: 'Resumen financiero' })).toBeVisible();
+  const completedUrl = new URL(page.url());
+  await expect(page.locator('.period-panel input[type="date"]').nth(0)).toHaveValue(completedUrl.searchParams.get('startDate') ?? '');
+  await expect(page.locator('.period-panel input[type="date"]').nth(1)).toHaveValue(completedUrl.searchParams.get('endDate') ?? '');
   expect(appPreferences).toMatchObject({ setupCompleted: true, analysisHistoryMonths: 6 });
   expect(accountScope).toEqual({ mode: 'selected', accountIds: ['synthetic-account-2'] });
   expect(currencyPreferences.displayCurrency).toBe('GBP');
