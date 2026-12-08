@@ -1,6 +1,6 @@
 import { parseCsvMoney, parseDate, type DateFormat } from './csv-import.js';
 import type { OfxParseResult } from './ofx-import.js';
-import { stableHash } from './movement-api.js';
+import { stableDigest } from './movement-api.js';
 import type { ImportRecord, ImportSourceOptions, MovementCategory } from './movement-types.js';
 
 export interface CsvColumns {
@@ -134,12 +134,12 @@ function rowCandidate(
   };
 }
 
-export function buildCsvRecords(
+export async function buildCsvRecords(
   csvRows: readonly (readonly string[])[],
   categories: readonly MovementCategory[],
   options: CsvOptions,
   duplicatePolicy: CsvDuplicatePolicy | null = null,
-): CsvBuildResult {
+): Promise<CsvBuildResult> {
   const { columns } = options;
   if (!options.accountId.trim()) throw new Error('Selecciona una cuenta destino antes de analizar el CSV.');
   if (columns.date === '' || columns.description === '') throw new Error('Asigna las columnas de fecha y concepto.');
@@ -179,17 +179,22 @@ export function buildCsvRecords(
     accepted.push(...group);
   }
 
-  const identityByHash = new Map<string, string>();
-  const collidedHashes = new Set<string>();
+  const digestByIdentity = new Map<string, string>();
+  const identityByDigest = new Map<string, string>();
+  const collidedDigests = new Set<string>();
   for (const candidate of accepted) {
-    const baseId = 'personal-budget-csv:' + stableHash(candidate.identityKey);
-    const previousIdentity = identityByHash.get(baseId);
-    if (previousIdentity !== undefined && previousIdentity !== candidate.identityKey) collidedHashes.add(baseId);
-    else identityByHash.set(baseId, candidate.identityKey);
+    let digest = digestByIdentity.get(candidate.identityKey);
+    if (!digest) {
+      digest = await stableDigest(candidate.identityKey);
+      digestByIdentity.set(candidate.identityKey, digest);
+    }
+    const previousIdentity = identityByDigest.get(digest);
+    if (previousIdentity !== undefined && previousIdentity !== candidate.identityKey) collidedDigests.add(digest);
+    else identityByDigest.set(digest, candidate.identityKey);
   }
   const validCandidates = accepted.filter((candidate) => {
-    const baseId = 'personal-budget-csv:' + stableHash(candidate.identityKey);
-    if (!collidedHashes.has(baseId)) return true;
+    const digest = digestByIdentity.get(candidate.identityKey)!;
+    if (!collidedDigests.has(digest)) return true;
     rejected.push({ rowNumber: candidate.rowNumber, reason: 'colisión de identificador: revisa esta fila antes de importar' });
     return false;
   });
@@ -199,7 +204,7 @@ export function buildCsvRecords(
   const emitted = new Set<string>();
   const occurrence = new Map<string, number>();
   for (const candidate of validCandidates) {
-    const baseId = 'personal-budget-csv:' + stableHash(candidate.identityKey);
+    const baseId = 'personal-budget-csv:' + digestByIdentity.get(candidate.identityKey)!;
     const isDuplicateGroup = duplicateRows.has(candidate.rowNumber);
     if (isDuplicateGroup && duplicatePolicy === 'omit' && emitted.has(candidate.identityKey)) continue;
     const copyNumber = (occurrence.get(candidate.identityKey) ?? 0) + 1;
