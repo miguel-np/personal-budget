@@ -3,7 +3,7 @@ import { decodeCsvBytes, MAX_CSV_FILE_BYTES, parseCsv, type DateFormat, type Del
 import { decodeOfxBytes, MAX_OFX_FILE_BYTES, parseOfx, type OfxParseResult } from './ofx-import.js';
 import {
   ImportActionButtons, ImportOutcomeMessages, ImportPanelGuidance, ImportPanelHeading, ImportParsedSource,
-  ImportRecoveryPanel, ImportSourceFields, type RecoveryState, type ImportActionButtonsProps,
+  ImportRecoveryPanel, ImportSourceFields, type RecoveryState, type FileFormat,
 } from './ImportPanelParts.js';
 import { accountCurrency, accountNativeCurrency, ImportRequestError, sendImport } from './movement-api.js';
 import {
@@ -11,8 +11,6 @@ import {
   type CsvColumns, type CsvDuplicatePolicy, type CsvBuildResult,
 } from './movement-csv.js';
 import type { ImportRecord, ImportResult, ImportSourceOptions, MovementAccount, MovementCategory } from './movement-types.js';
-
-type FileFormat = 'csv' | 'ofx';
 
 interface ImportPanelProps {
   open: boolean;
@@ -52,6 +50,22 @@ interface ViewInput {
   ofxAcknowledged: boolean;
   ofxRejectedAcknowledged: boolean;
 }
+function isPreviewBlocked(input: {
+  busy: boolean;
+  csvHasSource: boolean;
+  accountId: string;
+  openAccountCount: number;
+  currencyMismatch: boolean;
+  currencyNeedsAcknowledgement: boolean;
+  currencyAcknowledged: boolean;
+  rejectedOfxRows: number;
+  rejectedRowsAcknowledged: boolean;
+}): boolean {
+  return input.busy || !input.csvHasSource || !input.accountId || input.openAccountCount === 0 ||
+    input.currencyMismatch || (input.currencyNeedsAcknowledgement && !input.currencyAcknowledged) ||
+    Boolean(input.rejectedOfxRows && !input.rejectedRowsAcknowledged);
+}
+
 function deriveView(input: ViewInput) {
   const { openAccounts, accountId, fileFormat, ofxParsed, csvRows, busy, ofxAcknowledged, ofxRejectedAcknowledged } = input;
   const selectedAccount = openAccounts.find((account) => account.id === accountId);
@@ -64,8 +78,17 @@ function deriveView(input: ViewInput) {
     ? selectedNativeCurrency || ofxParsed?.currencyCode
     : accountCurrency(selectedAccount)) || 'XXX';
   const csvHasSource = (fileFormat === 'csv' && csvRows.length > 0) || (fileFormat === 'ofx' && (ofxParsed?.records.length ?? 0) > 0);
-  const previewBlocked = busy || !csvHasSource || !accountId || openAccounts.length === 0 || ofxCurrencyMismatch ||
-    (ofxNeedsAcknowledgement && !ofxAcknowledged) || Boolean(ofxParsed?.rejected.length && !ofxRejectedAcknowledged);
+  const previewBlocked = isPreviewBlocked({
+    busy,
+    csvHasSource,
+    accountId,
+    openAccountCount: openAccounts.length,
+    currencyMismatch: ofxCurrencyMismatch,
+    currencyNeedsAcknowledgement: ofxNeedsAcknowledgement,
+    currencyAcknowledged: ofxAcknowledged,
+    rejectedOfxRows: ofxParsed?.rejected.length ?? 0,
+    rejectedRowsAcknowledged: ofxRejectedAcknowledged,
+  });
   return { selectedAccount, selectedNativeCurrency, isOfx, ofxCurrencyMismatch, ofxNeedsAcknowledgement, importCurrency, previewBlocked };
 }
 
