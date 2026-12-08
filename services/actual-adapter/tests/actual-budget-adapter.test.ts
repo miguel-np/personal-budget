@@ -25,7 +25,6 @@ const config = { serverURL: 'http://127.0.0.1:5006', dataDir: resolve(tmpdir(), 
 
 describe('ActualBudgetAdapter', () => {
 
-
   it('returns read-only active-budget metadata without exposing provider identifiers', async () => {
     const api = createApi({
       getBudgets: vi.fn(async () => [
@@ -43,7 +42,7 @@ describe('ActualBudgetAdapter', () => {
       actualDefaultCurrencyCode: 'EUR',
       serverVersion: '26.12.0',
     });
-    expect(metadata.lastSuccessfulSyncAt).toMatch(/^\\d{4}-\\d{2}-\\d{2}T/);
+    expect(metadata.lastSuccessfulSyncAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(metadata).not.toHaveProperty('budgetId');
     expect(metadata).not.toHaveProperty('cloudFileId');
     expect(metadata).not.toHaveProperty('groupId');

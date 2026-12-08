@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import type { BudgetAccount, BudgetAllocation, BudgetCategory, BudgetMonthRecord, BudgetRepository, BudgetRepositoryErrorCode, BudgetTransaction, ImportRecord, ImportResult, TransactionCategoryBatchChange, TransactionCategoryBatchResult, TransactionStructureUpdate, TransactionUpdate, TransactionWriteResult } from '@personal-budget/finance-core';
 import { BudgetRepositoryError, isIsoDate, validatePeriod } from '@personal-budget/finance-core';
 import { z } from 'zod';
-import type { ActualAdapterConfig, ActualApiContract } from './actual-api-contract.js';
+import type { ActualAdapterConfig, ActualApiContract, ActualServerVersionRecord, ActualSyncedPreferencesRecord } from './actual-api-contract.js';
 import { mapActualAccount, mapActualCategory } from './actual-api-contract.js';
 import { applyImportedUpdates, planImportedRecords, transactionMatchesUpdate } from './import-reconciliation.js';
 
@@ -113,8 +113,8 @@ export class ActualBudgetAdapter implements BudgetRepository {
     return this.enqueue(async () => {
       const [budgetsResult, preferencesResult, versionResult] = await Promise.allSettled([
         this.api.getBudgets ? this.api.getBudgets() : Promise.resolve([]),
-        this.api.getPreferences ? this.api.getPreferences() : Promise.resolve({}),
-        this.api.getServerVersion ? this.api.getServerVersion() : Promise.resolve({}),
+        this.api.getPreferences ? this.api.getPreferences() : Promise.resolve({} as ActualSyncedPreferencesRecord),
+        this.api.getServerVersion ? this.api.getServerVersion() : Promise.resolve({} as ActualServerVersionRecord),
       ]);
       const budgets = budgetsResult.status === 'fulfilled' ? budgetsResult.value : [];
       const matchingBudgets = budgets.filter((budget) =>

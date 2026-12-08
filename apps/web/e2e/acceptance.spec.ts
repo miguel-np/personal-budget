@@ -71,51 +71,6 @@ test('dashboard loads synthetic finance figures and supports period changes', as
   await expect(page.locator('input[type="month"]')).toBeVisible();
 });
 
-
-test('guided setup configures scope, analysis currency and history without changing synthetic Actual movements', async ({ page, request }) => {
-  await request.put(fixtureApi + '/api/v1/preferences/app', {
-    data: { theme: 'system', locale: 'es-ES', setupCompleted: false, analysisHistoryMonths: 12 },
-  });
-  await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Prepara tu análisis financiero' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Tu presupuesto de Actual' })).toBeVisible();
-  await expect(page.getByText('Presupuesto sintético', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Continuar' }).click();
-
-  await expect(page.getByRole('heading', { name: 'Elige las cuentas que participan' })).toBeVisible();
-  await page.getByRole('radio', { name: 'Seleccionar cuentas' }).check();
-  await page.getByRole('checkbox', { name: /Cuenta sintética secundaria/ }).check();
-  await page.getByRole('button', { name: 'Guardar y continuar' }).click();
-
-  await expect(page.getByRole('heading', { name: 'Elige la divisa del análisis' })).toBeVisible();
-  await page.getByLabel(/Divisa para el análisis/).fill('GBP');
-  await page.getByRole('button', { name: 'Guardar y continuar' }).click();
-
-  await expect(page.getByRole('heading', { name: 'Define el periodo que quieres analizar' })).toBeVisible();
-  await page.getByLabel('Historial que quieres analizar').selectOption('6');
-  await expect(page.getByText('1 de 2 abiertas')).toBeVisible();
-  await expect(page.getByText('Cobertura histórica')).toBeVisible();
-  await expect(page.getByText('En curso', { exact: true })).toBeVisible();
-  await expect(page.getByText('No verificada', { exact: true })).toBeVisible();
-  await expect(page.getByText(/no prueban que todos los días/)).toBeVisible();
-  await page.getByRole('button', { name: 'Guardar configuración' }).click();
-
-  await expect(page.getByRole('heading', { name: 'Resumen financiero' })).toBeVisible();
-  const state = await (await request.get(fixtureApi + '/__test__/state')).json();
-  expect(state.appPreferences).toMatchObject({ setupCompleted: true, analysisHistoryMonths: 6 });
-  expect(state.accountScope).toEqual({ mode: 'selected', accountIds: ['synthetic-account-2'] });
-  expect(state.currencyPreferences.displayCurrency).toBe('GBP');
-  expect(state.transactionWrites).toBe(0);
-  expect(state.categoryWrites).toBe(0);
-  expect(state.commitCount).toBe(0);
-
-  await page.getByRole('link', { name: 'Configuración' }).click();
-  await page.getByRole('button', { name: 'Revisar configuración inicial' }).click();
-  await expect(page.getByRole('heading', { name: 'Tu presupuesto de Actual' })).toBeVisible();
-  await page.getByRole('button', { name: 'Volver a Configuración' }).click();
-  await expect(page.getByRole('heading', { name: 'Centro de configuración' })).toBeVisible();
-});
-
 test('financial intelligence exposes evidence and persists review state without local AI', async ({ page }) => {
   await page.goto('/intelligence');
   await expect(page.getByRole('heading', { name: 'Centro de inteligencia financiera' })).toBeVisible();
@@ -1379,7 +1334,7 @@ test('settings persist theme and regional formatting and reset only local prefer
   await expect.poll(async () => {
     const state = await (await request.get(fixtureApi + '/__test__/state')).json();
     return state.appPreferences;
-  }).toEqual({ theme: 'light', locale: 'en-GB', setupCompleted: true, analysisHistoryMonths: 12 });
+  }).toEqual({ theme: 'light', locale: 'en-GB' });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en-GB');
 
@@ -1397,7 +1352,7 @@ test('settings persist theme and regional formatting and reset only local prefer
   await expect.poll(async () => {
     const state = await (await request.get(fixtureApi + '/__test__/state')).json();
     return state.appPreferences;
-  }).toEqual({ theme: 'system', locale: 'es-ES', setupCompleted: false, analysisHistoryMonths: 12 });
+  }).toEqual({ theme: 'system', locale: 'es-ES' });
   const finalState = await (await request.get(fixtureApi + '/__test__/state')).json();
   expect(finalState.currencyPreferences.displayCurrency).toBe('EUR');
   expect(finalState.accountScope).toEqual({ mode: 'all', accountIds: [] });

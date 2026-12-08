@@ -3,8 +3,6 @@ import { useCallback, useEffect, useState } from 'react';
 export interface AppPreferences {
   theme: 'system' | 'dark' | 'light';
   locale: 'es-ES' | 'en-GB';
-  setupCompleted: boolean;
-  analysisHistoryMonths: 3 | 6 | 12 | 24 | 60;
 }
 interface ServiceState { label: string; detail: string; state: 'checking' | 'ok' | 'warning' | 'error' }
 interface SettingsCenterProps {
@@ -22,7 +20,6 @@ interface SettingsCenterProps {
   budgetCurrency: string;
   accountCount: number;
   categoryCount: number;
-  onReviewSetup: () => void;
 }
 async function readStatus(url: string): Promise<Record<string, unknown>> {
   const response = await fetch(url, { headers: { Accept: 'application/json' } });
@@ -37,7 +34,7 @@ function statusIcon(state: ServiceState['state']): string {
 export function SettingsCenter(props: SettingsCenterProps) {
   const {
     preferences, onChange, onSave, onReset, saving, saveError, saveNotice, resetting, resetError, resetNotice,
-    currency, budgetCurrency, accountCount, categoryCount, onReviewSetup,
+    currency, budgetCurrency, accountCount, categoryCount,
   } = props;
   const [services, setServices] = useState<ServiceState[]>([
     { label: 'API local', detail: 'Comprobando el backend en este equipo.', state: 'checking' },
@@ -131,7 +128,8 @@ export function SettingsCenter(props: SettingsCenterProps) {
         <div className="settings-link-row">
           <a className="button secondary" href="/movements">Abrir Movimientos</a>
           <a className="button secondary" href="/reports">Abrir informes</a>
-          <button className="button secondary" type="button" onClick={onReviewSetup}>Revisar configuración inicial</button>
+          <a className="button secondary" href="/setup">Revisar configuración inicial</a>
+          <a className="button secondary" href="/setup">Revisar configuración inicial</a>
         </div>
         <p className="setting-hint">En Movimientos puedes importar CSV con previsualización y descargar todos los resultados filtrados. La exportación se construye en el navegador y no se conserva en el servidor; para borrar un CSV ya descargado, elimínalo desde el gestor de archivos del sistema.</p>
       </article>
@@ -150,7 +148,7 @@ export function SettingsCenter(props: SettingsCenterProps) {
       </article>
       <article className="panel settings-panel settings-reset-panel">
         <p className="eyebrow">RESTABLECIMIENTO LOCAL</p><h3>Restablecer preferencias de la aplicación</h3>
-        <p className="setting-hint">Restablece el tema, el formato regional, la divisa de análisis, el periodo histórico, el estado del asistente y el ámbito global de cuentas a sus valores iniciales. El asistente volverá a mostrarse en el siguiente inicio. No borra movimientos, categorías, presupuestos, datos de Actual, backups ni archivos CSV descargados.</p>
+        <p className="setting-hint">Restablece el tema, el formato regional, la divisa de análisis y el ámbito global de cuentas a sus valores iniciales. No borra movimientos, categorías, presupuestos, datos de Actual, backups ni archivos CSV descargados.</p>
         <button className="button secondary" type="button" disabled={resetting} onClick={onReset}>{resetting ? 'Restableciendo…' : 'Restablecer preferencias locales'}</button>
         {resetError ? <p className="form-alert error" role="alert">{resetError}</p> : null}
         {resetNotice ? <p className="form-alert" role="status">{resetNotice}</p> : null}
