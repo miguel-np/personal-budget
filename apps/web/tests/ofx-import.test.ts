@@ -131,6 +131,13 @@ describe('parseOfx', () => {
     expect(result.rejected.join(' ')).not.toContain('private-account-id');
   });
 
+  it('rejects repeated singleton fields instead of selecting the first value', () => {
+    const repeatedName = parseOfx(sgml(transaction({ extra: '<NAME>Second name' })));
+    expect(repeatedName.records).toHaveLength(0);
+    expect(repeatedName.rejected).toEqual(['Registro 1: contiene un campo OFX repetido o ambiguo.']);
+    expect(() => parseOfx(sgml(transaction(), '<CURDEF>EUR'))).toThrow(/repite la declaración de divisa/);
+  });
+
   it('rejects ambiguous amounts, excess decimal precision, zero values and invalid dates', () => {
     const result = parseOfx(sgml(
       transaction({ fitId: 'comma', amount: '-12,34' }) + '\n' +
