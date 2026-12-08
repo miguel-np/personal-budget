@@ -1042,7 +1042,7 @@ describe('local API', () => {
       });
     }
 
-    // Regression ceilings are deliberately generous multiples of the recorded baseline
+    // Regression ceilings are generous multiples of the recorded baseline
     // so ordinary CI scheduling variance does not cause false failures. They are fixed
     // limits that apply to every scenario and repetition.
     expect(measurements.every((measurement) => measurement.medianLatencyMs < 3_000)).toBe(true);
