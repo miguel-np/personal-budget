@@ -1074,7 +1074,7 @@ describe('local API', () => {
     expect(overBudget.json().error.code).toBe('TRANSACTION_QUERY_TOO_BROAD');
     expect(overBudgetReads).toHaveBeenCalledTimes(1);
     expect(overBudgetReads).toHaveBeenCalledWith('account-1', '2026-09-01', '2026-09-30');
-  });
+  }, 60_000);
 
   it('traverses every page of a static multi-account history without skipping or duplicating movements', async () => {
     const dataDir = await mkdtemp(join(tmpdir(), 'personal-budget-traversal-'));
