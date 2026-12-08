@@ -25,6 +25,17 @@ const config = {
   budgetId: 'budget-uuid',
 };
 
+function createAqlLookup(rows: readonly BudgetTransaction[]) {
+  const query = { filter: vi.fn(), select: vi.fn(), limit: vi.fn() };
+  query.filter.mockReturnValue(query);
+  query.select.mockReturnValue(query);
+  query.limit.mockReturnValue(query);
+  return {
+    q: vi.fn(() => query as never),
+    aqlQuery: vi.fn(async () => ({ data: rows })),
+  };
+}
+
 describe('Actual imported transaction reconciliation', () => {
   it('skips an already imported transaction with the same stable imported_id and content', async () => {
     const row: BudgetTransaction = {
@@ -37,8 +48,9 @@ describe('Actual imported transaction reconciliation', () => {
       imported_id: 'bank:operation-1',
     };
     const importTransactions = vi.fn(async () => ({ errors: [], added: ['unexpected-duplicate'], updated: [] }));
+    const lookup = createAqlLookup([row]);
     const getTransactions = vi.fn(async () => [row]);
-    const api = createApi({ getTransactions, importTransactions });
+    const api = createApi({ ...lookup, getTransactions, importTransactions });
     const adapter = new ActualBudgetAdapter(config, api);
     const input: ImportRecord[] = [{
       date: '2026-10-10',
@@ -51,7 +63,8 @@ describe('Actual imported transaction reconciliation', () => {
     await expect(adapter.importTransactions('account-1', input, { dryRun: false })).resolves.toEqual({
       errors: [], added: [], updated: [],
     });
-    expect(getTransactions).toHaveBeenCalledWith('account-1', '2026-10-10', '2026-10-10');
+    expect(lookup.aqlQuery).toHaveBeenCalledOnce();
+    expect(getTransactions).not.toHaveBeenCalled();
     expect(importTransactions).not.toHaveBeenCalled();
     expect(api.sync).toHaveBeenCalledOnce();
   });
@@ -119,9 +132,10 @@ describe('Actual imported transaction reconciliation', () => {
     const updateTransaction = vi.fn(async (_id: string, fields: TransactionStructureUpdate) => {
       Object.assign(row, fields);
     });
+    const lookup = createAqlLookup([row]);
     const getTransactions = vi.fn(async () => [row]);
     const importTransactions = vi.fn(async () => ({ errors: [], added: [], updated: [] }));
-    const api = createApi({ getTransactions, updateTransaction, importTransactions });
+    const api = createApi({ ...lookup, getTransactions, updateTransaction, importTransactions });
     const adapter = new ActualBudgetAdapter(config, api);
     const input: ImportRecord[] = [{
       date: '2026-10-10',
@@ -140,6 +154,22 @@ describe('Actual imported transaction reconciliation', () => {
     expect(importTransactions).not.toHaveBeenCalled();
     expect(row.category).toBe('food');
     expect(api.sync).toHaveBeenCalledTimes(2);
+  });
+
+  it('fails closed without official imported-ID lookup instead of using a date-limited fallback', async () => {
+    const importTransactions = vi.fn(async () => ({ errors: [], added: ['unexpected-write'], updated: [] }));
+    const api = createApi({ importTransactions });
+    const adapter = new ActualBudgetAdapter(config, api);
+
+    await expect(adapter.importTransactions('account-1', [{
+      date: '2026-10-10', amount: -1_299, payee_name: 'Supermercado', imported_id: 'bank:operation-1',
+    },], { dryRun: false })).resolves.toMatchObject({
+      errors: [expect.objectContaining({ message: expect.stringContaining('safe lookup') })],
+      added: [],
+      updated: [],
+    });
+    expect(api.getTransactions).not.toHaveBeenCalled();
+    expect(importTransactions).not.toHaveBeenCalled();
   });
 
   it('rejects repeated imported_ids with incompatible payloads before any write', async () => {
@@ -169,7 +199,8 @@ describe('Actual imported transaction reconciliation', () => {
     });
     const importTransactions = vi.fn(async () => ({ errors: [], added: ['unexpected-write'], updated: [] }));
     const updateTransaction = vi.fn(async () => undefined);
-    const api = createApi({ getTransactions: vi.fn(async () => [row('duplicate-a'), row('duplicate-b')]), importTransactions, updateTransaction });
+    const lookup = createAqlLookup([row('duplicate-a'), row('duplicate-b')]);
+    const api = createApi({ ...lookup, importTransactions, updateTransaction });
     const adapter = new ActualBudgetAdapter(config, api);
 
     await expect(adapter.importTransactions('account-1', [{
