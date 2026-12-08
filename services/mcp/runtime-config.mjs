@@ -19,3 +19,26 @@ const configuredBase = process.env.PERSONAL_BUDGET_API_URL || 'http://127.0.0.1:
 export const baseValid = isLoopbackApiUrl(configuredBase);
 export const TIMEOUT = timeoutValid ? parsedTimeout : 5000;
 export const base = baseValid ? configuredBase : 'http://127.0.0.1:3000';
+
+/**
+ * Parse a comma-separated, exact allowlist for financial MCP tools.
+ * An absent or empty value is deny-by-default. Unknown/duplicate entries and
+ * wildcards are configuration errors so newly added tools are never granted
+ * implicitly.
+ */
+export function parseMcpAllowedTools(value, knownToolNames) {
+ if (value === undefined || (typeof value === 'string' && value.trim() === '')) {
+  return { valid: true, allowedTools: [] };
+ }
+ if (typeof value !== 'string') return { valid: false, allowedTools: [] };
+
+ const names = value.split(',').map((name) => name.trim());
+ if (
+  names.some((name) => name.length === 0 || name === '*') ||
+  new Set(names).size !== names.length ||
+  names.some((name) => !knownToolNames.includes(name))
+ ) {
+  return { valid: false, allowedTools: [] };
+ }
+ return { valid: true, allowedTools: names };
+}
