@@ -230,7 +230,12 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
   function updateColumn(key: keyof CsvColumns, value: string) {
     version.current += 1;
     const splitColumn = key === 'debit' || key === 'credit';
-    setColumns((current) => ({ ...current, [key]: value, ...(splitColumn ? { amount: '' } : {}) }));
+    setColumns((current) => ({
+      ...current,
+      [key]: value,
+      ...(splitColumn ? { amount: '' } : {}),
+      ...(key === 'amount' && value !== '' ? { debit: '', credit: '' } : {}),
+    }));
     setRecords(null);
     setResult(null);
     setCsvAnalysis(null);
