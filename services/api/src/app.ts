@@ -324,7 +324,10 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
   await registerAccountRoutes(app, ledgerRouteDependencies);
 
   await registerPreferencesRoutes(app, { repository, config, currencyPreferences, accountScopePreference, sanitizedErrorResponse });
-  await registerSetupRoutes(app, { activeBudgetMetadata: dependencies.activeBudgetMetadata, sanitizedErrorResponse });
+  await registerSetupRoutes(app, {
+    ...(dependencies.activeBudgetMetadata ? { activeBudgetMetadata: dependencies.activeBudgetMetadata } : {}),
+    sanitizedErrorResponse,
+  });
 
   await registerTransactionRoutes(app, ledgerRouteDependencies);
 
