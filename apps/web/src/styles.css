@@ -299,6 +299,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .tool-hint { margin: 12px 0 15px; color: #8497b0; font-size: var(--text-xs); line-height: 1.75; }
 .form-alert { margin: 12px 0 0; padding: 10px 12px; border: 1px solid #315440; border-radius: 8px; background: #14261f; color: #9ee0bb; font-size: 11px; line-height: 1.6; }
 .form-alert.error { border-color: #67483e; background: #271b19; color: #f1bba8; }
+.form-alert.warning { border-color: var(--warning-border); background: var(--warning-surface); color: var(--warning); }
 .csv-controls-top { display: grid; grid-template-columns: minmax(180px, 1.5fr) repeat(2, minmax(140px, 1fr)); gap: 12px; }
 .csv-mapping-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
 .file-caption { color: #a5b6cc; font-size: 11px; }
