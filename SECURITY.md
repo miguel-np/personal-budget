@@ -55,6 +55,8 @@ La API y el frontend compilado deben escuchar solo en loopback. El gate HTTP de 
 
 El frontend servido por Vite Preview aplica una CSP efectiva: scripts, hojas de estilo, conexiones y recursos se restringen al mismo origen (con `data:`/`blob:` solo para imágenes y fuentes necesarias); se bloquean objetos, framing y bases/formularios externos. No se permite `unsafe-eval` ni `unsafe-inline` en scripts o elementos de estilo. La única excepción es `style-src-attr 'unsafe-inline'`, limitada a atributos dinámicos utilizados por las barras de progreso de React; no habilita scripts inline ni elementos/hojas de estilo inline. La API conserva cabeceras HTTP defensivas, pero la CSP que protege el documento se entrega desde el servidor del frontend. La API aplica una CSP mínima `default-src 'none'; frame-ancestors 'none'` a sus respuestas JSON. No hay autenticación ni rate limiting global (solo límite en búsqueda web); `APP_MAGICDNS_ORIGIN` amplía la exposición a la tailnet (ver [docs/operations.md](docs/operations.md)). Helmet desactiva explícitamente HSTS porque el runtime sirve HTTP en loopback; el frontend Preview tampoco emite esa cabecera.
 
+El servidor MCP aplica denegación por defecto a las herramientas financieras. Solo entrega respuestas de las herramientas enumeradas en `PERSONAL_BUDGET_MCP_ALLOWED_TOOLS`; esta concesión autoriza la entrega al proceso cliente, pero no garantiza que el cliente no las reenvíe a un proveedor remoto.
+
 Las peticiones locales sin Origin, Referer ni Fetch Metadata se admiten para clientes de automatización no navegador. Esto es compatibilidad, no autenticación: cualquier proceso con acceso a la misma cuenta del sistema puede conectarse al loopback. Las defensas de navegador tampoco protegen frente a malware, extensiones privilegiadas o un origen legítimo comprometido.
 
 ### Modelo de amenazas y riesgo residual
@@ -80,7 +82,7 @@ No publiques detalles explotables, extractos financieros, archivos de presupuest
 - Mantener la aplicación accesible solo desde `localhost` por defecto.
 - No publicar los puertos de Actual Budget, Ollama, backend o MCP en interfaces de red externas.
 - No exponer herramientas para ejecutar shell, SQL arbitrario, código o rutas de archivo controladas por el modelo.
-- Utilizar una lista permitida explícita de herramientas MCP.
+- Mantener MCP en denegación por defecto y autorizar nombres exactos de herramientas mediante `PERSONAL_BUDGET_MCP_ALLOWED_TOOLS`; comprobar permisos tanto al publicar el catálogo como al ejecutar cada llamada.
 - Validar y limitar entradas, fechas, importes, tamaño de archivos, número de resultados y duración de peticiones.
 - Tratar CSV, OFX, QIF, QFX y CAMT como datos no confiables; validar estructura, codificación, tamaño y campos antes de procesarlos.
 - Mantener secretos en archivos locales excluidos de Git. No incluir contraseñas bancarias.
