@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { comparePeriodValues, getBudgetAlerts, type BudgetSignalCategory } from './financial-signals.js';
 import { formatMoney as sharedFormatMoney } from './finance-format.js';
 
@@ -153,7 +154,7 @@ export function DashboardSignals({
           <p className="section-footnote">El cambio absoluto se expresa en {currency}. El porcentaje solo aparece si la base del periodo anterior es positiva; un cero o un valor negativo no se presenta como una variación porcentual normal.</p>
         </article>
       ) : (
-        <article className="panel"><div className="empty-state"><h3>Comparación no disponible</h3><p>No se ha podido obtener el periodo anterior con el mismo ámbito. Los importes actuales se mantienen separados, sin estimar una variación.</p></div></article>
+        <article className="panel"><EmptyState title="Comparación no disponible" body="No se ha podido obtener el periodo anterior con el mismo ámbito. Los importes actuales se mantienen separados, sin estimar una variación." /></article>
       )}
 
       <div className="two-column">
@@ -169,8 +170,8 @@ export function DashboardSignals({
 
         <article className="panel" aria-labelledby="budget-alert-heading">
           <div className="panel-heading"><div><p className="eyebrow">PRESUPUESTO DE ACTUAL</p><h3 id="budget-alert-heading">Límites que requieren atención</h3></div><span className="muted-label">{budget?.month ?? budgetMonth}</span></div>
-          {budgetLoading ? <div className="loading-state" role="status">Comprobando límites del presupuesto…</div> : null}
-          {budgetError ? <div className="notice notice-error" role="alert"><div><strong>Alertas no disponibles</strong><p>{budgetError} No se interpretan datos ausentes como cero.</p></div></div> : null}
+          {budgetLoading ? <LoadingState message="Comprobando límites del presupuesto…" compact /> : null}
+          {budgetError ? <FeedbackMessage tone="error" title="Alertas no disponibles">{budgetError} No se interpretan datos ausentes como cero.</FeedbackMessage> : null}
           {!budgetLoading && !budgetError && alerts.length > 0 ? (
             <ul className="signal-alert-list">
               {alerts.map((alert) => (
@@ -185,12 +186,12 @@ export function DashboardSignals({
             </ul>
           ) : null}
           {!budgetLoading && !budgetError && alerts.length === 0 ? (
-            <div className="empty-state">
-              <h3>{evaluableCategoryCount === 0 ? 'Datos insuficientes para evaluar límites' : 'Sin alertas de límite'}</h3>
-              <p>{evaluableCategoryCount === 0
+            <EmptyState
+              title={evaluableCategoryCount === 0 ? 'Datos insuficientes para evaluar límites' : 'Sin alertas de límite'}
+              body={evaluableCategoryCount === 0
                 ? 'No hay categorías con presupuesto, gasto y disponible conocidos para determinar una alerta. No se rellenan los desconocidos con cero.'
-                : 'No hay categorías evaluables que superen el límite o alcancen el umbral del 80 % en este mes.'}</p>
-            </div>
+                : 'No hay categorías evaluables que superen el límite o alcancen el umbral del 80 % en este mes.'}
+            />
           ) : null}
           <p className="signal-note">Mes {budget?.month ?? budgetMonth}. Estas asignaciones pertenecen al presupuesto completo de Actual, no a una cuenta seleccionada. Las alertas se ordenan primero por exceso y después por porcentaje de consumo.</p>
         </article>

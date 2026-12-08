@@ -1,5 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { confirmPreferencesReset, type ConfirmFunction } from './settings-confirmations.js';
+import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
+import { CategoryBars } from './CategoryBars.js';
 import { DashboardSignals } from './DashboardSignals.js';
 import { GoalsDashboardSummary } from './GoalsDashboardSummary.js';
 import { formatAccountBalance, formatCivilDate, formatMoney as sharedFormatMoney, setFinanceLocale } from './finance-format.js';
@@ -254,17 +256,14 @@ function queryFor(period: Period): string {
 }
 function ErrorNotice({ title, message, onRetry }: { title: string; message: string; onRetry?: () => void }) {
   return (
-    <div className="notice notice-error" role="alert">
-      <div><strong>{title}</strong><p>{message}</p></div>
-      {onRetry ? <button className="button secondary" type="button" onClick={onRetry}>Reintentar</button> : null}
-    </div>
+    <FeedbackMessage
+      tone="error"
+      title={title}
+      action={onRetry ? <button className="button secondary" type="button" onClick={onRetry}>Reintentar</button> : null}
+    >
+      {message}
+    </FeedbackMessage>
   );
-}
-function EmptyState({ title, body }: { title: string; body: string }) {
-  return <div className="empty-state"><span className="empty-symbol" aria-hidden="true" /><h3>{title}</h3><p>{body}</p></div>;
-}
-function LoadingState() {
-  return <div className="loading-state" role="status"><span className="spinner" aria-hidden="true" /> Cargando datos locales…</div>;
 }
 function StatCard({ label, value, detail, tone = 'default' }: { label: string; value: string; detail: string; tone?: 'default' | 'positive' | 'negative' }) {
   return <article className={'stat-card ' + tone}><p>{label}</p><strong>{value}</strong><span>{detail}</span></article>;
@@ -767,7 +766,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                     </div>
                     <div className="two-column">
                       <article className="panel"><div className="panel-heading"><div><p className="eyebrow">DISTRIBUCIÓN</p><h3>Gastos por categoría</h3></div><span className="muted-label">{summary.expensesByCategory.length} categorías</span></div>
-                        <CategoryBars totals={summary.expensesByCategory.slice(0, 6)} currency={currency} />
+                        <CategoryBars totals={summary.expensesByCategory.slice(0, 6)} currency={currency} periodLabel={summary.startDate + ' — ' + summary.endDate} />
                       </article>
                       <article className="panel"><div className="panel-heading"><div><p className="eyebrow">SEÑALES</p><h3>Aspectos a revisar</h3></div></div>
                         {summary.warnings.length ? <ul className="warning-list">{summary.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul> : <EmptyState title="Sin alertas de clasificación" body="No hay avisos que requieran revisión en este periodo." />}
@@ -877,7 +876,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                       <StatCard label="Variación del gasto" value={comparison.expenseMinor === 0 ? 'No aplicable' : new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(((summary.expenseMinor - comparison.expenseMinor) / Math.abs(comparison.expenseMinor)) * 100) + ' %'} detail={'Periodo previo: ' + previous.startDate + ' — ' + previous.endDate} />
                     </div>
                     <div className="two-column">
-                      <article className="panel"><div className="panel-heading"><div><p className="eyebrow">DETALLE</p><h3>Gasto por categoría</h3></div></div><CategoryBars totals={summary.expensesByCategory} currency={currency} /></article>
+                      <article className="panel"><div className="panel-heading"><div><p className="eyebrow">DETALLE</p><h3>Gasto por categoría</h3></div></div><CategoryBars totals={summary.expensesByCategory} currency={currency} periodLabel={summary.startDate + ' — ' + summary.endDate} /></article>
                       <article className="panel"><div className="panel-heading"><div><p className="eyebrow">COMPARATIVA</p><h3>Periodo actual y anterior</h3></div></div>
                         <div className="comparison-rows"><ComparisonRow label="Ingresos" current={summary.incomeMinor} previous={comparison.incomeMinor} currency={currency} />
                           <ComparisonRow label="Gastos" current={summary.expenseMinor} previous={comparison.expenseMinor} currency={currency} />
@@ -1015,16 +1014,6 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
   );
 }
 
-function CategoryBars({ totals, currency }: { totals: readonly CategoryTotal[]; currency: string }) {
-  if (!totals.length) return <EmptyState title="Sin movimientos por categoría" body="No hay importes clasificados para mostrar en este periodo." />;
-  const maxValue = Math.max(1, ...totals.map((item) => Math.abs(item.amountMinor)));
-  return <div className="category-bars">{totals.map((item) => (
-    <div className="category-bar-row" key={item.categoryId ?? 'uncategorized'}>
-      <div className="category-bar-label"><span>{item.categoryName}</span><strong>{formatMoney(item.amountMinor, currency)}</strong></div>
-      <div className="bar-track" role="img" aria-label={item.categoryName + ': ' + formatMoney(item.amountMinor, currency)}><span style={{ width: Math.max(2, Math.abs(item.amountMinor) / maxValue * 100) + '%' }} /></div>
-    </div>
-  ))}</div>;
-}
 function MonthlyTrendPanel({ points, currency, loading, error }: { points: readonly TrendPoint[]; currency: string; loading: boolean; error: string }) {
   const maxValue = Math.max(1, ...points.flatMap((point) => [
     Math.max(0, point.summary.incomeMinor),

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { useConfirm } from './ConfirmDialog.js';
 import { downloadTextFile, exportDateStamp } from './export-utils.js';
 
@@ -340,9 +341,10 @@ export function WealthDocumentsPanel({ accounts, currency }: { accounts: readonl
         <span className="date-badge">{selectedDocumentCount} justificantes</span>
       </div>
       <p className="section-context">Actual Budget sigue siendo la fuente de verdad de cuentas y movimientos. Esta sección añade valoraciones externas fechadas y documentos locales vinculados, sin crear movimientos ni sincronizar datos fuera del equipo.</p>
-      {error ? <div className="notice notice-error" role="alert"><p>{error}</p><button type="button" className="button secondary" onClick={() => { void load(); }}>Reintentar</button></div> : null}
-      {notice ? <div className="notice notice-success" role="status">{notice}</div> : null}
-      {loading ? <div className="loading-state" role="status">Cargando patrimonio y justificantes locales…</div> : null}
+      {error ? <FeedbackMessage tone="error" title="No se ha podido cargar el patrimonio y los justificantes"
+        action={<button type="button" className="button secondary" onClick={() => { void load(); }}>Reintentar</button>}>{error}</FeedbackMessage> : null}
+      {notice ? <FeedbackMessage tone="success">{notice}</FeedbackMessage> : null}
+      {loading ? <LoadingState message="Cargando patrimonio y justificantes locales…" /> : null}
 
       {!loading && summary ? (
         <article className="panel wealth-summary" aria-labelledby="wealth-summary-heading">
