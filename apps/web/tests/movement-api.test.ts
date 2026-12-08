@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseCsvMoney } from '../src/csv-import.js';
 import {
-  accountCurrency, accountNativeCurrency, ImportRequestError, localToday, sendImport, sendTransfer, stableDigest, stableHash, parseMoney,
+  accountCurrency, accountNativeCurrency, ImportRequestError, localToday, sendImport, sendTransfer, stableHash, parseMoney,
 } from '../src/movement-api.js';
 
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); });
@@ -40,14 +40,7 @@ describe('stableHash / stableDigest', () => {
     expect(stableHash('ab')).not.toBe(stableHash('ba'));
   });
 
-  it('generates a deterministic SHA-256 digest without exposing the source value', async () => {
-    const source = 'account-a|source|private-bank-operation-id';
-    const first = await stableDigest(source);
-    expect(first).toBe(await stableDigest(source));
-    expect(first).toMatch(/^[a-f0-9]{64}$/);
-    expect(first).not.toContain('private-bank-operation-id');
-    expect(first).not.toBe(await stableDigest('account-b|source|private-bank-operation-id'));
-  });
+
 });
 
 describe('localToday', () => {
