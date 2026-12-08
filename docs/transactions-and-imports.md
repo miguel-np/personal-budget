@@ -50,6 +50,8 @@ La importación OFX propia está limitada a SGML 1.02/1.03 y XML OFX 2.x y tiene
 
 - La previsualización usa `dryRun: true`; cancelar antes de confirmar no escribe movimientos. La confirmación requiere una acción explícita.
 - Actual recibe `reimportDeleted: false`; los movimientos previamente eliminados no se reimportan automáticamente.
+- Para registros con `imported_id`, el adaptador consulta la cuenta destino y esos identificadores mediante AQL oficial de Actual en lotes acotados. Si AQL no está disponible, la consulta excede el límite de seguridad o hay varias coincidencias para un mismo ID, la importación se bloquea sin escribir. No se usa un fallback por fechas que pudiera pasar por alto una operación cuya fecha cambió.
+- Si el ID ya existe y el contenido importado coincide, la operación es un no-op. Si cambian campos importables, se actualiza la transacción existente por su ID de Actual, se sincroniza y se verifica su lectura antes de informar el resultado. Los campos que no forman parte del extracto no se sobrescriben.
 - La API local conserva los conteos de añadidos, actualizados y errores que Actual devuelve, pero nunca expone los detalles internos del proveedor.
 - Si Actual informa de errores parciales o se pierde una respuesta después de enviar la confirmación, el resultado se considera parcial o incierto. La interfaz bloquea un segundo envío directo y no reintenta escrituras automáticamente.
 - En esos casos revisa la cuenta en Actual, ejecuta una nueva previsualización de solo lectura y confirma manualmente que has revisado el resultado antes de autorizar otro envío. Este control reduce reintentos a ciegas; no convierte la importación en una transacción distribuida ni permite deshacer automáticamente las escrituras ya aceptadas.
