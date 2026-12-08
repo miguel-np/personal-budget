@@ -8,7 +8,7 @@ interface CategoryTotal {
   transactionCount: number;
 }
 
-function CategoryBars({ totals, currency, periodLabel }: { totals: readonly CategoryTotal[]; currency: string; periodLabel: string }) {
+export function CategoryBars({ totals, currency, periodLabel }: { totals: readonly CategoryTotal[]; currency: string; periodLabel: string }) {
   if (!totals.length) return <EmptyState title="Sin movimientos por categoría" body="No hay importes clasificados para mostrar en este periodo." />;
   const maxValue = Math.max(1, ...totals.map((item) => Math.abs(item.amountMinor)));
   return (
