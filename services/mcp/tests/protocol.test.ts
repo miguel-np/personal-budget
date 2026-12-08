@@ -27,9 +27,15 @@ interface McpFixture {
   readonly close: () => Promise<void>;
 }
 
+const ALL_TOOL_NAMES = [
+  'get_monthly_summary', 'get_spending_by_category', 'compare_periods', 'get_yearly_overview',
+  'get_uncategorized_transactions', 'get_recurring_candidates', 'simulate_budget_change',
+  'get_financial_findings', 'get_budget_alerts', 'get_budget_improvement_context',
+  'project_cash_flow', 'get_net_worth_summary',
+];
 const fixtures: McpFixture[] = [];
 
-async function startFixture(handler: FixtureHandler, timeoutMs = 5_000): Promise<McpFixture> {
+async function startFixture(handler: FixtureHandler, timeoutMs = 5_000, allowedTools: readonly string[] = ALL_TOOL_NAMES): Promise<McpFixture> {
   const server = createServer(handler);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -41,6 +47,7 @@ async function startFixture(handler: FixtureHandler, timeoutMs = 5_000): Promise
       ...process.env,
       PERSONAL_BUDGET_API_URL: 'http://127.0.0.1:' + address.port,
       PERSONAL_BUDGET_MCP_API_TIMEOUT_MS: String(timeoutMs),
+      PERSONAL_BUDGET_MCP_ALLOWED_TOOLS: allowedTools.join(','),
     },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
@@ -219,6 +226,53 @@ describe('MCP stdio protocol and failure boundaries', () => {
     expect(await fixture.read()).toMatchObject({ error: { code: -32602 } });
   });
 
+
+  it('denies all financial data access when no tools are explicitly granted', async () => {
+    let apiRequests = 0;
+    const fixture = await startFixture((_request, response) => {
+      apiRequests += 1;
+      syntheticApi(_request, response);
+    }, 5_000, []);
+
+    fixture.write(reply(1, 'initialize'));
+    expect((await fixture.read()).result?.capabilities).toMatchObject({ tools: {}, prompts: {} });
+    fixture.write(reply(2, 'tools/list'));
+    expect((await fixture.read()).result?.tools).toEqual([]);
+    fixture.write(reply(3, 'prompts/list'));
+    expect((await fixture.read()).result?.prompts).toEqual([]);
+
+    fixture.write(reply(4, 'tools/call', { name: 'get_monthly_summary', arguments: { month: '2026-10' } }));
+    const denied = await fixture.read();
+    expect(denied.result?.isError).toBe(true);
+    expect(JSON.stringify(denied)).toMatch(/not authorized/i);
+    fixture.write(reply(5, 'prompts/get', { name: 'wealth_review', arguments: {} }));
+    expect(await fixture.read()).toMatchObject({ error: { code: -32602 } });
+    expect(apiRequests).toBe(0);
+  });
+
+  it('filters tool and prompt catalogs and blocks direct calls outside the exact allowlist', async () => {
+    const apiPaths: string[] = [];
+    const fixture = await startFixture((request, response) => {
+      apiPaths.push(new URL(request.url ?? '/', 'http://127.0.0.1').pathname);
+      syntheticApi(request, response);
+    }, 5_000, ['get_monthly_summary', 'get_net_worth_summary']);
+
+    fixture.write(reply(1, 'tools/list'));
+    expect((await fixture.read()).result?.tools?.map((tool) => tool.name)).toEqual([
+      'get_monthly_summary', 'get_net_worth_summary',
+    ]);
+    fixture.write(reply(2, 'prompts/list'));
+    expect((await fixture.read()).result?.prompts?.map((prompt) => prompt.name)).toEqual(['wealth_review']);
+
+    fixture.write(reply(3, 'tools/call', { name: 'get_monthly_summary', arguments: { month: '2026-10' } }));
+    expect((await fixture.read()).result?.isError).toBe(false);
+    fixture.write(reply(4, 'tools/call', { name: 'get_spending_by_category', arguments: { startDate: '2026-10-01', endDate: '2026-10-31' } }));
+    expect((await fixture.read()).result?.isError).toBe(true);
+    fixture.write(reply(5, 'prompts/get', { name: 'monthly_financial_review', arguments: { startDate: '2026-10-01', endDate: '2026-10-31', previousStartDate: '2026-09-01', previousEndDate: '2026-09-30' } }));
+    expect(await fixture.read()).toMatchObject({ error: { code: -32602 } });
+    expect(apiPaths).toEqual(['/api/v1/reports/summary']);
+  });
+
   it('rejects API bodies above the byte limit without echoing the body', async () => {
     const oversizedApi = (_request: IncomingMessage, response: ServerResponse) => {
       response.setHeader('content-type', 'application/json');
@@ -247,16 +301,33 @@ describe('MCP stdio protocol and failure boundaries', () => {
 
   it('refuses non-loopback API endpoints before starting the server', async () => {
     const child = spawn(process.execPath, [resolve('services/mcp/server.mjs')], {
-      env: { ...process.env, PERSONAL_BUDGET_API_URL: 'https://example.com' },
+      env: { ...process.env, PERSONAL_BUDGET_API_URL: 'https://example.com', PERSONAL_BUDGET_MCP_ALLOWED_TOOLS: ALL_TOOL_NAMES.join(',') },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     const [code] = await once(child, 'exit') as [number | null, NodeJS.Signals | null];
     expect(code).toBe(2);
   });
 
+
+  it('rejects wildcard, unknown, duplicate and malformed tool grants at startup', async () => {
+    for (const allowedTools of [
+      '*',
+      'get_monthly_summary,unknown_tool',
+      'get_monthly_summary,get_monthly_summary',
+      'get_monthly_summary,',
+    ]) {
+      const child = spawn(process.execPath, [resolve('services/mcp/server.mjs')], {
+        env: { ...process.env, PERSONAL_BUDGET_MCP_ALLOWED_TOOLS: allowedTools },
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+      const [code] = await once(child, 'exit') as [number | null, NodeJS.Signals | null];
+      expect(code).toBe(2);
+    }
+  });
+
   it('rejects timeout configuration outside the bounded range', async () => {
     const child = spawn(process.execPath, [resolve('services/mcp/server.mjs')], {
-      env: { ...process.env, PERSONAL_BUDGET_MCP_API_TIMEOUT_MS: '999999' },
+      env: { ...process.env, PERSONAL_BUDGET_MCP_API_TIMEOUT_MS: '999999', PERSONAL_BUDGET_MCP_ALLOWED_TOOLS: ALL_TOOL_NAMES.join(',') },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     const [code] = await once(child, 'exit') as [number | null, NodeJS.Signals | null];
