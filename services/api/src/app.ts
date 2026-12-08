@@ -219,12 +219,19 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
       });
     }
     admissionLeases.set(request, release);
+    // Node's requestTimeout can close an incomplete IncomingMessage directly.
+    // Fastify's onTimeout hook is for connectionTimeout, so also observe the
+    // raw request close event. Never release here after a complete body: route
+    // work may still be running and must continue to consume its admission slot.
+    request.raw.once('close', () => {
+      if (!request.raw.complete) releaseAdmissionLease(request);
+    });
   });
 
   // Release after the handler has settled and Fastify has completed its reply.
-  // If a client aborts/times out while the request body is still being received,
-  // no handler can continue using the slot, so release immediately. For an
-  // abort after the body is complete, keep the lease until onResponse.
+  // For incomplete bodies, onRequestAbort/onTimeout and the raw close listener
+  // release the slot. Once the body is complete, keep the lease until onResponse
+  // so disconnected clients cannot free capacity while route work still runs.
   app.addHook('onResponse', async (request) => {
     releaseAdmissionLease(request);
   });
