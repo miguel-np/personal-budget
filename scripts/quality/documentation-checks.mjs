@@ -1,3 +1,10 @@
+function stripCodeExamples(markdown) {
+  const backtickFence = String.fromCharCode(96).repeat(3);
+  return markdown
+    .split(backtickFence).filter((_, index) => index % 2 === 0).join('')
+    .split('~~~').filter((_, index) => index % 2 === 0).join('');
+}
+
 export function extractMarkdownLinkTargets(markdown) {
   const source = stripCodeExamples(markdown);
   const links = [];
