@@ -5,6 +5,13 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Fixed
+- CSV/OFX: parser CSV con UTF-8 estricto y límites de bytes, filas, columnas y celdas; identidad CSV SHA-256 estable por cuenta/operación; diagnóstico de filas inválidas y duplicados con decisión explícita; rechazo de identidades de origen incompatibles y campos OFX singleton repetidos.
+- Importaciones: conservar conteos saneados de respuestas parciales de Actual, distinguir fallos rechazados/parciales/inciertos, bloquear reenvíos directos tras escrituras parciales o con respuesta perdida y exigir nueva previsualización más revisión manual. Lecturas asíncronas de ficheros y previsualizaciones obsoletas quedan invalidadas al cambiar el origen o su configuración.
+
+### Changed
+- La identidad CSV nueva no migra los identificadores row-based generados por versiones anteriores. La guía y la interfaz advierten que los extractos ya importados deben revisarse en Actual antes de reimportarlos.
+
+### Fixed
 - La planificación descuenta los reembolsos categorizados como gasto y mantiene sin clasificar los abonos positivos sin categoría.
 - El patrimonio utiliza la divisa manual de una cuenta cuando Actual no proporciona una divisa nativa válida, sin desplazar una divisa nativa válida.
 - El desglose de patrimonio deja de publicar el subtotal neto de Actual cuando la cobertura de sus cuentas incluidas es incompleta.
