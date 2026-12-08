@@ -143,6 +143,13 @@ describe('buildCsvRecords', () => {
     const ragged = await buildCsvRecords([['2026-10-01', 'X', '-1,00'], ['2026-10-02', 'Y']], categories, options({ expectedColumns: 3 }));
     expect(ragged.records).toHaveLength(1);
     expect(ragged.rejected).toEqual([{ rowNumber: 3, reason: 'el número de columnas no coincide con la cabecera' }]);
+
+    await expect(buildCsvRecords([['2026-10-01', 'X', '-1,00']], categories, options({
+      columns: { ...EMPTY_COLUMNS, date: '0', description: '1', amount: '2', sourceId: '2' },
+    }))).rejects.toThrow('cada campo a una columna distinta');
+    await expect(buildCsvRecords([['2026-10-01', 'X', '-1,00', '-1,00']], categories, options({
+      columns: { ...EMPTY_COLUMNS, date: '0', description: '1', amount: '2', debit: '3' },
+    }))).rejects.toThrow('importe firmado o las columnas de cargo/abono');
   });
 
   it('converts signed minor units exactly and handles split debit/credit columns', async () => {
