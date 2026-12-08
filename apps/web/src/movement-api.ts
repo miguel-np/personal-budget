@@ -26,11 +26,6 @@ export function stableHash(value: string): string {
   }
   return (first >>> 0).toString(36) + (second >>> 0).toString(36);
 }
-export async function stableDigest(value: string): Promise<string> {
-  const bytes = new TextEncoder().encode(value);
-  const digest = await crypto.subtle.digest('SHA-256', bytes);
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
-}
 export function parseMoney(raw: string): number | null {
   let value = raw.trim().replace(/[\s€$£]/g, '');
   if (!value) return null;
