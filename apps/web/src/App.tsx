@@ -285,10 +285,10 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
   const [trendPoints, setTrendPoints] = useState<TrendPoint[]>([]);
   const [trendLoading, setTrendLoading] = useState(false);
   const [trendError, setTrendError] = useState('');
-  const [mode, setMode] = useState<PeriodMode>(urlPeriod(location.search).mode);
+  const [mode, setMode] = useState<PeriodMode>(urlPeriod().mode);
   const [anchor, setAnchor] = useState(currentDate);
-  const [customStart, setCustomStart] = useState(urlPeriod(location.search).startDate);
-  const [customEnd, setCustomEnd] = useState(urlPeriod(location.search).endDate);
+  const [customStart, setCustomStart] = useState(urlPeriod().startDate);
+  const [customEnd, setCustomEnd] = useState(urlPeriod().endDate);
   const [accountFilter, setAccountFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [searchText, setSearchText] = useState('');
