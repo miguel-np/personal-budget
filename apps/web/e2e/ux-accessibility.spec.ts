@@ -17,6 +17,7 @@ test('category distribution exposes the exact values in an accessible table', as
   await expect(table.getByRole('columnheader', { name: 'Categoría' })).toBeVisible();
   await expect(table.getByRole('columnheader', { name: /Importe/ })).toBeVisible();
   await expect(table.getByRole('columnheader', { name: 'Operaciones' })).toBeVisible();
+  await expect(table.locator('caption')).toContainText('Gastos por categoría para el periodo');
   await expect(table.locator('tbody tr').first()).toBeVisible();
 });
 
