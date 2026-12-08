@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildComplexityLintArgs, evaluateComplexityDiagnostics, evaluateFileBudget, getImportBoundaryViolation, getManifestBoundaryViolations } from './repository-checks.mjs';
+import { buildComplexityLintArgs, evaluateComplexityDiagnostics, evaluateFileBudget, extractNpmCommands, getImportBoundaryViolation, getManifestBoundaryViolations } from './repository-checks.mjs';
 import { evaluateVersionConsistency, extractMarkdownAnchors, extractMarkdownLinkTargets, extractMarkdownLinks, slugifyGitHubHeading } from './documentation-checks.mjs';
 
 test('extracts local Markdown links and ignores code examples and external URLs', () => {
