@@ -11,6 +11,7 @@ interface ImportRecord {
   readonly payee_name: string;
   readonly imported_payee: string;
   readonly imported_id: string;
+  readonly category?: string;
 }
 interface ActualImportResult {
   readonly errors: readonly unknown[];
