@@ -40,7 +40,7 @@ El flujo propio admite CSV y OFX; QFX, QIF y CAMT siguen fuera de alcance. Los f
 - Las filas exactas repetidas se agrupan antes de la previsualización. El usuario debe decidir entre omitir copias o conservar cada repetición como operación independiente. La primera copia conserva el mismo ID aunque cambie la cantidad de repeticiones del archivo; las copias adicionales llevan sufijos de ocurrencia.
 - Sin identificador bancario no existe deduplicación universal infalible: dos operaciones legítimas pueden coincidir en fecha, importe y concepto. La aplicación no borra duplicados ambiguos automáticamente.
 
-**Compatibilidad de CSV históricos:** versiones anteriores derivaban `imported_id` del número de fila, contenido y categoría. Esos IDs ya guardados no se migran automáticamente. Antes de volver a importar un periodo que se procesó con una versión anterior, revisa los movimientos en Actual y realiza una comparación/conciliación manual respaldada. Un archivo reordenado, una categoría modificada o un cambio en el mapeo del identificador de origen puede producir una identidad distinta. No des por garantizado que la conciliación heurística de Actual evitará todos los duplicados.
+**Compatibilidad de CSV históricos:** versiones anteriores derivaban `imported_id` del número de fila, contenido y categoría. Esos IDs ya guardados no se migran automáticamente y no coincidirán necesariamente con los nuevos IDs. El algoritmo actual no incorpora el número de fila ni la categoría; aun así, no puede reconstruir el ID histórico ni garantizar que Actual concilie automáticamente esos registros. Antes de volver a importar un periodo procesado con una versión anterior, revisa los movimientos en Actual y realiza una comparación/conciliación manual respaldada.
 
 ### OFX
 
