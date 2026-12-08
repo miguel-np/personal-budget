@@ -2,7 +2,7 @@ import { PassThrough } from 'node:stream';
 import { createInterface } from 'node:readline';
 import { once } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createMcpHandler, startMcpStdio } from '../server.mjs';
+import { createMcpHandler, startMcpStdio, filterAuthorizedPrompts } from '../server.mjs';
 import { isLoopbackApiUrl, isValidMcpTimeout, parseMcpAllowedTools } from '../runtime-config.mjs';
 
 const ALL_TOOL_NAMES = [
@@ -122,6 +122,24 @@ describe('MCP protocol logic coverage', () => {
   expect(await handler(request('unknown/method'))).toMatchObject({ error: { code: -32601 } });
  });
 
+
+ it('fails closed for prompts without explicit non-empty tool requirements', () => {
+  const candidates = [
+   { name: 'approved_prompt' },
+   { name: 'future_prompt_without_mapping' },
+   { name: 'empty_requirement_prompt' },
+  ];
+  const requirements = new Map([
+   ['approved_prompt', ['get_net_worth_summary']],
+   ['empty_requirement_prompt', []],
+  ]);
+  const available = filterAuthorizedPrompts(
+   candidates,
+   requirements,
+   new Set(['get_net_worth_summary']),
+  );
+  expect(available.map((prompt) => prompt.name)).toEqual(['approved_prompt']);
+ });
 
  it('denies access by default and prevents direct invocation without a grant', async () => {
   const denied = createMcpHandler();
