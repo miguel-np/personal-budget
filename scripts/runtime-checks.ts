@@ -27,7 +27,7 @@ export function supportsNodeVersion(version: string): boolean {
 export function supportsNpmVersion(version: string): boolean {
   const parts = versionParts(version);
   if (!parts) return false;
-  const [major, minor] = parts;
+  const [major, minor, patch] = parts;
   return major > 11 || (major === 11 && (minor > 21 || (minor === 21 && patch >= 3)));
 }
 export function safeConfigFailure(error: unknown): string {
