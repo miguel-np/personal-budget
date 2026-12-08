@@ -67,8 +67,8 @@ export interface AppDependencies {
   readonly repository: BudgetRepository;
   readonly config: AppConfig;
   readonly logger?: FastifyServerOptions['logger'];
-  /** Test seam for the request-body receive timeout; production remains 30 seconds. */
-  readonly requestTimeoutMs?: number;
+  /** Test seam for the socket inactivity timeout; production remains 30 seconds. */
+  readonly connectionTimeoutMs?: number;
   /** Test seam; production defaults to the configured SearXNG provider. */
   readonly webSearchProvider?: WebSearchProvider;
 }
@@ -147,7 +147,8 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     },
     logController: new LogController({ disableRequestLogging: true }),
     bodyLimit: 1_048_576,
-    requestTimeout: dependencies.requestTimeoutMs ?? 30_000,
+    connectionTimeout: dependencies.connectionTimeoutMs ?? 30_000,
+    requestTimeout: 30_000,
     routerOptions: { maxParamLength: 128 },
     forceCloseConnections: true,
   });
