@@ -1,6 +1,6 @@
 import { parseCsvMoney, parseDate, type DateFormat } from './csv-import.js';
 import type { OfxParseResult } from './ofx-import.js';
-import { stableDigest } from './movement-api.js';
+import { stableDigest } from './stable-digest.js';
 import type { ImportRecord, ImportSourceOptions, MovementCategory } from './movement-types.js';
 
 export interface CsvColumns {
@@ -114,8 +114,8 @@ function rowCandidate(
   const normalizedDescription = normalizeText(description);
   const normalizedSourceId = normalizeSourceId(sourceId);
   const identityKey = normalizedSourceId
-    ? options.accountId + '|source|' + normalizedSourceId
-    : options.accountId + '|content|' + parsedDate + '|' + amountMinor + '|' + normalizedDescription;
+    ? JSON.stringify([options.accountId, 'source', normalizedSourceId])
+    : JSON.stringify([options.accountId, 'content', parsedDate, amountMinor, normalizedDescription]);
   // Category is deliberately part of the payload signature, not identity. A
   // category remapping must not mint a new transaction ID, but conflicting
   // categories for the same source identity must be reviewed rather than chosen.
