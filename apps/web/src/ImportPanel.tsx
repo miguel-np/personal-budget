@@ -96,6 +96,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
   const [manualReviewAcknowledged, setManualReviewAcknowledged] = useState(false);
   const version = useRef(0);
   const fileReadVersion = useRef(0);
+  const operationVersion = useRef(0);
   const [result, setResult] = useState<ImportResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -221,6 +222,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     }
   }
   function updateColumn(key: keyof CsvColumns, value: string) {
+    version.current += 1;
     const splitColumn = key === 'debit' || key === 'credit';
     setColumns((current) => ({ ...current, [key]: value, ...(splitColumn ? { amount: '' } : {}) }));
     setRecords(null);
@@ -228,8 +230,10 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     setCsvAnalysis(null);
     setCsvDuplicatePolicy(null);
     setCsvValidOnlyAcknowledged(false);
+    setReconciliationPreviewReady(false);
+    setManualReviewAcknowledged(false);
   }
-  function resolveRecords(): ImportRecord[] | null {
+  async function resolveRecords(): Promise<ImportRecord[] | null> {
     if (fileFormat === 'ofx') {
       if (ofxParsed?.rejected.length && !ofxRejectedAcknowledged) {
         setMessage('Confirma que deseas continuar solo con los registros OFX válidos y omitir los rechazados.');
@@ -238,7 +242,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
       return ofxPreviewRecords(ofxParsed, selectedNativeCurrency, ofxAcknowledged);
     }
     if (fileFormat !== 'csv' || !csvRows.length) throw new Error('Carga primero un archivo CSV con cabecera y datos.');
-    const analysis = buildCsvRecords(csvRows, categories, {
+    const analysis = await buildCsvRecords(csvRows, categories, {
       accountId, expectedColumns: headers.length, columns, dateFormat, decimalSeparator, invertSign,
     }, csvDuplicatePolicy);
     setCsvAnalysis(analysis);
@@ -262,6 +266,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
   }
 
   async function previewImport() {
+    const operationId = ++operationVersion.current;
     setError('');
     setMessage('');
     // A failed re-preview must not leave an older import confirmation actionable.
@@ -274,7 +279,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     const startVersion = version.current;
     try {
       requireOpenAccount('Selecciona explícitamente una cuenta de destino abierta.');
-      const resolved = resolveRecords();
+      const resolved = await resolveRecords();
       if (!resolved) return;
       const response = await sendImport('/api/v1/import/preview', previewAccount, resolved, sourceOptions());
       if (startVersion !== version.current || previewAccount !== accountId) return;
@@ -286,11 +291,12 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'No se ha podido previsualizar la importación.');
     } finally {
-      setBusy(false);
+      if (operationId === operationVersion.current) setBusy(false);
     }
   }
   async function commitImport() {
     if (!records) return;
+    const operationId = ++operationVersion.current;
     if (recoveryState !== 'none' && (!reconciliationPreviewReady || !manualReviewAcknowledged)) {
       setError('Después de un resultado parcial o incierto, vuelve a previsualizar y confirma que has revisado manualmente Actual antes de reenviar.');
       return;
@@ -339,7 +345,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
         setError(caught instanceof Error ? caught.message : 'No se ha podido confirmar la importación.');
       }
     } finally {
-      setBusy(false);
+      if (operationId === operationVersion.current) setBusy(false);
     }
   }
 
@@ -375,9 +381,9 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
           accountSelected={Boolean(accountId)}
           selectedCurrency={selectedNativeCurrency}
           acknowledged={ofxAcknowledged}
-          onAcknowledge={(checked) => { setOfxAcknowledged(checked); setRecords(null); setResult(null); setError(''); }}
+          onAcknowledge={(checked) => { version.current += 1; setOfxAcknowledged(checked); setRecords(null); setResult(null); setError(''); setReconciliationPreviewReady(false); setManualReviewAcknowledged(false); }}
           rejectedAcknowledged={ofxRejectedAcknowledged}
-          onAcknowledgeRejected={(checked) => { setOfxRejectedAcknowledged(checked); setRecords(null); setResult(null); }}
+          onAcknowledgeRejected={(checked) => { version.current += 1; setOfxRejectedAcknowledged(checked); setRecords(null); setResult(null); setReconciliationPreviewReady(false); setManualReviewAcknowledged(false); }}
         />
       ) : null}
       {fileFormat === 'csv' && headers.length ? <CsvMapping headers={headers} rows={csvRows} columns={columns} options={columnOptions} onChange={updateColumn} /> : null}
@@ -386,9 +392,9 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
           rejected={csvAnalysis.rejected}
           duplicateGroups={csvAnalysis.duplicateGroups}
           duplicatePolicy={csvDuplicatePolicy}
-          onDuplicatePolicy={(policy) => { setCsvDuplicatePolicy(policy); setRecords(null); setResult(null); }}
+          onDuplicatePolicy={(policy) => { version.current += 1; setCsvDuplicatePolicy(policy); setRecords(null); setResult(null); setReconciliationPreviewReady(false); setManualReviewAcknowledged(false); }}
           validOnlyAcknowledged={csvValidOnlyAcknowledged}
-          onValidOnlyAcknowledged={(checked) => { setCsvValidOnlyAcknowledged(checked); setRecords(null); setResult(null); }}
+          onValidOnlyAcknowledged={(checked) => { version.current += 1; setCsvValidOnlyAcknowledged(checked); setRecords(null); setResult(null); setReconciliationPreviewReady(false); setManualReviewAcknowledged(false); }}
         />
       ) : null}
       {records ? <CsvPreview records={records} categories={categories} accountName={selectedAccount?.name} result={result} currency={importCurrency} /> : null}
