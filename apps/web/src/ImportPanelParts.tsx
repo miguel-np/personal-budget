@@ -1,0 +1,222 @@
+import type { ChangeEvent } from 'react';
+import { CsvDiagnostics, CsvMapping, CsvPreview, OfxSummary } from './ImportParts.js';
+import { FormAlert } from './MovementFormAlert.js';
+import { LoadingState } from './AsyncStates.js';
+import type { DateFormat, Delimiter } from './csv-import.js';
+import type { OfxParseResult } from './ofx-import.js';
+import type { CsvBuildResult, CsvColumns, CsvDuplicatePolicy } from './movement-csv.js';
+import type { ImportRecord, ImportResult, MovementAccount, MovementCategory } from './movement-types.js';
+
+export type FileFormat = 'csv' | 'ofx';
+export type RecoveryState = 'none' | 'partial' | 'unknown';
+
+interface ImportSourceFieldsProps {
+  openAccounts: readonly MovementAccount[];
+  accountId: string;
+  fileName: string;
+  fileFormat: FileFormat | null;
+  csvRows: readonly string[][];
+  delimiter: Delimiter;
+  decimalSeparator: ',' | '.';
+  dateFormat: DateFormat;
+  invertSign: boolean;
+  disabled: boolean;
+  onFileChange: (event: ChangeEvent<HTMLInputElement>) => void;
+  onAccountChange: (value: string) => void;
+  onDelimiterChange: (value: Delimiter) => void;
+  onDecimalSeparatorChange: (value: ',' | '.') => void;
+  onDateFormatChange: (value: DateFormat) => void;
+  onSignChange: (invert: boolean) => void;
+}
+
+export function ImportSourceFields(props: ImportSourceFieldsProps) {
+  const {
+    openAccounts, accountId, fileName, fileFormat, csvRows, delimiter, decimalSeparator, dateFormat,
+    invertSign, disabled, onFileChange, onAccountChange, onDelimiterChange, onDecimalSeparatorChange,
+    onDateFormatChange, onSignChange,
+  } = props;
+  return (
+    <>
+      <fieldset className="form-section import-source-fields">
+        <legend>Archivo, cuenta y formato</legend>
+        <div className="csv-controls-top">
+          <label className="field-label">Archivo CSV u OFX<input type="file" accept=".csv,text/csv,.ofx,application/x-ofx,application/ofx" disabled={disabled} onChange={onFileChange} /></label>
+          <label className="field-label">Cuenta destino<select value={accountId} disabled={disabled} onChange={(event) => onAccountChange(event.currentTarget.value)} required><option value="">Selecciona cuenta destino…</option>{openAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
+          <label className="field-label">Delimitador<select value={delimiter === '\t' ? 'tab' : delimiter} disabled={disabled} onChange={(event) => onDelimiterChange(event.currentTarget.value === 'tab' ? '\t' : event.currentTarget.value as Delimiter)}><option value=";">Punto y coma (;)</option><option value=",">Coma (,)</option><option value="tab">Tabulador</option></select></label>
+          <label className="field-label">Separador decimal<select value={decimalSeparator} disabled={disabled} onChange={(event) => onDecimalSeparatorChange(event.currentTarget.value as ',' | '.') }><option value=",">Coma (12,34)</option><option value=".">Punto (12.34)</option></select></label>
+          <label className="field-label">Formato de fecha<select value={dateFormat} disabled={disabled} onChange={(event) => onDateFormatChange(event.currentTarget.value as DateFormat)}><option value="iso">AAAA-MM-DD</option><option value="dmy">DD/MM/AAAA</option><option value="mdy">MM/DD/AAAA</option></select></label>
+          <label className="field-label">Signo del importe<select value={invertSign ? 'invert' : 'signed'} disabled={disabled} onChange={(event) => onSignChange(event.currentTarget.value === 'invert')}><option value="signed">Mantener signo del archivo</option><option value="invert">Invertir signo del importe</option></select></label>
+        </div>
+      </fieldset>
+      {fileName ? <p className="file-caption">Archivo cargado: <strong>{fileName}</strong>{fileFormat === 'ofx' ? ' · Extracto OFX local' : ' · ' + csvRows.length + ' filas de datos'}</p> : null}
+    </>
+  );
+}
+
+interface ImportParsedSourceProps {
+  fileFormat: FileFormat | null;
+  ofxParsed: OfxParseResult | null;
+  csvRows: readonly string[][];
+  headers: readonly string[];
+  columns: CsvColumns;
+  columnOptions: readonly { value: string; label: string }[];
+  accountId: string;
+  selectedNativeCurrency: string;
+  selectedAccountName: string | undefined;
+  isOfx: boolean;
+  ofxCurrencyMismatch: boolean;
+  ofxNeedsAcknowledgement: boolean;
+  ofxAcknowledged: boolean;
+  ofxRejectedAcknowledged: boolean;
+  csvAnalysis: CsvBuildResult | null;
+  csvDuplicatePolicy: CsvDuplicatePolicy | null;
+  csvValidOnlyAcknowledged: boolean;
+  records: readonly ImportRecord[] | null;
+  categories: readonly MovementCategory[];
+  result: ImportResult | null;
+  importCurrency: string;
+  disabled: boolean;
+  onOfxAcknowledged: (checked: boolean) => void;
+  onOfxRejectedAcknowledged: (checked: boolean) => void;
+  onColumnChange: (key: keyof CsvColumns, value: string) => void;
+  onDuplicatePolicy: (policy: CsvDuplicatePolicy) => void;
+  onValidOnlyAcknowledged: (checked: boolean) => void;
+}
+
+export function ImportParsedSource(props: ImportParsedSourceProps) {
+  const {
+    fileFormat, ofxParsed, csvRows, headers, columns, columnOptions, accountId, selectedNativeCurrency,
+    selectedAccountName, isOfx, ofxCurrencyMismatch, ofxNeedsAcknowledgement, ofxAcknowledged,
+    ofxRejectedAcknowledged, csvAnalysis, csvDuplicatePolicy, csvValidOnlyAcknowledged, records,
+    categories, result, importCurrency, disabled, onOfxAcknowledged, onOfxRejectedAcknowledged,
+    onColumnChange, onDuplicatePolicy, onValidOnlyAcknowledged,
+  } = props;
+  return (
+    <>
+      {isOfx ? (
+        <OfxSummary
+          parsed={ofxParsed!}
+          mismatch={ofxCurrencyMismatch}
+          needsAcknowledgement={ofxNeedsAcknowledgement}
+          accountSelected={Boolean(accountId)}
+          selectedCurrency={selectedNativeCurrency}
+          acknowledged={ofxAcknowledged}
+          onAcknowledge={onOfxAcknowledged}
+          rejectedAcknowledged={ofxRejectedAcknowledged}
+          onAcknowledgeRejected={onOfxRejectedAcknowledged}
+          disabled={disabled}
+        />
+      ) : null}
+      {fileFormat === 'csv' && headers.length ? <CsvMapping headers={headers} rows={csvRows} columns={columns} options={columnOptions} onChange={onColumnChange} disabled={disabled} /> : null}
+      {csvAnalysis ? (
+        <CsvDiagnostics
+          rejected={csvAnalysis.rejected}
+          duplicateGroups={csvAnalysis.duplicateGroups}
+          duplicatePolicy={csvDuplicatePolicy}
+          onDuplicatePolicy={onDuplicatePolicy}
+          validOnlyAcknowledged={csvValidOnlyAcknowledged}
+          onValidOnlyAcknowledged={onValidOnlyAcknowledged}
+          disabled={disabled}
+        />
+      ) : null}
+      {records ? <CsvPreview records={records} categories={categories} accountName={selectedAccountName} result={result} currency={importCurrency} /> : null}
+    </>
+  );
+}
+
+interface ImportRecoveryPanelProps {
+  state: RecoveryState;
+  result: ImportResult | null;
+  previewReady: boolean;
+  acknowledged: boolean;
+  onAcknowledge: (checked: boolean) => void;
+}
+
+export function ImportRecoveryPanel({ state, result, previewReady, acknowledged, onAcknowledge }: ImportRecoveryPanelProps) {
+  if (state === 'none') return null;
+  return (
+    <fieldset className="form-section import-recovery">
+      <legend>Recuperación tras resultado {state === 'partial' ? 'parcial' : 'incierto'}</legend>
+      <FormAlert error>
+        {state === 'partial'
+          ? 'Actual informó de errores parciales; algunos movimientos pueden haberse importado o actualizado. No se ha repetido ninguna escritura.'
+          : 'No se recibió una confirmación verificable. La escritura pudo haberse aplicado en Actual aunque la respuesta se perdiera.'}
+        {' '}Consulta la cuenta destino y comprueba los movimientos antes de autorizar otro envío.
+      </FormAlert>
+      {result ? (
+        <p className="tool-hint">
+          Último resultado parcial de Actual: {result.added} añadidos, {result.updated} actualizados y {result.errors} errores.
+        </p>
+      ) : null}
+      {previewReady ? (
+        <label className="field-label">
+          <input type="checkbox" checked={acknowledged} onChange={(event) => onAcknowledge(event.currentTarget.checked)} />
+          He revisado manualmente el resultado en Actual y autorizo continuar tras esta nueva previsualización.
+        </label>
+      ) : <p className="tool-hint">Ejecuta una nueva previsualización de solo lectura después de revisar Actual. La confirmación seguirá bloqueada hasta que autorices expresamente el reenvío.</p>}
+    </fieldset>
+  );
+}
+
+interface ImportActionButtonsProps {
+  busy: boolean;
+  previewBlocked: boolean;
+  recoveryState: RecoveryState;
+  records: readonly ImportRecord[] | null;
+  previewAccountId: string;
+  accountId: string;
+  reconciliationPreviewReady: boolean;
+  manualReviewAcknowledged: boolean;
+  onPreview: () => void;
+  onCommit: () => void;
+  onCancel: () => void;
+}
+
+export function ImportActionButtons(props: ImportActionButtonsProps) {
+  const {
+    busy, previewBlocked, recoveryState, records, previewAccountId, accountId,
+    reconciliationPreviewReady, manualReviewAcknowledged, onPreview, onCommit, onCancel,
+  } = props;
+  const canConfirm = records !== null && previewAccountId === accountId;
+  const confirmDisabled = busy || (recoveryState !== 'none' && (!reconciliationPreviewReady || !manualReviewAcknowledged));
+  return (
+    <>
+      {busy ? <LoadingState message="Procesando el archivo o la operación local…" compact /> : null}
+      <div className="tool-actions">
+        <button className="button primary" type="button" disabled={previewBlocked} onClick={onPreview}>{busy ? 'Analizando…' : recoveryState !== 'none' ? 'Volver a previsualizar para conciliar' : 'Validar y previsualizar'}</button>
+        {canConfirm ? <button className="button primary" type="button" disabled={confirmDisabled} onClick={onCommit}>{busy ? 'Importando…' : 'Confirmar importación (' + records.length + ')'}</button> : null}
+        {records ? <button className="button secondary" type="button" disabled={busy} onClick={onCancel}>Cancelar</button> : null}
+      </div>
+    </>
+  );
+}
+
+export function ImportOutcomeMessages({ result, message, error }: { result: ImportResult | null; message: string; error: string }) {
+  return (
+    <>
+      {result ? <FormAlert>{resultText(result)}</FormAlert> : null}
+      {message ? <FormAlert>{message}</FormAlert> : null}
+      {error ? <FormAlert error>{error}</FormAlert> : null}
+    </>
+  );
+}
+
+export function ImportPanelHeading() {
+  return <div className="panel-heading"><div><p className="eyebrow">EXTRACTO LOCAL</p><h4>CSV / OFX con previsualización y conciliación</h4></div><span className="muted-label">Máx. 350 KB / 2.000 operaciones</span></div>;
+}
+
+export function ImportPanelGuidance() {
+  return (
+    <>
+      <p className="tool-hint">Los archivos se leen y procesan localmente en el navegador. Selecciona la cuenta destino de forma explícita y revisa los registros, advertencias y posibles coincidencias antes de confirmar. OFX admite SGML 1.02/1.03 y XML OFX 2.x; no se admiten QFX, QIF ni CAMT. Consulta la <a href="https://github.com/miguel-np/personal-budget/blob/main/docs/ofx-import.md" target="_blank" rel="noreferrer">guía de importación OFX</a>.</p>
+      <p className="tool-hint">Los IDs CSV generados por versiones anteriores (basados en el número de fila) no se migran automáticamente. Antes de reimportar un extracto que ya se cargó anteriormente, revisa los movimientos en Actual y compara el periodo para evitar duplicados.</p>
+    </>
+  );
+}
+
+function resultText(result: ImportResult): string {
+  return result.dryRun
+    ? 'Previsualización: ' + result.added + ' nuevos, ' + result.updated + ' posibles coincidencias, ' + result.errors + ' errores.'
+    : 'Resultado confirmado: ' + result.added + ' añadidos, ' + result.updated + ' actualizados, ' + result.errors + ' errores.';
+}
+

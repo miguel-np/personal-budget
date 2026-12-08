@@ -5,6 +5,7 @@ import { BudgetRepositoryError, isIsoDate, validatePeriod } from '@personal-budg
 import { z } from 'zod';
 import type { ActualAdapterConfig, ActualApiContract } from './actual-api-contract.js';
 import { mapActualAccount, mapActualCategory } from './actual-api-contract.js';
+import { applyImportedUpdates, planImportedRecords, transactionMatchesUpdate } from './import-reconciliation.js';
 
 export class ActualAdapterError extends BudgetRepositoryError {
   public constructor(code: BudgetRepositoryErrorCode, message: string) {
@@ -44,32 +45,6 @@ const TransactionStructureUpdateSchema = z.object({
   }).passthrough()).min(1).optional(),
 }).strict().refine((value) => Object.keys(value).length > 0, 'At least one supported transaction field is required');
 
-function transactionMatchesUpdate(actual: BudgetTransaction, expected: TransactionStructureUpdate): boolean {
-  if (expected.date !== undefined && actual.date !== expected.date) return false;
-  if (expected.amount !== undefined && actual.amount !== expected.amount) return false;
-  if (expected.imported_payee !== undefined && actual.imported_payee !== expected.imported_payee) return false;
-  if (expected.category !== undefined && (actual.category ?? null) !== expected.category) return false;
-  if (expected.notes !== undefined && (actual.notes ?? '') !== expected.notes) return false;
-  if (expected.cleared !== undefined && Boolean(actual.cleared) !== expected.cleared) return false;
-  if (expected.is_parent !== undefined && Boolean(actual.is_parent) !== expected.is_parent) return false;
-  if (expected.subtransactions !== undefined) {
-    const actualChildren = actual.subtransactions ?? [];
-    if (actualChildren.length !== expected.subtransactions.length) return false;
-    const byId = new Map(actualChildren.map((child) => [child.id, child]));
-    for (const child of expected.subtransactions) {
-      const saved = byId.get(child.id);
-      if (!saved || saved.account !== child.account || saved.date !== child.date || saved.amount !== child.amount ||
-          (saved.category ?? null) !== (child.category ?? null) || (saved.notes ?? '') !== (child.notes ?? '') ||
-          (saved.parent_id ?? null) !== (child.parent_id ?? null) ||
-          (child.is_child !== undefined && Boolean(saved.is_child) !== child.is_child) ||
-          (child.is_parent !== undefined && Boolean(saved.is_parent) !== child.is_parent) ||
-          (child.cleared !== undefined && Boolean(saved.cleared) !== child.cleared) ||
-          (child.imported_payee !== undefined && (saved.imported_payee ?? null) !== child.imported_payee) ||
-          (child.payee_name !== undefined && (saved.payee_name ?? null) !== child.payee_name)) return false;
-    }
-  }
-  return true;
-}
 
 const CategoryBatchSchema = z.array(z.object({
   transactionId: IdentifierSchema,
@@ -110,10 +85,7 @@ function omitUndefinedImportFields(
   };
 }
 
-/**
- * Serializes operations because the official Actual API owns one active budget
- * session. Raw upstream failures are intentionally replaced with safe errors.
- */
+
 export class ActualBudgetAdapter implements BudgetRepository {
   private readonly dataDir: string;
   private operationQueue: Promise<void> = Promise.resolve();
@@ -461,14 +433,31 @@ export class ActualBudgetAdapter implements BudgetRepository {
     return this.enqueue(async () => {
       const dryRun = options.dryRun ?? true;
       const normalizedRecords = parsedRecords.data.map(omitUndefinedImportFields);
-      const result = await this.api.importTransactions(parsedAccountId.data, normalizedRecords, {
+      const plan = await planImportedRecords(this.api, parsedAccountId.data, normalizedRecords);
+      if (plan.errors.length > 0) return { errors: plan.errors, added: [], updated: [] };
+
+      const updateResult = dryRun
+        ? { updated: plan.updates.map((update) => update.transaction.id), errors: [] }
+        : await applyImportedUpdates(this.api, parsedAccountId.data, plan.updates);
+      if (updateResult.errors.length > 0) {
+        return { errors: updateResult.errors, added: [], updated: updateResult.updated };
+      }
+
+      if (plan.recordsToImport.length === 0) {
+        return { errors: [], added: [], updated: updateResult.updated };
+      }
+      const result = await this.api.importTransactions(parsedAccountId.data, plan.recordsToImport, {
         dryRun,
         reimportDeleted: false,
         defaultCleared: false,
         payeeNameNormalization: 'original',
       });
       if (!dryRun) await this.api.sync();
-      return result;
+      return {
+        errors: result.errors,
+        added: result.added,
+        updated: [...new Set([...result.updated, ...updateResult.updated])],
+      };
     });
   }
 

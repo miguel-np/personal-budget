@@ -8,6 +8,8 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Se actualiza el runtime de desarrollo y CI a Node.js 26.14.0 LTS con npm 11.21.3; se sincronizan `engines`, el diagnóstico local, las pruebas y la documentación de instalación.
 
 ### Fixed
+- CSV/OFX: parser CSV con UTF-8 estricto y límites de bytes, filas, columnas y celdas; identidad CSV SHA-256 estable por cuenta/operación; diagnóstico de filas inválidas y duplicados con decisión explícita; rechazo de identidades de origen incompatibles y campos OFX singleton repetidos.
+- Importaciones: preconciliación AQL por cuenta e imported_id, no-op para operaciones ya persistidas, actualización verificada de movimientos existentes y bloqueo ante colisiones; conservar conteos parciales, distinguir fallos rechazados/parciales/inciertos, bloquear reenvíos directos tras escrituras parciales o con respuesta perdida y exigir nueva previsualización más revisión manual. Lecturas asíncronas y previsualizaciones obsoletas quedan invalidadas al cambiar el origen o su configuración.
 - La planificación descuenta los reembolsos categorizados como gasto y mantiene sin clasificar los abonos positivos sin categoría.
 - El patrimonio utiliza la divisa manual de una cuenta cuando Actual no proporciona una divisa nativa válida, sin desplazar una divisa nativa válida.
 - El desglose de patrimonio deja de publicar el subtotal neto de Actual cuando la cobertura de sus cuentas incluidas es incompleta.

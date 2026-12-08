@@ -50,7 +50,8 @@
     "acceptance:web-search": "node scripts/web-search-live-acceptance.mjs",
     "quality:repo": "node scripts/quality/repository-checks.mjs",
     "quality:repo:test": "node --test scripts/quality/repository-checks.test.mjs",
-    "test:scripts": "node --test \"scripts/**/*.test.mjs\""
+    "test:scripts": "node --test \"scripts/**/*.test.mjs\"",
+    "test:actual:import-acceptance": "tsx scripts/actual-import-acceptance.ts"
   },
   "dependencies": {
     "@actual-app/api": "26.11.0",

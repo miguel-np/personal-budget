@@ -12,6 +12,7 @@
     "packages/**/*.test.ts",
     "services/**/*.test.ts",
     "apps/**/*.test.ts",
+    "scripts/actual-import-acceptance.ts",
     "vitest.config.ts",
     "scripts/**/*.test.ts"
   ]

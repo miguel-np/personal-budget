@@ -28,7 +28,34 @@ No existe garantía de compatibilidad universal con todos los formatos propietar
 
 ## Importación de datos en `personal-budget`
 
-La importación CSV de la aplicación mantiene el mapeo de columnas existente. La importación OFX propia está limitada a SGML 1.02/1.03 y XML OFX 2.x, y se procesa en el navegador. Para límites, codificaciones, deduplicación y divisas, consulta la [guía de importación OFX](ofx-import.md). Los demás formatos admitidos por Actual no están habilitados en el flujo propio. La app debe usar el flujo de Actual o llamar a sus operaciones soportadas mediante `@actual-app/api`; no debe modificar archivos internos, SQLite de Actual ni ficheros de sincronización. Actual continúa siendo la fuente de verdad.
+El flujo propio admite CSV y OFX; QFX, QIF y CAMT siguen fuera de alcance. Los ficheros se leen y analizan en el navegador. El contenido original no se envía al API: únicamente se transmiten los registros normalizados cuando se solicita una previsualización o una confirmación local. Actual Budget sigue siendo la única fuente de verdad y la conciliación se realiza mediante `@actual-app/api`; no se modifican archivos internos, SQLite ni ficheros de sincronización.
+
+### CSV
+
+- El CSV debe ser UTF-8 válido. Se rechazan UTF-16/UTF-32 y bytes inválidos; no se hace conversión silenciosa.
+- Límites: 350.000 bytes, 2.000 filas de datos, 64 columnas y 2.000 caracteres por celda. Las comillas malformadas, contenido después del cierre de comillas, campos fuera de límite y filas con distinto número de columnas se rechazan.
+- El usuario asigna fecha, concepto, importe firmado o columnas de cargo/abono y, opcionalmente, categoría e identificador bancario estable (por ejemplo, FITID o ID de operación).
+- La identidad nueva se deriva mediante SHA-256 de la cuenta destino y de un identificador de origen normalizado cuando se proporciona. Si no existe, se deriva de fecha, importe en unidades menores y concepto normalizado. El valor bruto del identificador bancario no se incorpora al identificador importado.
+- Un mismo identificador de origen con datos incompatibles se rechaza; no se selecciona una de sus versiones silenciosamente. Las filas inválidas se aíslan con diagnósticos que solo indican número de fila y tipo de error. La aplicación exige confirmar expresamente que se importarán solo las filas válidas.
+- Las filas exactas repetidas se agrupan antes de la previsualización. El usuario debe decidir entre omitir copias o conservar cada repetición como operación independiente. La primera copia conserva el mismo ID aunque cambie la cantidad de repeticiones del archivo; las copias adicionales llevan sufijos de ocurrencia.
+- Sin identificador bancario no existe deduplicación universal infalible: dos operaciones legítimas pueden coincidir en fecha, importe y concepto. La aplicación no borra duplicados ambiguos automáticamente.
+
+**Compatibilidad de CSV históricos:** versiones anteriores derivaban `imported_id` del número de fila, contenido y categoría. Esos IDs ya guardados no se migran automáticamente y no coincidirán necesariamente con los nuevos IDs. El algoritmo actual no incorpora el número de fila ni la categoría; aun así, no puede reconstruir el ID histórico ni garantizar que Actual concilie automáticamente esos registros. Antes de volver a importar un periodo procesado con una versión anterior, revisa los movimientos en Actual y realiza una comparación/conciliación manual respaldada.
+
+### OFX
+
+La importación OFX propia está limitada a SGML 1.02/1.03 y XML OFX 2.x y tiene sus propios límites, normalización, control de divisas e identidad por FITID. Consulta la [guía de importación OFX](ofx-import.md) para el detalle del perfil soportado, codificaciones y tratamiento de registros rechazados o repetidos.
+
+### Confirmación, resultados parciales y recuperación
+
+- La previsualización usa `dryRun: true`; cancelar antes de confirmar no escribe movimientos. La confirmación requiere una acción explícita.
+- Actual recibe `reimportDeleted: false`; los movimientos previamente eliminados no se reimportan automáticamente.
+- Para registros con `imported_id`, el adaptador consulta la cuenta destino y esos identificadores mediante AQL oficial de Actual en lotes acotados. Si AQL no está disponible, la consulta excede el límite de seguridad o hay varias coincidencias para un mismo ID, la importación se bloquea sin escribir. No se usa un fallback por fechas que pudiera pasar por alto una operación cuya fecha cambió.
+- Si el ID ya existe y el contenido importado coincide, la operación es un no-op. Si cambian campos importables, se actualiza la transacción existente por su ID de Actual, se sincroniza y se verifica su lectura antes de informar el resultado. Los campos que no forman parte del extracto no se sobrescriben.
+- La API local conserva los conteos de añadidos, actualizados y errores que Actual devuelve, pero nunca expone los detalles internos del proveedor.
+- Si Actual informa de errores parciales o se pierde una respuesta después de enviar la confirmación, el resultado se considera parcial o incierto. La interfaz bloquea un segundo envío directo y no reintenta escrituras automáticamente.
+- En esos casos revisa la cuenta en Actual, ejecuta una nueva previsualización de solo lectura y confirma manualmente que has revisado el resultado antes de autorizar otro envío. Este control reduce reintentos a ciegas; no convierte la importación en una transacción distribuida ni permite deshacer automáticamente las escrituras ya aceptadas.
+
 
 ## Exportación local de movimientos e informes
 
