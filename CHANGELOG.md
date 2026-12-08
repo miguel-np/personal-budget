@@ -12,6 +12,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Se actualiza el override y la resolución de desarrollo `minimatch` a 11.0.10 para corregir GHSA-3924-r96c-gp9w, manteniendo sincronizados `package.json` y `package-lock.json`.
 
 ### Added
+- Servidor MCP v0.3.0: acceso financiero denegado por defecto, concesiones explícitas por herramienta y prompts filtrados por permisos; la conexión stdio no garantiza que el cliente/modelo no reenvíe datos a un proveedor remoto.
 - Servidor MCP v0.2.0: cinco herramientas de lectura (`get_financial_findings`, `get_budget_alerts`, `get_budget_improvement_context`, `project_cash_flow`, `get_net_worth_summary`; 12 en total) y cinco prompts (`monthly_financial_review`, `budget_coaching`, `cash_flow_review`, `recurring_payment_audit`, `wealth_review`). Siguen siendo de consulta o simulación no persistente; ver [MCP](docs/mcp.md).
 - Seis Skills del proyecto en `.agents/skills/` (`personal-finance-review`, `budget-coach`, `cash-flow-review`, `recurring-payment-audit`, `wealth-review`, `tax-research`), documentadas en [Workflows y Skills de IA](docs/ai-workflows.md). No se cargan en el chat Ollama integrado.
 - Auditoría focalizada de dependencias, secretos, SSRF, XSS y CSRF; CSP adicional para los documentos HTML locales de impresión.
