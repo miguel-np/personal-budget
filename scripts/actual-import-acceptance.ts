@@ -193,7 +193,7 @@ async function verifyImports(): Promise<void> {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   verifyImports().catch(() => {
-    process.stderr.write('Synthetic Actual import acceptance failed. Review the isolated CI job; error details are intentionally not logged.\n');
+    process.stderr.write('Synthetic Actual import acceptance failed during phase: ' + acceptancePhase + '. No financial payload was logged.\n');
     process.exitCode = 1;
   });
 }
