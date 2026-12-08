@@ -55,12 +55,12 @@ function createRepository(overrides: Partial<BudgetRepository> = {}): BudgetRepo
   };
 }
 
-async function createListeningApp(repository: BudgetRepository) {
+async function createListeningApp(repository: BudgetRepository, apiMaxInFlightRequests = 96) {
   const directory = await mkdtemp(join(tmpdir(), 'personal-budget-api-load-test-'));
   temporaryDirectories.push(directory);
   const app = await buildApp({
     repository,
-    config: { ...baseConfig, actualDataDir: directory },
+    config: { ...baseConfig, actualDataDir: directory, apiMaxInFlightRequests },
     logger: false,
   });
   openApps.push(app);
@@ -82,14 +82,17 @@ describe('synthetic API load and recovery contracts', () => {
     const started = new Promise<void>((resolve) => { markStarted = resolve; });
     let release!: () => void;
     const providerGate = new Promise<void>((resolve) => { release = resolve; });
+    let markProviderFinished!: () => void;
+    const providerFinished = new Promise<void>((resolve) => { markProviderFinished = resolve; });
     const repository = createRepository({
       listTransactions: vi.fn(async () => {
         markStarted();
         await providerGate;
+        markProviderFinished();
         return transactions;
       }),
     });
-    const { baseUrl } = await createListeningApp(repository);
+    const { baseUrl } = await createListeningApp(repository, 1);
     const controller = new AbortController();
     const abandonedRequest = fetch(
       baseUrl + '/api/v1/reports/summary?startDate=2026-11-01&endDate=2026-11-15',
@@ -99,7 +102,17 @@ describe('synthetic API load and recovery contracts', () => {
       await started;
       controller.abort();
       await expect(abandonedRequest).rejects.toMatchObject({ name: 'AbortError' });
-      // Keep the provider promise unresolved: health must not wait for that caller.
+
+      // The client has disconnected, but the repository operation is still
+      // running. Keep its capacity slot until that work actually settles.
+      const stillBusy = await fetch(
+        baseUrl + '/api/v1/reports/summary?startDate=2026-11-01&endDate=2026-11-15',
+      );
+      expect(stillBusy.status).toBe(503);
+      expect(stillBusy.headers.get('retry-after')).toBe('1');
+      expect((await stillBusy.json()).error.code).toBe('API_OVERLOADED');
+
+      // Health must remain available while normal API work is saturated.
       const health = await fetch(baseUrl + '/health', { signal: AbortSignal.timeout(3_000) });
       expect(health.status).toBe(200);
       expect(await health.json()).toEqual({ status: 'ok', service: 'personal-budget-api' });
@@ -107,6 +120,15 @@ describe('synthetic API load and recovery contracts', () => {
       release();
       await abandonedRequest.catch(() => undefined);
     }
+
+    await providerFinished;
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    const recovered = await fetch(
+      baseUrl + '/api/v1/reports/summary?startDate=2026-11-01&endDate=2026-11-15',
+      { signal: AbortSignal.timeout(3_000) },
+    );
+    expect(recovered.status).toBe(200);
+    await recovered.arrayBuffer();
   }, 15_000);
 
   it('sanitizes provider failures and serves later requests after the failed operation', async () => {
