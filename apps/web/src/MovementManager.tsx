@@ -881,8 +881,7 @@ export function MovementManager(props: MovementManagerProps) {
                 ? 'Esta parte se guarda reenviando el desglose completo con todos sus IDs. Categoría y notas pertenecen a esta parte; fecha, concepto y conciliación afectan al movimiento padre. Cambiar el importe recalcula el total del padre.'
                 : 'La cuenta de origen la controla Actual Budget y no se puede cambiar aquí. Los campos se validan en servidor antes de guardar.'}</p>
             <form onSubmit={(event) => { void handleEditSubmit(event); }}>
-              <fieldset className="form-section">
-                <legend>Datos del movimiento</legend>
+              <fieldset className="form-section"><legend>Datos del movimiento</legend>
                 <div className="edit-fields-grid">
                 <label className="field-label">Fecha<input ref={dateInput} autoFocus type="date" required value={draft.date} onChange={(event) => {
                   const nextDate = event.currentTarget.value;
@@ -901,8 +900,7 @@ export function MovementManager(props: MovementManagerProps) {
                 <label className="field-label">Cuenta<input value={accountNames.get(editing.account) ?? 'Cuenta desconocida'} disabled readOnly /></label>
                 <label className="field-label edit-full-width">Notas<textarea rows={3} maxLength={2000} value={draft.notes} onChange={(event) => changeDraft('notes', event.currentTarget.value)} /></label>
                 <label className="check-field edit-full-width"><input type="checkbox" checked={draft.cleared} onChange={(event) => changeDraft('cleared', event.currentTarget.checked)} /> Movimiento conciliado</label>
-                </div>
-              </fieldset>
+                </div></fieldset>
               {editPreview ? (
                 <section className="confirmation-panel" aria-label="Previsualización de cambios">
                   <h4>Previsualización — todavía sin guardar</h4>
