@@ -141,7 +141,7 @@ test('account, file and mapping controls stay locked while an import preview is 
   await expect(fileInput).toBeDisabled();
   await expect(page.locator('.csv-controls-top').getByLabel('Cuenta destino')).toBeDisabled();
   await expect(page.locator('.csv-controls-top').getByLabel('Formato de fecha')).toBeDisabled();
-  await expect(page.getByLabel('Fecha', { exact: true })).toBeDisabled();
+  await expect(page.locator('.csv-mapping-fieldset select').first()).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Confirmar importación (1)' })).toHaveCount(0);
 
   const stateWhilePending = await (await request.get(fixtureApi + '/__test__/state')).json();
