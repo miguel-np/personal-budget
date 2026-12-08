@@ -12,14 +12,6 @@ interface ImportRecord {
   readonly imported_payee: string;
   readonly imported_id: string;
 }
-interface ActualTransaction {
-  readonly id: string;
-  readonly date: string;
-  readonly amount: number;
-  readonly payee_name?: string | null;
-  readonly imported_payee?: string | null;
-  readonly imported_id?: string | null;
-}
 interface ActualImportResult {
   readonly errors: readonly unknown[];
   readonly added: readonly string[];
@@ -59,13 +51,6 @@ function assertSyntheticCiContext(): void {
     throw new Error('Synthetic Actual import acceptance refuses non-loopback Actual servers.');
   }
 }
-const options = {
-  dryRun: true,
-  reimportDeleted: false,
-  defaultCleared: false,
-  payeeNameNormalization: 'original',
-} as const;
-
 async function getAcceptanceContext(): Promise<AcceptanceContext> {
   const fixture = JSON.parse(await readFile(fixturePath, 'utf8')) as Partial<AcceptanceContext>;
   if (typeof fixture.syncId !== 'string' || !fixture.syncId || typeof fixture.accountId !== 'string' || !fixture.accountId) {
