@@ -64,7 +64,7 @@ describe('Actual imported transaction reconciliation', () => {
       errors: [], added: [], updated: [],
     });
     expect(lookup.aqlQuery).toHaveBeenCalledOnce();
-    expect(getTransactions).toHaveBeenCalledWith('account-1', '2026-09-10', '2026-10-10');
+    expect(getTransactions).not.toHaveBeenCalled();
     expect(importTransactions).not.toHaveBeenCalled();
     expect(api.sync).toHaveBeenCalledOnce();
   });
@@ -118,7 +118,7 @@ describe('Actual imported transaction reconciliation', () => {
     ]);
     expect(query.limit).toHaveBeenCalledWith(10_001);
     expect(aqlQuery).toHaveBeenCalledOnce();
-    expect(getTransactions).not.toHaveBeenCalled();
+    expect(getTransactions).toHaveBeenCalledWith('account-1', '2026-09-10', '2026-10-10');
     expect(importTransactions).not.toHaveBeenCalled();
   });
 
