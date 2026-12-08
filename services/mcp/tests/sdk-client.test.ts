@@ -2,9 +2,8 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { once } from 'node:events';
 import { resolve } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { Client } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 
 interface SdkFixture {
   readonly client: Client;
@@ -37,7 +36,10 @@ async function startSdkFixture(handler: (request: IncomingMessage, response: Ser
       PERSONAL_BUDGET_MCP_ALLOWED_TOOLS: allowedTools.join(','),
     },
   });
-  const client = new Client({ name: 'sdk-interop-client', version: '1.0.0' });
+  const client = new Client(
+    { name: 'sdk-interop-client', version: '1.0.0' },
+    { versionNegotiation: { mode: 'legacy' } },
+  );
   await client.connect(transport);
   const fixture: SdkFixture = {
     client,
@@ -75,6 +77,7 @@ function syntheticApi(_request: IncomingMessage, response: ServerResponse): void
 describe('MCP interop through the official MCP SDK client', () => {
   it('handshakes, lists the reviewed tools and returns structured results', async () => {
     const { client } = await startSdkFixture(syntheticApi);
+    expect(client.getProtocolEra()).toBe('legacy');
 
     const tools = await client.listTools();
     const names = tools.tools.map((tool) => tool.name);
@@ -95,10 +98,9 @@ describe('MCP interop through the official MCP SDK client', () => {
     expect(workflow.messages[0]?.content).toMatchObject({ type: 'text' });
 
     const summary = await client.callTool({ name: 'get_monthly_summary', arguments: { month: '2026-10' } });
-    const summaryContent = summary.content as Array<{ type: string; text?: string }>;
     expect(summary.isError).toBe(false);
     expect(summary.structuredContent).toMatchObject({ currency: 'EUR', incomeMinor: 300_000, expenseMinor: 5_734 });
-    expect(summaryContent.some((item) => item.type === 'text' && item.text?.includes('300000'))).toBe(true);
+    expect(summary.content.some((item) => item.type === 'text' && item.text.includes('300000'))).toBe(true);
 
     const spending = await client.callTool({ name: 'get_spending_by_category', arguments: { startDate: '2026-10-01', endDate: '2026-10-31' } });
     expect(spending.structuredContent).toMatchObject({
@@ -112,12 +114,12 @@ describe('MCP interop through the official MCP SDK client', () => {
   it('fails closed for unknown tools and invalid arguments', async () => {
     const { client } = await startSdkFixture(syntheticApi);
 
-    const unknown = await client.callTool({ name: 'run_shell', arguments: { command: 'whoami' } });
-    expect(unknown.isError).toBe(true);
-    expect((unknown as CallToolResult).content.some((item) => item.type === 'text' && /unknown tool/i.test(item.text ?? ''))).toBe(true);
+    await client.listTools();
+    await expect(client.callTool({ name: 'run_shell', arguments: { command: 'whoami' } }))
+      .rejects.toMatchObject({ code: -32602 });
 
-    const invalid = await client.callTool({ name: 'get_monthly_summary', arguments: { month: '2026-99', extra: 'bad' } });
-    expect(invalid.isError).toBe(true);
+    await expect(client.callTool({ name: 'get_monthly_summary', arguments: { month: '2026-99', extra: 'bad' } }))
+      .rejects.toMatchObject({ code: -32602 });
   });
 
   it('reports hypothetical simulations without persisting anything', async () => {
@@ -139,11 +141,8 @@ describe('MCP interop through the official MCP SDK client', () => {
 
     expect((await client.listTools()).tools).toHaveLength(0);
     expect((await client.listPrompts()).prompts).toHaveLength(0);
-    const denied = await client.callTool({ name: 'get_monthly_summary', arguments: { month: '2026-10' } });
-    expect(denied.isError).toBe(true);
-    expect((denied as CallToolResult).content.some((item) =>
-      item.type === 'text' && /not authorized/i.test(item.text ?? ''),
-    )).toBe(true);
+    await expect(client.callTool({ name: 'get_monthly_summary', arguments: { month: '2026-10' } }))
+      .rejects.toMatchObject({ code: -32602 });
     expect(apiRequests).toBe(0);
   });
 
