@@ -282,8 +282,8 @@ export function findExplicitBoeArticleTitles(
   for (const article of requested) {
     const suffix = article.split(' ')[1];
     const number = article.split(' ')[0]!;
-    const matcher = new RegExp('^articulo\\s+' + number + (suffix ? '\\s+' + suffix : '') + '$', 'i');
-    const entry = index.find((block) => matcher.test(normalize(block.title)));
+    const expectedTitle = 'articulo ' + number + (suffix ? ' ' + suffix : '');
+    const entry = index.find((block) => normalize(block.title) === expectedTitle);
     if (entry) found.push(entry);
   }
   return found.slice(0, Math.max(0, Math.min(maximum, MAX_BLOCKS)));
