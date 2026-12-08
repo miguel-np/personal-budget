@@ -4,6 +4,9 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ## [Unreleased]
 
+### Changed
+- Se actualiza el runtime de desarrollo y CI a Node.js 26.14.0 LTS con npm 11.21.3; se sincronizan `engines`, el diagnóstico local, las pruebas y la documentación de instalación.
+
 ### Fixed
 - La planificación descuenta los reembolsos categorizados como gasto y mantiene sin clasificar los abonos positivos sin categoría.
 - El patrimonio utiliza la divisa manual de una cuenta cuando Actual no proporciona una divisa nativa válida, sin desplazar una divisa nativa válida.

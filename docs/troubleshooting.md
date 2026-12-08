@@ -80,7 +80,7 @@ node --version
 npm --version
 ```
 
-Debes obtener Node 26.13.1 y npm 11.20.0. Si `nvm` no existe, revisa su instalación y vuelve a abrir Ubuntu.
+Debes obtener Node 26.14.0 y npm 11.21.3. Si `nvm` no existe, revisa su instalación y vuelve a abrir Ubuntu.
 
 ## 7. Docker no responde desde WSL2
 
