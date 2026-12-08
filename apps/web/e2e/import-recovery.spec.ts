@@ -121,3 +121,37 @@ test('lost commit response is treated as unknown and blocks blind resubmission',
   expect(stateAfterReadOnlyPreview.importPreviewCount).toBe(2);
   expect(stateAfterReadOnlyPreview.commitCount).toBe(1);
 });
+
+
+test('account, file and mapping controls stay locked while an import preview is pending', async ({ page, request }) => {
+  await loadSingleCsv(page);
+  let releasePreview!: () => void;
+  const previewGate = new Promise<void>((resolve) => { releasePreview = resolve; });
+  await page.route('**/api/v1/import/preview', async (route) => {
+    await previewGate;
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ data: { added: 1, updated: 0, errors: 0, submitted: 1, dryRun: true } }),
+    });
+  });
+
+  await page.getByRole('button', { name: 'Validar y previsualizar' }).click();
+  const fileInput = page.getByLabel('Archivo CSV u OFX');
+  await expect(fileInput).toBeDisabled();
+  await expect(page.locator('.csv-controls-top').getByLabel('Cuenta destino')).toBeDisabled();
+  await expect(page.locator('.csv-controls-top').getByLabel('Formato de fecha')).toBeDisabled();
+  await expect(page.getByLabel('Fecha', { exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Confirmar importación (1)' })).toHaveCount(0);
+
+  const stateWhilePending = await (await request.get(fixtureApi + '/__test__/state')).json();
+  expect(stateWhilePending.commitCount).toBe(0);
+  expect(stateWhilePending.importPreviewCount).toBe(0);
+
+  releasePreview();
+  await expect(page.getByRole('cell', { name: 'Movimiento de prueba sintético' })).toBeVisible();
+  await expect(fileInput).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Confirmar importación (1)' })).toBeEnabled();
+  const stateAfterPreview = await (await request.get(fixtureApi + '/__test__/state')).json();
+  expect(stateAfterPreview.commitCount).toBe(0);
+});
