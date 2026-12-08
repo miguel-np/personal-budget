@@ -207,8 +207,21 @@ jobs:
       - name: Bootstrap the isolated Actual test server with a CI-only password
         run: |
           curl --silent --show-error --fail --retry 5 --retry-delay 1 -X POST http://127.0.0.1:5006/account/bootstrap -H 'content-type: application/json' --data "$(node -e 'process.stdout.write(JSON.stringify({password:process.env.ACTUAL_SERVER_PASSWORD}))')"
+      - name: Prepare isolated npm policy for the previous Actual API
+        run: |
+          mkdir -p "$RUNNER_TEMP/actual-api-2611"
+          cat > "$RUNNER_TEMP/actual-api-2611/package.json" <<'EOF'
+          {
+            "private": true,
+            "allowScripts": {
+              "better-sqlite3": true
+            }
+          }
+          EOF
+          printf 'strict-allow-scripts=true\\n' > "$RUNNER_TEMP/actual-api-2611/.npmrc"
       - name: Install Actual API matching the previous server version
-        run: npm install --prefix "$RUNNER_TEMP/actual-api-2611" --no-save --no-package-lock @actual-app/api@26.11.0
+        working-directory: ${{ runner.temp }}/actual-api-2611
+        run: npm install --no-save --no-package-lock @actual-app/api@26.11.0
       - name: Seed synthetic financial inventory
         env:
           ACTUAL_API_PACKAGE_DIR: ${{ runner.temp }}/actual-api-2611
