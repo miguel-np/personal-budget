@@ -1,5 +1,6 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { request as httpRequest } from 'node:http';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -55,7 +56,11 @@ function createRepository(overrides: Partial<BudgetRepository> = {}): BudgetRepo
   };
 }
 
-async function createListeningApp(repository: BudgetRepository, apiMaxInFlightRequests = 96) {
+async function createListeningApp(
+  repository: BudgetRepository,
+  apiMaxInFlightRequests = 96,
+  requestTimeoutMs = 30_000,
+) {
   const directory = await mkdtemp(join(tmpdir(), 'personal-budget-api-load-test-'));
   temporaryDirectories.push(directory);
   const app = await buildApp({
@@ -63,11 +68,13 @@ async function createListeningApp(repository: BudgetRepository, apiMaxInFlightRe
     config: { ...baseConfig, actualDataDir: directory, apiMaxInFlightRequests },
     logger: false,
   });
+  // Keep the production default unless a focused timeout regression overrides it.
+  app.server.requestTimeout = requestTimeoutMs;
   openApps.push(app);
   await app.listen({ host: '127.0.0.1', port: 0 });
   const address = app.server.address();
   if (!address || typeof address === 'string') throw new Error('Could not bind the synthetic API test server.');
-  return { baseUrl: 'http://127.0.0.1:' + (address as AddressInfo).port };
+  return { baseUrl: 'http://127.0.0.1:' + (address as AddressInfo).port, app };
 }
 
 afterEach(async () => {
@@ -123,6 +130,63 @@ describe('synthetic API load and recovery contracts', () => {
 
     await providerFinished;
     await new Promise<void>((resolve) => setImmediate(resolve));
+    const recovered = await fetch(
+      baseUrl + '/api/v1/reports/summary?startDate=2026-11-01&endDate=2026-11-15',
+      { signal: AbortSignal.timeout(3_000) },
+    );
+    expect(recovered.status).toBe(200);
+    await recovered.arrayBuffer();
+  }, 15_000);
+
+  it('releases admission capacity when a client aborts an incomplete request body', async () => {
+    const { baseUrl } = await createListeningApp(createRepository(), 1);
+    const incomplete = httpRequest(baseUrl + '/api/v1/import/commit', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'content-length': '1024' },
+    });
+    incomplete.on('error', () => undefined);
+    incomplete.flushHeaders();
+    incomplete.write('{"records":');
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const stillBusy = await fetch(
+      baseUrl + '/api/v1/reports/summary?startDate=2026-11-01&endDate=2026-11-15',
+    );
+    expect(stillBusy.status).toBe(503);
+    expect((await stillBusy.json()).error.code).toBe('API_OVERLOADED');
+
+    incomplete.destroy();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const recovered = await fetch(
+      baseUrl + '/api/v1/reports/summary?startDate=2026-11-01&endDate=2026-11-15',
+    );
+    expect(recovered.status).toBe(200);
+    await recovered.arrayBuffer();
+  }, 15_000);
+
+  it('releases admission capacity after Node requestTimeout closes an incomplete body', async () => {
+    const { baseUrl } = await createListeningApp(createRepository(), 1, 500);
+    const timeoutResponse = new Promise<number>((resolve, reject) => {
+      const incomplete = httpRequest(baseUrl + '/api/v1/import/commit', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'content-length': '1024' },
+      }, (response) => {
+        response.resume();
+        resolve(response.statusCode ?? 0);
+      });
+      incomplete.once('error', reject);
+      incomplete.flushHeaders();
+      incomplete.write('{"records":');
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const stillBusy = await fetch(
+      baseUrl + '/api/v1/reports/summary?startDate=2026-11-01&endDate=2026-11-15',
+    );
+    expect(stillBusy.status).toBe(503);
+    expect((await stillBusy.json()).error.code).toBe('API_OVERLOADED');
+
+    expect(await timeoutResponse).toBe(408);
     const recovered = await fetch(
       baseUrl + '/api/v1/reports/summary?startDate=2026-11-01&endDate=2026-11-15',
       { signal: AbortSignal.timeout(3_000) },
