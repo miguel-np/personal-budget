@@ -20,7 +20,7 @@ Los servicios de Personal Budget y Actual deben permanecer ligados a loopback. N
 
 La API admite hasta `API_MAX_INFLIGHT_REQUESTS` solicitudes normales simultáneas por proceso. El valor predeterminado es `96` y el rango permitido es `1`–`128`. Puedes ajustarlo en `.env`; el servidor rechaza la configuración fuera de ese rango al arrancar. No hay cola: cuando se alcanza la capacidad, las rutas normales responden `503 API_OVERLOADED` con `Retry-After: 1`; vuelve a intentarlo después de ese intervalo. `/health` y `/ready` permanecen disponibles durante la saturación, siempre después de validar Host/Origin/Referer/Fetch Metadata.
 
-La capacidad es compartida por todas las rutas y todos los clientes del proceso. No distingue procesos, usuarios ni direcciones IP y no sustituye autenticación ni rate limiting por cliente. No protege frente a malware ni procesos con los mismos permisos locales. Los límites independientes de tamaño de cuerpo, timeout de recepción, Ollama y búsqueda web se mantienen.
+La capacidad es compartida por todas las rutas y todos los clientes del proceso. No distingue procesos, usuarios ni direcciones IP y no sustituye autenticación ni rate limiting por cliente. No protege frente a malware ni procesos con los mismos permisos locales. Los límites independientes se mantienen: cuerpo de 1 MiB, recepción completa de la petición con timeout de 30 segundos, inactividad del socket con timeout de 30 segundos y límites específicos de Ollama y búsqueda web. El timeout de inactividad cierra conexiones que dejan de enviar datos; no es una cola ni un límite por cliente.
 
 ## Arranque diario
 
