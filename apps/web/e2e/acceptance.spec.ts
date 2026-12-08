@@ -1334,7 +1334,7 @@ test('settings persist theme and regional formatting and reset only local prefer
   await expect.poll(async () => {
     const state = await (await request.get(fixtureApi + '/__test__/state')).json();
     return state.appPreferences;
-  }).toEqual({ theme: 'light', locale: 'en-GB' });
+  }).toEqual({ theme: 'light', locale: 'en-GB', setupCompleted: true, analysisHistoryMonths: 12 });
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en-GB');
 
@@ -1352,7 +1352,7 @@ test('settings persist theme and regional formatting and reset only local prefer
   await expect.poll(async () => {
     const state = await (await request.get(fixtureApi + '/__test__/state')).json();
     return state.appPreferences;
-  }).toEqual({ theme: 'system', locale: 'es-ES' });
+  }).toEqual({ theme: 'system', locale: 'es-ES', setupCompleted: false, analysisHistoryMonths: 12 });
   const finalState = await (await request.get(fixtureApi + '/__test__/state')).json();
   expect(finalState.currencyPreferences.displayCurrency).toBe('EUR');
   expect(finalState.accountScope).toEqual({ mode: 'all', accountIds: [] });
