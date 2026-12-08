@@ -15,7 +15,7 @@ let lastTransferPayload = null;
 let categoryWrites = 0;
 let transactionWrites = 0;
 let lastTransactionUpdate = null;
-let appPreferences = { theme: 'system', locale: 'es-ES' };
+let appPreferences = { theme: 'system', locale: 'es-ES', setupCompleted: true, analysisHistoryMonths: 12 };
 let lastPreviewChanges = [];
 let lastCommittedChanges = [];
 let budgetedMinor = 50_000;
@@ -178,7 +178,7 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url || '/', 'http://127.0.0.1:3000');
   try {
     if (req.method === 'POST' && url.pathname === '/__test__/reset') {
-      readiness = 'configured'; failImportPreview = false; batchFailAtTransactionId = null; commitCount = 0; importPreviewCount = 0; lastImportPreview = null; lastImportCommit = null; transferPreviewCount = 0; transferCommitCount = 0; lastTransferPayload = null; categoryWrites = 0; transactionWrites = 0; lastTransactionUpdate = null; appPreferences = { theme: 'system', locale: 'es-ES' }; lastPreviewChanges = []; lastCommittedChanges = []; budgetedMinor = 50_000; currencyPreferences = { displayCurrency: 'EUR', accountCurrencyOverrides: {}, exchangeRates: [] }; accountScope = { mode: 'all', accountIds: [] }; intelligenceReviews.clear(); periodicReviews.splice(0); periodicReviewSequence = 1; resetTransactions(); resetLinkedTransactions();
+      readiness = 'configured'; failImportPreview = false; batchFailAtTransactionId = null; commitCount = 0; importPreviewCount = 0; lastImportPreview = null; lastImportCommit = null; transferPreviewCount = 0; transferCommitCount = 0; lastTransferPayload = null; categoryWrites = 0; transactionWrites = 0; lastTransactionUpdate = null; appPreferences = { theme: 'system', locale: 'es-ES', setupCompleted: true, analysisHistoryMonths: 12 }; lastPreviewChanges = []; lastCommittedChanges = []; budgetedMinor = 50_000; currencyPreferences = { displayCurrency: 'EUR', accountCurrencyOverrides: {}, exchangeRates: [] }; accountScope = { mode: 'all', accountIds: [] }; intelligenceReviews.clear(); periodicReviews.splice(0); periodicReviewSequence = 1; resetTransactions(); resetLinkedTransactions();
       return send(res, 200, { ok: true });
     }
     if (req.method === 'POST' && url.pathname === '/__test__/mode') {
@@ -223,18 +223,30 @@ const server = createServer(async (req, res) => {
       return send(res, 200, { data: { ...accountScope, label: accountScope.mode === 'all' ? 'Todas las cuentas abiertas (' + active.length + ')' : active.length ? 'Cuentas seleccionadas: ' + active.map((entry) => entry.name).join(', ') : 'Ninguna cuenta seleccionada', activeAccountIds: active.map((entry) => entry.id), accountNames: active.map((entry) => entry.name) } });
     }
     if (req.method === 'GET' && url.pathname === '/api/v1/preferences/app') return send(res, 200, { data: appPreferences });
+    if (req.method === 'GET' && url.pathname === '/api/v1/setup') return send(res, 200, { data: {
+      activeBudgetName: 'Presupuesto sintético', budgetNameAvailable: true,
+      actualDefaultCurrencyCode: 'EUR', serverVersion: '26.12.0',
+      lastSuccessfulSyncAt: null, importHistoryStatus: 'not_recorded',
+    } });
     if (req.method === 'PUT' && url.pathname === '/api/v1/preferences/app') {
       const body = await readBody(req);
       if (!['system', 'dark', 'light'].includes(body.theme) || !['es-ES', 'en-GB'].includes(body.locale)) {
         return send(res, 400, { error: { code: 'INVALID_APP_PREFERENCES', message: 'Las preferencias sintéticas no son válidas.' } });
       }
-      appPreferences = { theme: body.theme, locale: body.locale };
+      const nextPreferences = { ...appPreferences, ...body };
+      if (typeof nextPreferences.setupCompleted !== 'boolean' || ![3, 6, 12, 24, 60].includes(nextPreferences.analysisHistoryMonths)) {
+        return send(res, 400, { error: { code: 'INVALID_APP_PREFERENCES', message: 'Las preferencias sintéticas no son válidas.' } });
+      }
+      appPreferences = {
+        theme: nextPreferences.theme, locale: nextPreferences.locale,
+        setupCompleted: nextPreferences.setupCompleted, analysisHistoryMonths: nextPreferences.analysisHistoryMonths,
+      };
       return send(res, 200, { data: appPreferences });
     }
     if (req.method === 'POST' && url.pathname === '/api/v1/preferences/reset') {
       const body = await readBody(req);
       if (body.confirmation !== 'RESET_APP_PREFERENCES') return send(res, 400, { error: { code: 'CONFIRMATION_REQUIRED', message: 'Se requiere confirmación explícita.' } });
-      appPreferences = { theme: 'system', locale: 'es-ES' };
+      appPreferences = { theme: 'system', locale: 'es-ES', setupCompleted: false, analysisHistoryMonths: 12 };
       currencyPreferences = { displayCurrency: 'EUR', accountCurrencyOverrides: {}, exchangeRates: [] };
       accountScope = { mode: 'all', accountIds: [] };
       return send(res, 200, { data: { reset: true, app: appPreferences, currency: { ...currencyPreferences, budgetCurrency: 'EUR' }, accountScope } });
