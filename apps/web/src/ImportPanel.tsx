@@ -405,7 +405,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
           disabled={busy || recoveryLocked}
         />
       ) : null}
-      {fileFormat === 'csv' && headers.length ? <CsvMapping headers={headers} rows={csvRows} columns={columns} options={columnOptions} onChange={updateColumn} disabled={busy || recoveryLocked} /> : null>
+      {fileFormat === 'csv' && headers.length ? <CsvMapping headers={headers} rows={csvRows} columns={columns} options={columnOptions} onChange={updateColumn} disabled={busy || recoveryLocked} /> : null}
       {csvAnalysis ? (
         <CsvDiagnostics
           rejected={csvAnalysis.rejected}
