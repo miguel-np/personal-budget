@@ -29,7 +29,7 @@ interface ImportSourceFieldsProps {
   onSignChange: (invert: boolean) => void;
 }
 
-function ImportSourceFields(props: ImportSourceFieldsProps) {
+export function ImportSourceFields(props: ImportSourceFieldsProps) {
   const {
     openAccounts, accountId, fileName, fileFormat, csvRows, delimiter, decimalSeparator, dateFormat,
     invertSign, disabled, onFileChange, onAccountChange, onDelimiterChange, onDecimalSeparatorChange,
@@ -83,7 +83,7 @@ interface ImportParsedSourceProps {
   onValidOnlyAcknowledged: (checked: boolean) => void;
 }
 
-function ImportParsedSource(props: ImportParsedSourceProps) {
+export function ImportParsedSource(props: ImportParsedSourceProps) {
   const {
     fileFormat, ofxParsed, csvRows, headers, columns, columnOptions, accountId, selectedNativeCurrency,
     selectedAccountName, isOfx, ofxCurrencyMismatch, ofxNeedsAcknowledgement, ofxAcknowledged,
@@ -132,7 +132,7 @@ interface ImportRecoveryPanelProps {
   onAcknowledge: (checked: boolean) => void;
 }
 
-function ImportRecoveryPanel({ state, result, previewReady, acknowledged, onAcknowledge }: ImportRecoveryPanelProps) {
+export function ImportRecoveryPanel({ state, result, previewReady, acknowledged, onAcknowledge }: ImportRecoveryPanelProps) {
   if (state === 'none') return null;
   return (
     <fieldset className="form-section import-recovery">
@@ -172,7 +172,7 @@ interface ImportActionButtonsProps {
   onCancel: () => void;
 }
 
-function ImportActionButtons(props: ImportActionButtonsProps) {
+export function ImportActionButtons(props: ImportActionButtonsProps) {
   const {
     busy, previewBlocked, recoveryState, records, previewAccountId, accountId,
     reconciliationPreviewReady, manualReviewAcknowledged, onPreview, onCommit, onCancel,
@@ -191,7 +191,7 @@ function ImportActionButtons(props: ImportActionButtonsProps) {
   );
 }
 
-function ImportOutcomeMessages({ result, message, error }: { result: ImportResult | null; message: string; error: string }) {
+export function ImportOutcomeMessages({ result, message, error }: { result: ImportResult | null; message: string; error: string }) {
   return (
     <>
       {result ? <FormAlert>{resultText(result)}</FormAlert> : null}
@@ -201,11 +201,11 @@ function ImportOutcomeMessages({ result, message, error }: { result: ImportResul
   );
 }
 
-function ImportPanelHeading() {
+export function ImportPanelHeading() {
   return <div className="panel-heading"><div><p className="eyebrow">EXTRACTO LOCAL</p><h4>CSV / OFX con previsualización y conciliación</h4></div><span className="muted-label">Máx. 350 KB / 2.000 operaciones</span></div>;
 }
 
-function ImportPanelGuidance() {
+export function ImportPanelGuidance() {
   return (
     <>
       <p className="tool-hint">Los archivos se leen y procesan localmente en el navegador. Selecciona la cuenta destino de forma explícita y revisa los registros, advertencias y posibles coincidencias antes de confirmar. OFX admite SGML 1.02/1.03 y XML OFX 2.x; no se admiten QFX, QIF ni CAMT. Consulta la <a href="https://github.com/miguel-np/personal-budget/blob/main/docs/ofx-import.md" target="_blank" rel="noreferrer">guía de importación OFX</a>.</p>
