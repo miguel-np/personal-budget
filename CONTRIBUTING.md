@@ -26,7 +26,7 @@
 
 ## Entorno y validación
 
-Usa Node.js 26.14.0 y npm 11.21.3, las versiones fijadas por `.nvmrc` y `package.json`, y ejecuta los comandos desde la raíz del repositorio:
+Usa Node.js 26.14.0 y npm 12.2.3, las versiones fijadas por `.nvmrc` y `package.json`. Node.js incluye npm 11; tras `nvm use`, actualiza el CLI con `npm install --global npm@12.2.3`. Después ejecuta los comandos desde la raíz del repositorio:
 
 ~~~bash
 npm ci

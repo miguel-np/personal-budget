@@ -15,7 +15,7 @@ const nodeVersion = process.versions.node;
 add('Node.js', supportsNodeVersion(nodeVersion) ? 'OK' : 'ERROR', supportsNodeVersion(nodeVersion) ? 'versión compatible con la baseline 26.14.0' : 'se requiere Node.js 26.14.0 o superior de la serie 26.x');
 const npmResult = spawnSync('npm', ['--version'], { encoding: 'utf8', timeout: 5_000, windowsHide: true });
 const npmVersion = npmResult.status === 0 ? npmResult.stdout.trim() : '';
-add('npm', npmVersion && supportsNpmVersion(npmVersion) ? 'OK' : 'ERROR', npmVersion && supportsNpmVersion(npmVersion) ? 'versión compatible' : 'se requiere npm 11.21.3 o superior');
+add('npm', npmVersion && supportsNpmVersion(npmVersion) ? 'OK' : 'ERROR', npmVersion && supportsNpmVersion(npmVersion) ? 'versión compatible' : 'se requiere npm 12.2.3 o superior de la serie 12.x');
 add('.env', existsSync(envFile) ? 'OK' : 'AVISO', existsSync(envFile) ? 'archivo presente; los valores no se muestran' : 'falta .env; copia .env.example y configura el presupuesto local');
 let config: ReturnType<typeof loadConfig> | undefined;
 try {

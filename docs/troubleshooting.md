@@ -76,11 +76,12 @@ Desde la raíz del repositorio:
 ```bash
 nvm install
 nvm use
+npm install --global npm@12.2.3
 node --version
 npm --version
 ```
 
-Debes obtener Node 26.14.0 y npm 11.21.3. Si `nvm` no existe, revisa su instalación y vuelve a abrir Ubuntu.
+Debes obtener Node 26.14.0 y npm 12.2.3. Node 26 incluye npm 11; actualiza npm con el comando anterior. Si `nvm` no existe, revisa su instalación y vuelve a abrir Ubuntu.
 
 ## 7. Docker no responde desde WSL2
 

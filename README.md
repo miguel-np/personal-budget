@@ -38,7 +38,7 @@ El entorno objetivo documentado es Windows + WSL2 (Ubuntu recomendado), Docker/C
 | Herramienta | Versión fijada |
 |---|---:|
 | Node.js | 26.14.0 |
-| npm | 11.21.3 |
+| npm | 12.2.3 |
 | Actual Budget server / API | 26.12.0 como versión objetivo; Compose conserva 26.10.0 como origen del flujo de actualización segura |
 
 Las versiones exactas y sus razones están en la [baseline de versiones](docs/version-baseline.md). No actualices Actual cambiando directamente el tag de Docker: utiliza el procedimiento de [actualización segura](docs/safe-updates.md).

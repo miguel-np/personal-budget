@@ -35,6 +35,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Pin npm CLI 12.2.3
+        run: npm install --global npm@12.2.3
+      - name: Verify pinned npm CLI
+        run: test "$(npm --version)" = "12.2.3"
       - name: Require a committed lockfile
         run: test -f package-lock.json
       - name: Install exact dependency graph
@@ -107,6 +111,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Pin npm CLI 12.2.3
+        run: npm install --global npm@12.2.3
+      - name: Verify pinned npm CLI
+        run: test "$(npm --version)" = "12.2.3"
       - name: Install exact dependency graph
         run: npm ci
       - name: Build production frontend
@@ -148,6 +156,12 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Pin npm CLI 12.2.3
+        run: npm install --global npm@12.2.3
+      - name: Verify pinned npm CLI
+        shell: pwsh
+        run: |
+          if ((npm --version).Trim() -ne '12.2.3') { throw "npm 12.2.3 is required." }
       - name: Require a committed lockfile
         shell: pwsh
         run: |
@@ -178,6 +192,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Pin npm CLI 12.2.3
+        run: npm install --global npm@12.2.3
+      - name: Verify pinned npm CLI
+        run: test "$(npm --version)" = "12.2.3"
       - name: Install exact dependency graph
         run: npm ci
       - name: Start the pinned previous Actual version
@@ -189,8 +207,23 @@ jobs:
       - name: Bootstrap the isolated Actual test server with a CI-only password
         run: |
           curl --silent --show-error --fail --retry 5 --retry-delay 1 -X POST http://127.0.0.1:5006/account/bootstrap -H 'content-type: application/json' --data "$(node -e 'process.stdout.write(JSON.stringify({password:process.env.ACTUAL_SERVER_PASSWORD}))')"
+      - name: Prepare isolated npm policy for the previous Actual API
+        run: |
+          mkdir -p "$RUNNER_TEMP/actual-api-2611"
+          cat > "$RUNNER_TEMP/actual-api-2611/package.json" <<'EOF'
+          {
+            "private": true,
+            "allowScripts": {
+              "better-sqlite3": true
+            }
+          }
+          EOF
+          cat > "$RUNNER_TEMP/actual-api-2611/.npmrc" <<'EOF'
+          strict-allow-scripts=true
+          EOF
       - name: Install Actual API matching the previous server version
-        run: npm install --prefix "$RUNNER_TEMP/actual-api-2611" --no-save --no-package-lock @actual-app/api@26.11.0
+        working-directory: ${{ runner.temp }}/actual-api-2611
+        run: npm install --no-save --no-package-lock @actual-app/api@26.11.0
       - name: Seed synthetic financial inventory
         env:
           ACTUAL_API_PACKAGE_DIR: ${{ runner.temp }}/actual-api-2611
