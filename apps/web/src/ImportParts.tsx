@@ -69,11 +69,14 @@ interface CsvMappingProps {
 export function CsvMapping({ headers, rows, columns, options, onChange }: CsvMappingProps) {
   return (
     <>
-      <div className="csv-mapping-grid">
+      <fieldset className="form-section csv-mapping-fieldset">
+        <legend>Asignar columnas del archivo</legend>
+        <div className="csv-mapping-grid">
         {MAPPING_FIELDS.map((field) => (
           <label className="field-label" key={field.key}>{field.label}<select value={columns[field.key]} onChange={(event) => onChange(field.key, event.currentTarget.value)}><option value="">{field.empty}</option>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
         ))}
-      </div>
+        </div>
+      </fieldset>
       <div className="csv-sample">
         <strong>Ejemplo de cabecera detectada</strong>
         <div className="csv-sample-header">{headers.slice(0, 6).map((header, index) => <span key={index}>{header || ('Columna ' + (index + 1))}</span>)}</div>
@@ -115,6 +118,7 @@ export function CsvPreview({ records, categories, accountName, result, currency 
       </p>
       <div className="csv-preview-table-wrap" role="region" aria-label="Previsualización de movimientos importados; desplázate horizontalmente para ver todas las columnas" tabIndex={0}>
         <table className="csv-preview-table">
+          <caption className="sr-only">Previsualización de los movimientos que se importarán</caption>
           <thead><tr><th scope="col">Fecha</th><th scope="col">Concepto</th><th scope="col">Categoría</th><th scope="col">Importe ({currency})</th><th scope="col">Resultado</th></tr></thead>
           <tbody>{records.slice(0, 50).map((record) => <PreviewRow key={record.imported_id} record={record} categories={categories} currency={currency} />)}</tbody>
         </table>

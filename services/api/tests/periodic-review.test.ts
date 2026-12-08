@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BudgetAccount, BudgetCategory, BudgetRepository, BudgetTransaction } from '@personal-budget/finance-core';
 import { buildApp } from '../src/app.js';
 import type { AppConfig } from '../src/config.js';
@@ -30,7 +30,8 @@ function createRepository(overrides: Partial<BudgetRepository> = {}): BudgetRepo
 }
 
 const config: AppConfig = {
-  environment: 'test', host: '127.0.0.1', port: 3000, logLevel: 'silent',
+  environment: 'test', host: '127.0.0.1', port: 3000,
+  apiMaxInFlightRequests: 96, logLevel: 'silent',
   actualServerURL: 'http://127.0.0.1:5006', actualDataDir: './.local/actual-api',
   ollamaBaseURL: 'http://127.0.0.1:11434', aiEnabled: false, aiCategoryClassificationEnabled: false, aiCategoryClassificationIncludePayee: true, ollamaTimeoutMs: 120_000, aiMaxContextChars: 4_000,
   webSearchEnabled: false, webSearchBaseURL: 'http://127.0.0.1:8080', webSearchTimeoutMs: 8_000,
@@ -40,9 +41,15 @@ const config: AppConfig = {
 const openApps: Array<{ close: () => Promise<void> }> = [];
 const temporaryDirectories: string[] = [];
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-15T12:00:00.000Z'));
+});
+
 afterEach(async () => {
   await Promise.all(openApps.splice(0).map((app) => app.close()));
   await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
+  vi.useRealTimers();
 });
 
 async function createTestApp(repository: BudgetRepository = createRepository(), appConfig: AppConfig = config) {

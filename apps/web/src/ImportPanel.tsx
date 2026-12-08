@@ -3,6 +3,7 @@ import { parseCsv, type DateFormat, type Delimiter } from './csv-import.js';
 import { decodeOfxBytes, MAX_OFX_FILE_BYTES, parseOfx, type OfxParseResult } from './ofx-import.js';
 import { CsvMapping, CsvPreview, OfxSummary } from './ImportParts.js';
 import { FormAlert } from './MovementFormAlert.js';
+import { LoadingState } from './AsyncStates.js';
 import { accountCurrency, accountNativeCurrency, sendImport } from './movement-api.js';
 import {
   buildCsvRecords, detectColumns, EMPTY_COLUMNS, ofxCommitCurrencyError, ofxCurrencyState, ofxPreviewRecords, ofxSourceOptions,
@@ -270,14 +271,17 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     <div className="tool-panel">
       <div className="panel-heading"><div><p className="eyebrow">EXTRACTO LOCAL</p><h4>CSV / OFX con previsualización y conciliación</h4></div><span className="muted-label">Máx. 350 KB / 2.000 operaciones</span></div>
       <p className="tool-hint">Los archivos se leen y procesan localmente en el navegador. Selecciona la cuenta destino de forma explícita y revisa los registros, advertencias y posibles coincidencias antes de confirmar. OFX admite SGML 1.02/1.03 y XML OFX 2.x; no se admiten QFX, QIF ni CAMT. Consulta la <a href="https://github.com/miguel-np/personal-budget/blob/main/docs/ofx-import.md" target="_blank" rel="noreferrer">guía de importación OFX</a>.</p>
-      <div className="csv-controls-top">
+      <fieldset className="form-section import-source-fields">
+        <legend>Archivo, cuenta y formato</legend>
+        <div className="csv-controls-top">
         <label className="field-label">Archivo CSV u OFX<input type="file" accept=".csv,text/csv,.ofx,application/x-ofx,application/ofx" onChange={(event) => void handleFile(event)} /></label>
         <label className="field-label">Cuenta destino<select value={accountId} onChange={(event) => { setAccountId(event.currentTarget.value); setRecords(null); setResult(null); setOfxAcknowledged(false); setError(''); }} required><option value="">Selecciona cuenta destino…</option>{openAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
         <label className="field-label">Delimitador<select value={delimiter} onChange={(event) => rebuildForDelimiter(event.currentTarget.value as Delimiter)}><option value=";">Punto y coma (;)</option><option value=",">Coma (,)</option><option value={'\t'}>Tabulador</option></select></label>
         <label className="field-label">Separador decimal<select value={decimalSeparator} onChange={(event) => { setDecimalSeparator(event.currentTarget.value as ',' | '.'); setRecords(null); }}><option value=",">Coma (12,34)</option><option value=".">Punto (12.34)</option></select></label>
         <label className="field-label">Formato de fecha<select value={dateFormat} onChange={(event) => { setDateFormat(event.currentTarget.value as DateFormat); setRecords(null); }}><option value="iso">AAAA-MM-DD</option><option value="dmy">DD/MM/AAAA</option><option value="mdy">MM/DD/AAAA</option></select></label>
         <label className="field-label">Signo del importe<select value={invertSign ? 'invert' : 'signed'} onChange={(event) => { setInvertSign(event.currentTarget.value === 'invert'); setRecords(null); }}><option value="signed">Mantener signo del archivo</option><option value="invert">Invertir signo del importe</option></select></label>
-      </div>
+        </div>
+      </fieldset>
       {fileName ? <p className="file-caption">Archivo cargado: <strong>{fileName}</strong>{fileFormat === 'ofx' ? ' · Extracto OFX local' : ' · ' + csvRows.length + ' filas de datos'}</p> : null}
       {isOfx ? (
         <OfxSummary
@@ -292,6 +296,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
       ) : null}
       {fileFormat === 'csv' && headers.length ? <CsvMapping headers={headers} rows={csvRows} columns={columns} options={columnOptions} onChange={updateColumn} /> : null}
       {records ? <CsvPreview records={records} categories={categories} accountName={selectedAccount?.name} result={result} currency={importCurrency} /> : null}
+      {busy ? <LoadingState message="Procesando el archivo o la operación local…" compact /> : null}
       <div className="tool-actions">
         <button className="button primary" type="button" disabled={previewBlocked} onClick={() => void previewImport()}>{busy ? 'Analizando…' : 'Validar y previsualizar'}</button>
         {records && previewAccountId === accountId ? <button className="button primary" type="button" disabled={busy} onClick={() => void commitImport()}>{busy ? 'Importando…' : 'Confirmar importación (' + records.length + ')'}</button> : null}

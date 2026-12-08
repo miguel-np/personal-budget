@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { formatNullableMoney } from './finance-format.js';
+import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { BudgetAlertsPanel } from './BudgetAlertsPanel.js';
 
 interface BudgetCategory {
@@ -129,9 +130,10 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
         <div><p className="eyebrow">PLANIFICACIÓN Y DESVIACIONES</p><h2 id="budget-heading">Presupuestos por categoría</h2></div>
         <label className="field-label month-picker">Mes del presupuesto<input type="month" value={month} onChange={(event) => { setMonth(event.currentTarget.value); setEditingId(''); setNotice(''); setError(''); }} /></label>
       </div>
-      {loading ? <div className="loading-state" role="status">Consultando el presupuesto de Actual Budget…</div> : null}
-      {error ? <div className="notice notice-error" role="alert"><div><strong>No se ha podido operar con el presupuesto</strong><p>{error}</p></div><button className="button secondary" type="button" onClick={() => setReloadKey((value) => value + 1)}>Reintentar</button></div> : null}
-      {notice ? <p className="form-alert" role="status">{notice}</p> : null}
+      {loading ? <LoadingState message="Consultando el presupuesto de Actual Budget…" /> : null}
+      {error ? <FeedbackMessage tone="error" title="No se ha podido operar con el presupuesto"
+        action={<button className="button secondary" type="button" onClick={() => setReloadKey((value) => value + 1)}>Reintentar</button>}>{error}</FeedbackMessage> : null}
+      {notice ? <FeedbackMessage tone="success">{notice}</FeedbackMessage> : null}
       {budget && !loading && !error ? (
         <>
           <div className="stats-grid">
@@ -142,9 +144,10 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
           </div>
           <div className="panel budget-panel">
             <div className="panel-heading"><div><p className="eyebrow">DETALLE POR CATEGORÍA</p><h3>Asignado, gastado y desviación</h3></div><span className="muted-label">{expenseCategories.length} categorías de gasto</span></div>
-            {expenseCategories.length === 0 ? <div className="empty-state"><h3>No hay categorías presupuestables en este mes</h3><p>Comprueba que el mes existe en el presupuesto de Actual Budget y que contiene categorías visibles de gasto.</p></div> : (
+            {expenseCategories.length === 0 ? <EmptyState title="No hay categorías presupuestables en este mes" body="Comprueba que el mes existe en el presupuesto de Actual Budget y que contiene categorías visibles de gasto." /> : (
               <div className="budget-table-wrap" role="region" aria-label="Presupuestos por categoría; desplázate horizontalmente para ver todas las columnas" tabIndex={0}>
                 <table className="budget-table">
+                  <caption className="sr-only">Presupuesto del mes por categoría: asignado, gastado y disponible</caption>
                   <thead><tr><th scope="col">Categoría</th><th scope="col">Asignado</th><th scope="col">Gastado</th><th scope="col">Disponible</th><th scope="col">Consumo</th><th scope="col">Estado</th><th scope="col">Acción</th></tr></thead>
                   <tbody>{expenseCategories.map((category) => {
                     const deviation = category.budgetedMinor !== null && category.spentMinor !== null

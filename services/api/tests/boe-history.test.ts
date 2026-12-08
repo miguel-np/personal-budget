@@ -53,6 +53,23 @@ describe('BOE historical block versions', () => {
     expect(findExplicitBoeArticleTitles('Consulta general sobre IRPF', index)).toEqual([]);
   });
 
+  it('matches article titles exactly, including supported suffixes', () => {
+    const suffixedIndex = [
+      { id: 'bis', title: 'Artículo 1 bis' },
+      { id: 'ter', title: 'Artículo 1 ter' },
+      { id: 'quater', title: 'Artículo 1 quater' },
+      { id: 'quinquies', title: 'Artículo 1 quinquies' },
+      { id: 'near-bis', title: 'Artículo 1 bis adicional' },
+      { id: 'similar-number', title: 'Artículo 10 bis' },
+    ];
+    expect(findExplicitBoeArticleTitles(
+      'artículo 1 bis, artículo 1 ter, artículo 1 quater y artículo 1 quinquies',
+      suffixedIndex,
+    )).toEqual(suffixedIndex.slice(0, 4));
+    expect(findExplicitBoeArticleTitles('artículo 1', suffixedIndex)).toEqual([]);
+    expect(findExplicitBoeArticleTitles('artículo 1.*', suffixedIndex)).toEqual([]);
+  });
+
   it('parses block version metadata and preserves nested paragraph text order', () => {
     const history = parseBoeBlockXml(blockXml, 'a14');
     expect(history).toMatchObject({

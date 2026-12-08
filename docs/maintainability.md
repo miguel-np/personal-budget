@@ -6,7 +6,7 @@ Mantener módulos que puedan comprenderse, probarse y revisarse de forma aislada
 
 ## Presupuestos para código nuevo
 
-Medir líneas físicas y bytes UTF-8 del fichero versionado:
+Medir líneas de implementación no vacías (sin imports ni líneas en blanco) y bytes UTF-8 del fichero versionado, normalizando CRLF a LF para que Windows y Linux midan lo mismo:
 
 | Nivel | Umbral | Acción |
 |---|---|---|
@@ -14,7 +14,7 @@ Medir líneas físicas y bytes UTF-8 del fichero versionado:
 | Aviso | Más de 600 líneas **o** 40 KiB | Justificar cohesión y límites; considerar división antes de añadir más responsabilidades. |
 | Revisión reforzada | Más de 1.000 líneas **o** 64 KiB | La PR debe explicar por qué el módulo sigue cohesionado, qué límites impiden extraerlo y qué plan de reducción existe. |
 
-Estos umbrales son guías de revisión, no una nueva condición automática de CI. No se debe dividir código de forma mecánica para cumplir una cifra, crear micro-módulos con una sola función trivial ni modificar comportamiento como efecto secundario.
+Estos umbrales guían la revisión y se aplican incrementalmente en CI: los ficheros nuevos deben respetarlos y los módulos heredados que ya los superan no pueden crecer en líneas de implementación ni bytes. No se debe dividir código de forma mecánica para cumplir una cifra, crear micro-módulos con una sola función trivial ni modificar comportamiento como efecto secundario.
 
 Las excepciones heredadas se reducen incrementalmente. Una excepción debe tener responsable, dominio acotado, pruebas de regresión y una propuesta de siguiente extracción.
 
@@ -84,13 +84,13 @@ El gate npm run quality:repo convierte en comprobaciones automáticas parte de e
 
 - Los workspaces no pueden importar internals de capas superiores ni dependencias reservadas a otro componente. La API puede depender de app-config, finance-core y actual-adapter; la web solo puede depender de app-config; el adaptador puede depender de finance-core; MCP permanece aislado de los paquetes de backend.
 - Los paquetes internos declarados en los manifiestos deben respetar la misma dirección de dependencias.
-- Los ficheros nuevos de código no pueden superar 600 líneas ni 40 KiB.
-- Un fichero heredado que ya supere alguno de esos límites no puede crecer en líneas ni bytes en una contribución.
+- Los ficheros nuevos de código no pueden superar 600 líneas de implementación no vacías (sin contar imports) ni 40 KiB.
+- Un fichero heredado que ya supere alguno de esos límites no puede crecer en líneas de implementación no vacías ni bytes en una contribución.
 - Los enlaces locales de Markdown y los comandos npm run documentados deben apuntar a destinos existentes.
 
-La comparación de tamaño usa el merge-base del PR (o el commit anterior en un push) y solo evalúa los ficheros de código modificados. Los módulos heredados grandes siguen siendo deuda técnica: el gate evita ampliarlos, pero no afirma que estén modularizados ni que SOLID se pueda certificar automáticamente.
+La comparación de tamaño usa el merge-base del PR (o el commit anterior en un push), solo evalúa los ficheros de código modificados y normaliza CRLF/LF antes de medir bytes. Los módulos heredados grandes siguen siendo deuda técnica: el gate evita ampliarlos, pero no afirma que estén modularizados ni que SOLID se pueda certificar automáticamente.
 
-ESLint se ejecuta sin tolerancia a warnings y TypeScript mantiene strict, noUnusedLocals y noUnusedParameters. Para los ficheros de código modificados, el gate incremental invoca las reglas nativas de ESLint `complexity` (máximo 20) y `max-depth` (máximo 4). Se evalúa el fichero completo, de modo que modificar un módulo heredado que ya supere esos límites exige reducir la complejidad o justificar y resolver la excepción antes de integrarlo. No se usa un analizador AST propio. La duplicación y la cohesión siguen requiriendo revisión técnica: una métrica automática no sustituye el análisis de responsabilidades ni los contratos entre módulos.
+ESLint se ejecuta sin tolerancia a warnings y TypeScript mantiene strict, noUnusedLocals y noUnusedParameters. Para los ficheros de código modificados, el gate incremental compara los diagnósticos de las reglas nativas de ESLint `complexity` (máximo 20) y `max-depth` (máximo 4) entre el merge-base y el cambio. Bloquea toda infracción nueva o todo aumento de una infracción heredada, pero no atribuye al cambio deuda previa que permanece igual o disminuye. Los ficheros nuevos se comparan con una línea base vacía. No se usa un analizador AST propio. La duplicación y la cohesión siguen requiriendo revisión técnica: una métrica automática no sustituye el análisis de responsabilidades ni los contratos entre módulos.
 
 ## Seguimiento de modularización — 30 de noviembre de 2026
 
@@ -172,3 +172,15 @@ Medición sobre la rama de trabajo a partir de `main` en `094ad585964f03c4ea2f5d
 
 Los tres handlers y los dos schemas se trasladan literalmente. Las simulaciones y previews mantienen su carácter no persistente y no modifican Actual Budget.
 
+## Extracción del asistente local — issue #185
+
+Las rutas de estado, chat y búsqueda web consentida se trasladan a `services/api/src/assistant-routes.ts`, registrado como plugin Fastify desde `buildApp`. El composition root conserva la creación de clientes, configuración, límites temporales y funciones compartidas; el plugin recibe un contrato explícito y tipado para repositorio de lectura, ámbitos, preferencias, lectura agregada, modelo local, búsqueda y saneamiento de errores.
+
+Medición sobre el `main` actual antes de la extracción y la rama sincronizada:
+
+| Fichero | Antes | Después |
+|---|---:|---:|
+| `services/api/src/app.ts` | 844 líneas · 37.590 bytes | 668 líneas · 29.692 bytes |
+| `services/api/src/assistant-routes.ts` | No existía | 202 líneas · 10.249 bytes |
+
+La extracción no cambia métodos, URLs, esquemas, payloads, respuestas, códigos HTTP ni persistencia. El chat sigue enviando únicamente agregados calculados por backend a Ollama local y no adquiere herramientas ni permisos de escritura. La búsqueda continúa desactivada por defecto, con consentimiento explícito, allowlist, límites y control de frecuencia. Las pruebas de integración de `services/api/tests/app.test.ts` y las suites específicas de IA/búsqueda permanecen como regresión.

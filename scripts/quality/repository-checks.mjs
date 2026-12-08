@@ -13,6 +13,7 @@ const INTERNAL_PACKAGE_PATHS = new Map([
   ['@personal-budget/actual-adapter', 'services/actual-adapter'],
   ['@personal-budget/api', 'services/api'],
   ['@personal-budget/web', 'apps/web'],
+  ['@personal-budget/mcp', 'services/mcp'],
 ]);
 const ALLOWED_WORKSPACE_IMPORTS = new Map([
   ['packages/app-config', new Set(['packages/app-config'])],
@@ -37,6 +38,7 @@ const MANIFEST_RULES = new Map([
   ['services/actual-adapter/package.json', new Set(['@personal-budget/finance-core'])],
   ['services/api/package.json', new Set(['@personal-budget/app-config', '@personal-budget/finance-core', '@personal-budget/actual-adapter'])],
   ['apps/web/package.json', new Set(['@personal-budget/app-config'])],
+  ['services/mcp/package.json', new Set()],
 ]);
 const MANIFEST_DEPENDENCY_SECTIONS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
 
@@ -171,15 +173,20 @@ async function checkArchitecture() {
 }
 
 function lineCount(content) {
-  const lines = content.split(/\r?\n/u);
-  return lines.length - (content.endsWith('\n') ? 1 : 0);
+  return content.split(/\r?\n/u).filter((line) => {
+    const value = line.trim();
+    return value.length > 0 && !/^(?:import|export\s+type)\b/u.test(value);
+  }).length;
+}
+function normalizedByteLength(content) {
+  return Buffer.byteLength(content.toString('utf8').replace(/\r\n/gu, '\n'), 'utf8');
 }
 
 export function evaluateFileBudget(previous, current, filePath) {
   const previousLines = previous === null ? 0 : lineCount(previous.toString('utf8'));
   const currentLines = lineCount(current.toString('utf8'));
-  const previousBytes = previous?.byteLength ?? 0;
-  const currentBytes = current.byteLength;
+  const previousBytes = previous === null ? 0 : normalizedByteLength(previous);
+  const currentBytes = normalizedByteLength(current);
   const wasOverBudget = previous !== null && (previousLines > FILE_LINE_LIMIT || previousBytes > FILE_BYTE_LIMIT);
 
   if (previous === null) {
@@ -204,7 +211,7 @@ export function evaluateFileBudget(previous, current, filePath) {
 function readChangedSourcePaths(base, head) {
   const changedOutput = execFileSync('git', [
     'diff', '--name-only', '--diff-filter=ACMR', '-z', base + '...' + head,
-  ], { cwd: ROOT, encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 });
+  ], { cwd: ROOT, encoding: 'utf8', maxBuffer: 10 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
   return changedOutput.split('\0').filter((file) => file && SOURCE_EXTENSIONS.has(path.extname(file)));
 }
 
@@ -224,7 +231,7 @@ async function checkChangedFileBudgets() {
     let previous = null;
     try {
       previous = execFileSync('git', ['show', base + ':' + filePath], {
-        cwd: ROOT, maxBuffer: 10 * 1024 * 1024,
+        cwd: ROOT, maxBuffer: 10 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'],
       });
     } catch {
       // New paths receive the full file budget.
@@ -248,6 +255,69 @@ export function buildComplexityLintArgs(files, eslintPath) {
   ];
 }
 
+export function evaluateComplexityDiagnostics(previousMessages, currentMessages, filePath) {
+  const checkerFailure = [...previousMessages, ...currentMessages].find((diagnostic) => diagnostic.ruleId === 'complexity-check');
+  if (checkerFailure) return [filePath + ': ' + checkerFailure.message];
+  const metric = (message, ruleId) => {
+    const match = ruleId === 'complexity'
+      ? message.match(/complexity of (\d+)/u)
+      : message.match(/nested too deeply \((\d+)\)/u);
+    return match ? Number(match[1]) : null;
+  };
+  const identity = (diagnostic) => {
+    if (diagnostic.ruleId === 'complexity') {
+      const named = diagnostic.message.match(/^(?:Async )?function '([^']+)'/iu);
+      return diagnostic.ruleId + ':' + (diagnostic.nodeType ?? '') + ':' + (named?.[1] ?? diagnostic.message.replace(/\d+/gu, '#'));
+    }
+    return diagnostic.ruleId + ':' + (diagnostic.nodeType ?? '') + ':' + diagnostic.message.replace(/\d+/gu, '#');
+  };
+  const previous = new Map();
+  for (const diagnostic of previousMessages) {
+    if (!['complexity', 'max-depth'].includes(diagnostic.ruleId)) continue;
+    const value = metric(diagnostic.message, diagnostic.ruleId);
+    if (value === null) continue;
+    const key = identity(diagnostic);
+    previous.set(key, [...(previous.get(key) ?? []), value].sort((a, b) => b - a));
+  }
+  const current = new Map();
+  for (const diagnostic of currentMessages) {
+    if (!['complexity', 'max-depth'].includes(diagnostic.ruleId)) continue;
+    const value = metric(diagnostic.message, diagnostic.ruleId);
+    if (value === null) continue;
+    const key = identity(diagnostic);
+    current.set(key, [...(current.get(key) ?? []), { value, diagnostic }]);
+  }
+  const errors = [];
+  for (const [key, entries] of current) {
+    entries.sort((a, b) => b.value - a.value);
+    const baseline = previous.get(key) ?? [];
+    for (let index = 0; index < entries.length; index += 1) {
+      const { value, diagnostic } = entries[index];
+      const prior = baseline[index];
+      const limit = diagnostic.ruleId === 'complexity' ? 20 : 4;
+      if (value > limit && (prior === undefined || value > prior)) {
+        errors.push(filePath + ':' + diagnostic.line + ' ' + diagnostic.message);
+      }
+    }
+  }
+  return errors;
+}
+function lintComplexityMessages(source, filePath, eslintPath) {
+  const args = [eslintPath, '--stdin', '--stdin-filename', filePath, '--format', 'json',
+    '--rule', 'complexity:["error",20]', '--rule', 'max-depth:["error",4]'];
+  let output = '';
+  try {
+    output = execFileSync(process.execPath, args, { cwd: ROOT, input: source, encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 });
+  } catch (error) {
+    output = error.stdout?.toString() ?? '';
+  }
+  try {
+    return JSON.parse(output)[0]?.messages ?? [];
+  } catch {
+    return [{ ruleId: 'complexity-check', line: 1, message: 'ESLint did not return valid JSON diagnostics.' }];
+  }
+}
+
 async function checkChangedCodeComplexity() {
   const base = process.env.QUALITY_BASE_SHA;
   const head = process.env.QUALITY_HEAD_SHA || 'HEAD';
@@ -261,20 +331,21 @@ async function checkChangedCodeComplexity() {
     return [];
   }
   const eslintPath = path.join(ROOT, 'node_modules', 'eslint', 'bin', 'eslint.js');
-  try {
-    execFileSync(process.execPath, buildComplexityLintArgs(changedPaths, eslintPath), {
-      cwd: ROOT,
-      encoding: 'utf8',
-      maxBuffer: 10 * 1024 * 1024,
-    });
-    return [];
-  } catch (error) {
-    const output = [error.stdout, error.stderr]
-      .map((value) => value?.toString().trim())
-      .filter(Boolean)
-      .join('\n');
-    return ['Changed-code complexity/depth gate failed (maximum complexity 20, nesting depth 4).\n' + output];
+  const errors = [];
+  for (const filePath of changedPaths) {
+    let current;
+    try { current = await readFile(path.join(ROOT, filePath), 'utf8'); } catch { continue; }
+    let previous = null;
+    try {
+      previous = execFileSync('git', ['show', base + ':' + filePath], { cwd: ROOT, encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 });
+    } catch {
+      // New files are compared with an empty diagnostic baseline.
+    }
+    const before = previous === null ? [] : lintComplexityMessages(previous, filePath, eslintPath);
+    const after = lintComplexityMessages(current, filePath, eslintPath);
+    errors.push(...evaluateComplexityDiagnostics(before, after, filePath));
   }
+  return errors.length ? ['Changed-code complexity/depth regressions (maximum complexity 20, nesting depth 4):\\n' + errors.join('\\n')] : [];
 }
 
 export function extractNpmCommands(markdown) {

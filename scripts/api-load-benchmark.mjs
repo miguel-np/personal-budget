@@ -366,6 +366,7 @@ async function main() {
       environment: 'production',
       host: '127.0.0.1',
       port: 0,
+      apiMaxInFlightRequests: 96,
       logLevel: 'silent',
       actualServerURL: 'http://127.0.0.1:5006',
       actualDataDir: appDataDirectory,

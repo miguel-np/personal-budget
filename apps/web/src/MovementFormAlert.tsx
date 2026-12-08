@@ -1,3 +1,6 @@
-export function FormAlert({ children, error = false }: { children: string; error?: boolean }) {
-  return <p className={'form-alert' + (error ? ' error' : '')} role={error ? 'alert' : 'status'}>{children}</p>;
+import type { ReactNode } from 'react';
+import { FeedbackMessage } from './AsyncStates.js';
+
+export function FormAlert({ children, error = false }: { children: ReactNode; error?: boolean }) {
+  return <FeedbackMessage tone={error ? 'error' : 'success'}>{children}</FeedbackMessage>;
 }

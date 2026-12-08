@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { EmptyState } from './AsyncStates.js';
+import { FormAlert } from './MovementFormAlert.js';
+import { confirmBatchCategoryChange, type ConfirmFunction } from './movement-confirmations.js';
 import { formatCivilDate, formatMoney } from './finance-format.js';
 import { downloadTextFile, downloadXlsxFile, exportDateStamp, escapeHtml, formatMinorAmount, minorUnitsToMajor, printHtmlDocument, serializeCsv, type XlsxCellValue, type XlsxSheet } from './export-utils.js';
 
@@ -48,7 +51,7 @@ interface MovementManagerProps {
   filterKey: string;
   accountScopeLabel: string;
   onSort: (key: SortKey) => void;
-  onUpdated: (notice: string, refresh?: boolean) => void;
+  onUpdated: (notice: string, refresh?: boolean) => void; confirm: ConfirmFunction;
 }
 interface ApiResult<T> {
   data?: T;
@@ -292,7 +295,7 @@ export function MovementManager(props: MovementManagerProps) {
   const {
     transactions, total, accounts, categories, currency, locale, startDate, endDate,
     accountFilter, categoryFilter, searchText, uncategorizedOnly, sortKey, sortAscending,
-    filterKey, accountScopeLabel, onSort, onUpdated,
+    filterKey, accountScopeLabel, onSort, onUpdated, confirm,
   } = props;
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [batchCategoryId, setBatchCategoryId] = useState('');
@@ -574,7 +577,7 @@ export function MovementManager(props: MovementManagerProps) {
       setBatchError('La previsualización ya no cubre todos los movimientos seleccionados. Vuelve a previsualizar el lote.');
       return;
     }
-    const confirmed = window.confirm('Se cambiará la categoría de ' + selectedTransactions.length + ' movimientos ordinarios de gasto a «' + (categoryNames.get(batchCategoryId) ?? batchCategoryId) + '». Se comprobará que cada categoría siga igual que en la previsualización. Si falla una escritura, solo se volverán a seleccionar los movimientos pendientes; no se realizará una deshacer automática. ¿Continuar?');
+    const confirmed = await confirmBatchCategoryChange(confirm, selectedTransactions.length, categoryNames.get(batchCategoryId) ?? batchCategoryId);
     if (!confirmed) return;
     setBatchBusy(true); setBatchError(''); setBatchNotice('');
     try {
@@ -795,10 +798,10 @@ export function MovementManager(props: MovementManagerProps) {
             <button className="button secondary" type="button" disabled={exportBusy} onClick={() => { void prepareExport(); }}>{exportBusy ? 'Preparando…' : 'Preparar exportación'}</button>
           </div>
         </div>
-        {batchError ? <p className="form-alert error" role="alert">{batchError}</p> : null}
-        {batchNotice ? <p className="form-alert" role="status">{batchNotice}</p> : null}
-        {exportError ? <p className="form-alert error" role="alert">{exportError}</p> : null}
-        {exportMessage ? <p className="form-alert" role="status">{exportMessage}</p> : null}
+        {batchError ? <FormAlert error>{batchError}</FormAlert> : null}
+        {batchNotice ? <FormAlert>{batchNotice}</FormAlert> : null}
+        {exportError ? <FormAlert error>{exportError}</FormAlert> : null}
+        {exportMessage ? <FormAlert>{exportMessage}</FormAlert> : null}
         {exportPreview ? (
           <section className="confirmation-panel export-preview" aria-label="Previsualización de exportación de movimientos">
             <h4>Previsualización — todavía no se ha creado ningún archivo</h4>
@@ -822,8 +825,8 @@ export function MovementManager(props: MovementManagerProps) {
           </section>
         ) : null}
       </div>
-      {editNotice ? <p className="form-alert" role="status">{editNotice}</p> : null}
-      {transactions.length === 0 ? <div className="empty-state"><span className="empty-symbol" aria-hidden="true" /><h3>No se han encontrado movimientos</h3><p>Cambia el periodo o los filtros. Esta vista no inventa datos cuando Actual no devuelve resultados.</p></div> : (
+      {editNotice ? <FormAlert>{editNotice}</FormAlert> : null}
+      {transactions.length === 0 ? <EmptyState title="No se han encontrado movimientos" body="Cambia el periodo o los filtros. Esta vista no inventa datos cuando Actual no devuelve resultados." /> : (
         <div className="table-wrap" role="region" aria-label="Movimientos paginados; desplázate horizontalmente para ver todas las columnas" tabIndex={0}>
           <table className="transactions-table">
             <thead><tr>
@@ -879,7 +882,7 @@ export function MovementManager(props: MovementManagerProps) {
                 ? 'Esta parte se guarda reenviando el desglose completo con todos sus IDs. Categoría y notas pertenecen a esta parte; fecha, concepto y conciliación afectan al movimiento padre. Cambiar el importe recalcula el total del padre.'
                 : 'La cuenta de origen la controla Actual Budget y no se puede cambiar aquí. Los campos se validan en servidor antes de guardar.'}</p>
             <form onSubmit={(event) => { void handleEditSubmit(event); }}>
-              <div className="edit-fields-grid">
+              <fieldset className="edit-fields-grid form-section"><legend>Datos del movimiento</legend>
                 <label className="field-label">Fecha<input ref={dateInput} autoFocus type="date" required value={draft.date} onChange={(event) => {
                   const nextDate = event.currentTarget.value;
                   changeDraft('date', nextDate);
@@ -897,7 +900,7 @@ export function MovementManager(props: MovementManagerProps) {
                 <label className="field-label">Cuenta<input value={accountNames.get(editing.account) ?? 'Cuenta desconocida'} disabled readOnly /></label>
                 <label className="field-label edit-full-width">Notas<textarea rows={3} maxLength={2000} value={draft.notes} onChange={(event) => changeDraft('notes', event.currentTarget.value)} /></label>
                 <label className="check-field edit-full-width"><input type="checkbox" checked={draft.cleared} onChange={(event) => changeDraft('cleared', event.currentTarget.checked)} /> Movimiento conciliado</label>
-              </div>
+              </fieldset>
               {editPreview ? (
                 <section className="confirmation-panel" aria-label="Previsualización de cambios">
                   <h4>Previsualización — todavía sin guardar</h4>
@@ -910,8 +913,8 @@ export function MovementManager(props: MovementManagerProps) {
                   <p>Notas: <strong>{editing.notes?.trim() || 'Sin notas'}</strong> → <strong>{draft.notes.trim() || 'Sin notas'}</strong>.</p>
                 </section>
               ) : null}
-              {editError ? <p className="form-alert error" role="alert">{editError}</p> : null}
-              {editNotice ? <p className="form-alert" role="status">{editNotice}</p> : null}
+              {editError ? <FormAlert error>{editError}</FormAlert> : null}
+              {editNotice ? <FormAlert>{editNotice}</FormAlert> : null}
               <div className="button-row">
                 <button className="button secondary" type="button" disabled={editBusy} onClick={closeEditor}>Cancelar</button>
                 {editPreview ? <button className="button primary" type="submit" disabled={editBusy}>{editBusy ? 'Guardando…' : 'Confirmar y guardar'}</button> : <button className="button primary" type="submit" disabled={editBusy}>Previsualizar cambios</button>}

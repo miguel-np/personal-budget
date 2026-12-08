@@ -36,6 +36,20 @@ No sustituir Actual ni introducir almacenamiento paralelo por anticipación. Pri
 
 Referencias: [#66 — decisión sobre Actual](https://github.com/miguel-np/personal-budget/issues/66) y [#67 — prototipo de lectura condicionado](https://github.com/miguel-np/personal-budget/issues/67).
 
+### 5. Valor de producto: de la detección a la decisión
+
+Hoy la aplicación detecta y simula, pero no cierra el ciclo de decisión. Las propuestas siguientes son candidatas ordenadas por fases; ninguna es compromiso hasta superar la [política de alcance](scope-policy.md) (alcance negativo, retirada y recuperación) y abrirse como issue. Todas deben presentar sus resultados como estimaciones con límites y mantener fuera de MCP y del asistente cualquier escritura.
+
+| Fase | Propuesta | Criterio de entrada | Criterio de salida |
+|---|---|---|---|
+| 1 | Panel de calidad de datos (solo lectura) | Indicadores definidos: último movimiento por cuenta, huecos de importación, sin categoría, divisas ausentes, posibles duplicados | Cada indicador enlaza al flujo que lo corrige; no declara «todo correcto» sin señalar los límites de detección |
+| 1 | Histórico de patrimonio (instantáneas locales) | Almacén inventariado en el backup unificado | Solo guarda resúmenes completos; series con cobertura o divisa incompleta se marcan no comparables |
+| 2 | Ciclo de vida de pagos recurrentes (confirmar, descartar, pausar) | Almacén de decisiones inventariado en el backup | Solo los confirmados alimentan la proyección; se mantiene el aviso de que no garantiza cargos futuros |
+| 2 | Vista «Próximos 30 días» con novedades desde la última visita | Fase 2 de recurrentes disponible | Saldos iniciales desconocidos no se muestran como cero; sin notificaciones en segundo plano |
+| 3 | Aplicar propuestas de presupuesto con previsualización y confirmación | ADR de escritura en `actual-adapter`, idempotencia y reversión | Confirmación solo desde la UI, nunca desde IA ni MCP; categorías protegidas bloqueadas por defecto; registro de decisión |
+
+Condicionado: el dossier de justificantes por ejercicio depende de [#87](https://github.com/miguel-np/personal-budget/issues/87) y no debe inferir obligaciones ni deducciones.
+
 ## Criterios de secuenciación
 
 - Resolver primero riesgos de datos, seguridad, recuperación y bloqueos de aceptación que invaliden afirmaciones de producto.

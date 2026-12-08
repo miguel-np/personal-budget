@@ -163,6 +163,20 @@ describe('parseOfx', () => {
     expect(() => parseOfx(sgml(repeated))).toThrow(/máximo de 2.000 operaciones/);
   });
 
+  it('accepts exactly 2,000 distinct transactions', () => {
+    const exact = Array.from({ length: 2_000 }, (_, index) => transaction({ fitId: 'fit-' + index })).join('\n');
+    expect(parseOfx(sgml(exact)).records).toHaveLength(2_000);
+  });
+
+  it('keeps exact signed minor units for negative, positive and sub-unit amounts', () => {
+    const result = parseOfx(sgml(
+      transaction({ fitId: 'a', amount: '-0.01' }) + '\n' +
+      transaction({ fitId: 'b', amount: '+1.15' }) + '\n' +
+      transaction({ fitId: 'c', amount: '-1234567.89' }),
+    ));
+    expect(result.records.map((record) => record.amount)).toEqual([-1, 115, -123_456_789]);
+  });
+
   it('keeps missing currency explicit instead of guessing or converting', () => {
     const result = parseOfx(sgml(transaction()).replace('<CURDEF>EUR\r\n', ''));
     expect(result.currencyCode).toBeNull();

@@ -12,6 +12,10 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Se actualiza el override y la resolución de desarrollo `minimatch` a 11.0.10 para corregir GHSA-3924-r96c-gp9w, manteniendo sincronizados `package.json` y `package-lock.json`.
 
 ### Added
+- Admisión global de capacidad para la API: límite configurable por proceso, rechazo `503 API_OVERLOADED` sin cola, plazas liberadas al terminar el trabajo o al abortar cuerpos incompletos y exclusión de `/health` y `/ready`; se controla también la desconexión del cliente sin liberar capacidad mientras el controlador sigue trabajando. No equivale a autenticación ni a rate limiting por cliente.
+- Servidor MCP v0.3.0: acceso financiero denegado por defecto, concesiones explícitas por herramienta y prompts filtrados por permisos; la conexión stdio no garantiza que el cliente/modelo no reenvíe datos a un proveedor remoto.
+- Servidor MCP v0.2.0: cinco herramientas de lectura (`get_financial_findings`, `get_budget_alerts`, `get_budget_improvement_context`, `project_cash_flow`, `get_net_worth_summary`; 12 en total) y cinco prompts (`monthly_financial_review`, `budget_coaching`, `cash_flow_review`, `recurring_payment_audit`, `wealth_review`). Siguen siendo de consulta o simulación no persistente; ver [MCP](docs/mcp.md).
+- Seis Skills del proyecto en `.agents/skills/` (`personal-finance-review`, `budget-coach`, `cash-flow-review`, `recurring-payment-audit`, `wealth-review`, `tax-research`), documentadas en [Workflows y Skills de IA](docs/ai-workflows.md). No se cargan en el chat Ollama integrado.
 - Auditoría focalizada de dependencias, secretos, SSRF, XSS y CSRF; CSP adicional para los documentos HTML locales de impresión.
 - Comando `npm run dev` para iniciar API y frontend en paralelo, con cierre coordinado de procesos y pruebas multiplataforma del supervisor.
 - Comandos `npm run check`, `npm run validate` y `npm run setup:e2e` para simplificar la validación local y la preparación de Playwright.
@@ -22,13 +26,15 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Escenario financiero sintético compartido entre la suite de conformidad de proveedores y el contrato HTTP de informes; regresiones de reembolsos, conversiones fechadas, divisa desconocida y límites de año.
 
 ### Changed
+- Se extraen las cuatro rutas HTTP del asistente local a un plugin Fastify con dependencias tipadas, preservando los contratos, la CSP del API y los límites de privacidad existentes.
 - Se actualizan las dependencias de desarrollo del grupo patch/minor: tipos de Node/React, Vitest y cobertura, ESLint, TypeScript ESLint y Vite.
 - Se alinean operación y troubleshooting con el arranque conjunto `npm run dev` y se completa el recorrido documentado de `check`, preparación E2E y `validate`.
 - Se reorganizan las guías para principiantes, se documentan las doce secciones de la interfaz y se añade un glosario; se corrigen referencias de instalación, puertos, versiones y aceptación.
 - El runtime de desarrollo, CI y diagnóstico pasa a Node.js 26.13.1 Active LTS con npm 11.20.0; se actualizan los tipos de Node y los requisitos de instalación.
 - Actual Budget server y `@actual-app/api` pasan conjuntamente a 26.11.0, con aceptación sintética de integridad financiera y recuperación.
-- Se actualizan Vitest y `@vitest/coverage-v8` a 5.1.1 y Playwright Test a 1.65.1; se alinea el árbol transitivo del runner y del proveedor de cobertura.
-- Se actualiza ESLint a 10.15.0, `@eslint/config-array` a 0.23.6 y `minimatch` a 11.0.9, alineando el matcher transitivo con los requisitos de la release y las correcciones de seguridad publicadas.
+- Se actualizan Vitest y `@vitest/coverage-v8` a 5.1.2 y Playwright Test a 1.65.1; se alinea el árbol transitivo del runner y del proveedor de cobertura.
+- Se actualiza ESLint a 10.16.0, `typescript-eslint` a 8.74.0, `@eslint/config-array` a 0.23.6 y `minimatch` a 11.0.10, alineando el matcher transitivo con los requisitos de la release y las correcciones de seguridad publicadas.
+- Se corrigen la baseline de versiones y la documentación de MCP (catálogo de 12 herramientas, límites y estado de validación) y se completan índice e inventario documental.
 - El README y el roadmap dejan de duplicar el estado operativo de GitHub.
 - Reorganizada la documentación de estado y el inventario documental para distinguir implementación, evidencia automatizada y aceptación externa/manual.
 

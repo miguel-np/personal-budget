@@ -16,6 +16,12 @@ Este documento describe cómo iniciar, detener y comprobar los servicios una vez
 
 Los servicios de Personal Budget y Actual deben permanecer ligados a loopback. No publiques sus puertos en LAN o Internet.
 
+## Capacidad global de la API
+
+La API admite hasta `API_MAX_INFLIGHT_REQUESTS` solicitudes normales simultáneas por proceso. El valor predeterminado es `96` y el rango permitido es `1`–`128`. Puedes ajustarlo en `.env`; el servidor rechaza la configuración fuera de ese rango al arrancar. No hay cola: cuando se alcanza la capacidad, las rutas normales responden `503 API_OVERLOADED` con `Retry-After: 1`; vuelve a intentarlo después de ese intervalo. `/health` y `/ready` permanecen disponibles durante la saturación, siempre después de validar Host/Origin/Referer/Fetch Metadata.
+
+La capacidad es compartida por todas las rutas y todos los clientes del proceso. No distingue procesos, usuarios ni direcciones IP y no sustituye autenticación ni rate limiting por cliente. No protege frente a malware ni procesos con los mismos permisos locales. Los límites independientes se mantienen: cuerpo de 1 MiB, plazo de 30 segundos para recibir la petición completa, timeout de inactividad del socket de 30 segundos y límites específicos de Ollama y búsqueda web. Si el cliente cancela o vence uno de esos límites con el cuerpo incompleto, la plaza se libera; si el cuerpo ya llegó y el controlador sigue trabajando, la plaza permanece ocupada hasta que termine ese trabajo.
+
 ## Arranque diario
 
 Desde WSL, en la raíz del repositorio:
@@ -41,6 +47,8 @@ tailscale serve status
 Accede mediante el origin configurado. El navegador usa ese mismo origin para la web y la API; Vite reenvía `/api`, `/health` y `/ready` a la API local. No expongas directamente el puerto 3000, ni uses Tailscale Funnel. Si Tailscale y Personal Budget están en entornos de red distintos, configura el proxy de forma que alcance el loopback correcto; no sustituyas la escucha por `0.0.0.0`.
 
 El ejemplo utiliza HTTPS en el puerto 443. Si se usa otro puerto, debe coincidir en el origin y en la opción `--https` de Serve.
+
+**Riesgo de `APP_MAGICDNS_ORIGIN`:** activarlo elimina el aislamiento de "solo este equipo": el origin configurado pasa a ser un Host/Origin válido, y la API no tiene autenticación ni rate limiting global. Actívalo solo con ACLs de tailnet restrictivas, sin dispositivos compartidos, y déjalo vacío cuando no uses Serve.
 
 **La aplicación no autentica usuarios:** cualquier dispositivo o usuario autorizado a acceder a ese servicio mediante Tailscale puede leer y modificar los datos. Limita el acceso con las políticas de la tailnet, verifica el estado de Serve y desactívalo cuando no lo necesites. Las cabeceras Host/Origin no sustituyen esa autorización y un proceso local también puede llamar a la API. Para retirar la publicación, consulta la configuración de Serve y elimina solo el servicio correspondiente.
 

@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { FeedbackMessage } from './AsyncStates.js';
 import { formatMoney } from './finance-format.js';
 
 interface CashFlowEvent { id: string; date: string; amountMinor: number; source: 'actual_transaction' | 'manual_commitment' | 'confirmed_recurring' | 'recurring_candidate' | 'scenario'; label: string; clearedStatus?: 'cleared' | 'pending' | 'unknown'; isTransfer?: boolean; }
@@ -113,8 +114,8 @@ export function CashFlowPanel({ currency }: { currency: string }) {
         </div>
         <button className="button primary" type="submit" disabled={busy}>{busy ? 'Calculando…' : 'Calcular flujo de caja'}</button>
       </form>
-      {error ? <p className="form-alert error" role="alert">{error}</p> : null}
-      {notice ? <p className="form-alert" role="status">{notice}</p> : null}
+      {error ? <FeedbackMessage tone="error">{error}</FeedbackMessage> : null}
+      {notice ? <FeedbackMessage tone="success">{notice}</FeedbackMessage> : null}
       {projection ? (
         <div className="forecast-result">
           <p className="eyebrow">CORTE {result?.asOfDate} · {result?.currency} · {result?.endDate} · {result?.accountScope?.label ?? 'Ámbito configurado'}</p>
@@ -129,10 +130,10 @@ export function CashFlowPanel({ currency }: { currency: string }) {
             <article className="panel"><p className="eyebrow">Variación neta</p><strong>{amount(projection.netChangeMinor, currency)}</strong></article>
             <article className="panel"><p className="eyebrow">Transferencias entrantes / salientes</p><strong>{amount(projection.totalTransferInflowMinor ?? 0, currency)} / {amount(projection.totalTransferOutflowMinor ?? 0, currency)}</strong><span>No son ingresos ni gastos externos; solo cambian el saldo si una pata queda fuera del ámbito.</span></article>
           </div>
-          {projection.firstDeficitDate ? <p className="form-alert error" role="alert">El saldo proyectado sería negativo por primera vez el {projection.firstDeficitDate}.</p> : null}
-          {projection.firstReserveBreachDate ? <p className="form-alert warning" role="note">El saldo caería por debajo de la reserva el {projection.firstReserveBreachDate}.</p> : null}
-          {projection.warnings.map((warning) => <p key={warning} className="form-alert warning" role="note">{warning}</p>)}
-          {result?.possibleDuplicateCommitments.length ? <p className="form-alert warning" role="note">Posibles duplicados conservados en el cálculo: {result.possibleDuplicateCommitments.join(', ')}. Revisa estos elementos antes de interpretar el saldo.</p> : null}
+          {projection.firstDeficitDate ? <FeedbackMessage tone="error">El saldo proyectado sería negativo por primera vez el {projection.firstDeficitDate}.</FeedbackMessage> : null}
+          {projection.firstReserveBreachDate ? <FeedbackMessage tone="warning">El saldo caería por debajo de la reserva el {projection.firstReserveBreachDate}.</FeedbackMessage> : null}
+          {projection.warnings.map((warning) => <FeedbackMessage key={warning} tone="warning">{warning}</FeedbackMessage>)}
+          {result?.possibleDuplicateCommitments.length ? <FeedbackMessage tone="warning">Posibles duplicados conservados en el cálculo: {result.possibleDuplicateCommitments.join(', ')}. Revisa estos elementos antes de interpretar el saldo.</FeedbackMessage> : null}
           {result?.duplicateCommitmentIds.length ? <p className="section-footnote">{result.duplicateCommitmentIds.length} compromiso(s) con coincidencia exacta se han contado una sola vez, usando el movimiento real de Actual.</p> : null}
           <div className="suggestion-block">
             <h4>Candidatos recurrentes estimados ({result?.recurringCandidates?.length ?? 0})</h4>
@@ -159,9 +160,10 @@ export function CashFlowPanel({ currency }: { currency: string }) {
             {(result?.recurringCandidates ?? []).some((candidate) => candidate.upcomingEventsCount > 0) ? <button className="button secondary" type="button" disabled={busy} onClick={() => { void calculate(undefined, false); }}>Recalcular con las recurrencias seleccionadas</button> : null}
           </div>
           <p className="section-footnote">Entradas y salidas externas excluyen transferencias. La variación neta de Actual sí incluye las patas de transferencias; las columnas de traspasos muestran su importe bruto por separado. Las transferencias dentro del ámbito se compensan en el saldo consolidado.</p>
-          <div className="trend-table-wrap">
+          <div className="trend-table-wrap" role="region" tabIndex={0} aria-label="Proyección diaria de saldo; desplázate horizontalmente para ver todas las columnas">
             <table className="trend-table">
-              <thead><tr><th>Fecha</th><th>Variación neta Actual</th><th>Estado (confirmado / pendiente / desconocido)</th><th>Transferencias entrantes / salientes</th><th>Compromisos puntuales</th><th>Recurrente confirmado</th><th>Candidato hipotético</th><th>Escenario</th><th>Saldo estimado</th></tr></thead>
+              <caption className="sr-only">Proyección diaria de saldo con eventos confirmados, pendientes e hipotéticos</caption>
+              <thead><tr><th scope="col">Fecha</th><th scope="col">Variación neta Actual</th><th scope="col">Estado (confirmado / pendiente / desconocido)</th><th scope="col">Transferencias entrantes / salientes</th><th scope="col">Compromisos puntuales</th><th scope="col">Recurrente confirmado</th><th scope="col">Candidato hipotético</th><th scope="col">Escenario</th><th scope="col">Saldo estimado</th></tr></thead>
               <tbody>{projection.timeline.map((day) => (
                 <tr key={day.date}>
                   <td>{day.date}</td><td>{amount(day.actualNetChangeMinor, currency)}</td>
@@ -177,8 +179,9 @@ export function CashFlowPanel({ currency }: { currency: string }) {
           <div className="suggestion-block">
             <h4>Detalle de eventos que alimentan la proyección</h4>
             <p className="section-footnote">Cada evento conserva su procedencia. Las recurrencias candidatas solo aparecen aquí cuando se han seleccionado como hipótesis.</p>
-            <div className="trend-table-wrap"><table className="trend-table">
-              <thead><tr><th>Fecha</th><th>Origen</th><th>Descripción</th><th>Importe</th><th>Conciliación</th></tr></thead>
+            <div className="trend-table-wrap" role="region" tabIndex={0} aria-label="Eventos de la proyección; desplázate horizontalmente para ver todas las columnas"><table className="trend-table">
+              <caption className="sr-only">Eventos que alimentan la proyección, con origen e importe</caption>
+              <thead><tr><th scope="col">Fecha</th><th scope="col">Origen</th><th scope="col">Descripción</th><th scope="col">Importe</th><th scope="col">Conciliación</th></tr></thead>
               <tbody>{[
                 ...(result?.actualEvents ?? []), ...(result?.manualEvents ?? []), ...(result?.confirmedRecurringEvents ?? []),
                 ...(result?.recurringCandidateEvents ?? []).filter((event) => selectedRecurringCandidateIds.includes(event.candidateId)), ...(result?.scenarioEvents ?? []),

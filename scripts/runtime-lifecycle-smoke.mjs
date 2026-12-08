@@ -36,7 +36,6 @@ function startRuntime() {
       ACTUAL_SERVER_URL: 'http://127.0.0.1:9',
       ACTUAL_DATA_DIR: dataDir,
       AI_ENABLED: 'false',
-      MCP_ENABLED: 'false',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
     windowsHide: true,

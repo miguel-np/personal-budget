@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   quality:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
       QUALITY_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -31,7 +31,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Node.js LTS
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -39,14 +39,13 @@ jobs:
         run: test -f package-lock.json
       - name: Install exact dependency graph
         run: npm ci
-      - name: Dependency audit
-        run: npm run audit
+      # Dependency audits run only in security.yml (single source, avoids triple execution).
       - name: Repository architecture and documentation tests
         run: npm run quality:repo:test && npm run quality:repo
       - name: Lint (zero warnings)
         run: npm run lint
-      - name: Test local web-search acceptance boundary and host inventory
-        run: node --test scripts/local-acceptance-origin.test.mjs scripts/web-search-live-acceptance-config.test.mjs scripts/web-search-live-acceptance-probes.test.mjs scripts/web-search-live-acceptance-results.test.mjs
+      - name: Test Node.js utility scripts
+        run: npm run test:scripts
       - name: Typecheck and build
         run: npm run typecheck && npm run build
       - name: Smoke synthetic API load harness
@@ -71,12 +70,9 @@ jobs:
             coverage/index.html
           if-no-files-found: error
           retention-days: 7
-      - name: Production dependency audit
-        run: npm run audit:production
-
 
   actual-container-smoke:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - name: Checkout
@@ -88,24 +84,18 @@ jobs:
       - name: Start pinned Actual Budget server
         run: |
           mkdir -p .local/actual-server-data
-          docker compose up -d actual
-      - name: Wait for local Actual Budget UI
-        run: |
-          for attempt in $(seq 1 45); do
-            if curl --silent --show-error --fail --max-time 3 http://127.0.0.1:5006/ -o /dev/null; then
-              echo "Actual Budget answered on the loopback-bound port."
-              exit 0
-            fi
-            sleep 2
-          done
-          docker compose logs actual
-          exit 1
+          docker compose up -d --wait --wait-timeout 120 actual
+      - name: Check Actual Budget answers on the loopback-bound port
+        run: curl --silent --show-error --fail --max-time 3 http://127.0.0.1:5006/ -o /dev/null
+      - name: Show Actual container logs on failure
+        if: failure()
+        run: docker compose ps && docker compose logs --no-color --tail 200 actual
       - name: Stop Actual Budget test service
         if: always()
         run: docker compose down --remove-orphans
 
   browser-e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Checkout
@@ -113,7 +103,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Node.js LTS
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -121,6 +111,11 @@ jobs:
         run: npm ci
       - name: Build production frontend
         run: npm run build
+      - name: Cache Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Install Chromium browser (runner system libraries are preinstalled)
         run: npx playwright install chromium
       - name: Run synthetic production-browser acceptance
@@ -137,7 +132,7 @@ jobs:
           retention-days: 7
 
   windows-quality:
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 35
     env:
       QUALITY_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
@@ -149,7 +144,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Node.js 26
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -159,8 +154,6 @@ jobs:
           if (-not (Test-Path package-lock.json)) { throw "package-lock.json is required for reproducible Windows installs." }
       - name: Install exact dependency graph on Windows
         run: npm ci
-      - name: Dependency audit
-        run: npm run audit
       - name: Repository architecture and documentation checks
         run: npm run quality:repo:test && npm run quality:repo
       - name: Lint (zero warnings)
@@ -169,12 +162,9 @@ jobs:
         run: npm run typecheck && npm run build
       - name: Unit and integration tests with coverage
         run: npm run test:coverage
-      - name: Production dependency audit
-        run: npm run audit:production
-
 
   actual-update-acceptance:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
       ACTUAL_SERVER_PASSWORD: ci-only-password-for-synthetic-acceptance
     timeout-minutes: 35
@@ -184,7 +174,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Node.js LTS
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -195,15 +185,7 @@ jobs:
           printf 'ACTUAL_IMAGE=actualbudget/actual-server:26.10.0\n' > .env
           mkdir -p .local/actual-server-data
           docker compose config --quiet
-          docker compose up -d actual
-      - name: Wait for previous Actual version
-        run: |
-          for attempt in $(seq 1 45); do
-            if curl --silent --show-error --fail --max-time 3 http://127.0.0.1:5006/ -o /dev/null; then exit 0; fi
-            sleep 2
-          done
-          docker compose logs actual
-          exit 1
+          docker compose up -d --wait --wait-timeout 120 actual
       - name: Bootstrap the isolated Actual test server with a CI-only password
         run: |
           curl --silent --show-error --fail --retry 5 --retry-delay 1 -X POST http://127.0.0.1:5006/account/bootstrap -H 'content-type: application/json' --data "$(node -e 'process.stdout.write(JSON.stringify({password:process.env.ACTUAL_SERVER_PASSWORD}))')"
@@ -278,6 +260,9 @@ jobs:
           npm run update:actual -- restore-backup --backup "$BACKUP_PATH" --to-image actualbudget/actual-server:26.10.0 --confirm-data-restore
       - name: Compare recovered synthetic inventory
         run: npm run test:update:acceptance -- verify
+      - name: Show Actual container logs on failure
+        if: failure()
+        run: docker compose ps -a && docker compose logs --no-color --tail 300 actual
       - name: Stop Actual test service
         if: always()
         run: docker compose down --remove-orphans

@@ -26,6 +26,8 @@ La API comprueba Host, Origin, Referer y Fetch Metadata mediante un hook `onRequ
 
 Las peticiones sin cabeceras de procedencia de navegador se conservan para herramientas locales/automatización. Esta decisión no autentica al llamante y no impide que un proceso local invoque la API directamente. No se confía en `X-Forwarded-Host` ni se habilita exposición LAN/Internet. CORS es una política de navegador, no el control de autorización del backend.
 
+Después de validar la procedencia, un controlador en memoria admite como máximo `API_MAX_INFLIGHT_REQUESTS` solicitudes normales por proceso (por defecto 96, rango 1–128). No mantiene cola: cuando se alcanza el máximo, responde `503 API_OVERLOADED` con `Retry-After: 1` antes del parseo del cuerpo y de la lógica de negocio. `/health` y `/ready` no consumen plazas, aunque sí pasan por la validación de procedencia. La plaza se conserva mientras el trabajo de la ruta siga ejecutándose y se libera de forma idempotente al terminar la respuesta o al cerrar una petición con el cuerpo incompleto. Este límite de capacidad no identifica procesos, no es autenticación ni rate limit por cliente y no protege frente a malware con los mismos permisos de usuario. La API conserva el límite de cuerpo de 1 MiB y el plazo de 30 segundos para recibir una petición completa, y aplica un timeout de inactividad del socket de 30 segundos. Si el cliente cancela o vence uno de esos límites con el cuerpo incompleto, la plaza se libera; cuando el cuerpo ya llegó, la plaza permanece ocupada hasta que termina el trabajo del controlador, aunque el cliente se haya desconectado. Los controles específicos de Ollama y búsqueda web siguen siendo independientes.
+
 ### Actores y límites de confianza
 
 | Actor | Controles | Límite/riesgo residual |
@@ -51,7 +53,7 @@ Las peticiones sin cabeceras de procedencia de navegador se conservan para herra
 | Investigación web | Buscar el texto explícito aprobado por el usuario y devolver fuentes acotadas | Una única herramienta backend; sin contexto financiero, navegación general ni fetch arbitrario de páginas. |
 | Ollama | Generación local y tool calling compatible cuando se habilita una herramienta concreta | Modelo/runtime compatible requerido; no se le da red directa. |
 | SearXNG | Adaptador de búsqueda configurado por el operador | Local loopback o remoto HTTPS; puede remitir la consulta a motores upstream. |
-| MCP | Herramientas revisadas para clientes locales | Transporte stdio, solo lectura. |
+| MCP | Herramientas revisadas para clientes locales | Transporte stdio, solo lectura y denegación por defecto; el operador concede nombres exactos de herramientas. El cliente puede reenviar las respuestas a un proveedor externo. |
 
 ## Fuente de verdad y dominio financiero
 

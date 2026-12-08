@@ -27,7 +27,7 @@ Si es la primera vez que instalas el proyecto, sigue estos pasos en orden:
 - Registrar patrimonio externo y justificantes.
 - Consultar un asistente opcional con Ollama local.
 - Investigar información pública mediante una búsqueda web separada, desactivada por defecto y con consentimiento por consulta.
-- Conectar clientes compatibles mediante MCP local de solo lectura.
+- Conectar clientes compatibles mediante MCP local de solo lectura (12 herramientas y 5 prompts; ver [MCP](docs/mcp.md) y [Workflows y Skills de IA](docs/ai-workflows.md)).
 
 Consulta el [catálogo completo](docs/features.md), con el alcance y las limitaciones de cada función.
 
@@ -106,6 +106,7 @@ Consulta [Arquitectura](docs/architecture.md), [estado de implementación](docs/
 | `npm run setup:e2e` | Instala Chromium para las pruebas de navegador (una vez por entorno). |
 | `npm run backup:actual` | Crea un backup cifrado unificado; requiere detener Personal Budget. |
 | `npm run update:actual` | Ejecuta el procedimiento de actualización segura de Actual. |
+| `npm run mcp:serve` | Inicia el servidor MCP por stdio (opcional); requiere la API local en marcha. |
 
 Para el modo de desarrollo, inicia `npm run dev`. Actual se inicia por separado solo cuando necesites probar la integración financiera:
 
