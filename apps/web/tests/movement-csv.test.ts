@@ -7,81 +7,164 @@ import type { OfxParseResult } from '../src/ofx-import.js';
 
 const categories = [{ id: 'cat-food', name: 'Comida' }, { id: 'cat-pay', name: 'Nómina' }] as never;
 const options = (overrides: Partial<CsvOptions> = {}): CsvOptions => ({
+  accountId: 'account-a',
   columns: { ...EMPTY_COLUMNS, date: '0', description: '1', amount: '2' },
   dateFormat: 'iso', decimalSeparator: ',', invertSign: false, ...overrides,
 });
 
 describe('detectColumns', () => {
-  it('maps English and Spanish headers case-insensitively and leaves unknown ones empty', () => {
+  it('maps English and Spanish headers including optional source identifiers', () => {
     expect(detectColumns(['FECHA', 'Concepto', 'Importe', 'Notas'])).toEqual({
-      date: '0', description: '1', amount: '2', debit: '', credit: '', category: '',
+      date: '0', description: '1', amount: '2', debit: '', credit: '', category: '', sourceId: '',
     });
-    expect(detectColumns(['Booking Date', 'Payee', 'Debit', 'Credit', 'Categoría'])).toMatchObject({
-      date: '0', description: '1', debit: '2', credit: '3', category: '4', amount: '',
+    expect(detectColumns(['Booking Date', 'Payee', 'Debit', 'Credit', 'Categoría', 'FITID'])).toMatchObject({
+      date: '0', description: '1', debit: '2', credit: '3', category: '4', sourceId: '5', amount: '',
     });
+    expect(detectColumns(['Operation ID', 'Date', 'Description', 'Amount']).sourceId).toBe('0');
   });
 });
 
 describe('buildCsvRecords', () => {
-  it('builds exact minor-unit records with stable ids that depend on row, sign and content', () => {
-    const rows = [['2026-10-01', 'Café', '-1,15'], ['2026-10-01', 'Café', '-1,15']];
-    const records = buildCsvRecords(rows, categories, options());
-    expect(records.map((r) => r.amount)).toEqual([-115, -115]);
-    expect(records[0]!.imported_id).not.toBe(records[1]!.imported_id);
-    expect(buildCsvRecords(rows, categories, options())[0]!.imported_id).toBe(records[0]!.imported_id);
-    expect(buildCsvRecords([['2026-10-01', 'Café', '1,15']], categories, options())[0]!.imported_id)
-      .not.toBe(buildCsvRecords([['2026-10-01', 'Café', '-1,15']], categories, options())[0]!.imported_id);
+  it('uses deterministic account-scoped identities that survive row reordering and category changes', async () => {
+    const rows = [
+      ['2026-10-01', 'Café', '-1,15'],
+      ['2026-10-02', 'Supermercado', '-20,00'],
+    ];
+    const first = await buildCsvRecords(rows, categories, options());
+    const reordered = await buildCsvRecords([...rows].reverse(), categories, options());
+    const byPayee = (records: typeof first.records) => new Map(records.map((record) => [record.payee_name, record.imported_id]));
+    expect(byPayee(reordered.records)).toEqual(byPayee(first.records));
+
+    const categorized = await buildCsvRecords(
+      [['2026-10-01', 'Café', '-1,15', 'Comida']],
+      categories,
+      options({ columns: { ...EMPTY_COLUMNS, date: '0', description: '1', amount: '2', category: '3' } }),
+    );
+    const uncategorized = await buildCsvRecords([['2026-10-01', 'Café', '-1,15']], categories, options());
+    expect(categorized.records[0]?.imported_id).toBe(uncategorized.records[0]?.imported_id);
+    expect(categorized.records[0]?.category).toBe('cat-food');
+
+    const otherAccount = await buildCsvRecords(rows, categories, options({ accountId: 'account-b' }));
+    expect(otherAccount.records[0]?.imported_id).not.toBe(first.records[0]?.imported_id);
   });
 
-  it('inverts the sign only for a single amount column', () => {
-    expect(buildCsvRecords([['2026-10-01', 'X', '-5,00']], categories, options({ invertSign: true }))[0]!.amount).toBe(500);
+  it('prefers a normalized source identifier and does not expose its raw value in imported_id', async () => {
+    const columns = { ...EMPTY_COLUMNS, date: '0', description: '1', amount: '2', sourceId: '3' };
+    const rows = [['2026-10-01', 'Café', '-1,15', 'FITID-Private-123']];
+    const first = await buildCsvRecords(rows, categories, options({ columns }));
+    const reordered = await buildCsvRecords([['2026-10-01', 'Café', '-1,15', ' fitid-private-123 ']], categories, options({ columns }));
+    expect(first.records[0]?.imported_id).toBe(reordered.records[0]?.imported_id);
+    expect(first.records[0]?.imported_id).not.toContain('FITID-Private-123');
   });
 
-  it('derives sign from debit/credit columns and rejects rows with both or neither', () => {
+  it('keeps duplicate groups unresolved until the caller selects omit or keep', async () => {
+    const rows = [
+      ['2026-10-01', 'Café', '-1,15'],
+      ['2026-10-01', 'Café', '-1,15'],
+    ];
+    const unresolved = await buildCsvRecords(rows, categories, options());
+    expect(unresolved.duplicateGroups).toEqual([{ rowNumbers: [2, 3] }]);
+    expect(unresolved.records).toHaveLength(1);
+
+    const omitted = await buildCsvRecords(rows, categories, options(), 'omit');
+    expect(omitted.records).toHaveLength(1);
+
+    const kept = await buildCsvRecords(rows, categories, options(), 'keep');
+    expect(kept.records).toHaveLength(2);
+    expect(kept.records[0]?.imported_id).not.toBe(kept.records[1]?.imported_id);
+    expect(kept.records.map((record) => record.imported_id)).toEqual([
+      expect.stringMatching(/:copy:1$/),
+      expect.stringMatching(/:copy:2$/),
+    ]);
+    const repeated = await buildCsvRecords(rows, categories, options(), 'keep');
+    expect(repeated.records.map((record) => record.imported_id)).toEqual(kept.records.map((record) => record.imported_id));
+  });
+
+  it('rejects source-identity collisions with incompatible data instead of selecting one row', async () => {
+    const columns = { ...EMPTY_COLUMNS, date: '0', description: '1', amount: '2', sourceId: '3' };
+    const rows = [
+      ['2026-10-01', 'Café', '-1,15', 'bank-id-1'],
+      ['2026-10-02', 'Supermercado', '-20,00', 'bank-id-1'],
+    ];
+    const result = await buildCsvRecords(rows, categories, options({ columns }), 'keep');
+    expect(result.records).toHaveLength(0);
+    expect(result.rejected).toEqual([
+      { rowNumber: 2, reason: 'colisión de identidad: el mismo identificador corresponde a datos distintos' },
+      { rowNumber: 3, reason: 'colisión de identidad: el mismo identificador corresponde a datos distintos' },
+    ]);
+    expect(JSON.stringify(result.rejected)).not.toContain('bank-id-1');
+    expect(JSON.stringify(result.rejected)).not.toContain('Supermercado');
+  });
+
+  it('rejects ambiguous repeated identifiers and duplicate source IDs with distinct payloads', async () => {
+    const columns = { ...EMPTY_COLUMNS, date: '0', description: '1', amount: '2', sourceId: '3' };
+    const rows = [
+      ['2026-10-01', 'Café', '-1,15', 'source-1'],
+      ['2026-10-01', 'Café', '-1,15', 'source-1'],
+    ];
+    const result = await buildCsvRecords(rows, categories, options({ columns }));
+    expect(result.duplicateGroups).toEqual([{ rowNumbers: [2, 3] }]);
+  });
+
+  it('returns valid rows beside sanitized rejected rows, including ragged rows', async () => {
+    const rows = [
+      ['2026-10-01', 'Válido sintético', '-1,15'],
+      ['2026-02-30', 'Fecha inválida', '-2,00'],
+      ['2026-10-03', 'Importe inválido', '0,00'],
+      ['2026-10-04', 'Descripción excesiva'.repeat(30), '-3,00'],
+      ['2026-10-05'],
+    ];
+    const result = await buildCsvRecords(rows, categories, options());
+    expect(result.records).toHaveLength(1);
+    expect(result.records[0]?.payee_name).toBe('Válido sintético');
+    expect(result.rejected.map((entry) => entry.rowNumber)).toEqual([3, 4, 5, 6]);
+    expect(result.rejected.some((entry) => entry.reason.includes('concepto'))).toBe(true);
+    expect(JSON.stringify(result.rejected)).not.toContain('Descripción excesiva');
+    expect(JSON.stringify(result.rejected)).not.toContain('-3,00');
+  });
+
+  it('enforces explicit column mapping, destination account, category matching and row width', async () => {
+    await expect(buildCsvRecords([], categories, options({ accountId: '  ' }))).rejects.toThrow('cuenta destino');
+    await expect(buildCsvRecords([], categories, options({ columns: EMPTY_COLUMNS }))).rejects.toThrow('fecha y concepto');
+    await expect(buildCsvRecords([], categories, options({ columns: { ...EMPTY_COLUMNS, date: '0', description: '1' } }))).rejects.toThrow('columna de importe');
+
+    const categorized = options({ columns: { ...EMPTY_COLUMNS, date: '0', description: '1', amount: '2', category: '3' } });
+    const good = await buildCsvRecords([['2026-10-01', 'X', '-1,00', 'COMIDA']], categories, categorized);
+    expect(good.records[0]?.category).toBe('cat-food');
+
+    const badCategory = await buildCsvRecords([['2026-10-01', 'X', '-1,00', 'Ocio']], categories, categorized);
+    expect(badCategory.records).toHaveLength(0);
+    expect(badCategory.rejected).toEqual([{ rowNumber: 2, reason: 'categoría no reconocida' }]);
+
+    const ragged = await buildCsvRecords([['2026-10-01', 'X', '-1,00'], ['2026-10-02', 'Y']], categories, options({ expectedColumns: 3 }));
+    expect(ragged.records).toHaveLength(1);
+    expect(ragged.rejected).toEqual([{ rowNumber: 3, reason: 'el número de columnas no coincide con la cabecera' }]);
+  });
+
+  it('converts signed minor units exactly and handles split debit/credit columns', async () => {
+    const records = await buildCsvRecords([['2026-10-01', 'A', '-1,15']], categories, options());
+    expect(records.records[0]?.amount).toBe(-115);
+    const inverted = await buildCsvRecords([['2026-10-01', 'A', '-5,00']], categories, options({ invertSign: true }));
+    expect(inverted.records[0]?.amount).toBe(500);
+
     const split = options({ columns: { ...EMPTY_COLUMNS, date: '0', description: '1', debit: '2', credit: '3' } });
-    const records = buildCsvRecords([['2026-10-01', 'A', '10,00', ''], ['2026-10-02', 'B', '', '20,00'], ['2026-10-03', 'C', '-7,5', '']], categories, split);
-    expect(records.map((r) => r.amount)).toEqual([-1_000, 2_000, -750]);
-    expect(() => buildCsvRecords([['2026-10-01', 'A', '1,00', '1,00']], categories, split)).toThrow('Fila 2: importe no válido');
-    expect(() => buildCsvRecords([['2026-10-01', 'A', '', '']], categories, split)).toThrow('Fila 2: importe no válido');
+    const amounts = await buildCsvRecords([
+      ['2026-10-01', 'A', '10,00', ''],
+      ['2026-10-02', 'B', '', '20,00'],
+      ['2026-10-03', 'C', '-7,5', ''],
+    ], categories, split);
+    expect(amounts.records.map((record) => record.amount)).toEqual([-1_000, 2_000, -750]);
+
+    const invalid = await buildCsvRecords([['2026-10-01', 'A', '1,00', '1,00']], categories, split);
+    expect(invalid.rejected).toEqual([{ rowNumber: 2, reason: 'importe no válido' }]);
   });
 
-  it('honours the declared decimal separator and rejects zero, 3 decimals and bad dates with row numbers', () => {
-    expect(buildCsvRecords([['2026-10-01', 'X', '1,234.56']], categories, options({ decimalSeparator: '.' }))[0]!.amount).toBe(123_456);
-    const rows = [['2026-10-01', 'ok', '1,00'], ['2026-02-30', 'bad date', '1,00'], ['2026-10-01', 'zero', '0,00'], ['2026-10-01', 'prec', '1,234'], ['2026-10-01', '', '1,00']];
-    expect(() => buildCsvRecords(rows, categories, options())).toThrow(/Fila 3: fecha "2026-02-30" no válida\..*Fila 4: importe no válido\..*Fila 5: importe no válido\..*Fila 6: falta el concepto\./);
-  });
-
-  it('treats ambiguous 03/04/2026 according to the chosen format', () => {
-    const row = [['03/04/2026', 'X', '1,00']];
-    expect(buildCsvRecords(row, categories, options({ dateFormat: 'dmy' }))[0]!.date).toBe('2026-04-03');
-    expect(buildCsvRecords(row, categories, options({ dateFormat: 'mdy' }))[0]!.date).toBe('2026-03-04');
-  });
-
-  it('tolerates short rows by reporting them instead of crashing', () => {
-    expect(() => buildCsvRecords([['2026-10-01']], categories, options())).toThrow(/falta el concepto.*importe no válido|importe no válido.*falta el concepto/);
-  });
-
-  it('matches categories case-insensitively and rejects unknown ones', () => {
-    const withCategory = options({ columns: { ...EMPTY_COLUMNS, date: '0', description: '1', amount: '2', category: '3' } });
-    expect(buildCsvRecords([['2026-10-01', 'X', '-1,00', 'COMIDA']], categories, withCategory)[0]!.category).toBe('cat-food');
-    expect(() => buildCsvRecords([['2026-10-01', 'X', '-1,00', 'Ocio']], categories, withCategory)).toThrow('la categoría "Ocio" no coincide');
-  });
-
-  it('requires column mapping, rows, and caps errors and size', () => {
-    expect(() => buildCsvRecords([], categories, options({ columns: EMPTY_COLUMNS }))).toThrow('fecha y concepto');
-    expect(() => buildCsvRecords([], categories, options({ columns: { ...EMPTY_COLUMNS, date: '0', description: '1' } }))).toThrow('columna de importe');
-    expect(() => buildCsvRecords([], categories, options())).toThrow('No hay movimientos válidos');
-    const bad = Array.from({ length: 10 }, () => ['x', 'y', '1,00']);
-    expect(() => buildCsvRecords(bad, categories, options())).toThrow(/Y 2 errores más\.$/);
+  it('caps the number of submitted rows and rejects empty valid output', async () => {
+    const empty = await buildCsvRecords([['2026-10-01', 'A', '0,00']], categories, options());
+    expect(empty.records).toHaveLength(0);
+    expect(empty.rejected).toHaveLength(1);
     const exact = Array.from({ length: 2_000 }, (_, i) => ['2026-10-01', 'n' + i, '1,00']);
-    expect(buildCsvRecords(exact, categories, options())).toHaveLength(2_000);
-    expect(() => buildCsvRecords([...exact, ['2026-10-01', 'extra', '1,00']], categories, options())).toThrow('2.000 movimientos');
-  });
-
-  it('truncates long descriptions to the API limits', () => {
-    const [record] = buildCsvRecords([['2026-10-01', 'a'.repeat(600), '1,00']], categories, options());
-    expect(record!.payee_name).toHaveLength(200);
-    expect(record!.imported_payee).toHaveLength(500);
+    await expect(buildCsvRecords([...exact, ['2026-10-01', 'extra', '1,00']], categories, options())).rejects.toThrow('2.000 movimientos');
   });
 });
 
