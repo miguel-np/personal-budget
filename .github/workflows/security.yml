@@ -29,6 +29,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Pin npm CLI 12.2.3
+        run: npm install --global npm@12.2.3
+      - name: Verify pinned npm CLI
+        run: test "$(npm --version)" = "12.2.3"
       - name: Audit locked dependencies
         run: npm run audit && npm run audit:production
       - name: Scan incoming Git changes for leaked secrets

@@ -11,7 +11,7 @@ Necesitas:
 - Un equipo con Windows 11 y WSL2. Ubuntu es la distribución recomendada.
 - Docker Desktop con integración WSL2 activada, o Docker Engine y Compose instalados dentro de Ubuntu.
 - Git.
-- Node.js 26.14.0 y npm 11.21.3.
+- Node.js 26.14.0 y npm 12.2.3.
 - Conexión a Internet para descargar dependencias e imágenes durante la instalación.
 
 Ollama, SearXNG y un cliente MCP son opcionales. No los instales para empezar: la aplicación financiera básica no los necesita.
@@ -75,6 +75,7 @@ Desde la raíz del repositorio:
 ```bash
 nvm install
 nvm use
+npm install --global npm@12.2.3
 node --version
 npm --version
 npm ci
@@ -83,9 +84,9 @@ npm ci
 Resultados esperados:
 
 - Node: `v26.14.0`.
-- npm: `11.21.3`.
+- npm: `12.2.3`.
 
-Si las versiones no coinciden, no continúes: comprueba que nvm está activo y que estás dentro de la carpeta del proyecto. `npm ci` instala exactamente las dependencias del lockfile; no lo sustituyas por `npm install` para una instalación reproducible.
+Si las versiones no coinciden, no continúes: comprueba que nvm está activo y que estás dentro de la carpeta del proyecto. Node.js 26.14.0 incluye npm 11; el paso `npm install --global` anterior instala la versión fijada del CLI. `npm ci` instala exactamente las dependencias del lockfile; no lo sustituyas por `npm install` para una instalación reproducible.
 
 ## 5. Instalar y arrancar Actual Budget
 

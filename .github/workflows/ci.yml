@@ -35,6 +35,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Pin npm CLI 12.2.3
+        run: npm install --global npm@12.2.3
+      - name: Verify pinned npm CLI
+        run: test "$(npm --version)" = "12.2.3"
       - name: Require a committed lockfile
         run: test -f package-lock.json
       - name: Install exact dependency graph
@@ -107,6 +111,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Pin npm CLI 12.2.3
+        run: npm install --global npm@12.2.3
+      - name: Verify pinned npm CLI
+        run: test "$(npm --version)" = "12.2.3"
       - name: Install exact dependency graph
         run: npm ci
       - name: Build production frontend
@@ -148,6 +156,12 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Pin npm CLI 12.2.3
+        run: npm install --global npm@12.2.3
+      - name: Verify pinned npm CLI
+        shell: pwsh
+        run: |
+          if ((npm --version).Trim() -ne '12.2.3') { throw "npm 12.2.3 is required." }
       - name: Require a committed lockfile
         shell: pwsh
         run: |
@@ -178,6 +192,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
+      - name: Pin npm CLI 12.2.3
+        run: npm install --global npm@12.2.3
+      - name: Verify pinned npm CLI
+        run: test "$(npm --version)" = "12.2.3"
       - name: Install exact dependency graph
         run: npm ci
       - name: Start the pinned previous Actual version

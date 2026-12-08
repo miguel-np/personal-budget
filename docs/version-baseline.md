@@ -7,7 +7,7 @@
 | Tecnología | Versión fijada | Fuente oficial |
 |---|---:|---|
 | Node.js Active LTS | 26.14.0 | [Release de seguridad](https://nodejs.org/en/blog/release/v26.14.0) · [Calendario](https://nodejs.org/en/about/previous-releases) |
-| npm | 11.21.3 | [Incluido en Node.js 26.14.0](https://nodejs.org/en/download/archive/v26.14.0) |
+| npm CLI | 12.2.3 | [Changelog oficial](https://docs.npmjs.com/cli/using-npm/changelog/) · [Requisitos Node.js](https://github.com/npm/cli/blob/latest/CHANGELOG.md) |
 | Actual Budget server | 26.12.0 | [Release](https://github.com/actualbudget/actual/releases/tag/v26.12.0) |
 | @actual-app/api | 26.12.0 | [API oficial](https://actualbudget.org/docs/api/) |
 | Fastify | 5.12.8 | [Release](https://github.com/fastify/fastify/releases/tag/v5.12.8) · [Política LTS](https://fastify.dev/docs/latest/Reference/LTS/) |
@@ -33,7 +33,8 @@
 
 ## Actualizaciones de seguridad de noviembre de 2026
 
-- **Node.js 26.14.0** es la versión LTS publicada el 30 de noviembre de 2026. Incluye npm 11.21.3 y actualizaciones de runtime, entre ellas mejoras de `child_process` y correcciones criptográficas. Node.js 26 está en Active LTS y tiene soporte previsto hasta abril de 2029. [Release](https://nodejs.org/en/blog/release/v26.14.0) · [Calendario](https://nodejs.org/en/blog/announcements/evolving-the-nodejs-release-schedule) · [Archivo](https://nodejs.org/en/download/archive/v26.14.0).
+- **Node.js 26.14.0** es la versión LTS publicada el 30 de noviembre de 2026. Incluye npm 11.21.3, pero el proyecto fija npm CLI 12.2.3 por separado; npm 12 admite Node `>=26.0.0`. [Release Node](https://nodejs.org/en/blog/release/v26.14.0) · [Changelog npm](https://docs.npmjs.com/cli/using-npm/changelog/).
+- **npm 12.2.3** es la versión estable fijada para desarrollo y CI. npm 12 bloquea scripts de instalación de dependencias salvo aprobación explícita en `allowScripts`, y deniega dependencias Git y tarballs remotos por defecto. El lockfile usa el registro npm oficial; `allowScripts` autoriza `better-sqlite3`, `esbuild` y `fsevents`, y `.npmrc` mantiene `strict-allow-scripts=true`. [Changelog](https://docs.npmjs.com/cli/using-npm/changelog/) · [Política de scripts](https://docs.npmjs.com/cli/commands/npm-install-scripts/).
 - **Fastify 5.12.8** corrige [GHSA-3qgw-9275-xf8w](https://github.com/fastify/fastify/security/advisories/GHSA-3qgw-9275-xf8w). El aviso requiere la combinación de `handlerTimeout` distinto de cero y respuestas de streaming; no se encontró esa configuración en el runtime auditado. Se actualiza igualmente para incorporar la versión corregida.
 - **Vite 8.3.8** incorpora la corrección para [GHSA-p4f5-76q4-ffq7](https://github.com/vitejs/vite/security/advisories/GHSA-p4f5-76q4-ffq7), que afecta a Vite 8.3.0–8.3.6 cuando el servidor de desarrollo está expuesto a la red. El script de desarrollo de este repositorio lo enlaza a `127.0.0.1`; la actualización elimina igualmente el uso de la versión afectada.
 
@@ -41,7 +42,7 @@ Se selecciona TypeScript 6.0.3, no la versión 7.0.2, porque la versión estable
 
 ## Controles
 
-- `.nvmrc` fija Node.js 26.14.0; `package.json` exige Node `>=26.14.0 <27` y npm `>=11.21.3`.
+- `.nvmrc` fija Node.js 26.14.0; `package.json` fija `packageManager: npm@12.2.3` y exige Node `>=26.14.0 <27` y npm `>=12.2.3 <13`.
 - `@types/node` se fija en 26.6.11; su dependencia `undici-types` queda fijada en 8.9.0 en el lockfile.
 - Las GitHub Actions de checkout y setup-node están fijadas por SHA completo; setup-node se actualiza a v7.2.0 en los workflows CI y Security.
 - `actions/upload-artifact` v7.0.2 se fija al commit `cf430e030ddbb5b0abf93d22962f4752f3646cd9` y utiliza el runtime Node.js 24; publica cobertura y diagnósticos E2E con retención limitada.

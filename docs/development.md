@@ -4,7 +4,7 @@ Esta guía explica cómo orientarte en el repositorio y ejecutar el proyecto en 
 
 ## 1. Preparar el entorno
 
-Entorno objetivo: Windows + WSL2 con Ubuntu, Node.js 26.14.0, npm 11.21.3, Git y Docker/Compose.
+Entorno objetivo: Windows + WSL2 con Ubuntu, Node.js 26.14.0, npm 12.2.3, Git y Docker/Compose.
 
 Mantén el checkout dentro del filesystem Linux de WSL, por ejemplo `~/projects/personal-budget`. No uses datos financieros reales en pruebas, fixtures, capturas ni logs.
 
@@ -46,6 +46,7 @@ Para entender dependencias y flujos, lee [Arquitectura](architecture.md) y [Cont
 ```bash
 nvm install
 nvm use
+npm install --global npm@12.2.3
 npm ci
 ```
 

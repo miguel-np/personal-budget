@@ -28,7 +28,7 @@ export function supportsNpmVersion(version: string): boolean {
   const parts = versionParts(version);
   if (!parts) return false;
   const [major, minor, patch] = parts;
-  return major > 11 || (major === 11 && (minor > 21 || (minor === 21 && patch >= 3)));
+  return major === 12 && (minor > 2 || (minor === 2 && patch >= 3));
 }
 export function safeConfigFailure(error: unknown): string {
   const candidate = error as { issues?: readonly { path?: readonly (string | number)[] }[] };

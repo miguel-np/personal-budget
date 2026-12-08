@@ -12,10 +12,12 @@ describe('local runtime diagnostics', () => {
     expect(supportsNodeVersion('24.22.3')).toBe(false);
     expect(supportsNodeVersion('27.0.0')).toBe(false);
     expect(supportsNodeVersion('not-a-version')).toBe(false);
-    expect(supportsNpmVersion('11.21.3')).toBe(true);
-    expect(supportsNpmVersion('11.21.2')).toBe(false);
-    expect(supportsNpmVersion('11.20.9')).toBe(false);
-    expect(supportsNpmVersion('12.0.0')).toBe(true);
+    expect(supportsNpmVersion('12.2.3')).toBe(true);
+    expect(supportsNpmVersion('12.2.4')).toBe(true);
+    expect(supportsNpmVersion('12.2.2')).toBe(false);
+    expect(supportsNpmVersion('12.1.9')).toBe(false);
+    expect(supportsNpmVersion('11.21.3')).toBe(false);
+    expect(supportsNpmVersion('13.0.0')).toBe(false);
   });
   it('reports variable names but never invalid values', () => {
     const message = safeConfigFailure({ issues:[{path:['ACTUAL_SERVER_PASSWORD'],message:'bad-secret-value'},{path:['APP_PORT'],message:'bad-port-value'}] });
