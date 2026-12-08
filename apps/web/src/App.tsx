@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { confirmPreferencesReset, type ConfirmFunction } from './settings-confirmations.js';
+import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { DashboardSignals } from './DashboardSignals.js';
 import { GoalsDashboardSummary } from './GoalsDashboardSummary.js';
 import { formatAccountBalance, formatCivilDate, formatMoney as sharedFormatMoney, setFinanceLocale } from './finance-format.js';
@@ -254,17 +255,14 @@ function queryFor(period: Period): string {
 }
 function ErrorNotice({ title, message, onRetry }: { title: string; message: string; onRetry?: () => void }) {
   return (
-    <div className="notice notice-error" role="alert">
-      <div><strong>{title}</strong><p>{message}</p></div>
-      {onRetry ? <button className="button secondary" type="button" onClick={onRetry}>Reintentar</button> : null}
-    </div>
+    <FeedbackMessage
+      tone="error"
+      title={title}
+      action={onRetry ? <button className="button secondary" type="button" onClick={onRetry}>Reintentar</button> : undefined}
+    >
+      {message}
+    </FeedbackMessage>
   );
-}
-function EmptyState({ title, body }: { title: string; body: string }) {
-  return <div className="empty-state"><span className="empty-symbol" aria-hidden="true" /><h3>{title}</h3><p>{body}</p></div>;
-}
-function LoadingState() {
-  return <div className="loading-state" role="status"><span className="spinner" aria-hidden="true" /> Cargando datos locales…</div>;
 }
 function StatCard({ label, value, detail, tone = 'default' }: { label: string; value: string; detail: string; tone?: 'default' | 'positive' | 'negative' }) {
   return <article className={'stat-card ' + tone}><p>{label}</p><strong>{value}</strong><span>{detail}</span></article>;
@@ -1018,12 +1016,38 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
 function CategoryBars({ totals, currency }: { totals: readonly CategoryTotal[]; currency: string }) {
   if (!totals.length) return <EmptyState title="Sin movimientos por categoría" body="No hay importes clasificados para mostrar en este periodo." />;
   const maxValue = Math.max(1, ...totals.map((item) => Math.abs(item.amountMinor)));
-  return <div className="category-bars">{totals.map((item) => (
-    <div className="category-bar-row" key={item.categoryId ?? 'uncategorized'}>
-      <div className="category-bar-label"><span>{item.categoryName}</span><strong>{formatMoney(item.amountMinor, currency)}</strong></div>
-      <div className="bar-track" role="img" aria-label={item.categoryName + ': ' + formatMoney(item.amountMinor, currency)}><span style={{ width: Math.max(2, Math.abs(item.amountMinor) / maxValue * 100) + '%' }} /></div>
-    </div>
-  ))}</div>;
+  return (
+    <>
+      <div className="category-bars">
+        {totals.map((item) => (
+          <div className="category-bar-row" key={item.categoryId ?? 'uncategorized'}>
+            <div className="category-bar-label"><span>{item.categoryName}</span><strong>{formatMoney(item.amountMinor, currency)}</strong></div>
+            <div className="bar-track" role="img" aria-label={item.categoryName + ': ' + formatMoney(item.amountMinor, currency)}>
+              <span style={{ width: Math.max(2, Math.abs(item.amountMinor) / maxValue * 100) + '%' }} />
+            </div>
+          </div>
+        ))}
+      </div>
+      <details className="chart-data-disclosure">
+        <summary>Ver datos en tabla</summary>
+        <div className="trend-table-wrap" role="region" aria-label="Datos del gasto por categoría" tabIndex={0}>
+          <table className="trend-table">
+            <caption className="sr-only">Gastos por categoría: importes exactos en {currency} y número de movimientos</caption>
+            <thead>
+              <tr><th scope="col">Categoría</th><th scope="col">Importe ({currency})</th><th scope="col">Operaciones</th></tr>
+            </thead>
+            <tbody>{totals.map((item) => (
+              <tr key={item.categoryId ?? 'uncategorized'}>
+                <td>{item.categoryName}</td>
+                <td className="trend-number expense-text">{formatMoney(item.amountMinor, currency)}</td>
+                <td>{item.transactionCount}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      </details>
+    </>
+  );
 }
 function MonthlyTrendPanel({ points, currency, loading, error }: { points: readonly TrendPoint[]; currency: string; loading: boolean; error: string }) {
   const maxValue = Math.max(1, ...points.flatMap((point) => [
