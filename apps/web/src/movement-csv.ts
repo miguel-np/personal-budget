@@ -137,12 +137,7 @@ function rowCandidate(
   };
 }
 
-export async function buildCsvRecords(
-  csvRows: readonly (readonly string[])[],
-  categories: readonly MovementCategory[],
-  options: CsvOptions,
-  duplicatePolicy: CsvDuplicatePolicy | null = null,
-): Promise<CsvBuildResult> {
+function validateCsvOptions(options: CsvOptions): void {
   const { columns } = options;
   if (!options.accountId.trim()) throw new Error('Selecciona una cuenta destino antes de analizar el CSV.');
   if (columns.date === '' || columns.description === '') throw new Error('Asigna las columnas de fecha y concepto.');
@@ -154,7 +149,13 @@ export async function buildCsvRecords(
   if (new Set(mappedColumns).size !== mappedColumns.length) {
     throw new Error('Asigna cada campo a una columna distinta; no reutilices una columna para varios datos.');
   }
+}
 
+function collectCsvCandidates(
+  csvRows: readonly (readonly string[])[],
+  categories: readonly MovementCategory[],
+  options: CsvOptions,
+): { candidates: Candidate[]; rejected: CsvRejectedRow[] } {
   const categoryMap = new Map(categories.map((category) => [normalizeText(category.name), category.id]));
   const candidates: Candidate[] = [];
   const rejected: CsvRejectedRow[] = [];
@@ -162,34 +163,47 @@ export async function buildCsvRecords(
     const rowNumber = index + 2;
     const parsed = rowCandidate(row, rowNumber, options, categoryMap);
     if (parsed.candidate) candidates.push(parsed.candidate);
-    else for (const reason of parsed.rejected) rejected.push({ rowNumber, reason });
+    else rejected.push(...parsed.rejected.map((reason) => ({ rowNumber, reason })));
   }
+  return { candidates, rejected };
+}
 
+function groupCsvCandidates(
+  candidates: readonly Candidate[],
+  rejected: CsvRejectedRow[],
+): { accepted: Candidate[]; duplicateGroups: CsvDuplicateGroup[] } {
   const groups = new Map<string, Candidate[]>();
   for (const candidate of candidates) {
     const group = groups.get(candidate.identityKey) ?? [];
     group.push(candidate);
     groups.set(candidate.identityKey, group);
   }
-
   const duplicateGroups: CsvDuplicateGroup[] = [];
   const accepted: Candidate[] = [];
   for (const group of groups.values()) {
-    const signature = group[0]!.payloadSignature;
-    if (group.some((candidate) => candidate.payloadSignature !== signature)) {
-      for (const candidate of group) {
-        rejected.push({ rowNumber: candidate.rowNumber, reason: 'colisión de identidad: el mismo identificador corresponde a datos distintos' });
-      }
+    if (group.some((candidate) => candidate.payloadSignature !== group[0]!.payloadSignature)) {
+      rejected.push(...group.map((candidate) => ({
+        rowNumber: candidate.rowNumber,
+        reason: 'colisión de identidad: el mismo identificador corresponde a datos distintos',
+      })));
       continue;
     }
-    if (group.length > 1) duplicateGroups.push({ rowNumbers: group.map((candidate) => candidate.rowNumber).sort((a, b) => a - b) });
+    if (group.length > 1) {
+      duplicateGroups.push({ rowNumbers: group.map((candidate) => candidate.rowNumber).sort((a, b) => a - b) });
+    }
     accepted.push(...group);
   }
+  return { accepted, duplicateGroups };
+}
 
+async function digestCsvCandidates(
+  candidates: readonly Candidate[],
+  rejected: CsvRejectedRow[],
+): Promise<{ validCandidates: Candidate[]; digestByIdentity: Map<string, string> }> {
   const digestByIdentity = new Map<string, string>();
   const identityByDigest = new Map<string, string>();
   const collidedDigests = new Set<string>();
-  for (const candidate of accepted) {
+  for (const candidate of candidates) {
     let digest = digestByIdentity.get(candidate.identityKey);
     if (!digest) {
       digest = await stableDigest(candidate.identityKey);
@@ -199,33 +213,58 @@ export async function buildCsvRecords(
     if (previousIdentity !== undefined && previousIdentity !== candidate.identityKey) collidedDigests.add(digest);
     else identityByDigest.set(digest, candidate.identityKey);
   }
-  const validCandidates = accepted.filter((candidate) => {
+  const validCandidates = candidates.filter((candidate) => {
     const digest = digestByIdentity.get(candidate.identityKey)!;
     if (!collidedDigests.has(digest)) return true;
     rejected.push({ rowNumber: candidate.rowNumber, reason: 'colisión de identificador: revisa esta fila antes de importar' });
     return false;
   });
+  return { validCandidates, digestByIdentity };
+}
 
+function createCsvImportRecords(
+  candidates: readonly Candidate[],
+  duplicateGroups: readonly CsvDuplicateGroup[],
+  digestByIdentity: ReadonlyMap<string, string>,
+  duplicatePolicy: CsvDuplicatePolicy | null,
+): ImportRecord[] {
   const records: ImportRecord[] = [];
   const duplicateRows = new Set(duplicateGroups.flatMap((group) => group.rowNumbers));
   const emitted = new Set<string>();
   const occurrence = new Map<string, number>();
-  for (const candidate of validCandidates) {
-    const baseId = 'personal-budget-csv:' + digestByIdentity.get(candidate.identityKey)!;
+  for (const candidate of candidates) {
+    const identity = candidate.identityKey;
     const isDuplicateGroup = duplicateRows.has(candidate.rowNumber);
-    if (isDuplicateGroup && duplicatePolicy === 'omit' && emitted.has(candidate.identityKey)) continue;
-    const copyNumber = (occurrence.get(candidate.identityKey) ?? 0) + 1;
-    occurrence.set(candidate.identityKey, copyNumber);
+    if (isDuplicateGroup && duplicatePolicy === 'omit' && emitted.has(identity)) continue;
+    const copyNumber = (occurrence.get(identity) ?? 0) + 1;
+    occurrence.set(identity, copyNumber);
+    const baseId = 'personal-budget-csv:' + digestByIdentity.get(identity)!;
     const importedId = baseId + ':copy:' + (isDuplicateGroup && duplicatePolicy === 'keep' ? copyNumber : 1);
-    if (emitted.has(candidate.identityKey) && !isDuplicateGroup) continue;
-    if (duplicatePolicy === null && isDuplicateGroup && emitted.has(candidate.identityKey)) continue;
+    if (emitted.has(identity) && !isDuplicateGroup) continue;
     records.push({ ...candidate.record, imported_id: importedId });
-    emitted.add(candidate.identityKey);
+    emitted.add(identity);
   }
+  return records;
+}
 
+export async function buildCsvRecords(
+  csvRows: readonly (readonly string[])[],
+  categories: readonly MovementCategory[],
+  options: CsvOptions,
+  duplicatePolicy: CsvDuplicatePolicy | null = null,
+): Promise<CsvBuildResult> {
   if (csvRows.length > 2_000) throw new Error('El CSV supera el máximo de 2.000 movimientos por importación.');
+  validateCsvOptions(options);
+  const collected = collectCsvCandidates(csvRows, categories, options);
+  const grouped = groupCsvCandidates(collected.candidates, collected.rejected);
+  const digested = await digestCsvCandidates(grouped.accepted, collected.rejected);
+  const records = createCsvImportRecords(digested.validCandidates, grouped.duplicateGroups, digested.digestByIdentity, duplicatePolicy);
   if (records.length > 2_000) throw new Error('El CSV supera el máximo de 2.000 movimientos por importación.');
-  return { records, rejected: rejected.sort((a, b) => a.rowNumber - b.rowNumber), duplicateGroups };
+  return {
+    records,
+    rejected: collected.rejected.sort((a, b) => a.rowNumber - b.rowNumber),
+    duplicateGroups: grouped.duplicateGroups,
+  };
 }
 
 export function ofxCurrencyState(parsed: OfxParseResult, selectedCurrency: string): OfxCurrencyState {
