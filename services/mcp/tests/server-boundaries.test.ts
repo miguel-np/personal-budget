@@ -121,7 +121,7 @@ describe('MCP runtime configuration and startup', () => {
   it('sanitizes unexpected prompt and tool parser exceptions', async () => {
     vi.resetModules();
     const { createMcpHandler } = await import('../server.mjs');
-    const handler = createMcpHandler();
+    const handler = createMcpHandler({ allowedTools: ['get_net_worth_summary', 'get_monthly_summary'] });
     const privateArguments = new Proxy({}, {
       ownKeys() { throw new Error('sensitive internal detail'); }
     });
