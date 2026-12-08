@@ -1,5 +1,5 @@
-import { FeedbackMessage } from './AsyncStates.js';
 import { useState, type FormEvent } from 'react';
+import { FeedbackMessage } from './AsyncStates.js';
 import { formatMoney } from './finance-format.js';
 
 interface CashFlowEvent { id: string; date: string; amountMinor: number; source: 'actual_transaction' | 'manual_commitment' | 'confirmed_recurring' | 'recurring_candidate' | 'scenario'; label: string; clearedStatus?: 'cleared' | 'pending' | 'unknown'; isTransfer?: boolean; }
