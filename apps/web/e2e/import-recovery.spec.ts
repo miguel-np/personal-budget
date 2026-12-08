@@ -155,3 +155,43 @@ test('account, file and mapping controls stay locked while an import preview is 
   const stateAfterPreview = await (await request.get(fixtureApi + '/__test__/state')).json();
   expect(stateAfterPreview.commitCount).toBe(0);
 });
+
+
+test('a late file read cannot replace a more recently selected statement', async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = File.prototype.arrayBuffer;
+    let release: (() => void) | undefined;
+    File.prototype.arrayBuffer = function (): Promise<ArrayBuffer> {
+      if (this.name !== 'extracto-lento.csv') return original.call(this);
+      return new Promise<ArrayBuffer>((resolve, reject) => {
+        release = () => { void original.call(this).then(resolve, reject); };
+      });
+    };
+    Object.defineProperty(window, '__releaseImportFileRead', {
+      configurable: true,
+      value: () => release?.(),
+    });
+  });
+  await page.goto('/movements');
+  await page.getByRole('button', { name: /Importar CSV/ }).click();
+  const file = page.getByLabel('Archivo CSV u OFX');
+  await file.setInputFiles({
+    name: 'extracto-lento.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('date;description;amount\n2026-10-12;Extracto anterior sintético;10,00\n'),
+  });
+  await expect.poll(() => page.evaluate(() =>
+    typeof (window as Window & { __releaseImportFileRead?: () => void }).__releaseImportFileRead === 'function')).toBe(true);
+  await file.setInputFiles({
+    name: 'extracto-actual.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('date;description;amount\n2026-10-13;Extracto actual sintético;20,00\n'),
+  });
+  await expect(page.locator('.file-caption')).toContainText('extracto-actual.csv');
+  await expect(page.getByText('Extracto actual sintético')).toBeVisible();
+
+  await page.evaluate(() => (window as Window & { __releaseImportFileRead?: () => void }).__releaseImportFileRead?.());
+  await expect(page.locator('.file-caption')).toContainText('extracto-actual.csv');
+  await expect(page.getByText('Extracto actual sintético')).toBeVisible();
+  await expect(page.getByText('Extracto anterior sintético')).toHaveCount(0);
+});
