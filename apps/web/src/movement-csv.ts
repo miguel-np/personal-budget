@@ -32,6 +32,9 @@ export interface CsvBuildResult {
 function normalizeText(value: string): string {
   return value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('es');
 }
+function normalizeSourceId(value: string): string {
+  return value.normalize('NFKC').trim();
+}
 function findHeader(headers: readonly string[], candidates: readonly string[]): string {
   const normalized = headers.map(normalizeText);
   const index = normalized.findIndex((header) => candidates.some((candidate) => header === candidate || header.includes(candidate)));
@@ -109,7 +112,7 @@ function rowCandidate(
   if (rejected.length || !parsedDate || amountMinor === null || amountMinor === 0) return { rejected };
 
   const normalizedDescription = normalizeText(description);
-  const normalizedSourceId = normalizeText(sourceId);
+  const normalizedSourceId = normalizeSourceId(sourceId);
   const identityKey = normalizedSourceId
     ? options.accountId + '|source|' + normalizedSourceId
     : options.accountId + '|content|' + parsedDate + '|' + amountMinor + '|' + normalizedDescription;
