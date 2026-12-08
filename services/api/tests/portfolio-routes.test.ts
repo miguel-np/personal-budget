@@ -21,7 +21,7 @@ const transactions: readonly BudgetTransaction[] = [{
 }];
 const config: AppConfig = {
   environment: 'test', host: '127.0.0.1', port: 3000,
-    apiMaxInFlightRequests: 96, logLevel: 'silent',
+  apiMaxInFlightRequests: 96, logLevel: 'silent',
   actualServerURL: 'http://127.0.0.1:5006', actualDataDir: './.local/test-api',
   ollamaBaseURL: 'http://127.0.0.1:11434', aiEnabled: false,
   aiCategoryClassificationEnabled: false, aiCategoryClassificationIncludePayee: true,
