@@ -31,12 +31,9 @@ export function slugifyGitHubHeading(value) {
   const text = value
     .replace(/!\[([^\]]*)\]\([^)]*\)/gu, '$1')
     .replace(/\[([^\]]+)\]\([^)]*\)/gu, '$1')
-    .replace(/<[^>]*>/gu, '')
+    .replace(/[<>]/gu, '')
     .replace(codeSpan, '$1')
-    .replace(/(?:\*\*|__|\*|_|~~)/gu, '')
-    .replace(/&amp;/giu, '&')
-    .replace(/&quot;/giu, '"')
-    .replace(/&#39;|&apos;/giu, "'");
+    .replace(/(?:\*\*|__|\*|_|~~)/gu, '');
   return text.toLowerCase()
     .replace(/[^\p{L}\p{N}\p{M}\s_-]/gu, '')
     .trim()
