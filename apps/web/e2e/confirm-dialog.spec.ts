@@ -42,7 +42,9 @@ test('bulk categorization previews all eligible rows and confirms a reported out
   expect((await (await request.get(fixtureApi + '/__test__/state')).json()).categoryWrites).toBe(0);
   await page.getByRole('button', { name: 'Confirmar lote' }).click();
   await page.getByRole('alertdialog', { name: '¿Cambiar la categoría de 1 movimiento?' }).getByRole('button', { name: 'Cambiar categoría' }).click();
-  await expect(page.getByRole('status').filter({ hasText: 'Se ha confirmado la categoría de 1 movimiento en Actual Budget' })).toBeVisible();
+  const outcome = page.locator('.movement-operation-notice');
+  await expect(outcome).toHaveAttribute('role', 'status');
+  await expect(outcome).toContainText('Se ha confirmado la categoría de 1 movimiento en Actual Budget');
   const state = await (await request.get(fixtureApi + '/__test__/state')).json();
   expect(state.categoryWrites).toBe(1);
   expect(state.lastCommittedChanges).toEqual([{ transactionId: 'synthetic-tx-1', categoryId: 'synthetic-restaurants' }]);
