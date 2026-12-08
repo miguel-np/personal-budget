@@ -6,6 +6,7 @@ Este inventario facilita encontrar la documentación versionada. La ruta de entr
 
 - README.md — presentación del proyecto, requisitos, inicio diario y rutas por perfil.
 - docs/index.md — índice por tipo de lector y tema.
+- docs/product-experience.md — visión del acompañante financiero, recorridos, arquitectura de información, modelo de hallazgos, privacidad y validación.
 - docs/installation.md — instalación paso a paso en Windows + WSL2.
 - docs/usage.md — guía práctica de uso.
 - docs/features.md — catálogo de las doce secciones y funciones transversales.

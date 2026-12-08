@@ -4,6 +4,12 @@
 
 No necesitas saber programar para utilizarla. Sí necesitas seguir la instalación inicial y mantener una copia de seguridad. La aplicación está pensada para ejecutarse en tu propio equipo, no como un servicio web público.
 
+## Visión de producto
+
+Personal Budget evoluciona hacia un acompañante financiero que explica qué ocurre con tu dinero, qué merece atención y qué puedes revisar a continuación. La experiencia debe dejar claro qué datos utiliza, qué falta y qué parte de un resultado es observada, estimada o proyectada. Actual Budget sigue siendo la fuente de verdad y las funciones esenciales no dependen de IA.
+
+La [especificación de experiencia de producto](docs/product-experience.md) describe esta dirección y distingue las capacidades actuales de las propuestas que todavía requieren desarrollo.
+
 ## Empieza aquí
 
 Si es la primera vez que instalas el proyecto, sigue estos pasos en orden:

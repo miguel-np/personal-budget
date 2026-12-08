@@ -2,6 +2,10 @@
 
 Elige la ruta que corresponda a lo que quieres hacer. No necesitas leer toda la documentación para empezar.
 
+## Visión y experiencia de producto
+
+- [Experiencia de producto y recorrido de usuario](product-experience.md) — identidad, recorridos, navegación, hallazgos, privacidad, métricas y secuencia funcional.
+
 ## Soy nuevo: quiero instalar y utilizar la aplicación
 
 1. [Qué es Personal Budget y qué necesito](../README.md)

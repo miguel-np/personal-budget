@@ -4,6 +4,9 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ## [Unreleased]
 
+### Added
+- Se define la experiencia de producto de Personal Budget como acompañante financiero: recorridos de usuario, navegación por objetivos, naturaleza de los datos, certeza y prioridad separadas, estados de cobertura, privacidad de IA/MCP, automatización segura y métricas de comprensión. La especificación diferencia capacidades existentes de trabajo futuro.
+
 ### Changed
 - Se refresca el snapshot de implementación con las versiones, capacidades y evidencias CI/Security del 8-dic-2026; el README describe los seis workspaces y el validador de repositorio comprueba anclas Markdown locales y sincronización de versiones críticas.
 - Se actualiza el runtime de desarrollo y CI a Node.js 26.14.0 LTS con npm CLI 12.2.3; se sincronizan `packageManager`, `engines`, el diagnóstico local, la política `allowScripts`, las pruebas y la documentación de instalación.
