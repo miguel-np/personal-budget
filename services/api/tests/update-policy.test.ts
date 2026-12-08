@@ -11,13 +11,30 @@ const candidateTransitions: readonly TestedTransition[] = [
 ];
 
 describe('Actual safe-update policy', () => {
-  it('accepts only the exact official image repository and pinned version', () => {
+  it('accepts the official image repository with an exact semantic version tag', () => {
     expect(parseActualImage('actualbudget/actual-server:26.10.0')).toEqual({
       image: 'actualbudget/actual-server:26.10.0', version: '26.10.0',
     });
-    expect(() => parseActualImage('actualbudget/actual-server:latest')).toThrow(/exact semantic version/i);
-    expect(() => parseActualImage('untrusted.example/actual-server:26.10.0')).toThrow(/official repository/i);
-    expect(() => parseActualImage('actualbudget/actual-server:26.10')).toThrow(/exact semantic version/i);
+  });
+
+  it('accepts an immutable SHA-256 digest alongside the semantic version', () => {
+    const digest = 'a'.repeat(64);
+    const image = 'actualbudget/actual-server:26.11.0@sha256:' + digest;
+    expect(parseActualImage(image)).toEqual({
+      image, version: '26.11.0', digest: 'sha256:' + digest,
+    });
+  });
+
+  it.each([
+    'actualbudget/actual-server:latest',
+    'actualbudget/actual-server:26.10',
+    'untrusted.example/actual-server:26.10.0',
+    'actualbudget/actual-server:26.10.0@sha512:' + 'a'.repeat(128),
+    'actualbudget/actual-server:26.10.0@sha256:' + 'a'.repeat(63),
+    'actualbudget/actual-server:26.10.0@sha256:' + 'g'.repeat(64),
+    'actualbudget/actual-server:26.10.0@sha256:' + 'a'.repeat(65),
+  ])('rejects invalid image reference %s', (image) => {
+    expect(() => parseActualImage(image)).toThrow(/official repository|SHA-256 digest/i);
   });
 
   it('rejects every transition that is not explicitly in the tested matrix', () => {
@@ -27,6 +44,20 @@ describe('Actual safe-update policy', () => {
       .toThrow(/not in the tested compatibility matrix/i);
     expect(() => assertSupportedTransition('actualbudget/actual-server:26.10.0', 'actualbudget/actual-server:26.10.0', transitions))
       .toThrow(/already configured/i);
+  });
+
+  it('applies the tested transition matrix to semantic versions when references are digest-pinned', () => {
+    const current = 'actualbudget/actual-server:26.10.0@sha256:' + 'b'.repeat(64);
+    const target = 'actualbudget/actual-server:26.11.0@sha256:' + 'c'.repeat(64);
+    expect(assertSupportedTransition(current, target, [{
+      from: '26.10.0', to: '26.11.0', status: 'verified', evidence: 'Synthetic acceptance',
+    }])).toEqual({ current: '26.10.0', target: '26.11.0' });
+  });
+
+  it('does not allow changing a digest without a semantic version transition', () => {
+    const first = 'actualbudget/actual-server:26.10.0@sha256:' + 'b'.repeat(64);
+    const second = 'actualbudget/actual-server:26.10.0@sha256:' + 'c'.repeat(64);
+    expect(() => assertSupportedTransition(first, second, transitions)).toThrow(/already configured/i);
   });
 
   it('rejects candidate transitions by default and allows them only when explicitly opted in', () => {

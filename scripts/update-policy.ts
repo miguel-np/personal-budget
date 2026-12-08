@@ -5,15 +5,25 @@ export interface TestedTransition {
   readonly evidence: string;
 }
 
-const IMAGE_PATTERN = /^actualbudget\/actual-server:(\d+)\.(\d+)\.(\d+)$/;
+const IMAGE_PATTERN = /^actualbudget\/actual-server:(\d+)\.(\d+)\.(\d+)(?:@(sha256:[a-f0-9]{64}))?$/;
 
-export function parseActualImage(image: string): { readonly image: string; readonly version: string } {
+export function parseActualImage(image: string): {
+  readonly image: string;
+  readonly version: string;
+  readonly digest?: string;
+} {
   const normalized = image.trim();
   const match = IMAGE_PATTERN.exec(normalized);
   if (!match) {
-    throw new Error('Actual image must use the official repository and an exact semantic version tag; latest and floating tags are not allowed.');
+    throw new Error(
+      'Actual image must use the official repository, an exact semantic version tag, and optionally a valid SHA-256 digest; latest and floating tags are not allowed.',
+    );
   }
-  return { image: normalized, version: match[1] + '.' + match[2] + '.' + match[3] };
+  return {
+    image: normalized,
+    version: match[1] + '.' + match[2] + '.' + match[3],
+    ...(match[4] ? { digest: match[4] } : {}),
+  };
 }
 
 export function assertSupportedTransition(
