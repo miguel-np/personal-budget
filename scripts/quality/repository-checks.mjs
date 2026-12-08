@@ -61,13 +61,6 @@ function relativePath(file) {
   return path.relative(ROOT, file).split(path.sep).join('/');
 }
 
-function stripCodeExamples(markdown) {
-  const backtickFence = String.fromCharCode(96).repeat(3);
-  return markdown
-    .split(backtickFence).filter((_, index) => index % 2 === 0).join('')
-    .split('~~~').filter((_, index) => index % 2 === 0).join('');
-}
-
 function workspaceForPath(candidate) {
   const normalized = candidate.split(path.sep).join('/');
   return WORKSPACES.find((workspace) => normalized === workspace || normalized.startsWith(workspace + '/'));
