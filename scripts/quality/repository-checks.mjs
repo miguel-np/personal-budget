@@ -339,6 +339,23 @@ export function extractNpmCommands(markdown) {
   }
   return commands;
 }
+async function resolveLocalLinkTarget(file, decodedPath) {
+  if (!decodedPath) return { exists: true, file };
+  const absolute = decodedPath.startsWith('/')
+    ? path.resolve(ROOT, '.' + decodedPath)
+    : path.resolve(path.dirname(file), decodedPath);
+  const candidates = [absolute, absolute + '.md', path.join(absolute, 'README.md'), path.join(absolute, 'index.md')];
+  let exists = false;
+  for (const candidate of candidates) {
+    try {
+      const info = await stat(candidate);
+      exists = true;
+      if (info.isFile()) return { exists: true, file: candidate };
+    } catch { /* Try the next Markdown target. */ }
+  }
+  return { exists, file: undefined };
+}
+
 async function checkMarkdownFileLinks(file, relative, content) {
   const errors = [];
   for (const destination of extractMarkdownLinkTargets(content)) {
@@ -355,36 +372,16 @@ async function checkMarkdownFileLinks(file, relative, content) {
       continue;
     }
 
-    let resolvedFile = decodedPath ? undefined : file;
-    let exists = !decodedPath;
-    if (decodedPath) {
-      const absolute = decodedPath.startsWith('/')
-        ? path.resolve(ROOT, '.' + decodedPath)
-        : path.resolve(path.dirname(file), decodedPath);
-      const candidates = [absolute, absolute + '.md', path.join(absolute, 'README.md'), path.join(absolute, 'index.md')];
-      for (const candidate of candidates) {
-        try {
-          const info = await stat(candidate);
-          exists = true;
-          if (info.isFile()) {
-            resolvedFile = candidate;
-            break;
-          }
-        } catch { /* Try the next Markdown target. */ }
-      }
-    }
-
-    if (!exists) {
+    const target = await resolveLocalLinkTarget(file, decodedPath);
+    if (!target.exists) {
       errors.push(relative + ' links to a missing local path: ' + destination);
       continue;
     }
-    if (!fragment || !resolvedFile || !/\.md$/iu.test(resolvedFile)) continue;
+    if (!fragment || !target.file || !/\.md$/iu.test(target.file)) continue;
 
-    const targetContent = resolvedFile === file ? content : await readFile(resolvedFile, 'utf8');
+    const targetContent = target.file === file ? content : await readFile(target.file, 'utf8');
     const anchors = extractMarkdownAnchors(targetContent);
-    if (!anchors.has(fragment)) {
-      errors.push(relative + ' links to a missing Markdown anchor: ' + destination);
-    }
+    if (!anchors.has(fragment)) errors.push(relative + ' links to a missing Markdown anchor: ' + destination);
   }
   return errors;
 }
