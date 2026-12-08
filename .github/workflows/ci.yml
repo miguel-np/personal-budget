@@ -218,7 +218,9 @@ jobs:
             }
           }
           EOF
-          printf 'strict-allow-scripts=true\\n' > "$RUNNER_TEMP/actual-api-2611/.npmrc"
+          cat > "$RUNNER_TEMP/actual-api-2611/.npmrc" <<'EOF'
+          strict-allow-scripts=true
+          EOF
       - name: Install Actual API matching the previous server version
         working-directory: ${{ runner.temp }}/actual-api-2611
         run: npm install --no-save --no-package-lock @actual-app/api@26.11.0
