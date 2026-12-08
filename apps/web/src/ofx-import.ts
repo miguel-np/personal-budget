@@ -107,6 +107,29 @@ function countTags(source: string, expression: RegExp): number {
   return [...source.matchAll(expression)].length;
 }
 
+function readCurrencyCode(source: string, xml: boolean): string | null {
+  const values = extractTagValues(source, 'CURDEF', xml);
+  const currencies = [...new Set(values.map((value) => value.toUpperCase()))];
+  if (currencies.length > 1) fail('El extracto OFX mezcla varias divisas; esta variante no se puede importar con seguridad.');
+  if (values.length > 1) fail('El extracto OFX repite la declaración de divisa y se ha rechazado por ambigüedad.');
+  const currencyCode = currencies[0] ?? null;
+  if (currencyCode && !/^[A-Z]{3}$/.test(currencyCode)) fail('La divisa CURDEF del OFX no tiene un código de tres letras válido.');
+  return currencyCode;
+}
+
+function recordOfxValidationFailure(error: unknown, index: number, rejected: string[]): void {
+  if (!(error instanceof Error)) throw error;
+  if (/entidad de texto|referencia de carácter|campo de texto/.test(error.message)) {
+    rejected.push(`Registro ${index + 1}: campo de texto no válido o demasiado largo.`);
+    return;
+  }
+  if (/campo que debe ser único/.test(error.message)) {
+    rejected.push(`Registro ${index + 1}: contiene un campo OFX repetido o ambiguo.`);
+    return;
+  }
+  throw error;
+}
+
 function isValidIsoDate(value: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return false;
@@ -205,12 +228,7 @@ export function parseOfx(input: string): OfxParseResult {
   if (opens > MAX_OFX_RECORDS) fail('El OFX supera el máximo de 2.000 operaciones.');
   if (opens !== closes) fail('El OFX contiene bloques STMTTRN incompletos o malformados.');
 
-  const currencyValues = extractTagValues(source, 'CURDEF', xml);
-  if (currencyValues.length > 1) fail('El extracto OFX repite la declaración de divisa y se ha rechazado por ambigüedad.');
-  const currencies = [...new Set(currencyValues.map((value) => value.toUpperCase()))];
-  if (currencies.length > 1) fail('El extracto OFX mezcla varias divisas; esta variante no se puede importar con seguridad.');
-  const currencyCode = currencies[0] ?? null;
-  if (currencyCode && !/^[A-Z]{3}$/.test(currencyCode)) fail('La divisa CURDEF del OFX no tiene un código de tres letras válido.');
+  const currencyCode = readCurrencyCode(source, xml);
 
   const accountBlocks = [
     ...source.matchAll(/<BANKACCTFROM\b[^>]*>([\s\S]*?)<\/BANKACCTFROM\s*>/gi),
@@ -299,13 +317,7 @@ export function parseOfx(input: string): OfxParseResult {
         ...(notes ? { notes } : {}),
       });
     } catch (error) {
-      if (error instanceof Error && /entidad de texto|referencia de carácter|campo de texto/.test(error.message)) {
-        rejected.push(`Registro ${index + 1}: campo de texto no válido o demasiado largo.`);
-      } else if (error instanceof Error && /campo que debe ser único/.test(error.message)) {
-        rejected.push(`Registro ${index + 1}: contiene un campo OFX repetido o ambiguo.`);
-      } else {
-        throw error;
-      }
+      recordOfxValidationFailure(error, index, rejected);
     }
   }
 
