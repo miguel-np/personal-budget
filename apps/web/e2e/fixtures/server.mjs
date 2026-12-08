@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
+import * as setupState from './setup-state.mjs';
 
 let readiness = 'configured';
 
@@ -15,7 +16,6 @@ let lastTransferPayload = null;
 let categoryWrites = 0;
 let transactionWrites = 0;
 let lastTransactionUpdate = null;
-import * as setupState from './setup-state.mjs';
 let lastPreviewChanges = [];
 let lastCommittedChanges = [];
 let budgetedMinor = 50_000;
