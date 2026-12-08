@@ -70,14 +70,14 @@ function stripCodeExamples(markdown) {
 export function extractMarkdownLinkTargets(markdown) {
   const source = stripCodeExamples(markdown);
   const links = [];
-  for (const match of source.matchAll(/!?\\[[^\\]]*\\]\\(([^)\\n]+)\\)/g)) {
+  for (const match of source.matchAll(/!?\[[^\]]*\]\(([^)\n]+)\)/g)) {
     let destination = (match[1] ?? '').trim();
     if (destination.startsWith('<') && destination.includes('>')) {
       destination = destination.slice(1, destination.indexOf('>'));
     } else {
-      destination = destination.split(/\\s+/u, 1)[0] ?? '';
+      destination = destination.split(/\s+/u, 1)[0] ?? '';
     }
-    if (!destination || /^(?:https?:|mailto:|tel:|data:|javascript:|\\/\\/)/i.test(destination)) continue;
+    if (!destination || /^(?:https?:|mailto:|tel:|data:|javascript:|\/\/)/i.test(destination)) continue;
     links.push(destination);
   }
   return links;
@@ -91,30 +91,30 @@ export function slugifyGitHubHeading(value) {
   const backtick = String.fromCharCode(96);
   const codeSpan = new RegExp(backtick + '([^' + backtick + ']*)' + backtick, 'gu');
   const text = value
-    .replace(/!\\[([^\\]]*)\\]\\([^)]*\\)/gu, '$1')
-    .replace(/\\[([^\\]]+)\\]\\([^)]*\\)/gu, '$1')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/gu, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/gu, '$1')
     .replace(/<[^>]*>/gu, '')
     .replace(codeSpan, '$1')
-    .replace(/(?:\\*\\*|__|\\*|_|~~)/gu, '')
+    .replace(/(?:\*\*|__|\*|_|~~)/gu, '')
     .replace(/&amp;/giu, '&')
     .replace(/&quot;/giu, '"')
     .replace(/&#39;|&apos;/giu, "'");
   return text.toLowerCase()
-    .replace(/[^\\p{L}\\p{N}\\p{M}\\s_-]/gu, '')
+    .replace(/[^\p{L}\p{N}\p{M}\s_-]/gu, '')
     .trim()
-    .replace(/\\s+/gu, '-');
+    .replace(/\s+/gu, '-');
 }
 
 export function extractMarkdownAnchors(markdown) {
   const source = stripCodeExamples(markdown);
-  const lines = source.split(/\\r?\\n/u);
+  const lines = source.split(/\r?\n/u);
   const anchors = new Set();
   const headingSlugs = new Set();
 
   for (let index = 0; index < lines.length; index += 1) {
     const line = lines[index] ?? '';
-    const atx = line.match(/^ {0,3}#{1,6}[ \\t]+(.+?)\\s*#*\\s*$/u);
-    const setext = !atx && index + 1 < lines.length && /^ {0,3}(?:=+|-+)\\s*$/u.test(lines[index + 1] ?? '');
+    const atx = line.match(/^ {0,3}#{1,6}[ \t]+(.+?)\s*#*\s*$/u);
+    const setext = !atx && index + 1 < lines.length && /^ {0,3}(?:=+|-+)\s*$/u.test(lines[index + 1] ?? '');
     const heading = atx?.[1] ?? (setext ? line.trim() : undefined);
     if (!heading) continue;
 
@@ -130,7 +130,7 @@ export function extractMarkdownAnchors(markdown) {
     anchors.add(slug);
   }
 
-  for (const match of source.matchAll(/\\b(?:id|name)\\s*=\\s*(["'])([^"']+)\\1/giu)) {
+  for (const match of source.matchAll(/\b(?:id|name)\s*=\s*(["'])([^"']+)\1/giu)) {
     if (match[2]) anchors.add(match[2]);
   }
   return anchors;
@@ -416,22 +416,50 @@ export function extractNpmCommands(markdown) {
 }
 async function checkMarkdownFileLinks(file, relative, content) {
   const errors = [];
-  for (const destination of extractMarkdownLinks(content)) {
-    let decoded;
-    try { decoded = decodeURIComponent(destination.split(/[?#]/u, 1)[0] ?? ''); }
-    catch {
+  for (const destination of extractMarkdownLinkTargets(content)) {
+    const separator = destination.indexOf('#');
+    const rawPath = separator < 0 ? destination : destination.slice(0, separator);
+    const rawFragment = separator < 0 ? '' : destination.slice(separator + 1);
+    let decodedPath;
+    let fragment;
+    try {
+      decodedPath = decodeURIComponent(rawPath.split('?')[0] ?? '');
+      fragment = decodeURIComponent(rawFragment);
+    } catch {
       errors.push(relative + ' contains an invalid encoded link: ' + destination);
       continue;
     }
-    if (!decoded) continue;
-    const absolute = decoded.startsWith('/')
-      ? path.resolve(ROOT, '.' + decoded)
-      : path.resolve(path.dirname(file), decoded);
-    let exists = false;
-    for (const candidate of [absolute, absolute + '.md', path.join(absolute, 'README.md'), path.join(absolute, 'index.md')]) {
-      try { await stat(candidate); exists = true; break; } catch { /* Try the next Markdown target. */ }
+
+    let resolvedFile = decodedPath ? undefined : file;
+    let exists = !decodedPath;
+    if (decodedPath) {
+      const absolute = decodedPath.startsWith('/')
+        ? path.resolve(ROOT, '.' + decodedPath)
+        : path.resolve(path.dirname(file), decodedPath);
+      const candidates = [absolute, absolute + '.md', path.join(absolute, 'README.md'), path.join(absolute, 'index.md')];
+      for (const candidate of candidates) {
+        try {
+          const info = await stat(candidate);
+          exists = true;
+          if (info.isFile()) {
+            resolvedFile = candidate;
+            break;
+          }
+        } catch { /* Try the next Markdown target. */ }
+      }
     }
-    if (!exists) errors.push(relative + ' links to a missing local path: ' + destination);
+
+    if (!exists) {
+      errors.push(relative + ' links to a missing local path: ' + destination);
+      continue;
+    }
+    if (!fragment || !resolvedFile || !/\.md$/iu.test(resolvedFile)) continue;
+
+    const targetContent = resolvedFile === file ? content : await readFile(resolvedFile, 'utf8');
+    const anchors = extractMarkdownAnchors(targetContent);
+    if (!anchors.has(fragment)) {
+      errors.push(relative + ' links to a missing Markdown anchor: ' + destination);
+    }
   }
   return errors;
 }
