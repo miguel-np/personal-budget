@@ -9,8 +9,9 @@ test.beforeEach(async ({ request }) => {
 test('category distribution exposes the exact values in an accessible table', async ({ page }) => {
   await page.goto('/');
   const disclosure = page.locator('.chart-data-disclosure').first();
-  await expect(disclosure.getByRole('summary')).toHaveText('Ver datos en tabla');
-  await disclosure.getByRole('summary').click();
+  const toggle = disclosure.locator('summary');
+  await expect(toggle).toHaveText('Ver datos en tabla');
+  await toggle.click();
 
   const table = disclosure.getByRole('table');
   await expect(table.getByRole('columnheader', { name: 'Categoría' })).toBeVisible();
