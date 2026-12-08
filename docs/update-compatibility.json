@@ -15,8 +15,8 @@
     {
       "from": "26.11.0",
       "to": "26.12.0",
-      "status": "candidate",
-      "evidence": "Synthetic acceptance required before production use; validates the 26.11.0 server and SDK against 26.12.0, preserving synthetic financial inventory and linked transaction edits."
+      "status": "verified",
+      "evidence": "Verified in PR #213: CI run 48064526490 on 2026-12-08 completed the isolated 26.11.0 → 26.12.0 upgrade, synthetic financial inventory and linked-transaction acceptance, category batch acceptance, import idempotency, explicit synthetic recovery and injected post-start failure; all checks passed."
     }
   ]
 }

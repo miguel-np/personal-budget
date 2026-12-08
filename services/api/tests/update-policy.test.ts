@@ -5,10 +5,11 @@ import type { TestedTransition } from '../../../scripts/update-policy.js';
 const transitions: readonly TestedTransition[] = [
   { from: '26.9.0', to: '26.10.0', status: 'verified', evidence: 'Synthetic upgrade acceptance workflow' },
   { from: '26.10.0', to: '26.11.0', status: 'verified', evidence: 'Synthetic Actual 26.11.0 acceptance' },
+  { from: '26.11.0', to: '26.12.0', status: 'verified', evidence: 'Synthetic Actual 26.12.0 acceptance' },
 ];
 
 const candidateTransitions: readonly TestedTransition[] = [
-  { from: '26.11.0', to: '26.12.0', status: 'candidate', evidence: 'Synthetic acceptance required before production use' },
+  { from: '26.12.0', to: '26.13.0', status: 'candidate', evidence: 'Synthetic acceptance required before production use' },
 ];
 
 describe('Actual safe-update policy', () => {
@@ -43,7 +44,9 @@ describe('Actual safe-update policy', () => {
       .toEqual({ current: '26.9.0', target: '26.10.0' });
     expect(assertSupportedTransition('actualbudget/actual-server:26.10.0', 'actualbudget/actual-server:26.11.0', transitions))
       .toEqual({ current: '26.10.0', target: '26.11.0' });
-    expect(() => assertSupportedTransition('actualbudget/actual-server:26.11.0', 'actualbudget/actual-server:26.12.0', transitions))
+    expect(assertSupportedTransition('actualbudget/actual-server:26.11.0', 'actualbudget/actual-server:26.12.0', transitions))
+      .toEqual({ current: '26.11.0', target: '26.12.0' });
+    expect(() => assertSupportedTransition('actualbudget/actual-server:26.12.0', 'actualbudget/actual-server:26.13.0', transitions))
       .toThrow(/not in the tested compatibility matrix/i);
     expect(() => assertSupportedTransition('actualbudget/actual-server:26.10.0', 'actualbudget/actual-server:26.10.0', transitions))
       .toThrow(/already configured/i);
@@ -64,11 +67,11 @@ describe('Actual safe-update policy', () => {
   });
 
   it('rejects candidate transitions by default and allows them only when explicitly opted in', () => {
-    expect(() => assertSupportedTransition('actualbudget/actual-server:26.11.0', 'actualbudget/actual-server:26.12.0', candidateTransitions))
+    expect(() => assertSupportedTransition('actualbudget/actual-server:26.12.0', 'actualbudget/actual-server:26.13.0', candidateTransitions))
       .toThrow(/not in the tested compatibility matrix/i);
-    expect(assertSupportedTransition('actualbudget/actual-server:26.11.0', 'actualbudget/actual-server:26.12.0', candidateTransitions, { allowCandidate: true }))
-      .toEqual({ current: '26.11.0', target: '26.12.0' });
-    expect(() => assertSupportedTransition('actualbudget/actual-server:26.10.0', 'actualbudget/actual-server:26.12.0', candidateTransitions, { allowCandidate: true }))
+    expect(assertSupportedTransition('actualbudget/actual-server:26.12.0', 'actualbudget/actual-server:26.13.0', candidateTransitions, { allowCandidate: true }))
+      .toEqual({ current: '26.12.0', target: '26.13.0' });
+    expect(() => assertSupportedTransition('actualbudget/actual-server:26.11.0', 'actualbudget/actual-server:26.13.0', candidateTransitions, { allowCandidate: true }))
       .toThrow(/not in the tested compatibility matrix/i);
   });
 

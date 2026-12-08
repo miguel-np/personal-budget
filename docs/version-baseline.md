@@ -29,7 +29,7 @@
 - Actual habilita Enable Banking y Akahu para todos los usuarios en esta release. Personal Budget no activa sincronización bancaria ni configura credenciales de proveedores; la actualización no habilita esas integraciones.
 - La release corrige el escalado de importes en divisas sin decimales (por ejemplo, JPY, KRW y rial). Según las notas oficiales, algunos importes de presupuestos, reglas y programaciones introducidos antes de la corrección pueden requerir volver a introducirse; no se automatiza ninguna modificación de valores existentes.
 - `compose.yaml` conserva 26.10.0 como origen predeterminado para impedir que `docker compose up` omita el control de transición. El servidor y SDK de la aplicación tienen como objetivo 26.12.0.
-- La transición 26.10.0 → 26.11.0 ya está verificada por CI (PR #139, run 712). La transición 26.11.0 → 26.12.0 queda como candidata hasta que la aceptación sintética de CI compruebe inventario, transferencias, divisiones, importaciones y recuperación en el SHA final. La prueba utiliza únicamente un presupuesto sintético aislado; no accede a datos de clientes.
+- La transición 26.10.0 → 26.11.0 ya está verificada por CI (PR #139, run 712). La transición 26.11.0 → 26.12.0 está verificada por CI en PR #213 (run 48064526490, 8-dic-2026): upgrade sintético, inventario, transferencias, splits, aceptación de categorías/importaciones y recuperación tras fallo inyectado. La prueba utiliza únicamente un presupuesto sintético aislado; no accede a datos de clientes.
 
 ## Actualizaciones de seguridad de noviembre de 2026
 

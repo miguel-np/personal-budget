@@ -155,7 +155,7 @@ npm run update:actual -- preflight --to actualbudget/actual-server:26.12.0
 npm run update:actual -- update --to actualbudget/actual-server:26.12.0 --confirm
 ```
 
-La matriz de compatibilidad y las instrucciones vigentes están en [Actualizaciones seguras](safe-updates.md). No cambies manualmente el tag de Compose. Si la transición 26.11.0 → 26.12.0 aún no figura como verificada en la matriz, no la apliques hasta que termine su aceptación automatizada.
+La matriz de compatibilidad y las instrucciones vigentes están en [Actualizaciones seguras](safe-updates.md). No cambies manualmente el tag de Compose. La transición 26.11.0 → 26.12.0 ya figura como verificada en la matriz mediante aceptación sintética de CI.
 
 ## 8. Comprobar la instalación
 
