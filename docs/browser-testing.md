@@ -41,7 +41,7 @@ Estas comprobaciones no sustituyen una auditoría manual. La implementación aut
 
 ### Estados, formularios y alternativas de gráficos (#204)
 
-- `apps/web/e2e/ux-accessibility.spec.ts` comprueba la tabla equivalente de la distribución por categorías y los nombres accesibles de grupos de campos en Planificación, Movimientos e Importación.
+- `apps/web/e2e/ux-accessibility.spec.ts` comprueba la tabla equivalente de la distribución por categorías y los nombres accesibles de grupos de campos en Planificación, Objetivos, Movimientos e Importación.
 - La prueba de importación usa un CSV sintético y verifica que abrir el mapeo no escribe movimientos. La importación conserva el paso de previsualización y confirmación explícita.
 - `confirm-dialog.spec.ts` comprueba cancelación, Escape, retorno del foco y una sola escritura sintética al confirmar.
 - La tendencia mensual y la proyección ya tienen tablas accesibles; no se crean alternativas duplicadas.
