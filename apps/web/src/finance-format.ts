@@ -70,7 +70,7 @@ function localIsoDate(): string {
 }
 
 /** Read an explicitly selected historical window from the local setup navigation URL. */
-export function urlPeriod(search: string, today = localIsoDate()): {
+export function urlPeriod(search: string = globalThis.location.search, today = localIsoDate()): {
   readonly mode: 'month' | 'custom';
   readonly startDate: string;
   readonly endDate: string;
