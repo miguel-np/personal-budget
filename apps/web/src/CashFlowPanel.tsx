@@ -1,3 +1,4 @@
+import { FeedbackMessage } from './AsyncStates.js';
 import { useState, type FormEvent } from 'react';
 import { formatMoney } from './finance-format.js';
 
@@ -113,8 +114,8 @@ export function CashFlowPanel({ currency }: { currency: string }) {
         </div>
         <button className="button primary" type="submit" disabled={busy}>{busy ? 'Calculando…' : 'Calcular flujo de caja'}</button>
       </form>
-      {error ? <p className="form-alert error" role="alert">{error}</p> : null}
-      {notice ? <p className="form-alert" role="status">{notice}</p> : null}
+      {error ? <FeedbackMessage tone="error">{error}</FeedbackMessage> : null}
+      {notice ? <FeedbackMessage tone="success">{notice}</FeedbackMessage> : null}
       {projection ? (
         <div className="forecast-result">
           <p className="eyebrow">CORTE {result?.asOfDate} · {result?.currency} · {result?.endDate} · {result?.accountScope?.label ?? 'Ámbito configurado'}</p>
@@ -129,10 +130,10 @@ export function CashFlowPanel({ currency }: { currency: string }) {
             <article className="panel"><p className="eyebrow">Variación neta</p><strong>{amount(projection.netChangeMinor, currency)}</strong></article>
             <article className="panel"><p className="eyebrow">Transferencias entrantes / salientes</p><strong>{amount(projection.totalTransferInflowMinor ?? 0, currency)} / {amount(projection.totalTransferOutflowMinor ?? 0, currency)}</strong><span>No son ingresos ni gastos externos; solo cambian el saldo si una pata queda fuera del ámbito.</span></article>
           </div>
-          {projection.firstDeficitDate ? <p className="form-alert error" role="alert">El saldo proyectado sería negativo por primera vez el {projection.firstDeficitDate}.</p> : null}
-          {projection.firstReserveBreachDate ? <p className="form-alert warning" role="note">El saldo caería por debajo de la reserva el {projection.firstReserveBreachDate}.</p> : null}
-          {projection.warnings.map((warning) => <p key={warning} className="form-alert warning" role="note">{warning}</p>)}
-          {result?.possibleDuplicateCommitments.length ? <p className="form-alert warning" role="note">Posibles duplicados conservados en el cálculo: {result.possibleDuplicateCommitments.join(', ')}. Revisa estos elementos antes de interpretar el saldo.</p> : null}
+          {projection.firstDeficitDate ? <FeedbackMessage tone="error">El saldo proyectado sería negativo por primera vez el {projection.firstDeficitDate}.</FeedbackMessage> : null}
+          {projection.firstReserveBreachDate ? <FeedbackMessage tone="warning">El saldo caería por debajo de la reserva el {projection.firstReserveBreachDate}.</FeedbackMessage> : null}
+          {projection.warnings.map((warning) => <FeedbackMessage key={warning} tone="warning">{warning}</FeedbackMessage>)}
+          {result?.possibleDuplicateCommitments.length ? <FeedbackMessage tone="warning">Posibles duplicados conservados en el cálculo: {result.possibleDuplicateCommitments.join(', ')}. Revisa estos elementos antes de interpretar el saldo.</FeedbackMessage> : null}
           {result?.duplicateCommitmentIds.length ? <p className="section-footnote">{result.duplicateCommitmentIds.length} compromiso(s) con coincidencia exacta se han contado una sola vez, usando el movimiento real de Actual.</p> : null}
           <div className="suggestion-block">
             <h4>Candidatos recurrentes estimados ({result?.recurringCandidates?.length ?? 0})</h4>
