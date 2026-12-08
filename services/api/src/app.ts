@@ -4,7 +4,7 @@ import { convertAmountMinor, isIsoDate, normalizeCurrencyCode, validatePeriod, B
 import type { BudgetRepository, BudgetTransaction, FinancialFinding, ImportRecord, PlanningCommitment } from '@personal-budget/finance-core';
 import { z, ZodError } from 'zod';
 import type { AppConfig } from './config.js';
-import { apiContentSecurityPolicy, validateRequestBoundary } from './request-boundary.js';
+import { apiContentSecurityPolicy } from './request-boundary.js';
 import { LocalAiClient } from './local-ai.js';
 import { SearXNGSearchProvider } from './web-search.js';
 import type { WebSearchProvider } from './web-search.js';
@@ -20,7 +20,7 @@ import { registerBudgetImprovementRoutes } from './budget-improvement-routes.js'
 import { registerBudgetAlertRoutes } from './budget-alerts-routes.js';
 import { registerBudgetInsightsRoutes } from './budget-insights-routes.js';
 import { assistantRoutesPlugin } from './assistant-routes.js';
-import { RequestAdmissionController } from './request-admission.js';
+import { registerRequestAdmissionHooks } from './request-admission.js';
 import { generateIntelligenceData } from './intelligence-service.js';
 import type { IntelligenceAnomalyOptions } from './intelligence-service.js';
 import { handleCategorizeRequest } from './categorize-route.js';
@@ -176,70 +176,17 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     return true;
   };
 
-  const requestAdmission = new RequestAdmissionController(config.apiMaxInFlightRequests);
-  const admissionLeases = new WeakMap<FastifyRequest, () => void>();
-  const releaseAdmissionLease = (request: FastifyRequest): void => {
-    const release = admissionLeases.get(request);
-    if (!release) return;
-    admissionLeases.delete(request);
-    release();
-  };
-
   await app.register(helmet, {
     contentSecurityPolicy: apiContentSecurityPolicy,
     strictTransportSecurity: false,
     crossOriginResourcePolicy: { policy: 'same-origin' },
   });
 
-  app.addHook('onRequest', async (request, reply) => {
-    const boundary = validateRequestBoundary({
-      method: request.method,
-      headers: request.headers,
-      rawHeaders: request.raw.rawHeaders,
-      allowedOrigins: config.allowedOrigins,
-      apiPort: request.raw.socket.localPort || config.port,
-      environment: config.environment,
-    });
-    if (!boundary.allowed) {
-      return reply.code(boundary.statusCode).send({
-        error: { code: boundary.code, message: boundary.message },
-      });
-    }
-
-    const pathname = request.url.split('?', 1)[0];
-    if (pathname === '/health' || pathname === '/ready') return;
-
-    const release = requestAdmission.tryAcquire();
-    if (!release) {
-      return reply.code(503).header('retry-after', '1').send({
-        error: {
-          code: 'API_OVERLOADED',
-          message: 'El API local está ocupado. Espera un momento y vuelve a intentarlo.',
-        },
-      });
-    }
-    admissionLeases.set(request, release);
-    // Node's requestTimeout can close an incomplete IncomingMessage directly.
-    // Fastify's onTimeout hook is for connectionTimeout, so also observe the
-    // raw request close event. Never release here after a complete body: route
-    // work may still be running and must continue to consume its admission slot.
-    request.raw.once('close', () => {
-      if (!request.raw.complete) releaseAdmissionLease(request);
-    });
-  });
-
-  // Release after the handler has settled and Fastify has completed its reply.
-  // For incomplete bodies, onRequestAbort/onTimeout and the raw close listener
-  // release the slot. Once the body is complete, keep the lease until onResponse
-  // so disconnected clients cannot free capacity while route work still runs.
-  app.addHook('onResponse', async (request) => {
-    releaseAdmissionLease(request);
-  });
-  app.addHook('onRequestAbort', async (request) => {
-    if (!request.raw.complete) releaseAdmissionLease(request);
-  });
-  app.addHook('onTimeout', async (request) => {
-    if (!request.raw.complete) releaseAdmissionLease(request);
+  registerRequestAdmissionHooks(app, {
+    maxInFlight: config.apiMaxInFlightRequests,
+    allowedOrigins: config.allowedOrigins,
+    port: config.port,
+    environment: config.environment,
   });
 
   app.setErrorHandler((error, request, reply) => {
