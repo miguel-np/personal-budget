@@ -1,5 +1,5 @@
-import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { confirmDeleteAllPlanning, confirmGoalDeletion, confirmCommitmentDeletion, type ConfirmFunction } from './goals-confirmations.js';
 import { formatMoney as sharedFormatMoney } from './finance-format.js';
 
