@@ -31,7 +31,16 @@ export function parseCsvMoney(raw: string, decimalSeparator: ',' | '.'): number 
   const decimal = decimalSeparator === ',' ? ',' : '\\.';
   const grouping = decimalSeparator === ',' ? '\\.' : ',';
   const integer = '(?:\\d+|\\d{1,3}(?:' + grouping + '\\d{3})+)';
-  const pattern = new RegExp('^[+-]?' + integer + '(?:' + decimal + '\\d{1,2})?
+  const pattern = new RegExp('^[+-]?' + integer + '(?:' + decimal + '\\d{1,2})?$');
+  if (!pattern.test(value)) return null;
+  const normalized = decimalSeparator === ','
+    ? value.replace(/\\./g, '').replace(',', '.')
+    : value.replace(/,/g, '');
+  const amount = Number(normalized);
+  if (!Number.isFinite(amount) || Math.abs(amount) > 1_000_000_000_000) return null;
+  const minor = Math.round(amount * 100) * (negativeByParentheses ? -1 : 1);
+  return Number.isSafeInteger(minor) ? minor : null;
+}
 export function isValidIsoDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const date = new Date(value + 'T00:00:00.000Z');
