@@ -49,6 +49,8 @@ export interface BudgetTransaction {
   readonly payee_id?: string | null;
   readonly payee_name?: string | null;
   readonly imported_payee?: string | null;
+  /** Stable source identity supplied by the official Actual transaction import API. */
+  readonly imported_id?: string | null;
   readonly notes?: string | null;
   readonly cleared?: boolean;
   readonly is_parent?: boolean;
