@@ -36,7 +36,7 @@ La suite recorre las doce secciones de navegación. Comprueba el enlace de salto
 
 El E2E `keyboard traversal never traps focus or hides it at the 400% zoom equivalent` recorre con Tab las doce rutas en ambos temas con un viewport de 320 × 256 CSS px (equivalente a 400 % de zoom sobre 1280 px): comprueba que el foco sale de la página, que ningún elemento enfocado queda tapado o fuera de pantalla y que no hay overflow horizontal. Es una aproximación automatizada; no sustituye el zoom real del navegador.
 
-Estas comprobaciones no sustituyen una auditoría manual. La implementación automatizada inicial de #36 está cerrada; las comprobaciones manuales transversales se siguen en #196. Antes de cerrar #124 hay que recorrer los flujos esenciales con teclado y lector de pantalla/árbol de accesibilidad, comprobar foco no oculto, zoom y movimiento reducido, y registrar las limitaciones conocidas. El E2E del editor de movimientos comprueba activación por teclado, contención de Tab/Mayús+Tab, cierre con Escape y restauración del foco, pero no sustituye la inspección con tecnología asistiva.
+Estas comprobaciones no sustituyen una auditoría manual. La implementación automatizada inicial de #36 está cerrada; las comprobaciones manuales transversales se siguen en #196. El cierre de #124 no equivale a certificar WCAG 2.2 AA: las comprobaciones manuales de teclado, foco no oculto, zoom, movimiento reducido y lector de pantalla se mantienen registradas en #196. El E2E del editor de movimientos comprueba activación por teclado, contención de Tab/Mayús+Tab, cierre con Escape y restauración del foco, pero no sustituye la inspección con tecnología asistiva.
 
 
 ### Estados, formularios y alternativas de gráficos (#204)
