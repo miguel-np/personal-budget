@@ -1,0 +1,123 @@
+import { expect, test } from '@playwright/test';
+
+const fixtureApi = 'http://127.0.0.1:3000';
+
+test.beforeEach(async ({ request }) => {
+  await request.post(fixtureApi + '/__test__/reset');
+});
+
+async function loadSingleCsv(page: import('@playwright/test').Page): Promise<void> {
+  await page.goto('/movements');
+  await page.getByRole('button', { name: /Importar CSV/ }).click();
+  await page.getByLabel('Archivo CSV u OFX').setInputFiles({
+    name: 'extracto-sintetico.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('date;description;amount\n2026-10-12;Movimiento de prueba sintético;12,50\n'),
+  });
+  await page.locator('.csv-controls-top').getByLabel('Cuenta destino').selectOption('synthetic-account-1');
+  await page.locator('.csv-controls-top').getByLabel('Formato de fecha').selectOption('iso');
+  await page.locator('.csv-controls-top').getByLabel('Separador decimal').selectOption(',');
+}
+
+test('CSV duplicate and invalid rows require explicit choices before read-only preview', async ({ page, request }) => {
+  await page.goto('/movements');
+  await page.getByRole('button', { name: /Importar CSV/ }).click();
+  await page.getByLabel('Archivo CSV u OFX').setInputFiles({
+    name: 'duplicados-sinteticos.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from([
+      'date;description;amount',
+      '2026-10-12;Movimiento repetido sintético;12,50',
+      '2026-10-12;Movimiento repetido sintético;12,50',
+      '2026-13-40;Fila con fecha inválida;10,00',
+    ].join('\n')),
+  });
+  await page.locator('.csv-controls-top').getByLabel('Cuenta destino').selectOption('synthetic-account-1');
+  await page.locator('.csv-controls-top').getByLabel('Formato de fecha').selectOption('iso');
+  await page.getByRole('button', { name: 'Validar y previsualizar' }).click();
+
+  const diagnostics = page.getByRole('region', { name: 'Diagnóstico de filas CSV' });
+  await expect(diagnostics).toContainText('1 filas rechazadas');
+  await expect(diagnostics).toContainText('1 copias exactas');
+  await expect(diagnostics).toContainText('Filas 2, 3');
+  await expect(diagnostics).toContainText('Fila 4: fecha no válida');
+  let state = await (await request.get(fixtureApi + '/__test__/state')).json();
+  expect(state.importPreviewCount).toBe(0);
+  expect(state.commitCount).toBe(0);
+
+  await diagnostics.getByRole('radio', { name: /Omitir las copias idénticas/ }).check();
+  await diagnostics.getByRole('checkbox', { name: /Confirmo importar solo las filas válidas/ }).check();
+  await page.getByRole('button', { name: 'Validar y previsualizar' }).click();
+  await expect(page.getByRole('cell', { name: 'Movimiento repetido sintético' })).toBeVisible();
+  state = await (await request.get(fixtureApi + '/__test__/state')).json();
+  expect(state.importPreviewCount).toBe(1);
+  expect(state.commitCount).toBe(0);
+  expect(state.lastImportPreview.records).toHaveLength(1);
+  expect(state.lastImportPreview.records[0].imported_id).toMatch(/^personal-budget-csv:[a-f0-9]{64}$/);
+
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  state = await (await request.get(fixtureApi + '/__test__/state')).json();
+  expect(state.commitCount).toBe(0);
+});
+
+test('partial Actual import result is retained and a second commit needs preview and manual review', async ({ page, request }) => {
+  await loadSingleCsv(page);
+  await page.getByRole('button', { name: 'Validar y previsualizar' }).click();
+  await expect(page.getByRole('cell', { name: 'Movimiento de prueba sintético' })).toBeVisible();
+
+  await page.route('**/api/v1/import/commit', (route) => route.fulfill({
+    status: 409,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      error: { code: 'IMPORT_RECONCILIATION_FAILED', message: 'Actual informó de un error parcial sintético.' },
+      result: { added: 1, updated: 0, errors: 1, dryRun: false },
+    }),
+  }));
+  await page.getByRole('button', { name: 'Confirmar importación (1)' }).click();
+  await expect(page.getByText(/Actual devolvió un resultado parcial/)).toBeVisible();
+  await expect(page.getByText(/Último resultado parcial de Actual: 1 añadidos, 0 actualizados y 1 errores/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /Confirmar importación/ })).toHaveCount(0);
+
+  const stateBeforeReconciliation = await (await request.get(fixtureApi + '/__test__/state')).json();
+  expect(stateBeforeReconciliation.commitCount).toBe(0);
+  await page.getByRole('button', { name: 'Volver a previsualizar para conciliar' }).click();
+  await expect(page.getByRole('cell', { name: 'Movimiento de prueba sintético' })).toBeVisible();
+  const confirm = page.getByRole('button', { name: 'Confirmar importación (1)' });
+  await expect(confirm).toBeDisabled();
+  await page.getByRole('checkbox', { name: /He revisado manualmente el resultado en Actual/ }).check();
+  await expect(confirm).toBeEnabled();
+
+  const stateAfterReconciliation = await (await request.get(fixtureApi + '/__test__/state')).json();
+  expect(stateAfterReconciliation.importPreviewCount).toBe(2);
+  expect(stateAfterReconciliation.commitCount).toBe(0);
+});
+
+test('lost commit response is treated as unknown and blocks blind resubmission', async ({ page, request }) => {
+  await loadSingleCsv(page);
+  await page.getByRole('button', { name: 'Validar y previsualizar' }).click();
+  await expect(page.getByRole('cell', { name: 'Movimiento de prueba sintético' })).toBeVisible();
+
+  await page.route('**/api/v1/import/commit', async (route) => {
+    const upstream = await route.fetch();
+    expect(upstream.ok()).toBe(true);
+    await route.abort('failed');
+  });
+  await page.getByRole('button', { name: 'Confirmar importación (1)' }).click();
+  await expect(page.getByText(/No se pudo verificar el resultado de la confirmación/)).toBeVisible();
+  await expect(page.getByText(/la escritura pudo haberse aplicado en Actual/)).toBeVisible();
+  await expect(page.getByRole('button', { name: /Confirmar importación/ })).toHaveCount(0);
+
+  const stateAfterLostResponse = await (await request.get(fixtureApi + '/__test__/state')).json();
+  expect(stateAfterLostResponse.commitCount).toBe(1);
+
+  await page.getByRole('button', { name: 'Volver a previsualizar para conciliar' }).click();
+  await expect(page.getByRole('cell', { name: 'Movimiento de prueba sintético' })).toBeVisible();
+  const confirm = page.getByRole('button', { name: 'Confirmar importación (1)' });
+  await expect(confirm).toBeDisabled();
+  await page.getByRole('checkbox', { name: /He revisado manualmente el resultado en Actual/ }).check();
+  await expect(confirm).toBeEnabled();
+
+  const stateAfterReadOnlyPreview = await (await request.get(fixtureApi + '/__test__/state')).json();
+  expect(stateAfterReadOnlyPreview.importPreviewCount).toBe(2);
+  expect(stateAfterReadOnlyPreview.commitCount).toBe(1);
+});
