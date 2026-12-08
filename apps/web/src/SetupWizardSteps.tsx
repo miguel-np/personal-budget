@@ -1,6 +1,6 @@
 import type { RefObject } from 'react';
 import type {
-  HistoryMonths, SetupAccount, SetupCoverage, SetupCurrencyPreferences, SetupMetadata, SetupScope,
+  HistoryMonths, SetupAccount, SetupCoverage, SetupMetadata, SetupScope,
 } from './setup-contracts.js';
 
 export function BudgetSetupStep({

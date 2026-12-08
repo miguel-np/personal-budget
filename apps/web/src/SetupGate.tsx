@@ -23,7 +23,7 @@ interface ApiEnvelope<T> {
 }
 
 async function readApi<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(url, { headers: { Accept: 'application/json' }, signal });
+  const response = await fetch(url, { headers: { Accept: 'application/json' }, ...(signal ? { signal } : {}) });
   const result = await response.json() as ApiEnvelope<T>;
   if (!response.ok || result.data === undefined) {
     throw new Error(result.error?.message ?? 'No se pudo consultar la configuración local.');
