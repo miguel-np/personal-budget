@@ -50,13 +50,25 @@ export function registerRequestAdmissionHooks(
   app: FastifyInstance,
   options: RequestAdmissionOptions,
 ): void {
+  interface AdmissionLease {
+    readonly release: () => void;
+    handlerFinished: boolean;
+    responseClosed: boolean;
+  }
+
   const admission = new RequestAdmissionController(options.maxInFlight);
-  const leases = new WeakMap<FastifyRequest, () => void>();
+  const leases = new WeakMap<FastifyRequest, AdmissionLease>();
   const release = (request: FastifyRequest): void => {
-    const releaseLease = leases.get(request);
-    if (!releaseLease) return;
+    const lease = leases.get(request);
+    if (!lease) return;
     leases.delete(request);
-    releaseLease();
+    lease.release();
+  };
+  const markHandlerFinished = (request: FastifyRequest): void => {
+    const lease = leases.get(request);
+    if (!lease) return;
+    lease.handlerFinished = true;
+    if (lease.responseClosed) release(request);
   };
 
   app.addHook('onRequest', async (request, reply) => {
@@ -86,19 +98,39 @@ export function registerRequestAdmissionHooks(
         },
       });
     }
-    leases.set(request, releaseLease);
 
-    // Node's requestTimeout can close an incomplete IncomingMessage directly.
-    // Fastify's onTimeout hook is for connectionTimeout, so also observe the
-    // raw request close event. Never release here after a complete body: route
-    // work may still be running and must continue to consume its admission slot.
+    const lease: AdmissionLease = {
+      release: releaseLease,
+      handlerFinished: false,
+      responseClosed: false,
+    };
+    leases.set(request, lease);
+
+    // A client may disconnect after the complete body has been received while
+    // the handler is still using the repository. Keep the slot until that work
+    // settles; if it already settled, the response close can release it now.
+    reply.raw.once('close', () => {
+      if (reply.raw.writableFinished) return;
+      lease.responseClosed = true;
+      if (lease.handlerFinished) release(request);
+    });
+
+    // A request-body abort or socket timeout occurs before route execution.
+    // It is safe to release immediately only while the body is incomplete.
     request.raw.once('close', () => {
       if (!request.raw.complete) release(request);
     });
   });
 
-  // Keep the slot until the handler has settled and Fastify has completed its
-  // reply. Incomplete bodies are released through abort/timeout/raw close hooks.
+  // The route work and serialization are complete at onSend. If the client
+  // disconnected earlier, release now; otherwise wait for onResponse below.
+  app.addHook('onSend', async (request, _reply, payload) => {
+    markHandlerFinished(request);
+    return payload;
+  });
+  app.addHook('onError', async (request) => {
+    markHandlerFinished(request);
+  });
   app.addHook('onResponse', async (request) => release(request));
   app.addHook('onRequestAbort', async (request) => {
     if (!request.raw.complete) release(request);
