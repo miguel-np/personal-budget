@@ -95,7 +95,7 @@ async function verifyDryRunAndCommit(
   const afterCommit = await adapter.listTransactions(accountId, record.date, record.date);
   const committed = afterCommit.filter((transaction) => transaction.imported_id === record.imported_id);
   if (committed.length !== 1 || committed[0]?.amount !== record.amount ||
-      committed[0]?.payee_name !== record.payee_name) {
+      committed[0]?.imported_payee !== record.imported_payee) {
     throw new Error('Actual did not persist the committed synthetic import exactly once.');
   }
   return committed[0].id;
