@@ -60,8 +60,17 @@ export function formatAccountBalance(
 }
 
 
+function localIsoDate(): string {
+  const now = new Date();
+  return [
+    String(now.getFullYear()).padStart(4, '0'),
+    String(now.getMonth() + 1).padStart(2, '0'),
+    String(now.getDate()).padStart(2, '0'),
+  ].join('-');
+}
+
 /** Read an explicitly selected historical window from the local setup navigation URL. */
-export function urlPeriod(search: string, today: string): {
+export function urlPeriod(search: string, today = localIsoDate()): {
   readonly mode: 'month' | 'custom';
   readonly startDate: string;
   readonly endDate: string;
