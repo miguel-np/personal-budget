@@ -27,6 +27,22 @@ const promptToolRequirements = new Map([
  ['wealth_review', ['get_net_worth_summary']],
 ]);
 
+/**
+ * Prompts without a declared, non-empty tool dependency list are denied.
+ * This keeps new prompts from becoming available through an empty-list fallback.
+ * @param {readonly { name: string }[]} candidates
+ * @param {Map<string, readonly string[]>} requirements
+ * @param {ReadonlySet<string>} allowedToolNames
+ */
+export function filterAuthorizedPrompts(candidates, requirements, allowedToolNames) {
+ return candidates.filter((prompt) => {
+  const requiredTools = requirements.get(prompt.name);
+  return requiredTools !== undefined &&
+   requiredTools.length > 0 &&
+   requiredTools.every((name) => allowedToolNames.has(name));
+ });
+}
+
 function parsePrompt(name,args) {
  if(name==='monthly_financial_review'){exact(args,['startDate','endDate','previousStartDate','previousEndDate']);period(args.startDate,args.endDate);period(args.previousStartDate,args.previousEndDate);return args;}
  if(name==='budget_coaching'){exact(args,['month','periodMonths']);if(args.month!==undefined)monthRange(args.month);if(args.periodMonths!==undefined&&![3,6,12].includes(args.periodMonths))throw Error('periodMonths must be 3, 6 or 12.');return {...args,periodMonths:args.periodMonths??6};}
@@ -114,9 +130,7 @@ export function createMcpHandler({ allowedTools = [] } = {}) {
  let calls = 0;
  const allowedToolNames = new Set(allowedTools);
  const availableTools = tools.filter((tool) => allowedToolNames.has(tool.name));
- const availablePrompts = prompts.filter((prompt) =>
-  (promptToolRequirements.get(prompt.name) ?? []).every((name) => allowedToolNames.has(name)),
- );
+ const availablePrompts = filterAuthorizedPrompts(prompts, promptToolRequirements, allowedToolNames);
  const availablePromptNames = new Set(availablePrompts.map((prompt) => prompt.name));
  /** @type {Map<string, (id: unknown, params?: any) => unknown>} */
  const methods = new Map(/** @type {any} */ ([
