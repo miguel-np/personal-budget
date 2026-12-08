@@ -104,7 +104,7 @@ test('lost commit response is treated as unknown and blocks blind resubmission',
   });
   await page.getByRole('button', { name: 'Confirmar importación (1)' }).click();
   await expect(page.getByText(/No se pudo verificar el resultado de la confirmación/)).toBeVisible();
-  await expect(page.getByText(/la escritura pudo haberse aplicado en Actual/)).toBeVisible();
+  await expect(page.getByText(/La escritura pudo haberse aplicado en Actual/)).toBeVisible();
   await expect(page.getByRole('button', { name: /Confirmar importación/ })).toHaveCount(0);
 
   const stateAfterLostResponse = await (await request.get(fixtureApi + '/__test__/state')).json();
