@@ -204,6 +204,11 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     }
   }
   function rebuildForDelimiter(nextDelimiter: Delimiter) {
+    version.current += 1;
+    setRecords(null);
+    setResult(null);
+    setReconciliationPreviewReady(false);
+    setManualReviewAcknowledged(false);
     setDelimiter(nextDelimiter);
     if (!csvText) return;
     try {
@@ -234,7 +239,8 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     setReconciliationPreviewReady(false);
     setManualReviewAcknowledged(false);
   }
-  async function resolveRecords(): Promise<ImportRecord[] | null> {
+  async function resolveRecords(expectedVersion: number): Promise<ImportRecord[] | null> {
+    if (expectedVersion !== version.current) return null;
     if (fileFormat === 'ofx') {
       if (ofxParsed?.rejected.length && !ofxRejectedAcknowledged) {
         setMessage('Confirma que deseas continuar solo con los registros OFX válidos y omitir los rechazados.');
@@ -246,6 +252,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     const analysis = await buildCsvRecords(csvRows, categories, {
       accountId, expectedColumns: headers.length, columns, dateFormat, decimalSeparator, invertSign,
     }, csvDuplicatePolicy);
+    if (expectedVersion !== version.current) return null;
     setCsvAnalysis(analysis);
     if (analysis.duplicateGroups.length > 0 && csvDuplicatePolicy === null) {
       setMessage('El CSV contiene copias idénticas. Elige si deseas omitirlas o conservar cada repetición antes de previsualizar.');
@@ -280,8 +287,8 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     const startVersion = version.current;
     try {
       requireOpenAccount('Selecciona explícitamente una cuenta de destino abierta.');
-      const resolved = await resolveRecords();
-      if (!resolved) return;
+      const resolved = await resolveRecords(startVersion);
+      if (!resolved || startVersion !== version.current || previewAccount !== accountId) return;
       const response = await sendImport('/api/v1/import/preview', previewAccount, resolved, sourceOptions());
       if (startVersion !== version.current || previewAccount !== accountId) return;
       setRecords(resolved);
@@ -368,11 +375,11 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
         <legend>Archivo, cuenta y formato</legend>
         <div className="csv-controls-top">
         <label className="field-label">Archivo CSV u OFX<input type="file" accept=".csv,text/csv,.ofx,application/x-ofx,application/ofx" onChange={(event) => void handleFile(event)} /></label>
-        <label className="field-label">Cuenta destino<select value={accountId} onChange={(event) => { setAccountId(event.currentTarget.value); setRecords(null); setResult(null); setCsvAnalysis(null); setCsvDuplicatePolicy(null); setCsvValidOnlyAcknowledged(false); setOfxAcknowledged(false); setOfxRejectedAcknowledged(false); setError(''); }} required><option value="">Selecciona cuenta destino…</option>{openAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
+        <label className="field-label">Cuenta destino<select value={accountId} onChange={(event) => { version.current += 1; setAccountId(event.currentTarget.value); setRecords(null); setResult(null); setCsvAnalysis(null); setCsvDuplicatePolicy(null); setCsvValidOnlyAcknowledged(false); setOfxAcknowledged(false); setOfxRejectedAcknowledged(false); setError(''); }} required><option value="">Selecciona cuenta destino…</option>{openAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
         <label className="field-label">Delimitador<select value={delimiter} onChange={(event) => rebuildForDelimiter(event.currentTarget.value as Delimiter)}><option value=";">Punto y coma (;)</option><option value=",">Coma (,)</option><option value={'\t'}>Tabulador</option></select></label>
-        <label className="field-label">Separador decimal<select value={decimalSeparator} onChange={(event) => { setDecimalSeparator(event.currentTarget.value as ',' | '.'); setRecords(null); }}><option value=",">Coma (12,34)</option><option value=".">Punto (12.34)</option></select></label>
-        <label className="field-label">Formato de fecha<select value={dateFormat} onChange={(event) => { setDateFormat(event.currentTarget.value as DateFormat); setRecords(null); }}><option value="iso">AAAA-MM-DD</option><option value="dmy">DD/MM/AAAA</option><option value="mdy">MM/DD/AAAA</option></select></label>
-        <label className="field-label">Signo del importe<select value={invertSign ? 'invert' : 'signed'} onChange={(event) => { setInvertSign(event.currentTarget.value === 'invert'); setRecords(null); }}><option value="signed">Mantener signo del archivo</option><option value="invert">Invertir signo del importe</option></select></label>
+        <label className="field-label">Separador decimal<select value={decimalSeparator} onChange={(event) => { version.current += 1; setDecimalSeparator(event.currentTarget.value as ',' | '.'); setRecords(null); setResult(null); setCsvAnalysis(null); setCsvDuplicatePolicy(null); setCsvValidOnlyAcknowledged(false); }}><option value=",">Coma (12,34)</option><option value=".">Punto (12.34)</option></select></label>
+        <label className="field-label">Formato de fecha<select value={dateFormat} onChange={(event) => { version.current += 1; setDateFormat(event.currentTarget.value as DateFormat); setRecords(null); setResult(null); setCsvAnalysis(null); setCsvDuplicatePolicy(null); setCsvValidOnlyAcknowledged(false); }}><option value="iso">AAAA-MM-DD</option><option value="dmy">DD/MM/AAAA</option><option value="mdy">MM/DD/AAAA</option></select></label>
+        <label className="field-label">Signo del importe<select value={invertSign ? 'invert' : 'signed'} onChange={(event) => { version.current += 1; setInvertSign(event.currentTarget.value === 'invert'); setRecords(null); setResult(null); setCsvAnalysis(null); setCsvDuplicatePolicy(null); setCsvValidOnlyAcknowledged(false); }}><option value="signed">Mantener signo del archivo</option><option value="invert">Invertir signo del importe</option></select></label>
         </div>
       </fieldset>
       {fileName ? <p className="file-caption">Archivo cargado: <strong>{fileName}</strong>{fileFormat === 'ofx' ? ' · Extracto OFX local' : ' · ' + csvRows.length + ' filas de datos'}</p> : null}
