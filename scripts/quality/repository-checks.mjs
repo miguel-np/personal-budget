@@ -29,7 +29,7 @@ const RESTRICTED_PACKAGES = new Map([
   ['@fastify/helmet', 'services/api'],
   ['react', 'apps/web'],
   ['react-dom', 'apps/web'],
-  ['@modelcontextprotocol/sdk', 'services/mcp'],
+  ['@modelcontextprotocol/client', 'services/mcp'],
 ]);
 const MANIFEST_RULES = new Map([
   ['package.json', new Set()],

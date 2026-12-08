@@ -20,6 +20,7 @@
 | typescript-eslint | 8.74.0 | [Release](https://github.com/typescript-eslint/typescript-eslint/releases) |
 | Vitest + coverage | 5.1.2 | [Vitest 5.1](https://vitest.dev/blog/vitest-5-1) · [NPM](https://www.npmjs.com/package/vitest) |
 | Playwright Test | 1.65.2 | [Release notes](https://playwright.dev/docs/release-notes) |
+| MCP client SDK (interoperability tests) | `@modelcontextprotocol/client` 2.4.0 | [SDK v2 docs](https://ts.sdk.modelcontextprotocol.io/v2/) · [Protocol versions](https://ts.sdk.modelcontextprotocol.io/v2/protocol-versions) |
 | ESLint | 10.16.0 | [Versiones ESLint](https://eslint.org/docs/latest/versions/) |
 | minimatch (override, desarrollo) | 11.0.10 | [NPM](https://www.npmjs.com/package/minimatch) · [auditoría de seguridad](security-audit.md) |
 

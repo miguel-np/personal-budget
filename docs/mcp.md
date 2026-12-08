@@ -1,8 +1,6 @@
 # MCP: herramientas locales y límites
 
-# MCP: herramientas locales y límites
-
-El servidor MCP de Personal Budget (`personal-budget-readonly`, versión de servidor `0.3.0`, protocolo `2024-11-05`) se ejecuta por stdio con `npm run mcp:serve`. Es una integración opcional de solo consulta: no abre un puerto de red y debe lanzarse desde la raíz del repositorio con la API local en marcha.
+El servidor MCP de Personal Budget (`personal-budget-readonly`, versión de servidor `0.3.0`, protocolo `2024-11-05`) se ejecuta por stdio con `npm run mcp:serve`. Es una integración opcional de solo consulta: no abre un puerto de red y debe lanzarse desde la raíz del repositorio con la API local en marcha. La prueba de interoperabilidad usa `@modelcontextprotocol/client` 2.4.0 (SDK v2) en modo `legacy`; el servidor conserva el handshake 2024-11-05 sin cambios. El SDK v2 mantiene compatibilidad con la era legacy desde 2024-10-07 hasta 2025-11-25.
 
 ## Conexión
 
@@ -13,7 +11,7 @@ El servidor MCP de Personal Budget (`personal-budget-readonly`, versión de serv
 
 ## Autorización explícita de datos
 
-El servidor deniega el acceso financiero por defecto. Si `PERSONAL_BUDGET_MCP_ALLOWED_TOOLS` no existe o está vacío, el handshake sigue disponible, pero `tools/list` y `prompts/list` no publican herramientas ni prompts financieros y las llamadas directas se rechazan sin consultar la API.
+El servidor deniega el acceso financiero por defecto. Si `PERSONAL_BUDGET_MCP_ALLOWED_TOOLS` no existe o está vacío, el handshake sigue disponible, pero `tools/list` y `prompts/list` no publican herramientas ni prompts financieros y las llamadas directas responden con un resultado MCP de error (`isError: true`) sin consultar la API.
 
 Para autorizar el intercambio, configura `PERSONAL_BUDGET_MCP_ALLOWED_TOOLS` en el **entorno del proceso MCP que inicia el cliente**, con una lista separada por comas de nombres exactos. Por ejemplo:
 
@@ -61,7 +59,7 @@ Publicados con `prompts/list` y `prompts/get` solo cuando todas sus herramientas
 
 ## Pruebas y validación
 
-- `services/mcp/tests/` incluye pruebas de protocolo (subproceso con API sintética), de interoperabilidad con el cliente oficial `@modelcontextprotocol/sdk` y de límites. No requieren Internet, Ollama ni datos reales.
+- `services/mcp/tests/` incluye pruebas de protocolo (subproceso con API sintética), de interoperabilidad con `@modelcontextprotocol/client` 2.4.0 y de límites. Verifica explícitamente la negociación legacy y las respuestas MCP `isError: true` del SDK v2 para herramientas desconocidas/no autorizadas y argumentos inválidos. No requiere Internet, Ollama ni datos reales.
 - Validación en vivo histórica (25-oct-2026, anterior a v0.2): el cliente SDK conectado a la API local real listó entonces las 7 herramientas originales. El catálogo actual tiene 12; esa validación no cubre las cinco herramientas añadidas ni los prompts.
 - La comprobación con un cliente de escritorio concreto sigue siendo manual y opcional.
 
