@@ -70,6 +70,45 @@ function buildImportedRecordUpdate(
   return Object.keys(fields).length === 0 ? null : fields;
 }
 
+async function findExistingImportedTransactions(
+  api: ActualApiContract,
+  accountId: string,
+  records: readonly ImportRecord[],
+): Promise<{ readonly rows: readonly BudgetTransaction[]; readonly errors: readonly unknown[] }> {
+  const importedIds = [...new Set(records.flatMap((record) => record.imported_id ? [record.imported_id] : []))];
+  if (importedIds.length === 0) return { rows: [], errors: [] };
+
+  if (api.q && api.aqlQuery) {
+    const rows: BudgetTransaction[] = [];
+    for (let offset = 0; offset < importedIds.length; offset += 100) {
+      const idBatch = importedIds.slice(offset, offset + 100);
+      const query = api.q('transactions')
+        .filter({
+          $and: [
+            { account: accountId },
+            { $or: idBatch.map((importedId) => ({ imported_id: importedId })) },
+          ],
+        })
+        .select(['id', 'account', 'date', 'amount', 'payee_name', 'imported_payee', 'imported_id', 'category', 'notes', 'cleared'])
+        .limit(10_001);
+      const result = await api.aqlQuery(query);
+      if (result.data.length > 10_000) {
+        return {
+          rows: [],
+          errors: [{ message: 'Actual returned too many matches for the imported identifiers; manual reconciliation is required.' }],
+        };
+      }
+      rows.push(...result.data);
+    }
+    return { rows, errors: [] };
+  }
+
+  const identified = records.filter((record) => record.imported_id !== undefined);
+  const startDate = identified.reduce((date, record) => record.date < date ? record.date : date, identified[0]!.date);
+  const endDate = identified.reduce((date, record) => record.date > date ? record.date : date, identified[0]!.date);
+  return { rows: await api.getTransactions(accountId, startDate, endDate), errors: [] };
+}
+
 export async function planImportedRecords(
   api: ActualApiContract,
   accountId: string,
@@ -93,12 +132,9 @@ export async function planImportedRecords(
     uniqueRecords.push(record);
   }
 
-  const identified = uniqueRecords.filter((record) => record.imported_id !== undefined);
-  if (identified.length === 0) return { recordsToImport: uniqueRecords, updates: [], errors: [] };
-
-  const startDate = identified.reduce((date, record) => record.date < date ? record.date : date, identified[0]!.date);
-  const endDate = identified.reduce((date, record) => record.date > date ? record.date : date, identified[0]!.date);
-  const existingRows = await api.getTransactions(accountId, startDate, endDate);
+  const lookup = await findExistingImportedTransactions(api, accountId, uniqueRecords);
+  if (lookup.errors.length > 0) return { recordsToImport: [], updates: [], errors: lookup.errors };
+  const existingRows = lookup.rows;
   const existingByImportedId = new Map<string, BudgetTransaction[]>();
   for (const row of existingRows) {
     if (row.imported_id) {
