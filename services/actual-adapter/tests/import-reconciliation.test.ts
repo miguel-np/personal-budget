@@ -56,6 +56,55 @@ describe('Actual imported transaction reconciliation', () => {
     expect(api.sync).toHaveBeenCalledOnce();
   });
 
+  it('uses official AQL to find the same imported_id even when its date changes', async () => {
+    const row: BudgetTransaction = {
+      id: 'existing-import',
+      account: 'account-1',
+      date: '2026-09-10',
+      amount: -1_299,
+      payee_name: 'Supermercado',
+      imported_payee: 'Supermercado',
+      imported_id: 'bank:operation-1',
+    };
+    const query = {
+      filter: vi.fn(),
+      select: vi.fn(),
+      limit: vi.fn(),
+    };
+    query.filter.mockReturnValue(query);
+    query.select.mockReturnValue(query);
+    query.limit.mockReturnValue(query);
+    const q = vi.fn(() => query as never);
+    const aqlQuery = vi.fn(async () => ({ data: [row] }));
+    const importTransactions = vi.fn(async () => ({ errors: [], added: ['unexpected-duplicate'], updated: [] }));
+    const getTransactions = vi.fn(async () => [] as readonly BudgetTransaction[]);
+    const api = createApi({ q, aqlQuery, getTransactions, importTransactions });
+    const adapter = new ActualBudgetAdapter(config, api);
+
+    await expect(adapter.importTransactions('account-1', [{
+      date: '2026-10-10',
+      amount: -1_299,
+      payee_name: 'Supermercado',
+      imported_payee: 'Supermercado',
+      imported_id: 'bank:operation-1',
+    }], { dryRun: false })).resolves.toEqual({ errors: [], added: [], updated: [] });
+
+    expect(q).toHaveBeenCalledWith('transactions');
+    expect(query.filter).toHaveBeenCalledWith({
+      $and: [
+        { account: 'account-1' },
+        { $or: [{ imported_id: 'bank:operation-1' }] },
+      ],
+    });
+    expect(query.select).toHaveBeenCalledWith([
+      'id', 'account', 'date', 'amount', 'payee_name', 'imported_payee', 'imported_id', 'category', 'notes', 'cleared',
+    ]);
+    expect(query.limit).toHaveBeenCalledWith(10_001);
+    expect(aqlQuery).toHaveBeenCalledOnce();
+    expect(getTransactions).not.toHaveBeenCalled();
+    expect(importTransactions).not.toHaveBeenCalled();
+  });
+
   it('updates the existing Actual transaction when an imported_id is re-sent with a changed category', async () => {
     const row: BudgetTransaction = {
       id: 'existing-import',
