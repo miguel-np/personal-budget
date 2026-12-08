@@ -84,6 +84,7 @@ const EnvironmentSchema = z.object({
     message: 'APP_HOST must be localhost, 127.0.0.1 or ::1.',
   }),
   APP_PORT: z.coerce.number().int().min(1024).max(65535).default(3000),
+  API_MAX_INFLIGHT_REQUESTS: z.coerce.number().int().min(1).max(128).default(96),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
   ACTUAL_SERVER_URL: z.string().url().default('http://127.0.0.1:5006').refine(isLoopbackUrl, {
     message: 'ACTUAL_SERVER_URL must target a loopback host for local-only deployments.',
@@ -115,6 +116,7 @@ export interface AppConfig {
   readonly environment: 'development' | 'test' | 'production';
   readonly host: string;
   readonly port: number;
+  readonly apiMaxInFlightRequests: number;
   readonly logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
   readonly actualServerURL: string;
   readonly actualServerPassword?: string;
@@ -148,6 +150,7 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     environment: parsed.NODE_ENV,
     host: parsed.APP_HOST,
     port: parsed.APP_PORT,
+    apiMaxInFlightRequests: parsed.API_MAX_INFLIGHT_REQUESTS,
     logLevel: parsed.LOG_LEVEL,
     actualServerURL: parsed.ACTUAL_SERVER_URL,
     ...(normalizedPassword ? { actualServerPassword: normalizedPassword } : {}),
