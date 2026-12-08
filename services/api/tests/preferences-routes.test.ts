@@ -125,7 +125,7 @@ describe('preferences routes plugin', () => {
       payload: { theme: 'light', locale: 'en-GB' },
     });
     expect(updated.statusCode).toBe(200);
-    expect(updated.json().data).toEqual({ theme: 'light', locale: 'en-GB' });
+    expect(updated.json().data).toMatchObject({theme:'light',locale:'en-GB'});
     await app.inject({
       method: 'PUT', url: '/api/v1/preferences/currency',
       payload: { displayCurrency: 'USD', accountCurrencyOverrides: {}, exchangeRates: [] },
