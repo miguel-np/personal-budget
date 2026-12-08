@@ -48,3 +48,14 @@ La referencia viva es la propia aplicación con sus pruebas de navegador sintét
 - El contraste de los textos financieros prioritarios se comprueba en tema claro y oscuro sobre el color de fondo compuesto por sus ancestros, con 4,5:1 para texto normal y 3:1 para texto grande. La comprobación automatizada es una señal de regresión, no una certificación completa.
 - `prefers-reduced-motion: reduce` elimina animaciones, transiciones y desplazamientos espaciales no esenciales (incluido el desplazamiento vertical de botones activos), conservando el feedback no espacial y los cambios funcionales. La revisión manual sigue comprobando teclado, foco, zoom, árbol de accesibilidad/lector de pantalla y tareas completas.
 - La regresión responsive recorre las doce secciones en ambos temas y en 320, 375, 390, 768, 1024 y 1440 CSS px. Los datos de las pruebas y capturas de aceptación son sintéticos.
+
+
+## Estados compartidos, formularios y datos accesibles (#204)
+
+- `AsyncStates.tsx` proporciona `FeedbackMessage`, `LoadingState` y `EmptyState`. Los errores usan `role="alert"`; los éxitos y estados no urgentes usan `role="status"`; la carga se anuncia de forma breve y no duplica regiones live.
+- Los estados vacíos conservan título y explicación, y pueden incluir una acción contextual. Los errores de carga mantienen una acción de reintento cuando existe.
+- Los formularios con grupos funcionales usan `fieldset` y `legend`; cada control mantiene su etiqueta y descripción propia. La agrupación semántica no sustituye a la validación del campo.
+- La distribución de gastos por categoría conserva su representación visual y añade una tabla desplegable con categoría, importe exacto en la divisa del resumen y número de movimientos. La tendencia mensual y la proyección reutilizan sus tablas existentes.
+- La simulación presupuestaria usa métricas sin tarjetas anidadas; se conservan valores base, horizonte, supuestos, advertencias y tabla mensual.
+- `ConfirmDialog` sigue siendo el patrón único para confirmaciones financieras/destructivas. Importar sigue exigiendo previsualización y una acción explícita de confirmación.
+- Los patrones automatizados se comprueban con fixtures sintéticos. La revisión manual con tecnología asistiva y zoom continúa en #196; la aceptación específica de los cambios de confirmación de #195 está registrada en #201.
