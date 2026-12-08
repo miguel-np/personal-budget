@@ -67,21 +67,73 @@ function stripCodeExamples(markdown) {
     .split('~~~').filter((_, index) => index % 2 === 0).join('');
 }
 
-export function extractMarkdownLinks(markdown) {
+export function extractMarkdownLinkTargets(markdown) {
   const source = stripCodeExamples(markdown);
   const links = [];
-  for (const match of source.matchAll(/!?\[[^\]]*\]\(([^)\n]+)\)/g)) {
+  for (const match of source.matchAll(/!?\\[[^\\]]*\\]\\(([^)\\n]+)\\)/g)) {
     let destination = (match[1] ?? '').trim();
     if (destination.startsWith('<') && destination.includes('>')) {
       destination = destination.slice(1, destination.indexOf('>'));
     } else {
-      destination = destination.split(/\s+/u, 1)[0] ?? '';
+      destination = destination.split(/\\s+/u, 1)[0] ?? '';
     }
-    if (!destination || destination.startsWith('#')) continue;
-    if (/^(?:https?:|mailto:|tel:|data:|javascript:)/i.test(destination)) continue;
+    if (!destination || /^(?:https?:|mailto:|tel:|data:|javascript:|\\/\\/)/i.test(destination)) continue;
     links.push(destination);
   }
   return links;
+}
+
+export function extractMarkdownLinks(markdown) {
+  return extractMarkdownLinkTargets(markdown).filter((destination) => !destination.startsWith('#'));
+}
+
+export function slugifyGitHubHeading(value) {
+  const backtick = String.fromCharCode(96);
+  const codeSpan = new RegExp(backtick + '([^' + backtick + ']*)' + backtick, 'gu');
+  const text = value
+    .replace(/!\\[([^\\]]*)\\]\\([^)]*\\)/gu, '$1')
+    .replace(/\\[([^\\]]+)\\]\\([^)]*\\)/gu, '$1')
+    .replace(/<[^>]*>/gu, '')
+    .replace(codeSpan, '$1')
+    .replace(/(?:\\*\\*|__|\\*|_|~~)/gu, '')
+    .replace(/&amp;/giu, '&')
+    .replace(/&quot;/giu, '"')
+    .replace(/&#39;|&apos;/giu, "'");
+  return text.toLowerCase()
+    .replace(/[^\\p{L}\\p{N}\\p{M}\\s_-]/gu, '')
+    .trim()
+    .replace(/\\s+/gu, '-');
+}
+
+export function extractMarkdownAnchors(markdown) {
+  const source = stripCodeExamples(markdown);
+  const lines = source.split(/\\r?\\n/u);
+  const anchors = new Set();
+  const headingSlugs = new Set();
+
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index] ?? '';
+    const atx = line.match(/^ {0,3}#{1,6}[ \\t]+(.+?)\\s*#*\\s*$/u);
+    const setext = !atx && index + 1 < lines.length && /^ {0,3}(?:=+|-+)\\s*$/u.test(lines[index + 1] ?? '');
+    const heading = atx?.[1] ?? (setext ? line.trim() : undefined);
+    if (!heading) continue;
+
+    const base = slugifyGitHubHeading(heading);
+    if (!base) continue;
+    let slug = base;
+    let suffix = 0;
+    while (headingSlugs.has(slug) || anchors.has(slug)) {
+      suffix += 1;
+      slug = base + '-' + suffix;
+    }
+    headingSlugs.add(slug);
+    anchors.add(slug);
+  }
+
+  for (const match of source.matchAll(/\\b(?:id|name)\\s*=\\s*(["'])([^"']+)\\1/giu)) {
+    if (match[2]) anchors.add(match[2]);
+  }
+  return anchors;
 }
 
 function workspaceForPath(candidate) {
