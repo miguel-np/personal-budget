@@ -65,6 +65,22 @@ export function parseDate(raw: string, format: DateFormat): string | null {
   return isValidIsoDate(date) ? date : null;
 }
 
+function readQuotedCsvCharacter(
+  source: string,
+  index: number,
+  append: (value: string) => void,
+): { index: number; quoted: boolean; quoteClosed: boolean } {
+  if (source[index] !== '"') {
+    append(source[index]!);
+    return { index, quoted: true, quoteClosed: false };
+  }
+  if (source[index + 1] === '"') {
+    append('"');
+    return { index: index + 1, quoted: true, quoteClosed: false };
+  }
+  return { index, quoted: false, quoteClosed: true };
+}
+
 export function parseCsv(source: string, delimiter: Delimiter): string[][] {
   const text = source.replace(/^\uFEFF/, '');
   if (new TextEncoder().encode(text).byteLength > MAX_CSV_FILE_BYTES) throw new Error('El CSV supera el límite de 350 KB.');
@@ -95,17 +111,10 @@ export function parseCsv(source: string, delimiter: Delimiter): string[][] {
   for (let index = 0; index < text.length; index += 1) {
     const character = text[index]!;
     if (quoted) {
-      if (character === '"') {
-        if (text[index + 1] === '"') {
-          append('"');
-          index += 1;
-        } else {
-          quoted = false;
-          quoteClosed = true;
-        }
-      } else {
-        append(character);
-      }
+      const state = readQuotedCsvCharacter(text, index, append);
+      index = state.index;
+      quoted = state.quoted;
+      quoteClosed = state.quoteClosed;
       continue;
     }
     if (quoteClosed && character !== delimiter && character !== '\n' && character !== '\r') {
