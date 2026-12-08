@@ -22,8 +22,8 @@ describe('local app preferences', () => {
 
   it('writes valid preferences atomically with restrictive file permissions', async () => {
     const directory = await temporaryDirectory();
-    await writeAppPreferences(directory, { theme: 'light', locale: 'en-GB' });
-    await expect(readAppPreferences(directory)).resolves.toEqual({ theme: 'light', locale: 'en-GB' });
+    await writeAppPreferences(directory, { theme: 'light', locale: 'en-GB', setupCompleted: false, analysisHistoryMonths: 12 });
+    await expect(readAppPreferences(directory)).resolves.toEqual({ theme: 'light', locale: 'en-GB', setupCompleted: false, analysisHistoryMonths: 12 });
     const info = await stat(join(directory, 'app-preferences.json'));
     expect(info.isFile()).toBe(true);
     if (process.platform !== 'win32') expect(info.mode & 0o777).toBe(0o600);
