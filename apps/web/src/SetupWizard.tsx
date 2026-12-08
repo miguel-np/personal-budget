@@ -84,6 +84,16 @@ function displayDate(value: string | null): string {
   return new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value + 'T00:00:00.000Z'));
 }
 
+function displayAge(value: string | null): string {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return 'No disponible';
+  const [year = 0, month = 1, day = 1] = value.split('-').map(Number);
+  const observed = Date.UTC(year, month - 1, day);
+  const now = new Date();
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+  const days = Math.max(0, Math.floor((today - observed) / 86_400_000));
+  return days === 0 ? 'Hoy' : days === 1 ? 'Hace 1 día' : 'Hace ' + days + ' días';
+}
+
 function displaySyncDate(value: string | null): string {
   if (!value || !Number.isFinite(Date.parse(value))) return 'Todavía no hay una sincronización registrada en esta ejecución.';
   return new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value));
@@ -273,6 +283,7 @@ export function SetupWizard(props: SetupWizardProps) {
                 <div><span>Traspasos excluidos de los totales</span><strong>{coverage.transactions.excludedTransferCount}</strong></div>
                 <div><span>Movimiento observado más antiguo</span><strong>{displayDate(coverage.transactions.oldestObservedDate)}</strong></div>
                 <div><span>Movimiento observado más reciente</span><strong>{displayDate(coverage.transactions.newestObservedDate)}</strong></div>
+                <div><span>Antigüedad del último movimiento</span><strong>{displayAge(coverage.transactions.newestObservedDate)}</strong></div>
                 <div><span>Cuentas abiertas excluidas</span><strong>{coverage.accounts.excludedOpenCount}</strong></div>
                 <div><span>Estado del periodo</span><strong>{coverage.period.temporalStatus === 'open' ? 'En curso' : 'Finalizado'}</strong></div>
                 <div><span>Cobertura histórica</span><strong>No verificada</strong></div>

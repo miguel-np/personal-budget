@@ -150,7 +150,7 @@ export function SettingsCenter(props: SettingsCenterProps) {
       </article>
       <article className="panel settings-panel settings-reset-panel">
         <p className="eyebrow">RESTABLECIMIENTO LOCAL</p><h3>Restablecer preferencias de la aplicación</h3>
-        <p className="setting-hint">Restablece el tema, el formato regional, la divisa de análisis y el ámbito global de cuentas a sus valores iniciales. No borra movimientos, categorías, presupuestos, datos de Actual, backups ni archivos CSV descargados.</p>
+        <p className="setting-hint">Restablece el tema, el formato regional, la divisa de análisis, el periodo histórico, el estado del asistente y el ámbito global de cuentas a sus valores iniciales. El asistente volverá a mostrarse en el siguiente inicio. No borra movimientos, categorías, presupuestos, datos de Actual, backups ni archivos CSV descargados.</p>
         <button className="button secondary" type="button" disabled={resetting} onClick={onReset}>{resetting ? 'Restableciendo…' : 'Restablecer preferencias locales'}</button>
         {resetError ? <p className="form-alert error" role="alert">{resetError}</p> : null}
         {resetNotice ? <p className="form-alert" role="status">{resetNotice}</p> : null}

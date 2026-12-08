@@ -86,7 +86,6 @@ test('guided setup configures scope, analysis currency and history without chang
   await page.getByRole('radio', { name: 'Seleccionar cuentas' }).check();
   await page.getByRole('checkbox', { name: /Cuenta sintética secundaria/ }).check();
   await page.getByRole('button', { name: 'Guardar y continuar' }).click();
-  await expect(page.getByText('1 de 2 abiertas')).toBeVisible();
 
   await expect(page.getByRole('heading', { name: 'Elige la divisa del análisis' })).toBeVisible();
   await page.getByLabel(/Divisa para el análisis/).fill('GBP');
@@ -94,6 +93,7 @@ test('guided setup configures scope, analysis currency and history without chang
 
   await expect(page.getByRole('heading', { name: 'Define el periodo que quieres analizar' })).toBeVisible();
   await page.getByLabel('Historial que quieres analizar').selectOption('6');
+  await expect(page.getByText('1 de 2 abiertas')).toBeVisible();
   await expect(page.getByText('Cobertura histórica')).toBeVisible();
   await expect(page.getByText('En curso', { exact: true })).toBeVisible();
   await expect(page.getByText('No verificada', { exact: true })).toBeVisible();
