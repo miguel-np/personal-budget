@@ -1,3 +1,4 @@
+import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { confirmDeleteAllPlanning, confirmGoalDeletion, confirmCommitmentDeletion, type ConfirmFunction } from './goals-confirmations.js';
 import { formatMoney as sharedFormatMoney } from './finance-format.js';
@@ -236,8 +237,8 @@ function GoalScenarioComparator({ goal, baseline }: { goal: Goal; baseline: Goal
         </label>
         <div className="scenario-submit"><button className="button secondary" type="submit" disabled={busy}>{busy ? 'Calculando…' : 'Comparar escenario'}</button></div>
       </form>
-      {error ? <p className="form-alert error" role="alert">{error}</p> : null}
-      {notice ? <p className="form-alert" role="status">{notice}</p> : null}
+      {error ? <FeedbackMessage tone="error">{error}</FeedbackMessage> : null}
+      {notice ? <FeedbackMessage tone="success">{notice}</FeedbackMessage> : null}
       {scenario ? (
         <div className="scenario-comparison-grid" aria-live="polite">
           <article className="scenario-result">
@@ -440,10 +441,10 @@ export function GoalsPanel({ currency, confirm }: { currency: string; confirm: C
         <button className="button secondary" type="button" disabled={busy} onClick={() => { void deleteAllPlanningData(); }}>Borrar planificación local</button>
       </div>
 
-      {loadError ? <p className="form-alert error" role="alert">{loadError}</p> : null}
-      {error ? <p className="form-alert error" role="alert">{error}</p> : null}
-      {notice ? <p className="form-alert success" role="status">{notice}</p> : null}
-      {loading && !data ? <p className="muted-copy" role="status">Cargando objetivos y compromisos locales…</p> : null}
+      {loadError ? <FeedbackMessage tone="error" title="Planificación no disponible">{loadError}</FeedbackMessage> : null}
+      {error ? <FeedbackMessage tone="error">{error}</FeedbackMessage> : null}
+      {notice ? <FeedbackMessage tone="success">{notice}</FeedbackMessage> : null}
+      {loading && !data ? <LoadingState message="Cargando objetivos y compromisos locales…" compact /> : null}
       {data ? (
         <>
           <div className="planning-context-strip" aria-label="Contexto de la planificación">
@@ -501,7 +502,7 @@ export function GoalsPanel({ currency, confirm }: { currency: string; confirm: C
 
           <section aria-labelledby="goals-list-heading" className="goals-list-section">
             <div className="panel-heading"><div><p className="eyebrow">SEGUIMIENTO</p><h3 id="goals-list-heading">Tus objetivos ({data.goals.length})</h3></div></div>
-            {data.goals.length === 0 ? <p className="muted-copy">Todavía no hay objetivos. Define uno para ver progreso y escenarios estimados.</p> : null}
+            {data.goals.length === 0 ? <EmptyState title="Todavía no hay objetivos" body="Define uno para ver progreso y escenarios estimados." /> : null}
             <div className="goals-cards-grid">
               {data.goals.map((goal) => {
                 const projection = goal.projection;
@@ -559,8 +560,8 @@ export function GoalsPanel({ currency, confirm }: { currency: string; confirm: C
                           <GoalScenarioComparator key={goal.id + ':' + goal.updatedAt} goal={goal} baseline={projection} />
                         </details>
                       </>
-                    ) : <p className="form-alert error" role="status">No se genera una proyección: {goal.planningWarnings.join(' ') || 'el objetivo está en pausa o falta un ámbito válido.'}</p>}
-                    {(!goal.scopeMatches || !goal.currencyMatches) ? <p className="form-alert error" role="alert">El contexto guardado no coincide con la configuración actual. Edita el objetivo para revisar y confirmar los importes.</p> : null}
+                    ) : <FeedbackMessage tone="warning">No se genera una proyección: {goal.planningWarnings.join(' ') || 'el objetivo está en pausa o falta un ámbito válido.'}</FeedbackMessage>}
+                    {(!goal.scopeMatches || !goal.currencyMatches) ? <FeedbackMessage tone="error">El contexto guardado no coincide con la configuración actual. Edita el objetivo para revisar y confirmar los importes.</FeedbackMessage> : null}
                     <div className="button-row goal-actions">
                       <button className="button secondary" type="button" disabled={busy} onClick={() => editGoal(goal)}>Editar</button>
                       <button className="button secondary" type="button" disabled={busy} onClick={() => { void runMutation('/api/v1/planning/goals/' + goal.id + '/status', 'PATCH', { status: goal.status === 'active' ? 'paused' : 'active' }, goal.status === 'active' ? 'Objetivo pausado.' : 'Objetivo reanudado.'); }}>{goal.status === 'active' ? 'Pausar' : 'Reanudar'}</button>
@@ -625,11 +626,11 @@ export function GoalsPanel({ currency, confirm }: { currency: string; confirm: C
                   <div className="goal-amount-row"><strong>{money(commitment.amountMinor, commitment.currency)}</strong><span>{commitment.frequency === 'once' ? 'Una vez' : commitment.frequency === 'monthly' ? 'Mensual' : commitment.frequency === 'quarterly' ? 'Trimestral' : 'Anual'} · Fecha ancla {civilDate(commitment.date)}</span></div>
                   {commitment.notes ? <p className="section-context">{commitment.notes}</p> : null}
                   {(!commitment.scopeMatches || !commitment.currencyMatches) ? (
-                    <p className="form-alert error" role="alert">
+                    <FeedbackMessage tone="error">
                       {!commitment.scopeMatches ? 'El ámbito de cuentas guardado ha cambiado. ' : ''}
                       {!commitment.currencyMatches ? 'La divisa de análisis ha cambiado. ' : ''}
                       Este compromiso queda excluido de la proyección hasta editarlo y confirmar el contexto actual.
-                    </p>
+                    </FeedbackMessage>
                   ) : null}
                   <div className="button-row">
                     <button className="button secondary" type="button" disabled={busy} onClick={() => editCommitment(commitment)}>Editar</button>
