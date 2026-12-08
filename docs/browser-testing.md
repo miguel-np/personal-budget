@@ -43,6 +43,6 @@ Estas comprobaciones no sustituyen una auditoría manual. La implementación aut
 
 - `apps/web/e2e/ux-accessibility.spec.ts` comprueba la tabla equivalente de la distribución por categorías y los nombres accesibles de grupos de campos en Planificación, Movimientos e Importación.
 - La prueba de importación usa un CSV sintético y verifica que abrir el mapeo no escribe movimientos. La importación conserva el paso de previsualización y confirmación explícita.
-- `confirm-dialog.spec.ts` comprueba cancelación, Escape, retorno del foco y una sola escritura sintética al confirmar.
+- `confirm-dialog.spec.ts` comprueba el rol y la modalidad del diálogo, la asociación de título/descripción, los nombres de los botones, el foco inicial y el ciclo de Tab/Mayús+Tab dentro del modal, su restauración al cancelar con botón o Escape, la región de estado del resultado y una única escritura sintética al confirmar.
 - La tendencia mensual y la proyección ya tienen tablas accesibles; no se crean alternativas duplicadas.
 - Estas regresiones no sustituyen NVDA/VoiceOver, zoom real al 200 %/400 % ni la aceptación manual. La aceptación transversal se sigue en #196; la revisión específica del diálogo introducido por #195 permanece en #201.

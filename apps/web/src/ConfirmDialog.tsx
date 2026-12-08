@@ -40,7 +40,21 @@ function ConfirmDialog({ title, description, confirmLabel, cancelLabel = 'Cancel
   return (
     <dialog ref={dialogRef} className="confirm-dialog" role="alertdialog" aria-labelledby={titleId} aria-describedby={descriptionId}
       onCancel={(event) => { event.preventDefault(); onSettle(false); }}
-      onClick={(event) => { if (event.target === event.currentTarget) onSettle(false); }}>
+      onClick={(event) => { if (event.target === event.currentTarget) onSettle(false); }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Tab') return;
+        const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
+        const first = buttons[0];
+        const last = buttons[buttons.length - 1];
+        if (!first || !last) return;
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }}>
       <div className="confirm-dialog-body">
         <h2 id={titleId}>{title}</h2>
         <p id={descriptionId}>{description}</p>
