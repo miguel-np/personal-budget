@@ -1154,3 +1154,52 @@ textarea::placeholder {
 .source-list a {
   overflow-wrap: anywhere;
 }
+
+
+/* Financial UX patterns (#204): shared state, form groups and quieter forecast metrics. */
+.feedback-message-action { margin-top: 8px; }
+.form-alert > strong { display: block; margin-bottom: 4px; }
+.loading-state.compact { margin: 10px 0; padding: 10px 12px; }
+.form-section { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.form-section > legend {
+  display: block;
+  width: 100%;
+  margin: 0 0 8px;
+  padding: 0;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 700;
+}
+.forecast-metric {
+  min-width: 0;
+  padding: 12px 14px;
+  border-inline-start: 2px solid var(--border-strong);
+  border-radius: 0 8px 8px 0;
+  background: var(--surface-recessed);
+}
+.forecast-metric > .eyebrow { margin-bottom: 8px; }
+.forecast-metric > strong {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: clamp(18px, 2vw, 22px);
+  font-variant-numeric: tabular-nums;
+}
+.forecast-metric .section-footnote { margin-top: 6px; }
+.chart-data-disclosure {
+  margin-top: 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+.chart-data-disclosure > summary {
+  min-height: 36px;
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 650;
+}
+.chart-data-disclosure[open] > summary { margin-bottom: 10px; }
+.chart-data-disclosure .trend-table-wrap { margin-block: 0; }
+@media (max-width: 620px) {
+  .form-section > legend { line-height: 1.5; }
+  .chart-data-disclosure .trend-table-wrap { margin-inline: -4px; }
+}
