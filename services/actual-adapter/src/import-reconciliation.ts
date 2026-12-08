@@ -91,35 +91,35 @@ async function findExistingImportedTransactions(
   const importedIds = [...new Set(records.flatMap((record) => record.imported_id ? [record.imported_id] : []))];
   if (importedIds.length === 0) return { rows: [], errors: [] };
 
-  if (api.q && api.aqlQuery) {
-    const rows: BudgetTransaction[] = [];
-    for (let offset = 0; offset < importedIds.length; offset += 100) {
-      const idBatch = importedIds.slice(offset, offset + 100);
-      const query = api.q('transactions')
-        .filter({
-          $and: [
-            { account: accountId },
-            { $or: idBatch.map((importedId) => ({ imported_id: importedId })) },
-          ],
-        })
-        .select(['id', 'account', 'date', 'amount', 'payee_name', 'imported_payee', 'imported_id', 'category', 'notes', 'cleared'])
-        .limit(10_001);
-      const result = await api.aqlQuery(query);
-      if (result.data.length > 10_000) {
-        return {
-          rows: [],
-          errors: [{ message: 'Actual returned too many matches for the imported identifiers; manual reconciliation is required.' }],
-        };
-      }
-      rows.push(...result.data);
-    }
-    return { rows, errors: [] };
+  if (!api.q || !api.aqlQuery) {
+    return {
+      rows: [],
+      errors: [{ message: 'Actual does not support safe lookup of imported transaction identifiers; no import was attempted.' }],
+    };
   }
 
-  const identified = records.filter((record) => record.imported_id !== undefined);
-  const startDate = identified.reduce((date, record) => record.date < date ? record.date : date, identified[0]!.date);
-  const endDate = identified.reduce((date, record) => record.date > date ? record.date : date, identified[0]!.date);
-  return { rows: await api.getTransactions(accountId, startDate, endDate), errors: [] };
+  const rows: BudgetTransaction[] = [];
+  for (let offset = 0; offset < importedIds.length; offset += 100) {
+    const idBatch = importedIds.slice(offset, offset + 100);
+    const query = api.q('transactions')
+      .filter({
+        $and: [
+          { account: accountId },
+          { $or: idBatch.map((importedId) => ({ imported_id: importedId })) },
+        ],
+      })
+      .select(['id', 'account', 'date', 'amount', 'payee_name', 'imported_payee', 'imported_id', 'category', 'notes', 'cleared'])
+      .limit(10_001);
+    const result = await api.aqlQuery(query);
+    if (result.data.length > 10_000) {
+      return {
+        rows: [],
+        errors: [{ message: 'Actual returned too many matches for the imported identifiers; manual reconciliation is required.' }],
+      };
+    }
+    rows.push(...result.data);
+  }
+  return { rows, errors: [] };
 }
 
 export async function planImportedRecords(
