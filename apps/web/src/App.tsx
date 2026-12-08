@@ -765,7 +765,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                     </div>
                     <div className="two-column">
                       <article className="panel"><div className="panel-heading"><div><p className="eyebrow">DISTRIBUCIÓN</p><h3>Gastos por categoría</h3></div><span className="muted-label">{summary.expensesByCategory.length} categorías</span></div>
-                        <CategoryBars totals={summary.expensesByCategory.slice(0, 6)} currency={currency} />
+                        <CategoryBars totals={summary.expensesByCategory.slice(0, 6)} currency={currency} periodLabel={summary.startDate + ' — ' + summary.endDate} />
                       </article>
                       <article className="panel"><div className="panel-heading"><div><p className="eyebrow">SEÑALES</p><h3>Aspectos a revisar</h3></div></div>
                         {summary.warnings.length ? <ul className="warning-list">{summary.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul> : <EmptyState title="Sin alertas de clasificación" body="No hay avisos que requieran revisión en este periodo." />}
@@ -875,7 +875,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                       <StatCard label="Variación del gasto" value={comparison.expenseMinor === 0 ? 'No aplicable' : new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(((summary.expenseMinor - comparison.expenseMinor) / Math.abs(comparison.expenseMinor)) * 100) + ' %'} detail={'Periodo previo: ' + previous.startDate + ' — ' + previous.endDate} />
                     </div>
                     <div className="two-column">
-                      <article className="panel"><div className="panel-heading"><div><p className="eyebrow">DETALLE</p><h3>Gasto por categoría</h3></div></div><CategoryBars totals={summary.expensesByCategory} currency={currency} /></article>
+                      <article className="panel"><div className="panel-heading"><div><p className="eyebrow">DETALLE</p><h3>Gasto por categoría</h3></div></div><CategoryBars totals={summary.expensesByCategory} currency={currency} periodLabel={summary.startDate + ' — ' + summary.endDate} /></article>
                       <article className="panel"><div className="panel-heading"><div><p className="eyebrow">COMPARATIVA</p><h3>Periodo actual y anterior</h3></div></div>
                         <div className="comparison-rows"><ComparisonRow label="Ingresos" current={summary.incomeMinor} previous={comparison.incomeMinor} currency={currency} />
                           <ComparisonRow label="Gastos" current={summary.expenseMinor} previous={comparison.expenseMinor} currency={currency} />
@@ -1013,7 +1013,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
   );
 }
 
-function CategoryBars({ totals, currency }: { totals: readonly CategoryTotal[]; currency: string }) {
+function CategoryBars({ totals, currency, periodLabel }: { totals: readonly CategoryTotal[]; currency: string; periodLabel: string }) {
   if (!totals.length) return <EmptyState title="Sin movimientos por categoría" body="No hay importes clasificados para mostrar en este periodo." />;
   const maxValue = Math.max(1, ...totals.map((item) => Math.abs(item.amountMinor)));
   return (
@@ -1032,7 +1032,7 @@ function CategoryBars({ totals, currency }: { totals: readonly CategoryTotal[]; 
         <summary>Ver datos en tabla</summary>
         <div className="trend-table-wrap" role="region" aria-label="Datos del gasto por categoría" tabIndex={0}>
           <table className="trend-table">
-            <caption className="sr-only">Gastos por categoría: importes exactos en {currency} y número de movimientos</caption>
+            <caption className="sr-only">Gastos por categoría para el periodo {periodLabel}. Importes exactos en {currency} y número de movimientos.</caption>
             <thead>
               <tr><th scope="col">Categoría</th><th scope="col">Importe ({currency})</th><th scope="col">Operaciones</th></tr>
             </thead>
