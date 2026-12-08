@@ -1,3 +1,4 @@
+import { FeedbackMessage } from './AsyncStates.js';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { formatMoney as sharedFormatMoney } from './finance-format.js';
 import { PlanningConversationPanel } from './PlanningConversationPanel.js';
@@ -233,7 +234,7 @@ export function PlanningPanel({ currency }: { currency: string }) {
         <div><p className="eyebrow">P3 · ESTIMACIONES Y SUGERENCIAS</p><h2 id="planning-heading">Planificación</h2></div>
         <span className="date-badge">Todo el procesamiento permanece local</span>
       </div>
-      {loadError ? <p className="form-alert error" role="alert">{loadError}</p> : null}
+      {loadError ? <FeedbackMessage tone="error" title="Sugerencias no disponibles">{loadError}</FeedbackMessage> : null}
       <PlanningConversationPanel currency={currency} />
       <CashFlowPanel currency={currency} />
       <BudgetImprovementPanel currency={currency} />
@@ -308,8 +309,8 @@ export function PlanningPanel({ currency }: { currency: string }) {
             </div>
           </div>
         ) : null}
-        {error ? <p className="form-alert error" role="alert">{error}</p> : null}
-        {notice ? <p className="form-alert success" role="status">{notice}</p> : null}
+        {error ? <FeedbackMessage tone="error">{error}</FeedbackMessage> : null}
+        {notice ? <FeedbackMessage tone="success">{notice}</FeedbackMessage> : null}
       </article>
 
       <ForecastPanel categories={categories} accounts={accounts} />
@@ -354,7 +355,9 @@ function ForecastPanel({ categories, accounts }: { categories: readonly Category
       <div className="panel-heading"><div><p className="eyebrow">PREVISIÓN</p><h3>Simulación presupuestaria explicable</h3></div></div>
       <p className="section-footnote">Escenarios hipotéticos calculados por finance-core a partir de tu historial local. No crea ni edita movimientos reales y no es una garantía.</p>
       <form onSubmit={(event) => { void submit(event); }}>
-        <div className="form-grid">
+        <fieldset className="form-section">
+          <legend>Parámetros del escenario</legend>
+          <div className="form-grid">
           <label className="field-label">
             Tipo de escenario
             <select value={scenarioType} onChange={(event) => setScenarioType(event.currentTarget.value as 'income_change' | 'category_reduction')}>
@@ -378,17 +381,18 @@ function ForecastPanel({ categories, accounts }: { categories: readonly Category
             Horizonte (meses)
             <input type="number" min={1} max={60} step="1" value={horizonMonths} onChange={(event) => setHorizonMonths(Number(event.currentTarget.value))} required />
           </label>
-        </div>
+          </div>
+        </fieldset>
         <button className="button primary" type="submit" disabled={busy || accounts.length === 0}>{busy ? 'Calculando…' : 'Simular escenario'}</button>
       </form>
-      {error ? <p className="form-alert error" role="alert">{error}</p> : null}
+      {error ? <FeedbackMessage tone="error">{error}</FeedbackMessage> : null}
       {result ? (
         <div className="forecast-result">
           <p className="eyebrow">ESTIMACIÓN · NO ES UNA GARANTÍA</p>
           <div className="stats-grid">
-            <article className="panel"><p className="eyebrow">INGRESO MENSUAL ESTIMADO</p><strong>{money(result.projectedMonthlyIncomeMinor, result.currency)}</strong><p className="section-footnote">Base: {money(result.baselineMonthlyIncomeMinor, result.currency)}</p></article>
-            <article className="panel"><p className="eyebrow">GASTO MENSUAL ESTIMADO</p><strong>{money(result.projectedMonthlyExpenseMinor, result.currency)}</strong><p className="section-footnote">Recurrente: {money(result.recurringExpenseMonthlyMinor, result.currency)} · Extraordinario/variable: {money(result.extraordinaryExpenseMonthlyMinor, result.currency)}</p></article>
-            <article className="panel"><p className="eyebrow">AHORRO PROYECTADO · {result.horizonMonths} MESES</p><strong>{money(result.projectedSavingsMinor, result.currency)}</strong><p className="section-footnote">{money(result.projectedMonthlySavingsMinor, result.currency)} por mes</p></article>
+            <article className="forecast-metric"><p className="eyebrow">INGRESO MENSUAL ESTIMADO</p><strong>{money(result.projectedMonthlyIncomeMinor, result.currency)}</strong><p className="section-footnote">Base: {money(result.baselineMonthlyIncomeMinor, result.currency)}</p></article>
+            <article className="forecast-metric"><p className="eyebrow">GASTO MENSUAL ESTIMADO</p><strong>{money(result.projectedMonthlyExpenseMinor, result.currency)}</strong><p className="section-footnote">Recurrente: {money(result.recurringExpenseMonthlyMinor, result.currency)} · Extraordinario/variable: {money(result.extraordinaryExpenseMonthlyMinor, result.currency)}</p></article>
+            <article className="forecast-metric"><p className="eyebrow">AHORRO PROYECTADO · {result.horizonMonths} MESES</p><strong>{money(result.projectedSavingsMinor, result.currency)}</strong><p className="section-footnote">{money(result.projectedMonthlySavingsMinor, result.currency)} por mes</p></article>
           </div>
           {result.warnings.map((warning) => <p key={warning} className="form-alert warning" role="note">{warning}</p>)}
           <div className="trend-table-wrap" role="region" tabIndex={0} aria-label="Proyección mensual de ingresos, gastos y ahorro">
