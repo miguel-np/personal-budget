@@ -42,7 +42,8 @@ function createRepository(overrides: Partial<BudgetRepository> = {}): BudgetRepo
 }
 function appConfig(dataDirectory: string): AppConfig {
   return {
-    environment: 'test', host: '127.0.0.1', port: 3000, logLevel: 'silent',
+    environment: 'test', host: '127.0.0.1', port: 3000,
+    apiMaxInFlightRequests: 96, logLevel: 'silent',
     actualServerURL: 'http://127.0.0.1:5006', actualDataDir: dataDirectory,
     ollamaBaseURL: 'http://127.0.0.1:11434', aiEnabled: false, aiCategoryClassificationEnabled: false, aiCategoryClassificationIncludePayee: true, ollamaTimeoutMs: 120_000, aiMaxContextChars: 4_000,
     webSearchEnabled: false, webSearchBaseURL: 'http://127.0.0.1:8080', webSearchTimeoutMs: 8_000,
