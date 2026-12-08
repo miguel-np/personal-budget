@@ -6,6 +6,7 @@ import { DashboardSignals } from './DashboardSignals.js';
 import { GoalsDashboardSummary } from './GoalsDashboardSummary.js';
 import { formatAccountBalance, formatCivilDate, formatMoney as sharedFormatMoney, setFinanceLocale, urlPeriod } from './finance-format.js';
 import type { AppPreferences } from './SettingsCenter.js';
+
 const AccountsPanel = lazy(() => import('./AccountsPanel.js').then((module) => ({ default: module.AccountsPanel })));
 const AssistantPanel = lazy(() => import('./AssistantPanel.js').then((module) => ({ default: module.AssistantPanel })));
 const BudgetPanel = lazy(() => import('./BudgetPanel.js').then((module) => ({ default: module.BudgetPanel })));
@@ -18,9 +19,11 @@ const PlanningPanel = lazy(() => import('./PlanningPanel.js').then((module) => (
 const ReportExportPanel = lazy(() => import('./ReportExportPanel.js').then((module) => ({ default: module.ReportExportPanel })));
 const SettingsCenter = lazy(() => import('./SettingsCenter.js').then((module) => ({ default: module.SettingsCenter })));
 const WealthDocumentsPanel = lazy(() => import('./WealthDocumentsPanel.js').then((module) => ({ default: module.WealthDocumentsPanel })));
+
 type ConnectionState = 'checking' | 'connected' | 'unconfigured' | 'error';
 type PeriodMode = 'day' | 'month' | 'year' | 'custom';
 type SortKey = 'date' | 'amount' | 'description';
+
 interface Account {
   id: string;
   name: string;
@@ -136,6 +139,7 @@ class ApiError extends Error {
 type NavIconName =
   | 'overview' | 'movements' | 'accounts' | 'patrimony' | 'reports' | 'budgets'
   | 'planning' | 'intelligence' | 'review' | 'goals' | 'assistant' | 'settings';
+
 const NAV_ITEMS = [
   { href: '/', label: 'Resumen', icon: 'overview' },
   { href: '/movements', label: 'Movimientos', icon: 'movements' },
@@ -150,6 +154,7 @@ const NAV_ITEMS = [
   { href: '/assistant', label: 'Asistente', icon: 'assistant' },
   { href: '/settings', label: 'Configuración', icon: 'settings' },
 ] as const;
+
 const NAV_ICON_MARKS: Record<NavIconName, ReactNode> = {
   overview: <><rect x="3.5" y="3.5" width="7" height="7" rx="1" /><rect x="13.5" y="3.5" width="7" height="5" rx="1" /><rect x="13.5" y="11.5" width="7" height="9" rx="1" /><rect x="3.5" y="13.5" width="7" height="7" rx="1" /></>,
   movements: <><path d="M7 4v15m0 0-3-3m3 3 3-3" /><path d="M17 20V5m0 0 3 3m-3-3-3 3" /></>,
@@ -164,6 +169,7 @@ const NAV_ICON_MARKS: Record<NavIconName, ReactNode> = {
   assistant: <><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-6.5A7.5 7.5 0 1 1 20 11.5Z" /><path d="M8 11h.01M12 11h.01M16 11h.01" /></>,
   settings: <><circle cx="12" cy="12" r="3" /><path d="m19.4 15 .1.1 1 1.7-1.8 1.8-1.7-1-.2-.1a7.6 7.6 0 0 1-1.3.5l-.3.1-.5 2h-2.5l-.5-2-.3-.1a7.6 7.6 0 0 1-1.3-.5l-.2.1-1.7 1-1.8-1.8 1-1.7.1-.2a7.6 7.6 0 0 1-.5-1.3l-.1-.3-2-.5v-2.5l2-.5.1-.3a7.6 7.6 0 0 1 .5-1.3l-.1-.2-1-1.7 1.8-1.8 1.7 1 .2.1a7.6 7.6 0 0 1 1.3-.5l.3-.1.5-2h2.5l.5 2 .3.1a7.6 7.6 0 0 1 1.3.5l.2-.1 1.7-1 1.8 1.8-1 1.7-.1.2a7.6 7.6 0 0 1 .5 1.3l.1.3 2 .5v2.5l-2 .5-.1.3a7.6 7.6 0 0 1-.5 1.3Z" /></>,
 };
+
 function NavigationIcon({ name }: { name: NavIconName }) {
   return (
     <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="18" height="18"
@@ -172,6 +178,7 @@ function NavigationIcon({ name }: { name: NavIconName }) {
     </svg>
   );
 }
+
 function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
@@ -261,6 +268,7 @@ function ErrorNotice({ title, message, onRetry }: { title: string; message: stri
 function StatCard({ label, value, detail, tone = 'default' }: { label: string; value: string; detail: string; tone?: 'default' | 'positive' | 'negative' }) {
   return <article className={'stat-card ' + tone}><p>{label}</p><strong>{value}</strong><span>{detail}</span></article>;
 }
+
 export function App({ confirm }: { confirm: ConfirmFunction }) {
   const [connection, setConnection] = useState<ConnectionState>('checking');
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -277,10 +285,10 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
   const [trendPoints, setTrendPoints] = useState<TrendPoint[]>([]);
   const [trendLoading, setTrendLoading] = useState(false);
   const [trendError, setTrendError] = useState('');
-  const [mode, setMode] = useState<PeriodMode>(urlPeriod(window.location.search, currentDate()).mode);
+  const [mode, setMode] = useState<PeriodMode>(urlPeriod(location.search).mode);
   const [anchor, setAnchor] = useState(currentDate);
-  const [customStart, setCustomStart] = useState(urlPeriod(window.location.search, currentDate()).startDate);
-  const [customEnd, setCustomEnd] = useState(urlPeriod(window.location.search, currentDate()).endDate);
+  const [customStart, setCustomStart] = useState(urlPeriod(location.search).startDate);
+  const [customEnd, setCustomEnd] = useState(urlPeriod(location.search).endDate);
   const [accountFilter, setAccountFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [searchText, setSearchText] = useState('');
@@ -310,8 +318,10 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
   const [accountScopeSaveNotice, setAccountScopeSaveNotice] = useState('');
   const [manualQuickRequest, setManualQuickRequest] = useState<{ key: number; kind: 'income' | 'expense' | 'transfer' } | null>(null);
   const [movementOperationNotice, setMovementOperationNotice] = useState('');
+
   const [route, setRoute] = useState(() => window.location.pathname.replace(/\/+$/, '') || '/');
   const previousRoute = useRef(route);
+
   useEffect(() => {
     setFinanceLocale(appPreferences.locale);
     setFormattingRevision((value) => value + 1);
@@ -329,11 +339,13 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     }
     return undefined;
   }, [appPreferences]);
+
   useEffect(() => {
     const syncRoute = () => setRoute(window.location.pathname.replace(/\/+$/, '') || '/');
     window.addEventListener('popstate', syncRoute);
     return () => window.removeEventListener('popstate', syncRoute);
   }, []);
+
   useEffect(() => {
     if (previousRoute.current !== route) {
       previousRoute.current = route;
@@ -349,6 +361,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
       behavior: 'auto',
     });
   }, [route]);
+
   function navigate(event: MouseEvent<HTMLAnchorElement>, href: string): void {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     if (event.currentTarget.origin !== window.location.origin) return;
@@ -377,6 +390,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
   const previous = useMemo(() => previousPeriod(mode, period), [mode, period]);
   const trendWindows = useMemo(() => monthlyTrendWindows(mode, period, anchor), [mode, period, anchor]);
   const invalidPeriod = period.startDate > period.endDate;
+
   useEffect(() => {
     const controller = new AbortController();
     void (async () => {
@@ -406,7 +420,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
         if (controller.signal.aborted) return;
         if (error instanceof ApiError && (error.code === 'NOT_CONFIGURED' || error.code === 'CLOSED')) {
           setConnection('unconfigured');
-          setBootError('Configura ACTUAL_BUDGET_ID en el archivo .env y comprueba que Actual Budget está iniciado.');
+          setBootError('Configura ACTUAL_BUDGET_ID en .env y comprueba Actual.');
         } else {
           setConnection('error');
           setBootError(error instanceof Error ? error.message : 'No se han podido cargar los datos locales.');
@@ -417,6 +431,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     })();
     return () => controller.abort();
   }, []);
+
   useEffect(() => {
     if (!bootLoaded || connection !== 'connected' || invalidPeriod) return;
     const controller = new AbortController();
@@ -459,6 +474,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
       .finally(() => { if (active) setDataLoading(false); });
     return () => { active = false; controller.abort(); };
   }, [accountFilter, accounts, bootLoaded, categoryFilter, connection, invalidPeriod, page, period, previous, refreshKey, route, searchText, sortAscending, sortKey, uncategorizedOnly]);
+
   useEffect(() => {
     if (!bootLoaded || connection !== 'connected' || route !== '/') {
       setTrendPoints([]);
@@ -483,6 +499,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
       .finally(() => { if (!controller.signal.aborted) setTrendLoading(false); });
     return () => controller.abort();
   }, [bootLoaded, connection, refreshKey, route, trendWindows]);
+
   const movementAccounts = useMemo(() => accounts.filter((account) => !account.closed &&
     (accountScope?.mode !== 'selected' || accountScope.accountIds.includes(account.id))), [accounts, accountScope]);
   const filteredTransactions = transactions;
@@ -490,6 +507,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
   const pageCount = Math.max(1, Math.ceil(transactionTotal / pageSize));
   const currentPage = Math.min(page, pageCount);
   const visibleTransactions = filteredTransactions;
+
 
   async function saveAccountScope(): Promise<void> {
     if (accountScopeSaving) return;
@@ -521,6 +539,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
       setAccountScopeSaving(false);
     }
   }
+
   async function saveAppPreferences(): Promise<void> {
     if (appPreferencesSaving) return;
     setAppPreferencesSaving(true); setAppPreferencesError(''); setAppPreferencesNotice('');
@@ -538,6 +557,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
       setAppPreferencesError(error instanceof Error ? error.message : 'No se pudieron guardar las preferencias de interfaz.');
     } finally { setAppPreferencesSaving(false); }
   }
+
   async function resetApplicationPreferences(): Promise<void> {
     if (preferencesResetting) return;
     const confirmed = await confirmPreferencesReset(confirm);
@@ -571,11 +591,12 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
       setAccountScopeDraft({ mode: 'all', accountIds: [] });
       setAccountFilter('all'); setCategoryFilter('all'); setUncategorizedOnly(false); setSearchText(''); setPage(1);
       setRefreshKey((value) => value + 1);
-      setPreferencesResetNotice('Preferencias locales restablecidas. El presupuesto y sus movimientos no se han modificado.');
+      setPreferencesResetNotice('Preferencias locales restablecidas. No se modificó el presupuesto.');
     } catch (error) {
       setPreferencesResetError(error instanceof Error ? error.message : 'No se pudieron restablecer las preferencias locales.');
     } finally { setPreferencesResetting(false); }
   }
+
   function retryBoot() {
     window.location.reload();
   }
@@ -598,6 +619,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
       exchangeRates: previous.exchangeRates.map((item, i) => i === index ? { ...item, [field]: value } : item),
     }));
   }
+
   return (
     <div className="app-shell">
       <a className="skip-link" href="#main-content">Saltar al contenido principal</a>
@@ -620,22 +642,26 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
             <small>Los datos permanecen en tu equipo</small></span>
         </div>
       </aside>
+
       <main id="main-content" className="main-content" tabIndex={-1}>
         <header className="page-header">
           <div>
             <h1 tabIndex={-1}>{route === '/' ? 'Resumen financiero' : route === '/movements' ? 'Movimientos' : route === '/reports' ? 'Informes' : route === '/assistant' ? 'Asistente' : route === '/settings' ? 'Configuración' : pageTitle}</h1>
-            <p className="page-subtitle">Tus finanzas, con cálculos verificables y sin enviar datos a terceros.</p>
+            <p className="page-subtitle">Cálculos verificables, sin compartir tus datos financieros.</p>
           </div>
           <div className="header-status" role="status"><span className={'status-dot ' + connection} />
             {connection === 'connected' ? 'Actual Budget' : connection === 'checking' ? 'Conectando…' : connection === 'unconfigured' ? 'Configura tu presupuesto' : 'API no disponible'}
           </div>
         </header>
+
         {route === '/movements' && movementNotice ? <p className="form-alert success movement-operation-notice" role="status">{movementNotice}</p> : null}
         {connection === 'checking' ? <LoadingState /> : null}
         {connection === 'unconfigured' ? <ErrorNotice title="Actual Budget aún no está conectado" message={bootError || 'Configura la conexión local con Actual Budget para consultar tus datos.'} /> : null}
         {connection === 'error' ? <ErrorNotice title="No se puede cargar la aplicación" message={bootError || 'Comprueba el backend local y vuelve a intentarlo.'} onRetry={retryBoot} /> : null}
+
         {connection === 'connected' && bootLoaded ? (
           <>
+
             <section className="panel account-scope-panel" aria-labelledby="account-scope-heading">
               <div className="section-heading">
                 <div><p className="eyebrow">ÁMBITO GLOBAL DE ANÁLISIS</p><h2 id="account-scope-heading">Cuentas incluidas</h2></div>
@@ -722,9 +748,11 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                 </div>
               </section>
             )}
+
             {invalidPeriod ? <ErrorNotice title="Periodo no válido" message="La fecha inicial debe ser anterior o igual a la fecha final." /> : null}
             {dataError ? <ErrorNotice title="No se han podido actualizar los datos" message={dataError} onRetry={() => window.location.reload()} /> : null}
             {dataLoading ? <LoadingState /> : null}
+
             {!dataLoading && !dataError && !invalidPeriod && route === '/' && (
               <section className="content-section" aria-labelledby="overview-heading">
                 <div className="section-heading"><div><p className="eyebrow">DATOS DE ACTUAL BUDGET</p><h2 id="overview-heading">Balance del periodo</h2></div><span className="date-badge">{period.startDate} — {period.endDate}</span></div>
@@ -774,6 +802,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                 ) : <EmptyState title="No hay resumen disponible" body="Selecciona un periodo válido o comprueba la conexión con Actual Budget." />}
               </section>
             )}
+
             {!dataLoading && !dataError && !invalidPeriod && route === '/accounts' && (
               <Suspense fallback={<LoadingState />}>
                 <AccountsPanel
@@ -784,6 +813,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                 />
               </Suspense>
             )}
+
             {!dataLoading && !dataError && !invalidPeriod && route === '/movements' && (
               <section className="content-section" aria-labelledby="movements-heading">
                 <div className="section-heading"><div><p className="eyebrow">LIBRO DE MOVIMIENTOS</p><h2 id="movements-heading">Transacciones</h2></div><span className="date-badge">{transactionTotal} resultados</span></div>
@@ -793,6 +823,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                     categories={categories}
                     currency={currency}
                     quickRequest={manualQuickRequest}
+
                     onImported={(notice) => { if (notice) { setMovementOperationNotice(notice); setMovementNotice(notice); } setPage(1); setRefreshKey((value) => value + 1); }}
                   />
                 </Suspense>
@@ -832,6 +863,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                 )}
               </section>
             )}
+
             {!dataLoading && !dataError && !invalidPeriod && route === '/reports' && (
               <section className="content-section" aria-labelledby="reports-heading">
                 <div className="section-heading"><div><p className="eyebrow">ANÁLISIS COMPARATIVO</p><h2 id="reports-heading">Informes del periodo</h2></div></div>
@@ -860,6 +892,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                 ) : <EmptyState title="No hay datos suficientes" body="El informe necesita un presupuesto configurado y datos devueltos por Actual Budget." />}
               </section>
             )}
+
             {route === '/budgets' && (
               <>
                 <p className="setting-hint">Los presupuestos y asignaciones de Actual pertenecen al presupuesto completo; el ámbito de cuentas limita el análisis de movimientos, no convierte un presupuesto global en presupuestos por cuenta.</p>
@@ -868,12 +901,14 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                 </Suspense>
               </>
             )}
+
             {route === '/assistant' && <Suspense fallback={<LoadingState />}><AssistantPanel currency={currency} /></Suspense>}
             {route === '/planning' && <Suspense fallback={<LoadingState />}><PlanningPanel currency={currency} /></Suspense>}
             {route === '/intelligence' && <Suspense fallback={<LoadingState />}><FinancialIntelligencePanel key={period.startDate + ':' + period.endDate} startDate={period.startDate} endDate={period.endDate} refreshKey={refreshKey} onNavigate={(target) => navigateTo(target)} /></Suspense>}
             {route === '/review' && <Suspense fallback={<LoadingState />}><PeriodicReviewPanel onNavigate={(target) => navigateTo(target)} /></Suspense>}
             {route === '/goals' && <Suspense fallback={<LoadingState />}><GoalsPanel currency={currency} confirm={confirm} /></Suspense>}
             {route === '/patrimony' && <Suspense fallback={<LoadingState />}><WealthDocumentsPanel accounts={accounts} currency={currency} /></Suspense>}
+
             {route === '/settings' && (
               <section className="content-section">
                 <Suspense fallback={<LoadingState />}>
@@ -967,16 +1002,18 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                 <div className="panel account-list-panel"><div className="panel-heading"><div><p className="eyebrow">CUENTAS</p><h3>Saldo original y saldo convertido</h3></div></div>{accounts.length ? accounts.map((account) => <div className="detail-line" key={account.id}><span>{account.name}{account.closed ? ' · Cerrada' : ''}{account.offBudget ? ' · Fuera de presupuesto' : ''}<small>{account.balanceConversion?.warning ? account.balanceConversion.warning : 'El saldo convertido usa la tasa más reciente aplicable.'}</small></span><strong>{formatAccountBalance(account.currentBalanceMinor, account.displayBalanceMinor, account.displayCurrency ?? currency, account.currencyCode)}</strong></div>) : <p className="muted-copy">No hay cuentas para mostrar.</p>}</div>
               </section>
             )}
+
             {!['/', '/movements', '/accounts', '/patrimony', '/reports', '/budgets', '/planning', '/intelligence', '/goals', '/assistant', '/settings'].includes(route) && (
               <section className="content-section"><EmptyState title="Sección no encontrada" body="Utiliza la navegación principal para abrir una sección disponible." /><a className="button primary" href="/">Volver al resumen</a></section>
             )}
           </>
         ) : null}
-        <footer className="app-footer"><span>personal-budget</span><span>Local-first · Sin analítica de terceros</span></footer>
+        <footer className="app-footer"><span>personal-budget</span><span>Local-first · Sin analítica externa</span></footer>
       </main>
     </div>
   );
 }
+
 function MonthlyTrendPanel({ points, currency, loading, error }: { points: readonly TrendPoint[]; currency: string; loading: boolean; error: string }) {
   const maxValue = Math.max(1, ...points.flatMap((point) => [
     Math.max(0, point.summary.incomeMinor),
@@ -1020,6 +1057,7 @@ function MonthlyTrendPanel({ points, currency, loading, error }: { points: reado
     </article>
   );
 }
+
 function ComparisonRow({ label, current, previous, currency }: { label: string; current: number; previous: number; currency: string }) {
   const delta = current - previous;
   return <div className="comparison-row"><div><span>{label}</span><strong>{formatMoney(current, currency)}</strong></div><div className="comparison-meta"><span>Anterior: {formatMoney(previous, currency)}</span><strong className={delta > 0 ? 'up' : delta < 0 ? 'down' : ''}>{delta > 0 ? '+' : ''}{formatMoney(delta, currency)}</strong></div></div>;
