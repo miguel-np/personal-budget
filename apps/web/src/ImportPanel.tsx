@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
-import { parseCsv, type DateFormat, type Delimiter } from './csv-import.js';
+import { decodeCsvBytes, MAX_CSV_FILE_BYTES, parseCsv, type DateFormat, type Delimiter } from './csv-import.js';
 import { decodeOfxBytes, MAX_OFX_FILE_BYTES, parseOfx, type OfxParseResult } from './ofx-import.js';
-import { CsvMapping, CsvPreview, OfxSummary } from './ImportParts.js';
+import { CsvDiagnostics, CsvMapping, CsvPreview, OfxSummary } from './ImportParts.js';
 import { FormAlert } from './MovementFormAlert.js';
 import { LoadingState } from './AsyncStates.js';
-import { accountCurrency, accountNativeCurrency, sendImport } from './movement-api.js';
+import { accountCurrency, accountNativeCurrency, ImportRequestError, sendImport } from './movement-api.js';
 import {
   buildCsvRecords, detectColumns, EMPTY_COLUMNS, ofxCommitCurrencyError, ofxCurrencyState, ofxPreviewRecords, ofxSourceOptions,
-  type CsvColumns,
+  type CsvColumns, type CsvDuplicatePolicy, type CsvBuildResult,
 } from './movement-csv.js';
 import type { ImportRecord, ImportResult, ImportSourceOptions, MovementAccount, MovementCategory } from './movement-types.js';
 
@@ -55,9 +55,10 @@ interface ViewInput {
   csvRows: readonly string[][];
   busy: boolean;
   ofxAcknowledged: boolean;
+  ofxRejectedAcknowledged: boolean;
 }
 function deriveView(input: ViewInput) {
-  const { openAccounts, accountId, fileFormat, ofxParsed, csvRows, busy, ofxAcknowledged } = input;
+  const { openAccounts, accountId, fileFormat, ofxParsed, csvRows, busy, ofxAcknowledged, ofxRejectedAcknowledged } = input;
   const selectedAccount = openAccounts.find((account) => account.id === accountId);
   const selectedNativeCurrency = accountNativeCurrency(selectedAccount);
   const isOfx = fileFormat === 'ofx' && ofxParsed !== null;
@@ -68,7 +69,8 @@ function deriveView(input: ViewInput) {
     ? selectedNativeCurrency || ofxParsed?.currencyCode
     : accountCurrency(selectedAccount)) || 'XXX';
   const csvHasSource = (fileFormat === 'csv' && csvRows.length > 0) || (fileFormat === 'ofx' && (ofxParsed?.records.length ?? 0) > 0);
-  const previewBlocked = busy || !csvHasSource || !accountId || openAccounts.length === 0 || ofxCurrencyMismatch || (ofxNeedsAcknowledgement && !ofxAcknowledged);
+  const previewBlocked = busy || !csvHasSource || !accountId || openAccounts.length === 0 || ofxCurrencyMismatch ||
+    (ofxNeedsAcknowledgement && !ofxAcknowledged) || Boolean(ofxParsed?.rejected.length && !ofxRejectedAcknowledged);
   return { selectedAccount, selectedNativeCurrency, isOfx, ofxCurrencyMismatch, ofxNeedsAcknowledgement, importCurrency, previewBlocked };
 }
 
@@ -85,7 +87,17 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
   const [invertSign, setInvertSign] = useState(false);
   const [records, setRecords] = useState<ImportRecord[] | null>(null);
   const [previewAccountId, setPreviewAccountId] = useState('');
+  const [csvAnalysis, setCsvAnalysis] = useState<CsvBuildResult | null>(null);
+  const [csvDuplicatePolicy, setCsvDuplicatePolicy] = useState<CsvDuplicatePolicy | null>(null);
+  const [csvValidOnlyAcknowledged, setCsvValidOnlyAcknowledged] = useState(false);
+  const [ofxRejectedAcknowledged, setOfxRejectedAcknowledged] = useState(false);
+  const [recoveryState, setRecoveryState] = useState<'none' | 'partial' | 'unknown'>('none');
+  const [recoveryResult, setRecoveryResult] = useState<ImportResult | null>(null);
+  const [reconciliationPreviewReady, setReconciliationPreviewReady] = useState(false);
+  const [manualReviewAcknowledged, setManualReviewAcknowledged] = useState(false);
   const version = useRef(0);
+  const fileReadVersion = useRef(0);
+  const operationVersion = useRef(0);
   const [result, setResult] = useState<ImportResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -101,8 +113,20 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
   useEffect(() => {
     version.current += 1;
     setRecords(null);
+    setResult(null);
+    setCsvAnalysis(null);
+    setCsvDuplicatePolicy(null);
+    setCsvValidOnlyAcknowledged(false);
+    setOfxRejectedAcknowledged(false);
+    setReconciliationPreviewReady(false);
+    setManualReviewAcknowledged(false);
   }, [accountId, csvRows, fileFormat, ofxParsed, ofxAcknowledged, delimiter, decimalSeparator, dateFormat,
-    invertSign, columns.date, columns.description, columns.amount, columns.debit, columns.credit, columns.category]);
+    invertSign, columns.date, columns.description, columns.amount, columns.debit, columns.credit, columns.category, columns.sourceId]);
+
+  useEffect(() => () => {
+    fileReadVersion.current += 1;
+    version.current += 1;
+  }, []);
 
   function resetFile(): void {
     setError('');
@@ -116,9 +140,18 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     setFileFormat(null);
     setOfxParsed(null);
     setOfxAcknowledged(false);
+    setCsvAnalysis(null);
+    setCsvDuplicatePolicy(null);
+    setCsvValidOnlyAcknowledged(false);
+    setOfxRejectedAcknowledged(false);
+    setReconciliationPreviewReady(false);
+    setManualReviewAcknowledged(false);
   }
-  async function loadOfx(file: File) {
-    const parsed = parseOfx(decodeOfxBytes(new Uint8Array(await file.arrayBuffer())));
+  async function loadOfx(file: File, readVersion: number) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (readVersion !== fileReadVersion.current) return;
+    const parsed = parseOfx(decodeOfxBytes(bytes));
+    if (readVersion !== fileReadVersion.current) return;
     setFileFormat('ofx');
     setOfxParsed(parsed);
     setFileName(file.name);
@@ -128,9 +161,11 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
       ' duplicadas dentro del archivo omitidas. El extracto se ha procesado íntegramente en este navegador.',
     );
   }
-  async function loadCsv(file: File) {
-    const text = await file.text();
+  async function loadCsv(file: File, readVersion: number) {
+    const text = decodeCsvBytes(new Uint8Array(await file.arrayBuffer()));
+    if (readVersion !== fileReadVersion.current) return;
     const table = readTable(text, delimiter, 'El archivo debe contener una cabecera y al menos una fila de datos.');
+    if (readVersion !== fileReadVersion.current) return;
     setFileFormat('csv');
     setFileName(file.name);
     setCsvText(text);
@@ -141,6 +176,8 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
   }
   async function handleFile(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
+    const readVersion = ++fileReadVersion.current;
+    version.current += 1;
     const file = input.files?.[0];
     resetFile();
     if (!file) return;
@@ -150,15 +187,17 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
       input.value = '';
       return;
     }
-    if (file.size > MAX_OFX_FILE_BYTES) {
+    const maxFileBytes = format === 'csv' ? MAX_CSV_FILE_BYTES : MAX_OFX_FILE_BYTES;
+    if (file.size > maxFileBytes) {
       setError('El archivo supera el límite de 350 KB. Divide el extracto en archivos más pequeños.');
       input.value = '';
       return;
     }
     try {
-      if (format === 'ofx') await loadOfx(file);
-      else await loadCsv(file);
+      if (format === 'ofx') await loadOfx(file, readVersion);
+      else await loadCsv(file, readVersion);
     } catch (caught) {
+      if (readVersion !== fileReadVersion.current) return;
       setFileFormat(null);
       setOfxParsed(null);
       setError(caught instanceof Error ? caught.message : 'No se ha podido leer el archivo local.');
@@ -166,6 +205,11 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     }
   }
   function rebuildForDelimiter(nextDelimiter: Delimiter) {
+    version.current += 1;
+    setRecords(null);
+    setResult(null);
+    setReconciliationPreviewReady(false);
+    setManualReviewAcknowledged(false);
     setDelimiter(nextDelimiter);
     if (!csvText) return;
     try {
@@ -175,6 +219,9 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
       setColumns(detectColumns(table.headerRow));
       setRecords(null);
       setResult(null);
+      setCsvAnalysis(null);
+      setCsvDuplicatePolicy(null);
+      setCsvValidOnlyAcknowledged(false);
       setMessage(table.rows.length + ' filas detectadas con el nuevo delimitador.');
       setError('');
     } catch (caught) {
@@ -182,14 +229,47 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     }
   }
   function updateColumn(key: keyof CsvColumns, value: string) {
+    version.current += 1;
     const splitColumn = key === 'debit' || key === 'credit';
-    setColumns((current) => ({ ...current, [key]: value, ...(splitColumn ? { amount: '' } : {}) }));
+    setColumns((current) => ({
+      ...current,
+      [key]: value,
+      ...(splitColumn ? { amount: '' } : {}),
+      ...(key === 'amount' && value !== '' ? { debit: '', credit: '' } : {}),
+    }));
     setRecords(null);
+    setResult(null);
+    setCsvAnalysis(null);
+    setCsvDuplicatePolicy(null);
+    setCsvValidOnlyAcknowledged(false);
+    setReconciliationPreviewReady(false);
+    setManualReviewAcknowledged(false);
   }
-  function resolveRecords(): ImportRecord[] {
-    if (fileFormat === 'ofx') return ofxPreviewRecords(ofxParsed, selectedNativeCurrency, ofxAcknowledged);
+  async function resolveRecords(expectedVersion: number): Promise<ImportRecord[] | null> {
+    if (expectedVersion !== version.current) return null;
+    if (fileFormat === 'ofx') {
+      if (ofxParsed?.rejected.length && !ofxRejectedAcknowledged) {
+        setMessage('Confirma que deseas continuar solo con los registros OFX válidos y omitir los rechazados.');
+        return null;
+      }
+      return ofxPreviewRecords(ofxParsed, selectedNativeCurrency, ofxAcknowledged);
+    }
     if (fileFormat !== 'csv' || !csvRows.length) throw new Error('Carga primero un archivo CSV con cabecera y datos.');
-    return buildCsvRecords(csvRows, categories, { columns, dateFormat, decimalSeparator, invertSign });
+    const analysis = await buildCsvRecords(csvRows, categories, {
+      accountId, expectedColumns: headers.length, columns, dateFormat, decimalSeparator, invertSign,
+    }, csvDuplicatePolicy);
+    if (expectedVersion !== version.current) return null;
+    setCsvAnalysis(analysis);
+    if (analysis.duplicateGroups.length > 0 && csvDuplicatePolicy === null) {
+      setMessage('El CSV contiene copias idénticas. Elige si deseas omitirlas o conservar cada repetición antes de previsualizar.');
+      return null;
+    }
+    if (analysis.rejected.length > 0 && !csvValidOnlyAcknowledged) {
+      setMessage('Hay filas CSV rechazadas. Revisa el diagnóstico y confirma si deseas importar únicamente las filas válidas.');
+      return null;
+    }
+    if (analysis.records.length === 0) throw new Error('No hay movimientos válidos que importar. No se ha enviado ningún cambio a Actual.');
+    return [...analysis.records];
   }
   function sourceOptions(): ImportSourceOptions | undefined {
     if (fileFormat !== 'ofx' || !ofxParsed) return undefined;
@@ -200,31 +280,41 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
   }
 
   async function previewImport() {
+    const operationId = ++operationVersion.current;
     setError('');
     setMessage('');
     // A failed re-preview must not leave an older import confirmation actionable.
     setRecords(null);
     setResult(null);
+    setReconciliationPreviewReady(false);
+    setManualReviewAcknowledged(false);
     setBusy(true);
     const previewAccount = accountId;
     const startVersion = version.current;
     try {
       requireOpenAccount('Selecciona explícitamente una cuenta de destino abierta.');
-      const resolved = resolveRecords();
+      const resolved = await resolveRecords(startVersion);
+      if (!resolved || startVersion !== version.current || previewAccount !== accountId) return;
       const response = await sendImport('/api/v1/import/preview', previewAccount, resolved, sourceOptions());
-      if (startVersion !== version.current) return;
+      if (startVersion !== version.current || previewAccount !== accountId) return;
       setRecords(resolved);
+      if (recoveryState !== 'none') setReconciliationPreviewReady(true);
       setPreviewAccountId(previewAccount);
       setResult(response);
       setMessage(previewMessage(fileFormat, ofxParsed, resolved.length, response));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'No se ha podido previsualizar la importación.');
     } finally {
-      setBusy(false);
+      if (operationId === operationVersion.current) setBusy(false);
     }
   }
   async function commitImport() {
     if (!records) return;
+    const operationId = ++operationVersion.current;
+    if (recoveryState !== 'none' && (!reconciliationPreviewReady || !manualReviewAcknowledged)) {
+      setError('Después de un resultado parcial o incierto, vuelve a previsualizar y confirma que has revisado manualmente Actual antes de reenviar.');
+      return;
+    }
     if (previewAccountId !== accountId) {
       setRecords(null);
       setResult(null);
@@ -244,6 +334,10 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
         }
       }
       const response = await sendImport('/api/v1/import/commit', previewAccountId, records, sourceOptions());
+      setRecoveryState('none');
+      setRecoveryResult(null);
+      setReconciliationPreviewReady(false);
+      setManualReviewAcknowledged(false);
       setResult(response);
       setRecords(null);
       onImported(
@@ -253,9 +347,21 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
         ' error(es). Los movimientos se concilian mediante su identificador importado.',
       );
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'No se ha podido confirmar la importación.');
+      if (caught instanceof ImportRequestError && (caught.outcome === 'partial' || caught.outcome === 'unknown')) {
+        setRecoveryState(caught.outcome);
+        setReconciliationPreviewReady(false);
+        setManualReviewAcknowledged(false);
+        setRecords(null);
+        setResult(null);
+        setRecoveryResult(caught.result ?? null);
+        setMessage(caught.outcome === 'partial'
+          ? 'Actual devolvió un resultado parcial. No se repetirá ninguna escritura automáticamente; revisa los movimientos en Actual y vuelve a previsualizar antes de autorizar otro envío.'
+          : 'No se pudo verificar el resultado de la confirmación. Actual pudo haber recibido la escritura; no vuelvas a enviarla hasta revisar el presupuesto en Actual.');
+      } else {
+        setError(caught instanceof Error ? caught.message : 'No se ha podido confirmar la importación.');
+      }
     } finally {
-      setBusy(false);
+      if (operationId === operationVersion.current) setBusy(false);
     }
   }
 
@@ -263,23 +369,25 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     value: String(index),
     label: (header || ('Columna ' + (index + 1))) + ' (' + (index + 1) + ')',
   })), [headers]);
-  const view = deriveView({ openAccounts, accountId, fileFormat, ofxParsed, csvRows, busy, ofxAcknowledged });
+  const view = deriveView({ openAccounts, accountId, fileFormat, ofxParsed, csvRows, busy, ofxAcknowledged, ofxRejectedAcknowledged });
   const { selectedAccount, selectedNativeCurrency, isOfx, ofxCurrencyMismatch, ofxNeedsAcknowledgement, importCurrency, previewBlocked } = view;
+  const recoveryLocked = recoveryState !== 'none';
 
   if (!open) return null;
   return (
     <div className="tool-panel">
       <div className="panel-heading"><div><p className="eyebrow">EXTRACTO LOCAL</p><h4>CSV / OFX con previsualización y conciliación</h4></div><span className="muted-label">Máx. 350 KB / 2.000 operaciones</span></div>
       <p className="tool-hint">Los archivos se leen y procesan localmente en el navegador. Selecciona la cuenta destino de forma explícita y revisa los registros, advertencias y posibles coincidencias antes de confirmar. OFX admite SGML 1.02/1.03 y XML OFX 2.x; no se admiten QFX, QIF ni CAMT. Consulta la <a href="https://github.com/miguel-np/personal-budget/blob/main/docs/ofx-import.md" target="_blank" rel="noreferrer">guía de importación OFX</a>.</p>
+      <p className="tool-hint">Los IDs CSV generados por versiones anteriores (basados en el número de fila) no se migran automáticamente. Antes de reimportar un extracto que ya se cargó anteriormente, revisa los movimientos en Actual y compara el periodo para evitar duplicados.</p>
       <fieldset className="form-section import-source-fields">
         <legend>Archivo, cuenta y formato</legend>
         <div className="csv-controls-top">
-        <label className="field-label">Archivo CSV u OFX<input type="file" accept=".csv,text/csv,.ofx,application/x-ofx,application/ofx" onChange={(event) => void handleFile(event)} /></label>
-        <label className="field-label">Cuenta destino<select value={accountId} onChange={(event) => { setAccountId(event.currentTarget.value); setRecords(null); setResult(null); setOfxAcknowledged(false); setError(''); }} required><option value="">Selecciona cuenta destino…</option>{openAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
-        <label className="field-label">Delimitador<select value={delimiter} onChange={(event) => rebuildForDelimiter(event.currentTarget.value as Delimiter)}><option value=";">Punto y coma (;)</option><option value=",">Coma (,)</option><option value={'\t'}>Tabulador</option></select></label>
-        <label className="field-label">Separador decimal<select value={decimalSeparator} onChange={(event) => { setDecimalSeparator(event.currentTarget.value as ',' | '.'); setRecords(null); }}><option value=",">Coma (12,34)</option><option value=".">Punto (12.34)</option></select></label>
-        <label className="field-label">Formato de fecha<select value={dateFormat} onChange={(event) => { setDateFormat(event.currentTarget.value as DateFormat); setRecords(null); }}><option value="iso">AAAA-MM-DD</option><option value="dmy">DD/MM/AAAA</option><option value="mdy">MM/DD/AAAA</option></select></label>
-        <label className="field-label">Signo del importe<select value={invertSign ? 'invert' : 'signed'} onChange={(event) => { setInvertSign(event.currentTarget.value === 'invert'); setRecords(null); }}><option value="signed">Mantener signo del archivo</option><option value="invert">Invertir signo del importe</option></select></label>
+        <label className="field-label">Archivo CSV u OFX<input type="file" accept=".csv,text/csv,.ofx,application/x-ofx,application/ofx" disabled={busy || recoveryLocked} onChange={(event) => void handleFile(event)} /></label>
+        <label className="field-label">Cuenta destino<select value={accountId} disabled={busy || recoveryLocked} onChange={(event) => { version.current += 1; setAccountId(event.currentTarget.value); setRecords(null); setResult(null); setCsvAnalysis(null); setCsvDuplicatePolicy(null); setCsvValidOnlyAcknowledged(false); setOfxAcknowledged(false); setOfxRejectedAcknowledged(false); setError(''); }} required><option value="">Selecciona cuenta destino…</option>{openAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
+        <label className="field-label">Delimitador<select value={delimiter} disabled={busy || recoveryLocked} onChange={(event) => rebuildForDelimiter(event.currentTarget.value as Delimiter)}><option value=";">Punto y coma (;)</option><option value=",">Coma (,)</option><option value={'\t'}>Tabulador</option></select></label>
+        <label className="field-label">Separador decimal<select value={decimalSeparator} disabled={busy || recoveryLocked} onChange={(event) => { version.current += 1; setDecimalSeparator(event.currentTarget.value as ',' | '.'); setRecords(null); setResult(null); setCsvAnalysis(null); setCsvDuplicatePolicy(null); setCsvValidOnlyAcknowledged(false); }}><option value=",">Coma (12,34)</option><option value=".">Punto (12.34)</option></select></label>
+        <label className="field-label">Formato de fecha<select value={dateFormat} disabled={busy || recoveryLocked} onChange={(event) => { version.current += 1; setDateFormat(event.currentTarget.value as DateFormat); setRecords(null); setResult(null); setCsvAnalysis(null); setCsvDuplicatePolicy(null); setCsvValidOnlyAcknowledged(false); }}><option value="iso">AAAA-MM-DD</option><option value="dmy">DD/MM/AAAA</option><option value="mdy">MM/DD/AAAA</option></select></label>
+        <label className="field-label">Signo del importe<select value={invertSign ? 'invert' : 'signed'} disabled={busy || recoveryLocked} onChange={(event) => { version.current += 1; setInvertSign(event.currentTarget.value === 'invert'); setRecords(null); setResult(null); setCsvAnalysis(null); setCsvDuplicatePolicy(null); setCsvValidOnlyAcknowledged(false); }}><option value="signed">Mantener signo del archivo</option><option value="invert">Invertir signo del importe</option></select></label>
         </div>
       </fieldset>
       {fileName ? <p className="file-caption">Archivo cargado: <strong>{fileName}</strong>{fileFormat === 'ofx' ? ' · Extracto OFX local' : ' · ' + csvRows.length + ' filas de datos'}</p> : null}
@@ -291,15 +399,51 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
           accountSelected={Boolean(accountId)}
           selectedCurrency={selectedNativeCurrency}
           acknowledged={ofxAcknowledged}
-          onAcknowledge={(checked) => { setOfxAcknowledged(checked); setRecords(null); setResult(null); setError(''); }}
+          onAcknowledge={(checked) => { version.current += 1; setOfxAcknowledged(checked); setRecords(null); setResult(null); setError(''); setReconciliationPreviewReady(false); setManualReviewAcknowledged(false); }}
+          rejectedAcknowledged={ofxRejectedAcknowledged}
+          onAcknowledgeRejected={(checked) => { version.current += 1; setOfxRejectedAcknowledged(checked); setRecords(null); setResult(null); setReconciliationPreviewReady(false); setManualReviewAcknowledged(false); }}
+          disabled={busy || recoveryLocked}
         />
       ) : null}
-      {fileFormat === 'csv' && headers.length ? <CsvMapping headers={headers} rows={csvRows} columns={columns} options={columnOptions} onChange={updateColumn} /> : null}
+      {fileFormat === 'csv' && headers.length ? <CsvMapping headers={headers} rows={csvRows} columns={columns} options={columnOptions} onChange={updateColumn} disabled={busy || recoveryLocked} /> : null}
+      {csvAnalysis ? (
+        <CsvDiagnostics
+          rejected={csvAnalysis.rejected}
+          duplicateGroups={csvAnalysis.duplicateGroups}
+          duplicatePolicy={csvDuplicatePolicy}
+          onDuplicatePolicy={(policy) => { version.current += 1; setCsvDuplicatePolicy(policy); setRecords(null); setResult(null); setReconciliationPreviewReady(false); setManualReviewAcknowledged(false); }}
+          validOnlyAcknowledged={csvValidOnlyAcknowledged}
+          onValidOnlyAcknowledged={(checked) => { version.current += 1; setCsvValidOnlyAcknowledged(checked); setRecords(null); setResult(null); setReconciliationPreviewReady(false); setManualReviewAcknowledged(false); }}
+          disabled={busy || recoveryLocked}
+        />
+      ) : null}
       {records ? <CsvPreview records={records} categories={categories} accountName={selectedAccount?.name} result={result} currency={importCurrency} /> : null}
+      {recoveryState !== 'none' ? (
+        <fieldset className="form-section import-recovery">
+          <legend>Recuperación tras resultado {recoveryState === 'partial' ? 'parcial' : 'incierto'}</legend>
+          <FormAlert error>
+            {recoveryState === 'partial'
+              ? 'Actual informó de errores parciales; algunos movimientos pueden haberse importado o actualizado. No se ha repetido ninguna escritura.'
+              : 'No se recibió una confirmación verificable. La escritura pudo haberse aplicado en Actual aunque la respuesta se perdiera.'}
+            {' '}Consulta la cuenta destino y comprueba los movimientos antes de autorizar otro envío.
+          </FormAlert>
+          {recoveryResult ? (
+            <p className="tool-hint">
+              Último resultado parcial de Actual: {recoveryResult.added} añadidos, {recoveryResult.updated} actualizados y {recoveryResult.errors} errores.
+            </p>
+          ) : null}
+          {reconciliationPreviewReady ? (
+            <label className="field-label">
+              <input type="checkbox" checked={manualReviewAcknowledged} onChange={(event) => setManualReviewAcknowledged(event.currentTarget.checked)} />
+              He revisado manualmente el resultado en Actual y autorizo continuar tras esta nueva previsualización.
+            </label>
+          ) : <p className="tool-hint">Ejecuta una nueva previsualización de solo lectura después de revisar Actual. La confirmación seguirá bloqueada hasta que autorices expresamente el reenvío.</p>}
+        </fieldset>
+      ) : null}
       {busy ? <LoadingState message="Procesando el archivo o la operación local…" compact /> : null}
       <div className="tool-actions">
-        <button className="button primary" type="button" disabled={previewBlocked} onClick={() => void previewImport()}>{busy ? 'Analizando…' : 'Validar y previsualizar'}</button>
-        {records && previewAccountId === accountId ? <button className="button primary" type="button" disabled={busy} onClick={() => void commitImport()}>{busy ? 'Importando…' : 'Confirmar importación (' + records.length + ')'}</button> : null}
+        <button className="button primary" type="button" disabled={previewBlocked} onClick={() => void previewImport()}>{busy ? 'Analizando…' : recoveryState !== 'none' ? 'Volver a previsualizar para conciliar' : 'Validar y previsualizar'}</button>
+        {records && previewAccountId === accountId ? <button className="button primary" type="button" disabled={busy || (recoveryState !== 'none' && (!reconciliationPreviewReady || !manualReviewAcknowledged))} onClick={() => void commitImport()}>{busy ? 'Importando…' : 'Confirmar importación (' + records.length + ')'}</button> : null}
         {records ? <button className="button secondary" type="button" disabled={busy} onClick={() => { setRecords(null); setMessage('Confirmación cancelada. No se han escrito movimientos.'); }}>{'Cancelar'}</button> : null}
       </div>
       {result ? <FormAlert>{resultText(result)}</FormAlert> : null}

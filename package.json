@@ -43,6 +43,7 @@
     "validate": "npm run check && npm run build && npm run audit && npm run audit:production && npm run test:e2e",
     "update:actual": "tsx scripts/safe-update.ts",
     "test:update:acceptance": "tsx scripts/actual-update-acceptance.ts",
+    "test:actual:import-acceptance": "tsx scripts/actual-import-acceptance.ts",
     "test:runtime:lifecycle": "node scripts/runtime-lifecycle-smoke.mjs",
     "test:backup:acceptance": "tsx scripts/backup-restore-acceptance.ts",
     "test:planning-ai:acceptance": "vitest run services/api/tests/planning-intent-live-acceptance.test.ts",

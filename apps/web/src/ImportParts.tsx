@@ -13,6 +13,9 @@ interface OfxSummaryProps {
   selectedCurrency: string;
   acknowledged: boolean;
   onAcknowledge: (checked: boolean) => void;
+  rejectedAcknowledged: boolean;
+  onAcknowledgeRejected: (checked: boolean) => void;
+  disabled: boolean;
 }
 
 function RejectedNote({ rejected }: { rejected: readonly string[] }) {
@@ -30,18 +33,26 @@ function acknowledgementText(currencyCode: string | null | undefined): string {
     : 'El extracto no declara CURDEF o la cuenta no tiene divisa fiable. Confirmo que ambos corresponden a la misma divisa; no se aplicará conversión.';
 }
 
-export function OfxSummary({ parsed, mismatch, needsAcknowledgement, accountSelected, selectedCurrency, acknowledged, onAcknowledge }: OfxSummaryProps) {
+export function OfxSummary({ parsed, mismatch, needsAcknowledgement, accountSelected, selectedCurrency, acknowledged, onAcknowledge, rejectedAcknowledged, onAcknowledgeRejected, disabled }: OfxSummaryProps) {
   return (
     <div className="csv-sample ofx-import-summary" role="region" aria-label="Resumen de validación del extracto OFX">
       <strong>{parsed.profile} · {parsed.currencyCode ?? 'Divisa no declarada'}</strong>
       <p>{parsed.records.length} operaciones válidas · {parsed.rejected.length} rechazadas · {parsed.duplicateRecords} duplicadas dentro del archivo omitidas.</p>
       {parsed.warnings.map((warning, index) => <p className="tool-hint" key={'warning-' + index}>Aviso: {warning}</p>)}
       {parsed.omittedFields.map((field, index) => <p className="tool-hint" key={'omitted-' + index}>Dato omitido: {field}</p>)}
-      {parsed.rejected.length > 0 ? <RejectedNote rejected={parsed.rejected} /> : null}
+      {parsed.rejected.length > 0 ? (
+        <>
+          <RejectedNote rejected={parsed.rejected} />
+          <label className="field-label ofx-currency-ack">
+            <input type="checkbox" checked={rejectedAcknowledged} disabled={disabled} onChange={(event) => onAcknowledgeRejected(event.currentTarget.checked)} />
+            Confirmo importar solo las {parsed.records.length} operaciones válidas y omitir las {parsed.rejected.length} rechazadas indicadas arriba.
+          </label>
+        </>
+      ) : null}
       {mismatch ? <FormAlert error>{'La divisa declarada (' + parsed.currencyCode + ') no coincide con la divisa de la cuenta destino (' + selectedCurrency + '). La importación está bloqueada y no se realizará ninguna conversión.'}</FormAlert> : null}
       {accountSelected && needsAcknowledgement ? (
         <label className="field-label ofx-currency-ack">
-          <input type="checkbox" checked={acknowledged} onChange={(event) => onAcknowledge(event.currentTarget.checked)} />
+          <input type="checkbox" checked={acknowledged} disabled={disabled} onChange={(event) => onAcknowledge(event.currentTarget.checked)} />
           {acknowledgementText(parsed.currencyCode)}
         </label>
       ) : null}
@@ -56,6 +67,7 @@ const MAPPING_FIELDS: readonly { key: keyof CsvColumns; label: string; empty: st
   { key: 'debit', label: 'Cargos / gastos', empty: 'Sin columna de cargos' },
   { key: 'credit', label: 'Abonos / ingresos', empty: 'Sin columna de abonos' },
   { key: 'category', label: 'Categoría (opcional)', empty: 'Sin importar categorías' },
+  { key: 'sourceId', label: 'Identificador bancario (opcional)', empty: 'Sin identificador de origen' },
 ];
 
 interface CsvMappingProps {
@@ -64,16 +76,17 @@ interface CsvMappingProps {
   columns: CsvColumns;
   options: readonly ColumnOption[];
   onChange: (key: keyof CsvColumns, value: string) => void;
+  disabled: boolean;
 }
 
-export function CsvMapping({ headers, rows, columns, options, onChange }: CsvMappingProps) {
+export function CsvMapping({ headers, rows, columns, options, onChange, disabled }: CsvMappingProps) {
   return (
     <>
       <fieldset className="form-section csv-mapping-fieldset">
         <legend>Asignar columnas del archivo</legend>
         <div className="csv-mapping-grid">
         {MAPPING_FIELDS.map((field) => (
-          <label className="field-label" key={field.key}>{field.label}<select value={columns[field.key]} onChange={(event) => onChange(field.key, event.currentTarget.value)}><option value="">{field.empty}</option>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
+          <label className="field-label" key={field.key}>{field.label}<select value={columns[field.key]} disabled={disabled} onChange={(event) => onChange(field.key, event.currentTarget.value)}><option value="">{field.empty}</option>{options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
         ))}
         </div>
       </fieldset>
@@ -83,6 +96,56 @@ export function CsvMapping({ headers, rows, columns, options, onChange }: CsvMap
         {rows.slice(0, 3).map((row, index) => <div className="csv-sample-row" key={index}>{row.slice(0, 6).map((cell, cellIndex) => <span key={cellIndex}>{cell}</span>)}</div>)}
       </div>
     </>
+  );
+}
+
+export interface CsvDiagnosticsProps {
+  rejected: readonly { readonly rowNumber: number; readonly reason: string }[];
+  duplicateGroups: readonly { readonly rowNumbers: readonly number[] }[];
+  duplicatePolicy: 'omit' | 'keep' | null;
+  onDuplicatePolicy: (policy: 'omit' | 'keep') => void;
+  validOnlyAcknowledged: boolean;
+  onValidOnlyAcknowledged: (checked: boolean) => void;
+  disabled: boolean;
+}
+
+export function CsvDiagnostics({
+  rejected, duplicateGroups, duplicatePolicy, onDuplicatePolicy, validOnlyAcknowledged, onValidOnlyAcknowledged, disabled,
+}: CsvDiagnosticsProps) {
+  if (rejected.length === 0 && duplicateGroups.length === 0) return null;
+  const duplicateCount = duplicateGroups.reduce((total, group) => total + group.rowNumbers.length - 1, 0);
+  return (
+    <div className="csv-sample import-diagnostics" role="region" aria-label="Diagnóstico de filas CSV">
+      <strong>Resultado del análisis del CSV</strong>
+      <p>{rejected.length} filas rechazadas y {duplicateCount} copias exactas en {duplicateGroups.length} grupos de duplicados</p>
+      {rejected.length > 0 ? (
+        <div role="note" aria-label="Filas CSV rechazadas">
+          <strong>Filas que no se importarán ({rejected.length})</strong>
+          <ul>{rejected.slice(0, 8).map((entry) => <li key={'csv-rejected-' + entry.rowNumber}>Fila {entry.rowNumber}: {entry.reason}</li>)}</ul>
+          {rejected.length > 8 ? <p className="tool-hint">Se muestran las primeras 8 filas rechazadas. No se muestran valores del extracto en los diagnósticos.</p> : null}
+          <label className="field-label ofx-currency-ack">
+            <input type="checkbox" checked={validOnlyAcknowledged} disabled={disabled} onChange={(event) => onValidOnlyAcknowledged(event.currentTarget.checked)} />
+            Confirmo importar solo las filas válidas y omitir las {rejected.length} filas rechazadas.
+          </label>
+        </div>
+      ) : null}
+      {duplicateGroups.length > 0 ? (
+        <fieldset className="form-section">
+          <legend>Decidir qué hacer con duplicados idénticos</legend>
+          <p>Las filas indicadas comparten identidad y contenido. No se eliminarán ni conservarán copias automáticamente.</p>
+          <ul>{duplicateGroups.slice(0, 8).map((group) => <li key={'csv-duplicate-' + group.rowNumbers.join('-')}>Filas {group.rowNumbers.join(', ')}</li>)}</ul>
+          {duplicateGroups.length > 8 ? <p className="tool-hint">Se muestran 8 de {duplicateGroups.length} grupos.</p> : null}
+          <label className="field-label">
+            <input type="radio" name="csv-duplicate-policy" checked={duplicatePolicy === 'omit'} disabled={disabled} onChange={() => onDuplicatePolicy('omit')} />
+            Omitir las copias idénticas y conservar una sola operación por grupo.
+          </label>
+          <label className="field-label">
+            <input type="radio" name="csv-duplicate-policy" checked={duplicatePolicy === 'keep'} disabled={disabled} onChange={() => onDuplicatePolicy('keep')} />
+            Conservar cada repetición como operación independiente, con un identificador distinto por copia.
+          </label>
+        </fieldset>
+      ) : null}
+    </div>
   );
 }
 

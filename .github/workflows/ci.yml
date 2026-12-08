@@ -238,6 +238,11 @@ jobs:
         run: npm run build --workspace=@personal-budget/finance-core && npm run build --workspace=@personal-budget/actual-adapter
       - name: Verify category batch commit, stale preflight, and retry against isolated Actual
         run: npx tsx scripts/category-batch-acceptance.ts
+      - name: Verify import dry-run, idempotency, and deleted-transaction exclusion
+        env:
+          NODE_ENV: test
+          PERSONAL_BUDGET_RUN_SYNTHETIC_ACTUAL_IMPORT_ACCEPTANCE: '1'
+        run: npm run test:actual:import-acceptance
       - name: Explicitly restore the pre-update synthetic backup
         if: always() && hashFiles('.local/update-state.json') != ''
         run: |
