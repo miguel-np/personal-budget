@@ -209,9 +209,7 @@ export async function buildCsvRecords(
     if (isDuplicateGroup && duplicatePolicy === 'omit' && emitted.has(candidate.identityKey)) continue;
     const copyNumber = (occurrence.get(candidate.identityKey) ?? 0) + 1;
     occurrence.set(candidate.identityKey, copyNumber);
-    const importedId = isDuplicateGroup && duplicatePolicy === 'keep'
-      ? baseId + ':copy:' + copyNumber
-      : baseId;
+    const importedId = baseId + ':copy:' + (isDuplicateGroup && duplicatePolicy === 'keep' ? copyNumber : 1);
     if (emitted.has(candidate.identityKey) && !isDuplicateGroup) continue;
     if (duplicatePolicy === null && isDuplicateGroup && emitted.has(candidate.identityKey)) continue;
     records.push({ ...candidate.record, imported_id: importedId });
