@@ -92,6 +92,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
   const [csvValidOnlyAcknowledged, setCsvValidOnlyAcknowledged] = useState(false);
   const [ofxRejectedAcknowledged, setOfxRejectedAcknowledged] = useState(false);
   const [recoveryState, setRecoveryState] = useState<'none' | 'partial' | 'unknown'>('none');
+  const [recoveryResult, setRecoveryResult] = useState<ImportResult | null>(null);
   const [reconciliationPreviewReady, setReconciliationPreviewReady] = useState(false);
   const [manualReviewAcknowledged, setManualReviewAcknowledged] = useState(false);
   const version = useRef(0);
@@ -321,6 +322,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
       }
       const response = await sendImport('/api/v1/import/commit', previewAccountId, records, sourceOptions());
       setRecoveryState('none');
+      setRecoveryResult(null);
       setReconciliationPreviewReady(false);
       setManualReviewAcknowledged(false);
       setResult(response);
@@ -337,7 +339,8 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
         setReconciliationPreviewReady(false);
         setManualReviewAcknowledged(false);
         setRecords(null);
-        setResult(caught.result ?? null);
+        setResult(null);
+        setRecoveryResult(caught.result ?? null);
         setMessage(caught.outcome === 'partial'
           ? 'Actual devolvió un resultado parcial. No se repetirá ninguna escritura automáticamente; revisa los movimientos en Actual y vuelve a previsualizar antes de autorizar otro envío.'
           : 'No se pudo verificar el resultado de la confirmación. Actual pudo haber recibido la escritura; no vuelvas a enviarla hasta revisar el presupuesto en Actual.');
@@ -407,6 +410,11 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
               : 'No se recibió una confirmación verificable. La escritura pudo haberse aplicado en Actual aunque la respuesta se perdiera.'}
             {' '}Consulta la cuenta destino y comprueba los movimientos antes de autorizar otro envío.
           </FormAlert>
+          {recoveryResult ? (
+            <p className="tool-hint">
+              Último resultado parcial de Actual: {recoveryResult.added} añadidos, {recoveryResult.updated} actualizados y {recoveryResult.errors} errores.
+            </p>
+          ) : null}
           {reconciliationPreviewReady ? (
             <label className="field-label">
               <input type="checkbox" checked={manualReviewAcknowledged} onChange={(event) => setManualReviewAcknowledged(event.currentTarget.checked)} />
