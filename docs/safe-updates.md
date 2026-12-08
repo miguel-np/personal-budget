@@ -33,7 +33,7 @@ El comando comprueba que la imagen configurada coincide con la ejecutada, que la
 
 O, con una referencia fijada:
 
-    npm run update:actual -- update --to 'actualbudget/actual-server:26.11.0@sha256:<64-caracteres-hexadecimales>' --confirm
+    npm run update:actual -- update --to 'actualbudget/actual-server:26.12.0@sha256:<64-caracteres-hexadecimales>' --confirm
 
 El comando vuelve a ejecutar preflight, crea una copia cifrada con el procedimiento de backup existente, verifica el SHA-256, autentica AES-256-GCM, comprueba las rutas y los tipos del archivo y solo entonces hace pull y cambia la imagen. Docker rechaza el pull si el contenido no coincide con el digest solicitado. Tras arrancar, safe-update exige que Actual responda en localhost y verifica la referencia completa de la imagen activa. El estado de actualización, la configuración y las instrucciones de recuperación conservan la referencia completa, incluido el digest. El backup cifrado se conserva siguiendo la retención configurada.
 

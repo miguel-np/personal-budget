@@ -22,7 +22,7 @@ describe('Actual safe-update policy', () => {
     const digest = 'a'.repeat(64);
     const image = 'actualbudget/actual-server:26.12.0@sha256:' + digest;
     expect(parseActualImage(image)).toEqual({
-      image, version: '26.11.0', digest: 'sha256:' + digest,
+      image, version: '26.12.0', digest: 'sha256:' + digest,
     });
   });
 
@@ -66,8 +66,8 @@ describe('Actual safe-update policy', () => {
   it('rejects candidate transitions by default and allows them only when explicitly opted in', () => {
     expect(() => assertSupportedTransition('actualbudget/actual-server:26.11.0', 'actualbudget/actual-server:26.12.0', candidateTransitions))
       .toThrow(/not in the tested compatibility matrix/i);
-    expect(assertSupportedTransition('actualbudget/actual-server:26.10.0', 'actualbudget/actual-server:26.11.0', candidateTransitions, { allowCandidate: true }))
-      .toEqual({ current: '26.10.0', target: '26.11.0' });
+    expect(assertSupportedTransition('actualbudget/actual-server:26.11.0', 'actualbudget/actual-server:26.12.0', candidateTransitions, { allowCandidate: true }))
+      .toEqual({ current: '26.11.0', target: '26.12.0' });
     expect(() => assertSupportedTransition('actualbudget/actual-server:26.10.0', 'actualbudget/actual-server:26.12.0', candidateTransitions, { allowCandidate: true }))
       .toThrow(/not in the tested compatibility matrix/i);
   });
