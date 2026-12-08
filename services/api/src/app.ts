@@ -20,6 +20,7 @@ import { registerBudgetImprovementRoutes } from './budget-improvement-routes.js'
 import { registerBudgetAlertRoutes } from './budget-alerts-routes.js';
 import { registerBudgetInsightsRoutes } from './budget-insights-routes.js';
 import { assistantRoutesPlugin } from './assistant-routes.js';
+import { RequestAdmissionController } from './request-admission.js';
 import { generateIntelligenceData } from './intelligence-service.js';
 import type { IntelligenceAnomalyOptions } from './intelligence-service.js';
 import { handleCategorizeRequest } from './categorize-route.js';
@@ -175,6 +176,15 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     return true;
   };
 
+  const requestAdmission = new RequestAdmissionController(config.apiMaxInFlightRequests);
+  const admissionLeases = new WeakMap<FastifyRequest, () => void>();
+  const releaseAdmissionLease = (request: FastifyRequest): void => {
+    const release = admissionLeases.get(request);
+    if (!release) return;
+    admissionLeases.delete(request);
+    release();
+  };
+
   await app.register(helmet, {
     contentSecurityPolicy: apiContentSecurityPolicy,
     strictTransportSecurity: false,
@@ -195,6 +205,34 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
         error: { code: boundary.code, message: boundary.message },
       });
     }
+
+    const pathname = request.url.split('?', 1)[0];
+    if (pathname === '/health' || pathname === '/ready') return;
+
+    const release = requestAdmission.tryAcquire();
+    if (!release) {
+      return reply.code(503).header('retry-after', '1').send({
+        error: {
+          code: 'API_OVERLOADED',
+          message: 'El API local está ocupado. Espera un momento y vuelve a intentarlo.',
+        },
+      });
+    }
+    admissionLeases.set(request, release);
+  });
+
+  // Release after the handler has settled and Fastify has completed its reply.
+  // If a client aborts/times out while the request body is still being received,
+  // no handler can continue using the slot, so release immediately. For an
+  // abort after the body is complete, keep the lease until onResponse.
+  app.addHook('onResponse', async (request) => {
+    releaseAdmissionLease(request);
+  });
+  app.addHook('onRequestAbort', async (request) => {
+    if (!request.raw.complete) releaseAdmissionLease(request);
+  });
+  app.addHook('onTimeout', async (request) => {
+    if (!request.raw.complete) releaseAdmissionLease(request);
   });
 
   app.setErrorHandler((error, request, reply) => {
