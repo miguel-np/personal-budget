@@ -118,6 +118,32 @@ async function verifySameIdReimport(
   }
 }
 
+async function verifyChangedImport(
+  adapter: ActualBudgetAdapter,
+  accountId: string,
+  record: ImportRecord,
+  transactionId: string,
+): Promise<ImportRecord> {
+  acceptancePhase = 'changed imported transaction reconciliation';
+  const categories = await adapter.listCategories();
+  const categoryId = categories[0]?.id;
+  if (!categoryId) throw new Error('The synthetic Actual budget has no category for update acceptance.');
+  const changedRecord: ImportRecord = { ...record, date: '2026-08-23', category: categoryId };
+  const result = await adapter.importTransactions(accountId, [changedRecord], { dryRun: false });
+  requireNoErrors(result, 'changed import reconciliation');
+  if (result.added.length !== 0 || !result.updated.includes(transactionId)) {
+    throw new Error('The adapter did not update the existing synthetic transaction by imported_id.');
+  }
+  acceptancePhase = 'changed imported transaction verification';
+  const rows = await adapter.listTransactions(accountId, changedRecord.date, changedRecord.date);
+  const saved = rows.find((transaction) => transaction.id === transactionId);
+  if (!saved || saved.imported_id !== changedRecord.imported_id ||
+      saved.amount !== changedRecord.amount || saved.category !== categoryId) {
+    throw new Error('Actual did not persist the updated synthetic transaction fields.');
+  }
+  return changedRecord;
+}
+
 async function verifyDeletedReimport(
   adapter: ActualBudgetAdapter,
   accountId: string,
@@ -183,8 +209,10 @@ async function verifyImports(): Promise<void> {
 
     const transactionId = await verifyDryRunAndCommit(adapter, expected.accountId, firstRecord);
     await verifySameIdReimport(adapter, expected.accountId, firstRecord, transactionId);
+    const changedRecord = await verifyChangedImport(adapter, expected.accountId, firstRecord, transactionId);
+    await verifySameIdReimport(adapter, expected.accountId, changedRecord, transactionId);
     await verifyDeletedReimport(adapter, expected.accountId, deletedRecord);
-    process.stdout.write('ACTUAL_IMPORT_IDEMPOTENCY_OK: adapter dry-run, explicit commit, same-ID no-op, and deleted-transaction exclusion verified with synthetic data.\n');
+    process.stdout.write('ACTUAL_IMPORT_IDEMPOTENCY_OK: adapter dry-run, explicit commit, same-ID no-op, changed-record update, and deleted-transaction exclusion verified with synthetic data.\n');
   } finally {
     await adapter.close().catch(() => undefined);
     await rm(clientCache, { recursive: true, force: true });
