@@ -3,6 +3,17 @@ import type {
   BudgetTransaction, ImportRecord, ImportResult, TransactionStructureUpdate,
 } from '@personal-budget/finance-core';
 
+/** Structural subset of Actual's official AQL query builder used for bounded id lookups. */
+export interface ActualAqlQuery {
+  filter(expression: Readonly<Record<string, unknown>>): ActualAqlQuery;
+  select(fields: readonly string[]): ActualAqlQuery;
+  limit(count: number): ActualAqlQuery;
+}
+
+export interface ActualAqlResult {
+  readonly data: readonly BudgetTransaction[];
+}
+
 /** SDK-facing raw records: these shapes stay inside the adapter boundary. */
 export interface ActualAccountRecord {
   readonly id: string;
@@ -40,6 +51,8 @@ export interface ActualApiContract {
   setBudgetAmount?(month: string, categoryId: string, amount: number): Promise<null>;
   updateTransaction?(transactionId: string, fields: TransactionStructureUpdate): Promise<unknown>;
   getTransactions(accountId: string, startDate: string, endDate: string): Promise<readonly BudgetTransaction[]>;
+  q?(table: 'transactions'): ActualAqlQuery;
+  aqlQuery?(query: ActualAqlQuery): Promise<ActualAqlResult>;
   importTransactions(
     accountId: string,
     transactions: readonly ImportRecord[],
