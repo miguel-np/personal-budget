@@ -28,7 +28,7 @@ test('tab-delimited CSV can be mapped and previewed without writing', async ({ p
     buffer: Buffer.from('date\tdescription\tamount\n2026-10-12\tMovimiento tabulado sintético\t12,50\n'),
   });
   const controls = page.locator('.csv-controls-top');
-  await controls.getByLabel('Delimitador').selectOption('\\t');
+  await controls.getByLabel('Delimitador').selectOption('tab');
   await controls.getByLabel('Cuenta destino').selectOption('synthetic-account-1');
   await controls.getByLabel('Formato de fecha').selectOption('iso');
   await controls.getByLabel('Separador decimal').selectOption(',');
