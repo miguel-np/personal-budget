@@ -632,14 +632,31 @@ export class ActualBudgetAdapter implements BudgetRepository {
     return this.enqueue(async () => {
       const dryRun = options.dryRun ?? true;
       const normalizedRecords = parsedRecords.data.map(omitUndefinedImportFields);
-      const result = await this.api.importTransactions(parsedAccountId.data, normalizedRecords, {
+      const plan = await planImportedRecords(this.api, parsedAccountId.data, normalizedRecords);
+      if (plan.errors.length > 0) return { errors: plan.errors, added: [], updated: [] };
+
+      const updateResult = dryRun
+        ? { updated: plan.updates.map((update) => update.transaction.id), errors: [] }
+        : await applyImportedUpdates(this.api, parsedAccountId.data, plan.updates);
+      if (updateResult.errors.length > 0) {
+        return { errors: updateResult.errors, added: [], updated: updateResult.updated };
+      }
+
+      if (plan.recordsToImport.length === 0) {
+        return { errors: [], added: [], updated: updateResult.updated };
+      }
+      const result = await this.api.importTransactions(parsedAccountId.data, plan.recordsToImport, {
         dryRun,
         reimportDeleted: false,
         defaultCleared: false,
         payeeNameNormalization: 'original',
       });
       if (!dryRun) await this.api.sync();
-      return result;
+      return {
+        errors: result.errors,
+        added: result.added,
+        updated: [...new Set([...result.updated, ...updateResult.updated])],
+      };
     });
   }
 
