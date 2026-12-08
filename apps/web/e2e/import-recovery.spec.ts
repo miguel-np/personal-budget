@@ -53,7 +53,7 @@ test('CSV duplicate and invalid rows require explicit choices before read-only p
   expect(state.importPreviewCount).toBe(1);
   expect(state.commitCount).toBe(0);
   expect(state.lastImportPreview.records).toHaveLength(1);
-  expect(state.lastImportPreview.records[0].imported_id).toMatch(/^personal-budget-csv:[a-f0-9]{64}$/);
+  expect(state.lastImportPreview.records[0].imported_id).toMatch(/^personal-budget-csv:[a-f0-9]{64}:copy:1$/);
 
   await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
   state = await (await request.get(fixtureApi + '/__test__/state')).json();
