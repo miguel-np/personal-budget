@@ -56,6 +56,22 @@ const fixturePath = join(acceptanceDirectory, 'expected-inventory.json');
 const clientCache = join(acceptanceDirectory, 'import-acceptance-cache');
 const serverURL = process.env.ACTUAL_SERVER_URL ?? 'http://127.0.0.1:5006';
 const serverPassword = process.env.ACTUAL_SERVER_PASSWORD;
+
+function assertSyntheticCiContext(): void {
+  if (process.env.CI !== 'true' || process.env.NODE_ENV !== 'test' ||
+      process.env.PERSONAL_BUDGET_RUN_SYNTHETIC_ACTUAL_IMPORT_ACCEPTANCE !== '1') {
+    throw new Error('Synthetic Actual import acceptance may only run from its explicitly opted-in CI job.');
+  }
+  let hostname: string;
+  try {
+    hostname = new URL(serverURL).hostname;
+  } catch {
+    throw new Error('Synthetic Actual import acceptance requires a valid loopback server URL.');
+  }
+  if (!['127.0.0.1', 'localhost', '[::1]', '::1'].includes(hostname)) {
+    throw new Error('Synthetic Actual import acceptance refuses non-loopback Actual servers.');
+  }
+}
 const options = {
   dryRun: true,
   reimportDeleted: false,
@@ -76,6 +92,7 @@ function requireNoErrors(result: ActualImportResult, phase: string): void {
 }
 
 async function verifyImports(): Promise<void> {
+  assertSyntheticCiContext();
   const expected = await getAcceptanceContext();
   await mkdir(acceptanceDirectory, { recursive: true, mode: 0o700 });
   await rm(clientCache, { recursive: true, force: true });
@@ -166,9 +183,8 @@ async function verifyImports(): Promise<void> {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  verifyImports().catch((error: unknown) => {
-    const message = error instanceof Error ? error.message : 'Synthetic Actual import acceptance failed.';
-    process.stderr.write('Synthetic Actual import acceptance failed: ' + message + '\n');
+  verifyImports().catch(() => {
+    process.stderr.write('Synthetic Actual import acceptance failed. Review the isolated CI job; error details are intentionally not logged.\n');
     process.exitCode = 1;
   });
 }
