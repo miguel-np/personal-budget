@@ -21,7 +21,7 @@ function versionParts(version: string): [number, number, number] | null {
 export function supportsNodeVersion(version: string): boolean {
   const parts = versionParts(version);
   if (!parts) return false;
-  const [major, minor, patch] = parts;
+  const [major, minor] = parts;
   return major === 26 && minor >= 14;
 }
 export function supportsNpmVersion(version: string): boolean {
