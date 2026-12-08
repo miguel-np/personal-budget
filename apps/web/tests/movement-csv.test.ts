@@ -32,8 +32,11 @@ describe('buildCsvRecords', () => {
     ];
     const first = await buildCsvRecords(rows, categories, options());
     const reordered = await buildCsvRecords([...rows].reverse(), categories, options());
+    const withAddedRow = await buildCsvRecords([...rows, ['2026-10-03', 'Farmacia', '-5,00']], categories, options());
     const byPayee = (records: typeof first.records) => new Map(records.map((record) => [record.payee_name, record.imported_id]));
     expect(byPayee(reordered.records)).toEqual(byPayee(first.records));
+    expect(byPayee(withAddedRow.records).get('Café')).toBe(byPayee(first.records).get('Café'));
+    expect(byPayee(withAddedRow.records).get('Supermercado')).toBe(byPayee(first.records).get('Supermercado'));
 
     const categorized = await buildCsvRecords(
       [['2026-10-01', 'Café', '-1,15', 'Comida']],
