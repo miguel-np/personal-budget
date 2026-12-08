@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { evaluateVersionConsistency, extractMarkdownAnchors, extractMarkdownLinkTargets } from './documentation-checks.mjs';
 
 const ROOT = process.cwd();
 const EXCLUDED_DIRECTORIES = new Set(['.git', 'node_modules', 'dist', 'coverage', '.local', '.agents']);
@@ -58,30 +59,6 @@ async function walkFiles(directory, predicate) {
 
 function relativePath(file) {
   return path.relative(ROOT, file).split(path.sep).join('/');
-}
-
-function stripCodeExamples(markdown) {
-  const backtickFence = String.fromCharCode(96).repeat(3);
-  return markdown
-    .split(backtickFence).filter((_, index) => index % 2 === 0).join('')
-    .split('~~~').filter((_, index) => index % 2 === 0).join('');
-}
-
-export function extractMarkdownLinks(markdown) {
-  const source = stripCodeExamples(markdown);
-  const links = [];
-  for (const match of source.matchAll(/!?\[[^\]]*\]\(([^)\n]+)\)/g)) {
-    let destination = (match[1] ?? '').trim();
-    if (destination.startsWith('<') && destination.includes('>')) {
-      destination = destination.slice(1, destination.indexOf('>'));
-    } else {
-      destination = destination.split(/\s+/u, 1)[0] ?? '';
-    }
-    if (!destination || destination.startsWith('#')) continue;
-    if (/^(?:https?:|mailto:|tel:|data:|javascript:)/i.test(destination)) continue;
-    links.push(destination);
-  }
-  return links;
 }
 
 function workspaceForPath(candidate) {
@@ -362,24 +339,49 @@ export function extractNpmCommands(markdown) {
   }
   return commands;
 }
+async function resolveLocalLinkTarget(file, decodedPath) {
+  if (!decodedPath) return { exists: true, file };
+  const absolute = decodedPath.startsWith('/')
+    ? path.resolve(ROOT, '.' + decodedPath)
+    : path.resolve(path.dirname(file), decodedPath);
+  const candidates = [absolute, absolute + '.md', path.join(absolute, 'README.md'), path.join(absolute, 'index.md')];
+  let exists = false;
+  for (const candidate of candidates) {
+    try {
+      const info = await stat(candidate);
+      exists = true;
+      if (info.isFile()) return { exists: true, file: candidate };
+    } catch { /* Try the next Markdown target. */ }
+  }
+  return { exists, file: undefined };
+}
+
 async function checkMarkdownFileLinks(file, relative, content) {
   const errors = [];
-  for (const destination of extractMarkdownLinks(content)) {
-    let decoded;
-    try { decoded = decodeURIComponent(destination.split(/[?#]/u, 1)[0] ?? ''); }
-    catch {
+  for (const destination of extractMarkdownLinkTargets(content)) {
+    const separator = destination.indexOf('#');
+    const rawPath = separator < 0 ? destination : destination.slice(0, separator);
+    const rawFragment = separator < 0 ? '' : destination.slice(separator + 1);
+    let decodedPath;
+    let fragment;
+    try {
+      decodedPath = decodeURIComponent(rawPath.split('?')[0] ?? '');
+      fragment = decodeURIComponent(rawFragment);
+    } catch {
       errors.push(relative + ' contains an invalid encoded link: ' + destination);
       continue;
     }
-    if (!decoded) continue;
-    const absolute = decoded.startsWith('/')
-      ? path.resolve(ROOT, '.' + decoded)
-      : path.resolve(path.dirname(file), decoded);
-    let exists = false;
-    for (const candidate of [absolute, absolute + '.md', path.join(absolute, 'README.md'), path.join(absolute, 'index.md')]) {
-      try { await stat(candidate); exists = true; break; } catch { /* Try the next Markdown target. */ }
+
+    const target = await resolveLocalLinkTarget(file, decodedPath);
+    if (!target.exists) {
+      errors.push(relative + ' links to a missing local path: ' + destination);
+      continue;
     }
-    if (!exists) errors.push(relative + ' links to a missing local path: ' + destination);
+    if (!fragment || !target.file || !/\.md$/iu.test(target.file)) continue;
+
+    const targetContent = target.file === file ? content : await readFile(target.file, 'utf8');
+    const anchors = extractMarkdownAnchors(targetContent);
+    if (!anchors.has(fragment)) errors.push(relative + ' links to a missing Markdown anchor: ' + destination);
   }
   return errors;
 }
@@ -404,6 +406,32 @@ async function checkDocumentation() {
   const errors = [];
   const markdownFiles = await walkFiles(ROOT, (file) => file.toLowerCase().endsWith('.md'));
   const rootManifest = JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8'));
+  const lockfile = JSON.parse(await readFile(path.join(ROOT, 'package-lock.json'), 'utf8'));
+  const adapterManifest = JSON.parse(await readFile(path.join(ROOT, 'services/actual-adapter/package.json'), 'utf8'));
+  const readDocument = (filePath) => readFile(path.join(ROOT, filePath), 'utf8');
+  const [
+    nvmrc, versionBaseline, readme, contributing, installation, development,
+    ciWorkflow, securityWorkflow, mcpServer, mcpDoc, composeYaml, safeUpdates,
+  ] = await Promise.all([
+    readDocument('.nvmrc'),
+    readDocument('docs/version-baseline.md'),
+    readDocument('README.md'),
+    readDocument('CONTRIBUTING.md'),
+    readDocument('docs/installation.md'),
+    readDocument('docs/development.md'),
+    readDocument('.github/workflows/ci.yml'),
+    readDocument('.github/workflows/security.yml'),
+    readDocument('services/mcp/server.mjs'),
+    readDocument('docs/mcp.md'),
+    readDocument('compose.yaml'),
+    readDocument('docs/safe-updates.md'),
+  ]);
+  errors.push(...evaluateVersionConsistency({
+    nvmrc, rootManifest, lockfile, adapterManifest, versionBaseline,
+    readme, contributing, installation, development, ciWorkflow, securityWorkflow,
+    mcpServer, mcpDoc, composeYaml, safeUpdates,
+  }));
+
   const rootScripts = new Set(Object.keys(rootManifest.scripts ?? {}));
   const workspaceScripts = new Map();
 

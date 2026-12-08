@@ -83,12 +83,18 @@ Lee [Privacidad](docs/privacy.md), [Seguridad](SECURITY.md) y [Búsqueda web](do
 
 ## Arquitectura, calidad y estado
 
-- **Actual Budget** es la fuente de verdad financiera.
-- `services/actual-adapter` encapsula el SDK oficial de Actual.
-- `packages/finance-core` contiene contratos y cálculos financieros deterministas.
-- `services/api` ofrece la API local Fastify.
-- `apps/web` contiene la interfaz React/Vite.
-- Los datos propios de Personal Budget se guardan en almacenes locales separados y se incluyen en el backup unificado cuando están inventariados.
+**Actual Budget** es la fuente de verdad financiera. El monorepo separa responsabilidades en seis workspaces:
+
+| Workspace | Responsabilidad |
+|---|---|
+| `packages/app-config` | Validación de configuración compartida entre la API y la web. |
+| `packages/finance-core` | Contratos de dominio y cálculos financieros deterministas, sin depender de proveedores ni transporte. |
+| `services/actual-adapter` | Encapsula el SDK oficial de Actual y adapta sus datos y errores. |
+| `services/api` | API local Fastify; coordina dominio, adaptadores y persistencia propia. |
+| `apps/web` | Interfaz React/Vite; consume la API local. |
+| `services/mcp` | Servidor MCP opcional por stdio, con herramientas de consulta/simulación y permisos explícitos. |
+
+Los datos propios de Personal Budget se guardan en almacenes locales separados y se incluyen en el backup unificado cuando están inventariados.
 
 Consulta [Arquitectura](docs/architecture.md), [estado de implementación](docs/implementation-status.md) y [roadmap](docs/roadmap.md). El estado de issues y PR se consulta siempre en GitHub; no se deduce de un snapshot documental.
 

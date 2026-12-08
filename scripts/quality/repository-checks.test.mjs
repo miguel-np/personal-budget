@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildComplexityLintArgs, evaluateComplexityDiagnostics, evaluateFileBudget, extractMarkdownLinks, extractNpmCommands, getImportBoundaryViolation, getManifestBoundaryViolations } from './repository-checks.mjs';
+import { buildComplexityLintArgs, evaluateComplexityDiagnostics, evaluateFileBudget, extractNpmCommands, getImportBoundaryViolation, getManifestBoundaryViolations } from './repository-checks.mjs';
+import { evaluateVersionConsistency, extractMarkdownAnchors, extractMarkdownLinkTargets, extractMarkdownLinks, slugifyGitHubHeading } from './documentation-checks.mjs';
 
 test('extracts local Markdown links and ignores code examples and external URLs', () => {
   const markdown = [
@@ -12,6 +13,101 @@ test('extracts local Markdown links and ignores code examples and external URLs'
     '~~~',
   ].join('\n');
   assert.deepEqual(extractMarkdownLinks(markdown), ['../docs/guide.md#setup']);
+});
+
+
+test('preserves same-page Markdown links so their anchors can be validated', () => {
+  const fence = String.fromCharCode(96).repeat(3);
+  const markdown = [
+    '[Guide](../docs/guide.md#setup)',
+    '[On this page](#first-steps)',
+    '[External](https://example.com/path#outside)',
+    fence + 'md',
+    '[not a link](missing-again.md#missing)',
+    fence,
+  ].join('\n');
+  assert.deepEqual(extractMarkdownLinkTargets(markdown), [
+    '../docs/guide.md#setup',
+    '#first-steps',
+  ]);
+  assert.deepEqual(extractMarkdownLinks(markdown), ['../docs/guide.md#setup']);
+});
+
+test('generates GitHub-style heading anchors including accents, duplicates and explicit ids', () => {
+  const tick = String.fromCharCode(96);
+  const markdown = [
+    '# Primeros pasos',
+    '## Qué necesitas: ' + tick + 'npm' + tick + ' y **Actual**?',
+    '### Sección repetida',
+    '### Sección repetida',
+    'Título Setext',
+    '-------------',
+    '<span id="legacy-section"></span>',
+    tick.repeat(3) + 'md',
+    '# Not a real heading',
+    tick.repeat(3),
+  ].join('\n');
+  const anchors = extractMarkdownAnchors(markdown);
+  assert.equal(anchors.has('primeros-pasos'), true);
+  assert.equal(anchors.has('qué-necesitas-npm-y-actual'), true);
+  assert.equal(anchors.has('sección-repetida'), true);
+  assert.equal(anchors.has('sección-repetida-1'), true);
+  assert.equal(anchors.has('título-setext'), true);
+  assert.equal(anchors.has('legacy-section'), true);
+  assert.equal(anchors.has('not-a-real-heading'), false);
+  assert.equal(slugifyGitHubHeading('A/B — C'), 'ab-c');
+  assert.equal(slugifyGitHubHeading('<script>alert(1)</script>'), 'scriptalert1script');
+  assert.equal(slugifyGitHubHeading('A &amp; B'), 'a-amp-b');
+});
+
+test('runtime, dependency and critical documentation versions stay synchronized', () => {
+  const tick = String.fromCharCode(96);
+  const input = {
+    nvmrc: '26.14.0\n',
+    rootManifest: {
+      packageManager: 'npm@12.2.3',
+      engines: { node: '>=26.14.0 <27', npm: '>=12.2.3 <13' },
+      dependencies: { '@actual-app/api': '26.12.0' },
+    },
+    lockfile: {
+      packages: {
+        '': {
+          engines: { node: '>=26.14.0 <27', npm: '>=12.2.3 <13' },
+          dependencies: { '@actual-app/api': '26.12.0' },
+        },
+        'services/actual-adapter': { dependencies: { '@actual-app/api': '26.12.0' } },
+      },
+    },
+    adapterManifest: { dependencies: { '@actual-app/api': '26.12.0' } },
+    composeYaml: 'image: ${ACTUAL_IMAGE:-actualbudget/actual-server:26.10.0}',
+    safeUpdates: 'Compose 26.10.0 is the controlled source image',
+    versionBaseline: [
+      '| Node.js Active LTS | 26.14.0 |',
+      '| npm CLI | 12.2.3 |',
+      '| Actual Budget server | 26.12.0 |',
+      '| @actual-app/api | 26.12.0 |',
+      'Compose conserva 26.10.0 como origen controlado',
+    ].join('\n'),
+    readme: [
+      '| Node.js | 26.14.0 |',
+      '| npm | 12.2.3 |',
+      '| Actual Budget server / API | 26.12.0 como versión objetivo; Compose conserva 26.10.0 como origen |',
+    ].join('\n'),
+    contributing: 'Node.js 26.14.0 y npm 12.2.3',
+    installation: 'Node.js 26.14.0 y npm 12.2.3; API 26.12.0; Compose 26.10.0',
+    development: 'Node.js 26.14.0 y npm 12.2.3',
+    ciWorkflow: 'npm install --global npm@12.2.3',
+    securityWorkflow: 'npm install --global npm@12.2.3',
+    mcpServer: "serverInfo: { name: 'personal-budget-readonly', version: '0.3.0' }",
+    mcpDoc: 'versión de servidor ' + tick + '0.3.0' + tick,
+  };
+  assert.deepEqual(evaluateVersionConsistency(input), []);
+
+  const stale = structuredClone(input);
+  stale.readme = stale.readme.replace('26.14.0', '24.0.0');
+  stale.mcpDoc = stale.mcpDoc.replace('0.3.0', '0.2.0');
+  assert.equal(evaluateVersionConsistency(stale).some((error) => error.includes('README.md Node.js')), true);
+  assert.equal(evaluateVersionConsistency(stale).some((error) => error.includes('docs/mcp.md server version')), true);
 });
 
 test('enforces workspace dependency direction', () => {
