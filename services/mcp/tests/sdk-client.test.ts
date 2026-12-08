@@ -12,9 +12,15 @@ interface SdkFixture {
   readonly close: () => Promise<void>;
 }
 
+const ALL_TOOL_NAMES = [
+  'get_monthly_summary', 'get_spending_by_category', 'compare_periods', 'get_yearly_overview',
+  'get_uncategorized_transactions', 'get_recurring_candidates', 'simulate_budget_change',
+  'get_financial_findings', 'get_budget_alerts', 'get_budget_improvement_context',
+  'project_cash_flow', 'get_net_worth_summary',
+];
 const fixtures: SdkFixture[] = [];
 
-async function startSdkFixture(handler: (request: IncomingMessage, response: ServerResponse) => void): Promise<SdkFixture> {
+async function startSdkFixture(handler: (request: IncomingMessage, response: ServerResponse) => void, allowedTools: readonly string[] = ALL_TOOL_NAMES): Promise<SdkFixture> {
   const server = createServer(handler);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -28,6 +34,7 @@ async function startSdkFixture(handler: (request: IncomingMessage, response: Ser
       ...process.env,
       PERSONAL_BUDGET_API_URL: 'http://127.0.0.1:' + address.port,
       PERSONAL_BUDGET_MCP_API_TIMEOUT_MS: '5000',
+      PERSONAL_BUDGET_MCP_ALLOWED_TOOLS: allowedTools.join(','),
     },
   });
   const client = new Client({ name: 'sdk-interop-client', version: '1.0.0' });
@@ -122,4 +129,23 @@ describe('MCP interop through the official MCP SDK client', () => {
     expect(simulation.isError).toBe(false);
     expect(simulation.structuredContent).toMatchObject({ persisted: false, isEstimate: true, estimatedReductionMinor: 450 });
   });
+
+  it('keeps financial tools hidden and non-invokable through the official SDK by default', async () => {
+    let apiRequests = 0;
+    const { client } = await startSdkFixture((request, response) => {
+      apiRequests += 1;
+      syntheticApi(request, response);
+    }, []);
+
+    expect((await client.listTools()).tools).toHaveLength(0);
+    expect((await client.listPrompts()).prompts).toHaveLength(0);
+    const denied = await client.callTool({ name: 'get_monthly_summary', arguments: { month: '2026-10' } });
+    expect(denied.isError).toBe(true);
+    expect((denied as CallToolResult).content.some((item) =>
+      item.type === 'text' && /not authorized/i.test(item.text ?? ''),
+    )).toBe(true);
+    expect(apiRequests).toBe(0);
+  });
+
+
 });

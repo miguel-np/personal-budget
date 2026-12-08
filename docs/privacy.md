@@ -36,6 +36,12 @@ En el modo fiscal, los filtros seleccionables agrupan dominios institucionales (
 
 La aplicación no persiste consultas, documentos ni extractos. El texto consolidado BOE es informativo y las marcas de estado no certifican vigencia aplicable, derogaciones tácitas, reglas transitorias ni circunstancias individuales. PDF y otros formatos no admitidos no se interpretan.
 
+### MCP y clientes externos
+
+El servidor MCP utiliza transporte stdio local y **no entrega datos financieros por defecto**. El proceso solo publica y ejecuta las herramientas incluidas expresamente en `PERSONAL_BUDGET_MCP_ALLOWED_TOOLS`; una configuración ausente o vacía no autoriza herramientas ni prompts. Esta lista se configura en el entorno del proceso lanzado por el cliente MCP, no debe confundirse con un permiso de red.
+
+Autorizar una herramienta permite que su respuesta financiera llegue al cliente que la invoca. El cliente puede utilizar un modelo local o reenviar la información a un proveedor remoto; Personal Budget no puede observar ni imponer el tratamiento posterior. Antes de conceder permisos, revisa el cliente, el modelo y su proveedor, y limita la lista a las herramientas necesarias. Eliminar la variable y reiniciar el cliente revoca nuevas entregas, pero no recupera datos ya transmitidos.
+
 ### Otras conexiones externas
 
 El software puede establecer conexiones para descargar dependencias, imágenes de contenedor, actualizaciones y modelos. Revisa los endpoints y motores upstream que configures. Una garantía más fuerte requiere firewall con política de salida restringida después de instalar dependencias y modelos.

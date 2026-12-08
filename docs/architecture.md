@@ -51,7 +51,7 @@ Las peticiones sin cabeceras de procedencia de navegador se conservan para herra
 | Investigación web | Buscar el texto explícito aprobado por el usuario y devolver fuentes acotadas | Una única herramienta backend; sin contexto financiero, navegación general ni fetch arbitrario de páginas. |
 | Ollama | Generación local y tool calling compatible cuando se habilita una herramienta concreta | Modelo/runtime compatible requerido; no se le da red directa. |
 | SearXNG | Adaptador de búsqueda configurado por el operador | Local loopback o remoto HTTPS; puede remitir la consulta a motores upstream. |
-| MCP | Herramientas revisadas para clientes locales | Transporte stdio, solo lectura. |
+| MCP | Herramientas revisadas para clientes locales | Transporte stdio, solo lectura y denegación por defecto; el operador concede nombres exactos de herramientas. El cliente puede reenviar las respuestas a un proveedor externo. |
 
 ## Fuente de verdad y dominio financiero
 

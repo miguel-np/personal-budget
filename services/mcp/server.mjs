@@ -2,10 +2,14 @@ import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import { tools, MAX_CALLS, MAX_OUTPUT, exact, period, monthRange } from './tool-definitions.mjs';
 import { invoke } from './tool-executors.mjs';
-import { baseValid, timeoutValid } from './runtime-config.mjs';
+import { baseValid, timeoutValid, parseMcpAllowedTools } from './runtime-config.mjs';
 
 const VERSION = '2024-11-05';
 const MAX_LINE = 8192;
+const configuredPermissions = parseMcpAllowedTools(
+ process.env.PERSONAL_BUDGET_MCP_ALLOWED_TOOLS,
+ tools.map((tool) => tool.name),
+);
 
 const prompts = [
  {name:'monthly_financial_review',title:'Monthly financial review',description:'Review an explicit period against the previous period using deterministic summaries and findings.',arguments:[{name:'startDate',description:'Current period start, YYYY-MM-DD.',required:true},{name:'endDate',description:'Current period end, YYYY-MM-DD.',required:true},{name:'previousStartDate',description:'Previous comparison period start, YYYY-MM-DD.',required:true},{name:'previousEndDate',description:'Previous comparison period end, YYYY-MM-DD.',required:true}]},
@@ -14,6 +18,30 @@ const prompts = [
  {name:'recurring_payment_audit',title:'Recurring-payment audit',description:'Inspect historical recurring-payment candidates without treating them as confirmed subscriptions.',arguments:[{name:'startDate',description:'Historical period start, YYYY-MM-DD.',required:true},{name:'endDate',description:'Historical period end, YYYY-MM-DD.',required:true}]},
  {name:'wealth_review',title:'Net-worth review',description:'Review net-worth totals together with completeness and valuation coverage.',arguments:[]},
 ];
+
+const promptToolRequirements = new Map([
+ ['monthly_financial_review', ['compare_periods', 'get_spending_by_category', 'get_financial_findings']],
+ ['budget_coaching', ['get_budget_alerts', 'get_budget_improvement_context', 'simulate_budget_change']],
+ ['cash_flow_review', ['project_cash_flow']],
+ ['recurring_payment_audit', ['get_recurring_candidates']],
+ ['wealth_review', ['get_net_worth_summary']],
+]);
+
+/**
+ * Prompts without a declared, non-empty tool dependency list are denied.
+ * This keeps new prompts from becoming available through an empty-list fallback.
+ * @param {readonly { name: string }[]} candidates
+ * @param {Map<string, readonly string[]>} requirements
+ * @param {ReadonlySet<string>} allowedToolNames
+ */
+export function filterAuthorizedPrompts(candidates, requirements, allowedToolNames) {
+ return candidates.filter((prompt) => {
+  const requiredTools = requirements.get(prompt.name);
+  return requiredTools !== undefined &&
+   requiredTools.length > 0 &&
+   requiredTools.every((name) => allowedToolNames.has(name));
+ });
+}
 
 function parsePrompt(name,args) {
  if(name==='monthly_financial_review'){exact(args,['startDate','endDate','previousStartDate','previousEndDate']);period(args.startDate,args.endDate);period(args.previousStartDate,args.previousEndDate);return args;}
@@ -35,10 +63,10 @@ function error(id, code, message) {
  return { jsonrpc: '2.0', id, error: { code, message } };
 }
 
-async function promptResponse(id, params) {
+async function promptResponse(id, params, availablePromptNames) {
  const name = params?.name;
  const prompt = prompts.find((candidate) => candidate.name === name);
- if (!prompt) return error(id ?? null, -32602, 'Unknown prompt.');
+ if (!prompt || !availablePromptNames.has(name)) return error(id ?? null, -32602, 'Unknown or unauthorized prompt.');
  try {
   const args = parsePrompt(name, params?.arguments ?? {});
   return {
@@ -57,7 +85,7 @@ async function promptResponse(id, params) {
  }
 }
 
-async function toolCallResponse(id, params, incrementCalls) {
+async function toolCallResponse(id, params, incrementCalls, allowedToolNames) {
  if (incrementCalls() > MAX_CALLS) {
   return {
    jsonrpc: '2.0',
@@ -71,6 +99,13 @@ async function toolCallResponse(id, params, incrementCalls) {
    jsonrpc: '2.0',
    id,
    result: { isError: true, content: [{ type: 'text', text: 'Unknown tool; no action was taken.' }] }
+  };
+ }
+ if (!allowedToolNames.has(name)) {
+  return {
+   jsonrpc: '2.0',
+   id,
+   result: { isError: true, content: [{ type: 'text', text: 'Tool is not authorized by local configuration; no data was shared.' }] }
   };
  }
  try {
@@ -90,8 +125,13 @@ async function toolCallResponse(id, params, incrementCalls) {
  }
 }
 
-export function createMcpHandler() {
+/** @param {{ allowedTools?: readonly string[] }} [options] */
+export function createMcpHandler({ allowedTools = [] } = {}) {
  let calls = 0;
+ const allowedToolNames = new Set(allowedTools);
+ const availableTools = tools.filter((tool) => allowedToolNames.has(tool.name));
+ const availablePrompts = filterAuthorizedPrompts(prompts, promptToolRequirements, allowedToolNames);
+ const availablePromptNames = new Set(availablePrompts.map((prompt) => prompt.name));
  /** @type {Map<string, (id: unknown, params?: any) => unknown>} */
  const methods = new Map(/** @type {any} */ ([
   ['initialize', (id) => ({
@@ -100,14 +140,14 @@ export function createMcpHandler() {
    result: {
     protocolVersion: VERSION,
     capabilities: { tools: {}, prompts: {} },
-    serverInfo: { name: 'personal-budget-readonly', version: '0.2.0' }
+    serverInfo: { name: 'personal-budget-readonly', version: '0.3.0' }
    }
   })],
   ['ping', (id) => ({ jsonrpc: '2.0', id, result: {} })],
-  ['tools/list', (id) => ({ jsonrpc: '2.0', id, result: { tools } })],
-  ['prompts/list', (id) => ({ jsonrpc: '2.0', id, result: { prompts } })],
-  ['prompts/get', (id, params) => promptResponse(id, params)],
-  ['tools/call', (id, params) => toolCallResponse(id, params, () => ++calls)]
+  ['tools/list', (id) => ({ jsonrpc: '2.0', id, result: { tools: availableTools } })],
+  ['prompts/list', (id) => ({ jsonrpc: '2.0', id, result: { prompts: availablePrompts } })],
+  ['prompts/get', (id, params) => promptResponse(id, params, availablePromptNames)],
+  ['tools/call', (id, params) => toolCallResponse(id, params, () => ++calls, allowedToolNames)]
  ]));
 
  return async function handle(message) {
@@ -122,11 +162,18 @@ export function createMcpHandler() {
  };
 }
 
+/**
+ * @param {object} [options]
+ * @param {NodeJS.ReadStream} [options.inputStream]
+ * @param {NodeJS.WriteStream} [options.outputStream]
+ * @param {NodeJS.WriteStream} [options.errorStream]
+ * @param {(message: any) => Promise<any> | any} [options.handler]
+ */
 export function startMcpStdio({
  inputStream = process.stdin,
  outputStream = process.stdout,
  errorStream = process.stderr,
- handler = createMcpHandler()
+ handler
 } = {}) {
  if (!timeoutValid) {
   errorStream.write('PERSONAL_BUDGET_MCP_API_TIMEOUT_MS must be an integer from 100 to 30000.\n');
@@ -138,6 +185,12 @@ export function startMcpStdio({
   process.exitCode = 2;
   return null;
  }
+ if (!configuredPermissions.valid) {
+  errorStream.write('PERSONAL_BUDGET_MCP_ALLOWED_TOOLS contains an unknown, duplicate or invalid tool name.\n');
+  process.exitCode = 2;
+  return null;
+ }
+ const activeHandler = handler ?? createMcpHandler({ allowedTools: configuredPermissions.allowedTools });
  const input = createInterface({ input: inputStream, crlfDelay: Infinity });
  input.on('line', async line => {
   if (line.length > MAX_LINE) {
@@ -150,7 +203,7 @@ export function startMcpStdio({
    outputStream.write(JSON.stringify(error(null, -32700, 'Parse error')) + '\n');
    return;
   }
-  const result = await handler(message).catch(() => error(message?.id ?? null, -32603, 'Internal error'));
+  const result = await activeHandler(message).catch(() => error(message?.id ?? null, -32603, 'Internal error'));
   if (result) outputStream.write(JSON.stringify(result) + '\n');
  });
  return input;

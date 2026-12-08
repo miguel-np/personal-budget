@@ -2,8 +2,15 @@ import { PassThrough } from 'node:stream';
 import { createInterface } from 'node:readline';
 import { once } from 'node:events';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createMcpHandler, startMcpStdio } from '../server.mjs';
-import { isLoopbackApiUrl, isValidMcpTimeout } from '../runtime-config.mjs';
+import { createMcpHandler, startMcpStdio, filterAuthorizedPrompts } from '../server.mjs';
+import { isLoopbackApiUrl, isValidMcpTimeout, parseMcpAllowedTools } from '../runtime-config.mjs';
+
+const ALL_TOOL_NAMES = [
+ 'get_monthly_summary', 'get_spending_by_category', 'compare_periods', 'get_yearly_overview',
+ 'get_uncategorized_transactions', 'get_recurring_candidates', 'simulate_budget_change',
+ 'get_financial_findings', 'get_budget_alerts', 'get_budget_improvement_context',
+ 'project_cash_flow', 'get_net_worth_summary'
+];
 
 const summary = { currency: 'EUR', startDate: '2026-10-01', endDate: '2026-10-31', incomeMinor: 300000, expenseMinor: 5734, savingsMinor: 294266, savingsRatePercent: 98.09, transactionCount: 4, excludedTransferCount: 0, expensesByCategory: [{ categoryName: 'Comida', amountMinor: 4500, transactionCount: 1 }], warnings: [] };
 const transactions = [
@@ -72,7 +79,7 @@ async function callTool(
 let handler: ReturnType<typeof createMcpHandler>;
 let fetchMock: ReturnType<typeof fixtureFetch>;
 beforeEach(() => {
- handler = createMcpHandler();
+ handler = createMcpHandler({ allowedTools: ALL_TOOL_NAMES });
  fetchMock = fixtureFetch();
  vi.stubGlobal('fetch', fetchMock);
 });
@@ -91,6 +98,15 @@ describe('MCP runtime configuration', () => {
   expect(isValidMcpTimeout(99)).toBe(false);
   expect(isValidMcpTimeout(30001)).toBe(false);
   expect(isValidMcpTimeout(Number.NaN)).toBe(false);
+  expect(parseMcpAllowedTools(undefined, ALL_TOOL_NAMES)).toEqual({ valid: true, allowedTools: [] });
+  expect(parseMcpAllowedTools('', ALL_TOOL_NAMES)).toEqual({ valid: true, allowedTools: [] });
+  expect(parseMcpAllowedTools('get_monthly_summary,get_net_worth_summary', ALL_TOOL_NAMES)).toEqual({
+   valid: true, allowedTools: ['get_monthly_summary', 'get_net_worth_summary']
+  });
+  expect(parseMcpAllowedTools('*', ALL_TOOL_NAMES).valid).toBe(false);
+  expect(parseMcpAllowedTools('get_monthly_summary,unknown', ALL_TOOL_NAMES).valid).toBe(false);
+  expect(parseMcpAllowedTools('get_monthly_summary,get_monthly_summary', ALL_TOOL_NAMES).valid).toBe(false);
+  expect(parseMcpAllowedTools('get_monthly_summary,', ALL_TOOL_NAMES).valid).toBe(false);
  });
 });
 
@@ -104,6 +120,50 @@ describe('MCP protocol logic coverage', () => {
   expect(rpcResult(await handler(request('tools/list'))).tools).toHaveLength(12);
   expect(rpcResult(await handler(request('prompts/list'))).prompts).toHaveLength(5);
   expect(await handler(request('unknown/method'))).toMatchObject({ error: { code: -32601 } });
+ });
+
+
+ it('fails closed for prompts without explicit non-empty tool requirements', () => {
+  const candidates = [
+   { name: 'approved_prompt' },
+   { name: 'future_prompt_without_mapping' },
+   { name: 'empty_requirement_prompt' },
+  ];
+  const requirements = new Map([
+   ['approved_prompt', ['get_net_worth_summary']],
+   ['empty_requirement_prompt', []],
+  ]);
+  const available = filterAuthorizedPrompts(
+   candidates,
+   requirements,
+   new Set(['get_net_worth_summary']),
+  );
+  expect(available.map((prompt) => prompt.name)).toEqual(['approved_prompt']);
+ });
+
+ it('denies access by default and prevents direct invocation without a grant', async () => {
+  const denied = createMcpHandler();
+  expect(rpcResult(await denied(request('tools/list'))).tools).toEqual([]);
+  expect(rpcResult(await denied(request('prompts/list'))).prompts).toEqual([]);
+  const result = await denied(request('tools/call', { name: 'get_monthly_summary', arguments: { month: '2026-10' } }));
+  expect(rpcResult(result).isError).toBe(true);
+  expect(firstContentText(result)).toMatch(/not authorized/i);
+  expect(await denied(request('prompts/get', { name: 'wealth_review', arguments: {} }))).toMatchObject({
+   error: { code: -32602 }
+  });
+  expect(fetchMock).not.toHaveBeenCalled();
+ });
+
+ it('exposes prompts only when all their required tools are granted', async () => {
+  const limited = createMcpHandler({ allowedTools: ['get_net_worth_summary'] });
+  expect(rpcResult(await limited(request('tools/list'))).tools).toMatchObject([{ name: 'get_net_worth_summary' }]);
+  expect(rpcResult(await limited(request('prompts/list'))).prompts).toMatchObject([{ name: 'wealth_review' }]);
+  expect(rpcResult(await limited(request('prompts/list'))).prompts).toHaveLength(1);
+  expect(await limited(request('prompts/get', {
+   name: 'monthly_financial_review',
+   arguments: { startDate: '2026-10-01', endDate: '2026-10-31', previousStartDate: '2026-09-01', previousEndDate: '2026-09-30' }
+  }))).toMatchObject({ error: { code: -32602 } });
+  expect(promptTextFrom(await limited(request('prompts/get', { name: 'wealth_review', arguments: {} })))).toContain('get_net_worth_summary');
  });
 
  it('builds all prompts and validates prompt arguments', async () => {
