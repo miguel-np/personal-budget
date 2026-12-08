@@ -24,6 +24,10 @@ test('financial form groups are named and import mapping stays read-only before 
   await page.goto('/planning');
   await expect(page.getByRole('group', { name: 'Parámetros del escenario' })).toBeVisible();
 
+  await page.goto('/goals');
+  await expect(page.getByRole('group', { name: 'Datos del objetivo' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Datos del compromiso' })).toBeVisible();
+
   await page.goto('/movements');
   await expect(page.getByRole('heading', { name: 'Transacciones' })).toBeVisible();
   await page.getByRole('button', { name: 'Editar', exact: true }).first().click();
