@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 const fixtureApi = 'http://127.0.0.1:3000';
 
@@ -6,7 +6,7 @@ test.beforeEach(async ({ request }) => {
   await request.post(fixtureApi + '/__test__/reset');
 });
 
-async function loadSingleCsv(page: import('@playwright/test').Page): Promise<void> {
+async function loadSingleCsv(page: Page): Promise<void> {
   await page.goto('/movements');
   await page.getByRole('button', { name: /Importar CSV/ }).click();
   await page.getByLabel('Archivo CSV u OFX').setInputFiles({
