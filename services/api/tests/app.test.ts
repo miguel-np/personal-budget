@@ -2942,7 +2942,7 @@ describe('phase 2 financial utility APIs', () => {
     });
   });
 
-  it('keeps projected balances and deficit dates unknown if any selected account balance is unavailable', async () => {
+  it('keeps projected balances and deficit dates unknown when a selected balance is unavailable', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'personal-budget-cash-flow-'));
     temporaryDirectories.push(directory);
     const repository = createRepository({
@@ -3009,7 +3009,7 @@ describe('phase 2 financial utility APIs', () => {
     expect(nextPeriod.json().data.alerts[0].eventId).not.toBe(event.eventId);
   });
 
-  it('requires an explicit category classification and returns deterministic budget-improvement baselines', async () => {
+  it('requires category classification for deterministic budget-improvement baselines', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'personal-budget-improvements-'));
     temporaryDirectories.push(directory);
     const app = await createTestApp(createRepository(), { ...config, actualDataDir: directory });
