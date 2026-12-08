@@ -64,7 +64,7 @@ describe('Actual imported transaction reconciliation', () => {
       errors: [], added: [], updated: [],
     });
     expect(lookup.aqlQuery).toHaveBeenCalledOnce();
-    expect(getTransactions).not.toHaveBeenCalled();
+    expect(getTransactions).toHaveBeenCalledWith('account-1', '2026-09-10', '2026-10-10');
     expect(importTransactions).not.toHaveBeenCalled();
     expect(api.sync).toHaveBeenCalledOnce();
   });
@@ -90,8 +90,11 @@ describe('Actual imported transaction reconciliation', () => {
     const q = vi.fn(() => query as never);
     const aqlQuery = vi.fn(async () => ({ data: [row] }));
     const importTransactions = vi.fn(async () => ({ errors: [], added: ['unexpected-duplicate'], updated: [] }));
-    const getTransactions = vi.fn(async () => [] as readonly BudgetTransaction[]);
-    const api = createApi({ q, aqlQuery, getTransactions, importTransactions });
+    const getTransactions = vi.fn(async () => [row]);
+    const updateTransaction = vi.fn(async (_id: string, fields: TransactionStructureUpdate) => {
+      Object.assign(row, fields);
+    });
+    const api = createApi({ q, aqlQuery, getTransactions, updateTransaction, importTransactions });
     const adapter = new ActualBudgetAdapter(config, api);
 
     await expect(adapter.importTransactions('account-1', [{
@@ -100,7 +103,8 @@ describe('Actual imported transaction reconciliation', () => {
       payee_name: 'Supermercado',
       imported_payee: 'Supermercado',
       imported_id: 'bank:operation-1',
-    }], { dryRun: false })).resolves.toEqual({ errors: [], added: [], updated: [] });
+    }], { dryRun: false })).resolves.toEqual({ errors: [], added: [], updated: ['existing-import'] });
+    expect(updateTransaction).toHaveBeenCalledWith('existing-import', { date: '2026-10-10' });
 
     expect(q).toHaveBeenCalledWith('transactions');
     expect(query.filter).toHaveBeenCalledWith({
