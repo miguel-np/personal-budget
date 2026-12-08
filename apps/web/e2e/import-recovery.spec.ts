@@ -25,7 +25,7 @@ test('tab-delimited CSV can be mapped and previewed without writing', async ({ p
   await page.getByLabel('Archivo CSV u OFX').setInputFiles({
     name: 'extracto-tab-sintetico.csv',
     mimeType: 'text/csv',
-    buffer: Buffer.from('date\\tdescription\\tamount\\n2026-10-12\\tMovimiento tabulado sintético\\t12,50\\n'),
+    buffer: Buffer.from('date\tdescription\tamount\n2026-10-12\tMovimiento tabulado sintético\t12,50\n'),
   });
   const controls = page.locator('.csv-controls-top');
   await controls.getByLabel('Delimitador').selectOption('\\t');
