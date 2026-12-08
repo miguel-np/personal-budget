@@ -464,6 +464,92 @@ async function checkMarkdownFileLinks(file, relative, content) {
   return errors;
 }
 
+function markdownTableVersion(markdown, label) {
+  const row = markdown.split(/\r?\n/u).find((line) => {
+    if (!line.trimStart().startsWith('|')) return false;
+    const cells = line.split('|').map((cell) => cell.trim());
+    return (cells[1] ?? '').startsWith(label);
+  });
+  const value = row?.split('|').map((cell) => cell.trim())[2] ?? '';
+  return value.match(/\d+\.\d+\.\d+/u)?.[0];
+}
+
+export function evaluateVersionConsistency(input) {
+  const {
+    nvmrc, rootManifest, lockfile, adapterManifest, versionBaseline,
+    readme, contributing, installation, development, ciWorkflow, securityWorkflow,
+    mcpServer, mcpDoc,
+  } = input;
+  const errors = [];
+  const nodeVersion = nvmrc.trim();
+  const npmVersion = rootManifest.packageManager?.match(/^npm@([0-9]+\.[0-9]+\.[0-9]+)$/u)?.[1];
+  const actualApiVersion = rootManifest.dependencies?.['@actual-app/api'];
+  const nodeMajor = nodeVersion.split('.')[0];
+  const npmMajor = npmVersion?.split('.')[0];
+
+  if (!/^\d+\.\d+\.\d+$/u.test(nodeVersion)) errors.push('.nvmrc must contain one pinned Node.js semantic version.');
+  if (!npmVersion) errors.push('package.json must pin packageManager as npm@<version>.');
+  if (rootManifest.engines?.node !== '>=' + nodeVersion + ' <' + (Number(nodeMajor) + 1)) {
+    errors.push('package.json engines.node does not match .nvmrc.');
+  }
+  if (npmVersion && rootManifest.engines?.npm !== '>=' + npmVersion + ' <' + (Number(npmMajor) + 1)) {
+    errors.push('package.json engines.npm does not match packageManager.');
+  }
+
+  const lockedRoot = lockfile.packages?.[''];
+  if (lockedRoot?.engines?.node !== rootManifest.engines?.node ||
+      lockedRoot?.engines?.npm !== rootManifest.engines?.npm) {
+    errors.push('package-lock.json root engines do not match package.json.');
+  }
+  if (lockedRoot?.dependencies?.['@actual-app/api'] !== actualApiVersion) {
+    errors.push('package-lock.json root Actual API version does not match package.json.');
+  }
+  if (adapterManifest.dependencies?.['@actual-app/api'] !== actualApiVersion) {
+    errors.push('services/actual-adapter/package.json Actual API version does not match the root manifest.');
+  }
+  if (lockfile.packages?.['services/actual-adapter']?.dependencies?.['@actual-app/api'] !== actualApiVersion) {
+    errors.push('package-lock.json Actual adapter version does not match its workspace manifest.');
+  }
+
+  const baselineNode = markdownTableVersion(versionBaseline, 'Node.js');
+  const baselineNpm = markdownTableVersion(versionBaseline, 'npm CLI');
+  const baselineActual = markdownTableVersion(versionBaseline, 'Actual Budget server');
+  const baselineApi = markdownTableVersion(versionBaseline, '@actual-app/api');
+  if (baselineNode !== nodeVersion) errors.push('docs/version-baseline.md Node.js version does not match .nvmrc.');
+  if (baselineNpm !== npmVersion) errors.push('docs/version-baseline.md npm version does not match packageManager.');
+  if (baselineActual !== actualApiVersion) errors.push('docs/version-baseline.md Actual server version does not match the pinned SDK target.');
+  if (baselineApi !== actualApiVersion) errors.push('docs/version-baseline.md Actual API version does not match package.json.');
+
+  if (markdownTableVersion(readme, 'Node.js') !== nodeVersion) errors.push('README.md Node.js requirement does not match .nvmrc.');
+  if (markdownTableVersion(readme, 'npm') !== npmVersion) errors.push('README.md npm requirement does not match packageManager.');
+  if (!readme.includes(actualApiVersion ?? '')) errors.push('README.md does not mention the pinned Actual server/API target version.');
+
+  for (const [file, content] of [
+    ['CONTRIBUTING.md', contributing],
+    ['docs/installation.md', installation],
+    ['docs/development.md', development],
+  ]) {
+    if (!content.includes(nodeVersion)) errors.push(file + ' does not mention the pinned Node.js version.');
+    if (!npmVersion || !content.includes(npmVersion)) errors.push(file + ' does not mention the pinned npm version.');
+  }
+  if (!installation.includes(actualApiVersion ?? '')) {
+    errors.push('docs/installation.md does not mention the pinned Actual API target version.');
+  }
+  if (npmVersion && !ciWorkflow.includes('npm install --global npm@' + npmVersion)) {
+    errors.push('.github/workflows/ci.yml does not install the pinned npm CLI version.');
+  }
+  if (npmVersion && !securityWorkflow.includes('npm install --global npm@' + npmVersion)) {
+    errors.push('.github/workflows/security.yml does not install the pinned npm CLI version.');
+  }
+
+  const serverVersion = mcpServer.match(/serverInfo\s*:\s*\{[^}]*version:\s*['"]([^'"]+)['"]/su)?.[1];
+  const tick = String.fromCharCode(96);
+  if (!serverVersion || !mcpDoc.includes('versión de servidor ' + tick + serverVersion + tick)) {
+    errors.push('docs/mcp.md server version does not match services/mcp/server.mjs.');
+  }
+  return errors;
+}
+
 function checkDocumentedCommands(relative, content, rootScripts, workspaceScripts) {
   const errors = [];
   for (const { script, suffix } of extractNpmCommands(content)) {
@@ -484,6 +570,30 @@ async function checkDocumentation() {
   const errors = [];
   const markdownFiles = await walkFiles(ROOT, (file) => file.toLowerCase().endsWith('.md'));
   const rootManifest = JSON.parse(await readFile(path.join(ROOT, 'package.json'), 'utf8'));
+  const lockfile = JSON.parse(await readFile(path.join(ROOT, 'package-lock.json'), 'utf8'));
+  const adapterManifest = JSON.parse(await readFile(path.join(ROOT, 'services/actual-adapter/package.json'), 'utf8'));
+  const readDocument = (filePath) => readFile(path.join(ROOT, filePath), 'utf8');
+  const [
+    nvmrc, versionBaseline, readme, contributing, installation, development,
+    ciWorkflow, securityWorkflow, mcpServer, mcpDoc,
+  ] = await Promise.all([
+    readDocument('.nvmrc'),
+    readDocument('docs/version-baseline.md'),
+    readDocument('README.md'),
+    readDocument('CONTRIBUTING.md'),
+    readDocument('docs/installation.md'),
+    readDocument('docs/development.md'),
+    readDocument('.github/workflows/ci.yml'),
+    readDocument('.github/workflows/security.yml'),
+    readDocument('services/mcp/server.mjs'),
+    readDocument('docs/mcp.md'),
+  ]);
+  errors.push(...evaluateVersionConsistency({
+    nvmrc, rootManifest, lockfile, adapterManifest, versionBaseline,
+    readme, contributing, installation, development, ciWorkflow, securityWorkflow,
+    mcpServer, mcpDoc,
+  }));
+
   const rootScripts = new Set(Object.keys(rootManifest.scripts ?? {}));
   const workspaceScripts = new Map();
 
