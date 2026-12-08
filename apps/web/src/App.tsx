@@ -258,7 +258,7 @@ function ErrorNotice({ title, message, onRetry }: { title: string; message: stri
     <FeedbackMessage
       tone="error"
       title={title}
-      action={onRetry ? <button className="button secondary" type="button" onClick={onRetry}>Reintentar</button> : undefined}
+      action={onRetry ? <button className="button secondary" type="button" onClick={onRetry}>Reintentar</button> : null}
     >
       {message}
     </FeedbackMessage>
