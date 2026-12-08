@@ -56,6 +56,8 @@ test('generates GitHub-style heading anchors including accents, duplicates and e
   assert.equal(anchors.has('legacy-section'), true);
   assert.equal(anchors.has('not-a-real-heading'), false);
   assert.equal(slugifyGitHubHeading('A/B — C'), 'ab-c');
+  assert.equal(slugifyGitHubHeading('<script>alert(1)</script>'), 'scriptalert1script');
+  assert.equal(slugifyGitHubHeading('A &amp; B'), 'a-amp-b');
 });
 
 test('runtime, dependency and critical documentation versions stay synchronized', () => {
