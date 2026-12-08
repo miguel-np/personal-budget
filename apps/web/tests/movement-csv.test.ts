@@ -52,8 +52,10 @@ describe('buildCsvRecords', () => {
     const columns = { ...EMPTY_COLUMNS, date: '0', description: '1', amount: '2', sourceId: '3' };
     const rows = [['2026-10-01', 'Café', '-1,15', 'FITID-Private-123']];
     const first = await buildCsvRecords(rows, categories, options({ columns }));
-    const reordered = await buildCsvRecords([['2026-10-01', 'Café', '-1,15', ' fitid-private-123 ']], categories, options({ columns }));
-    expect(first.records[0]?.imported_id).toBe(reordered.records[0]?.imported_id);
+    const trimmed = await buildCsvRecords([['2026-10-01', 'Café', '-1,15', ' FITID-Private-123 ']], categories, options({ columns }));
+    const caseVariant = await buildCsvRecords([['2026-10-01', 'Café', '-1,15', 'fitid-private-123']], categories, options({ columns }));
+    expect(first.records[0]?.imported_id).toBe(trimmed.records[0]?.imported_id);
+    expect(first.records[0]?.imported_id).not.toBe(caseVariant.records[0]?.imported_id);
     expect(first.records[0]?.imported_id).not.toContain('FITID-Private-123');
   });
 
