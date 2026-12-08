@@ -11,6 +11,12 @@
       "to": "26.11.0",
       "status": "verified",
       "evidence": "Verified in PR #139: CI run 712 on 2026-11-22 completed the isolated 26.10.0 → 26.11.0 upgrade, financial inventory and linked-transaction acceptance, category batch acceptance, explicit backup restoration, injected post-start failure and second explicit recovery; all steps passed."
+    },
+    {
+      "from": "26.11.0",
+      "to": "26.12.0",
+      "status": "verified",
+      "evidence": "Verified in PR #213: CI run 48064526490 on 2026-12-08 completed the isolated 26.11.0 → 26.12.0 upgrade, synthetic financial inventory and linked-transaction acceptance, category batch acceptance, import idempotency, explicit synthetic recovery and injected post-start failure; all checks passed."
     }
   ]
 }

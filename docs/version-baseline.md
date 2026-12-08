@@ -8,8 +8,8 @@
 |---|---:|---|
 | Node.js Active LTS | 26.14.0 | [Release de seguridad](https://nodejs.org/en/blog/release/v26.14.0) · [Calendario](https://nodejs.org/en/about/previous-releases) |
 | npm | 11.21.3 | [Incluido en Node.js 26.14.0](https://nodejs.org/en/download/archive/v26.14.0) |
-| Actual Budget server | 26.11.0 | [Release](https://github.com/actualbudget/actual/releases/tag/v26.11.0) |
-| @actual-app/api | 26.11.0 | [API oficial](https://actualbudget.org/docs/api/) |
+| Actual Budget server | 26.12.0 | [Release](https://github.com/actualbudget/actual/releases/tag/v26.12.0) |
+| @actual-app/api | 26.12.0 | [API oficial](https://actualbudget.org/docs/api/) |
 | Fastify | 5.12.8 | [Release](https://github.com/fastify/fastify/releases/tag/v5.12.8) · [Política LTS](https://fastify.dev/docs/latest/Reference/LTS/) |
 | @fastify/helmet | 13.2.1 | [NPM](https://www.npmjs.com/package/@fastify/helmet) |
 | Zod | 4.6.7 | [NPM](https://www.npmjs.com/package/zod) |
@@ -23,12 +23,13 @@
 | ESLint | 10.16.0 | [Versiones ESLint](https://eslint.org/docs/latest/versions/) |
 | minimatch (override, desarrollo) | 11.0.10 | [NPM](https://www.npmjs.com/package/minimatch) · [auditoría de seguridad](security-audit.md) |
 
-## Actual Budget 26.11.0
+## Actual Budget 26.12.0
 
-- El servidor y `@actual-app/api` se actualizan conjuntamente a 26.11.0. La versión corrige actualizaciones parciales de categorías/grupos que omitían `name`, preserva la categoría en transferencias entre cuentas on-budget/off-budget y conserva el importe y categoría de hijos de movimientos divididos en actualizaciones parciales. También corrige el guardado seguro del presupuesto y mejora el uso de memoria con presupuestos grandes. [Notas oficiales](https://actualbudget.org/blog/release-26.11.0/).
-- La release restringe los puentes SimpleFIN privados mediante una allowlist administrativa para mitigar SSRF. Este proyecto no configura un puente SimpleFIN privado ni inicia sincronización bancaria; no se habilita una excepción de allowlist.
-- `compose.yaml` mantiene 26.10.0 como origen predeterminado para impedir que un `docker compose up` omita el preflight y el backup cifrado. `scripts/safe-update.ts` fija `ACTUAL_IMAGE=26.11.0` en `.env` solo después de crear y verificar el backup.
-- La transición 26.10.0 → 26.11.0 está verificada por CI en PR #139 (run 712, 22-nov-2026): upgrade sintético, inventario, transferencias, splits, edición de categorías, restauración explícita del backup y recuperación tras un fallo inyectado. La evidencia queda registrada en `docs/update-compatibility.json`.
+- El servidor y `@actual-app/api` se actualizan conjuntamente a 26.12.0. La release añade claves API revocables por presupuesto, presupuestos hasta cinco años, filtros inclusivos «is between», informes trimestrales y etiquetas en móvil, además de correcciones de sincronización, búsqueda y edición. [Notas oficiales](https://actualbudget.org/blog/release-26.12.0/).
+- Actual habilita Enable Banking y Akahu para todos los usuarios en esta release. Personal Budget no activa sincronización bancaria ni configura credenciales de proveedores; la actualización no habilita esas integraciones.
+- La release corrige el escalado de importes en divisas sin decimales (por ejemplo, JPY, KRW y rial). Según las notas oficiales, algunos importes de presupuestos, reglas y programaciones introducidos antes de la corrección pueden requerir volver a introducirse; no se automatiza ninguna modificación de valores existentes.
+- `compose.yaml` conserva 26.10.0 como origen predeterminado para impedir que `docker compose up` omita el control de transición. El servidor y SDK de la aplicación tienen como objetivo 26.12.0.
+- La transición 26.10.0 → 26.11.0 ya está verificada por CI (PR #139, run 712). La transición 26.11.0 → 26.12.0 está verificada por CI en PR #213 (run 48064526490, 8-dic-2026): upgrade sintético, inventario, transferencias, splits, aceptación de categorías/importaciones y recuperación tras fallo inyectado. La prueba utiliza únicamente un presupuesto sintético aislado; no accede a datos de clientes.
 
 ## Actualizaciones de seguridad de noviembre de 2026
 

@@ -118,7 +118,7 @@ Abre **http://localhost:5006** en el navegador de Windows. Completa la configura
 
 En los ajustes avanzados del presupuesto, localiza su **Sync ID**. Lo necesitarás en el siguiente paso.
 
-**Importante sobre versiones:** Compose conserva Actual Budget 26.10.0 como versión de origen para que las actualizaciones pasen por el procedimiento seguro. La API del proyecto está fijada a 26.11.0. No cambies manualmente el tag de la imagen ni ejecutes un `docker pull` para saltarte el backup y las comprobaciones. Utiliza [Actualizaciones seguras](safe-updates.md).
+**Importante sobre versiones:** Compose conserva Actual Budget 26.10.0 como versión de origen para que las actualizaciones pasen por el procedimiento controlado. La API del proyecto está fijada a 26.12.0. No cambies manualmente el tag de la imagen ni ejecutes un `docker pull` para saltarte la matriz de compatibilidad. Utiliza [Actualizaciones seguras](safe-updates.md).
 
 Consulta también la [instalación oficial de Actual Budget](https://actualbudget.org/docs/install/).
 
@@ -142,23 +142,20 @@ El resto de valores puede conservar los defaults de `.env.example`. Las funcione
 
 ## 7. Alinear el servidor Actual con el SDK
 
-El proyecto instala `@actual-app/api` 26.11.0. Compose inicia inicialmente Actual 26.10.0 de forma deliberada: esa es la versión de origen del procedimiento de actualización segura. **Antes de iniciar Personal Budget por primera vez, completa la transición verificada a 26.11.0** para mantener alineadas las versiones del servidor y del SDK.
+El proyecto instala `@actual-app/api` 26.12.0. Compose inicia inicialmente Actual 26.10.0 de forma deliberada: esa es la versión de origen del procedimiento de actualización segura. Antes de iniciar Personal Budget, el servidor y el SDK deben quedar en la misma versión.
 
-Ejecuta primero el preflight:
+Si el servidor está en 26.10.0, aplica las transiciones verificadas en orden: primero 26.10.0 → 26.11.0 y después 26.11.0 → 26.12.0. Si ya está en 26.11.0, aplica solo la segunda. No ejecutes una actualización si ya está en 26.12.0.
+
+Para cada transición, ejecuta el preflight y la actualización correspondiente. Por ejemplo, desde 26.10.0:
 
 ```bash
 npm run update:actual -- preflight --to actualbudget/actual-server:26.11.0
-```
-
-Si termina correctamente, aplica la actualización:
-
-```bash
 npm run update:actual -- update --to actualbudget/actual-server:26.11.0 --confirm
+npm run update:actual -- preflight --to actualbudget/actual-server:26.12.0
+npm run update:actual -- update --to actualbudget/actual-server:26.12.0 --confirm
 ```
 
-El script crea y verifica un backup cifrado antes de cambiar la imagen y guarda la versión de destino en `.env`. Si el preflight indica que `ACTUAL_IMAGE` está exportada en la terminal, ejecuta `unset ACTUAL_IMAGE` y repite el preflight. No cambies manualmente el tag de Compose.
-
-Si Actual ya está en 26.11.0, omite este paso. Ante cualquier error, detente y sigue [Actualizaciones seguras](safe-updates.md); no borres datos ni backups.
+La matriz de compatibilidad y las instrucciones vigentes están en [Actualizaciones seguras](safe-updates.md). No cambies manualmente el tag de Compose. La transición 26.11.0 → 26.12.0 ya figura como verificada en la matriz mediante aceptación sintética de CI.
 
 ## 8. Comprobar la instalación
 

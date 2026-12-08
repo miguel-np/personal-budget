@@ -6,6 +6,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ### Changed
 - Se actualiza el runtime de desarrollo y CI a Node.js 26.14.0 LTS con npm 11.21.3; se sincronizan `engines`, el diagnóstico local, las pruebas y la documentación de instalación.
+- Actual Budget server y `@actual-app/api` pasan conjuntamente a 26.12.0; la transición 26.11.0 → 26.12.0 supera la aceptación de CI con un presupuesto sintético aislado.
 
 ### Fixed
 - CSV/OFX: parser CSV con UTF-8 estricto y límites de bytes, filas, columnas y celdas; identidad CSV SHA-256 estable por cuenta/operación; diagnóstico de filas inválidas y duplicados con decisión explícita; rechazo de identidades de origen incompatibles y campos OFX singleton repetidos.

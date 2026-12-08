@@ -224,7 +224,7 @@ async function verifyLinkedTransactionEditing(): Promise<void> {
     const sourceAccount = accounts.find((candidate) => candidate.id === expected.accountId);
     if (!sourceAccount) throw new Error('Synthetic source account could not be downloaded for linked-edit acceptance.');
 
-    // Actual 26.11.0: partial category/group updates must not require a name field.
+    // Actual 26.11.0 behavior must remain intact after the 26.12.0 upgrade: partial category/group updates do not require a name field.
     await api.updateCategory(expected.categoryId, { group_id: expected.categoryTargetGroupId });
     await api.sync();
     let category = (await api.getCategories()).find((item) => item.id === expected.categoryId);
