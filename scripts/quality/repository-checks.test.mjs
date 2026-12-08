@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildComplexityLintArgs, evaluateComplexityDiagnostics, evaluateFileBudget, evaluateVersionConsistency, extractMarkdownAnchors, extractMarkdownLinkTargets, extractMarkdownLinks, extractNpmCommands, getImportBoundaryViolation, getManifestBoundaryViolations, slugifyGitHubHeading } from './repository-checks.mjs';
+import { buildComplexityLintArgs, evaluateComplexityDiagnostics, evaluateFileBudget, getImportBoundaryViolation, getManifestBoundaryViolations } from './repository-checks.mjs';
+import { evaluateVersionConsistency, extractMarkdownAnchors, extractMarkdownLinkTargets, extractMarkdownLinks, slugifyGitHubHeading } from './documentation-checks.mjs';
 
 test('extracts local Markdown links and ignores code examples and external URLs', () => {
   const markdown = [
@@ -76,19 +77,22 @@ test('runtime, dependency and critical documentation versions stay synchronized'
       },
     },
     adapterManifest: { dependencies: { '@actual-app/api': '26.12.0' } },
+    composeYaml: 'image: ${ACTUAL_IMAGE:-actualbudget/actual-server:26.10.0}',
+    safeUpdates: 'Compose 26.10.0 is the controlled source image',
     versionBaseline: [
       '| Node.js Active LTS | 26.14.0 |',
       '| npm CLI | 12.2.3 |',
       '| Actual Budget server | 26.12.0 |',
       '| @actual-app/api | 26.12.0 |',
+      'Compose conserva 26.10.0 como origen controlado',
     ].join('\n'),
     readme: [
       '| Node.js | 26.14.0 |',
       '| npm | 12.2.3 |',
-      '| Actual Budget server / API | 26.12.0 como versión objetivo |',
+      '| Actual Budget server / API | 26.12.0 como versión objetivo; Compose conserva 26.10.0 como origen |',
     ].join('\n'),
     contributing: 'Node.js 26.14.0 y npm 12.2.3',
-    installation: 'Node.js 26.14.0 y npm 12.2.3; API 26.12.0',
+    installation: 'Node.js 26.14.0 y npm 12.2.3; API 26.12.0; Compose 26.10.0',
     development: 'Node.js 26.14.0 y npm 12.2.3',
     ciWorkflow: 'npm install --global npm@12.2.3',
     securityWorkflow: 'npm install --global npm@12.2.3',
