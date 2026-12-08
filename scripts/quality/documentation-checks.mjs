@@ -84,91 +84,131 @@ function markdownTableVersion(markdown, label) {
   return value.match(/\d+\.\d+\.\d+/u)?.[0];
 }
 
-export function evaluateVersionConsistency(input) {
-  const {
-    nvmrc, rootManifest, lockfile, adapterManifest, versionBaseline,
-    readme, contributing, installation, development, ciWorkflow, securityWorkflow,
-    mcpServer, mcpDoc, composeYaml, safeUpdates,
-  } = input;
-  const errors = [];
-  const nodeVersion = nvmrc.trim();
-  const npmVersion = rootManifest.packageManager?.match(/^npm@([0-9]+\.[0-9]+\.[0-9]+)$/u)?.[1];
-  const actualApiVersion = rootManifest.dependencies?.['@actual-app/api'];
-  const nodeMajor = nodeVersion.split('.')[0];
-  const npmMajor = npmVersion?.split('.')[0];
+function getPinnedVersions(input) {
+  const nodeVersion = input.nvmrc.trim();
+  const npmVersion = input.rootManifest.packageManager?.match(/^npm@([0-9]+\.[0-9]+\.[0-9]+)$/u)?.[1];
+  const actualApiVersion = input.rootManifest.dependencies?.['@actual-app/api'];
+  return { nodeVersion, npmVersion, actualApiVersion };
+}
 
-  if (!/^\d+\.\d+\.\d+$/u.test(nodeVersion)) errors.push('.nvmrc must contain one pinned Node.js semantic version.');
-  if (!npmVersion) errors.push('package.json must pin packageManager as npm@<version>.');
-  if (rootManifest.engines?.node !== '>=' + nodeVersion + ' <' + (Number(nodeMajor) + 1)) {
+function evaluateRuntimePinning(input, pinned) {
+  const errors = [];
+  const nodeMajor = pinned.nodeVersion.split('.')[0];
+  const npmMajor = pinned.npmVersion?.split('.')[0];
+  if (!/^\d+\.\d+\.\d+$/u.test(pinned.nodeVersion)) {
+    errors.push('.nvmrc must contain one pinned Node.js semantic version.');
+  }
+  if (!pinned.npmVersion) errors.push('package.json must pin packageManager as npm@<version>.');
+  if (input.rootManifest.engines?.node !== '>=' + pinned.nodeVersion + ' <' + (Number(nodeMajor) + 1)) {
     errors.push('package.json engines.node does not match .nvmrc.');
   }
-  if (npmVersion && rootManifest.engines?.npm !== '>=' + npmVersion + ' <' + (Number(npmMajor) + 1)) {
+  if (pinned.npmVersion && input.rootManifest.engines?.npm !== '>=' + pinned.npmVersion + ' <' + (Number(npmMajor) + 1)) {
     errors.push('package.json engines.npm does not match packageManager.');
   }
+  return errors;
+}
 
-  const lockedRoot = lockfile.packages?.[''];
-  if (lockedRoot?.engines?.node !== rootManifest.engines?.node ||
-      lockedRoot?.engines?.npm !== rootManifest.engines?.npm) {
+function evaluateLockfilePinning(input, pinned) {
+  const errors = [];
+  const lockedRoot = input.lockfile.packages?.[''];
+  if (lockedRoot?.engines?.node !== input.rootManifest.engines?.node ||
+      lockedRoot?.engines?.npm !== input.rootManifest.engines?.npm) {
     errors.push('package-lock.json root engines do not match package.json.');
   }
-  if (lockedRoot?.dependencies?.['@actual-app/api'] !== actualApiVersion) {
+  if (lockedRoot?.dependencies?.['@actual-app/api'] !== pinned.actualApiVersion) {
     errors.push('package-lock.json root Actual API version does not match package.json.');
   }
-  if (adapterManifest.dependencies?.['@actual-app/api'] !== actualApiVersion) {
+  if (input.adapterManifest.dependencies?.['@actual-app/api'] !== pinned.actualApiVersion) {
     errors.push('services/actual-adapter/package.json Actual API version does not match the root manifest.');
   }
-  if (lockfile.packages?.['services/actual-adapter']?.dependencies?.['@actual-app/api'] !== actualApiVersion) {
+  if (input.lockfile.packages?.['services/actual-adapter']?.dependencies?.['@actual-app/api'] !== pinned.actualApiVersion) {
     errors.push('package-lock.json Actual adapter version does not match its workspace manifest.');
   }
+  return errors;
+}
 
-  const baselineNode = markdownTableVersion(versionBaseline, 'Node.js');
-  const baselineNpm = markdownTableVersion(versionBaseline, 'npm CLI');
-  const baselineActual = markdownTableVersion(versionBaseline, 'Actual Budget server');
-  const baselineApi = markdownTableVersion(versionBaseline, '@actual-app/api');
-  if (baselineNode !== nodeVersion) errors.push('docs/version-baseline.md Node.js version does not match .nvmrc.');
-  if (baselineNpm !== npmVersion) errors.push('docs/version-baseline.md npm version does not match packageManager.');
-  if (baselineActual !== actualApiVersion) errors.push('docs/version-baseline.md Actual server version does not match the pinned SDK target.');
-  if (baselineApi !== actualApiVersion) errors.push('docs/version-baseline.md Actual API version does not match package.json.');
+function evaluateBaselinePinning(input, pinned) {
+  const errors = [];
+  const baselineNode = markdownTableVersion(input.versionBaseline, 'Node.js');
+  const baselineNpm = markdownTableVersion(input.versionBaseline, 'npm CLI');
+  const baselineActual = markdownTableVersion(input.versionBaseline, 'Actual Budget server');
+  const baselineApi = markdownTableVersion(input.versionBaseline, '@actual-app/api');
+  if (baselineNode !== pinned.nodeVersion) errors.push('docs/version-baseline.md Node.js version does not match .nvmrc.');
+  if (baselineNpm !== pinned.npmVersion) errors.push('docs/version-baseline.md npm version does not match packageManager.');
+  if (baselineActual !== pinned.actualApiVersion) errors.push('docs/version-baseline.md Actual server version does not match the pinned SDK target.');
+  if (baselineApi !== pinned.actualApiVersion) errors.push('docs/version-baseline.md Actual API version does not match package.json.');
+  return errors;
+}
 
-  if (markdownTableVersion(readme, 'Node.js') !== nodeVersion) errors.push('README.md Node.js requirement does not match .nvmrc.');
-  if (markdownTableVersion(readme, 'npm') !== npmVersion) errors.push('README.md npm requirement does not match packageManager.');
-  if (!readme.includes(actualApiVersion ?? '')) errors.push('README.md does not mention the pinned Actual server/API target version.');
-
-  for (const [file, content] of [
-    ['CONTRIBUTING.md', contributing],
-    ['docs/installation.md', installation],
-    ['docs/development.md', development],
-  ]) {
-    if (!content.includes(nodeVersion)) errors.push(file + ' does not mention the pinned Node.js version.');
-    if (!npmVersion || !content.includes(npmVersion)) errors.push(file + ' does not mention the pinned npm version.');
+function evaluateGuidePinning(input, pinned) {
+  const errors = [];
+  if (markdownTableVersion(input.readme, 'Node.js') !== pinned.nodeVersion) {
+    errors.push('README.md Node.js requirement does not match .nvmrc.');
   }
-  if (!installation.includes(actualApiVersion ?? '')) {
+  if (markdownTableVersion(input.readme, 'npm') !== pinned.npmVersion) {
+    errors.push('README.md npm requirement does not match packageManager.');
+  }
+  if (!pinned.actualApiVersion || !input.readme.includes(pinned.actualApiVersion)) {
+    errors.push('README.md does not mention the pinned Actual server/API target version.');
+  }
+  const guides = [
+    ['CONTRIBUTING.md', input.contributing],
+    ['docs/installation.md', input.installation],
+    ['docs/development.md', input.development],
+  ];
+  for (const [file, content] of guides) {
+    if (!content.includes(pinned.nodeVersion)) errors.push(file + ' does not mention the pinned Node.js version.');
+    if (!pinned.npmVersion || !content.includes(pinned.npmVersion)) errors.push(file + ' does not mention the pinned npm version.');
+  }
+  if (!pinned.actualApiVersion || !input.installation.includes(pinned.actualApiVersion)) {
     errors.push('docs/installation.md does not mention the pinned Actual API target version.');
   }
+  if (pinned.npmVersion && !input.ciWorkflow.includes('npm install --global npm@' + pinned.npmVersion)) {
+    errors.push('.github/workflows/ci.yml does not install the pinned npm CLI version.');
+  }
+  if (pinned.npmVersion && !input.securityWorkflow.includes('npm install --global npm@' + pinned.npmVersion)) {
+    errors.push('.github/workflows/security.yml does not install the pinned npm CLI version.');
+  }
+  return errors;
+}
 
-  const composeVersion = composeYaml.match(/image:\s*\$\{ACTUAL_IMAGE:-actualbudget\/actual-server:([0-9]+\.[0-9]+\.[0-9]+)/u)?.[1];
+function evaluateComposePinning(input) {
+  const errors = [];
+  const composeVersion = input.composeYaml.match(/image:\s*\$\{ACTUAL_IMAGE:-actualbudget\/actual-server:([0-9]+\.[0-9]+\.[0-9]+)/u)?.[1];
   if (!composeVersion) errors.push('compose.yaml must expose the explicit Actual fallback image version.');
-  for (const [file, content] of [
-    ['README.md', readme],
-    ['docs/version-baseline.md', versionBaseline],
-    ['docs/installation.md', installation],
-    ['docs/safe-updates.md', safeUpdates],
-  ]) {
+  const documents = [
+    ['README.md', input.readme],
+    ['docs/version-baseline.md', input.versionBaseline],
+    ['docs/installation.md', input.installation],
+    ['docs/safe-updates.md', input.safeUpdates],
+  ];
+  for (const [file, content] of documents) {
     if (!composeVersion || !content.includes(composeVersion)) {
       errors.push(file + ' does not document the intentional Compose Actual source version.');
     }
   }
-  if (npmVersion && !ciWorkflow.includes('npm install --global npm@' + npmVersion)) {
-    errors.push('.github/workflows/ci.yml does not install the pinned npm CLI version.');
-  }
-  if (npmVersion && !securityWorkflow.includes('npm install --global npm@' + npmVersion)) {
-    errors.push('.github/workflows/security.yml does not install the pinned npm CLI version.');
-  }
+  return errors;
+}
 
-  const serverVersion = mcpServer.match(/serverInfo\s*:\s*\{[^}]*version:\s*['"]([^'"]+)['"]/su)?.[1];
+function evaluateMcpPinning(input) {
+  const errors = [];
+  const serverVersion = input.mcpServer.match(/serverInfo\s*:\s*\{[^}]*version:\s*['"]([^'"]+)['"]/su)?.[1];
   const tick = String.fromCharCode(96);
-  if (!serverVersion || !mcpDoc.includes('versión de servidor ' + tick + serverVersion + tick)) {
+  if (!serverVersion || !input.mcpDoc.includes('versión de servidor ' + tick + serverVersion + tick)) {
     errors.push('docs/mcp.md server version does not match services/mcp/server.mjs.');
   }
   return errors;
 }
+
+export function evaluateVersionConsistency(input) {
+  const pinned = getPinnedVersions(input);
+  return [
+    ...evaluateRuntimePinning(input, pinned),
+    ...evaluateLockfilePinning(input, pinned),
+    ...evaluateBaselinePinning(input, pinned),
+    ...evaluateGuidePinning(input, pinned),
+    ...evaluateComposePinning(input),
+    ...evaluateMcpPinning(input),
+  ];
+}
+
