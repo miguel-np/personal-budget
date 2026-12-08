@@ -163,7 +163,7 @@ function collectCsvCandidates(
     const rowNumber = index + 2;
     const parsed = rowCandidate(row, rowNumber, options, categoryMap);
     if (parsed.candidate) candidates.push(parsed.candidate);
-    else rejected.push(...parsed.rejected.map((reason) => ({ rowNumber, reason })));
+    else rejected.push({ rowNumber, reason: parsed.rejected.join('; ') });
   }
   return { candidates, rejected };
 }
@@ -235,7 +235,7 @@ function createCsvImportRecords(
   for (const candidate of candidates) {
     const identity = candidate.identityKey;
     const isDuplicateGroup = duplicateRows.has(candidate.rowNumber);
-    if (isDuplicateGroup && duplicatePolicy === 'omit' && emitted.has(identity)) continue;
+    if (isDuplicateGroup && duplicatePolicy !== 'keep' && emitted.has(identity)) continue;
     const copyNumber = (occurrence.get(identity) ?? 0) + 1;
     occurrence.set(identity, copyNumber);
     const baseId = 'personal-budget-csv:' + digestByIdentity.get(identity)!;
