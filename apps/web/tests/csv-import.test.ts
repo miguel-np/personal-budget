@@ -51,6 +51,11 @@ describe('CSV parsing helpers', () => {
     expect(parseCsvMoney('1.234,56', ',')).toBe(123_456);
     expect(parseCsvMoney('1,234.56', '.')).toBe(123_456);
     expect(parseCsvMoney('(1.234,56)', ',')).toBe(-123_456);
+    expect(parseCsvMoney('1.2.3', ',')).toBeNull();
+    expect(parseCsvMoney('12.34', ',')).toBeNull();
+    expect(parseCsvMoney('12,34', '.')).toBeNull();
+    expect(parseCsvMoney('12,34,567.89', '.')).toBeNull();
+    expect(parseCsvMoney('(-1,00)', ',')).toBeNull();
     expect(parseCsvMoney('importe-no-valido', ',')).toBeNull();
   });
 
