@@ -36,19 +36,29 @@ No sustituir Actual ni introducir almacenamiento paralelo por anticipación. Pri
 
 Referencias: [#66 — decisión sobre Actual](https://github.com/miguel-np/personal-budget/issues/66) y [#67 — prototipo de lectura condicionado](https://github.com/miguel-np/personal-budget/issues/67).
 
-### 5. Valor de producto: de la detección a la decisión
+### 5. Valor de producto: acompañante financiero, de la detección a la decisión
 
-Hoy la aplicación detecta y simula, pero no cierra el ciclo de decisión. Las propuestas siguientes son candidatas ordenadas por fases; ninguna es compromiso hasta superar la [política de alcance](scope-policy.md) (alcance negativo, retirada y recuperación) y abrirse como issue. Todas deben presentar sus resultados como estimaciones con límites y mantener fuera de MCP y del asistente cualquier escritura.
+La dirección de producto queda definida en la [especificación de experiencia](product-experience.md): Personal Budget debe ayudar a entender los datos, encontrar asuntos que merecen atención y decidir qué comprobar o planificar. No debe convertirse en un segundo libro financiero ni en un sistema de acciones autónomas.
 
-| Fase | Propuesta | Criterio de entrada | Criterio de salida |
+Las prioridades de esta línea siguen una secuencia por resultados, no por módulos técnicos:
+
+| Etapa | Issue | Resultado | Condición de entrada / límite |
 |---|---|---|---|
-| 1 | Panel de calidad de datos (solo lectura) | Indicadores definidos: último movimiento por cuenta, huecos de importación, sin categoría, divisas ausentes, posibles duplicados | Cada indicador enlaza al flujo que lo corrige; no declara «todo correcto» sin señalar los límites de detección |
-| 1 | Histórico de patrimonio (instantáneas locales) | Almacén inventariado en el backup unificado | Solo guarda resúmenes completos; series con cobertura o divisa incompleta se marcan no comparables |
-| 2 | Ciclo de vida de pagos recurrentes (confirmar, descartar, pausar) | Almacén de decisiones inventariado en el backup | Solo los confirmados alimentan la proyección; se mantiene el aviso de que no garantiza cargos futuros |
-| 2 | Vista «Próximos 30 días» con novedades desde la última visita | Fase 2 de recurrentes disponible | Saldos iniciales desconocidos no se muestran como cero; sin notificaciones en segundo plano |
-| 3 | Aplicar propuestas de presupuesto con previsualización y confirmación | ADR de escritura en `actual-adapter`, idempotencia y reversión | Confirmación solo desde la UI, nunca desde IA ni MCP; categorías protegidas bloqueadas por defecto; registro de decisión |
+| Fundacional | [#219](https://github.com/miguel-np/personal-budget/issues/219) | Definición funcional, recorridos, navegación, transparencia y criterios de validación. | Diseño antes de implementar. |
+| Comprensión | [#220](https://github.com/miguel-np/personal-budget/issues/220) | Configuración inicial guiada y explicación de cobertura, ámbito, divisa e información ausente. | Solo exponer cobertura que pueda acreditarse con las fuentes disponibles. |
+| Decisión cotidiana | [#221](https://github.com/miguel-np/personal-budget/issues/221) | Inicio organizado en torno a las cinco preguntas del usuario. | Reutilizar cálculos y hallazgos existentes; no convertir señales en certezas. |
+| Mejor conocimiento del gasto | [#222](https://github.com/miguel-np/personal-budget/issues/222) | Pequeños gastos, frecuencia, recurrencias candidatas e impacto acumulado. | Tratamiento correcto de reembolsos, transferencias, splits y monedas; no cancelar suscripciones. |
+| Protección y revisión | [#223](https://github.com/miguel-np/personal-budget/issues/223) | Movimientos desconocidos y señales sospechosas fáciles de revisar. | No afirmar fraude, no bloquear pagos y analizar solo movimientos ya disponibles. |
+| Asistencia adaptable | [#224](https://github.com/miguel-np/personal-budget/issues/224) | Plataforma de IA multiproveedor, por tarea y con consentimiento explícito. | Sin transmisión financiera remota por defecto ni fallback local-cloud silencioso. |
+| Integración MCP | [#225](https://github.com/miguel-np/personal-budget/issues/225) | Conectar clientes al servidor MCP existente con permisos visibles y revocables. | Denegación por defecto y concesión por herramienta exacta. |
+| Integración MCP externa | [#226](https://github.com/miguel-np/personal-budget/issues/226) | Permitir que Personal Budget invoque servidores MCP externos autorizados. | Requiere límites de red/SSRF, permisos, secretos y respuestas no confiables; sin escrituras financieras autónomas. |
+| Importación asistida | [#227](https://github.com/miguel-np/personal-budget/issues/227) | Preparar extractos locales CSV/OFX y recuperar importaciones de forma segura. | Reutilizar importador, deduplicación e idempotencia; confirmar antes de escribir en Actual. |
 
-Condicionado: el dossier de justificantes por ejercicio depende de [#87](https://github.com/miguel-np/personal-budget/issues/87) y no debe inferir obligaciones ni deducciones.
+Las dos líneas MCP representan direcciones diferentes: #225 permite que clientes se conecten al servidor de Personal Budget; #226 convierte a Personal Budget en cliente de servidores externos. No deben compartir un modelo de confianza implícito.
+
+La IA debe ser una capacidad transversal opcional, no un requisito para comprender cifras ni una fuente autoritativa. Las automatizaciones de extractos no implican acceso bancario, login web, pagos, transferencias ni importación silenciosa.
+
+Ninguna fila de esta secuencia autoriza por sí misma la implementación de otras issues. Cada trabajo conserva sus criterios de aceptación, riesgos y aprobación.
 
 ## Criterios de secuenciación
 
