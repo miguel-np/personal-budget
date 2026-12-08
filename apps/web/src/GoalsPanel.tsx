@@ -225,7 +225,10 @@ function GoalScenarioComparator({ goal, baseline }: { goal: Goal; baseline: Goal
     <section className="goal-scenario-comparator" aria-labelledby={'scenario-heading-' + goal.id}>
       <h5 id={'scenario-heading-' + goal.id}>Comparar otro escenario</h5>
       <p className="section-footnote">Prueba aportación e ingresos/gastos alternativos manteniendo el mismo objetivo y los compromisos activos. Solo se simula; el objetivo guardado no cambia.</p>
-      <form className="form-grid goals-scenario-form" onSubmit={(event) => { void compare(event); }}>
+      <form onSubmit={(event) => { void compare(event); }}>
+        <fieldset className="form-section">
+          <legend>Supuestos del escenario</legend>
+          <div className="form-grid goals-scenario-form">
         <label className="field-label">Aportación mensual ({goal.currency})
           <input value={contribution} required inputMode="decimal" autoComplete="off" onChange={(event) => setContribution(event.currentTarget.value)} />
         </label>
@@ -236,6 +239,8 @@ function GoalScenarioComparator({ goal, baseline }: { goal: Goal; baseline: Goal
           <input value={expense} required inputMode="decimal" autoComplete="off" onChange={(event) => setExpense(event.currentTarget.value)} />
         </label>
         <div className="scenario-submit"><button className="button secondary" type="submit" disabled={busy}>{busy ? 'Calculando…' : 'Comparar escenario'}</button></div>
+          </div>
+        </fieldset>
       </form>
       {error ? <FeedbackMessage tone="error">{error}</FeedbackMessage> : null}
       {notice ? <FeedbackMessage tone="success">{notice}</FeedbackMessage> : null}
@@ -469,7 +474,9 @@ export function GoalsPanel({ currency, confirm }: { currency: string; confirm: C
             <div className="panel-heading"><div><p className="eyebrow">OBJETIVO PERSONAL</p><h3 id="goal-form-heading">{editingGoalId ? 'Editar objetivo de ahorro' : 'Crear objetivo de ahorro'}</h3></div></div>
             <p className="setting-hint">Define cantidad, fecha, ahorro inicial y aportación mensual. Los ingresos/gastos supuestos pueden sustituir la mediana histórica; déjalos vacíos para usar el historial local de 12 meses.</p>
             <form onSubmit={(event) => { void saveGoal(event); }}>
-              <div className="form-grid goals-form-grid">
+              <fieldset className="form-section">
+                <legend>Datos del objetivo</legend>
+                <div className="form-grid goals-form-grid">
                 <label className="field-label">Nombre del objetivo
                   <input value={goalDraft.name} maxLength={100} required onChange={(event) => setGoalDraft((prev) => ({ ...prev, name: event.currentTarget.value }))} placeholder="Fondo de emergencia" />
                 </label>
@@ -491,7 +498,8 @@ export function GoalsPanel({ currency, confirm }: { currency: string; confirm: C
                 <label className="field-label">Gasto mensual supuesto ({effectiveCurrency})
                   <input value={goalDraft.monthlyExpense} inputMode="decimal" autoComplete="off" onChange={(event) => setGoalDraft((prev) => ({ ...prev, monthlyExpense: event.currentTarget.value }))} placeholder={'Historial: ' + money(data.history.monthlyExpenseMinor, effectiveCurrency)} />
                 </label>
-              </div>
+                </div>
+              </fieldset>
               <p className="section-footnote">La divisa y el ámbito de cuentas actuales quedan vinculados al objetivo al guardarlo. Si cambian después, deberás revisar y confirmar de nuevo el registro.</p>
               <div className="button-row">
                 <button className="button primary" type="submit" disabled={busy}>{busy ? 'Guardando…' : editingGoalId ? 'Guardar objetivo' : 'Crear objetivo'}</button>
@@ -577,7 +585,9 @@ export function GoalsPanel({ currency, confirm }: { currency: string; confirm: C
             <div className="panel-heading"><div><p className="eyebrow">PAGOS E INGRESOS FUTUROS</p><h3 id="commitment-form-heading">{editingCommitmentId ? 'Editar compromiso' : 'Añadir compromiso futuro'}</h3></div></div>
             <p className="setting-hint">Registra pagos o ingresos previstos conocidos, como seguros, tasas o una paga extra. Son hipótesis locales: no crean transacciones ni ejecutan pagos.</p>
             <form onSubmit={(event) => { void saveCommitment(event); }}>
-              <div className="form-grid goals-form-grid">
+              <fieldset className="form-section">
+                <legend>Datos del compromiso</legend>
+                <div className="form-grid goals-form-grid">
                 <label className="field-label">Concepto
                   <input value={commitmentDraft.title} maxLength={100} required onChange={(event) => setCommitmentDraft((prev) => ({ ...prev, title: event.currentTarget.value }))} placeholder="Seguro anual del hogar" />
                 </label>
@@ -604,7 +614,8 @@ export function GoalsPanel({ currency, confirm }: { currency: string; confirm: C
                 <label className="field-label">Notas (opcional)
                   <input value={commitmentDraft.notes} maxLength={500} onChange={(event) => setCommitmentDraft((prev) => ({ ...prev, notes: event.currentTarget.value }))} placeholder="Hipótesis introducida manualmente" />
                 </label>
-              </div>
+                </div>
+              </fieldset>
               <p className="section-footnote">Los compromisos activos afectan a los meses correspondientes de los objetivos compatibles con la misma divisa y el mismo ámbito de cuentas.</p>
               <div className="button-row">
                 <button className="button primary" type="submit" disabled={busy}>{busy ? 'Guardando…' : editingCommitmentId ? 'Guardar compromiso' : 'Añadir compromiso'}</button>
