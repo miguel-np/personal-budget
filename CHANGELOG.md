@@ -5,6 +5,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Added
+- Configuración inicial guiada: presupuesto activo en modo informativo, ámbito de cuentas, divisa de análisis y ventana histórica configurable; cobertura observada con límites explícitos, estado de sincronización local de Actual diferenciado de bank sync y ausencia declarada de historial global de importaciones.
 - Se define la experiencia de producto de Personal Budget como acompañante financiero: recorridos de usuario, navegación por objetivos, naturaleza de los datos, certeza y prioridad separadas, estados de cobertura, privacidad de IA/MCP, automatización segura y métricas de comprensión. La especificación diferencia capacidades existentes de trabajo futuro.
 
 ### Changed

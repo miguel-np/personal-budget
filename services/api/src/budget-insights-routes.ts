@@ -1,4 +1,4 @@
-import { calculateSummary, detectRecurringCandidates, isIsoDate, normalizeTransactions } from '@personal-budget/finance-core';
+import { calculateSummary, detectRecurringCandidates, isIsoDate, normalizeCurrencyCode, normalizeTransactions } from '@personal-budget/finance-core';
 import type { BudgetRepository, BudgetTransaction } from '@personal-budget/finance-core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -27,6 +27,19 @@ type SanitizedErrorResponse = {
   readonly body: { readonly error: { readonly code: string; readonly message: string } };
 };
 type AccountDescriptor = { readonly id: string; readonly currencyCode?: string | null };
+
+function coverageLeafTransactions(transactions: readonly BudgetTransaction[]): readonly BudgetTransaction[] {
+  const leaves: BudgetTransaction[] = [];
+  for (const transaction of transactions) {
+    if (transaction.is_child === true || transaction.parent_id) continue;
+    if (transaction.subtransactions && transaction.subtransactions.length > 0) {
+      leaves.push(...transaction.subtransactions);
+    } else {
+      leaves.push(transaction);
+    }
+  }
+  return leaves;
+}
 type OpenAccountTransactionsResult = {
   readonly accounts: readonly {
     readonly id: string;
@@ -162,10 +175,57 @@ function monthsBefore(date: string, months: number): string {
       ]);
       const scope = resolveAccountScope(accounts, preference);
       const transactions = await transactionsForAccounts(scope.accounts, query.startDate, query.endDate, preferences);
-      const summary = calculateSummary(normalizeTransactions(transactions), categories, {
+      const ledgerEntries = normalizeTransactions(transactions);
+      const summary = calculateSummary(ledgerEntries, categories, {
         startDate: query.startDate, endDate: query.endDate, currency: preferences.displayCurrency, exchangeRates: preferences.exchangeRates,
       });
-      return { data: { ...summary, accountScope: scope.metadata } };
+      const observedTransactions = coverageLeafTransactions(transactions);
+      const observedDates = observedTransactions.map((transaction) => transaction.date).filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date));
+      const scopedAccountIds = new Set(scope.accounts.map((account) => account.id));
+      const openAccounts = accounts.filter((account) => !account.closed);
+      const includedAccounts = accounts.filter((account) => scopedAccountIds.has(account.id));
+      const knownCategoryIds = new Set(categories.map((category) => category.id));
+      const accountsById = new Map(accounts.map((account) => [account.id, account]));
+      const transactionHasKnownCurrency = (transaction: BudgetTransaction) => Boolean(
+        normalizeCurrencyCode(transaction.currencyCode) ??
+        normalizeCurrencyCode(transaction.currency_code) ??
+        normalizeCurrencyCode(preferences.accountCurrencyOverrides[transaction.account]) ??
+        normalizeCurrencyCode(accountsById.get(transaction.account)?.currencyCode),
+      );
+      const transferLike = (transaction: BudgetTransaction) => Boolean(transaction.transfer_id);
+      const today = new Date().toISOString().slice(0, 10);
+      const coverage = {
+        period: {
+          startDate: query.startDate,
+          endDate: query.endDate,
+          temporalStatus: query.endDate >= today ? 'open' as const : 'ended' as const,
+          completeness: 'not_verified' as const,
+        },
+        accounts: {
+          totalCount: accounts.length,
+          openCount: openAccounts.length,
+          closedCount: accounts.length - openAccounts.length,
+          includedCount: includedAccounts.length,
+          excludedOpenCount: openAccounts.length - includedAccounts.length,
+          unknownCurrencyCount: includedAccounts.filter((account) =>
+            !normalizeCurrencyCode(account.currencyCode) &&
+            !normalizeCurrencyCode(preferences.accountCurrencyOverrides[account.id]),
+          ).length,
+        },
+        transactions: {
+          observedCount: observedTransactions.length,
+          oldestObservedDate: observedDates.length ? observedDates.reduce((earliest, date) => date < earliest ? date : earliest) : null,
+          newestObservedDate: observedDates.length ? observedDates.reduce((latest, date) => date > latest ? date : latest) : null,
+          uncategorizedCount: observedTransactions.filter((transaction) =>
+            !transferLike(transaction) && (!transaction.category || !knownCategoryIds.has(transaction.category)),
+          ).length,
+          unknownCurrencyCount: observedTransactions.filter((transaction) => !transactionHasKnownCurrency(transaction)).length,
+          unconvertedCount: summary.unconvertedTransactionCount,
+          excludedTransferCount: summary.excludedTransferCount,
+        },
+        importHistoryStatus: 'not_recorded' as const,
+      };
+      return { data: { ...summary, accountScope: scope.metadata, coverage } };
     } catch (error) {
       const normalized = sanitizedErrorResponse(error);
       return reply.code(normalized.statusCode).send(normalized.body);

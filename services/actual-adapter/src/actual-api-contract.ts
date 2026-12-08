@@ -38,10 +38,29 @@ export interface ActualCategoryRecord {
   readonly is_income?: boolean;
 }
 
+export interface ActualBudgetFileRecord {
+  readonly name: string;
+  readonly cloudFileId?: string;
+  readonly state?: string;
+  readonly id?: string;
+}
+
+export interface ActualSyncedPreferencesRecord {
+  readonly defaultCurrencyCode?: string;
+}
+
+export interface ActualServerVersionRecord {
+  readonly version?: string;
+  readonly error?: string;
+}
+
 export interface ActualApiContract {
   init(config: { readonly dataDir: string; readonly serverURL: string; readonly password?: string }): Promise<void>;
   downloadBudget(budgetId: string): Promise<void>;
   sync(): Promise<void>;
+  getBudgets?(): Promise<readonly ActualBudgetFileRecord[]>;
+  getPreferences?(): Promise<ActualSyncedPreferencesRecord>;
+  getServerVersion?(): Promise<ActualServerVersionRecord>;
   shutdown(): Promise<void>;
   getAccounts(): Promise<readonly ActualAccountRecord[]>;
   getCategories(): Promise<readonly ActualCategoryRecord[]>;

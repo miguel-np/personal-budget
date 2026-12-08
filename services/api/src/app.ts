@@ -15,6 +15,8 @@ import type { AccountScopePreference, AccountScopeMetadata } from './account-sco
 import type { StoredPlanningCommitment } from './planning-store.js';
 import { registerPortfolioRoutes } from './portfolio-routes.js';
 import { registerPreferencesRoutes } from './preferences-routes.js';
+import { registerSetupRoutes } from './setup-routes.js';
+import type { ActiveBudgetMetadata } from './setup-routes.js';
 import { registerPlanningRoutes } from './planning-routes.js';
 import { registerBudgetImprovementRoutes } from './budget-improvement-routes.js';
 import { registerBudgetAlertRoutes } from './budget-alerts-routes.js';
@@ -71,6 +73,7 @@ export interface AppDependencies {
   readonly connectionTimeoutMs?: number;
   /** Test seam; production defaults to the configured SearXNG provider. */
   readonly webSearchProvider?: WebSearchProvider;
+  readonly activeBudgetMetadata?: () => Promise<ActiveBudgetMetadata>;
 }
 
 function isWithinMaximumPeriod(startDate: string, endDate: string): boolean {
@@ -321,6 +324,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
   await registerAccountRoutes(app, ledgerRouteDependencies);
 
   await registerPreferencesRoutes(app, { repository, config, currencyPreferences, accountScopePreference, sanitizedErrorResponse });
+  await registerSetupRoutes(app, { activeBudgetMetadata: dependencies.activeBudgetMetadata, sanitizedErrorResponse });
 
   await registerTransactionRoutes(app, ledgerRouteDependencies);
 

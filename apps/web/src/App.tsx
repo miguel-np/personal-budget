@@ -18,6 +18,7 @@ const PeriodicReviewPanel = lazy(() => import('./PeriodicReviewPanel.js').then((
 const PlanningPanel = lazy(() => import('./PlanningPanel.js').then((module) => ({ default: module.PlanningPanel })));
 const ReportExportPanel = lazy(() => import('./ReportExportPanel.js').then((module) => ({ default: module.ReportExportPanel })));
 const SettingsCenter = lazy(() => import('./SettingsCenter.js').then((module) => ({ default: module.SettingsCenter })));
+const SetupWizard = lazy(() => import('./SetupWizard.js').then((module) => ({ default: module.SetupWizard })));
 const WealthDocumentsPanel = lazy(() => import('./WealthDocumentsPanel.js').then((module) => ({ default: module.WealthDocumentsPanel })));
 
 type ConnectionState = 'checking' | 'connected' | 'unconfigured' | 'error';
@@ -118,6 +119,21 @@ interface CurrencyPreferences {
 interface Period {
   startDate: string;
   endDate: string;
+}
+
+type HistoryMonths = 3 | 6 | 12 | 24 | 60;
+interface SetupMetadata {
+  activeBudgetName: string | null;
+  budgetNameAvailable: boolean;
+  actualDefaultCurrencyCode: string | null;
+  serverVersion: string | null;
+  lastSuccessfulSyncAt: string | null;
+  importHistoryStatus: 'not_recorded';
+}
+function historyStartDate(months: HistoryMonths, today = currentDate()): string {
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7));
+  return new Date(Date.UTC(year, month - months, 1)).toISOString().slice(0, 10);
 }
 interface TrendWindow extends Period {
   month: string;
@@ -303,7 +319,11 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
   const [currencySaveError, setCurrencySaveError] = useState('');
   const [currencySaveNotice, setCurrencySaveNotice] = useState('');
   const [movementNotice, setMovementNotice] = useState('');
-  const [appPreferences, setAppPreferences] = useState<AppPreferences>({ theme: 'system', locale: 'es-ES' });
+  const [appPreferences, setAppPreferences] = useState<AppPreferences>({ theme: 'system', locale: 'es-ES', setupCompleted: false, analysisHistoryMonths: 12 });
+  const [setupMetadata, setSetupMetadata] = useState<SetupMetadata>({
+    activeBudgetName: null, budgetNameAvailable: false, actualDefaultCurrencyCode: null,
+    serverVersion: null, lastSuccessfulSyncAt: null, importHistoryStatus: 'not_recorded',
+  });
   const [, setFormattingRevision] = useState(0);
   const [appPreferencesSaving, setAppPreferencesSaving] = useState(false);
   const [appPreferencesError, setAppPreferencesError] = useState('');
@@ -396,12 +416,13 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     void (async () => {
       try {
         await apiData<{ status: string }>('/ready', controller.signal);
-        const [accountsResult, categoriesResult, currencyResult, accountScopeResult, appPreferencesResult] = await Promise.all([
+        const [accountsResult, categoriesResult, currencyResult, accountScopeResult, appPreferencesResult, setupResult] = await Promise.all([
           apiData<Account[]>('/api/v1/accounts', controller.signal),
           apiData<Category[]>('/api/v1/categories', controller.signal),
           apiData<CurrencyPreferences>('/api/v1/preferences/currency', controller.signal),
           apiData<AccountScopePreference>('/api/v1/preferences/accounts', controller.signal),
           apiData<AppPreferences>('/api/v1/preferences/app', controller.signal),
+          apiData<SetupMetadata>('/api/v1/setup', controller.signal),
         ]);
         if (controller.signal.aborted) return;
         setAccounts(accountsResult);
@@ -415,6 +436,15 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
         setAccountScope(accountScopeResult);
         setAccountScopeDraft({ mode: accountScopeResult.mode, accountIds: [...(accountScopeResult.accountIds ?? [])] });
         setAppPreferences(appPreferencesResult);
+        setSetupMetadata(setupResult);
+        const today = currentDate();
+        setMode('custom');
+        setCustomStart(historyStartDate(appPreferencesResult.analysisHistoryMonths, today));
+        setCustomEnd(today);
+        if (!appPreferencesResult.setupCompleted) {
+          window.history.replaceState(null, '', '/setup');
+          setRoute('/setup');
+        }
         setConnection('connected');
       } catch (error) {
         if (controller.signal.aborted) return;
@@ -540,6 +570,62 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     }
   }
 
+  async function saveWizardScope(scope: AccountScopeDraft): Promise<void> {
+    const response = await fetch('/api/v1/preferences/accounts', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(scope),
+    });
+    const result = await response.json() as ApiPayload<AccountScopePreference>;
+    if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'No se pudo guardar el ámbito de cuentas.');
+    setAccountScope(result.data);
+    setAccountScopeDraft({ mode: result.data.mode, accountIds: [...result.data.accountIds] });
+    setAccountFilter('all');
+    setPage(1);
+    setRefreshKey((value) => value + 1);
+  }
+
+  async function saveWizardCurrency(preferences: CurrencyPreferences): Promise<void> {
+    const response = await fetch('/api/v1/preferences/currency', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        displayCurrency: preferences.displayCurrency.trim().toUpperCase(),
+        accountCurrencyOverrides: preferences.accountCurrencyOverrides,
+        exchangeRates: preferences.exchangeRates.filter((rate) => rate.rate.trim() !== ''),
+      }),
+    });
+    const result = await response.json() as ApiPayload<CurrencyPreferences>;
+    if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'No se pudo guardar la divisa de análisis.');
+    setCurrencyPreferences({
+      displayCurrency: result.data.displayCurrency,
+      accountCurrencyOverrides: result.data.accountCurrencyOverrides ?? {},
+      exchangeRates: result.data.exchangeRates ?? [],
+      budgetCurrency: result.data.budgetCurrency ?? currencyPreferences.budgetCurrency ?? 'EUR',
+    });
+    setAccounts(await apiData<Account[]>('/api/v1/accounts'));
+    setRefreshKey((value) => value + 1);
+  }
+
+  async function completeSetup(historyMonths: HistoryMonths): Promise<void> {
+    const preferences = { ...appPreferences, setupCompleted: true, analysisHistoryMonths: historyMonths };
+    const response = await fetch('/api/v1/preferences/app', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(preferences),
+    });
+    const result = await response.json() as ApiPayload<AppPreferences>;
+    if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'No se pudo guardar la configuración inicial.');
+    setAppPreferences(result.data);
+    const today = currentDate();
+    setMode('custom');
+    setCustomStart(historyStartDate(historyMonths, today));
+    setCustomEnd(today);
+    setPage(1);
+    setRefreshKey((value) => value + 1);
+    navigateTo('/');
+  }
+
   async function saveAppPreferences(): Promise<void> {
     if (appPreferencesSaving) return;
     setAppPreferencesSaving(true); setAppPreferencesError(''); setAppPreferencesNotice('');
@@ -646,7 +732,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
       <main id="main-content" className="main-content" tabIndex={-1}>
         <header className="page-header">
           <div>
-            <h1 tabIndex={-1}>{route === '/' ? 'Resumen financiero' : route === '/movements' ? 'Movimientos' : route === '/reports' ? 'Informes' : route === '/assistant' ? 'Asistente' : route === '/settings' ? 'Configuración' : pageTitle}</h1>
+            <h1 tabIndex={-1}>{route === '/' ? 'Resumen financiero' : route === '/movements' ? 'Movimientos' : route === '/reports' ? 'Informes' : route === '/assistant' ? 'Asistente' : route === '/settings' ? 'Configuración' : route === '/setup' ? 'Configuración inicial' : pageTitle}</h1>
             <p className="page-subtitle">Tus finanzas, con cálculos verificables y sin enviar datos a terceros.</p>
           </div>
           <div className="header-status" role="status"><span className={'status-dot ' + connection} />
@@ -661,7 +747,23 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
 
         {connection === 'connected' && bootLoaded ? (
           <>
-
+            {route === '/setup' ? (
+              <Suspense fallback={<LoadingState />}>
+                <SetupWizard
+                  metadata={setupMetadata}
+                  accounts={accounts}
+                  accountScope={accountScope ?? { mode: 'all', accountIds: [] }}
+                  currencyPreferences={currencyPreferences}
+                  analysisHistoryMonths={appPreferences.analysisHistoryMonths}
+                  setupCompleted={appPreferences.setupCompleted}
+                  onSaveScope={saveWizardScope}
+                  onSaveCurrency={saveWizardCurrency}
+                  onComplete={completeSetup}
+                  onClose={() => navigateTo('/settings')}
+                />
+              </Suspense>
+            ) : (
+              <>
             <section className="panel account-scope-panel" aria-labelledby="account-scope-heading">
               <div className="section-heading">
                 <div><p className="eyebrow">ÁMBITO GLOBAL DE ANÁLISIS</p><h2 id="account-scope-heading">Cuentas incluidas</h2></div>
@@ -927,6 +1029,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                     budgetCurrency={currencyPreferences.budgetCurrency ?? 'EUR'}
                     accountCount={accounts.length}
                     categoryCount={categories.length}
+                    onReviewSetup={() => navigateTo('/setup')}
                   />
                 </Suspense>
                 <article className="panel settings-panel currency-settings">
@@ -1003,8 +1106,10 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
               </section>
             )}
 
-            {!['/', '/movements', '/accounts', '/patrimony', '/reports', '/budgets', '/planning', '/intelligence', '/goals', '/assistant', '/settings'].includes(route) && (
+            {!['/', '/movements', '/accounts', '/patrimony', '/reports', '/budgets', '/planning', '/intelligence', '/goals', '/assistant', '/settings', '/setup'].includes(route) && (
               <section className="content-section"><EmptyState title="Sección no encontrada" body="Utiliza la navegación principal para abrir una sección disponible." /><a className="button primary" href="/">Volver al resumen</a></section>
+            )}
+              </>
             )}
           </>
         ) : null}

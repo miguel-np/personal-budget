@@ -15,7 +15,7 @@ let lastTransferPayload = null;
 let categoryWrites = 0;
 let transactionWrites = 0;
 let lastTransactionUpdate = null;
-let appPreferences = { theme: 'system', locale: 'es-ES' };
+let appPreferences = { theme: 'system', locale: 'es-ES', setupCompleted: true, analysisHistoryMonths: 12 };
 let lastPreviewChanges = [];
 let lastCommittedChanges = [];
 let budgetedMinor = 50_000;
@@ -94,8 +94,52 @@ const initialTransactions = transactions.map((item) => ({ ...item }));
 const resetTransactions = () => {
   transactions.splice(0, transactions.length, ...initialTransactions.map((item) => ({ ...item })));
 };
+function coverageLeafRows(entries) {
+  return entries.flatMap((entry) => {
+    if (entry.is_child === true || entry.parent_id) return [];
+    return entry.subtransactions?.length ? entry.subtransactions : [entry];
+  });
+}
+function coverageFor(inScope, startDate, endDate, excludedTransferCount) {
+  const periodRows = coverageLeafRows(inScope).filter((tx) => (!startDate || tx.date >= startDate) && (!endDate || tx.date <= endDate));
+  const includedIds = new Set(accountScope.mode === 'all' ? accounts.filter((entry) => !entry.closed).map((entry) => entry.id) : accountScope.accountIds);
+  const openAccounts = accounts.filter((entry) => !entry.closed);
+  const includedAccounts = accounts.filter((entry) => includedIds.has(entry.id) && !entry.closed);
+  const observedDates = periodRows.map((tx) => tx.date).filter((value) => /^\d{4}-\d{2}-\d{2}$/.test(value));
+  const unknownCurrency = (tx) => {
+    const source = accounts.find((entry) => entry.id === tx.account);
+    return !/^[A-Z]{3}$/.test(source?.currencyCode ?? source?.nativeCurrencyCode ?? '');
+  };
+  return {
+    period: {
+      startDate: startDate || currentMonthStart,
+      endDate: endDate || iso(now),
+      temporalStatus: (endDate || iso(now)) >= iso(now) ? 'open' : 'ended',
+      completeness: 'not_verified',
+    },
+    accounts: {
+      totalCount: accounts.length,
+      openCount: openAccounts.length,
+      closedCount: accounts.length - openAccounts.length,
+      includedCount: includedAccounts.length,
+      excludedOpenCount: openAccounts.length - includedAccounts.length,
+      unknownCurrencyCount: includedAccounts.filter((entry) => !/^[A-Z]{3}$/.test(entry.currencyCode ?? entry.nativeCurrencyCode ?? '')).length,
+    },
+    transactions: {
+      observedCount: periodRows.length,
+      oldestObservedDate: observedDates.length ? observedDates.sort()[0] : null,
+      newestObservedDate: observedDates.length ? observedDates[observedDates.length - 1] : null,
+      uncategorizedCount: periodRows.filter((tx) => !tx.transfer_id && !tx.category).length,
+      unknownCurrencyCount: periodRows.filter(unknownCurrency).length,
+      unconvertedCount: 0,
+      excludedTransferCount,
+    },
+    importHistoryStatus: 'not_recorded',
+  };
+}
 const summary = (startDate, endDate) => {
   const inScope = accountScope.mode === 'selected' ? transactions.filter((tx) => accountScope.accountIds.includes(tx.account)) : transactions;
+  const coverageScope = allTransactions().filter((tx) => accountScope.mode === 'all' || accountScope.accountIds.includes(tx.account));
   if (accountScope.mode === 'all') return {
     currency: currencyPreferences.displayCurrency,
     startDate: startDate || currentMonthStart,
@@ -113,6 +157,7 @@ const summary = (startDate, endDate) => {
     warnings: ['Dato sintético de pruebas; no corresponde a un presupuesto real.'],
     unconvertedTransactionCount: 0,
     exchangeRatesUsed: [],
+    coverage: coverageFor(coverageScope, startDate, endDate, 1),
   };
   const incomeMinor = inScope.filter((tx) => tx.amount > 0).reduce((sum, tx) => sum + tx.amount, 0);
   const expenseMinor = inScope.filter((tx) => tx.amount < 0).reduce((sum, tx) => sum + Math.abs(tx.amount), 0);
@@ -142,6 +187,7 @@ const summary = (startDate, endDate) => {
     warnings: ['Dato sintético filtrado por ámbito de cuentas; no corresponde a un presupuesto real.'],
     unconvertedTransactionCount: 0,
     exchangeRatesUsed: [],
+    coverage: coverageFor(coverageScope, startDate, endDate, 0),
   };
 };
 const recurring = [{
@@ -178,7 +224,7 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url || '/', 'http://127.0.0.1:3000');
   try {
     if (req.method === 'POST' && url.pathname === '/__test__/reset') {
-      readiness = 'configured'; failImportPreview = false; batchFailAtTransactionId = null; commitCount = 0; importPreviewCount = 0; lastImportPreview = null; lastImportCommit = null; transferPreviewCount = 0; transferCommitCount = 0; lastTransferPayload = null; categoryWrites = 0; transactionWrites = 0; lastTransactionUpdate = null; appPreferences = { theme: 'system', locale: 'es-ES' }; lastPreviewChanges = []; lastCommittedChanges = []; budgetedMinor = 50_000; currencyPreferences = { displayCurrency: 'EUR', accountCurrencyOverrides: {}, exchangeRates: [] }; accountScope = { mode: 'all', accountIds: [] }; intelligenceReviews.clear(); periodicReviews.splice(0); periodicReviewSequence = 1; resetTransactions(); resetLinkedTransactions();
+      readiness = 'configured'; failImportPreview = false; batchFailAtTransactionId = null; commitCount = 0; importPreviewCount = 0; lastImportPreview = null; lastImportCommit = null; transferPreviewCount = 0; transferCommitCount = 0; lastTransferPayload = null; categoryWrites = 0; transactionWrites = 0; lastTransactionUpdate = null; appPreferences = { theme: 'system', locale: 'es-ES', setupCompleted: true, analysisHistoryMonths: 12 }; lastPreviewChanges = []; lastCommittedChanges = []; budgetedMinor = 50_000; currencyPreferences = { displayCurrency: 'EUR', accountCurrencyOverrides: {}, exchangeRates: [] }; accountScope = { mode: 'all', accountIds: [] }; intelligenceReviews.clear(); periodicReviews.splice(0); periodicReviewSequence = 1; resetTransactions(); resetLinkedTransactions();
       return send(res, 200, { ok: true });
     }
     if (req.method === 'POST' && url.pathname === '/__test__/mode') {
@@ -208,6 +254,14 @@ const server = createServer(async (req, res) => {
       if (readiness !== 'configured') return send(res, 503, { status: 'not_configured', error: { code: 'NOT_CONFIGURED', message: 'El presupuesto sintético no está configurado.' } });
       return send(res, 200, { status: 'configured' });
     }
+    if (req.method === 'GET' && url.pathname === '/api/v1/setup') return send(res, 200, { data: {
+      activeBudgetName: 'Presupuesto sintético',
+      budgetNameAvailable: true,
+      actualDefaultCurrencyCode: 'EUR',
+      serverVersion: '26.12.0',
+      lastSuccessfulSyncAt: new Date().toISOString(),
+      importHistoryStatus: 'not_recorded',
+    } });
     if (req.method === 'GET' && url.pathname === '/api/v1/accounts') return send(res, 200, { data: accounts });
     if (req.method === 'GET' && url.pathname === '/api/v1/preferences/accounts') {
       const active = accountScope.mode === 'all' ? accounts.filter((entry) => !entry.closed) : accounts.filter((entry) => !entry.closed && accountScope.accountIds.includes(entry.id));
@@ -225,16 +279,23 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && url.pathname === '/api/v1/preferences/app') return send(res, 200, { data: appPreferences });
     if (req.method === 'PUT' && url.pathname === '/api/v1/preferences/app') {
       const body = await readBody(req);
-      if (!['system', 'dark', 'light'].includes(body.theme) || !['es-ES', 'en-GB'].includes(body.locale)) {
+      if (!['system', 'dark', 'light'].includes(body.theme) || !['es-ES', 'en-GB'].includes(body.locale) ||
+        (body.setupCompleted !== undefined && typeof body.setupCompleted !== 'boolean') ||
+        (body.analysisHistoryMonths !== undefined && ![3, 6, 12, 24, 60].includes(body.analysisHistoryMonths))) {
         return send(res, 400, { error: { code: 'INVALID_APP_PREFERENCES', message: 'Las preferencias sintéticas no son válidas.' } });
       }
-      appPreferences = { theme: body.theme, locale: body.locale };
+      appPreferences = {
+        theme: body.theme,
+        locale: body.locale,
+        setupCompleted: body.setupCompleted === true,
+        analysisHistoryMonths: [3, 6, 12, 24, 60].includes(body.analysisHistoryMonths) ? body.analysisHistoryMonths : 12,
+      };
       return send(res, 200, { data: appPreferences });
     }
     if (req.method === 'POST' && url.pathname === '/api/v1/preferences/reset') {
       const body = await readBody(req);
       if (body.confirmation !== 'RESET_APP_PREFERENCES') return send(res, 400, { error: { code: 'CONFIRMATION_REQUIRED', message: 'Se requiere confirmación explícita.' } });
-      appPreferences = { theme: 'system', locale: 'es-ES' };
+      appPreferences = { theme: 'system', locale: 'es-ES', setupCompleted: false, analysisHistoryMonths: 12 };
       currencyPreferences = { displayCurrency: 'EUR', accountCurrencyOverrides: {}, exchangeRates: [] };
       accountScope = { mode: 'all', accountIds: [] };
       return send(res, 200, { data: { reset: true, app: appPreferences, currency: { ...currencyPreferences, budgetCurrency: 'EUR' }, accountScope } });

@@ -46,6 +46,11 @@ Autorizar una herramienta permite que su respuesta financiera llegue al cliente 
 
 El software puede establecer conexiones para descargar dependencias, imágenes de contenedor, actualizaciones y modelos. Revisa los endpoints y motores upstream que configures. Una garantía más fuerte requiere firewall con política de salida restringida después de instalar dependencias y modelos.
 
+
+### Cobertura de datos y sincronización
+
+El asistente de configuración consulta metadatos del presupuesto activo, cuentas y movimientos mediante el adaptador oficial de Actual. La marca temporal de sincronización es volátil: representa una llamada de sync de Personal Budget completada durante la ejecución actual, no se presenta como fecha de sincronización bancaria ni se conserva como historial. La aplicación no mantiene un registro histórico global de extractos/importaciones.
+
 ## Asistente financiero y privacidad
 
 El chat financiero calcula agregados en el backend y envía a Ollama local solo el contexto mínimo previsto. No envía descripciones, notas ni filas completas de movimientos. Sus cálculos numéricos permanecen en finance-core y el modelo no tiene herramientas ni permisos de escritura.

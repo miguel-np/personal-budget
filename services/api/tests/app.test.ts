@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -88,10 +88,18 @@ async function createTestApp(
   repository: BudgetRepository = createRepository(),
   appConfig: AppConfig = config,
   webSearchProvider?: WebSearchProvider,
+  activeBudgetMetadata?: () => Promise<{
+    activeBudgetName: string | null;
+    budgetNameAvailable: boolean;
+    actualDefaultCurrencyCode: string | null;
+    serverVersion: string | null;
+    lastSuccessfulSyncAt: string | null;
+  }>,
 ) {
   const app = await buildApp({
     repository, config: appConfig, logger: false,
     ...(webSearchProvider ? { webSearchProvider } : {}),
+    ...(activeBudgetMetadata ? { activeBudgetMetadata } : {}),
   });
   openApps.push(app);
   return app;
@@ -587,6 +595,42 @@ describe('local API', () => {
     }
   });
 
+
+  it('exposes only safe active-budget metadata and explicitly marks import history as unavailable', async () => {
+    const app = await createTestApp(createRepository(), config, undefined, async () => ({
+      activeBudgetName: 'Presupuesto sintético',
+      budgetNameAvailable: true,
+      actualDefaultCurrencyCode: 'EUR',
+      serverVersion: '26.12.0',
+      lastSuccessfulSyncAt: '2026-12-08T17:00:00.000Z',
+    }));
+    const response = await app.inject({ method: 'GET', url: '/api/v1/setup' });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().data).toEqual({
+      activeBudgetName: 'Presupuesto sintético',
+      budgetNameAvailable: true,
+      actualDefaultCurrencyCode: 'EUR',
+      serverVersion: '26.12.0',
+      lastSuccessfulSyncAt: '2026-12-08T17:00:00.000Z',
+      importHistoryStatus: 'not_recorded',
+    });
+    expect(response.json().data).not.toHaveProperty('budgetId');
+    expect(response.json().data).not.toHaveProperty('cloudFileId');
+  });
+
+  it('reports unknown setup metadata without inventing a budget identity', async () => {
+    const app = await createTestApp();
+    const response = await app.inject({ method: 'GET', url: '/api/v1/setup' });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().data).toMatchObject({
+      activeBudgetName: null,
+      budgetNameAvailable: false,
+      actualDefaultCurrencyCode: null,
+      lastSuccessfulSyncAt: null,
+      importHistoryStatus: 'not_recorded',
+    });
+  });
+
   it('calculates reports with finance-core and excludes internal transfers', async () => {
     const repository = createRepository();
     const app = await createTestApp(repository);
@@ -598,6 +642,12 @@ describe('local API', () => {
     expect(response.json().data).toMatchObject({
       currency: 'EUR', incomeMinor: 200_000, expenseMinor: 10_000,
       savingsMinor: 190_000, excludedTransferCount: 1,
+      coverage: {
+        period: { startDate: '2026-10-01', endDate: '2026-10-31', temporalStatus: 'ended', completeness: 'not_verified' },
+        accounts: { totalCount: 1, openCount: 1, closedCount: 0, includedCount: 1, excludedOpenCount: 0, unknownCurrencyCount: 0 },
+        transactions: { observedCount: 3, oldestObservedDate: '2026-10-01', newestObservedDate: '2026-10-02', uncategorizedCount: 0, unknownCurrencyCount: 0, unconvertedCount: 0, excludedTransferCount: 1 },
+        importHistoryStatus: 'not_recorded',
+      },
     });
     expect(repository.listTransactions).toHaveBeenCalledWith('account-1', '2026-10-01', '2026-10-31');
   });
@@ -2647,6 +2697,24 @@ describe('local API', () => {
     expect(updateTransactionCategoriesBatch).toHaveBeenCalledTimes(callsBeforeInvalidRequest);
   });
 
+  it('adds defaults when reading app-preferences files created by older releases', async () => {
+    const dataDirectory = await mkdtemp(join(tmpdir(), 'personal-budget-legacy-preferences-test-'));
+    temporaryDirectories.push(dataDirectory);
+    await writeFile(join(dataDirectory, 'app-preferences.json'), JSON.stringify({
+      theme: 'dark',
+      locale: 'en-GB',
+    }) + '\\n', { mode: 0o600 });
+    const app = await createTestApp(createRepository(), { ...config, actualDataDir: dataDirectory });
+    const response = await app.inject({ method: 'GET', url: '/api/v1/preferences/app' });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().data).toEqual({
+      theme: 'dark',
+      locale: 'en-GB',
+      setupCompleted: false,
+      analysisHistoryMonths: 12,
+    });
+  });
+
   it('persists app preferences locally and scopes reset to app-owned preference files', async () => {
     const dataDirectory = await mkdtemp(join(tmpdir(), 'personal-budget-preferences-api-test-'));
     temporaryDirectories.push(dataDirectory);
@@ -2654,14 +2722,14 @@ describe('local API', () => {
 
     const initial = await app.inject({ method: 'GET', url: '/api/v1/preferences/app' });
     expect(initial.statusCode).toBe(200);
-    expect(initial.json().data).toEqual({ theme: 'system', locale: 'es-ES' });
+    expect(initial.json().data).toEqual({ theme: 'system', locale: 'es-ES', setupCompleted: false, analysisHistoryMonths: 12 });
 
     const saved = await app.inject({
       method: 'PUT', url: '/api/v1/preferences/app',
       payload: { theme: 'dark', locale: 'en-GB' },
     });
     expect(saved.statusCode).toBe(200);
-    expect(saved.json().data).toEqual({ theme: 'dark', locale: 'en-GB' });
+    expect(saved.json().data).toEqual({ theme: 'dark', locale: 'en-GB', setupCompleted: false, analysisHistoryMonths: 12 });
 
     const invalid = await app.inject({
       method: 'PUT', url: '/api/v1/preferences/app',
@@ -2692,7 +2760,7 @@ describe('local API', () => {
     expect(reset.statusCode).toBe(200);
     expect(reset.json().data).toMatchObject({
       reset: true,
-      app: { theme: 'system', locale: 'es-ES' },
+      app: { theme: 'system', locale: 'es-ES', setupCompleted: false, analysisHistoryMonths: 12 },
       currency: { displayCurrency: 'EUR', accountCurrencyOverrides: {}, exchangeRates: [] },
       accountScope: { mode: 'all', accountIds: [] },
     });

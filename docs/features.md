@@ -122,13 +122,21 @@ Utiliza Ollama local y está desactivado por defecto. El backend calcula las cif
 
 **Límites:** el asistente integrado no dispone de herramientas, no navega por Internet, no lee ficheros y no modifica Actual. Si Ollama no está disponible, las funciones financieras deterministas siguen funcionando.
 
-### 12. Configuración
+## 12. Configuración
 
 **Para qué sirve:** ajustar las preferencias de análisis y consultar la configuración de la aplicación.
 
 Incluye preferencias de divisa, ámbito de cuentas y otros ajustes locales que se muestran en la interfaz.
 
 **Cómo utilizarlo:** cambia solo los valores que entiendas y conserva los defaults seguros. Las variables de servicios y proveedores se configuran en el fichero local `.env`, no en el navegador.
+
+### Configuración inicial guiada
+
+El asistente de configuración identifica el presupuesto activo de Actual en modo informativo, permite elegir el ámbito de cuentas y la divisa de análisis, y fija una ventana histórica de 3, 6, 12, 24 o 60 meses. La guía se puede volver a abrir desde el Centro de configuración. No selecciona ni cambia el presupuesto activo.
+
+La vista de cobertura informa de cuentas incluidas/excluidas, cuentas y movimientos sin divisa identificable, movimientos sin categoría o conversión y fechas mínima/máxima observadas. Esas fechas describen el conjunto devuelto por Actual, pero no demuestran que todos los días o extractos intermedios estén presentes. El historial global de importaciones no se conserva; la aplicación no certifica qué extractos faltan.
+
+La marca de sincronización indica la última llamada satisfactoria de Personal Budget a la sincronización de la copia local de Actual con su servidor durante la ejecución actual. No es una sincronización bancaria y no se ejecuta bank sync. La configuración no cambia movimientos, categorías ni presupuestos de Actual.
 
 **Límite:** no compartas el fichero `.env` ni publiques la API en una interfaz de red.
 

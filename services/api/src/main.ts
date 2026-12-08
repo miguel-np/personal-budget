@@ -28,7 +28,7 @@ async function main(): Promise<void> {
     ...(config.actualBudgetId ? { budgetId: config.actualBudgetId } : {}),
     ...(config.actualServerPassword ? { password: config.actualServerPassword } : {}),
   }, createActualApiContract());
-  const app = await buildApp({ repository, config });
+  const app = await buildApp({ repository, config, activeBudgetMetadata: () => repository.getSetupInfo() });
 
   const shutdown = async (signal: string): Promise<void> => {
     app.log.info({ signal }, 'Stopping local API.');

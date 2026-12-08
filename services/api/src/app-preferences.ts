@@ -6,12 +6,16 @@ import { z } from 'zod';
 export const AppPreferencesSchema = z.object({
   theme: z.enum(['system', 'dark', 'light']).default('system'),
   locale: z.enum(['es-ES', 'en-GB']).default('es-ES'),
+  setupCompleted: z.boolean().default(false),
+  analysisHistoryMonths: z.union([
+    z.literal(3), z.literal(6), z.literal(12), z.literal(24), z.literal(60),
+  ]).default(12),
 }).strict();
 
 export type AppPreferences = z.infer<typeof AppPreferencesSchema>;
 
 export function defaultAppPreferences(): AppPreferences {
-  return { theme: 'system', locale: 'es-ES' };
+  return { theme: 'system', locale: 'es-ES', setupCompleted: false, analysisHistoryMonths: 12 };
 }
 
 export async function readAppPreferences(dataDirectory: string): Promise<AppPreferences> {

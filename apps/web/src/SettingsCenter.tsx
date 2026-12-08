@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 export interface AppPreferences {
   theme: 'system' | 'dark' | 'light';
   locale: 'es-ES' | 'en-GB';
+  setupCompleted: boolean;
+  analysisHistoryMonths: 3 | 6 | 12 | 24 | 60;
 }
 interface ServiceState { label: string; detail: string; state: 'checking' | 'ok' | 'warning' | 'error' }
 interface SettingsCenterProps {
@@ -20,6 +22,7 @@ interface SettingsCenterProps {
   budgetCurrency: string;
   accountCount: number;
   categoryCount: number;
+  onReviewSetup: () => void;
 }
 async function readStatus(url: string): Promise<Record<string, unknown>> {
   const response = await fetch(url, { headers: { Accept: 'application/json' } });
@@ -34,7 +37,7 @@ function statusIcon(state: ServiceState['state']): string {
 export function SettingsCenter(props: SettingsCenterProps) {
   const {
     preferences, onChange, onSave, onReset, saving, saveError, saveNotice, resetting, resetError, resetNotice,
-    currency, budgetCurrency, accountCount, categoryCount,
+    currency, budgetCurrency, accountCount, categoryCount, onReviewSetup,
   } = props;
   const [services, setServices] = useState<ServiceState[]>([
     { label: 'API local', detail: 'Comprobando el backend en este equipo.', state: 'checking' },
@@ -128,6 +131,7 @@ export function SettingsCenter(props: SettingsCenterProps) {
         <div className="settings-link-row">
           <a className="button secondary" href="/movements">Abrir Movimientos</a>
           <a className="button secondary" href="/reports">Abrir informes</a>
+          <button className="button secondary" type="button" onClick={onReviewSetup}>Revisar configuración inicial</button>
         </div>
         <p className="setting-hint">En Movimientos puedes importar CSV con previsualización y descargar todos los resultados filtrados. La exportación se construye en el navegador y no se conserva en el servidor; para borrar un CSV ya descargado, elimínalo desde el gestor de archivos del sistema.</p>
       </article>

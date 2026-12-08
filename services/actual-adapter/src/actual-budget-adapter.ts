@@ -87,6 +87,7 @@ function omitUndefinedImportFields(
 
 
 export class ActualBudgetAdapter implements BudgetRepository {
+  private lastSuccessfulSyncAt: string | null = null;
   private readonly dataDir: string;
   private operationQueue: Promise<void> = Promise.resolve();
   private initialized = false;
@@ -99,6 +100,43 @@ export class ActualBudgetAdapter implements BudgetRepository {
 
   public get isConfigured(): boolean {
     return Boolean(this.config.serverURL && this.config.budgetId?.trim());
+  }
+
+  /** Read-only metadata for setup; provider identifiers never cross this boundary. */
+  public async getSetupInfo(): Promise<{
+    readonly activeBudgetName: string | null;
+    readonly budgetNameAvailable: boolean;
+    readonly actualDefaultCurrencyCode: string | null;
+    readonly serverVersion: string | null;
+    readonly lastSuccessfulSyncAt: string | null;
+  }> {
+    return this.enqueue(async () => {
+      const [budgetsResult, preferencesResult, versionResult] = await Promise.allSettled([
+        this.api.getBudgets ? this.api.getBudgets() : Promise.resolve([]),
+        this.api.getPreferences ? this.api.getPreferences() : Promise.resolve({}),
+        this.api.getServerVersion ? this.api.getServerVersion() : Promise.resolve({}),
+      ]);
+      const budgets = budgetsResult.status === 'fulfilled' ? budgetsResult.value : [];
+      const matchingBudgets = budgets.filter((budget) =>
+        budget.state !== 'remote' && budget.cloudFileId === this.config.budgetId,
+      );
+      const activeBudgetName = matchingBudgets.length === 1
+        ? matchingBudgets[0]?.name.trim().slice(0, 120) || null
+        : null;
+      const defaultCurrency = preferencesResult.status === 'fulfilled'
+        ? preferencesResult.value.defaultCurrencyCode?.trim().toUpperCase()
+        : undefined;
+      const serverVersion = versionResult.status === 'fulfilled' && !versionResult.value.error
+        ? versionResult.value.version?.trim().slice(0, 64) || null
+        : null;
+      return {
+        activeBudgetName,
+        budgetNameAvailable: this.api.getBudgets !== undefined && budgetsResult.status === 'fulfilled',
+        actualDefaultCurrencyCode: defaultCurrency && /^[A-Z]{3}$/.test(defaultCurrency) ? defaultCurrency : null,
+        serverVersion,
+        lastSuccessfulSyncAt: this.lastSuccessfulSyncAt,
+      };
+    });
   }
 
   public async listAccounts(): Promise<readonly BudgetAccount[]> {
@@ -153,7 +191,7 @@ export class ActualBudgetAdapter implements BudgetRepository {
     }
     await this.enqueue(async () => {
       await this.api.setBudgetAmount!(month, parsedCategoryId.data, amount);
-      await this.api.sync();
+      await this.sync();
     });
   }
 
@@ -204,11 +242,11 @@ export class ActualBudgetAdapter implements BudgetRepository {
       }
       // Do not sync while a detached update is still running; that can interrupt it.
       if (!await waitUntilVisible()) {
-        try { await this.api.sync(); } catch { return { persisted: false, verified: false }; }
+        try { await this.sync(); } catch { return { persisted: false, verified: false }; }
         if (!await waitUntilVisible()) return { persisted: false, verified: false };
       }
       try {
-        await this.api.sync();
+        await this.sync();
       } catch {
         return { persisted: false, verified: false };
       }
@@ -236,7 +274,7 @@ export class ActualBudgetAdapter implements BudgetRepository {
         ...(parsedFields.data.cleared === undefined ? {} : { cleared: parsedFields.data.cleared }),
       };
       await this.api.updateTransaction!(parsedTransactionId.data, update);
-      await this.api.sync();
+      await this.sync();
     });
   }
 
@@ -342,7 +380,7 @@ export class ActualBudgetAdapter implements BudgetRepository {
           // A no-op must still sync: a previous attempt may have changed the local cache
           // but failed to confirm remote persistence. Re-verify before acknowledging retry.
           try {
-            await this.api.sync();
+            await this.sync();
           } catch {
             return {
               requested: parsed.data.length,
@@ -384,7 +422,7 @@ export class ActualBudgetAdapter implements BudgetRepository {
           };
         }
         try {
-          await this.api.sync();
+          await this.sync();
         } catch {
           return {
             requested: parsed.data.length,
@@ -452,7 +490,7 @@ export class ActualBudgetAdapter implements BudgetRepository {
         defaultCleared: false,
         payeeNameNormalization: 'original',
       });
-      if (!dryRun) await this.api.sync();
+      if (!dryRun) await this.sync();
       return {
         errors: result.errors,
         added: result.added,
@@ -481,7 +519,7 @@ export class ActualBudgetAdapter implements BudgetRepository {
       if (this.closing || this.closed) throw new ActualAdapterError('CLOSED', 'Actual Budget adapter is closed.');
       await this.ensureInitialized();
       try {
-        await this.api.sync();
+        await this.sync();
         return await operation();
       } catch {
         throw new ActualAdapterError('UPSTREAM_FAILURE', 'Actual Budget operation failed.');
@@ -489,6 +527,12 @@ export class ActualBudgetAdapter implements BudgetRepository {
     });
     this.operationQueue = result.then(() => undefined, () => undefined);
     return result;
+  }
+
+
+  private async sync(): Promise<void> {
+    await this.api.sync();
+    this.lastSuccessfulSyncAt = new Date().toISOString();
   }
 
   private async ensureInitialized(): Promise<void> {
