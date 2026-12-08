@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { decodeCsvBytes, MAX_CSV_FILE_BYTES, parseCsv, type DateFormat, type Delimiter } from './csv-import.js';
-import { decodeOfxBytes, parseOfx, type OfxParseResult } from './ofx-import.js';
+import { decodeOfxBytes, MAX_OFX_FILE_BYTES, parseOfx, type OfxParseResult } from './ofx-import.js';
 import { CsvDiagnostics, CsvMapping, CsvPreview, OfxSummary } from './ImportParts.js';
 import { FormAlert } from './MovementFormAlert.js';
 import { LoadingState } from './AsyncStates.js';
@@ -187,7 +187,8 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
       input.value = '';
       return;
     }
-    if (file.size > MAX_CSV_FILE_BYTES) {
+    const maxFileBytes = format === 'csv' ? MAX_CSV_FILE_BYTES : MAX_OFX_FILE_BYTES;
+    if (file.size > maxFileBytes) {
       setError('El archivo supera el límite de 350 KB. Divide el extracto en archivos más pequeños.');
       input.value = '';
       return;
@@ -370,6 +371,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
   })), [headers]);
   const view = deriveView({ openAccounts, accountId, fileFormat, ofxParsed, csvRows, busy, ofxAcknowledged, ofxRejectedAcknowledged });
   const { selectedAccount, selectedNativeCurrency, isOfx, ofxCurrencyMismatch, ofxNeedsAcknowledgement, importCurrency, previewBlocked } = view;
+  const recoveryLocked = recoveryState !== 'none';
 
   if (!open) return null;
   return (
@@ -380,12 +382,12 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
       <fieldset className="form-section import-source-fields">
         <legend>Archivo, cuenta y formato</legend>
         <div className="csv-controls-top">
-        <label className="field-label">Archivo CSV u OFX<input type="file" accept=".csv,text/csv,.ofx,application/x-ofx,application/ofx" disabled={busy} onChange={(event) => void handleFile(event)} /></label>
-        <label className="field-label">Cuenta destino<select value={accountId} disabled={busy} onChange={(event) => { version.current += 1; setAccountId(event.currentTarget.value); setRecords(null); setResult(null); setCsvAnalysis(null); setCsvDuplicatePolicy(null); setCsvValidOnlyAcknowledged(false); setOfxAcknowledged(false); setOfxRejectedAcknowledged(false); setError(''); }} required><option value="">Selecciona cuenta destino…</option>{openAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
-        <label className="field-label">Delimitador<select value={delimiter} disabled={busy} onChange={(event) => rebuildForDelimiter(event.currentTarget.value as Delimiter)}><option value=";">Punto y coma (;)</option><option value=",">Coma (,)</option><option value={'\t'}>Tabulador</option></select></label>
-        <label className="field-label">Separador decimal<select value={decimalSeparator} disabled={busy} onChange={(event) => { version.current += 1; setDecimalSeparator(event.currentTarget.value as ',' | '.'); setRecords(null); setResult(null); setCsvAnalysis(null); setCsvDuplicatePolicy(null); setCsvValidOnlyAcknowledged(false); }}><option value=",">Coma (12,34)</option><option value=".">Punto (12.34)</option></select></label>
-        <label className="field-label">Formato de fecha<select value={dateFormat} disabled={busy} onChange={(event) => { version.current += 1; setDateFormat(event.currentTarget.value as DateFormat); setRecords(null); setResult(null); setCsvAnalysis(null); setCsvDuplicatePolicy(null); setCsvValidOnlyAcknowledged(false); }}><option value="iso">AAAA-MM-DD</option><option value="dmy">DD/MM/AAAA</option><option value="mdy">MM/DD/AAAA</option></select></label>
-        <label className="field-label">Signo del importe<select value={invertSign ? 'invert' : 'signed'} disabled={busy} onChange={(event) => { version.current += 1; setInvertSign(event.currentTarget.value === 'invert'); setRecords(null); setResult(null); setCsvAnalysis(null); setCsvDuplicatePolicy(null); setCsvValidOnlyAcknowledged(false); }}><option value="signed">Mantener signo del archivo</option><option value="invert">Invertir signo del importe</option></select></label>
+        <label className="field-label">Archivo CSV u OFX<input type="file" accept=".csv,text/csv,.ofx,application/x-ofx,application/ofx" disabled={busy || recoveryLocked} onChange={(event) => void handleFile(event)} /></label>
+        <label className="field-label">Cuenta destino<select value={accountId} disabled={busy || recoveryLocked} onChange={(event) => { version.current += 1; setAccountId(event.currentTarget.value); setRecords(null); setResult(null); setCsvAnalysis(null); setCsvDuplicatePolicy(null); setCsvValidOnlyAcknowledged(false); setOfxAcknowledged(false); setOfxRejectedAcknowledged(false); setError(''); }} required><option value="">Selecciona cuenta destino…</option>{openAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
+        <label className="field-label">Delimitador<select value={delimiter} disabled={busy || recoveryLocked} onChange={(event) => rebuildForDelimiter(event.currentTarget.value as Delimiter)}><option value=";">Punto y coma (;)</option><option value=",">Coma (,)</option><option value={'\t'}>Tabulador</option></select></label>
+        <label className="field-label">Separador decimal<select value={decimalSeparator} disabled={busy || recoveryLocked} onChange={(event) => { version.current += 1; setDecimalSeparator(event.currentTarget.value as ',' | '.'); setRecords(null); setResult(null); setCsvAnalysis(null); setCsvDuplicatePolicy(null); setCsvValidOnlyAcknowledged(false); }}><option value=",">Coma (12,34)</option><option value=".">Punto (12.34)</option></select></label>
+        <label className="field-label">Formato de fecha<select value={dateFormat} disabled={busy || recoveryLocked} onChange={(event) => { version.current += 1; setDateFormat(event.currentTarget.value as DateFormat); setRecords(null); setResult(null); setCsvAnalysis(null); setCsvDuplicatePolicy(null); setCsvValidOnlyAcknowledged(false); }}><option value="iso">AAAA-MM-DD</option><option value="dmy">DD/MM/AAAA</option><option value="mdy">MM/DD/AAAA</option></select></label>
+        <label className="field-label">Signo del importe<select value={invertSign ? 'invert' : 'signed'} disabled={busy || recoveryLocked} onChange={(event) => { version.current += 1; setInvertSign(event.currentTarget.value === 'invert'); setRecords(null); setResult(null); setCsvAnalysis(null); setCsvDuplicatePolicy(null); setCsvValidOnlyAcknowledged(false); }}><option value="signed">Mantener signo del archivo</option><option value="invert">Invertir signo del importe</option></select></label>
         </div>
       </fieldset>
       {fileName ? <p className="file-caption">Archivo cargado: <strong>{fileName}</strong>{fileFormat === 'ofx' ? ' · Extracto OFX local' : ' · ' + csvRows.length + ' filas de datos'}</p> : null}
@@ -400,10 +402,10 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
           onAcknowledge={(checked) => { version.current += 1; setOfxAcknowledged(checked); setRecords(null); setResult(null); setError(''); setReconciliationPreviewReady(false); setManualReviewAcknowledged(false); }}
           rejectedAcknowledged={ofxRejectedAcknowledged}
           onAcknowledgeRejected={(checked) => { version.current += 1; setOfxRejectedAcknowledged(checked); setRecords(null); setResult(null); setReconciliationPreviewReady(false); setManualReviewAcknowledged(false); }}
-          disabled={busy}
+          disabled={busy || recoveryLocked}
         />
       ) : null}
-      {fileFormat === 'csv' && headers.length ? <CsvMapping headers={headers} rows={csvRows} columns={columns} options={columnOptions} onChange={updateColumn} disabled={busy} /> : null}
+      {fileFormat === 'csv' && headers.length ? <CsvMapping headers={headers} rows={csvRows} columns={columns} options={columnOptions} onChange={updateColumn} disabled={busy || recoveryLocked} /> : null>
       {csvAnalysis ? (
         <CsvDiagnostics
           rejected={csvAnalysis.rejected}
@@ -412,7 +414,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
           onDuplicatePolicy={(policy) => { version.current += 1; setCsvDuplicatePolicy(policy); setRecords(null); setResult(null); setReconciliationPreviewReady(false); setManualReviewAcknowledged(false); }}
           validOnlyAcknowledged={csvValidOnlyAcknowledged}
           onValidOnlyAcknowledged={(checked) => { version.current += 1; setCsvValidOnlyAcknowledged(checked); setRecords(null); setResult(null); setReconciliationPreviewReady(false); setManualReviewAcknowledged(false); }}
-          disabled={busy}
+          disabled={busy || recoveryLocked}
         />
       ) : null}
       {records ? <CsvPreview records={records} categories={categories} accountName={selectedAccount?.name} result={result} currency={importCurrency} /> : null}
