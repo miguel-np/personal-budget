@@ -34,7 +34,7 @@ export function parseCsvMoney(raw: string, decimalSeparator: ',' | '.'): number 
   const pattern = new RegExp('^[+-]?' + integer + '(?:' + decimal + '\\d{1,2})?$');
   if (!pattern.test(value)) return null;
   const normalized = decimalSeparator === ','
-    ? value.replace(/\\./g, '').replace(',', '.')
+    ? value.replace(/\./g, '').replace(',', '.')
     : value.replace(/,/g, '');
   const amount = Number(normalized);
   if (!Number.isFinite(amount) || Math.abs(amount) > 1_000_000_000_000) return null;
