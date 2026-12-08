@@ -3,7 +3,7 @@ import { decodeCsvBytes, MAX_CSV_FILE_BYTES, parseCsv, type DateFormat, type Del
 import { decodeOfxBytes, MAX_OFX_FILE_BYTES, parseOfx, type OfxParseResult } from './ofx-import.js';
 import {
   ImportActionButtons, ImportOutcomeMessages, ImportPanelGuidance, ImportPanelHeading, ImportParsedSource,
-  ImportRecoveryPanel, ImportSourceFields, type RecoveryState, type FileFormat,
+  ImportRecoveryPanel, ImportSourceFields, type FileFormat,
 } from './ImportPanelParts.js';
 import { accountCurrency, accountNativeCurrency, ImportRequestError, sendImport } from './movement-api.js';
 import {
