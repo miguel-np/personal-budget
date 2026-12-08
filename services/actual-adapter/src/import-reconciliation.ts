@@ -3,19 +3,29 @@ import type {
 } from '@personal-budget/finance-core';
 import type { ActualApiContract } from './actual-api-contract.js';
 
-function matchesSubtransaction(
-  actual: NonNullable<BudgetTransaction['subtransactions']>[number],
-  expected: NonNullable<TransactionStructureUpdate['subtransactions']>[number],
-): boolean {
+type BudgetSubtransaction = NonNullable<BudgetTransaction['subtransactions']>[number];
+type ImportSubtransactionUpdate = NonNullable<TransactionStructureUpdate['subtransactions']>[number];
+
+function matchesSubtransactionFields(actual: BudgetSubtransaction, expected: ImportSubtransactionUpdate): boolean {
   return actual.account === expected.account && actual.date === expected.date &&
     actual.amount === expected.amount && (actual.category ?? null) === (expected.category ?? null) &&
     (actual.notes ?? '') === (expected.notes ?? '') &&
-    (actual.parent_id ?? null) === (expected.parent_id ?? null) &&
-    (expected.is_child === undefined || Boolean(actual.is_child) === expected.is_child) &&
-    (expected.is_parent === undefined || Boolean(actual.is_parent) === expected.is_parent) &&
-    (expected.cleared === undefined || Boolean(actual.cleared) === expected.cleared) &&
-    (expected.imported_payee === undefined || (actual.imported_payee ?? null) === expected.imported_payee) &&
-    (expected.payee_name === undefined || (actual.payee_name ?? null) === expected.payee_name);
+    (actual.parent_id ?? null) === (expected.parent_id ?? null);
+}
+
+function matchesSubtransactionFlags(actual: BudgetSubtransaction, expected: ImportSubtransactionUpdate): boolean {
+  const checks = [
+    expected.is_child === undefined || Boolean(actual.is_child) === expected.is_child,
+    expected.is_parent === undefined || Boolean(actual.is_parent) === expected.is_parent,
+    expected.cleared === undefined || Boolean(actual.cleared) === expected.cleared,
+    expected.imported_payee === undefined || (actual.imported_payee ?? null) === expected.imported_payee,
+    expected.payee_name === undefined || (actual.payee_name ?? null) === expected.payee_name,
+  ];
+  return checks.every(Boolean);
+}
+
+function matchesSubtransaction(actual: BudgetSubtransaction, expected: ImportSubtransactionUpdate): boolean {
+  return matchesSubtransactionFields(actual, expected) && matchesSubtransactionFlags(actual, expected);
 }
 
 function matchesSubtransactions(
@@ -108,7 +118,7 @@ async function findExistingImportedTransactions(
           { $or: idBatch.map((importedId) => ({ imported_id: importedId })) },
         ],
       })
-      .select(['id', 'account', 'date', 'amount', 'payee_name', 'imported_payee', 'imported_id', 'category', 'notes', 'cleared'])
+      .select(['id', 'account', 'date', 'amount', 'imported_payee', 'imported_id', 'category', 'notes', 'cleared'])
       .limit(10_001);
     const result = await api.aqlQuery(query);
     if (result.data.length > 10_000) {
