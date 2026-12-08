@@ -4,7 +4,7 @@ import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { CategoryBars } from './CategoryBars.js';
 import { DashboardSignals } from './DashboardSignals.js';
 import { GoalsDashboardSummary } from './GoalsDashboardSummary.js';
-import { formatAccountBalance, formatCivilDate, formatMoney as sharedFormatMoney, setFinanceLocale, urlPeriod } from './finance-format.js';
+import { formatAccountBalance, formatCivilDate, formatMoney as sharedFormatMoney, setFinanceLocale, urlPeriod as p } from './finance-format.js';
 import type { AppPreferences } from './SettingsCenter.js';
 
 const AccountsPanel = lazy(() => import('./AccountsPanel.js').then((module) => ({ default: module.AccountsPanel })));
@@ -285,10 +285,10 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
   const [trendPoints, setTrendPoints] = useState<TrendPoint[]>([]);
   const [trendLoading, setTrendLoading] = useState(false);
   const [trendError, setTrendError] = useState('');
-  const [mode, setMode] = useState<PeriodMode>(urlPeriod().mode);
+  const [mode, setMode] = useState<PeriodMode>(p().mode);
   const [anchor, setAnchor] = useState(currentDate);
-  const [customStart, setCustomStart] = useState(urlPeriod().startDate);
-  const [customEnd, setCustomEnd] = useState(urlPeriod().endDate);
+  const [customStart, setCustomStart] = useState(p().startDate);
+  const [customEnd, setCustomEnd] = useState(p().endDate);
   const [accountFilter, setAccountFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState('all');
   const [searchText, setSearchText] = useState('');
