@@ -63,8 +63,98 @@ function requireNoErrors(result: ActualImportResult, phase: string): void {
   if (result.errors.length > 0) throw new Error('Actual returned an error during synthetic import ' + phase + '.');
 }
 
+let acceptancePhase = 'startup';
+
+async function verifyDryRunAndCommit(
+  adapter: ActualBudgetAdapter,
+  accountId: string,
+  record: ImportRecord,
+): Promise<string> {
+  acceptancePhase = 'baseline transaction lookup';
+  const baseline = await adapter.listTransactions(accountId, record.date, record.date);
+  if (baseline.some((transaction) => transaction.imported_id === record.imported_id)) {
+    throw new Error('Synthetic acceptance identifier already exists.');
+  }
+
+  acceptancePhase = 'dry-run preview';
+  const preview = await adapter.importTransactions(accountId, [record]);
+  requireNoErrors(preview, 'dry-run preview');
+
+  acceptancePhase = 'dry-run persistence check';
+  const afterPreview = await adapter.listTransactions(accountId, record.date, record.date);
+  if (afterPreview.some((transaction) => transaction.imported_id === record.imported_id)) {
+    throw new Error('Actual persisted a transaction during dry-run preview.');
+  }
+
+  acceptancePhase = 'explicit import commit';
+  const commit = await adapter.importTransactions(accountId, [record], { dryRun: false });
+  requireNoErrors(commit, 'explicit commit');
+  if (commit.added.length !== 1) throw new Error('Actual did not acknowledge one new synthetic import.');
+
+  acceptancePhase = 'committed transaction verification';
+  const afterCommit = await adapter.listTransactions(accountId, record.date, record.date);
+  const committed = afterCommit.filter((transaction) => transaction.imported_id === record.imported_id);
+  if (committed.length !== 1 || committed[0]?.amount !== record.amount ||
+      committed[0]?.payee_name !== record.payee_name) {
+    throw new Error('Actual did not persist the committed synthetic import exactly once.');
+  }
+  return committed[0].id;
+}
+
+async function verifySameIdReimport(
+  adapter: ActualBudgetAdapter,
+  accountId: string,
+  record: ImportRecord,
+  originalTransactionId: string,
+): Promise<void> {
+  acceptancePhase = 'same-ID reimport';
+  const repeated = await adapter.importTransactions(accountId, [record], { dryRun: false });
+  requireNoErrors(repeated, 'same-ID reimport');
+  const afterRepeated = await adapter.listTransactions(accountId, record.date, record.date);
+  const matches = afterRepeated.filter((transaction) => transaction.imported_id === record.imported_id);
+  if (repeated.added.length !== 0 || repeated.updated.length !== 0 ||
+      matches.length !== 1 || matches[0]?.id !== originalTransactionId) {
+    throw new Error('The adapter did not treat the same imported_id as an idempotent no-op.');
+  }
+}
+
+async function verifyDeletedReimport(
+  adapter: ActualBudgetAdapter,
+  accountId: string,
+  record: ImportRecord,
+): Promise<void> {
+  acceptancePhase = 'second synthetic import';
+  const commit = await adapter.importTransactions(accountId, [record], { dryRun: false });
+  requireNoErrors(commit, 'second explicit commit');
+  if (commit.added.length !== 1) throw new Error('Actual did not acknowledge the second synthetic import.');
+
+  acceptancePhase = 'pre-delete transaction verification';
+  const beforeDelete = await adapter.listTransactions(accountId, record.date, record.date);
+  const deleted = beforeDelete.find((transaction) => transaction.imported_id === record.imported_id);
+  if (!deleted) throw new Error('Actual did not persist the second synthetic import before deletion.');
+
+  acceptancePhase = 'explicit transaction deletion';
+  await api.deleteTransaction(deleted.id);
+  await api.sync();
+
+  acceptancePhase = 'deleted transaction verification';
+  const afterDelete = await adapter.listTransactions(accountId, record.date, record.date);
+  if (afterDelete.some((transaction) => transaction.imported_id === record.imported_id)) {
+    throw new Error('Actual still returned the synthetic transaction after explicit deletion.');
+  }
+
+  acceptancePhase = 'deleted transaction reimport';
+  const reimport = await adapter.importTransactions(accountId, [record], { dryRun: false });
+  requireNoErrors(reimport, 'reimport of a deleted transaction');
+  const afterReimport = await adapter.listTransactions(accountId, record.date, record.date);
+  if (reimport.added.length !== 0 || afterReimport.some((transaction) => transaction.imported_id === record.imported_id)) {
+    throw new Error('A previously deleted transaction was reimported despite reimportDeleted=false.');
+  }
+}
+
 async function verifyImports(): Promise<void> {
   assertSyntheticCiContext();
+  acceptancePhase = 'load synthetic acceptance fixture';
   const expected = await getAcceptanceContext();
   await mkdir(acceptanceDirectory, { recursive: true, mode: 0o700 });
   await rm(clientCache, { recursive: true, force: true });
@@ -91,60 +181,9 @@ async function verifyImports(): Promise<void> {
       imported_id: 'personal-budget-acceptance:import:synthetic-deleted-b',
     };
 
-    const baseline = await adapter.listTransactions(expected.accountId, '2026-08-21', '2026-08-22');
-    if (baseline.some((transaction) => transaction.imported_id === firstRecord.imported_id ||
-      transaction.imported_id === deletedRecord.imported_id)) {
-      throw new Error('Synthetic import acceptance IDs already exist in the target budget.');
-    }
-
-    const preview = await adapter.importTransactions(expected.accountId, [firstRecord]);
-    requireNoErrors(preview, 'dry-run preview');
-    const afterPreview = await adapter.listTransactions(expected.accountId, '2026-08-21', '2026-08-21');
-    if (afterPreview.some((transaction) => transaction.imported_id === firstRecord.imported_id)) {
-      throw new Error('Actual persisted a transaction during dry-run import preview.');
-    }
-
-    const commit = await adapter.importTransactions(expected.accountId, [firstRecord], { dryRun: false });
-    requireNoErrors(commit, 'explicit commit');
-    if (commit.added.length !== 1) throw new Error('Actual did not acknowledge exactly one new synthetic import.');
-    const afterCommit = await adapter.listTransactions(expected.accountId, '2026-08-21', '2026-08-21');
-    const committed = afterCommit.filter((transaction) => transaction.imported_id === firstRecord.imported_id);
-    if (committed.length !== 1 || committed[0]?.amount !== firstRecord.amount ||
-      committed[0]?.payee_name !== firstRecord.payee_name) {
-      throw new Error('Actual did not persist the committed synthetic import exactly once.');
-    }
-
-    const repeated = await adapter.importTransactions(expected.accountId, [firstRecord], { dryRun: false });
-    requireNoErrors(repeated, 'same-ID reimport');
-    const afterRepeatedImport = await adapter.listTransactions(expected.accountId, '2026-08-21', '2026-08-21');
-    const repeatedMatches = afterRepeatedImport.filter((transaction) => transaction.imported_id === firstRecord.imported_id);
-    if (repeated.added.length !== 0 || repeated.updated.length !== 0 ||
-      repeatedMatches.length !== 1 || repeatedMatches[0]?.id !== committed[0]?.id) {
-      throw new Error('The adapter did not treat the same imported_id as an idempotent no-op.');
-    }
-
-    const deletedCommit = await adapter.importTransactions(expected.accountId, [deletedRecord], { dryRun: false });
-    requireNoErrors(deletedCommit, 'second explicit commit');
-    if (deletedCommit.added.length !== 1) throw new Error('Actual did not acknowledge the second synthetic import.');
-    const beforeDelete = await adapter.listTransactions(expected.accountId, '2026-08-22', '2026-08-22');
-    const deleted = beforeDelete.find((transaction) => transaction.imported_id === deletedRecord.imported_id);
-    if (!deleted) throw new Error('Actual did not persist the second synthetic import before deletion.');
-
-    await api.deleteTransaction(deleted.id);
-    await api.sync();
-    const afterDelete = await adapter.listTransactions(expected.accountId, '2026-08-22', '2026-08-22');
-    if (afterDelete.some((transaction) => transaction.imported_id === deletedRecord.imported_id)) {
-      throw new Error('Actual still returned the synthetic transaction after explicit deletion.');
-    }
-
-    const deletedReimport = await adapter.importTransactions(expected.accountId, [deletedRecord], { dryRun: false });
-    requireNoErrors(deletedReimport, 'reimport of a deleted transaction');
-    const afterDeletedReimport = await adapter.listTransactions(expected.accountId, '2026-08-22', '2026-08-22');
-    if (deletedReimport.added.length !== 0 ||
-      afterDeletedReimport.some((transaction) => transaction.imported_id === deletedRecord.imported_id)) {
-      throw new Error('A previously deleted transaction was reimported despite reimportDeleted=false.');
-    }
-
+    const transactionId = await verifyDryRunAndCommit(adapter, expected.accountId, firstRecord);
+    await verifySameIdReimport(adapter, expected.accountId, firstRecord, transactionId);
+    await verifyDeletedReimport(adapter, expected.accountId, deletedRecord);
     process.stdout.write('ACTUAL_IMPORT_IDEMPOTENCY_OK: adapter dry-run, explicit commit, same-ID no-op, and deleted-transaction exclusion verified with synthetic data.\n');
   } finally {
     await adapter.close().catch(() => undefined);
