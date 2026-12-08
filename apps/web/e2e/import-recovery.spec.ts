@@ -19,6 +19,27 @@ async function loadSingleCsv(page: Page): Promise<void> {
   await page.locator('.csv-controls-top').getByLabel('Separador decimal').selectOption(',');
 }
 
+test('tab-delimited CSV can be mapped and previewed without writing', async ({ page, request }) => {
+  await page.goto('/movements');
+  await page.getByRole('button', { name: /Importar CSV/ }).click();
+  await page.getByLabel('Archivo CSV u OFX').setInputFiles({
+    name: 'extracto-tab-sintetico.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('date\\tdescription\\tamount\\n2026-10-12\\tMovimiento tabulado sintético\\t12,50\\n'),
+  });
+  const controls = page.locator('.csv-controls-top');
+  await controls.getByLabel('Delimitador').selectOption('\\t');
+  await controls.getByLabel('Cuenta destino').selectOption('synthetic-account-1');
+  await controls.getByLabel('Formato de fecha').selectOption('iso');
+  await controls.getByLabel('Separador decimal').selectOption(',');
+  await page.getByRole('button', { name: 'Validar y previsualizar' }).click();
+
+  await expect(page.getByRole('cell', { name: 'Movimiento tabulado sintético' })).toBeVisible();
+  const state = await (await request.get(fixtureApi + '/__test__/state')).json();
+  expect(state.importPreviewCount).toBe(1);
+  expect(state.commitCount).toBe(0);
+});
+
 test('CSV duplicate and invalid rows require explicit choices before read-only preview', async ({ page, request }) => {
   await page.goto('/movements');
   await page.getByRole('button', { name: /Importar CSV/ }).click();
