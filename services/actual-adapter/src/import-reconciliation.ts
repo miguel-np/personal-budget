@@ -3,7 +3,7 @@ import type {
 } from '@personal-budget/finance-core';
 import type { ActualApiContract } from './actual-api-contract.js';
 
-function transactionMatchesUpdate(actual: BudgetTransaction, expected: TransactionStructureUpdate): boolean {
+export function transactionMatchesUpdate(actual: BudgetTransaction, expected: TransactionStructureUpdate): boolean {
   if (expected.date !== undefined && actual.date !== expected.date) return false;
   if (expected.amount !== undefined && actual.amount !== expected.amount) return false;
   if (expected.imported_payee !== undefined && actual.imported_payee !== expected.imported_payee) return false;
@@ -70,7 +70,7 @@ function buildImportedRecordUpdate(
   return Object.keys(fields).length === 0 ? null : fields;
 }
 
-async function planImportedRecords(
+export async function planImportedRecords(
   api: ActualApiContract,
   accountId: string,
   records: readonly ImportRecord[],
@@ -165,7 +165,7 @@ async function waitForImportedUpdates(
   return verified;
 }
 
-async function applyImportedUpdates(
+export async function applyImportedUpdates(
   api: ActualApiContract,
   accountId: string,
   updates: readonly PlannedImportUpdate[],
