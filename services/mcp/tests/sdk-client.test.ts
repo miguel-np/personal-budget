@@ -112,14 +112,28 @@ describe('MCP interop through the official MCP SDK client', () => {
   });
 
   it('fails closed for unknown tools and invalid arguments', async () => {
-    const { client } = await startSdkFixture(syntheticApi);
+    let apiRequests = 0;
+    const { client } = await startSdkFixture((request, response) => {
+      apiRequests += 1;
+      syntheticApi(request, response);
+    });
 
     await client.listTools();
-    await expect(client.callTool({ name: 'run_shell', arguments: { command: 'whoami' } }))
-      .rejects.toMatchObject({ code: -32602 });
 
-    await expect(client.callTool({ name: 'get_monthly_summary', arguments: { month: '2026-99', extra: 'bad' } }))
-      .rejects.toMatchObject({ code: -32602 });
+    const unknown = await client.callTool({ name: 'run_shell', arguments: { command: 'whoami' } });
+    expect(unknown.isError).toBe(true);
+    expect(unknown.content).toContainEqual({
+      type: 'text',
+      text: 'Unknown tool; no action was taken.',
+    });
+
+    const invalid = await client.callTool({ name: 'get_monthly_summary', arguments: { month: '2026-99', extra: 'bad' } });
+    expect(invalid.isError).toBe(true);
+    expect(invalid.content).toContainEqual({
+      type: 'text',
+      text: 'Tool arguments contain unsupported fields.',
+    });
+    expect(apiRequests).toBe(0);
   });
 
   it('reports hypothetical simulations without persisting anything', async () => {
@@ -141,8 +155,12 @@ describe('MCP interop through the official MCP SDK client', () => {
 
     expect((await client.listTools()).tools).toHaveLength(0);
     expect((await client.listPrompts()).prompts).toHaveLength(0);
-    await expect(client.callTool({ name: 'get_monthly_summary', arguments: { month: '2026-10' } }))
-      .rejects.toMatchObject({ code: -32602 });
+    const denied = await client.callTool({ name: 'get_monthly_summary', arguments: { month: '2026-10' } });
+    expect(denied.isError).toBe(true);
+    expect(denied.content).toContainEqual({
+      type: 'text',
+      text: 'Tool is not authorized by local configuration; no data was shared.',
+    });
     expect(apiRequests).toBe(0);
   });
 
