@@ -3,31 +3,44 @@ import type {
 } from '@personal-budget/finance-core';
 import type { ActualApiContract } from './actual-api-contract.js';
 
+function matchesSubtransaction(
+  actual: NonNullable<BudgetTransaction['subtransactions']>[number],
+  expected: NonNullable<TransactionStructureUpdate['subtransactions']>[number],
+): boolean {
+  return actual.account === expected.account && actual.date === expected.date &&
+    actual.amount === expected.amount && (actual.category ?? null) === (expected.category ?? null) &&
+    (actual.notes ?? '') === (expected.notes ?? '') &&
+    (actual.parent_id ?? null) === (expected.parent_id ?? null) &&
+    (expected.is_child === undefined || Boolean(actual.is_child) === expected.is_child) &&
+    (expected.is_parent === undefined || Boolean(actual.is_parent) === expected.is_parent) &&
+    (expected.cleared === undefined || Boolean(actual.cleared) === expected.cleared) &&
+    (expected.imported_payee === undefined || (actual.imported_payee ?? null) === expected.imported_payee) &&
+    (expected.payee_name === undefined || (actual.payee_name ?? null) === expected.payee_name);
+}
+
+function matchesSubtransactions(
+  actual: BudgetTransaction,
+  expected: TransactionStructureUpdate,
+): boolean {
+  if (expected.subtransactions === undefined) return true;
+  const children = actual.subtransactions ?? [];
+  if (children.length !== expected.subtransactions.length) return false;
+  const byId = new Map(children.map((child) => [child.id, child]));
+  return expected.subtransactions.every((child) => {
+    const saved = byId.get(child.id);
+    return saved !== undefined && matchesSubtransaction(saved, child);
+  });
+}
+
 export function transactionMatchesUpdate(actual: BudgetTransaction, expected: TransactionStructureUpdate): boolean {
-  if (expected.date !== undefined && actual.date !== expected.date) return false;
-  if (expected.amount !== undefined && actual.amount !== expected.amount) return false;
-  if (expected.imported_payee !== undefined && actual.imported_payee !== expected.imported_payee) return false;
-  if (expected.category !== undefined && (actual.category ?? null) !== expected.category) return false;
-  if (expected.notes !== undefined && (actual.notes ?? '') !== expected.notes) return false;
-  if (expected.cleared !== undefined && Boolean(actual.cleared) !== expected.cleared) return false;
-  if (expected.is_parent !== undefined && Boolean(actual.is_parent) !== expected.is_parent) return false;
-  if (expected.subtransactions !== undefined) {
-    const actualChildren = actual.subtransactions ?? [];
-    if (actualChildren.length !== expected.subtransactions.length) return false;
-    const byId = new Map(actualChildren.map((child) => [child.id, child]));
-    for (const child of expected.subtransactions) {
-      const saved = byId.get(child.id);
-      if (!saved || saved.account !== child.account || saved.date !== child.date || saved.amount !== child.amount ||
-          (saved.category ?? null) !== (child.category ?? null) || (saved.notes ?? '') !== (child.notes ?? '') ||
-          (saved.parent_id ?? null) !== (child.parent_id ?? null) ||
-          (child.is_child !== undefined && Boolean(saved.is_child) !== child.is_child) ||
-          (child.is_parent !== undefined && Boolean(saved.is_parent) !== child.is_parent) ||
-          (child.cleared !== undefined && Boolean(saved.cleared) !== child.cleared) ||
-          (child.imported_payee !== undefined && (saved.imported_payee ?? null) !== child.imported_payee) ||
-          (child.payee_name !== undefined && (saved.payee_name ?? null) !== child.payee_name)) return false;
-    }
-  }
-  return true;
+  return (expected.date === undefined || actual.date === expected.date) &&
+    (expected.amount === undefined || actual.amount === expected.amount) &&
+    (expected.imported_payee === undefined || actual.imported_payee === expected.imported_payee) &&
+    (expected.category === undefined || (actual.category ?? null) === expected.category) &&
+    (expected.notes === undefined || (actual.notes ?? '') === expected.notes) &&
+    (expected.cleared === undefined || Boolean(actual.cleared) === expected.cleared) &&
+    (expected.is_parent === undefined || Boolean(actual.is_parent) === expected.is_parent) &&
+    matchesSubtransactions(actual, expected);
 }
 
 interface PlannedImportUpdate {
