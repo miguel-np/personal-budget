@@ -5,6 +5,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Changed
+- Se refresca el snapshot de implementación con las versiones, capacidades y evidencias CI/Security del 8-dic-2026; el README describe los seis workspaces y el validador de repositorio comprueba anclas Markdown locales y sincronización de versiones críticas.
 - Se actualiza el runtime de desarrollo y CI a Node.js 26.14.0 LTS con npm CLI 12.2.3; se sincronizan `packageManager`, `engines`, el diagnóstico local, la política `allowScripts`, las pruebas y la documentación de instalación.
 - Actual Budget server y `@actual-app/api` pasan conjuntamente a 26.12.0; la transición 26.11.0 → 26.12.0 supera la aceptación de CI con un presupuesto sintético aislado.
 - Las pruebas de interoperabilidad MCP migran del SDK monolítico v1 al cliente oficial `@modelcontextprotocol/client` 2.4.0; el servidor conserva el protocolo 2024-11-05 y el modo legacy.
