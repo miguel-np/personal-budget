@@ -147,6 +147,13 @@ export function createMcpHandler({ allowedTools = [] } = {}) {
  };
 }
 
+/**
+ * @param {object} [options]
+ * @param {NodeJS.ReadStream} [options.inputStream]
+ * @param {NodeJS.WriteStream} [options.outputStream]
+ * @param {NodeJS.WriteStream} [options.errorStream]
+ * @param {(message: any) => Promise<any> | any} [options.handler]
+ */
 export function startMcpStdio({
  inputStream = process.stdin,
  outputStream = process.stdout,
