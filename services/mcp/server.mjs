@@ -109,6 +109,7 @@ async function toolCallResponse(id, params, incrementCalls, allowedToolNames) {
  }
 }
 
+/** @param {{ allowedTools?: readonly string[] }} [options] */
 export function createMcpHandler({ allowedTools = [] } = {}) {
  let calls = 0;
  const allowedToolNames = new Set(allowedTools);
