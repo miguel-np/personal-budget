@@ -206,9 +206,10 @@ export function analyzeSmallExpenses(
       sourceTransactionIds: ids.slice(0,25), sourceTransactionCount: ids.length, sourceTransactionIdsTruncated: ids.length > 25, warnings,
     });
   }
-  output.sort((a,b) => b.grossAmountMinor-a.grossAmountMinor || b.occurrenceCount-a.occurrenceCount
+  output.sort((a,b) => a.currencyCode.localeCompare(b.currencyCode)
+    || b.grossAmountMinor-a.grossAmountMinor || b.occurrenceCount-a.occurrenceCount
     || a.payeeLabel.localeCompare(b.payeeLabel,'es') || a.accountId.localeCompare(b.accountId)
-    || (a.categoryId ?? '').localeCompare(b.categoryId ?? '') || a.currencyCode.localeCompare(b.currencyCode));
+    || (a.categoryId ?? '').localeCompare(b.categoryId ?? ''));
   return {
     period: { startDate: options.startDate, endDate: options.endDate }, thresholdMajor,
     totalSourceTransactions: transactions.length, totalSmallExpenseGroups: output.length,

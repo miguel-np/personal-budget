@@ -204,7 +204,8 @@ export function detectRecurringCandidates(
   }
 
   return candidates.sort((left, right) =>
-    right.occurrenceCount - left.occurrenceCount
+    (left.currencyCode ?? '').localeCompare(right.currencyCode ?? '')
+    || right.occurrenceCount - left.occurrenceCount
     || right.meanAbsoluteAmountMinor - left.meanAbsoluteAmountMinor
     || left.payee.localeCompare(right.payee, 'es')
     || left.accountId.localeCompare(right.accountId)
