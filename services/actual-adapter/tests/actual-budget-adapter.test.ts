@@ -363,11 +363,15 @@ describe('ActualBudgetAdapter', () => {
     await adapter.close();
   });
 
-  it('does not initialize without a budget id', async () => {
+  it('initializes the SDK for budget discovery but performs no financial operation without a budget id', async () => {
     const api = createApi();
     const adapter = new ActualBudgetAdapter({ serverURL: config.serverURL, dataDir: config.dataDir }, api);
     await expect(adapter.listAccounts()).rejects.toMatchObject({ code: 'NOT_CONFIGURED' });
-    expect(api.init).not.toHaveBeenCalled();
+    expect(api.init).toHaveBeenCalledTimes(1);
+    expect(api.downloadBudget).not.toHaveBeenCalled();
+    expect(api.sync).not.toHaveBeenCalled();
+    expect(api.getAccounts).not.toHaveBeenCalled();
+    await adapter.close();
   });
   it('validates query periods before calling Actual', async () => {
     const api = createApi();
