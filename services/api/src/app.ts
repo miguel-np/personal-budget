@@ -214,6 +214,9 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
 
   app.get('/health', async () => ({ status: 'ok', service: 'personal-budget-api' }));
   app.get('/ready', async (_request, reply) => {
+    if (dependencies.budgetContext) {
+      return { status: dependencies.budgetContext.hasActiveBudget ? 'configured' : 'budget_selection_required' };
+    }
     if (!repository.isConfigured) return reply.code(503).send({ status: 'not_configured' });
     return { status: 'configured' };
   });
