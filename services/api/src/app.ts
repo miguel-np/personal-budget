@@ -199,7 +199,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
   });
 
   await registerBudgetRoutes(app, {
-    budgetContext: dependencies.budgetContext,
+    ...(dependencies.budgetContext ? { budgetContext: dependencies.budgetContext } : {}),
     requestAdmission,
     sanitizedErrorResponse,
   });

@@ -228,6 +228,8 @@ jobs:
         env:
           ACTUAL_API_PACKAGE_DIR: ${{ runner.temp }}/actual-api-2611
         run: npm run test:update:acceptance -- seed
+      - name: Build workspace libraries required by app-owned state readers
+        run: npm run build:libs
       - name: Seed synthetic Personal Budget application state
         run: npm run test:backup:acceptance -- seed
       - name: Verify encrypted unified backup and full restore
