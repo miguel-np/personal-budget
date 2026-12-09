@@ -142,9 +142,9 @@ export async function buildBudgetStateSnapshot(
 export async function validateBudgetStateSnapshot(
   stateDirectory: string,
   manifest: BackupManifest,
-  dependencies: Pick<StateBundleDependencies, 'assertDirectory' | 'checksumFile' | 'isMissing'>,
+  dependencies: Pick<StateBundleDependencies, 'assertDirectory' | 'checksumFile'>,
 ): Promise<void> {
-  const { assertDirectory, checksumFile, isMissing } = dependencies;
+  const { assertDirectory, checksumFile } = dependencies;
   await assertDirectory(stateDirectory, 'Backup Personal Budget state directory is missing or unsafe.');
 
   async function validateStateDirectory(

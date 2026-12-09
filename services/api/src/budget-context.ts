@@ -280,8 +280,11 @@ export class BudgetContextManager {
       throw new BudgetRepositoryError('UPSTREAM_FAILURE', 'Actual Budget returned an ambiguous local budget inventory.');
     }
     this.localBudgets = available;
+    const configuredMatches = this.options.initialBudgetId
+      ? available.filter((budget) => budget.cloudFileId === this.options.initialBudgetId)
+      : [];
     const selected = this.options.initialBudgetId
-      ? this.findBudgetByActualId(this.options.initialBudgetId)
+      ? configuredMatches.length === 1 ? configuredMatches[0]! : null
       : available.length === 1 ? available[0] ?? null : null;
     if (!selected) return this.listBudgets();
 

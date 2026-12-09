@@ -1,6 +1,5 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { BudgetRepositoryError } from '@personal-budget/finance-core';
 import type { BudgetContextManager } from './budget-context.js';
 import type { RequestAdmissionController } from './request-admission.js';
 

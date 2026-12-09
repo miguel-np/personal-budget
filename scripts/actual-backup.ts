@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import {
-  chmod, cp, copyFile, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile,
+  chmod, cp, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile,
 } from 'node:fs/promises';
 import { createReadStream, existsSync } from 'node:fs';
 import { createConnection } from 'node:net';
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import {
   checksumSidecarContents, makeBackupFilename, parseRetentionDays,
-  validateArchiveEntryTypes, validateArchiveMembers,
+  validateArchiveEntryTypes, validateArchiveMembers, validateBackupManifest,
 } from './backup-restore.js';
 import type { BackupManifest } from './backup-restore.js';
 import { buildBudgetStateSnapshot, validateBudgetStateSnapshot } from './actual-backup-state-bundle.js';
@@ -175,7 +175,6 @@ async function validateExtractedBundle(bundle: string): Promise<BundleManifest> 
   const manifestInfo = await lstat(manifestPath).catch(() => null);
   if (!manifestInfo?.isFile() || manifestInfo.isSymbolicLink()) throw new Error('Backup manifest is missing or unsafe.');
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as unknown;
-  const { validateBackupManifest } = await import('./backup-restore.js');
   validateBackupManifest(manifest);
   const typed = manifest as BundleManifest;
   await validateBudgetStateSnapshot(join(bundle, appStateRoot), typed, { assertDirectory, checksumFile, isMissing });
