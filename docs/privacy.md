@@ -4,7 +4,7 @@
 
 Personal Budget está diseñado para uso local-first. Actual Budget conserva la fuente de verdad de cuentas, categorías, presupuestos y movimientos. Los almacenes de Personal Budget contienen preferencias, planificación, revisiones, patrimonio y metadata documental; no duplican el libro de movimientos.
 
-La aplicación no configura sincronización bancaria automática ni pide credenciales de acceso al banco. Los datos reales no deben aparecer en fixtures, capturas, logs, issues ni pruebas automatizadas.
+La aplicación no configura sincronización bancaria automática ni pide credenciales de acceso al banco. Los presupuestos locales de Actual se identifican internamente con una clave SHA-256 derivada del Sync ID; el identificador de Actual no se expone en la interfaz ni en respuestas públicas. Los datos reales no deben aparecer en fixtures, capturas, logs, issues ni pruebas automatizadas.
 
 ## Datos que se procesan localmente
 
@@ -63,7 +63,7 @@ No se persisten conversaciones ni historial de navegación por defecto. Los logs
 
 ## Backup y datos locales
 
-El backup cifrado unificado contiene el volumen de Actual, nueve almacenes JSON propios y los binarios documentales inventariados. Incluye financial-intelligence-state.json y periodic-reviews.json; la whitelist completa está en la guía de backup y restauración. La clave AES se conserva separada del archivo cifrado.
+El backup cifrado unificado usa schema v3: contiene el volumen de Actual, el estado legado aún no migrado y las particiones independientes de cada presupuesto local. Cada partición incluye los nueve almacenes JSON permitidos, los binarios documentales y un marcador de identidad opaco; el manifiesto registra tamaños y SHA-256. Los formatos v1/v2 siguen siendo compatibles como estado legado. La restauración selectiva de un presupuesto no reemplaza el volumen Actual ni modifica las otras particiones. La clave AES se conserva separada del archivo cifrado.
 
 La exportación portable es diferente: es una instantánea legible seleccionable, no un backup restaurable. No contiene secretos ni claves.
 

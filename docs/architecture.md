@@ -108,3 +108,14 @@ finance-core conserva los cálculos de flujo de caja, propuestas presupuestarias
 - El modo web utiliza la cola limitada de Ollama y una búsqueda por petición; el endpoint tiene un rate limit local y un límite de resultados/bytes.
 
 Con Ollama desactivado o no disponible, las funciones financieras deterministas continúan operativas. La búsqueda externa permanece deshabilitada salvo configuración explícita.
+
+
+## Contexto activo y particionado por presupuesto
+
+La API mantiene como máximo una sesión del SDK oficial de Actual activa. `GET /api/v1/budgets` enumera las entradas locales confirmadas por `getBudgets()`; las remotas se excluyen. La identidad usa `cloudFileId` para derivar una clave SHA-256 opaca. El Sync ID y el identificador local del SDK no se envían a la interfaz.
+
+`ACTUAL_DATA_DIR` queda reservado a la caché del SDK y `APP_STATE_DIR` almacena el estado propio en `budgets/<clave-opaca>/`. Las rutas resuelven el directorio activo en cada petición; no deben capturarlo al registrar controladores. Los nueve JSON propios y los justificantes locales se particionan juntos; Actual sigue siendo la única fuente de verdad de movimientos, cuentas y categorías.
+
+Un cambio de presupuesto adquiere el bloqueo exclusivo del controlador de admisión, impide nuevas operaciones normales y espera a que terminen las ya admitidas. Después cierra la sesión anterior, crea la nueva sesión y verifica que Actual confirma el presupuesto solicitado. La migración heredada se ejecuta solo después de esa verificación. Si la carga falla, se intenta reabrir el contexto anterior; si no puede verificarse, el backend permanece sin presupuesto activo y rechaza las rutas financieras.
+
+La migración copia el estado global legado a una sola partición, conserva el origen y registra la propiedad en `.legacy-state-owner.json`. La instalación de particiones sin marcador y los marcadores inconsistentes se rechazan. El backup v3 inventaría por separado estado legado y particiones; la restauración selectiva reemplaza únicamente la partición solicitada y exige API detenida.
