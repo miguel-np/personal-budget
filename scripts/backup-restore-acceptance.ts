@@ -157,7 +157,7 @@ async function seed(): Promise<void> {
 async function verifyFixtureFiles(directory: string, fixture: StateFixture, tag: 'A' | 'B'): Promise<void> {
   for (const name of files) {
     const content = await readFile(join(directory, name), 'utf8');
-    const expected = JSON.stringify(fixture[name], null, 2) + '\\n';
+    const expected = JSON.stringify(fixture[name], null, 2) + '\n';
     if (content !== expected) throw new Error('Restored budget ' + tag + ' state differs from its synthetic fixture: ' + name);
   }
   const key = tag === 'A' ? budgetAKey : budgetBKey;

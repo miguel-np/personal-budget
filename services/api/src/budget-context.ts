@@ -1,10 +1,32 @@
 import { createHash } from 'node:crypto';
-import { lstat, mkdir } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { BudgetRepository } from '@personal-budget/finance-core';
 import { BudgetRepositoryError } from '@personal-budget/finance-core';
 import { ActualBudgetAdapter, createActualApiContract } from '@personal-budget/actual-adapter';
 import { ensureBudgetStatePartition } from './budget-state-migration.js';
+
+export interface LocalBudgetOption {
+  readonly key: string;
+  readonly name: string;
+  readonly active: boolean;
+}
+interface LocalBudgetRecord {
+  readonly cloudFileId: string;
+  readonly name: string;
+}
+export interface BudgetContextOptions {
+  readonly serverURL: string;
+  readonly password?: string;
+  readonly cacheDirectory: string;
+  readonly stateDirectory: string;
+  readonly legacyStateDirectory: string;
+  readonly initialBudgetId?: string;
+  readonly createAdapter?: (budgetId?: string) => ActualBudgetAdapter;
+}
+function opaqueBudgetKey(cloudFileId: string): string {
+  return createHash('sha256').update('personal-budget:actual:').update(cloudFileId, 'utf8').digest('hex');
+}
 
 export class BudgetContextManager {
   private adapter: ActualBudgetAdapter | null = null;
