@@ -21,7 +21,8 @@ const envFile = resolve(root, '.env');
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 const dataDir = resolve(root, process.env.ACTUAL_SERVER_DATA_DIR ?? '.local/actual-server-data');
-const appDataDir = resolve(root, process.env.ACTUAL_DATA_DIR ?? '.local/actual-api');
+const legacyDataDir = resolve(root, process.env.ACTUAL_DATA_DIR ?? '.local/actual-api');
+const appDataDir = resolve(root, process.env.APP_STATE_DIR ?? './.local/personal-budget-state');
 const backupDir = resolve(root, process.env.BACKUP_DIR ?? '.local/backups');
 const keyFile = resolve(root, process.env.BACKUP_ENCRYPTION_KEY_FILE ?? '.local/backup-key.bin');
 const apiHost = process.env.APP_HOST ?? '127.0.0.1';
@@ -31,8 +32,10 @@ function pathsOverlap(left: string, right: string): boolean {
   const rel = relative(left, right);
   return rel === '' || (!isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + sep));
 }
-if (pathsOverlap(dataDir, appDataDir) || pathsOverlap(appDataDir, dataDir)) {
-  throw new Error('Actual server data and Personal Budget application data directories must be separate.');
+if (pathsOverlap(dataDir, appDataDir) || pathsOverlap(appDataDir, dataDir) ||
+    pathsOverlap(dataDir, legacyDataDir) || pathsOverlap(legacyDataDir, dataDir) ||
+    pathsOverlap(appDataDir, legacyDataDir) || pathsOverlap(legacyDataDir, appDataDir)) {
+  throw new Error('Actual server data, Actual SDK cache and Personal Budget application state directories must be separate.');
 }
 const actualRoot = 'actual-server-data';
 const appStateRoot = 'personal-budget-state';
@@ -49,15 +52,26 @@ interface ManifestDocumentFile {
 }
 interface BundleManifest {
   readonly format: 'personal-budget-backup';
-  readonly schemaVersion: 1 | 2;
+  readonly schemaVersion: 1 | 2 | 3;
   readonly createdAt: string;
   readonly actualServerData: { readonly root: 'actual-server-data' };
   readonly personalBudgetState: {
     readonly root: 'personal-budget-state';
-    readonly files: readonly ManifestFile[];
+    readonly files?: readonly ManifestFile[];
     readonly documents?: { readonly directory: 'documents'; readonly files: readonly ManifestDocumentFile[] };
+    readonly legacy?: {
+      readonly directory: 'legacy';
+      readonly files: readonly ManifestFile[];
+      readonly documents: { readonly directory: 'documents'; readonly files: readonly ManifestDocumentFile[] };
+    };
+    readonly budgets?: readonly {
+      readonly key: string;
+      readonly directory: string;
+      readonly files: readonly ManifestFile[];
+      readonly documents: { readonly directory: 'documents'; readonly files: readonly ManifestDocumentFile[] };
+    }[];
+    readonly legacyOwnerBudgetKey?: string | null;
   };
-  readonly exclusions: readonly string[];
 }
 interface ExtractedBundle {
   readonly stage: string;
