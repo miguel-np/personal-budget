@@ -1,4 +1,4 @@
-import { calculateSummary, detectRecurringCandidates, isIsoDate, normalizeCurrencyCode, normalizeTransactions } from '@personal-budget/finance-core';
+import { analyzeSmallExpenses, calculateSummary, detectRecurringCandidates, isIsoDate, normalizeCurrencyCode, normalizeTransactions, SmallExpenseAnalysisTooBroadError } from '@personal-budget/finance-core';
 import type { BudgetRepository, BudgetTransaction } from '@personal-budget/finance-core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -20,6 +20,9 @@ const InsightsQuerySchema = z.object({
   accountId: z.string().trim().min(1).max(128).optional(),
   startDate: z.string().refine(isIsoDate, 'startDate must be a valid YYYY-MM-DD date.'),
   endDate: z.string().refine(isIsoDate, 'endDate must be a valid YYYY-MM-DD date.'),
+}).strict();
+const SmallExpenseQuerySchema = InsightsQuerySchema.extend({
+  thresholdMajor: z.coerce.number().min(0.01).max(1_000).optional(),
 }).strict();
 
 type SanitizedErrorResponse = {
@@ -232,14 +235,46 @@ function monthsBefore(date: string, months: number): string {
     }
   });
 
+  app.get('/api/v1/insights/small-expenses', async (request, reply) => {
+    try {
+      const query = SmallExpenseQuerySchema.parse(request.query);
+      assertPeriod(query.startDate, query.endDate);
+      const [{ accounts, transactions, scope }, categories] = await Promise.all([
+        openAccountTransactions(query.accountId, query.startDate, query.endDate),
+        repository.listCategories(),
+      ]);
+      const analysis = analyzeSmallExpenses(transactions, accounts, categories, {
+        startDate: query.startDate,
+        endDate: query.endDate,
+        thresholdMajor: query.thresholdMajor ?? 5,
+        maximumTransactions: 100_000,
+        maximumGroups: 50,
+      });
+      return {
+        data: analysis,
+        accountScope: scope,
+        notes: analysis.limitations,
+      };
+    } catch (error) {
+      if (error instanceof SmallExpenseAnalysisTooBroadError) {
+        return reply.code(413).send({
+          error: {
+            code: 'SMALL_EXPENSE_ANALYSIS_TOO_BROAD',
+            message: 'El periodo contiene demasiados movimientos para un análisis acotado. Reduce el rango de fechas o limita el ámbito de cuentas.',
+          },
+        });
+      }
+      const normalized = sanitizedErrorResponse(error);
+      return reply.code(normalized.statusCode).send(normalized.body);
+    }
+  });
+
   app.get('/api/v1/insights/recurring', async (request, reply) => {
     try {
       const query = InsightsQuerySchema.parse(request.query);
       assertPeriod(query.startDate, query.endDate);
       const { transactions, scope } = await openAccountTransactions(query.accountId, query.startDate, query.endDate);
-      const preferences = await currencyPreferences();
-      const converted = convertTransactionsForAnalysis(transactions, preferences);
-      const candidates = detectRecurringCandidates(converted.transactions, {
+      const candidates = detectRecurringCandidates(transactions, {
         startDate: query.startDate, endDate: query.endDate,
       });
       return {
@@ -247,8 +282,10 @@ function monthsBefore(date: string, months: number): string {
         accountScope: scope,
         notes: [
           'Los candidatos se detectan con señales deterministas (beneficiario, frecuencia, importe y fechas) y no garantizan que el gasto se repita.',
+          'La agrupación separa beneficiario, cuenta, categoría y divisa nativa; no se convierten importes ni se agregan monedas incompatibles.',
           'Este endpoint no modifica Actual Budget; la confirmación de sugerencias usa un flujo separado con previsualización.',
-          ...converted.warnings,
+          ...(normalizeTransactions(transactions).some((entry) => !normalizeCurrencyCode(entry.currencyCode))
+            ? ['Algunos movimientos no identifican una divisa nativa; sus importes no deben compararse con otros grupos.'] : []),
         ],
       };
     } catch (error) {

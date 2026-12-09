@@ -785,6 +785,14 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                       reloadKey={refreshKey}
                       onNavigate={navigateTo}
                       onQuickRegister={quickRegister}
+                      onOpenSmallExpenseGroup={(group) => {
+                        setAccountFilter(group.accountId);
+                        setCategoryFilter(group.categoryId ?? 'all');
+                        setSearchText(group.payeeVariants[0] ?? '');
+                        setUncategorizedOnly(group.categoryId === null);
+                        setPage(1);
+                        navigateTo('/movements');
+                      }}
                     />
                     {summary.exchangeRatesUsed.length > 0 ? <details className="panel exchange-rate-details">
                       <summary>Tipos de cambio utilizados ({summary.exchangeRatesUsed.length})</summary>

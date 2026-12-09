@@ -1,6 +1,7 @@
 import {
   estimatePlanningCashFlow,
   expandCommitmentOccurrences,
+  recurringGroupKey,
   createFinancialFinding,
   projectSavingsGoal,
 } from '@personal-budget/finance-core';
@@ -130,13 +131,13 @@ export function buildRecurringFindings(
       Date.parse(nextDate + 'T00:00:00.000Z') - Date.parse(asOfDate + 'T00:00:00.000Z')) / 86_400_000));
     const priority = dueDatePriority(daysUntil, candidate.meanAbsoluteAmountMinor);
     return [createFinancialFinding({
-      entityKey: candidate.payee + '|' + nextDate,
+      entityKey: recurringGroupKey(candidate) + '|' + nextDate,
       type: 'recurring-candidate-upcoming',
       title: 'Posible pago recurrente próximo: ' + (candidate.payeeVariants[0] ?? candidate.payee),
       explanation: 'El historial muestra un patrón de pagos compatible con una posible recurrencia próxima. El patrón es estadístico y no confirma una suscripción ni garantiza el siguiente cargo.',
       period: { startDate: nextDate, endDate: nextDate },
       accountScope: findingScope,
-      currency: displayCurrency,
+      currency: candidate.currencyCode ?? displayCurrency,
       confidence: 'candidate',
       priority: priority.priority,
       priorityReason: priority.reason,
@@ -146,6 +147,9 @@ export function buildRecurringFindings(
         estimatedIntervalDays: candidate.estimatedIntervalDays,
         meanAbsoluteAmountMinor: candidate.meanAbsoluteAmountMinor,
         amountDeviationPercent: candidate.amountDeviationPercent,
+        intervalDeviationPercent: candidate.intervalDeviationPercent,
+        cadenceChanged: candidate.cadenceChanged,
+        accountId: candidate.accountId, categoryId: candidate.categoryId, currencyCode: candidate.currencyCode,
       },
       evidence: [
         { label: 'Ocurrencias del patrón', value: candidate.occurrenceCount, source: 'finance-core.detectRecurringCandidates', rule: 'Mínimo de observaciones aplicado por el detector determinista.' },

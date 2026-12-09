@@ -12,6 +12,20 @@ La salida de cada candidato incluye:
 - `warnings`: riesgos de falso positivo conocidos — abonos/reembolsos excluidos, fechas desplazadas, importes variables y agrupación por texto normalizado de nombres similares.
 - `confidence: candidate_only`: un candidato no garantiza que el gasto se repita.
 
+## Pequeños gastos y pagos recurrentes (#222)
+
+`GET /api/v1/insights/small-expenses` analiza movimientos del periodo y ámbito de cuentas seleccionados. Su umbral predeterminado es 5 unidades principales de cada divisa (admite un `thresholdMajor` explícito); se convierte por separado a unidades menores según la precisión ISO de cada moneda. Cada grupo está particionado por beneficiario normalizado, cuenta, categoría y divisa nativa. No se convierte ni suma entre monedas y los movimientos sin divisa identificable se excluyen.
+
+La respuesta separa cargos observados, abonos positivos que podrían ser reembolsos y neto observado. Incluye número de cargos, importes bruto/neto, media y rango de cargos, primeras/últimas fechas, evolución semanal/mensual/anual y un máximo de 25 identificadores de movimientos fuente por grupo (el resto se señala como truncado). La lista devuelve como máximo 50 grupos ordenados por gasto observado y declara cuántos quedan fuera. El escaneo se limita a 100.000 movimientos por petición; si se supera, la API responde con un error acotado y pide reducir el periodo o el ámbito.
+
+Los movimientos divididos se analizan a nivel de línea, heredando beneficiario/categoría del padre únicamente cuando la línea no aporta esos campos; el total del padre no se cuenta otra vez. Se excluyen traspasos, ingresos identificados por categoría y movimientos de importe cero. Los abonos positivos solo se presentan como posibles reembolsos cuando existe una agrupación de cargos con el mismo beneficiario, cuenta, categoría y divisa; requieren revisión manual y no se vinculan automáticamente a una compra.
+
+La detección de recurrencias se comparte con `finance-core`, que ahora particiona también por cuenta, categoría y moneda nativa. Para inferir intervalo se requieren al menos tres fechas distintas y se advierte sobre importes variables o cambios de cadencia. El coste anual se muestra únicamente cuando hay al menos tres cargos, un intervalo de 5–400 días estable y desviación máxima de importe del 20 %; se calcula como importe medio × 365 / intervalo estimado en días. Es una anualización condicional del patrón observado, no una proyección ni un importe ya gastado. Los patrones que han cambiado o cuya evidencia es insuficiente permanecen como candidatos sin coste anual calculado.
+
+La interfaz del Inicio muestra el periodo y las limitaciones, permite inspeccionar tendencias y navegar a los movimientos relacionados mediante ámbito de cuenta, categoría y beneficiario. Todas las rutas de análisis son de solo lectura y no crean ni editan movimientos, categorías, asignaciones presupuestarias ni compromisos. No se confirma ni cancela una suscripción a partir de estas señales. El contrato de Actual utilizado no expone una marca independiente de anulación/cancelación para cada movimiento, por lo que la aplicación no infiere ese estado.
+
+Las métricas permanecen en la divisa nativa del movimiento. No se utiliza IA ni se transmiten descripciones o transacciones a servicios externos en este análisis.
+
 ## Sugerencias híbridas de categoría (reglas + IA local opcional)
 
 `GET /api/v1/insights/category-suggestions` aplica siempre primero las reglas deterministas sobre el historial local de los últimos 12 meses. El beneficiario normalizado vota con sus movimientos previamente categorizados; se conserva el número de evidencias y la fecha más reciente. No se sugieren categorías de ingreso, y las reglas nunca aprenden ni se almacenan de forma implícita. Si las dos categorías más fuertes tienen exactamente el mismo número de votos y fecha de evidencia, la capa determinista se abstiene en lugar de decidir por orden alfabético.

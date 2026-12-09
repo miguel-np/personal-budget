@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import {
   convertAmountMinor,
   detectRecurringCandidates,
+  recurringGroupKey,
   expandCommitmentOccurrences,
   normalizeTransactions,
   projectCashFlow,
@@ -226,16 +227,17 @@ function buildRecurringCandidateEvents(
   const events: Array<CashFlowEvent & { candidateId: string }> = [];
   const knownCommitments = [...manualEvents, ...confirmedRecurringEvents];
   const candidates = detected.map((candidate) => {
-    const normalizedPayee = normalizedActionLabel(candidate.payee);
-    const candidateId = 'rc_' + createHashLike(normalizedPayee + '|' + candidate.firstDate);
+    const candidateId = 'rc_' + createHashLike(recurringGroupKey(candidate) + '|' + candidate.firstDate);
     const nextDate = buildCandidateEventsForOne(
       candidate, candidateId, asOfDate, endDate, actualMatchKeys, knownCommitments,
       (event) => events.push(event),
     );
     return {
-      id: candidateId, payee: candidate.payee, occurrenceCount: candidate.occurrenceCount,
+      id: candidateId, payee: candidate.payee, accountId: candidate.accountId, categoryId: candidate.categoryId,
+      currencyCode: candidate.currencyCode, occurrenceCount: candidate.occurrenceCount,
       estimatedIntervalDays: candidate.estimatedIntervalDays, estimatedFrequency: candidate.estimatedFrequency,
-      meanAbsoluteAmountMinor: candidate.meanAbsoluteAmountMinor, amountDeviationPercent: candidate.amountDeviationPercent,
+      amountDeviationPercent: candidate.amountDeviationPercent, intervalDeviationPercent: candidate.intervalDeviationPercent,
+      cadenceChanged: candidate.cadenceChanged, meanAbsoluteAmountMinor: candidate.meanAbsoluteAmountMinor,
       nextDate,
       upcomingEventsCount: events.filter((event) => event.candidateId === candidateId).length,
       signals: candidate.signals, warnings: candidate.warnings,

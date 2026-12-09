@@ -14,7 +14,7 @@ function assertNonEmpty(value: string, field: string): void {
 
 function toEntry(
   transaction: BudgetTransaction,
-  inherited?: { readonly account?: string; readonly date?: string; readonly transfer_id?: string | null; readonly currencyCode?: string | null; readonly transactionGroupId?: string; readonly isSplitLine?: boolean; readonly cleared?: boolean },
+  inherited?: { readonly account?: string; readonly date?: string; readonly transfer_id?: string | null; readonly currencyCode?: string | null; readonly category?: string | null; readonly payee_name?: string | null; readonly imported_payee?: string | null; readonly transactionGroupId?: string; readonly isSplitLine?: boolean; readonly cleared?: boolean },
 ): LedgerEntry {
   const accountId = transaction.account || inherited?.account;
   const date = transaction.date || inherited?.date;
@@ -27,7 +27,7 @@ function toEntry(
     throw new InvalidTransactionError('Transaction amount must be a safe integer in minor units.');
   }
 
-  const rawPayee = transaction.payee_name ?? transaction.imported_payee ?? '';
+  const rawPayee = transaction.payee_name ?? transaction.imported_payee ?? inherited?.payee_name ?? inherited?.imported_payee ?? '';
   const trimmedPayee = rawPayee.trim();
   const payeeLabel = trimmedPayee.length === 0 ? null : trimmedPayee.toLocaleLowerCase('es').replace(/\s+/g, ' ');
 
@@ -37,7 +37,7 @@ function toEntry(
     date,
     ...(transaction.currencyCode !== undefined ? { currencyCode: transaction.currencyCode } : transaction.currency_code !== undefined ? { currencyCode: transaction.currency_code } : inherited?.currencyCode === undefined ? {} : { currencyCode: inherited.currencyCode }),
     amountMinor: transaction.amount,
-    categoryId: transaction.category ?? null,
+    categoryId: transaction.category ?? inherited?.category ?? null,
     transferId,
     isTransfer: Boolean(transferId),
     ...(transaction.cleared !== undefined ? { cleared: transaction.cleared } : inherited?.cleared !== undefined ? { cleared: inherited.cleared } : {}),
@@ -62,6 +62,9 @@ export function normalizeTransactions(transactions: readonly BudgetTransaction[]
             date: transaction.date,
             ...(transaction.transfer_id === undefined ? {} : { transfer_id: transaction.transfer_id }),
             ...(transaction.currencyCode !== undefined ? { currencyCode: transaction.currencyCode } : transaction.currency_code !== undefined ? { currencyCode: transaction.currency_code } : {}),
+            ...(transaction.category === undefined ? {} : { category: transaction.category }),
+            ...(transaction.payee_name === undefined ? {} : { payee_name: transaction.payee_name }),
+            ...(transaction.imported_payee === undefined ? {} : { imported_payee: transaction.imported_payee }),
             transactionGroupId: transaction.id,
             isSplitLine: true,
             ...(transaction.cleared === undefined ? {} : { cleared: transaction.cleared }),

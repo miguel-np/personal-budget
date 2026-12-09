@@ -409,6 +409,30 @@ const server = createServer(async (req, res) => {
       const body = await readBody(req); budgetedMinor = body.amountMinor;
       return send(res, 200, { data: { updated: true } });
     }
+    if (req.method === 'GET' && url.pathname === '/api/v1/insights/small-expenses') {
+      const startDate = url.searchParams.get('startDate') || currentMonthStart;
+      const endDate = url.searchParams.get('endDate') || iso(now);
+      return send(res, 200, { data: {
+        period: { startDate, endDate }, thresholdMajor: 5, totalSourceTransactions: 1,
+        totalSmallExpenseGroups: 1, returnedGroups: 1, truncatedGroupCount: 0,
+        groups: [{
+          payeeLabel: 'cafeteria sin categoria sintetica',
+          payeeVariants: ['Cafetería sin categoría sintética'],
+          accountId: account.id, accountName: account.name, categoryId: null, categoryName: 'Sin categoría',
+          currencyCode: 'EUR', thresholdMinor: 500, occurrenceCount: 1,
+          grossAmountMinor: 300, refundCount: 0, refundAmountMinor: 0, netObservedAmountMinor: 300,
+          meanChargeMinor: 300, minChargeMinor: 300, maxChargeMinor: 300,
+          firstDate: transactions[2].date, lastDate: transactions[2].date,
+          weeklyEvolution: [{ period: transactions[2].date, occurrenceCount: 1, grossAmountMinor: 300, refundAmountMinor: 0, netObservedAmountMinor: 300 }],
+          monthlyEvolution: [{ period: transactions[2].date.slice(0, 7), occurrenceCount: 1, grossAmountMinor: 300, refundAmountMinor: 0, netObservedAmountMinor: 300 }],
+          annualEvolution: [{ period: transactions[2].date.slice(0, 4), occurrenceCount: 1, grossAmountMinor: 300, refundAmountMinor: 0, netObservedAmountMinor: 300 }],
+          recurrence: null, sourceTransactionIds: ['synthetic-tx-3'], sourceTransactionCount: 1,
+          sourceTransactionIdsTruncated: false, warnings: ['Fixture sintético; no corresponde a datos financieros reales.'],
+        }],
+        excluded: { transfers: 1, income: 1, unknownCurrency: 0, aboveThreshold: 10, zeroAmount: 0 },
+        limitations: ['Fixture sintético; las cifras son solo para pruebas E2E.'],
+      }, accountScope: { mode: 'all', accountIds: accounts.map((item) => item.id), label: 'Todas las cuentas del presupuesto' } });
+    }
     if (req.method === 'GET' && url.pathname === '/api/v1/insights/recurring') return send(res, 200, { data: recurring });
     if (req.method === 'GET' && url.pathname === '/api/v1/insights/category-suggestions') return send(res, 200, { data: suggestions });
     if (req.method === 'POST' && url.pathname === '/api/v1/insights/categorize') {

@@ -65,3 +65,15 @@ test('dashboard uses an explicit empty state when budget numbers do not raise al
   await expect(page.getByRole('heading', { name: 'Sin alertas de límite' })).toBeVisible();
   await expect(page.locator('.signal-note').filter({ hasText: 'Las alertas se ordenan primero por exceso' })).toBeVisible();
 });
+
+
+test('dashboard explains small expenses and opens the related source movement', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Pequeños gastos que se acumulan' })).toBeVisible();
+  await expect(page.getByText(/Bruto observado: 3,00/)).toBeVisible();
+  await expect(page.getByText(/Movimientos fuente: 1/)).toBeVisible();
+  await page.getByRole('button', { name: /Ver movimientos relacionados/ }).click();
+  await expect(page).toHaveURL(/\/movements$/);
+  await expect(page.getByRole('heading', { name: 'Transacciones' })).toBeVisible();
+  await expect(page.getByText('Cafetería sin categoría sintética')).toBeVisible();
+});

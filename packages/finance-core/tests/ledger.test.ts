@@ -36,6 +36,11 @@ describe('normalizeTransactions', () => {
     expect(result).toHaveLength(2);
     expect(result.reduce((sum, entry) => sum + entry.amountMinor, 0)).toBe(-1_000);
   });
+  it('inherits parent payee and category for split lines when children omit them', () => {
+    const parent = raw({ id: 'parent', payee_name: 'Mercado Norte', category: 'food', is_parent: true,
+      subtransactions: [raw({ id: 'child', category: undefined, payee_name: undefined, imported_payee: undefined })] });
+    expect(normalizeTransactions([parent])[0]).toMatchObject({ id: 'child', categoryId: 'food', payeeLabel: 'mercado norte', isSplitLine: true });
+  });
   it('marks transfer entries', () => {
     expect(normalizeTransactions([raw({ transfer_id: 'paired-transfer' })])[0]?.isTransfer).toBe(true);
   });
