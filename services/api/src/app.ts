@@ -23,7 +23,7 @@ import { registerBudgetAlertRoutes } from './budget-alerts-routes.js';
 import { registerBudgetInsightsRoutes } from './budget-insights-routes.js';
 import { assistantRoutesPlugin } from './assistant-routes.js';
 import { registerRequestAdmissionHooks } from './request-admission.js';
-import { BudgetContextManager } from './budget-context.js';
+import type { BudgetContextManager } from './budget-context.js';
 import { registerBudgetRoutes } from './budget-routes.js';
 import { generateIntelligenceData } from './intelligence-service.js';
 import type { IntelligenceAnomalyOptions } from './intelligence-service.js';

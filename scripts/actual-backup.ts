@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import {
   chmod, cp, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile,

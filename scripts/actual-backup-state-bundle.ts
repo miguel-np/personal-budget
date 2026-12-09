@@ -1,4 +1,4 @@
-import { chmod, copyFile, cp, lstat, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, lstat, mkdir, readFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   APP_STATE_FILE_NAMES,

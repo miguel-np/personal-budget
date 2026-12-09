@@ -20,7 +20,6 @@ const envFile = resolve(root, '.env');
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 const appStateDir = resolve(root, process.env.APP_STATE_DIR ?? './.local/personal-budget-state');
 const legacyDataDir = resolve(root, process.env.ACTUAL_DATA_DIR ?? './.local/actual-api');
-const actualServerDataDir = resolve(root, process.env.ACTUAL_SERVER_DATA_DIR ?? './.local/actual-server-data');
 const backupDir = resolve(root, process.env.BACKUP_DIR ?? './.local/backups');
 const keyFile = resolve(root, process.env.BACKUP_ENCRYPTION_KEY_FILE ?? './.local/backup-key.bin');
 const files = [
