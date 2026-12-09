@@ -1,0 +1,113 @@
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it } from 'vitest';
+import type { ActualBudgetAdapter } from '@personal-budget/actual-adapter';
+import { BudgetContextManager } from '../src/budget-context.js';
+
+const budgets = [
+  { cloudFileId: 'synthetic-sync-budget-a', name: 'Synthetic Budget A' },
+  { cloudFileId: 'synthetic-sync-budget-b', name: 'Synthetic Budget B' },
+] as const;
+const directories: string[] = [];
+const adapters: Array<{ closed: boolean }> = [];
+
+function createAdapter(budgetId?: string): ActualBudgetAdapter {
+  const adapter = {
+    isConfigured: Boolean(budgetId),
+    closed: false,
+    async listLocalBudgets() { return budgets; },
+    async getSetupInfo() {
+      const active = budgets.find((item) => item.cloudFileId === budgetId);
+      return {
+        activeBudgetName: active?.name ?? null,
+        budgetNameAvailable: true,
+        actualDefaultCurrencyCode: 'EUR',
+        serverVersion: '26.12.0',
+        lastSuccessfulSyncAt: '2026-12-09T00:00:00.000Z',
+      };
+    },
+    async close() { adapter.closed = true; },
+  };
+  adapters.push(adapter);
+  return adapter as unknown as ActualBudgetAdapter;
+}
+
+async function setup(legacy = false) {
+  const root = await mkdtemp(join(tmpdir(), 'budget-context-isolation-'));
+  directories.push(root);
+  const cacheDirectory = join(root, 'actual-cache');
+  const stateDirectory = join(root, 'app-state');
+  const legacyStateDirectory = join(root, 'legacy-state');
+  await mkdir(cacheDirectory);
+  await mkdir(legacyStateDirectory);
+  if (legacy) {
+    await writeFile(join(legacyStateDirectory, 'app-preferences.json'), JSON.stringify({
+      theme: 'dark', locale: 'es-ES',
+    }));
+  }
+  const manager = new BudgetContextManager({
+    serverURL: 'http://127.0.0.1:5006',
+    cacheDirectory,
+    stateDirectory,
+    legacyStateDirectory,
+    createAdapter,
+  });
+  await manager.initialize();
+  return { manager, stateDirectory, legacyStateDirectory };
+}
+
+afterEach(async () => {
+  await Promise.all(directories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
+  adapters.length = 0;
+});
+
+describe('BudgetContextManager', () => {
+  it('migrates legacy state to only the first selected budget and keeps later partitions separate', async () => {
+    const { manager, legacyStateDirectory } = await setup(true);
+    try {
+      const [budgetA, budgetB] = manager.listBudgets();
+      expect(budgetA).toBeDefined();
+      expect(budgetB).toBeDefined();
+      expect(JSON.stringify(manager.listBudgets())).not.toContain('synthetic-sync-budget');
+      await manager.switchBudget(budgetA!.key);
+      const budgetAPath = manager.getStateDirectory();
+      await expect(readFile(join(budgetAPath, 'app-preferences.json'), 'utf8')).resolves.toContain('"dark"');
+      expect(manager.repository.isConfigured).toBe(true);
+
+      await manager.switchBudget(budgetB!.key);
+      const budgetBPath = manager.getStateDirectory();
+      await expect(readFile(join(budgetBPath, 'app-preferences.json'), 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+      await expect(readFile(join(budgetAPath, 'app-preferences.json'), 'utf8')).resolves.toContain('"dark"');
+      await expect(readFile(join(legacyStateDirectory, 'app-preferences.json'), 'utf8')).resolves.toContain('"dark"');
+      expect(manager.listBudgets().find((item) => item.active)?.key).toBe(budgetB!.key);
+    } finally { await manager.close(); }
+  });
+
+  it('fails closed rather than adopting an existing unmarked partition', async () => {
+    const { manager, stateDirectory } = await setup();
+    const first = manager.listBudgets()[0]!;
+    await mkdir(join(stateDirectory, 'budgets', first.key), { recursive: true });
+    await writeFile(join(stateDirectory, 'budgets', first.key, 'unexpected.json'), '{}');
+    try {
+      await expect(manager.switchBudget(first.key)).rejects.toThrow('without an identity marker');
+      expect(manager.hasActiveBudget).toBe(false);
+    } finally { await manager.close(); }
+  });
+
+  it('rejects duplicate provider identities rather than presenting ambiguous choices', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'budget-context-ambiguous-'));
+    directories.push(root);
+    const manager = new BudgetContextManager({
+      serverURL: 'http://127.0.0.1:5006',
+      cacheDirectory: join(root, 'cache'),
+      stateDirectory: join(root, 'state'),
+      legacyStateDirectory: join(root, 'legacy'),
+      createAdapter: () => ({
+        async listLocalBudgets() { return [budgets[0], budgets[0]]; },
+        async close() {},
+      } as unknown as ActualBudgetAdapter),
+    });
+    await expect(manager.initialize()).rejects.toThrow('ambiguous local budget inventory');
+  });
+});

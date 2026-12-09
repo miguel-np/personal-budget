@@ -49,11 +49,12 @@ async function writeMarker(path: string, key: string): Promise<void> {
   await writeFile(join(path, MIGRATION_MARKER), JSON.stringify({ version: 1, budgetKey: key }) + '\n', { flag: 'wx', mode: 0o600 });
   await chmod(join(path, MIGRATION_MARKER), 0o600).catch(() => undefined);
 }
-async function safeCopyLegacyState(sourceDirectory: string, targetDirectory: string, key: string): Promise<void> {
+async function safeCopyLegacyState(sourceDirectory: string, targetDirectory: string, key: string, copyLegacy: boolean): Promise<void> {
   const stage = join(resolve(targetDirectory, '..'), '.budget-state-stage-' + randomUUID());
   await mkdir(stage, { recursive: false, mode: 0o700 });
   try {
     for (const name of APP_STATE_FILE_NAMES) {
+      if (!copyLegacy) break;
       const source = join(sourceDirectory, name);
       const info = await lstat(source).catch((error: unknown) => isMissing(error) ? null : Promise.reject(error));
       if (!info) continue;
@@ -69,7 +70,9 @@ async function safeCopyLegacyState(sourceDirectory: string, targetDirectory: str
     }
 
     const sourceDocuments = join(sourceDirectory, 'documents');
-    const documentsInfo = await lstat(sourceDocuments).catch((error: unknown) => isMissing(error) ? null : Promise.reject(error));
+    const documentsInfo = copyLegacy
+      ? await lstat(sourceDocuments).catch((error: unknown) => isMissing(error) ? null : Promise.reject(error))
+      : null;
     if (documentsInfo) {
       if (!documentsInfo.isDirectory() || documentsInfo.isSymbolicLink()) {
         throw new Error('Legacy document storage is not a safe directory.');
@@ -118,8 +121,21 @@ async function safeCopyLegacyState(sourceDirectory: string, targetDirectory: str
     throw error;
   }
 }
+async function hasLegacyState(directory: string): Promise<boolean> {
+  for (const name of APP_STATE_FILE_NAMES) {
+    if (await exists(join(directory, name))) return true;
+  }
+  const documents = join(directory, 'documents');
+  if (await exists(documents)) {
+    const info = await lstat(documents);
+    if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('Legacy document storage is not a safe directory.');
+    if ((await readdir(documents)).length > 0) return true;
+  }
+  return false;
+}
 async function ensureBudgetStatePartition(stateDirectory: string, legacyDirectory: string, key: string): Promise<string> {
-  const target = join(resolve(stateDirectory), 'budgets', key);
+  const stateRoot = resolve(stateDirectory);
+  const target = join(stateRoot, 'budgets', key);
   await mkdir(resolve(stateDirectory, 'budgets'), { recursive: true, mode: 0o700 });
   if (await exists(target)) {
     const info = await lstat(target);
@@ -133,7 +149,29 @@ async function ensureBudgetStatePartition(stateDirectory: string, legacyDirector
     if ((await readdir(target)).length > 0) throw new Error('Budget state partition exists without an identity marker; refusing to adopt it.');
     await rm(target, { recursive: true, force: true });
   }
-  await safeCopyLegacyState(legacyDirectory, target, key);
+  const ownerPath = join(stateRoot, '.legacy-state-owner.json');
+  let ownerKey: string | null = null;
+  if (await exists(ownerPath)) {
+    const owner = JSON.parse(await readFile(ownerPath, 'utf8')) as { version?: unknown; budgetKey?: unknown };
+    if (owner.version !== 1 || typeof owner.budgetKey !== 'string' || !/^[a-f0-9]{64}$/.test(owner.budgetKey)) {
+      throw new Error('Legacy state ownership marker is invalid.');
+    }
+    ownerKey = owner.budgetKey;
+  } else if (await hasLegacyState(legacyDirectory)) {
+    try {
+      await writeFile(ownerPath, JSON.stringify({ version: 1, budgetKey: key }) + '\\n', { flag: 'wx', mode: 0o600 });
+      await chmod(ownerPath, 0o600).catch(() => undefined);
+      ownerKey = key;
+    } catch (error) {
+      if (!isMissing(error) && !(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
+      const owner = JSON.parse(await readFile(ownerPath, 'utf8')) as { version?: unknown; budgetKey?: unknown };
+      if (owner.version !== 1 || typeof owner.budgetKey !== 'string' || !/^[a-f0-9]{64}$/.test(owner.budgetKey)) {
+        throw new Error('Legacy state ownership marker is invalid.');
+      }
+      ownerKey = owner.budgetKey;
+    }
+  }
+  await safeCopyLegacyState(legacyDirectory, target, key, ownerKey === key);
   return target;
 }
 
