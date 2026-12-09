@@ -4,6 +4,15 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { BudgetRepository } from '@personal-budget/finance-core';
 import { BudgetRepositoryError } from '@personal-budget/finance-core';
 import { ActualBudgetAdapter, createActualApiContract } from '@personal-budget/actual-adapter';
+import { readAccountScope } from './account-scope.js';
+import { readAppPreferences } from './app-preferences.js';
+import { readCurrencyPreferences } from './currency-preferences.js';
+import { readDocumentFile, readDocumentIndex } from './documents-store.js';
+import { readFinancialActionState } from './financial-actions-store.js';
+import { readFindingReviewState } from './intelligence-store.js';
+import { readPeriodicReviewState } from './periodic-review-store.js';
+import { readPlanningData } from './planning-store.js';
+import { readWealthData } from './wealth-store.js';
 
 const APP_STATE_FILE_NAMES = [
   'account-scope-preferences.json',
@@ -112,6 +121,7 @@ async function safeCopyLegacyState(sourceDirectory: string, targetDirectory: str
       }
     }
 
+    await validateCopiedState(stage);
     await writeMarker(stage, key);
     if (await exists(targetDirectory)) throw new Error('The target budget state already exists; migration will not overwrite it.');
     await rename(stage, targetDirectory);
@@ -121,6 +131,21 @@ async function safeCopyLegacyState(sourceDirectory: string, targetDirectory: str
     throw error;
   }
 }
+async function validateCopiedState(directory: string): Promise<void> {
+  await Promise.all([
+    readAccountScope(directory),
+    readAppPreferences(directory),
+    readCurrencyPreferences(directory, 'EUR'),
+    readFindingReviewState(directory),
+    readFinancialActionState(directory),
+    readPeriodicReviewState(directory),
+    readPlanningData(directory),
+    readWealthData(directory),
+  ]);
+  const index = await readDocumentIndex(directory);
+  for (const document of index.documents) await readDocumentFile(directory, document);
+}
+
 async function hasLegacyState(directory: string): Promise<boolean> {
   for (const name of APP_STATE_FILE_NAMES) {
     if (await exists(join(directory, name))) return true;

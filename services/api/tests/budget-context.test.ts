@@ -54,6 +54,7 @@ async function setup(legacy = false) {
     createAdapter,
   });
   await manager.initialize();
+  await manager.refreshBudgets();
   return { manager, stateDirectory, legacyStateDirectory };
 }
 
@@ -108,6 +109,8 @@ describe('BudgetContextManager', () => {
         async close() {},
       } as unknown as ActualBudgetAdapter),
     });
-    await expect(manager.initialize()).rejects.toThrow('ambiguous local budget inventory');
+    await manager.initialize();
+    await expect(manager.refreshBudgets()).rejects.toThrow('ambiguous local budget inventory');
+    await manager.close();
   });
 });
