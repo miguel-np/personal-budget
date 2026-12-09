@@ -782,19 +782,35 @@ async function restoreSelectedBudgetPartition(
   return { appStateSafetyCopy: safetyCopy };
 }
 
-async function restore(archiveInput: string, confirmed: boolean): Promise<{ actualSafetyCopy?: string; appStateSafetyCopy?: string }> {
-  if (!confirmed) throw new Error('Restoration replaces Actual data and app-owned state. Pass --confirm-data-restore explicitly after reviewing the backup.');
+async function restore(
+  archiveInput: string,
+  confirmed: boolean,
+  selectedBudgetKey?: string,
+): Promise<{ actualSafetyCopy?: string; appStateSafetyCopy?: string }> {
+  if (!confirmed) throw new Error('Restoration replaces Actual data and/or app-owned state. Pass --confirm-data-restore explicitly after reviewing the backup.');
   if (!archiveInput) throw new Error('Pass an encrypted archive path: npm run restore:actual -- /path/to/personal-budget-YYYYMMDDTHHMMSSZ.tar.gz.enc --confirm-data-restore');
+  if (selectedBudgetKey !== undefined && !/^[a-f0-9]{64}$/.test(selectedBudgetKey)) {
+    throw new Error('The selected budget key must be a 64-character lowercase hexadecimal value.');
+  }
   const archive = resolve(root, archiveInput);
   if (!archive.endsWith('.tar.gz.enc')) throw new Error('Restore accepts encrypted .tar.gz.enc backups only.');
   await assertApiStopped();
-  await mkdir(dirname(dataDir), { recursive: true, mode: 0o700 });
   const key = await readBackupKey(keyFile);
   const extracted = await extractAndValidate(archive, key, dirname(dataDir));
+
+  if (selectedBudgetKey !== undefined) {
+    try {
+      return await restoreSelectedBudgetPartition(extracted, selectedBudgetKey);
+    } finally {
+      await rm(extracted.stage, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
+
+  await mkdir(dirname(dataDir), { recursive: true, mode: 0o700 });
   const timestamp = new Date().toISOString().replace(/[-:.]/g, '');
   const actualSafetyCopy = dataDir + '.pre-restore-' + timestamp;
   const appStateSafetyCopy = appDataDir + '.pre-restore-' + timestamp;
-  let previouslyPresent: AppStateSnapshot = { files: new Set<string>(), documentsPresent: false };
+  let previouslyPresent: AppStateSnapshot | null = null;
   let currentActualExists = false;
   let actualStopped = false;
   let oldActualMoved = false;
@@ -824,7 +840,7 @@ async function restore(archiveInput: string, confirmed: boolean): Promise<{ actu
       }
       if (newActualMoved) await rm(dataDir, { recursive: true, force: true });
       if (oldActualMoved) await rename(actualSafetyCopy, dataDir);
-      await restoreAppStateFromSafety(appStateSafetyCopy, previouslyPresent);
+      if (previouslyPresent) await restoreAppStateFromSafety(appStateSafetyCopy, previouslyPresent);
       if (actualStopped) {
         await command('docker', ['compose', 'up', '-d', 'actual']);
         actualStopped = false;
@@ -854,14 +870,28 @@ async function main(): Promise<void> {
     return;
   }
   if (action === 'restore') {
-    const result = await restore(process.argv[3] ?? '', process.argv.includes('--confirm-data-restore'));
-    process.stdout.write('Restore completed from an authenticated, versioned bundle. Validate the synthetic or local account inventory before use.\n');
+    const keyIndex = process.argv.indexOf('--budget-key');
+    const selectedBudgetKey = keyIndex >= 0 ? process.argv[keyIndex + 1] : undefined;
+    if (keyIndex >= 0 && (!selectedBudgetKey || selectedBudgetKey.startsWith('--'))) {
+      throw new Error('Pass the opaque budget key after --budget-key.');
+    }
+    const result = await restore(
+      process.argv[3] ?? '',
+      process.argv.includes('--confirm-data-restore'),
+      selectedBudgetKey,
+    );
+    process.stdout.write(
+      selectedBudgetKey
+        ? 'Selected Personal Budget partition restored from an authenticated schema v3 backup. Actual data and other budget partitions were left unchanged.\n'
+        : 'Full restore completed from an authenticated, versioned bundle. Validate the synthetic or local account inventory before use.\n',
+    );
     if (result.actualSafetyCopy) process.stdout.write('Previous Actual data preserved at: ' + result.actualSafetyCopy + '\n');
     if (result.appStateSafetyCopy) process.stdout.write('Previous Personal Budget state preserved at: ' + result.appStateSafetyCopy + '\n');
     return;
   }
   throw new Error('Choose backup or restore.');
 }
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch((error: unknown) => {
     const message = error instanceof Error ? error.message : 'Unknown error';
