@@ -149,18 +149,6 @@ async function validateStateFiles(
   files: readonly BackupManifestFile[],
   checksumFile: (path: string) => Promise<string>,
 ): Promise<void> {
-  const expectedFiles = new Set(files.map((file) => file.name));
-  const actualEntries = await readdir(directory);
-  for (const entry of actualEntries) {
-    if (entry !== 'documents' && entry !== '.personal-budget-context.json' && !expectedFiles.has(entry)) {
-      throw new Error('Backup Personal Budget state inventory does not match its manifest.');
-    }
-  }
-  if (actualEntries.length !== expectedFiles.size &&
-      actualEntries.length !== expectedFiles.size + 1 &&
-      actualEntries.length !== expectedFiles.size + 2) {
-    throw new Error('Backup Personal Budget state inventory does not match its manifest.');
-  }
   for (const file of files) {
     const path = join(directory, file.name);
     const info = await lstat(path);
