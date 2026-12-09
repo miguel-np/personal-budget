@@ -139,111 +139,149 @@ export async function buildBudgetStateSnapshot(
   return result;
 }
 
-export async function validateBudgetStateSnapshot(
-  stateDirectory: string,
-  manifest: BackupManifest,
-  dependencies: Pick<StateBundleDependencies, 'assertDirectory' | 'checksumFile'>,
-): Promise<void> {
-  const { assertDirectory, checksumFile } = dependencies;
-  await assertDirectory(stateDirectory, 'Backup Personal Budget state directory is missing or unsafe.');
+interface SnapshotValidationDependencies {
+  readonly assertDirectory: (path: string, message: string) => Promise<void>;
+  readonly checksumFile: (path: string) => Promise<string>;
+}
 
-  async function validateStateDirectory(
-    directory: string,
-    files: readonly BackupManifestFile[],
-    documents: { readonly directory: 'documents'; readonly files: readonly BackupManifestDocumentFile[] } | undefined,
-    budgetKey?: string,
-  ): Promise<void> {
-    await assertDirectory(directory, 'Backup Personal Budget state directory is missing or unsafe.');
-    const expectedFiles = new Set(files.map((file) => file.name));
-    const expectedEntries = new Set([
-      ...expectedFiles,
-      ...(documents ? ['documents'] : []),
-      ...(budgetKey ? ['.personal-budget-context.json'] : []),
-    ]);
-    const actualEntries = await readdir(directory);
-    if (actualEntries.length !== expectedEntries.size || actualEntries.some((name) => !expectedEntries.has(name)) ||
-        files.length !== expectedFiles.size) {
+async function validateStateFiles(
+  directory: string,
+  files: readonly BackupManifestFile[],
+  checksumFile: (path: string) => Promise<string>,
+): Promise<void> {
+  const expectedFiles = new Set(files.map((file) => file.name));
+  const actualEntries = await readdir(directory);
+  for (const entry of actualEntries) {
+    if (entry !== 'documents' && entry !== '.personal-budget-context.json' && !expectedFiles.has(entry)) {
       throw new Error('Backup Personal Budget state inventory does not match its manifest.');
     }
-    for (const file of files) {
-      const path = join(directory, file.name);
-      const info = await lstat(path);
-      if (!info.isFile() || info.isSymbolicLink() || info.size !== file.sizeBytes ||
-          await checksumFile(path) !== file.sha256) {
-        throw new Error('Backup Personal Budget state failed semantic integrity validation: ' + file.name);
-      }
-      const parsed = JSON.parse(await readFile(path, 'utf8')) as unknown;
-      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        throw new Error('Backup state JSON is invalid: ' + file.name);
-      }
+  }
+  if (actualEntries.length !== expectedFiles.size &&
+      actualEntries.length !== expectedFiles.size + 1 &&
+      actualEntries.length !== expectedFiles.size + 2) {
+    throw new Error('Backup Personal Budget state inventory does not match its manifest.');
+  }
+  for (const file of files) {
+    const path = join(directory, file.name);
+    const info = await lstat(path);
+    if (!info.isFile() || info.isSymbolicLink() || info.size !== file.sizeBytes ||
+        await checksumFile(path) !== file.sha256) {
+      throw new Error('Backup Personal Budget state failed semantic integrity validation: ' + file.name);
     }
-
-    if (budgetKey) {
-      const markerPath = join(directory, '.personal-budget-context.json');
-      const markerInfo = await lstat(markerPath);
-      if (!markerInfo.isFile() || markerInfo.isSymbolicLink() || markerInfo.size > 4_096) {
-        throw new Error('Backup partition identity marker is unsafe.');
-      }
-      const marker = JSON.parse(await readFile(markerPath, 'utf8')) as { version?: unknown; budgetKey?: unknown };
-      if (marker.version !== 1 || marker.budgetKey !== budgetKey) {
-        throw new Error('Backup partition identity marker does not match its manifest.');
-      }
-    }
-
-    if (documents) {
-      const documentsDirectory = join(directory, 'documents');
-      await assertDirectory(documentsDirectory, 'Backup local document directory is missing or unsafe.');
-      const index = await readDocumentIndex(directory);
-      if (index.documents.length !== documents.files.length) throw new Error('Backup document index count does not match its manifest.');
-      const expectedNames = new Set(documents.files.map((file) => file.fileName));
-      const actualNames = await readdir(documentsDirectory);
-      if (actualNames.length !== expectedNames.size || actualNames.some((name) => !expectedNames.has(name))) {
-        throw new Error('Backup binary document inventory does not match its manifest.');
-      }
-      const manifestByName = new Map(documents.files.map((file) => [file.fileName, file]));
-      for (const record of index.documents) {
-        const file = manifestByName.get(record.fileName);
-        if (!file || file.sizeBytes !== record.sizeBytes || file.sha256 !== record.sha256) {
-          throw new Error('Backup document metadata does not match the binary manifest.');
-        }
-        const content = await readDocumentFile(directory, record);
-        if (content.length !== file.sizeBytes ||
-            await checksumFile(join(documentsDirectory, record.fileName)) !== file.sha256) {
-          throw new Error('Backup document failed semantic integrity validation.');
-        }
-      }
+    const parsed = JSON.parse(await readFile(path, 'utf8')) as unknown;
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('Backup state JSON is invalid: ' + file.name);
     }
   }
+}
 
-  validateBackupManifest(manifest);
-  const typed = manifest;
-  if (typed.schemaVersion === 1 || typed.schemaVersion === 2) {
-    const files = typed.personalBudgetState.files ?? [];
-    const documents = typed.schemaVersion === 2 ? typed.personalBudgetState.documents : undefined;
-    await validateStateDirectory(stateDirectory, files, documents);
-    return;
+async function validatePartitionMarker(directory: string, budgetKey: string): Promise<void> {
+  const markerPath = join(directory, '.personal-budget-context.json');
+  const markerInfo = await lstat(markerPath);
+  if (!markerInfo.isFile() || markerInfo.isSymbolicLink() || markerInfo.size > 4_096) {
+    throw new Error('Backup partition identity marker is unsafe.');
   }
+  const marker = JSON.parse(await readFile(markerPath, 'utf8')) as { version?: unknown; budgetKey?: unknown };
+  if (marker.version !== 1 || marker.budgetKey !== budgetKey) {
+    throw new Error('Backup partition identity marker does not match its manifest.');
+  }
+}
+
+async function validateDocumentInventory(
+  directory: string,
+  documents: { readonly directory: 'documents'; readonly files: readonly BackupManifestDocumentFile[] },
+  dependencies: SnapshotValidationDependencies,
+): Promise<void> {
+  const documentsDirectory = join(directory, 'documents');
+  await dependencies.assertDirectory(documentsDirectory, 'Backup local document directory is missing or unsafe.');
+  const index = await readDocumentIndex(directory);
+  if (index.documents.length !== documents.files.length) throw new Error('Backup document index count does not match its manifest.');
+  const expectedNames = new Set(documents.files.map((file) => file.fileName));
+  const actualNames = await readdir(documentsDirectory);
+  if (actualNames.length !== expectedNames.size || actualNames.some((name) => !expectedNames.has(name))) {
+    throw new Error('Backup binary document inventory does not match its manifest.');
+  }
+  const manifestByName = new Map(documents.files.map((file) => [file.fileName, file]));
+  for (const record of index.documents) {
+    const file = manifestByName.get(record.fileName);
+    if (!file || file.sizeBytes !== record.sizeBytes || file.sha256 !== record.sha256) {
+      throw new Error('Backup document metadata does not match the binary manifest.');
+    }
+    const content = await readDocumentFile(directory, record);
+    const digest = await dependencies.checksumFile(join(documentsDirectory, record.fileName));
+    if (content.length !== file.sizeBytes || digest !== file.sha256) {
+      throw new Error('Backup document failed semantic integrity validation.');
+    }
+  }
+}
+
+async function validateStateDirectory(
+  directory: string,
+  files: readonly BackupManifestFile[],
+  documents: { readonly directory: 'documents'; readonly files: readonly BackupManifestDocumentFile[] } | undefined,
+  budgetKey: string | undefined,
+  dependencies: SnapshotValidationDependencies,
+): Promise<void> {
+  await dependencies.assertDirectory(directory, 'Backup Personal Budget state directory is missing or unsafe.');
+  const expectedFiles = new Set(files.map((file) => file.name));
+  const actualEntries = await readdir(directory);
+  const expectedEntries = new Set([
+    ...expectedFiles,
+    ...(documents ? ['documents'] : []),
+    ...(budgetKey ? ['.personal-budget-context.json'] : []),
+  ]);
+  if (actualEntries.length !== expectedEntries.size || actualEntries.some((name) => !expectedEntries.has(name))) {
+    throw new Error('Backup Personal Budget state inventory does not match its manifest.');
+  }
+  await validateStateFiles(directory, files, dependencies.checksumFile);
+  if (budgetKey) await validatePartitionMarker(directory, budgetKey);
+  if (documents) await validateDocumentInventory(directory, documents, dependencies);
+}
+
+async function validatePartitionedStateSnapshot(
+  stateDirectory: string,
+  manifest: BackupManifest,
+  dependencies: SnapshotValidationDependencies,
+): Promise<void> {
   const expectedRootEntries = ['budgets', 'legacy'];
   const actualRootEntries = (await readdir(stateDirectory)).sort();
   if (actualRootEntries.join('|') !== expectedRootEntries.join('|')) {
     throw new Error('Backup partition root inventory does not match its manifest.');
   }
-  const legacy = typed.personalBudgetState.legacy!;
-  await validateStateDirectory(join(stateDirectory, legacy.directory), legacy.files, legacy.documents);
-  const expectedBudgetKeys = new Set((typed.personalBudgetState.budgets ?? []).map((partition) => partition.key));
+  const legacy = manifest.personalBudgetState.legacy!;
+  await validateStateDirectory(join(stateDirectory, legacy.directory), legacy.files, legacy.documents, undefined, dependencies);
+  const partitions = manifest.personalBudgetState.budgets ?? [];
+  const expectedBudgetKeys = new Set(partitions.map((partition) => partition.key));
   const budgetsDirectory = join(stateDirectory, 'budgets');
-  await assertDirectory(budgetsDirectory, 'Backup budget partition directory is missing or unsafe.');
+  await dependencies.assertDirectory(budgetsDirectory, 'Backup budget partition directory is missing or unsafe.');
   const actualBudgetKeys = await readdir(budgetsDirectory);
   if (actualBudgetKeys.length !== expectedBudgetKeys.size ||
       actualBudgetKeys.some((key) => !expectedBudgetKeys.has(key))) {
     throw new Error('Backup partition inventory does not match its manifest.');
   }
-  for (const partition of typed.personalBudgetState.budgets ?? []) {
+  for (const partition of partitions) {
     await validateStateDirectory(
       join(stateDirectory, partition.directory),
       partition.files,
       partition.documents,
       partition.key,
+      dependencies,
     );
   }
+}
+
+export async function validateBudgetStateSnapshot(
+  stateDirectory: string,
+  manifest: BackupManifest,
+  dependencies: SnapshotValidationDependencies,
+): Promise<void> {
+  validateBackupManifest(manifest);
+  await dependencies.assertDirectory(stateDirectory, 'Backup Personal Budget state directory is missing or unsafe.');
+  if (manifest.schemaVersion === 1 || manifest.schemaVersion === 2) {
+    const files = manifest.personalBudgetState.files ?? [];
+    const documents = manifest.schemaVersion === 2 ? manifest.personalBudgetState.documents : undefined;
+    await validateStateDirectory(stateDirectory, files, documents, undefined, dependencies);
+    return;
+  }
+  await validatePartitionedStateSnapshot(stateDirectory, manifest, dependencies);
 }
