@@ -23,6 +23,7 @@ import { registerBudgetAlertRoutes } from './budget-alerts-routes.js';
 import { registerBudgetInsightsRoutes } from './budget-insights-routes.js';
 import { assistantRoutesPlugin } from './assistant-routes.js';
 import { registerRequestAdmissionHooks } from './request-admission.js';
+import { BudgetContextManager } from './budget-context.js';
 import { generateIntelligenceData } from './intelligence-service.js';
 import type { IntelligenceAnomalyOptions } from './intelligence-service.js';
 import { handleCategorizeRequest } from './categorize-route.js';
@@ -74,6 +75,7 @@ export interface AppDependencies {
   /** Test seam; production defaults to the configured SearXNG provider. */
   readonly webSearchProvider?: WebSearchProvider;
   readonly activeBudgetMetadata?: () => Promise<ActiveBudgetMetadata>;
+  readonly budgetContext?: BudgetContextManager;
 }
 
 function isWithinMaximumPeriod(startDate: string, endDate: string): boolean {
@@ -188,12 +190,24 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     crossOriginResourcePolicy: { policy: 'same-origin' },
   });
 
-  registerRequestAdmissionHooks(app, {
+  const requestAdmission = registerRequestAdmissionHooks(app, {
     maxInFlight: config.apiMaxInFlightRequests,
     allowedOrigins: config.allowedOrigins,
     port: config.port,
     environment: config.environment,
   });
+
+  if (dependencies.budgetContext) {
+    app.addHook('preHandler', async (request, reply) => {
+      const pathname = request.url.split('?', 1)[0];
+      if (!dependencies.budgetContext!.hasActiveBudget &&
+          pathname !== '/health' && pathname !== '/ready' &&
+          pathname !== '/api/v1/budgets' && pathname !== '/api/v1/budgets/active' &&
+          pathname !== '/api/v1/setup') {
+        return reply.code(503).send({ error: { code: 'BUDGET_NOT_SELECTED', message: 'Selecciona un presupuesto local de Actual antes de consultar sus datos.' } });
+      }
+    });
+  }
 
   app.setErrorHandler((error, request, reply) => {
     const normalized = sanitizedErrorResponse(error);
@@ -204,6 +218,29 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
   });
 
   app.get('/health', async () => ({ status: 'ok', service: 'personal-budget-api' }));
+  if (dependencies.budgetContext) {
+    app.get('/api/v1/budgets', async () => ({ data: dependencies.budgetContext!.listBudgets() }));
+    app.post('/api/v1/budgets/active', async (request, reply) => {
+      const parsed = z.object({ key: z.string().regex(/^[a-f0-9]{64}$/) }).strict().safeParse(request.body);
+      if (!parsed.success) return reply.code(400).send({ error: { code: 'INVALID_BUDGET_SELECTION', message: 'La selección de presupuesto no es válida.' } });
+      let release: (() => void) | null = null;
+      try {
+        release = await requestAdmission.beginExclusive();
+        const active = await dependencies.budgetContext!.switchBudget(parsed.data.key);
+        return { data: active };
+      } catch (error) {
+        const normalized = sanitizedErrorResponse(error);
+        return reply.code(normalized.statusCode >= 500 ? 503 : normalized.statusCode).send(
+          normalized.statusCode >= 500
+            ? { error: { code: 'BUDGET_SWITCH_FAILED', message: 'No se pudo completar el cambio de presupuesto. Se ha conservado el contexto anterior cuando ha sido posible.' } }
+            : normalized.body,
+        );
+      } finally {
+        release?.();
+      }
+    });
+  }
+
   app.get('/ready', async (_request, reply) => {
     if (!repository.isConfigured) return reply.code(503).send({ status: 'not_configured' });
     return { status: 'configured' };

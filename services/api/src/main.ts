@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ActualBudgetAdapter, createActualApiContract } from '@personal-budget/actual-adapter';
+import { BudgetContextManager } from './budget-context.js';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 import { safeStartupFailure } from './startup-diagnostics.js';
@@ -18,23 +19,43 @@ function loadLocalEnvironment(): void {
 async function main(): Promise<void> {
   loadLocalEnvironment();
   const parsedConfig = loadConfig();
-  const config = {
+  const configPaths = {
     ...parsedConfig,
-    actualDataDir: isAbsolute(parsedConfig.actualDataDir) ? parsedConfig.actualDataDir : resolve(repositoryRoot, parsedConfig.actualDataDir),
+    actualDataDir: isAbsolute(parsedConfig.appStateDir) ? parsedConfig.appStateDir : resolve(repositoryRoot, parsedConfig.appStateDir),
+    appStateDir: isAbsolute(parsedConfig.appStateDir) ? parsedConfig.appStateDir : resolve(repositoryRoot, parsedConfig.appStateDir),
+    actualCacheDir: isAbsolute(parsedConfig.actualCacheDir) ? parsedConfig.actualCacheDir : resolve(repositoryRoot, parsedConfig.actualCacheDir),
   };
-  const repository = new ActualBudgetAdapter({
-    serverURL: config.actualServerURL,
-    dataDir: config.actualDataDir,
-    ...(config.actualBudgetId ? { budgetId: config.actualBudgetId } : {}),
-    ...(config.actualServerPassword ? { password: config.actualServerPassword } : {}),
-  }, createActualApiContract());
-  const app = await buildApp({ repository, config, activeBudgetMetadata: () => repository.getSetupInfo() });
+  const budgetContext = new BudgetContextManager({
+    serverURL: configPaths.actualServerURL,
+    cacheDirectory: configPaths.actualCacheDir,
+    stateDirectory: configPaths.appStateDir,
+    legacyStateDirectory: configPaths.actualCacheDir,
+    ...(configPaths.actualServerPassword ? { password: configPaths.actualServerPassword } : {}),
+    ...(configPaths.actualBudgetId ? { initialBudgetId: configPaths.actualBudgetId } : {}),
+    createAdapter: (budgetId) => new ActualBudgetAdapter({
+      serverURL: configPaths.actualServerURL,
+      dataDir: configPaths.actualCacheDir,
+      ...(budgetId ? { budgetId } : {}),
+      ...(configPaths.actualServerPassword ? { password: configPaths.actualServerPassword } : {}),
+    }, createActualApiContract()),
+  });
+  await budgetContext.initialize();
+  const config = Object.create(configPaths, {
+    actualDataDir: { enumerable: true, get: () => budgetContext.getStateDirectory() },
+  }) as typeof configPaths;
+  const repository = budgetContext.repository;
+  const app = await buildApp({
+    repository,
+    config,
+    budgetContext,
+    activeBudgetMetadata: () => budgetContext.getSetupInfo(),
+  });
 
   const shutdown = async (signal: string): Promise<void> => {
     app.log.info({ signal }, 'Stopping local API.');
     try {
       await app.close();
-      await repository.close();
+      await budgetContext.close();
       process.exitCode = 0;
     } catch {
       process.exitCode = 1;

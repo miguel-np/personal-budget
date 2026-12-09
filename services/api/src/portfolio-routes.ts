@@ -63,11 +63,11 @@ function safeDisplayName(value: string): string { return value.replace(/[\r\n"\\
 
 export async function registerPortfolioRoutes(app: FastifyInstance, dependencies: Dependencies): Promise<void> {
   const { config, repository } = dependencies;
-  const directory = config.actualDataDir;
+  const directory = () => config.actualDataDir;
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 10 * 1024 * 1024 }, (_request, body, done) => done(null, body));
 
   app.get('/api/v1/wealth', async (_request, reply) => {
-    try { return { data: await readWealthData(directory) }; }
+    try { return { data: await readWealthData(directory()) }; }
     catch { return error(reply, 500, 'WEALTH_STORAGE_UNAVAILABLE', 'No se pudo leer el registro patrimonial local.'); }
   });
 
@@ -84,7 +84,7 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
         ...input, id: randomUUID(), status: 'active', includeInNetWorth: input.actualAccountId ? false : input.includeInNetWorth,
         valuations: [], createdAt: now, updatedAt: now,
       });
-      const result = await updateWealthData(directory, (current) => {
+      const result = await updateWealthData(directory(), (current) => {
         if (created.actualAccountId && current.assets.some((item) => item.actualAccountId === created.actualAccountId)) {
           throw new RangeError('La cuenta de Actual ya está vinculada a otro elemento patrimonial.');
         }
@@ -107,7 +107,7 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
         if (!accounts.some((account) => account.id === patch.actualAccountId)) return error(reply, 400, 'UNKNOWN_ACTUAL_ACCOUNT', 'La cuenta de Actual indicada no existe.');
         if (patch.includeInNetWorth === true) return error(reply, 400, 'DUPLICATE_ASSET', 'No se puede incluir un elemento ya representado por Actual.');
       }
-      const result = await updateWealthData(directory, (current) => {
+      const result = await updateWealthData(directory(), (current) => {
         const existing = current.assets.find((item) => item.id === id);
         if (!existing) return { data: current, result: null };
         const actualAccountId = patch.actualAccountId === undefined ? existing.actualAccountId : (patch.actualAccountId ?? undefined);
@@ -133,7 +133,7 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
       const input = ValuationInputSchema.parse(request.body);
       if (input.valuedAt > today()) return error(reply, 400, 'FUTURE_VALUATION', 'La fecha de valoración no puede ser futura.');
       const amountMinor = input.quantity !== undefined ? calculateQuantityAmountMinor(input.quantity, input.unitPriceMinor!) : input.amountMinor!;
-      const result = await updateWealthData(directory, (current) => {
+      const result = await updateWealthData(directory(), (current) => {
         const existing = current.assets.find((item) => item.id === id);
         if (!existing) return { data: current, result: null };
         if (input.currency !== existing.currency) throw new RangeError('La valoración debe usar la divisa del elemento; cambia la divisa al editar el elemento, no al sobrescribir su historial.');
@@ -160,7 +160,7 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
     try {
       const { id } = IdParams.parse(request.params);
       const body = z.object({ status: z.enum(['active', 'archived']) }).strict().parse(request.body);
-      const result = await updateWealthData(directory, (current) => {
+      const result = await updateWealthData(directory(), (current) => {
         const existing = current.assets.find((item) => item.id === id);
         if (!existing) return { data: current, result: null };
         const updated = ExternalAssetSchema.parse({ ...existing, status: body.status, updatedAt: new Date().toISOString() });
@@ -178,7 +178,7 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
     try {
       const { id } = IdParams.parse(request.params);
       DeleteConfirmation.parse(request.body);
-      const removed = await updateWealthData(directory, (current) => {
+      const removed = await updateWealthData(directory(), (current) => {
         const exists = current.assets.some((item) => item.id === id);
         return { data: { ...current, assets: current.assets.filter((item) => item.id !== id) }, result: exists };
       });
@@ -193,7 +193,7 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
   app.put('/api/v1/wealth/settings', async (request, reply) => {
     try {
       const settings = z.object({ staleAfterDays: z.number().int().min(30).max(365), includeOffBudgetAccounts: z.boolean() }).strict().parse(request.body);
-      const updated = await updateWealthData(directory, (current) => ({ data: { ...current, settings }, result: settings }));
+      const updated = await updateWealthData(directory(), (current) => ({ data: { ...current, settings }, result: settings }));
       return { data: updated };
     } catch (caught) {
       if (caught instanceof ZodError) return error(reply, 400, 'INVALID_WEALTH_SETTINGS', 'La configuración patrimonial no es válida.');
@@ -207,7 +207,7 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
       const body = z.object({ classification: WealthClassificationSchema.nullable() }).strict().parse(request.body);
       const accounts = await repository.listAccounts();
       if (!accounts.some((item) => item.id === params.accountId)) return error(reply, 404, 'ACTUAL_ACCOUNT_NOT_FOUND', 'No existe esa cuenta de Actual.');
-      const result = await updateWealthData(directory, (current) => {
+      const result = await updateWealthData(directory(), (current) => {
         const other = current.accountClassifications.filter((item) => item.accountId !== params.accountId);
         const accountClassifications = body.classification === null ? other : [...other, { accountId: params.accountId, classification: body.classification, updatedAt: new Date().toISOString() }];
         return { data: { ...current, accountClassifications }, result: accountClassifications.find((item) => item.accountId === params.accountId) ?? null };
@@ -222,7 +222,7 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
   app.get('/api/v1/wealth/summary', async (_request, reply) => {
     try {
       const [wealth, accounts, preferences, scopePreference] = await Promise.all([
-        readWealthData(directory), repository.listAccounts(), readCurrencyPreferences(directory, config.budgetCurrency), readAccountScope(directory),
+        readWealthData(directory()), repository.listAccounts(), readCurrencyPreferences(directory(), config.budgetCurrency), readAccountScope(directory()),
       ]);
       return { data: buildWealthSummary({ wealth, accounts, preferences, scopePreference, todayDate: today() }) };
     } catch (caught) {
@@ -237,7 +237,7 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
         transactionId: z.string().trim().min(1).max(128).optional(),
         includeArchived: z.enum(['true', 'false']).default('false'),
       }).strict().parse(request.query);
-      const index = await readDocumentIndex(directory);
+      const index = await readDocumentIndex(directory());
       const documents = index.documents.filter((item) =>
         (query.includeArchived === 'true' || !item.archivedAt) &&
         (!query.transactionId || item.links.some((link) => link.transactionId === query.transactionId)));
@@ -252,7 +252,7 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
       const header = Array.isArray(rawHeader) ? rawHeader[0] : rawHeader;
       if (!header) return error(reply, 400, 'DOCUMENT_METADATA_REQUIRED', 'Faltan los metadatos del documento.');
       const metadata = DocumentInputSchema.parse(JSON.parse(DocumentMetadataHeader.parse(header)));
-      const record = await addDocument(directory, request.body, metadata);
+      const record = await addDocument(directory(), request.body, metadata);
       return reply.code(201).send({ data: record });
     } catch (caught) {
       if (caught instanceof ZodError || caught instanceof SyntaxError) return error(reply, 400, 'INVALID_DOCUMENT_METADATA', 'Los metadatos del documento no son válidos.');
@@ -265,7 +265,7 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
   app.patch('/api/v1/documents/:id', async (request, reply) => {
     try {
       const { id } = IdParams.parse(request.params);
-      const result = await updateDocumentMetadata(directory, id, request.body);
+      const result = await updateDocumentMetadata(directory(), id, request.body);
       if (!result) return error(reply, 404, 'DOCUMENT_NOT_FOUND', 'No existe ese documento.');
       return { data: result };
     } catch (caught) {
@@ -284,7 +284,7 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
           return error(reply, 409, 'TRANSACTION_LINK_NOT_VERIFIED', 'Uno de los movimientos ya no existe o no coincide con su cuenta/fecha; no se guardó ningún vínculo.');
         }
       }
-      const result = await setDocumentLinks(directory, id, links);
+      const result = await setDocumentLinks(directory(), id, links);
       if (!result) return error(reply, 404, 'DOCUMENT_NOT_FOUND', 'No existe ese documento.');
       return { data: result };
     } catch (caught) {
@@ -297,7 +297,7 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
     try {
       const { id } = IdParams.parse(request.params);
       const body = z.object({ archived: z.boolean() }).strict().parse(request.body);
-      const result = await archiveDocument(directory, id, body.archived);
+      const result = await archiveDocument(directory(), id, body.archived);
       if (!result) return error(reply, 404, 'DOCUMENT_NOT_FOUND', 'No existe ese documento.');
       return { data: result };
     } catch (caught) {
@@ -310,7 +310,7 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
     try {
       const { id } = IdParams.parse(request.params);
       DeleteConfirmation.parse(request.body);
-      const removed = await deleteDocument(directory, id);
+      const removed = await deleteDocument(directory(), id);
       if (!removed) return error(reply, 404, 'DOCUMENT_NOT_FOUND', 'No existe ese documento.');
       return { data: { id, deleted: true } };
     } catch (caught) {
@@ -322,10 +322,10 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
   app.get('/api/v1/documents/:id/file', async (request, reply) => {
     try {
       const { id } = IdParams.parse(request.params);
-      const index = await readDocumentIndex(directory);
+      const index = await readDocumentIndex(directory());
       const record = index.documents.find((item) => item.id === id);
       if (!record) return error(reply, 404, 'DOCUMENT_NOT_FOUND', 'No existe ese documento.');
-      const file = await readDocumentFile(directory, record);
+      const file = await readDocumentFile(directory(), record);
       reply.header('content-type', record.mediaType);
       reply.header('content-disposition', 'attachment; filename="' + safeDisplayName(record.fileName) + '"');
       reply.header('content-length', String(file.length));
@@ -343,7 +343,7 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
       }).strict().parse(request.query);
       const names = [...new Set(query.datasets.split(',').map((item) => item.trim()).filter(Boolean))];
       const datasets = z.array(ExportDatasetSchema).min(1).max(7).parse(names);
-      return reply.send(await buildPortableExport(datasets, { directory, budgetCurrency: config.budgetCurrency, repository }, query));
+      return reply.send(await buildPortableExport(datasets, { directory: directory(), budgetCurrency: config.budgetCurrency, repository }, query));
     } catch (caught) {
       if (caught instanceof PortableExportTooLargeError) return error(reply, 413, 'PORTABLE_EXPORT_TOO_LARGE', 'Selecciona menos documentos: la exportación portable admite hasta 20 MiB de contenido binario.');
       if (caught instanceof ZodError) return error(reply, 400, 'INVALID_PORTABLE_EXPORT_SELECTION', 'Selecciona únicamente conjuntos de datos disponibles.');
