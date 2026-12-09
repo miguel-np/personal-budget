@@ -158,7 +158,7 @@ export async function registerPlanningRoutes(
           status: 'registered', notes: 'Movimiento ya registrado en Actual Budget; esta vista no lo modifica.',
         }));
 
-      const recurringCandidates = detectRecurringCandidates(convertedHistory.transactions, {
+      const recurringCandidates = detectRecurringCandidates(historyTransactions, {
         startDate: historyStartDate, endDate: asOfDate,
       });
       const candidateItems: Array<Record<string, unknown>> = [];
