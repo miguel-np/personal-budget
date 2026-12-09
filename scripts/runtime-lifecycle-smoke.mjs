@@ -129,8 +129,8 @@ async function assertRunningAndReady() {
   const readiness = await request('http://127.0.0.1:4173/ready');
   if (!readiness.response) throw new Error('El endpoint de readiness no respondió.');
   const readinessBody = await readiness.response.json();
-  if (readiness.status !== 503 || readinessBody.status !== 'not_configured') {
-    throw new Error(`Se esperaba HTTP 503 y status=not_configured; se recibió HTTP ${readiness.status} y status=${String(readinessBody.status)}.`);
+  if (readiness.status !== 200 || readinessBody.status !== 'budget_selection_required') {
+    throw new Error(`Se esperaba HTTP 200 y status=budget_selection_required; se recibió HTTP ${readiness.status} y status=${String(readinessBody.status)}.`);
   }
 
   const preferences = await request('http://127.0.0.1:4173/api/v1/preferences/currency');
