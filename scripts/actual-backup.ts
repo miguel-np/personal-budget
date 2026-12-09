@@ -677,6 +677,20 @@ async function replaceDirectory(sourceDirectory: string, targetDirectory: string
 async function installAppState(bundle: string, manifest: BundleManifest): Promise<void> {
   const sourceDirectory = join(bundle, appStateRoot);
   if (manifest.schemaVersion === 1 || manifest.schemaVersion === 2) {
+    const partitionsDirectory = join(appDataDir, 'budgets');
+    const partitionsInfo = await lstat(partitionsDirectory).catch((error: unknown) => isMissing(error) ? null : Promise.reject(error));
+    if (partitionsInfo) {
+      if (!partitionsInfo.isDirectory() || partitionsInfo.isSymbolicLink()) {
+        throw new Error('Current budget partition directory is unsafe; refusing a flat legacy restore.');
+      }
+      if ((await readdir(partitionsDirectory)).length > 0) {
+        throw new Error('Unpartitioned v1/v2 backups cannot be fully restored over existing budget partitions. Preserve the current partitions and restore only in an empty state directory.');
+      }
+    }
+    const ownerPath = join(appDataDir, '.legacy-state-owner.json');
+    if (await lstat(ownerPath).catch((error: unknown) => isMissing(error) ? null : Promise.reject(error))) {
+      throw new Error('Unpartitioned v1/v2 backups cannot be fully restored while legacy state ownership is already assigned.');
+    }
     await installFlatState(
       sourceDirectory,
       legacyDataDir,
