@@ -110,7 +110,11 @@ export class ActualBudgetAdapter implements BudgetRepository {
       if (!this.api.getBudgets) throw new ActualAdapterError('UPSTREAM_FAILURE', 'The configured Actual API client cannot enumerate local budgets.');
       const budgets = await this.api.getBudgets();
       return budgets
-        .filter((budget) => budget.state !== 'remote' && typeof budget.cloudFileId === 'string' && budget.cloudFileId.trim().length > 0)
+        .filter((budget) =>
+          budget.state !== 'remote' &&
+          typeof budget.id === 'string' && budget.id.trim().length > 0 &&
+          typeof budget.cloudFileId === 'string' && budget.cloudFileId.trim().length > 0,
+        )
         .map((budget) => ({ cloudFileId: budget.cloudFileId!.trim(), name: budget.name.trim().slice(0, 120) }))
         .filter((budget) => budget.name.length > 0);
     });

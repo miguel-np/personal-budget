@@ -86,7 +86,20 @@ export class BudgetContextManager {
 
   public async refreshBudgets(): Promise<readonly LocalBudgetOption[]> {
     if (!this.initialized) await this.initialize();
-    if (this.hasActiveBudget) return this.listBudgets();
+    if (this.hasActiveBudget && this.adapter) {
+      const refreshed = [...await this.adapter.listLocalBudgets()];
+      if (new Set(refreshed.map((budget) => budget.cloudFileId)).size !== refreshed.length) {
+        throw new BudgetRepositoryError('UPSTREAM_FAILURE', 'Actual Budget returned an ambiguous local budget inventory.');
+      }
+      this.localBudgets = refreshed;
+      if (!refreshed.some((budget) => budget.cloudFileId === this.activeBudgetId)) {
+        await this.adapter.close();
+        this.adapter = null;
+        this.activeBudgetId = null;
+        this.activeBudgetKey = null;
+      }
+      return this.listBudgets();
+    }
 
     const probe = this.adapter ?? this.createAdapter();
     this.adapter = probe;

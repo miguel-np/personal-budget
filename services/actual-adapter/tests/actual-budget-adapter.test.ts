@@ -57,6 +57,7 @@ describe('ActualBudgetAdapter', () => {
       getBudgets: vi.fn(async () => [
         { name: 'Presupuesto local', cloudFileId: 'local-sync-id', id: 'device-local-id' },
         { name: 'Presupuesto remoto', cloudFileId: 'remote-sync-id', state: 'remote' },
+        { name: 'Entrada local sin ID', cloudFileId: 'local-without-id' },
         { name: 'Entrada local sin identidad', name2: 'ignored' } as never,
       ]),
     });
