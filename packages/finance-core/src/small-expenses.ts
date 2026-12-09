@@ -99,6 +99,74 @@ function collectRawPayees(transactions: readonly BudgetTransaction[]): Map<strin
   }
   return rawPayees;
 }
+type ExcludedCounts = { transfers: number; income: number; unknownCurrency: number; aboveThreshold: number; zeroAmount: number };
+interface PreparedSmallExpenseEntry {
+  readonly category: BudgetCategory | undefined;
+  readonly currencyCode: string;
+  readonly thresholdMinor: number;
+  readonly payeeLabel: string;
+  readonly key: string;
+}
+function prepareSmallExpenseEntry(
+  entry: ReturnType<typeof normalizeTransactions>[number],
+  categories: ReadonlyMap<string, BudgetCategory>,
+  options: SmallExpenseAnalysisOptions,
+  excluded: ExcludedCounts,
+): PreparedSmallExpenseEntry | null {
+  if (entry.date < options.startDate || entry.date > options.endDate) return null;
+  if (entry.isTransfer) { excluded.transfers = safeAdd(excluded.transfers, 1, 'Transfer count'); return null; }
+  const category = entry.categoryId ? categories.get(entry.categoryId) : undefined;
+  if (category?.isIncome) { excluded.income = safeAdd(excluded.income, 1, 'Income count'); return null; }
+  if (entry.amountMinor === 0) { excluded.zeroAmount = safeAdd(excluded.zeroAmount, 1, 'Zero amount count'); return null; }
+  const currencyCode = normalizeCurrencyCode(entry.currencyCode);
+  if (!currencyCode || currencyCode === 'XXX') { excluded.unknownCurrency = safeAdd(excluded.unknownCurrency, 1, 'Unknown currency count'); return null; }
+  const thresholdMinor = amountThreshold(options.thresholdMajor ?? 5, currencyCode);
+  if (thresholdMinor === null) { excluded.unknownCurrency = safeAdd(excluded.unknownCurrency, 1, 'Unsupported currency count'); return null; }
+  const payeeLabel = normalizedPayee(entry.payeeLabel);
+  return {
+    category, currencyCode, thresholdMinor, payeeLabel,
+    key: recurringGroupKey({ payee: payeeLabel, accountId: entry.accountId, categoryId: entry.categoryId, currencyCode }),
+  };
+}
+function addSmallExpenseCharge(
+  entry: ReturnType<typeof normalizeTransactions>[number],
+  prepared: PreparedSmallExpenseEntry,
+  groups: Map<string, GroupAccumulator>,
+  rawPayees: ReadonlyMap<string, string>,
+  recurringInput: BudgetTransaction[],
+  excluded: ExcludedCounts,
+): void {
+  const amountMinor = Math.abs(entry.amountMinor);
+  if (!Number.isSafeInteger(amountMinor)) throw new RangeError('Expense amount exceeds safe integer range.');
+  if (amountMinor > prepared.thresholdMinor) {
+    excluded.aboveThreshold = safeAdd(excluded.aboveThreshold, 1, 'Above threshold count');
+    return;
+  }
+  const group = groups.get(prepared.key) ?? {
+    payeeLabel: prepared.payeeLabel, accountId: entry.accountId, categoryId: entry.categoryId,
+    currencyCode: prepared.currencyCode, thresholdMinor: prepared.thresholdMinor,
+    charges: [], refunds: [], payeeVariants: new Set<string>(),
+  };
+  group.charges.push({ date: entry.date, amountMinor, id: entry.id });
+  const variant = rawPayees.get(entry.id);
+  if (variant) group.payeeVariants.add(variant);
+  groups.set(prepared.key, group);
+  recurringInput.push({
+    id: entry.id, account: entry.accountId, date: entry.date, amount: entry.amountMinor,
+    category: entry.categoryId, transfer_id: entry.transferId, currencyCode: prepared.currencyCode,
+    payee_name: entry.payeeLabel ?? null,
+  });
+}
+function addSmallExpenseRefund(
+  entry: ReturnType<typeof normalizeTransactions>[number],
+  prepared: PreparedSmallExpenseEntry,
+  refundCandidates: Map<string, Movement[]>,
+): void {
+  if (entry.amountMinor <= 0 || !prepared.category) return;
+  const pending = refundCandidates.get(prepared.key) ?? [];
+  pending.push({ date: entry.date, amountMinor: entry.amountMinor, id: entry.id });
+  refundCandidates.set(prepared.key, pending);
+}
 function collectSmallExpenseInputs(
   transactions: readonly BudgetTransaction[],
   categories: ReadonlyMap<string, BudgetCategory>,
@@ -107,44 +175,16 @@ function collectSmallExpenseInputs(
 ): SmallExpenseInputs {
   const entries = normalizeTransactions(transactions);
   if (entries.length > maximumTransactions) throw new SmallExpenseAnalysisTooBroadError();
-  const excluded = { transfers: 0, income: 0, unknownCurrency: 0, aboveThreshold: 0, zeroAmount: 0 };
+  const excluded: ExcludedCounts = { transfers: 0, income: 0, unknownCurrency: 0, aboveThreshold: 0, zeroAmount: 0 };
   const groups = new Map<string, GroupAccumulator>();
   const refundCandidates = new Map<string, Movement[]>();
   const recurringInput: BudgetTransaction[] = [];
   const rawPayees = collectRawPayees(transactions);
   for (const entry of entries) {
-    if (entry.date < options.startDate || entry.date > options.endDate) continue;
-    if (entry.isTransfer) { excluded.transfers = safeAdd(excluded.transfers, 1, 'Transfer count'); continue; }
-    const category = entry.categoryId ? categories.get(entry.categoryId) : undefined;
-    if (category?.isIncome) { excluded.income = safeAdd(excluded.income, 1, 'Income count'); continue; }
-    if (entry.amountMinor === 0) { excluded.zeroAmount = safeAdd(excluded.zeroAmount, 1, 'Zero amount count'); continue; }
-    const currencyCode = normalizeCurrencyCode(entry.currencyCode);
-    if (!currencyCode || currencyCode === 'XXX') { excluded.unknownCurrency = safeAdd(excluded.unknownCurrency, 1, 'Unknown currency count'); continue; }
-    const thresholdMinor = amountThreshold(options.thresholdMajor ?? 5, currencyCode);
-    if (thresholdMinor === null) { excluded.unknownCurrency = safeAdd(excluded.unknownCurrency, 1, 'Unsupported currency count'); continue; }
-    const payeeLabel = normalizedPayee(entry.payeeLabel);
-    const key = recurringGroupKey({ payee: payeeLabel, accountId: entry.accountId, categoryId: entry.categoryId, currencyCode });
-    if (entry.amountMinor < 0) {
-      const amountMinor = Math.abs(entry.amountMinor);
-      if (!Number.isSafeInteger(amountMinor)) throw new RangeError('Expense amount exceeds safe integer range.');
-      if (amountMinor > thresholdMinor) { excluded.aboveThreshold = safeAdd(excluded.aboveThreshold, 1, 'Above threshold count'); continue; }
-      const group = groups.get(key) ?? {
-        payeeLabel, accountId: entry.accountId, categoryId: entry.categoryId, currencyCode,
-        thresholdMinor, charges: [], refunds: [], payeeVariants: new Set<string>(),
-      };
-      group.charges.push({ date: entry.date, amountMinor, id: entry.id });
-      const variant = rawPayees.get(entry.id);
-      if (variant) group.payeeVariants.add(variant);
-      groups.set(key, group);
-      recurringInput.push({
-        id: entry.id, account: entry.accountId, date: entry.date, amount: entry.amountMinor,
-        category: entry.categoryId, transfer_id: entry.transferId, currencyCode, payee_name: entry.payeeLabel ?? null,
-      });
-    } else if (entry.amountMinor > 0 && category) {
-      const pending = refundCandidates.get(key) ?? [];
-      pending.push({ date: entry.date, amountMinor: entry.amountMinor, id: entry.id });
-      refundCandidates.set(key, pending);
-    }
+    const prepared = prepareSmallExpenseEntry(entry, categories, options, excluded);
+    if (!prepared) continue;
+    if (entry.amountMinor < 0) addSmallExpenseCharge(entry, prepared, groups, rawPayees, recurringInput, excluded);
+    else addSmallExpenseRefund(entry, prepared, refundCandidates);
   }
   attachRefunds(groups, refundCandidates, rawPayees);
   return { groups, excluded, recurringInput };
@@ -258,7 +298,7 @@ function compareSmallExpenseGroups(left: SmallExpenseGroup, right: SmallExpenseG
 /** Deterministic read-only analysis of low-value expenses, partitioned by account/category/currency. */
 export function analyzeSmallExpenses(
   transactions: readonly BudgetTransaction[],
-  accounts: readonly BudgetAccount[],
+  accounts: readonly Pick<BudgetAccount, 'id' | 'name'>[],
   categories: readonly BudgetCategory[],
   options: SmallExpenseAnalysisOptions,
 ): SmallExpenseAnalysisResult {

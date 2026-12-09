@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent, 
 import { confirmPreferencesReset, type ConfirmFunction } from './settings-confirmations.js';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { CategoryBars } from './CategoryBars.js';
-import { DashboardSignals, navigateToSmallExpenseGroup } from './DashboardSignals.js';
+import { DashboardSignals } from './DashboardSignals.js';
 import { GoalsDashboardSummary } from './GoalsDashboardSummary.js';
 import { formatAccountBalance, formatCivilDate, formatMoney as sharedFormatMoney, setFinanceLocale, urlPeriod as p } from './finance-format.js';
 import type { AppPreferences } from './SettingsCenter.js';
@@ -380,10 +380,11 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     setPage(1);
     navigateTo('/movements');
   }
-  function openAccountMovements(accountId: string): void {
-    setAccountFilter(accountId);
-    setPage(1);
-    navigateTo('/movements');
+  function openAccountMovements(target: string | { accountId: string; categoryId: string | null; payeeVariants: readonly string[] }): void {
+    if (typeof target === 'string' && target.startsWith('/')) { navigateTo(target); return; }
+    const group = typeof target === 'string' ? null : target; setAccountFilter(group?.accountId ?? target as string);
+    if (group) { setCategoryFilter(group.categoryId ?? 'all'); setSearchText(group.payeeVariants[0] ?? ''); setUncategorizedOnly(group.categoryId === null); }
+    setPage(1); navigateTo('/movements');
   }
   const pageTitle = NAV_ITEMS.find((item) => item.href === route)?.label ?? 'Resumen';
   const period = useMemo(() => periodFor(mode, anchor, customStart, customEnd), [mode, anchor, customStart, customEnd]);
@@ -783,9 +784,8 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                       summary={summary}
                       comparison={comparison}
                       reloadKey={refreshKey}
-                      onNavigate={navigateTo}
+                      onNavigate={openAccountMovements}
                       onQuickRegister={quickRegister}
-                      onOpenSmallExpenseGroup={(group) => navigateToSmallExpenseGroup(group, { setAccountFilter, setCategoryFilter, setSearchText, setUncategorizedOnly, setPage, navigateTo })}
                     />
                     {summary.exchangeRatesUsed.length > 0 ? <details className="panel exchange-rate-details">
                       <summary>Tipos de cambio utilizados ({summary.exchangeRatesUsed.length})</summary>

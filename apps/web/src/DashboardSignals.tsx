@@ -36,26 +36,6 @@ interface ApiPayload<T> {
 
 type QuickRegisterKind = 'income' | 'expense' | 'transfer';
 
-interface SmallExpenseNavigationActions {
-  readonly setAccountFilter: (value: string) => void;
-  readonly setCategoryFilter: (value: string) => void;
-  readonly setSearchText: (value: string) => void;
-  readonly setUncategorizedOnly: (value: boolean) => void;
-  readonly setPage: (value: number) => void;
-  readonly navigateTo: (href: string) => void;
-}
-export function navigateToSmallExpenseGroup(
-  group: SmallExpenseNavigationGroup,
-  actions: SmallExpenseNavigationActions,
-): void {
-  actions.setAccountFilter(group.accountId);
-  actions.setCategoryFilter(group.categoryId ?? 'all');
-  actions.setSearchText(group.payeeVariants[0] ?? '');
-  actions.setUncategorizedOnly(group.categoryId === null);
-  actions.setPage(1);
-  actions.navigateTo('/movements');
-}
-
 interface DashboardSignalsProps {
   readonly accounts: readonly Account[];
   readonly activeAccountIds: readonly string[];
@@ -64,9 +44,8 @@ interface DashboardSignalsProps {
   readonly summary: Summary;
   readonly comparison: Pick<Summary, 'startDate' | 'endDate' | 'incomeMinor' | 'expenseMinor' | 'savingsMinor' | 'savingsRatePercent'> | null;
   readonly reloadKey: number;
-  readonly onNavigate: (href: string) => void;
+  readonly onNavigate: (target: string | SmallExpenseNavigationGroup) => void;
   readonly onQuickRegister: (kind: QuickRegisterKind) => void;
-  readonly onOpenSmallExpenseGroup: (group: SmallExpenseNavigationGroup) => void;
 }
 
 function localMonth(): string {
@@ -95,7 +74,7 @@ function changeDescription(current: number, previous: number, currency: string):
 }
 
 export function DashboardSignals({
-  accounts, activeAccountIds, accountScopeLabel, currency, summary, comparison, reloadKey, onNavigate, onQuickRegister, onOpenSmallExpenseGroup,
+  accounts, activeAccountIds, accountScopeLabel, currency, summary, comparison, reloadKey, onNavigate, onQuickRegister,
 }: DashboardSignalsProps) {
   const [budget, setBudget] = useState<BudgetData | null>(null);
   const [budgetLoading, setBudgetLoading] = useState(true);
@@ -181,7 +160,7 @@ export function DashboardSignals({
         <article className="panel"><EmptyState title="Comparación no disponible" body="No se ha podido obtener el periodo anterior con el mismo ámbito. Los importes actuales se mantienen separados, sin estimar una variación." /></article>
       )}
 
-      <SmallExpensesPanel startDate={summary.startDate} endDate={summary.endDate} accountScopeKey={activeAccountScopeKey} reloadKey={reloadKey} onOpenGroup={onOpenSmallExpenseGroup} />
+      <SmallExpensesPanel startDate={summary.startDate} endDate={summary.endDate} accountScopeKey={activeAccountScopeKey} reloadKey={reloadKey} onOpenGroup={(group) => onNavigate(group)} />
 
       <div className="two-column">
         <article className="panel" aria-labelledby="account-signal-heading">
