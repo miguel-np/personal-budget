@@ -219,7 +219,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
 
   app.get('/health', async () => ({ status: 'ok', service: 'personal-budget-api' }));
   if (dependencies.budgetContext) {
-    app.get('/api/v1/budgets', async () => ({ data: dependencies.budgetContext!.listBudgets() }));
+    app.get('/api/v1/budgets', async () => ({ data: await dependencies.budgetContext!.refreshBudgets() }));
     app.post('/api/v1/budgets/active', async (request, reply) => {
       const parsed = z.object({ key: z.string().regex(/^[a-f0-9]{64}$/) }).strict().safeParse(request.body);
       if (!parsed.success) return reply.code(400).send({ error: { code: 'INVALID_BUDGET_SELECTION', message: 'La selección de presupuesto no es válida.' } });

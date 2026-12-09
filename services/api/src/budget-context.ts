@@ -136,12 +136,21 @@ async function hasLegacyState(directory: string): Promise<boolean> {
 async function ensureBudgetStatePartition(stateDirectory: string, legacyDirectory: string, key: string): Promise<string> {
   const stateRoot = resolve(stateDirectory);
   const target = join(stateRoot, 'budgets', key);
-  await mkdir(resolve(stateDirectory, 'budgets'), { recursive: true, mode: 0o700 });
+  const budgetsRoot = resolve(stateDirectory, 'budgets');
+  await mkdir(budgetsRoot, { recursive: true, mode: 0o700 });
+  const budgetsRootInfo = await lstat(budgetsRoot);
+  if (!budgetsRootInfo.isDirectory() || budgetsRootInfo.isSymbolicLink()) {
+    throw new Error('Budget state partition root is not a safe directory.');
+  }
   if (await exists(target)) {
     const info = await lstat(target);
     if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('Budget state partition is not a safe directory.');
     const markerPath = join(target, MIGRATION_MARKER);
     if (await exists(markerPath)) {
+      const markerInfo = await lstat(markerPath);
+      if (!markerInfo.isFile() || markerInfo.isSymbolicLink() || markerInfo.size > 4_096) {
+        throw new Error('Budget state identity marker is unsafe.');
+      }
       const marker = JSON.parse(await readFile(markerPath, 'utf8')) as { version?: unknown; budgetKey?: unknown };
       if (marker.version !== 1 || marker.budgetKey !== key) throw new Error('Budget state identity marker is inconsistent.');
       return target;
@@ -152,6 +161,10 @@ async function ensureBudgetStatePartition(stateDirectory: string, legacyDirector
   const ownerPath = join(stateRoot, '.legacy-state-owner.json');
   let ownerKey: string | null = null;
   if (await exists(ownerPath)) {
+    const ownerInfo = await lstat(ownerPath);
+    if (!ownerInfo.isFile() || ownerInfo.isSymbolicLink() || ownerInfo.size > 4_096) {
+      throw new Error('Legacy state ownership marker is unsafe.');
+    }
     const owner = JSON.parse(await readFile(ownerPath, 'utf8')) as { version?: unknown; budgetKey?: unknown };
     if (owner.version !== 1 || typeof owner.budgetKey !== 'string' || !/^[a-f0-9]{64}$/.test(owner.budgetKey)) {
       throw new Error('Legacy state ownership marker is invalid.');
@@ -225,29 +238,38 @@ export class BudgetContextManager {
     }
     await mkdir(this.options.cacheDirectory, { recursive: true, mode: 0o700 });
     await mkdir(this.options.stateDirectory, { recursive: true, mode: 0o700 });
-    const probe = this.createAdapter();
-    try {
-      this.localBudgets = [...await probe.listLocalBudgets()];
-      if (new Set(this.localBudgets.map((budget) => budget.cloudFileId)).size !== this.localBudgets.length) {
-        throw new BudgetRepositoryError('UPSTREAM_FAILURE', 'Actual Budget returned an ambiguous local budget inventory.');
-      }
-      const selected = this.options.initialBudgetId
-        ? this.findBudgetByActualId(this.options.initialBudgetId)
-        : this.localBudgets.length === 1 ? this.localBudgets[0] ?? null : null;
-      if (!selected) {
-        this.adapter = probe;
-        this.initialized = true;
-        return;
-      }
-      await probe.close();
-      await this.activate(selected);
-      this.initialized = true;
-    } catch (error) {
-      await probe.close().catch(() => undefined);
-      throw error;
-    }
+    // Do not make API startup depend on an online Actual server. The first
+    // budget/setup request performs the official local-budget enumeration.
+    this.adapter = this.createAdapter();
+    this.initialized = true;
   }
 
+  public async refreshBudgets(): Promise<readonly LocalBudgetOption[]> {
+    if (!this.initialized) await this.initialize();
+    if (this.hasActiveBudget) return this.listBudgets();
+
+    const probe = this.adapter ?? this.createAdapter();
+    this.adapter = probe;
+    const available = [...await probe.listLocalBudgets()];
+    if (new Set(available.map((budget) => budget.cloudFileId)).size !== available.length) {
+      throw new BudgetRepositoryError('UPSTREAM_FAILURE', 'Actual Budget returned an ambiguous local budget inventory.');
+    }
+    this.localBudgets = available;
+    const selected = this.options.initialBudgetId
+      ? this.findBudgetByActualId(this.options.initialBudgetId)
+      : available.length === 1 ? available[0] ?? null : null;
+    if (!selected) return this.listBudgets();
+
+    await probe.close();
+    this.adapter = null;
+    try {
+      await this.activate(selected);
+    } catch (error) {
+      this.adapter = this.createAdapter();
+      throw error;
+    }
+    return this.listBudgets();
+  }
   public get hasActiveBudget(): boolean { return this.activeBudgetId !== null && this.adapter !== null; }
   public getStateDirectory(): string {
     return this.activeBudgetKey
@@ -327,13 +349,13 @@ export class BudgetContextManager {
   }
   private async activate(budget: LocalBudgetRecord): Promise<void> {
     const key = opaqueBudgetKey(budget.cloudFileId);
-    await ensureBudgetStatePartition(this.options.stateDirectory, this.options.legacyStateDirectory, key);
     const candidate = this.createAdapter(budget.cloudFileId);
     try {
       const setup = await candidate.getSetupInfo();
       if (!setup.budgetNameAvailable || !setup.activeBudgetName || setup.activeBudgetName !== budget.name.trim().slice(0, 120)) {
         throw new BudgetRepositoryError('UPSTREAM_FAILURE', 'Actual Budget did not confirm the requested local budget.');
       }
+      await ensureBudgetStatePartition(this.options.stateDirectory, this.options.legacyStateDirectory, key);
       this.adapter = candidate;
       this.activeBudgetId = budget.cloudFileId;
       this.activeBudgetKey = key;

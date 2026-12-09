@@ -48,7 +48,10 @@ async function main(): Promise<void> {
     repository,
     config,
     budgetContext,
-    activeBudgetMetadata: () => budgetContext.getSetupInfo(),
+    activeBudgetMetadata: async () => {
+      await budgetContext.refreshBudgets();
+      return budgetContext.getSetupInfo();
+    },
   });
 
   const shutdown = async (signal: string): Promise<void> => {
