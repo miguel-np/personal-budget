@@ -12,6 +12,13 @@ function assertNonEmpty(value: string, field: string): void {
   if (value.trim().length === 0) throw new InvalidTransactionError(field + ' must not be empty.');
 }
 
+function resolveCategory(
+  transaction: BudgetTransaction,
+  inherited?: { readonly category?: string | null },
+): string | null {
+  return transaction.category !== undefined ? transaction.category : inherited?.category ?? null;
+}
+
 function toEntry(
   transaction: BudgetTransaction,
   inherited?: { readonly account?: string; readonly date?: string; readonly transfer_id?: string | null; readonly currencyCode?: string | null; readonly category?: string | null; readonly payee_name?: string | null; readonly imported_payee?: string | null; readonly transactionGroupId?: string; readonly isSplitLine?: boolean; readonly cleared?: boolean },
@@ -37,7 +44,7 @@ function toEntry(
     date,
     ...(transaction.currencyCode !== undefined ? { currencyCode: transaction.currencyCode } : transaction.currency_code !== undefined ? { currencyCode: transaction.currency_code } : inherited?.currencyCode === undefined ? {} : { currencyCode: inherited.currencyCode }),
     amountMinor: transaction.amount,
-    categoryId: transaction.category !== undefined ? transaction.category : inherited?.category ?? null,
+    categoryId: resolveCategory(transaction, inherited),
     transferId,
     isTransfer: Boolean(transferId),
     ...(transaction.cleared !== undefined ? { cleared: transaction.cleared } : inherited?.cleared !== undefined ? { cleared: inherited.cleared } : {}),

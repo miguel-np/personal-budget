@@ -117,7 +117,7 @@ function aggregateMonths(
   for (const entry of historyEntries) {
     if (entry.isTransfer || entry.amountMinor >= 0 || !entry.payeeLabel) continue;
     if (!recurringGroups.has(recurringGroupKey({ payee: entry.payeeLabel, accountId: entry.accountId,
-      categoryId: entry.categoryId, currencyCode: entry.currencyCode }))) continue;
+      categoryId: entry.categoryId, currencyCode: entry.currencyCode ?? null }))) continue;
     const aggregate = byMonth.get(monthKey(entry.date));
     if (aggregate) aggregate.recurringExpense += -entry.amountMinor;
   }

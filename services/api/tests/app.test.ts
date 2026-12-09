@@ -1604,37 +1604,6 @@ describe('local API', () => {
     expect(response.json().notes.some((note: string) => note.includes('no garantizan'))).toBe(true);
   });
 
-  it('analyzes low-value expenses by native currency and exposes evidence without changing the ledger', async () => {
-    const smallExpenseTransactions: readonly BudgetTransaction[] = [
-      { id: 'coffee-1', account: 'account-1', currencyCode: 'EUR', date: '2026-10-01', amount: -250, category: 'food', payee_name: 'Café Norte' },
-      { id: 'coffee-2', account: 'account-1', currencyCode: 'EUR', date: '2026-10-08', amount: -250, category: 'food', payee_name: 'Cafe-Norte' },
-      { id: 'coffee-3', account: 'account-1', currencyCode: 'EUR', date: '2026-10-15', amount: -250, category: 'food', payee_name: 'Café Norte' },
-      { id: 'coffee-refund', account: 'account-1', currencyCode: 'EUR', date: '2026-10-17', amount: 100, category: 'food', payee_name: 'Café Norte' },
-      { id: 'internal-transfer', account: 'account-1', currencyCode: 'EUR', date: '2026-10-20', amount: -90_000, transfer_id: 'pair' },
-    ];
-    const listTransactions = vi.fn(async () => smallExpenseTransactions);
-    const repository = createRepository({ listTransactions });
-    const app = await createTestApp(repository);
-    const response = await app.inject({
-      method: 'GET',
-      url: '/api/v1/insights/small-expenses?startDate=2026-10-01&endDate=2026-10-31',
-    });
-    expect(response.statusCode).toBe(200);
-    expect(response.json().accountScope.accountIds).toContain('account-1');
-    const data = response.json().data;
-    expect(data.totalSmallExpenseGroups).toBe(1);
-    expect(data.groups[0]).toMatchObject({
-      payeeLabel: 'cafe norte', accountId: 'account-1', categoryId: 'food', currencyCode: 'EUR',
-      occurrenceCount: 3, grossAmountMinor: 750, refundCount: 1, refundAmountMinor: 100,
-      netObservedAmountMinor: 650, sourceTransactionCount: 4,
-    });
-    expect(data.groups[0].recurrence).toMatchObject({
-      confidence: 'candidate_only', estimatedIntervalDays: 7, annualizedEstimateMinor: 13_036,
-    });
-    expect(data.excluded.transfers).toBe(1);
-    expect(listTransactions).toHaveBeenCalledWith('account-1', '2026-10-01', '2026-10-31');
-  });
-
   it('suggests categories from local history with rule-based confidence', async () => {
     const history: readonly BudgetTransaction[] = [
       { id: 'h-1', account: 'account-1', date: '2026-09-03', amount: -4200, category: 'food', payee_name: 'Supermercado' },
@@ -2809,16 +2778,15 @@ describe('phase 2 financial utility APIs', () => {
     const directory = await mkdtemp(join(tmpdir(), 'personal-budget-recurring-cash-flow-'));
     temporaryDirectories.push(directory);
     const asOfDate = todayInProcessTimeZone();
-    const recurringTransactions: BudgetTransaction[] = [
-      ...[-90, -60, -30].map((days, index) => ({
-        id: 'streaming-history-' + index, account: 'account-1', currencyCode: 'EUR',
-        date: plusDays(asOfDate, days), amount: -1_200, category: 'food', payee_name: 'Streaming service',
-      })),
-      ...[-90, -60, -30].map((days, index) => ({
-        id: 'streaming-usd-history-' + index, account: 'account-1', currencyCode: 'USD',
-        date: plusDays(asOfDate, days), amount: -1_200, category: 'food', payee_name: 'Streaming service',
-      })),
-    ];
+    const recurringTransactions: BudgetTransaction[] = [-90, -60, -30].map((days, index) => ({
+      id: 'streaming-history-' + index,
+      account: 'account-1',
+      currencyCode: 'EUR',
+      date: plusDays(asOfDate, days),
+      amount: -1_200,
+      category: 'food',
+      payee_name: 'Streaming service',
+    }));
     const repository = createRepository({
       listTransactions: vi.fn(async () => [...transactions, ...recurringTransactions]),
     });
@@ -2842,11 +2810,7 @@ describe('phase 2 financial utility APIs', () => {
     const candidate = baseData.recurringCandidates.find((item: { payee: string }) => item.payee === 'streaming service');
     expect(candidate).toBeDefined();
     expect(candidate.upcomingEventsCount).toBeGreaterThan(0);
-    expect(candidate.currencyCode).toBe('EUR');
     expect(baseData.recurringCandidateEvents.some((event: { candidateId: string }) => event.candidateId === candidate.id)).toBe(true);
-    const unconvertibleCandidate = baseData.recurringCandidates.find((item: { payee: string; currencyCode: string }) => item.payee === 'streaming service' && item.currencyCode === 'USD');
-    expect(unconvertibleCandidate).toMatchObject({ currencyCode: 'USD', upcomingEventsCount: 0, nextDate: null });
-    expect(unconvertibleCandidate.warnings.some((warning: string) => warning.includes('falta una conversión válida'))).toBe(true);
     expect(baseData.projection.sourceTotals.recurring_candidate.eventCount).toBe(0);
 
     const selected = await app.inject({

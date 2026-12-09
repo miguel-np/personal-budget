@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent, 
 import { confirmPreferencesReset, type ConfirmFunction } from './settings-confirmations.js';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { CategoryBars } from './CategoryBars.js';
-import { DashboardSignals } from './DashboardSignals.js';
+import { DashboardSignals, navigateToSmallExpenseGroup } from './DashboardSignals.js';
 import { GoalsDashboardSummary } from './GoalsDashboardSummary.js';
 import { formatAccountBalance, formatCivilDate, formatMoney as sharedFormatMoney, setFinanceLocale, urlPeriod as p } from './finance-format.js';
 import type { AppPreferences } from './SettingsCenter.js';
@@ -785,14 +785,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                       reloadKey={refreshKey}
                       onNavigate={navigateTo}
                       onQuickRegister={quickRegister}
-                      onOpenSmallExpenseGroup={(group) => {
-                        setAccountFilter(group.accountId);
-                        setCategoryFilter(group.categoryId ?? 'all');
-                        setSearchText(group.payeeVariants[0] ?? '');
-                        setUncategorizedOnly(group.categoryId === null);
-                        setPage(1);
-                        navigateTo('/movements');
-                      }}
+                      onOpenSmallExpenseGroup={(group) => navigateToSmallExpenseGroup(group, { setAccountFilter, setCategoryFilter, setSearchText, setUncategorizedOnly, setPage, navigateTo })}
                     />
                     {summary.exchangeRatesUsed.length > 0 ? <details className="panel exchange-rate-details">
                       <summary>Tipos de cambio utilizados ({summary.exchangeRatesUsed.length})</summary>

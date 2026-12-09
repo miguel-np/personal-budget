@@ -56,7 +56,7 @@ function normalizedPayee(value: string | null | undefined): string {
 }
 function currencyDigits(code: string): number | null {
   try {
-    const digits = new Intl.NumberFormat('en-US', { style: 'currency', currency: code }).resolvedOptions().maximumFractionDigits;
+    const digits = new Intl.NumberFormat('en-US', { style: 'currency', currency: code }).resolvedOptions().maximumFractionDigits ?? 2;
     return Number.isInteger(digits) && digits >= 0 && digits <= 4 ? digits : null;
   } catch { return null; }
 }
@@ -82,25 +82,12 @@ function trends(map: ReadonlyMap<string, TrendAccumulator>): SmallExpenseTrendBu
   }));
 }
 
-/** Deterministic read-only analysis of low-value expenses, partitioned by account/category/currency. */
-export function analyzeSmallExpenses(
-  transactions: readonly BudgetTransaction[], accounts: readonly BudgetAccount[], categories: readonly BudgetCategory[],
-  options: SmallExpenseAnalysisOptions,
-): SmallExpenseAnalysisResult {
-  validatePeriod(options);
-  const thresholdMajor = options.thresholdMajor ?? 5;
-  if (!Number.isFinite(thresholdMajor) || thresholdMajor <= 0 || thresholdMajor > 1_000) throw new RangeError('thresholdMajor must be greater than 0 and no greater than 1000.');
-  const maximumTransactions = options.maximumTransactions ?? 100_000;
-  if (!Number.isSafeInteger(maximumTransactions) || maximumTransactions < 1 || transactions.length > maximumTransactions) throw new SmallExpenseAnalysisTooBroadError();
-  const maximumGroups = options.maximumGroups ?? 50;
-  if (!Number.isSafeInteger(maximumGroups) || maximumGroups < 1 || maximumGroups > 200) throw new RangeError('maximumGroups must be an integer from 1 to 200.');
-  const accountById = new Map(accounts.map((item) => [item.id, item]));
-  const categoryById = new Map(categories.map((item) => [item.id, item]));
-  const entries = normalizeTransactions(transactions);
-  if (entries.length > maximumTransactions) throw new SmallExpenseAnalysisTooBroadError();
-  const excluded = { transfers: 0, income: 0, unknownCurrency: 0, aboveThreshold: 0, zeroAmount: 0 };
-  const groups = new Map<string, GroupAccumulator>();
-  const refundCandidates = new Map<string, Movement[]>();
+interface SmallExpenseInputs {
+  readonly groups: Map<string, GroupAccumulator>;
+  readonly excluded: { transfers: number; income: number; unknownCurrency: number; aboveThreshold: number; zeroAmount: number };
+  readonly recurringInput: BudgetTransaction[];
+}
+function collectRawPayees(transactions: readonly BudgetTransaction[]): Map<string, string> {
   const rawPayees = new Map<string, string>();
   for (const transaction of transactions) {
     const payee = (transaction.payee_name ?? transaction.imported_payee ?? '').trim();
@@ -110,16 +97,30 @@ export function analyzeSmallExpenses(
       if (childPayee) rawPayees.set(child.id, childPayee);
     }
   }
+  return rawPayees;
+}
+function collectSmallExpenseInputs(
+  transactions: readonly BudgetTransaction[],
+  categories: ReadonlyMap<string, BudgetCategory>,
+  options: SmallExpenseAnalysisOptions,
+  maximumTransactions: number,
+): SmallExpenseInputs {
+  const entries = normalizeTransactions(transactions);
+  if (entries.length > maximumTransactions) throw new SmallExpenseAnalysisTooBroadError();
+  const excluded = { transfers: 0, income: 0, unknownCurrency: 0, aboveThreshold: 0, zeroAmount: 0 };
+  const groups = new Map<string, GroupAccumulator>();
+  const refundCandidates = new Map<string, Movement[]>();
   const recurringInput: BudgetTransaction[] = [];
+  const rawPayees = collectRawPayees(transactions);
   for (const entry of entries) {
     if (entry.date < options.startDate || entry.date > options.endDate) continue;
     if (entry.isTransfer) { excluded.transfers = safeAdd(excluded.transfers, 1, 'Transfer count'); continue; }
-    const category = entry.categoryId ? categoryById.get(entry.categoryId) : undefined;
+    const category = entry.categoryId ? categories.get(entry.categoryId) : undefined;
     if (category?.isIncome) { excluded.income = safeAdd(excluded.income, 1, 'Income count'); continue; }
     if (entry.amountMinor === 0) { excluded.zeroAmount = safeAdd(excluded.zeroAmount, 1, 'Zero amount count'); continue; }
     const currencyCode = normalizeCurrencyCode(entry.currencyCode);
     if (!currencyCode || currencyCode === 'XXX') { excluded.unknownCurrency = safeAdd(excluded.unknownCurrency, 1, 'Unknown currency count'); continue; }
-    const thresholdMinor = amountThreshold(thresholdMajor, currencyCode);
+    const thresholdMinor = amountThreshold(options.thresholdMajor ?? 5, currencyCode);
     if (thresholdMinor === null) { excluded.unknownCurrency = safeAdd(excluded.unknownCurrency, 1, 'Unsupported currency count'); continue; }
     const payeeLabel = normalizedPayee(entry.payeeLabel);
     const key = recurringGroupKey({ payee: payeeLabel, accountId: entry.accountId, categoryId: entry.categoryId, currencyCode });
@@ -127,94 +128,168 @@ export function analyzeSmallExpenses(
       const amountMinor = Math.abs(entry.amountMinor);
       if (!Number.isSafeInteger(amountMinor)) throw new RangeError('Expense amount exceeds safe integer range.');
       if (amountMinor > thresholdMinor) { excluded.aboveThreshold = safeAdd(excluded.aboveThreshold, 1, 'Above threshold count'); continue; }
-      const group = groups.get(key) ?? { payeeLabel, accountId: entry.accountId, categoryId: entry.categoryId, currencyCode,
-        thresholdMinor, charges: [], refunds: [], payeeVariants: new Set<string>() };
+      const group = groups.get(key) ?? {
+        payeeLabel, accountId: entry.accountId, categoryId: entry.categoryId, currencyCode,
+        thresholdMinor, charges: [], refunds: [], payeeVariants: new Set<string>(),
+      };
       group.charges.push({ date: entry.date, amountMinor, id: entry.id });
-      const variant = rawPayees.get(entry.id); if (variant) group.payeeVariants.add(variant);
+      const variant = rawPayees.get(entry.id);
+      if (variant) group.payeeVariants.add(variant);
       groups.set(key, group);
-      recurringInput.push({ id: entry.id, account: entry.accountId, date: entry.date, amount: entry.amountMinor,
-        category: entry.categoryId, transfer_id: entry.transferId, currencyCode, payee_name: entry.payeeLabel ?? undefined });
+      recurringInput.push({
+        id: entry.id, account: entry.accountId, date: entry.date, amount: entry.amountMinor,
+        category: entry.categoryId, transfer_id: entry.transferId, currencyCode, payee_name: entry.payeeLabel ?? null,
+      });
     } else if (entry.amountMinor > 0 && category) {
       const pending = refundCandidates.get(key) ?? [];
       pending.push({ date: entry.date, amountMinor: entry.amountMinor, id: entry.id });
       refundCandidates.set(key, pending);
     }
   }
+  attachRefunds(groups, refundCandidates, rawPayees);
+  return { groups, excluded, recurringInput };
+}
+function attachRefunds(
+  groups: Map<string, GroupAccumulator>,
+  refundCandidates: ReadonlyMap<string, readonly Movement[]>,
+  rawPayees: ReadonlyMap<string, string>,
+): void {
   for (const [key, items] of refundCandidates) {
-    const group = groups.get(key); if (!group) continue;
+    const group = groups.get(key);
+    if (!group) continue;
     group.refunds.push(...items);
-    for (const item of items) { const variant = rawPayees.get(item.id); if (variant) group.payeeVariants.add(variant); }
+    for (const item of items) {
+      const variant = rawPayees.get(item.id);
+      if (variant) group.payeeVariants.add(variant);
+    }
   }
-  const candidates = detectRecurringCandidates(recurringInput, {
+}
+function buildTrendBuckets(group: GroupAccumulator): {
+  readonly weekly: SmallExpenseTrendBucket[];
+  readonly monthly: SmallExpenseTrendBucket[];
+  readonly annual: SmallExpenseTrendBucket[];
+} {
+  const weekly = new Map<string, TrendAccumulator>();
+  const monthly = new Map<string, TrendAccumulator>();
+  const yearly = new Map<string, TrendAccumulator>();
+  for (const item of group.charges) {
+    addTrend(weekly, weekStart(item.date), item, false);
+    addTrend(monthly, item.date.slice(0, 7), item, false);
+    addTrend(yearly, item.date.slice(0, 4), item, false);
+  }
+  for (const item of group.refunds) {
+    addTrend(weekly, weekStart(item.date), item, true);
+    addTrend(monthly, item.date.slice(0, 7), item, true);
+    addTrend(yearly, item.date.slice(0, 4), item, true);
+  }
+  return { weekly: trends(weekly), monthly: trends(monthly), annual: trends(yearly) };
+}
+function buildSmallExpenseRecurrence(
+  candidate: ReturnType<typeof detectRecurringCandidates>[number] | undefined,
+  options: SmallExpenseAnalysisOptions,
+): SmallExpenseRecurrence | null {
+  if (!candidate) return null;
+  const stableInterval = candidate.estimatedIntervalDays !== null
+    && candidate.estimatedIntervalDays >= 5 && candidate.occurrenceCount >= 3 && !candidate.cadenceChanged;
+  const stableAmount = candidate.amountDeviationPercent <= 20;
+  const annualized = stableInterval && stableAmount
+    ? Math.round(candidate.meanAbsoluteAmountMinor * 365 / candidate.estimatedIntervalDays!)
+    : null;
+  if (annualized !== null && !Number.isSafeInteger(annualized)) throw new RangeError('Annualized estimate exceeds safe integer range.');
+  const elapsedDays = candidate.estimatedIntervalDays === null ? 0
+    : Math.floor((Date.parse(options.endDate + 'T00:00:00.000Z') - Date.parse(candidate.lastDate + 'T00:00:00.000Z')) / 86_400_000);
+  return {
+    occurrenceCount: candidate.occurrenceCount, estimatedIntervalDays: candidate.estimatedIntervalDays,
+    estimatedFrequency: candidate.estimatedFrequency, meanChargeMinor: candidate.meanAbsoluteAmountMinor,
+    amountDeviationPercent: candidate.amountDeviationPercent, intervalDeviationPercent: candidate.intervalDeviationPercent,
+    cadenceChanged: candidate.cadenceChanged, annualizedEstimateMinor: annualized,
+    annualizationRule: annualized === null ? null : 'mean-charge-times-365-divided-by-estimated-interval-days',
+    reviewSuggested: candidate.cadenceChanged || (candidate.estimatedIntervalDays !== null && elapsedDays >= candidate.estimatedIntervalDays * 1.5),
+    confidence: 'candidate_only', warnings: candidate.warnings,
+  };
+}
+function buildSmallExpenseGroup(
+  group: GroupAccumulator,
+  candidate: ReturnType<typeof detectRecurringCandidates>[number] | undefined,
+  accounts: ReadonlyMap<string, BudgetAccount>,
+  categories: ReadonlyMap<string, BudgetCategory>,
+  options: SmallExpenseAnalysisOptions,
+): SmallExpenseGroup {
+  let gross = 0;
+  let refunds = 0;
+  for (const item of group.charges) gross = safeAdd(gross, item.amountMinor, 'Gross expense sum');
+  for (const item of group.refunds) refunds = safeAdd(refunds, item.amountMinor, 'Refund sum');
+  const net = safeAdd(gross, -refunds, 'Net expense sum');
+  const account = accounts.get(group.accountId);
+  const category = group.categoryId ? categories.get(group.categoryId) : undefined;
+  const trend = buildTrendBuckets(group);
+  const recurrence = buildSmallExpenseRecurrence(candidate, options);
+  const warnings = [...(recurrence?.warnings ?? [])];
+  if (group.refunds.length) warnings.push('Los abonos positivos del mismo beneficiario, cuenta, categoría y divisa se presentan como posibles reembolsos; revisa el movimiento original.');
+  if (recurrence?.cadenceChanged) warnings.push('La cadencia observada ha cambiado; no se anualiza hasta revisar el patrón.');
+  if (recurrence && recurrence.annualizedEstimateMinor === null) warnings.push('No se muestra coste anual estimado porque la cadencia o la variación de importes no ofrece evidencia suficiente.');
+  if (!account?.name) warnings.push('No se ha podido resolver el nombre de la cuenta en el ámbito actual.');
+  const ids = [...new Set([...group.charges, ...group.refunds].map((item) => item.id))].sort();
+  const firstDate = group.charges.reduce((left, right) => left.date < right.date ? left : right, group.charges[0]!).date;
+  const lastDate = group.charges.reduce((left, right) => left.date > right.date ? left : right, group.charges[0]!).date;
+  return {
+    payeeLabel: group.payeeLabel,
+    payeeVariants: [...group.payeeVariants].sort((a,b) => a.localeCompare(b,'es')).slice(0,10),
+    accountId: group.accountId, accountName: account?.name ?? 'Cuenta no disponible',
+    categoryId: group.categoryId, categoryName: category?.name ?? (group.categoryId ? 'Categoría no disponible' : 'Sin categoría'),
+    currencyCode: group.currencyCode, thresholdMinor: group.thresholdMinor, occurrenceCount: group.charges.length,
+    grossAmountMinor: gross, refundCount: group.refunds.length, refundAmountMinor: refunds,
+    netObservedAmountMinor: net, meanChargeMinor: Math.round(gross / group.charges.length),
+    minChargeMinor: group.charges.reduce((value,item) => Math.min(value,item.amountMinor), Number.MAX_SAFE_INTEGER),
+    maxChargeMinor: group.charges.reduce((value,item) => Math.max(value,item.amountMinor), 0),
+    firstDate, lastDate, weeklyEvolution: trend.weekly, monthlyEvolution: trend.monthly, annualEvolution: trend.annual,
+    recurrence, sourceTransactionIds: ids.slice(0,25), sourceTransactionCount: ids.length,
+    sourceTransactionIdsTruncated: ids.length > 25, warnings,
+  };
+}
+function compareSmallExpenseGroups(left: SmallExpenseGroup, right: SmallExpenseGroup): number {
+  return left.currencyCode.localeCompare(right.currencyCode)
+    || right.grossAmountMinor - left.grossAmountMinor
+    || right.occurrenceCount - left.occurrenceCount
+    || left.payeeLabel.localeCompare(right.payeeLabel,'es')
+    || left.accountId.localeCompare(right.accountId)
+    || (left.categoryId ?? '').localeCompare(right.categoryId ?? '');
+}
+/** Deterministic read-only analysis of low-value expenses, partitioned by account/category/currency. */
+export function analyzeSmallExpenses(
+  transactions: readonly BudgetTransaction[],
+  accounts: readonly BudgetAccount[],
+  categories: readonly BudgetCategory[],
+  options: SmallExpenseAnalysisOptions,
+): SmallExpenseAnalysisResult {
+  validatePeriod(options);
+  const thresholdMajor = options.thresholdMajor ?? 5;
+  if (!Number.isFinite(thresholdMajor) || thresholdMajor <= 0 || thresholdMajor > 1_000) {
+    throw new RangeError('thresholdMajor must be greater than 0 and no greater than 1000.');
+  }
+  const maximumTransactions = options.maximumTransactions ?? 100_000;
+  if (!Number.isSafeInteger(maximumTransactions) || maximumTransactions < 1 || transactions.length > maximumTransactions) {
+    throw new SmallExpenseAnalysisTooBroadError();
+  }
+  const maximumGroups = options.maximumGroups ?? 50;
+  if (!Number.isSafeInteger(maximumGroups) || maximumGroups < 1 || maximumGroups > 200) {
+    throw new RangeError('maximumGroups must be an integer from 1 to 200.');
+  }
+  const accountById = new Map(accounts.map((item) => [item.id, item]));
+  const categoryById = new Map(categories.map((item) => [item.id, item]));
+  const inputs = collectSmallExpenseInputs(transactions, categoryById, { ...options, thresholdMajor }, maximumTransactions);
+  const candidates = detectRecurringCandidates(inputs.recurringInput, {
     startDate: options.startDate, endDate: options.endDate, minOccurrences: 3, intervalWindowDays: [5, 400],
   });
   const candidateByKey = new Map(candidates.map((item) => [recurringGroupKey(item), item]));
-  const output: SmallExpenseGroup[] = [];
-  for (const [key, group] of groups) {
-    let gross = 0, refunds = 0;
-    for (const item of group.charges) gross = safeAdd(gross, item.amountMinor, 'Gross expense sum');
-    for (const item of group.refunds) refunds = safeAdd(refunds, item.amountMinor, 'Refund sum');
-    const net = safeAdd(gross, -refunds, 'Net expense sum');
-    const account = accountById.get(group.accountId); const category = group.categoryId ? categoryById.get(group.categoryId) : undefined;
-    const weekly = new Map<string, TrendAccumulator>(), monthly = new Map<string, TrendAccumulator>(), yearly = new Map<string, TrendAccumulator>();
-    for (const item of group.charges) {
-      addTrend(weekly, weekStart(item.date), item, false); addTrend(monthly, item.date.slice(0,7), item, false); addTrend(yearly, item.date.slice(0,4), item, false);
-    }
-    for (const item of group.refunds) {
-      addTrend(weekly, weekStart(item.date), item, true); addTrend(monthly, item.date.slice(0,7), item, true); addTrend(yearly, item.date.slice(0,4), item, true);
-    }
-    const candidate = candidateByKey.get(key);
-    let recurrence: SmallExpenseRecurrence | null = null;
-    if (candidate) {
-      const stableInterval = candidate.estimatedIntervalDays !== null && candidate.estimatedIntervalDays >= 5
-        && candidate.occurrenceCount >= 3 && !candidate.cadenceChanged;
-      const stableAmount = candidate.amountDeviationPercent <= 20;
-      const annualized = stableInterval && stableAmount
-        ? Math.round(candidate.meanAbsoluteAmountMinor * 365 / candidate.estimatedIntervalDays!)
-        : null;
-      if (annualized !== null && !Number.isSafeInteger(annualized)) throw new RangeError('Annualized estimate exceeds safe integer range.');
-      const elapsedDays = candidate.estimatedIntervalDays === null ? 0
-        : Math.floor((Date.parse(options.endDate + 'T00:00:00.000Z') - Date.parse(candidate.lastDate + 'T00:00:00.000Z')) / 86_400_000);
-      recurrence = {
-        occurrenceCount: candidate.occurrenceCount, estimatedIntervalDays: candidate.estimatedIntervalDays,
-        estimatedFrequency: candidate.estimatedFrequency, meanChargeMinor: candidate.meanAbsoluteAmountMinor,
-        amountDeviationPercent: candidate.amountDeviationPercent, intervalDeviationPercent: candidate.intervalDeviationPercent,
-        cadenceChanged: candidate.cadenceChanged, annualizedEstimateMinor: annualized,
-        annualizationRule: annualized === null ? null : 'mean-charge-times-365-divided-by-estimated-interval-days',
-        reviewSuggested: candidate.cadenceChanged || (candidate.estimatedIntervalDays !== null && elapsedDays >= candidate.estimatedIntervalDays * 1.5),
-        confidence: 'candidate_only', warnings: candidate.warnings,
-      };
-    }
-    const ids = [...new Set([...group.charges, ...group.refunds].map((item) => item.id))].sort();
-    const warnings = [...(recurrence?.warnings ?? [])];
-    if (group.refunds.length) warnings.push('Los abonos positivos del mismo beneficiario, cuenta, categoría y divisa se presentan como posibles reembolsos; revisa el movimiento original.');
-    if (recurrence?.cadenceChanged) warnings.push('La cadencia observada ha cambiado; no se anualiza hasta revisar el patrón.');
-    if (recurrence && recurrence.annualizedEstimateMinor === null) warnings.push('No se muestra coste anual estimado porque la cadencia o la variación de importes no ofrece evidencia suficiente.');
-    if (!account?.name) warnings.push('No se ha podido resolver el nombre de la cuenta en el ámbito actual.');
-    output.push({
-      payeeLabel: group.payeeLabel, payeeVariants: [...group.payeeVariants].sort((a,b) => a.localeCompare(b,'es')).slice(0,10),
-      accountId: group.accountId, accountName: account?.name ?? 'Cuenta no disponible',
-      categoryId: group.categoryId, categoryName: category?.name ?? (group.categoryId ? 'Categoría no disponible' : 'Sin categoría'),
-      currencyCode: group.currencyCode, thresholdMinor: group.thresholdMinor, occurrenceCount: group.charges.length,
-      grossAmountMinor: gross, refundCount: group.refunds.length, refundAmountMinor: refunds, netObservedAmountMinor: net,
-      meanChargeMinor: Math.round(gross / group.charges.length),
-      minChargeMinor: group.charges.reduce((v,x) => Math.min(v,x.amountMinor), Number.MAX_SAFE_INTEGER),
-      maxChargeMinor: group.charges.reduce((v,x) => Math.max(v,x.amountMinor), 0),
-      firstDate: group.charges.reduce((a,b) => a.date < b.date ? a : b, group.charges[0]!).date,
-      lastDate: group.charges.reduce((a,b) => a.date > b.date ? a : b, group.charges[0]!).date,
-      weeklyEvolution: trends(weekly), monthlyEvolution: trends(monthly), annualEvolution: trends(yearly), recurrence,
-      sourceTransactionIds: ids.slice(0,25), sourceTransactionCount: ids.length, sourceTransactionIdsTruncated: ids.length > 25, warnings,
-    });
-  }
-  output.sort((a,b) => a.currencyCode.localeCompare(b.currencyCode)
-    || b.grossAmountMinor-a.grossAmountMinor || b.occurrenceCount-a.occurrenceCount
-    || a.payeeLabel.localeCompare(b.payeeLabel,'es') || a.accountId.localeCompare(b.accountId)
-    || (a.categoryId ?? '').localeCompare(b.categoryId ?? ''));
+  const output = [...inputs.groups.entries()].map(([key, group]) =>
+    buildSmallExpenseGroup(group, candidateByKey.get(key), accountById, categoryById, options));
+  output.sort(compareSmallExpenseGroups);
   return {
     period: { startDate: options.startDate, endDate: options.endDate }, thresholdMajor,
     totalSourceTransactions: transactions.length, totalSmallExpenseGroups: output.length,
     returnedGroups: Math.min(output.length, maximumGroups), truncatedGroupCount: Math.max(0, output.length-maximumGroups),
-    groups: output.slice(0, maximumGroups), excluded,
+    groups: output.slice(0, maximumGroups), excluded: inputs.excluded,
     limitations: [
       'El gasto observado y los candidatos estadísticos se presentan por separado; la anualización es una estimación condicional, no un gasto realizado ni una predicción.',
       'El contrato de Actual utilizado no expone una marca de anulación independiente; no se infieren anulaciones que la fuente no identifica.',
