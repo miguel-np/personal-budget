@@ -31,6 +31,82 @@ function statusIcon(state: ServiceState['state']): string {
   return state === 'ok' ? 'Disponible' : state === 'warning' ? 'No configurado' : state === 'error' ? 'No disponible' : 'Comprobando…';
 }
 
+interface LocalBudgetOption { key: string; name: string; active: boolean }
+function BudgetSwitcher() {
+  const [budgets, setBudgets] = useState<LocalBudgetOption[]>([]);
+  const [selectedKey, setSelectedKey] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [switching, setSwitching] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const response = await readStatus('/api/v1/budgets');
+      const list = Array.isArray(response.data) ? response.data as LocalBudgetOption[] : [];
+      setBudgets(list);
+      setSelectedKey(list.find((item) => item.active)?.key ?? list[0]?.key ?? '');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'No se pudieron consultar los presupuestos locales.');
+    } finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const changeBudget = async () => {
+    if (!selectedKey || switching) return;
+    setSwitching(true);
+    setError('');
+    setNotice('');
+    try {
+      const response = await fetch('/api/v1/budgets/active', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ key: selectedKey }),
+      });
+      const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
+      if (!response.ok) throw new Error(result.error?.message ?? 'No se pudo cambiar el presupuesto activo.');
+      setNotice('Presupuesto cambiado correctamente. Actualizando los datos visibles…');
+      await new Promise((resolve) => window.setTimeout(resolve, 750));
+      window.location.reload();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'No se pudo cambiar el presupuesto activo.');
+      setSwitching(false);
+    }
+  };
+
+  const active = budgets.find((item) => item.active);
+  return (
+    <article className="panel settings-panel" aria-labelledby="budget-switcher-heading">
+      <p className="eyebrow">CONTEXTO FINANCIERO</p>
+      <h3 id="budget-switcher-heading">Presupuesto local activo</h3>
+      <p className="setting-hint">El estado propio de Personal Budget se mantiene separado para cada presupuesto local de Actual. El cambio cierra la sesión anterior y espera a que Actual confirme el nuevo contexto antes de actualizar la pantalla.</p>
+      <p className="setting-hint">El estado global heredado se asigna al primer presupuesto activado una sola vez; nunca se replica automáticamente a los demás.</p>
+      {loading ? <p role="status" className="muted-copy">Consultando presupuestos locales…</p> : (
+        <>
+          <p className="setting-hint">Activo: <strong>{active?.name ?? 'Ninguno seleccionado'}</strong></p>
+          <label className="field-label">Presupuesto disponible
+            <select value={selectedKey} onChange={(event) => setSelectedKey(event.currentTarget.value)} disabled={switching || budgets.length === 0}>
+              {budgets.map((budget) => <option key={budget.key} value={budget.key}>{budget.name}{budget.active ? ' · Activo' : ''}</option>)}
+            </select>
+          </label>
+          <div className="button-row">
+            <button className="button primary" type="button" disabled={switching || !selectedKey || budgets.length < 2 || budgets.some((item) => item.key === selectedKey && item.active)} onClick={() => { void changeBudget(); }}>
+              {switching ? 'Cambiando presupuesto…' : 'Cambiar presupuesto activo'}
+            </button>
+            <button className="button secondary" type="button" disabled={switching} onClick={() => { void refresh(); }}>Actualizar lista</button>
+          </div>
+          {budgets.length === 0 ? <p className="setting-hint">Actual no ha confirmado presupuestos locales disponibles. Los presupuestos remotos no se muestran.</p> : null}
+        </>
+      )}
+      {error ? <p role="alert" className="form-alert error">{error}</p> : null}
+      {notice ? <p role="status" className="form-alert">{notice}</p> : null}
+    </article>
+  );
+}
+
 export function SettingsCenter(props: SettingsCenterProps) {
   const {
     preferences, onChange, onSave, onReset, saving, saveError, saveNotice, resetting, resetError, resetNotice,
@@ -84,6 +160,7 @@ export function SettingsCenter(props: SettingsCenterProps) {
       <div className="section-heading"><div><p className="eyebrow">PREFERENCIAS Y DATOS LOCALES</p><h2 id="settings-center-heading">Centro de configuración</h2></div>
         <button className="button secondary" type="button" disabled={checking} onClick={() => { void refreshServices(); }}>{checking ? 'Comprobando…' : 'Actualizar diagnóstico'}</button>
       </div>
+      <BudgetSwitcher />
       <div className="settings-grid">
         <article className="panel settings-panel">
           <p className="eyebrow">ESTADO DEL SERVICIO</p><h3>Conexiones locales</h3>

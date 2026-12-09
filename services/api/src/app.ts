@@ -23,6 +23,8 @@ import { registerBudgetAlertRoutes } from './budget-alerts-routes.js';
 import { registerBudgetInsightsRoutes } from './budget-insights-routes.js';
 import { assistantRoutesPlugin } from './assistant-routes.js';
 import { registerRequestAdmissionHooks } from './request-admission.js';
+import type { BudgetContextManager } from './budget-context.js';
+import { registerBudgetRoutes } from './budget-routes.js';
 import { generateIntelligenceData } from './intelligence-service.js';
 import type { IntelligenceAnomalyOptions } from './intelligence-service.js';
 import { handleCategorizeRequest } from './categorize-route.js';
@@ -74,6 +76,7 @@ export interface AppDependencies {
   /** Test seam; production defaults to the configured SearXNG provider. */
   readonly webSearchProvider?: WebSearchProvider;
   readonly activeBudgetMetadata?: () => Promise<ActiveBudgetMetadata>;
+  readonly budgetContext?: BudgetContextManager;
 }
 
 function isWithinMaximumPeriod(startDate: string, endDate: string): boolean {
@@ -188,11 +191,17 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     crossOriginResourcePolicy: { policy: 'same-origin' },
   });
 
-  registerRequestAdmissionHooks(app, {
+  const requestAdmission = registerRequestAdmissionHooks(app, {
     maxInFlight: config.apiMaxInFlightRequests,
     allowedOrigins: config.allowedOrigins,
     port: config.port,
     environment: config.environment,
+  });
+
+  await registerBudgetRoutes(app, {
+    ...(dependencies.budgetContext ? { budgetContext: dependencies.budgetContext } : {}),
+    requestAdmission,
+    sanitizedErrorResponse,
   });
 
   app.setErrorHandler((error, request, reply) => {
@@ -205,6 +214,9 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
 
   app.get('/health', async () => ({ status: 'ok', service: 'personal-budget-api' }));
   app.get('/ready', async (_request, reply) => {
+    if (dependencies.budgetContext) {
+      return { status: dependencies.budgetContext.hasActiveBudget ? 'configured' : 'budget_selection_required' };
+    }
     if (!repository.isConfigured) return reply.code(503).send({ status: 'not_configured' });
     return { status: 'configured' };
   });

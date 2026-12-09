@@ -9,6 +9,12 @@ import type {
 } from './setup-contracts.js';
 import { historyPeriod } from './setup-contracts.js';
 
+interface LocalBudgetOption {
+  readonly key: string;
+  readonly name: string;
+  readonly active: boolean;
+}
+
 interface BootData {
   readonly accounts: readonly SetupAccount[];
   readonly accountScope: SetupScope;
@@ -49,6 +55,11 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
+  const [budgets, setBudgets] = useState<LocalBudgetOption[]>([]);
+  const [selectedBudgetKey, setSelectedBudgetKey] = useState('');
+  const [budgetSelectionRequired, setBudgetSelectionRequired] = useState(false);
+  const [budgetSelectionBusy, setBudgetSelectionBusy] = useState(false);
+  const [budgetSelectionError, setBudgetSelectionError] = useState('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -59,6 +70,17 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
         const ready = await fetch('/ready', { headers: { Accept: 'application/json' }, signal: controller.signal });
         if (!ready.ok) {
           if (!controller.signal.aborted) setLoading(false);
+          return;
+        }
+        const availableBudgets = await readApi<LocalBudgetOption[]>('/api/v1/budgets', controller.signal);
+        const activeBudget = availableBudgets.find((budget) => budget.active);
+        if (!activeBudget) {
+          if (!controller.signal.aborted) {
+            setBudgets(availableBudgets);
+            setSelectedBudgetKey(availableBudgets[0]?.key ?? '');
+            setBudgetSelectionRequired(true);
+            setLoading(false);
+          }
           return;
         }
         const [accounts, accountScope, currencyPreferences, appPreferences, metadata] = await Promise.all([
@@ -81,6 +103,29 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
     })();
     return () => controller.abort();
   }, [retry]);
+
+  async function activateBudget(): Promise<void> {
+    if (!selectedBudgetKey || budgetSelectionBusy) return;
+    setBudgetSelectionBusy(true);
+    setBudgetSelectionError('');
+    try {
+      const response = await fetch('/api/v1/budgets/active', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ key: selectedBudgetKey }),
+      });
+      const result = await response.json() as ApiEnvelope<LocalBudgetOption>;
+      if (!response.ok || !result.data) {
+        throw new Error(result.error?.message ?? 'No se pudo activar el presupuesto local.');
+      }
+      setBudgetSelectionRequired(false);
+      setLoading(true);
+      setRetry((value) => value + 1);
+    } catch (reason) {
+      setBudgetSelectionError(reason instanceof Error ? reason.message : 'No se pudo activar el presupuesto local.');
+      setBudgetSelectionBusy(false);
+    }
+  }
 
   async function saveScope(scope: SetupScope): Promise<void> {
     const accountScope = await writeApi<SetupScope>('/api/v1/preferences/accounts', scope);
@@ -106,6 +151,41 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
   }
 
   if (loading) return <LoadingState />;
+  if (budgetSelectionRequired) {
+    return (
+      <main className="app-shell" id="main-content">
+        <section className="content-section setup-wizard" aria-labelledby="budget-selection-heading">
+          <p className="eyebrow">CONTEXTO FINANCIERO</p>
+          <h1 id="budget-selection-heading">Selecciona un presupuesto local</h1>
+          <p className="setting-hint">Personal Budget mantiene el estado propio separado para cada presupuesto. Solo aparecen los presupuestos locales que Actual confirma como disponibles; no se muestran presupuestos remotos. Los datos globales heredados, si existen, se asignan una sola vez al primer presupuesto que actives y no se copian a los demás.</p>
+          {budgets.length > 0 ? (
+            <>
+              <label className="field-label" htmlFor="initial-budget-selection">Presupuesto de Actual</label>
+              <select id="initial-budget-selection" value={selectedBudgetKey} disabled={budgetSelectionBusy}
+                onChange={(event) => setSelectedBudgetKey(event.currentTarget.value)}>
+                {budgets.map((budget) => <option key={budget.key} value={budget.key}>{budget.name}</option>)}
+              </select>
+              <div className="button-row">
+                <button className="button primary" type="button" disabled={budgetSelectionBusy || !selectedBudgetKey}
+                  onClick={() => { void activateBudget(); }}>
+                  {budgetSelectionBusy ? 'Activando presupuesto…' : 'Activar presupuesto'}
+                </button>
+                <button className="button secondary" type="button" disabled={budgetSelectionBusy}
+                  onClick={() => setRetry((value) => value + 1)}>Actualizar lista</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="form-alert" role="status">Actual no ha confirmado ningún presupuesto local disponible.</p>
+              <button className="button secondary" type="button" disabled={budgetSelectionBusy}
+                onClick={() => setRetry((value) => value + 1)}>Volver a consultar Actual</button>
+            </>
+          )}
+          {budgetSelectionError ? <p className="form-alert error" role="alert">{budgetSelectionError}</p> : null}
+        </section>
+      </main>
+    );
+  }
   if (error) {
     return (
       <main className="app-shell" id="main-content">

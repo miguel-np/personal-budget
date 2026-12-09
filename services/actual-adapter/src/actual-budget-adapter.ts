@@ -103,6 +103,25 @@ export class ActualBudgetAdapter implements BudgetRepository {
   }
 
   /** Read-only metadata for setup; provider identifiers never cross this boundary. */
+  public async listLocalBudgets(): Promise<readonly { readonly cloudFileId: string; readonly name: string }[]> {
+    const result = this.operationQueue.then(async () => {
+      if (this.closing || this.closed) throw new ActualAdapterError('CLOSED', 'Actual Budget adapter is closed.');
+      await this.ensureInitialized();
+      if (!this.api.getBudgets) throw new ActualAdapterError('UPSTREAM_FAILURE', 'The configured Actual API client cannot enumerate local budgets.');
+      const budgets = await this.api.getBudgets();
+      return budgets
+        .filter((budget) =>
+          budget.state !== 'remote' &&
+          typeof budget.id === 'string' && budget.id.trim().length > 0 &&
+          typeof budget.cloudFileId === 'string' && budget.cloudFileId.trim().length > 0,
+        )
+        .map((budget) => ({ cloudFileId: budget.cloudFileId!.trim(), name: budget.name.trim().slice(0, 120) }))
+        .filter((budget) => budget.name.length > 0);
+    });
+    this.operationQueue = result.then(() => undefined, () => undefined);
+    return result;
+  }
+
   public async getSetupInfo(): Promise<{
     readonly activeBudgetName: string | null;
     readonly budgetNameAvailable: boolean;
@@ -518,6 +537,7 @@ export class ActualBudgetAdapter implements BudgetRepository {
     const result = this.operationQueue.then(async () => {
       if (this.closing || this.closed) throw new ActualAdapterError('CLOSED', 'Actual Budget adapter is closed.');
       await this.ensureInitialized();
+      if (!this.config.budgetId?.trim()) throw new ActualAdapterError('NOT_CONFIGURED', 'Select a local Actual Budget before requesting financial data.');
       try {
         await this.sync();
         return await operation();
@@ -537,8 +557,8 @@ export class ActualBudgetAdapter implements BudgetRepository {
 
   private async ensureInitialized(): Promise<void> {
     if (this.initialized) return;
-    if (!this.isConfigured) {
-      throw new ActualAdapterError('NOT_CONFIGURED', 'Set ACTUAL_SERVER_URL and ACTUAL_BUDGET_ID before reading financial data.');
+    if (!this.config.serverURL) {
+      throw new ActualAdapterError('NOT_CONFIGURED', 'Set ACTUAL_SERVER_URL before connecting to Actual Budget.');
     }
     try {
       await mkdir(this.dataDir, { recursive: true });
@@ -547,7 +567,7 @@ export class ActualBudgetAdapter implements BudgetRepository {
         serverURL: this.config.serverURL,
         ...(this.config.password === undefined ? {} : { password: this.config.password }),
       });
-      await this.api.downloadBudget(this.config.budgetId as string);
+      if (this.config.budgetId?.trim()) await this.api.downloadBudget(this.config.budgetId);
       this.initialized = true;
     } catch {
       try { await this.api.shutdown(); } catch { /* Best-effort cleanup. */ }

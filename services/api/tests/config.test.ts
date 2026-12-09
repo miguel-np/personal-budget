@@ -9,6 +9,9 @@ describe('loadConfig', () => {
     expect(config.apiMaxInFlightRequests).toBe(96);
     expect(config.actualServerURL).toBe('http://127.0.0.1:5006');
     expect(config.budgetCurrency).toBe('EUR');
+    expect(config.actualDataDir).toBe('./.local/personal-budget-state');
+    expect(config.actualCacheDir).toBe('./.local/actual-api');
+    expect(config.appStateDir).toBe('./.local/personal-budget-state');
     expect(config.allowedOrigins).toContain('http://127.0.0.1:5173');
   });
   it('validates the bounded global API in-flight request limit', () => {

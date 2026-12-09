@@ -12,12 +12,14 @@ import { readFinancialActionState } from '../services/api/src/financial-actions-
 import { readWealthData } from '../services/api/src/wealth-store.js';
 import { readDocumentFile, readDocumentIndex } from '../services/api/src/documents-store.js';
 import { readPlanningData } from '../services/api/src/planning-store.js';
+import { readCurrencyPreferences } from '../services/api/src/currency-preferences.js';
+import { readPeriodicReviewState } from '../services/api/src/periodic-review-store.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const envFile = resolve(root, '.env');
 if (existsSync(envFile)) process.loadEnvFile(envFile);
-const appDataDir = resolve(root, process.env.ACTUAL_DATA_DIR ?? './.local/actual-api');
-const actualDataDir = resolve(root, process.env.ACTUAL_SERVER_DATA_DIR ?? './.local/actual-server-data');
+const appStateDir = resolve(root, process.env.APP_STATE_DIR ?? './.local/personal-budget-state');
+const legacyDataDir = resolve(root, process.env.ACTUAL_DATA_DIR ?? './.local/actual-api');
 const backupDir = resolve(root, process.env.BACKUP_DIR ?? './.local/backups');
 const keyFile = resolve(root, process.env.BACKUP_ENCRYPTION_KEY_FILE ?? './.local/backup-key.bin');
 const files = [
@@ -31,100 +33,86 @@ const files = [
   'wealth-data.json',
   'documents-index.json',
 ] as const;
+type StateFile = typeof files[number];
+type StateFixture = Record<StateFile, unknown>;
 
-const syntheticDocumentId = '00000000-0000-4000-8000-000000000010';
-const syntheticDocumentBytes = Buffer.from('%PDF-1.4\\n% synthetic evidence\\n1 0 obj<</Type/Catalog>>endobj\\n%%EOF\\n', 'ascii');
-const syntheticDocumentFileName = syntheticDocumentId + '.pdf';
-const syntheticDocumentHash = createHash('sha256').update(syntheticDocumentBytes).digest('hex');
+const budgetAKey = createHash('sha256').update('personal-budget:actual:synthetic-sync-budget-a').digest('hex');
+const budgetBKey = createHash('sha256').update('personal-budget:actual:synthetic-sync-budget-b').digest('hex');
+const budgetAUuid = '00000000-0000-4000-8000-000000000010';
+const budgetBUuid = '00000000-0000-4000-8000-000000000013';
+const syntheticDocumentBytes = (tag: 'A' | 'B') => Buffer.from('%PDF-1.4\n% synthetic evidence budget ' + tag + '\n1 0 obj<</Type/Catalog>>endobj\n%%EOF\n', 'ascii');
+const documentId = (tag: 'A' | 'B') => tag === 'A' ? budgetAUuid : budgetBUuid;
+const documentFileName = (tag: 'A' | 'B') => documentId(tag) + '.pdf';
+const documentHash = (tag: 'A' | 'B') => createHash('sha256').update(syntheticDocumentBytes(tag)).digest('hex');
 
-const fixture = {
-  'account-scope-preferences.json': {
-    mode: 'selected',
-    accountIds: ['synthetic-account-001'],
-  },
-  'app-preferences.json': {
-    theme: 'dark',
-    locale: 'es-ES',
-  },
-  'currency-preferences.json': {
-    displayCurrency: 'EUR',
-    accountCurrencyOverrides: {},
-    exchangeRates: [],
-  },
-  'financial-intelligence-state.json': {
-    version: 1,
-    reviews: [{
-      findingId: 'synthetic-finding-001',
-      fingerprint: '0123456789abcdef',
-      status: 'reviewed',
-      updatedAt: '2026-11-01T00:00:00.000Z',
-    }],
-  },
-  'financial-actions.json': {
-    version: 1,
-    budgetAlerts: { rules: [], events: [] },
-    budgetImprovements: { goal: 'increase_monthly_margin', categories: [], decisions: [], scenarios: [] },
-  },
-  'wealth-data.json': {
-    version: 1,
-    settings: { staleAfterDays: 90, includeOffBudgetAccounts: true },
-    accountClassifications: [],
-    assets: [{
-      id: '00000000-0000-4000-8000-000000000011', name: 'Inversión sintética', kind: 'investment_portfolio',
-      currency: 'EUR', status: 'active', includeInNetWorth: true, valuations: [{
-        id: '00000000-0000-4000-8000-000000000012', valuedAt: '2026-11-01', amountMinor: 125000,
-        currency: 'EUR', source: 'manual', createdAt: '2026-11-01T00:00:00.000Z',
-      }], createdAt: '2026-11-01T00:00:00.000Z', updatedAt: '2026-11-01T00:00:00.000Z',
-    }],
-  },
-  'documents-index.json': {
-    version: 1,
-    documents: [{
-      id: syntheticDocumentId, fileName: syntheticDocumentFileName, displayName: 'Justificante sintético',
-      mediaType: 'application/pdf', sizeBytes: syntheticDocumentBytes.length, sha256: syntheticDocumentHash,
-      addedAt: '2026-11-01T00:00:00.000Z', classification: 'receipt', reviewStatus: 'pending', tags: ['synthetic'], links: [],
-    }],
-  },
-  'periodic-reviews.json': {
-    version: 1,
-    reviews: [{
-      id: '00000000-0000-4000-8000-000000000002',
-      periodType: 'monthly',
-      startDate: '2026-10-01',
-      endDate: '2026-10-31',
-      generatedAt: '2026-11-01T00:00:00.000Z',
-      currency: 'EUR',
-      accountScope: {
-        mode: 'all',
-        label: 'Todas las cuentas sintéticas',
-        fingerprint: '0123456789abcdef',
+function fixtureFor(tag: 'A' | 'B'): StateFixture {
+  const lower = tag.toLowerCase();
+  const id = tag === 'A' ? '00000000-0000-4000-8000-000000000011' : '00000000-0000-4000-8000-000000000014';
+  const valuationId = tag === 'A' ? '00000000-0000-4000-8000-000000000012' : '00000000-0000-4000-8000-000000000015';
+  const timestamp = '2026-11-01T00:00:00.000Z';
+  return {
+    'account-scope-preferences.json': { mode: 'selected', accountIds: ['synthetic-account-' + tag] },
+    'app-preferences.json': { theme: tag === 'A' ? 'dark' : 'light', locale: 'es-ES', setupCompleted: true, analysisHistoryMonths: 12 },
+    'currency-preferences.json': { displayCurrency: tag === 'A' ? 'EUR' : 'USD', accountCurrencyOverrides: {}, exchangeRates: [] },
+    'financial-intelligence-state.json': {
+      version: 1,
+      reviews: [{ findingId: 'synthetic-finding-' + tag, fingerprint: lower.repeat(16), status: 'reviewed', updatedAt: timestamp }],
+    },
+    'financial-actions.json': {
+      version: 1,
+      budgetAlerts: { rules: [], events: [] },
+      budgetImprovements: {
+        goal: tag === 'A' ? 'increase_monthly_margin' : 'free_cash_flow',
+        categories: [], decisions: [], scenarios: [],
       },
-      status: 'completed',
-      completedAt: '2026-11-01T00:00:00.000Z',
-      items: [],
-    }],
-  },
-  'planning-data.json': {
-    version: 1,
-    goals: [{
-      id: '00000000-0000-4000-8000-000000000001',
-      name: 'Fondo de emergencia sintético',
-      targetAmountMinor: 500_000,
-      initialAmountMinor: 10_000,
-      monthlyContributionMinor: 25_000,
-      targetDate: '2027-12-31',
-      monthlyIncomeMinor: null,
-      monthlyExpenseMinor: null,
-      currency: 'EUR',
-      scope: { mode: 'all', accountIds: [] },
-      status: 'active',
-      createdAt: '2026-11-01T00:00:00.000Z',
-      updatedAt: '2026-11-01T00:00:00.000Z',
-    }],
-    commitments: [],
-  },
-} as const;
+    },
+    'periodic-reviews.json': {
+      version: 1,
+      reviews: [{
+        id: tag === 'A' ? '00000000-0000-4000-8000-000000000002' : '00000000-0000-4000-8000-000000000016',
+        periodType: 'monthly', startDate: '2026-10-01', endDate: '2026-10-31', generatedAt: timestamp,
+        currency: tag === 'A' ? 'EUR' : 'USD',
+        accountScope: { mode: 'all', label: 'Synthetic Budget ' + tag, fingerprint: lower.repeat(16) },
+        status: 'completed', completedAt: timestamp, items: [],
+      }],
+    },
+    'planning-data.json': {
+      version: 1,
+      goals: [{
+        id: tag === 'A' ? '00000000-0000-4000-8000-000000000001' : '00000000-0000-4000-8000-000000000017',
+        name: 'Emergency fund ' + tag, targetAmountMinor: tag === 'A' ? 500_000 : 900_000,
+        initialAmountMinor: 10_000, monthlyContributionMinor: 25_000, targetDate: '2027-12-31',
+        monthlyIncomeMinor: null, monthlyExpenseMinor: null, currency: tag === 'A' ? 'EUR' : 'USD',
+        scope: { mode: 'all', accountIds: [] }, status: 'active', createdAt: timestamp, updatedAt: timestamp,
+      }],
+      commitments: [],
+    },
+    'wealth-data.json': {
+      version: 1,
+      settings: { staleAfterDays: 90, includeOffBudgetAccounts: true },
+      accountClassifications: [],
+      assets: [{
+        id, name: 'Synthetic portfolio ' + tag, kind: 'investment_portfolio', currency: tag === 'A' ? 'EUR' : 'USD',
+        status: 'active', includeInNetWorth: true,
+        valuations: [{
+          id: valuationId, valuedAt: '2026-11-01', amountMinor: tag === 'A' ? 125_000 : 775_000,
+          currency: tag === 'A' ? 'EUR' : 'USD', source: 'manual', createdAt: timestamp,
+        }],
+        createdAt: timestamp, updatedAt: timestamp,
+      }],
+    },
+    'documents-index.json': {
+      version: 1,
+      documents: [{
+        id: documentId(tag), fileName: documentFileName(tag), displayName: 'Synthetic evidence ' + tag,
+        mediaType: 'application/pdf', sizeBytes: syntheticDocumentBytes(tag).length, sha256: documentHash(tag),
+        addedAt: timestamp, classification: 'receipt', reviewStatus: 'pending', tags: ['synthetic', tag], links: [],
+      }],
+    },
+  };
+}
 
+function budgetDirectory(key: string): string { return join(appStateDir, 'budgets', key); }
 function run(program: string, args: readonly string[]): void {
   execFileSync(program, [...args], { cwd: root, env: process.env, stdio: 'inherit' });
 }
@@ -137,43 +125,100 @@ function expectFailure(program: string, args: readonly string[]): void {
     throw new Error('Restore failed for an unexpected reason during the wrong-key acceptance check.');
   }
 }
+async function writeBudget(tag: 'A' | 'B'): Promise<void> {
+  const key = tag === 'A' ? budgetAKey : budgetBKey;
+  const directory = budgetDirectory(key);
+  const fixture = fixtureFor(tag);
+  await mkdir(directory, { recursive: true, mode: 0o700 });
+  await writeFile(join(directory, '.personal-budget-context.json'), JSON.stringify({ version: 1, budgetKey: key }) + '\n', { mode: 0o600 });
+  for (const name of files) {
+    await writeFile(join(directory, name), JSON.stringify(fixture[name], null, 2) + '\n', { mode: 0o600 });
+    await chmod(join(directory, name), 0o600).catch(() => undefined);
+  }
+  const documentDirectory = join(directory, 'documents');
+  await mkdir(documentDirectory, { recursive: true, mode: 0o700 });
+  await writeFile(join(documentDirectory, documentFileName(tag)), syntheticDocumentBytes(tag), { flag: 'w', mode: 0o600 });
+  await chmod(join(documentDirectory, documentFileName(tag)), 0o600).catch(() => undefined);
+}
 
 async function seed(): Promise<void> {
-  await mkdir(appDataDir, { recursive: true, mode: 0o700 });
+  await mkdir(join(appStateDir, 'budgets'), { recursive: true, mode: 0o700 });
+  await writeBudget('A');
+  await writeBudget('B');
+  await mkdir(legacyDataDir, { recursive: true, mode: 0o700 });
+  await writeFile(join(legacyDataDir, 'app-preferences.json'), JSON.stringify({
+    theme: 'system', locale: 'es-ES', setupCompleted: true, analysisHistoryMonths: 6,
+  }, null, 2) + '\n', { mode: 0o600 });
+  await writeFile(join(appStateDir, '.legacy-state-owner.json'), JSON.stringify({ version: 1, budgetKey: budgetAKey }) + '\n', { mode: 0o600 });
+  process.stdout.write('Seeded two independent synthetic budget partitions, eighteen JSON state files, two documents and a legacy state owner marker.\n');
+}
+
+async function verifyFixtureFiles(directory: string, fixture: StateFixture, tag: 'A' | 'B'): Promise<void> {
   for (const name of files) {
-    await writeFile(join(appDataDir, name), JSON.stringify(fixture[name], null, 2) + '\n', { mode: 0o600 });
-    await chmod(join(appDataDir, name), 0o600).catch(() => undefined);
+    const content = await readFile(join(directory, name), 'utf8');
+    const expected = JSON.stringify(fixture[name], null, 2) + '\n';
+    if (content !== expected) throw new Error('Restored budget ' + tag + ' state differs from its synthetic fixture: ' + name);
   }
-  const documentDirectory = join(appDataDir, 'documents');
-  await mkdir(documentDirectory, { recursive: true, mode: 0o700 });
-  await writeFile(join(documentDirectory, syntheticDocumentFileName), syntheticDocumentBytes, { flag: 'w', mode: 0o600 });
-  await chmod(join(documentDirectory, syntheticDocumentFileName), 0o600).catch(() => undefined);
-  process.stdout.write('Seeded nine synthetic Personal Budget state files and one local document.\\n');
+  const key = tag === 'A' ? budgetAKey : budgetBKey;
+  const marker = JSON.parse(await readFile(join(directory, '.personal-budget-context.json'), 'utf8')) as { version?: number; budgetKey?: string };
+  if (marker.version !== 1 || marker.budgetKey !== key) throw new Error('Budget ' + tag + ' identity marker does not match.');
+}
+
+async function verifyPreferencesAndActions(directory: string, tag: 'A' | 'B'): Promise<void> {
+  await readAccountScope(directory);
+  const preferences = await readAppPreferences(directory);
+  if (preferences.theme !== (tag === 'A' ? 'dark' : 'light')) throw new Error('Budget ' + tag + ' app preferences are not isolated.');
+  await readFindingReviewState(directory);
+  const actions = await readFinancialActionState(directory);
+  if (actions.budgetImprovements.goal !== (tag === 'A' ? 'increase_monthly_margin' : 'free_cash_flow')) {
+    throw new Error('Budget ' + tag + ' financial actions are not isolated.');
+  }
+  await readPlanningData(directory);
+}
+
+async function verifyWealthAndCurrency(directory: string, tag: 'A' | 'B'): Promise<void> {
+  const wealth = await readWealthData(directory);
+  if (wealth.assets.length !== 1 || wealth.assets[0]?.valuations[0]?.amountMinor !== (tag === 'A' ? 125_000 : 775_000)) {
+    throw new Error('Budget ' + tag + ' wealth valuation differs from the synthetic fixture.');
+  }
+  const currency = await readCurrencyPreferences(directory, 'EUR');
+  if (currency.displayCurrency !== (tag === 'A' ? 'EUR' : 'USD')) {
+    throw new Error('Budget ' + tag + ' currency preferences are not isolated.');
+  }
+}
+
+async function verifyDocumentsAndReviews(directory: string, tag: 'A' | 'B'): Promise<void> {
+  const documents = await readDocumentIndex(directory);
+  if (documents.documents.length !== 1 || documents.documents[0]?.sha256 !== documentHash(tag)) {
+    throw new Error('Budget ' + tag + ' document index differs from its synthetic fixture.');
+  }
+  const document = await readDocumentFile(directory, documents.documents[0]!);
+  if (!document.equals(syntheticDocumentBytes(tag))) throw new Error('Budget ' + tag + ' document binary differs from its fixture.');
+  const periodic = await readPeriodicReviewState(directory);
+  if (periodic.reviews.length !== 1 || periodic.reviews[0]?.accountScope.label !== 'Synthetic Budget ' + tag) {
+    throw new Error('Budget ' + tag + ' periodic review state is not isolated.');
+  }
+}
+
+async function verifyBudgetState(tag: 'A' | 'B'): Promise<void> {
+  const key = tag === 'A' ? budgetAKey : budgetBKey;
+  const directory = budgetDirectory(key);
+  await verifyFixtureFiles(directory, fixtureFor(tag), tag);
+  await verifyPreferencesAndActions(directory, tag);
+  await verifyWealthAndCurrency(directory, tag);
+  await verifyDocumentsAndReviews(directory, tag);
 }
 
 async function verifyAppState(): Promise<void> {
-  for (const name of files) {
-    const content = await readFile(join(appDataDir, name), 'utf8');
-    const expected = JSON.stringify(fixture[name], null, 2) + '\n';
-    if (content !== expected) throw new Error('Restored Personal Budget state differs from the synthetic fixture: ' + name);
+  await verifyBudgetState('A');
+  await verifyBudgetState('B');
+  const owner = JSON.parse(await readFile(join(appStateDir, '.legacy-state-owner.json'), 'utf8')) as { version?: number; budgetKey?: string };
+  if (owner.version !== 1 || owner.budgetKey !== budgetAKey) throw new Error('Legacy state owner marker was not restored.');
+  const legacyPreferences = await readAppPreferences(legacyDataDir);
+  if (legacyPreferences.theme !== 'system' || legacyPreferences.analysisHistoryMonths !== 6) {
+    throw new Error('Legacy global state was not preserved by backup and restore.');
   }
-  // Exercise the real production readers so byte equality is not the only check.
-  await readAccountScope(appDataDir);
-  await readAppPreferences(appDataDir);
-  await readFindingReviewState(appDataDir);
-  await readFinancialActionState(appDataDir);
-  await readPlanningData(appDataDir);
-  const wealth = await readWealthData(appDataDir);
-  if (wealth.assets.length !== 1 || wealth.assets[0]?.valuations[0]?.amountMinor !== 125000) throw new Error('Restored wealth valuation differs from the synthetic fixture.');
-  const documents = await readDocumentIndex(appDataDir);
-  if (documents.documents.length !== 1 || documents.documents[0]?.sha256 !== syntheticDocumentHash) throw new Error('Restored document index differs from the synthetic fixture.');
-  const documentBytes = await readDocumentFile(appDataDir, documents.documents[0]!);
-  if (!documentBytes.equals(syntheticDocumentBytes)) throw new Error('Restored local document binary differs from the synthetic fixture.');
-  const periodic = JSON.parse(await readFile(join(appDataDir, 'periodic-reviews.json'), 'utf8')) as { version?: number; reviews?: unknown[] };
-  if (periodic.version !== 1 || !Array.isArray(periodic.reviews)) {
-    throw new Error('Restored periodic review metadata does not match the versioned state contract.');
-  }
-  process.stdout.write('Verified nine restored Personal Budget state files, one wealth valuation and one PDF using production readers.\\n');
+  process.stdout.write('Verified two independent budget partitions, all eighteen state files, two documents and the legacy state owner using production readers.\n');
 }
 
 async function roundtrip(): Promise<void> {
@@ -205,17 +250,36 @@ async function roundtrip(): Promise<void> {
     await chmod(keyFile, 0o600).catch(() => undefined);
   }
   await verifyAppState();
-  // Verify the Actual inventory is also unchanged after the rejected wrong-key attempt.
   run('npm', ['run', 'test:update:acceptance', '--', 'verify']);
 
-  // Simulate loss of both data sets in this disposable CI runner.
+  // Selective restore must only replace the requested partition.
+  const budgetAPath = budgetDirectory(budgetAKey);
+  const budgetBPath = budgetDirectory(budgetBKey);
+  await writeFile(join(budgetAPath, 'app-preferences.json'), JSON.stringify({
+    theme: 'system', locale: 'es-ES', setupCompleted: true, analysisHistoryMonths: 12,
+  }, null, 2) + '\n', { mode: 0o600 });
+  await writeFile(join(budgetBPath, 'app-preferences.json'), JSON.stringify({
+    theme: 'system', locale: 'en-GB', setupCompleted: true, analysisHistoryMonths: 24,
+  }, null, 2) + '\n', { mode: 0o600 });
+  const selectiveStartedAt = performance.now();
+  run('npm', ['run', 'restore:actual', '--', relativeArchive, '--confirm-data-restore', '--budget-key', budgetAKey]);
+  const selectiveRestoreDurationMs = Math.round(performance.now() - selectiveStartedAt);
+  if ((await readAppPreferences(budgetAPath)).theme !== 'dark') throw new Error('Selective restore did not restore budget A.');
+  const preservedB = await readAppPreferences(budgetBPath);
+  if (preservedB.theme !== 'system' || preservedB.locale !== 'en-GB' || preservedB.analysisHistoryMonths !== 24) {
+    throw new Error('Selective restore overwrote state owned by budget B.');
+  }
+  const ownerAfterSelective = JSON.parse(await readFile(join(appStateDir, '.legacy-state-owner.json'), 'utf8')) as { budgetKey?: string };
+  if (ownerAfterSelective.budgetKey !== budgetAKey) throw new Error('Selective restore altered legacy state ownership.');
+
+  // A full restore is exercised only against the disposable synthetic CI server and state directories.
   run('docker', ['compose', 'stop', 'actual']);
-  // Actual writes files as root inside Docker. Use the same image/user namespace to
-  // clear its disposable test volume; the GitHub runner cannot unlink those files.
   run('docker', ['compose', 'run', '--rm', '--no-deps', '--entrypoint', 'sh', 'actual', '-c',
     'find /data -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +']);
-  await mkdir(actualDataDir, { recursive: true, mode: 0o700 });
-  for (const name of files) await rm(join(appDataDir, name), { force: true });
+  await rm(join(appStateDir, 'budgets'), { recursive: true, force: true });
+  await rm(join(appStateDir, '.legacy-state-owner.json'), { force: true });
+  for (const name of files) await rm(join(legacyDataDir, name), { force: true });
+  await rm(join(legacyDataDir, 'documents'), { recursive: true, force: true });
 
   const restoreStartedAt = performance.now();
   run('npm', ['run', 'restore:actual', '--', relativeArchive, '--confirm-data-restore']);
@@ -226,16 +290,18 @@ async function roundtrip(): Promise<void> {
     node: process.version,
     platform: process.platform,
     architecture: process.arch,
-    stateFileCount: files.length,
-    documentFileCount: 1,
+    budgetPartitionCount: 2,
+    stateFileCount: files.length * 2,
+    documentFileCount: 2,
     archiveSizeBytes,
     backupDurationMs,
     wrongKeyRejectionDurationMs,
+    selectiveRestoreDurationMs,
     restoreAndVerifyDurationMs,
     measurementsAreSingleAcceptanceSamples: true,
     disposableSyntheticActualRequired: true,
   }) + '\n');
-  process.stdout.write('Unified encrypted restore preserved the synthetic Actual inventory and all app-owned state.\n');
+  process.stdout.write('Unified encrypted restore preserved the synthetic Actual inventory and all app-owned budget partitions.\n');
 }
 
 const action = process.argv[2];

@@ -12,7 +12,24 @@ export function getAppPreferences() {
   return { ...appPreferences, setupCompleted, analysisHistoryMonths };
 }
 
+export const syntheticBudgetKey = 'a'.repeat(64);
+let activeBudgetKey = syntheticBudgetKey;
+
 export async function handleRequest(req, res, url, readBody, send) {
+  if (req.method === 'GET' && url.pathname === '/api/v1/budgets') {
+    send(res, 200, { data: [{ key: syntheticBudgetKey, name: 'Presupuesto sintético', active: activeBudgetKey === syntheticBudgetKey }] });
+    return true;
+  }
+  if (req.method === 'POST' && url.pathname === '/api/v1/budgets/active') {
+    const body = await readBody(req);
+    if (body.key !== syntheticBudgetKey) {
+      send(res, 400, { error: { code: 'INVALID_BUDGET_SELECTION', message: 'Presupuesto sintético no válido.' } });
+      return true;
+    }
+    activeBudgetKey = body.key;
+    send(res, 200, { data: { key: syntheticBudgetKey, name: 'Presupuesto sintético', active: true } });
+    return true;
+  }
   if (req.method === 'GET' && url.pathname === '/api/v1/setup') {
     send(res, 200, { data: {
       activeBudgetName: 'Presupuesto sintético', budgetNameAvailable: true,

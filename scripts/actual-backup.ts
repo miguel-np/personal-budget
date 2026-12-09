@@ -1,7 +1,7 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import {
-  chmod, cp, copyFile, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile,
+  chmod, cp, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile,
 } from 'node:fs/promises';
 import { createReadStream, existsSync } from 'node:fs';
 import { createConnection } from 'node:net';
@@ -9,11 +9,13 @@ import { dirname, basename, isAbsolute, relative, resolve, sep, join } from 'nod
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import {
-  APP_STATE_FILE_NAMES, checksumSidecarContents, makeBackupFilename, parseRetentionDays,
+  checksumSidecarContents, makeBackupFilename, parseRetentionDays,
   validateArchiveEntryTypes, validateArchiveMembers, validateBackupManifest,
 } from './backup-restore.js';
+import type { BackupManifest } from './backup-restore.js';
+import { buildBudgetStateSnapshot, validateBudgetStateSnapshot } from './actual-backup-state-bundle.js';
+import { createAppStateRestoreService } from './actual-backup-state-restore.js';
 import { decryptBackupFile, encryptBackupFile, loadOrCreateBackupKey, readBackupKey } from './backup-encryption.js';
-import { listDocumentFilesForBackup, readDocumentFile, readDocumentIndex } from '../services/api/src/documents-store.js';
 
 const execFileAsync = promisify(execFile);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -21,7 +23,8 @@ const envFile = resolve(root, '.env');
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 const dataDir = resolve(root, process.env.ACTUAL_SERVER_DATA_DIR ?? '.local/actual-server-data');
-const appDataDir = resolve(root, process.env.ACTUAL_DATA_DIR ?? '.local/actual-api');
+const legacyDataDir = resolve(root, process.env.ACTUAL_DATA_DIR ?? '.local/actual-api');
+const appDataDir = resolve(root, process.env.APP_STATE_DIR ?? './.local/personal-budget-state');
 const backupDir = resolve(root, process.env.BACKUP_DIR ?? '.local/backups');
 const keyFile = resolve(root, process.env.BACKUP_ENCRYPTION_KEY_FILE ?? '.local/backup-key.bin');
 const apiHost = process.env.APP_HOST ?? '127.0.0.1';
@@ -31,34 +34,24 @@ function pathsOverlap(left: string, right: string): boolean {
   const rel = relative(left, right);
   return rel === '' || (!isAbsolute(rel) && rel !== '..' && !rel.startsWith('..' + sep));
 }
-if (pathsOverlap(dataDir, appDataDir) || pathsOverlap(appDataDir, dataDir)) {
-  throw new Error('Actual server data and Personal Budget application data directories must be separate.');
+if (pathsOverlap(dataDir, appDataDir) || pathsOverlap(appDataDir, dataDir) ||
+    pathsOverlap(dataDir, legacyDataDir) || pathsOverlap(legacyDataDir, dataDir) ||
+    pathsOverlap(appDataDir, legacyDataDir) || pathsOverlap(legacyDataDir, appDataDir)) {
+  throw new Error('Actual server data, Actual SDK cache and Personal Budget application state directories must be separate.');
 }
 const actualRoot = 'actual-server-data';
 const appStateRoot = 'personal-budget-state';
 
-interface ManifestFile {
-  readonly name: typeof APP_STATE_FILE_NAMES[number];
-  readonly sizeBytes: number;
-  readonly sha256: string;
-}
-interface ManifestDocumentFile {
-  readonly fileName: string;
-  readonly sizeBytes: number;
-  readonly sha256: string;
-}
-interface BundleManifest {
-  readonly format: 'personal-budget-backup';
-  readonly schemaVersion: 1 | 2;
-  readonly createdAt: string;
-  readonly actualServerData: { readonly root: 'actual-server-data' };
-  readonly personalBudgetState: {
-    readonly root: 'personal-budget-state';
-    readonly files: readonly ManifestFile[];
-    readonly documents?: { readonly directory: 'documents'; readonly files: readonly ManifestDocumentFile[] };
-  };
-  readonly exclusions: readonly string[];
-}
+const stateRestore = createAppStateRestoreService({
+  appDataDir,
+  legacyDataDir,
+  appStateRoot,
+  assertDirectory,
+  isMissing,
+});
+
+type BundleManifest = BackupManifest;
+
 interface ExtractedBundle {
   readonly stage: string;
   readonly bundle: string;
@@ -137,59 +130,35 @@ async function archiveMembers(archive: string): Promise<string[]> {
   return members;
 }
 
-async function hashStateFile(path: string, name: typeof APP_STATE_FILE_NAMES[number]): Promise<ManifestFile> {
-  const info = await lstat(path);
-  if (!info.isFile() || info.isSymbolicLink()) throw new Error('App-owned state must be a regular file: ' + name);
-  const parsed = JSON.parse(await readFile(path, 'utf8')) as unknown;
-  if (parsed === null || typeof parsed !== 'object') throw new Error('App-owned state is not a JSON object: ' + name);
-  return { name, sizeBytes: info.size, sha256: await checksumFile(path) };
-}
-
 async function buildBundle(stage: string): Promise<string> {
   const bundle = join(stage, archiveRoot);
   const actualSnapshot = join(bundle, actualRoot);
   const appSnapshot = join(bundle, appStateRoot);
   await mkdir(bundle, { recursive: true, mode: 0o700 });
-  await mkdir(appSnapshot, { recursive: true, mode: 0o700 });
   await assertDirectory(dataDir, 'Actual server data directory is missing or unsafe.');
-  await mkdir(appDataDir, { recursive: true, mode: 0o700 });
-  await assertDirectory(appDataDir, 'Personal Budget application data directory is unsafe.');
   await cp(dataDir, actualSnapshot, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true });
 
-  const files: ManifestFile[] = [];
-  for (const name of APP_STATE_FILE_NAMES) {
-    const source = join(appDataDir, name);
-    const info = await lstat(source).catch((error: unknown) => isMissing(error) ? null : Promise.reject(error));
-    if (!info) continue;
-    if (!info.isFile() || info.isSymbolicLink()) throw new Error('Refusing to back up non-regular application state: ' + name);
-    const entry = await hashStateFile(source, name);
-    await copyFile(source, join(appSnapshot, name));
-    await chmod(join(appSnapshot, name), 0o600).catch(() => undefined);
-    files.push(entry);
-  }
-
-  const documents = await listDocumentFilesForBackup(appDataDir);
-  const documentsSnapshot = join(appSnapshot, 'documents');
-  await mkdir(documentsSnapshot, { recursive: true, mode: 0o700 });
-  for (const file of documents) {
-    await copyFile(join(appDataDir, 'documents', file.fileName), join(documentsSnapshot, file.fileName));
-    await chmod(join(documentsSnapshot, file.fileName), 0o600).catch(() => undefined);
-  }
-
+  const personalBudgetState = await buildBudgetStateSnapshot(appSnapshot, {
+    appDataDir,
+    legacyDataDir,
+    appStateRoot,
+    assertDirectory,
+    checksumFile,
+    isMissing,
+  });
   const manifest: BundleManifest = {
     format: 'personal-budget-backup',
-    schemaVersion: 2,
+    schemaVersion: 3,
     createdAt: new Date().toISOString(),
     actualServerData: { root: actualRoot },
-    personalBudgetState: { root: appStateRoot, files, documents: { directory: 'documents', files: documents } },
+    personalBudgetState,
     exclusions: [
       'Secret configuration (.env), backup keys, encrypted backup archives and logs.',
-      'Unmanaged ACTUAL_DATA_DIR contents belonging to @actual-app/api; only the explicitly listed Personal Budget JSON stores and validated local documents are included.',
+      'Unmanaged ACTUAL_DATA_DIR contents belonging to @actual-app/api; only the explicitly inventoried legacy state and budget-owned Personal Budget stores/documents are included.',
       'Temporary imports, downloaded AI models, node_modules, caches and other regenerable runtime files.',
       'External Ollama models, Docker images, environment variables and credentials.',
     ],
   };
-  validateBackupManifest(manifest);
   await writeFile(join(bundle, 'backup-manifest.json'), JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
   return bundle;
 }
@@ -208,48 +177,7 @@ async function validateExtractedBundle(bundle: string): Promise<BundleManifest> 
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as unknown;
   validateBackupManifest(manifest);
   const typed = manifest as BundleManifest;
-  const expectedFiles = new Set(typed.personalBudgetState.files.map((file) => file.name));
-  const expectsDocuments = typed.schemaVersion === 2;
-  const actualFiles = await readdir(join(bundle, appStateRoot));
-  const expectedEntries = new Set([...expectedFiles, ...(expectsDocuments ? ['documents'] : [])]);
-  if (actualFiles.some((name) => !expectedEntries.has(name)) ||
-      actualFiles.length !== expectedEntries.size ||
-      typed.personalBudgetState.files.length !== expectedFiles.size) {
-    throw new Error('Backup Personal Budget state inventory does not match its manifest.');
-  }
-  for (const file of typed.personalBudgetState.files) {
-    const path = join(bundle, appStateRoot, file.name);
-    const info = await lstat(path);
-    if (!info.isFile() || info.isSymbolicLink() || info.size !== file.sizeBytes ||
-        await checksumFile(path) !== file.sha256) {
-      throw new Error('Backup Personal Budget state failed semantic integrity validation: ' + file.name);
-    }
-    const parsed = JSON.parse(await readFile(path, 'utf8')) as unknown;
-    if (parsed === null || typeof parsed !== 'object') throw new Error('Backup state JSON is invalid: ' + file.name);
-  }
-  if (expectsDocuments) {
-    const stateDirectory = join(bundle, appStateRoot);
-    await assertDirectory(join(stateDirectory, 'documents'), 'Backup local document directory is missing or unsafe.');
-    const index = await readDocumentIndex(stateDirectory);
-    const manifestDocuments = typed.personalBudgetState.documents?.files ?? [];
-    if (index.documents.length !== manifestDocuments.length) throw new Error('Backup document index count does not match its manifest.');
-    const expectedDocumentNames = new Set(manifestDocuments.map((file) => file.fileName));
-    const actualDocumentNames = await readdir(join(stateDirectory, 'documents'));
-    if (actualDocumentNames.length !== expectedDocumentNames.size || actualDocumentNames.some((name) => !expectedDocumentNames.has(name))) {
-      throw new Error('Backup binary document inventory does not match its manifest.');
-    }
-    const manifestByName = new Map(manifestDocuments.map((file) => [file.fileName, file]));
-    for (const record of index.documents) {
-      const file = manifestByName.get(record.fileName);
-      if (!file || file.sizeBytes !== record.sizeBytes || file.sha256 !== record.sha256) {
-        throw new Error('Backup document metadata does not match the binary manifest.');
-      }
-      const content = await readDocumentFile(stateDirectory, record);
-      if (content.length !== file.sizeBytes || await checksumFile(join(stateDirectory, 'documents', file.fileName)) !== file.sha256) {
-        throw new Error('Backup document failed semantic integrity validation.');
-      }
-    }
-  }
+  await validateBudgetStateSnapshot(join(bundle, appStateRoot), typed, { assertDirectory, checksumFile });
   return typed;
 }
 
@@ -341,117 +269,42 @@ async function backup(): Promise<string> {
   }
 }
 
-interface AppStateSnapshot {
-  readonly files: ReadonlySet<string>;
-  readonly documentsPresent: boolean;
-}
-async function snapshotAppState(safetyDirectory: string): Promise<AppStateSnapshot> {
-  await mkdir(safetyDirectory, { recursive: true, mode: 0o700 });
-  const present = new Set<string>();
-  for (const name of APP_STATE_FILE_NAMES) {
-    const source = join(appDataDir, name);
-    const info = await lstat(source).catch((error: unknown) => isMissing(error) ? null : Promise.reject(error));
-    if (!info) continue;
-    if (!info.isFile() || info.isSymbolicLink()) throw new Error('Current application state is not a regular file: ' + name);
-    await copyFile(source, join(safetyDirectory, name));
-    present.add(name);
-  }
-  const documentsSource = join(appDataDir, 'documents');
-  const documentsInfo = await lstat(documentsSource).catch((error: unknown) => isMissing(error) ? null : Promise.reject(error));
-  if (documentsInfo) {
-    if (!documentsInfo.isDirectory() || documentsInfo.isSymbolicLink()) throw new Error('Current local document storage is not a safe directory.');
-    await cp(documentsSource, join(safetyDirectory, 'documents'), { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true });
-  }
-  return { files: present, documentsPresent: Boolean(documentsInfo) };
-}
 
-async function installAppState(bundle: string, manifest: BundleManifest): Promise<void> {
-  const sourceDirectory = join(bundle, appStateRoot);
-  const targetDirectory = appDataDir;
-  await mkdir(targetDirectory, { recursive: true, mode: 0o700 });
-  const included = new Set(manifest.personalBudgetState.files.map((file) => file.name));
-  for (const name of APP_STATE_FILE_NAMES) {
-    const target = join(targetDirectory, name);
-    if (!included.has(name)) {
-      if (manifest.schemaVersion === 1 && (name === 'wealth-data.json' || name === 'documents-index.json')) continue;
-      await rm(target, { force: true });
-      continue;
-    }
-    const temporary = target + '.' + randomUUID() + '.restore.tmp';
-    try {
-      await copyFile(join(sourceDirectory, name), temporary);
-      await chmod(temporary, 0o600).catch(() => undefined);
-      await rename(temporary, target);
-      await chmod(target, 0o600).catch(() => undefined);
-    } finally {
-      await rm(temporary, { force: true }).catch(() => undefined);
-    }
-  }
-  if (manifest.schemaVersion === 2) {
-    const source = join(sourceDirectory, 'documents');
-    await assertDirectory(source, 'Backup local document directory is missing or unsafe.');
-    const target = join(targetDirectory, 'documents');
-    const temporary = target + '.' + randomUUID() + '.restore.tmp';
-    try {
-      await cp(source, temporary, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true });
-      await rm(target, { recursive: true, force: true });
-      await rename(temporary, target);
-      await chmod(target, 0o700).catch(() => undefined);
-    } finally { await rm(temporary, { recursive: true, force: true }).catch(() => undefined); }
-  }
-}
-
-async function restoreAppStateFromSafety(safetyDirectory: string, previouslyPresent: AppStateSnapshot): Promise<void> {
-  await mkdir(appDataDir, { recursive: true, mode: 0o700 });
-  for (const name of APP_STATE_FILE_NAMES) {
-    const target = join(appDataDir, name);
-    if (!previouslyPresent.files.has(name)) {
-      await rm(target, { force: true });
-      continue;
-    }
-    const temporary = target + '.' + randomUUID() + '.rollback.tmp';
-    try {
-      await copyFile(join(safetyDirectory, name), temporary);
-      await chmod(temporary, 0o600).catch(() => undefined);
-      await rename(temporary, target);
-      await chmod(target, 0o600).catch(() => undefined);
-    } finally {
-      await rm(temporary, { force: true }).catch(() => undefined);
-    }
-  }
-  const targetDocuments = join(appDataDir, 'documents');
-  if (!previouslyPresent.documentsPresent) {
-    await rm(targetDocuments, { recursive: true, force: true });
-  } else {
-    const temporary = targetDocuments + '.' + randomUUID() + '.rollback.tmp';
-    try {
-      await cp(join(safetyDirectory, 'documents'), temporary, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true });
-      await rm(targetDocuments, { recursive: true, force: true });
-      await rename(temporary, targetDocuments);
-      await chmod(targetDocuments, 0o700).catch(() => undefined);
-    } finally { await rm(temporary, { recursive: true, force: true }).catch(() => undefined); }
-  }
-}
-
-async function restore(archiveInput: string, confirmed: boolean): Promise<{ actualSafetyCopy?: string; appStateSafetyCopy?: string }> {
-  if (!confirmed) throw new Error('Restoration replaces Actual data and app-owned state. Pass --confirm-data-restore explicitly after reviewing the backup.');
+async function restore(
+  archiveInput: string,
+  confirmed: boolean,
+  selectedBudgetKey?: string,
+): Promise<{ actualSafetyCopy?: string; appStateSafetyCopy?: string }> {
+  if (!confirmed) throw new Error('Restoration replaces Actual data and/or app-owned state. Pass --confirm-data-restore explicitly after reviewing the backup.');
   if (!archiveInput) throw new Error('Pass an encrypted archive path: npm run restore:actual -- /path/to/personal-budget-YYYYMMDDTHHMMSSZ.tar.gz.enc --confirm-data-restore');
+  if (selectedBudgetKey !== undefined && !/^[a-f0-9]{64}$/.test(selectedBudgetKey)) {
+    throw new Error('The selected budget key must be a 64-character lowercase hexadecimal value.');
+  }
   const archive = resolve(root, archiveInput);
   if (!archive.endsWith('.tar.gz.enc')) throw new Error('Restore accepts encrypted .tar.gz.enc backups only.');
   await assertApiStopped();
-  await mkdir(dirname(dataDir), { recursive: true, mode: 0o700 });
   const key = await readBackupKey(keyFile);
   const extracted = await extractAndValidate(archive, key, dirname(dataDir));
+
+  if (selectedBudgetKey !== undefined) {
+    try {
+      return await stateRestore.restoreSelectedBudgetPartition(extracted, selectedBudgetKey);
+    } finally {
+      await rm(extracted.stage, { recursive: true, force: true }).catch(() => undefined);
+    }
+  }
+
+  await mkdir(dirname(dataDir), { recursive: true, mode: 0o700 });
   const timestamp = new Date().toISOString().replace(/[-:.]/g, '');
   const actualSafetyCopy = dataDir + '.pre-restore-' + timestamp;
   const appStateSafetyCopy = appDataDir + '.pre-restore-' + timestamp;
-  let previouslyPresent: AppStateSnapshot = { files: new Set<string>(), documentsPresent: false };
+  let previouslyPresent: Awaited<ReturnType<typeof stateRestore.snapshotAppState>> | null = null;
   let currentActualExists = false;
   let actualStopped = false;
   let oldActualMoved = false;
   let newActualMoved = false;
   try {
-    previouslyPresent = await snapshotAppState(appStateSafetyCopy);
+    previouslyPresent = await stateRestore.snapshotAppState(appStateSafetyCopy);
     currentActualExists = await pathExists(dataDir);
     if (currentActualExists) await assertDirectory(dataDir, 'Current Actual data directory is unsafe.');
     await command('docker', ['compose', 'stop', 'actual']);
@@ -462,7 +315,7 @@ async function restore(archiveInput: string, confirmed: boolean): Promise<{ actu
     }
     await rename(join(extracted.bundle, actualRoot), dataDir);
     newActualMoved = true;
-    await installAppState(extracted.bundle, extracted.manifest);
+    await stateRestore.installAppState(extracted.bundle, extracted.manifest);
     await command('docker', ['compose', 'up', '-d', 'actual']);
     actualStopped = false;
     await waitForActual();
@@ -475,7 +328,7 @@ async function restore(archiveInput: string, confirmed: boolean): Promise<{ actu
       }
       if (newActualMoved) await rm(dataDir, { recursive: true, force: true });
       if (oldActualMoved) await rename(actualSafetyCopy, dataDir);
-      await restoreAppStateFromSafety(appStateSafetyCopy, previouslyPresent);
+      if (previouslyPresent) await stateRestore.restoreAppStateFromSafety(appStateSafetyCopy, previouslyPresent);
       if (actualStopped) {
         await command('docker', ['compose', 'up', '-d', 'actual']);
         actualStopped = false;
@@ -505,14 +358,28 @@ async function main(): Promise<void> {
     return;
   }
   if (action === 'restore') {
-    const result = await restore(process.argv[3] ?? '', process.argv.includes('--confirm-data-restore'));
-    process.stdout.write('Restore completed from an authenticated, versioned bundle. Validate the synthetic or local account inventory before use.\n');
+    const keyIndex = process.argv.indexOf('--budget-key');
+    const selectedBudgetKey = keyIndex >= 0 ? process.argv[keyIndex + 1] : undefined;
+    if (keyIndex >= 0 && (!selectedBudgetKey || selectedBudgetKey.startsWith('--'))) {
+      throw new Error('Pass the opaque budget key after --budget-key.');
+    }
+    const result = await restore(
+      process.argv[3] ?? '',
+      process.argv.includes('--confirm-data-restore'),
+      selectedBudgetKey,
+    );
+    process.stdout.write(
+      selectedBudgetKey
+        ? 'Selected Personal Budget partition restored from an authenticated schema v3 backup. Actual data and other budget partitions were left unchanged.\n'
+        : 'Full restore completed from an authenticated, versioned bundle. Validate the synthetic or local account inventory before use.\n',
+    );
     if (result.actualSafetyCopy) process.stdout.write('Previous Actual data preserved at: ' + result.actualSafetyCopy + '\n');
     if (result.appStateSafetyCopy) process.stdout.write('Previous Personal Budget state preserved at: ' + result.appStateSafetyCopy + '\n');
     return;
   }
   throw new Error('Choose backup or restore.');
 }
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch((error: unknown) => {
     const message = error instanceof Error ? error.message : 'Unknown error';

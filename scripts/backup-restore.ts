@@ -25,49 +25,41 @@ export interface BackupManifestDocumentFile {
   readonly sha256: string;
 }
 
+export interface BackupManifestBudgetPartition {
+  readonly key: string;
+  readonly directory: string;
+  readonly files: readonly BackupManifestFile[];
+  readonly documents: { readonly directory: 'documents'; readonly files: readonly BackupManifestDocumentFile[] };
+}
+export interface BackupManifestStateDirectory {
+  readonly directory: 'legacy';
+  readonly files: readonly BackupManifestFile[];
+  readonly documents: { readonly directory: 'documents'; readonly files: readonly BackupManifestDocumentFile[] };
+}
 export interface BackupManifest {
   readonly format: 'personal-budget-backup';
-  readonly schemaVersion: 1 | 2;
+  readonly schemaVersion: 1 | 2 | 3;
   readonly createdAt: string;
   readonly actualServerData: { readonly root: 'actual-server-data' };
   readonly personalBudgetState: {
     readonly root: 'personal-budget-state';
-    readonly files: readonly BackupManifestFile[];
-    /** Present from schema v2. Binary evidence lives under personal-budget-state/documents/. */
+    /** Flat state is retained only for v1/v2 compatibility. */
+    readonly files?: readonly BackupManifestFile[];
     readonly documents?: { readonly directory: 'documents'; readonly files: readonly BackupManifestDocumentFile[] };
+    /** Schema v3 keeps legacy global data separate from budget-owned partitions. */
+    readonly legacy?: BackupManifestStateDirectory;
+    readonly budgets?: readonly BackupManifestBudgetPartition[];
+    readonly legacyOwnerBudgetKey?: string | null;
   };
   readonly exclusions: readonly string[];
 }
 
-export function validateBackupManifest(value: unknown): asserts value is BackupManifest {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    throw new Error('Backup manifest must be an object.');
+function validateStateFiles(value: unknown, label: string): asserts value is BackupManifestFile[] {
+  if (!Array.isArray(value) || value.length > APP_STATE_FILE_NAMES.length) {
+    throw new Error('Backup manifest ' + label + ' state file inventory is invalid.');
   }
-  const manifest = value as Record<string, unknown>;
-  const expectedKeys = ['actualServerData', 'createdAt', 'exclusions', 'format', 'personalBudgetState', 'schemaVersion'];
-  if (Object.keys(manifest).sort().join('|') !== expectedKeys.join('|')) {
-    throw new Error('Backup manifest contains missing or unsupported fields.');
-  }
-  if (manifest.format !== 'personal-budget-backup' || ![1, 2].includes(manifest.schemaVersion as number) ||
-      typeof manifest.createdAt !== 'string' || !Number.isFinite(Date.parse(manifest.createdAt))) {
-    throw new Error('Backup manifest format or version is not supported.');
-  }
-  const actual = manifest.actualServerData;
-  const state = manifest.personalBudgetState;
-  if (typeof actual !== 'object' || actual === null || Array.isArray(actual) ||
-      (actual as Record<string, unknown>).root !== 'actual-server-data' ||
-      Object.keys(actual).sort().join('|') !== 'root') {
-    throw new Error('Backup manifest does not identify the Actual data directory.');
-  }
-  if (typeof state !== 'object' || state === null || Array.isArray(state) ||
-      (state as Record<string, unknown>).root !== 'personal-budget-state' ||
-      !Array.isArray((state as Record<string, unknown>).files) ||
-      Object.keys(state).sort().join('|') !== (manifest.schemaVersion === 2 ? 'documents|files|root' : 'files|root')) {
-    throw new Error('Backup manifest does not identify Personal Budget state.');
-  }
-  const files = (state as Record<string, unknown>).files as unknown[];
   const seen = new Set<string>();
-  for (const entry of files) {
+  for (const entry of value) {
     if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
       throw new Error('Backup manifest contains an invalid state file entry.');
     }
@@ -82,30 +74,103 @@ export function validateBackupManifest(value: unknown): asserts value is BackupM
     }
     seen.add(file.name);
   }
-  if (manifest.schemaVersion === 2) {
-    const documents = (state as Record<string, unknown>).documents;
-    if (typeof documents !== 'object' || documents === null || Array.isArray(documents) ||
-        (documents as Record<string, unknown>).directory !== 'documents' ||
-        Object.keys(documents).sort().join('|') !== 'directory|files' ||
-        !Array.isArray((documents as Record<string, unknown>).files)) {
-      throw new Error('Backup manifest document inventory is invalid.');
+}
+function validateDocumentEntry(entry: unknown, seen: Set<string>): void {
+  if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+    throw new Error('Backup manifest contains an invalid document file entry.');
+  }
+  const file = entry as Record<string, unknown>;
+  if (Object.keys(file).sort().join('|') !== 'fileName|sha256|sizeBytes' ||
+      typeof file.fileName !== 'string' || !/^[0-9a-f-]{36}\.(?:pdf|jpg|png)$/.test(file.fileName) ||
+      seen.has(file.fileName) ||
+      typeof file.sizeBytes !== 'number' || !Number.isSafeInteger(file.sizeBytes) || file.sizeBytes < 8 || file.sizeBytes > 10 * 1024 * 1024 ||
+      typeof file.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(file.sha256)) {
+    throw new Error('Backup manifest contains an invalid or duplicate document file entry.');
+  }
+  seen.add(file.fileName);
+}
+
+function validateDocumentInventory(
+  value: unknown,
+  expectedDirectory: 'documents',
+  label: string,
+): asserts value is { readonly directory: 'documents'; readonly files: readonly BackupManifestDocumentFile[] } {
+  if (typeof value !== 'object' || value === null || Array.isArray(value) ||
+      (value as Record<string, unknown>).directory !== expectedDirectory ||
+      Object.keys(value).sort().join('|') !== 'directory|files' ||
+      !Array.isArray((value as Record<string, unknown>).files)) {
+    throw new Error('Backup manifest ' + label + ' document inventory is invalid.');
+  }
+  const documentFiles = (value as Record<string, unknown>).files as unknown[];
+  if (documentFiles.length > 2_000) throw new Error('Backup manifest contains too many local documents.');
+  const seenDocuments = new Set<string>();
+  for (const entry of documentFiles) validateDocumentEntry(entry, seenDocuments);
+}
+
+export function validateBackupManifest(value: unknown): asserts value is BackupManifest {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new Error('Backup manifest must be an object.');
+  }
+  const manifest = value as Record<string, unknown>;
+  const expectedKeys = ['actualServerData', 'createdAt', 'exclusions', 'format', 'personalBudgetState', 'schemaVersion'];
+  if (Object.keys(manifest).sort().join('|') !== expectedKeys.join('|')) {
+    throw new Error('Backup manifest contains missing or unsupported fields.');
+  }
+  if (manifest.format !== 'personal-budget-backup' || ![1, 2, 3].includes(manifest.schemaVersion as number) ||
+      typeof manifest.createdAt !== 'string' || !Number.isFinite(Date.parse(manifest.createdAt))) {
+    throw new Error('Backup manifest format or version is not supported.');
+  }
+  const actual = manifest.actualServerData;
+  const state = manifest.personalBudgetState;
+  if (typeof actual !== 'object' || actual === null || Array.isArray(actual) ||
+      (actual as Record<string, unknown>).root !== 'actual-server-data' ||
+      Object.keys(actual).sort().join('|') !== 'root') {
+    throw new Error('Backup manifest does not identify the Actual data directory.');
+  }
+  if (typeof state !== 'object' || state === null || Array.isArray(state) ||
+      (state as Record<string, unknown>).root !== 'personal-budget-state') {
+    throw new Error('Backup manifest does not identify Personal Budget state.');
+  }
+  const stateRecord = state as Record<string, unknown>;
+  if (manifest.schemaVersion === 1 || manifest.schemaVersion === 2) {
+    if (!Array.isArray(stateRecord.files) ||
+        Object.keys(stateRecord).sort().join('|') !== (manifest.schemaVersion === 2 ? 'documents|files|root' : 'files|root')) {
+      throw new Error('Backup manifest does not identify legacy Personal Budget state.');
     }
-    const documentFiles = (documents as Record<string, unknown>).files as unknown[];
-    if (documentFiles.length > 2_000) throw new Error('Backup manifest contains too many local documents.');
-    const seenDocuments = new Set<string>();
-    for (const entry of documentFiles) {
+    validateStateFiles(stateRecord.files, 'legacy');
+    if (manifest.schemaVersion === 2) validateDocumentInventory(stateRecord.documents, 'documents', 'legacy');
+  } else {
+    if (Object.keys(stateRecord).sort().join('|') !== 'budgets|legacy|legacyOwnerBudgetKey|root' ||
+        !Array.isArray(stateRecord.budgets) || stateRecord.budgets.length > 500) {
+      throw new Error('Backup manifest partition inventory is invalid.');
+    }
+    const legacy = stateRecord.legacy;
+    if (typeof legacy !== 'object' || legacy === null || Array.isArray(legacy) ||
+        Object.keys(legacy).sort().join('|') !== 'directory|documents|files' ||
+        (legacy as Record<string, unknown>).directory !== 'legacy') {
+      throw new Error('Backup manifest legacy state inventory is invalid.');
+    }
+    validateStateFiles((legacy as Record<string, unknown>).files, 'legacy');
+    validateDocumentInventory((legacy as Record<string, unknown>).documents, 'documents', 'legacy');
+
+    const seenKeys = new Set<string>();
+    for (const entry of stateRecord.budgets) {
       if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
-        throw new Error('Backup manifest contains an invalid document file entry.');
+        throw new Error('Backup manifest contains an invalid budget partition.');
       }
-      const file = entry as Record<string, unknown>;
-      if (Object.keys(file).sort().join('|') !== 'fileName|sha256|sizeBytes' ||
-          typeof file.fileName !== 'string' || !/^[0-9a-f-]{36}\.(?:pdf|jpg|png)$/.test(file.fileName) ||
-          seenDocuments.has(file.fileName) ||
-          typeof file.sizeBytes !== 'number' || !Number.isSafeInteger(file.sizeBytes) || file.sizeBytes < 8 || file.sizeBytes > 10 * 1024 * 1024 ||
-          typeof file.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(file.sha256)) {
-        throw new Error('Backup manifest contains an invalid or duplicate document file entry.');
+      const partition = entry as Record<string, unknown>;
+      if (Object.keys(partition).sort().join('|') !== 'directory|documents|files|key' ||
+          typeof partition.key !== 'string' || !/^[a-f0-9]{64}$/.test(partition.key) ||
+          partition.directory !== 'budgets/' + partition.key || seenKeys.has(partition.key)) {
+        throw new Error('Backup manifest contains an invalid or duplicate budget partition identity.');
       }
-      seenDocuments.add(file.fileName);
+      seenKeys.add(partition.key);
+      validateStateFiles(partition.files, 'budget');
+      validateDocumentInventory(partition.documents, 'documents', 'budget');
+    }
+    const ownerKey = stateRecord.legacyOwnerBudgetKey;
+    if (ownerKey !== null && (typeof ownerKey !== 'string' || !/^[a-f0-9]{64}$/.test(ownerKey) || !seenKeys.has(ownerKey))) {
+      throw new Error('Backup manifest legacy state owner is invalid or absent from its partition inventory.');
     }
   }
   const exclusions = manifest.exclusions;

@@ -420,7 +420,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
         if (controller.signal.aborted) return;
         if (error instanceof ApiError && (error.code === 'NOT_CONFIGURED' || error.code === 'CLOSED')) {
           setConnection('unconfigured');
-          setBootError('Configura ACTUAL_BUDGET_ID en el archivo .env y comprueba que Actual Budget está iniciado.');
+          setBootError('Selecciona un presupuesto local de Actual y comprueba que el servidor está iniciado.');
         } else {
           setConnection('error');
           setBootError(error instanceof Error ? error.message : 'No se han podido cargar los datos locales.');

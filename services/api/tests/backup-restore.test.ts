@@ -69,8 +69,43 @@ describe('Actual and Personal Budget backup safety helpers', () => {
     expect(() => validateBackupManifest(unsafeDocument)).toThrow(/document/i);
   });
 
+
+  it('accepts schema v3 with isolated budgets and a single legacy-state owner', () => {
+    const keyA = 'a'.repeat(64);
+    const keyB = 'b'.repeat(64);
+    const file = { name: 'planning-data.json', sizeBytes: 12, sha256: 'c'.repeat(64) };
+    const documents = { directory: 'documents', files: [] as { fileName: string; sizeBytes: number; sha256: string }[] };
+    const v3 = {
+      ...validManifest(),
+      schemaVersion: 3,
+      personalBudgetState: {
+        root: 'personal-budget-state',
+        legacy: { directory: 'legacy', files: [], documents },
+        budgets: [
+          { key: keyA, directory: 'budgets/' + keyA, files: [file], documents },
+          { key: keyB, directory: 'budgets/' + keyB, files: [], documents },
+        ],
+        legacyOwnerBudgetKey: keyA,
+      },
+    };
+    expect(() => validateBackupManifest(v3)).not.toThrow();
+
+    const duplicate = structuredClone(v3);
+    duplicate.personalBudgetState.budgets[1]!.key = keyA;
+    duplicate.personalBudgetState.budgets[1]!.directory = 'budgets/' + keyA;
+    expect(() => validateBackupManifest(duplicate)).toThrow(/duplicate|identity/i);
+
+    const orphanedOwner = structuredClone(v3);
+    orphanedOwner.personalBudgetState.legacyOwnerBudgetKey = 'd'.repeat(64);
+    expect(() => validateBackupManifest(orphanedOwner)).toThrow(/owner/i);
+
+    const unsafeDirectory = structuredClone(v3);
+    unsafeDirectory.personalBudgetState.budgets[0]!.directory = '../outside';
+    expect(() => validateBackupManifest(unsafeDirectory)).toThrow(/identity/i);
+  });
+
   it('rejects unsupported versions, unexpected fields, duplicate files and invalid checksums', () => {
-    expect(() => validateBackupManifest({ ...validManifest(), schemaVersion: 3 })).toThrow(/version/i);
+    expect(() => validateBackupManifest({ ...validManifest(), schemaVersion: 4 })).toThrow(/version/i);
     expect(() => validateBackupManifest({ ...validManifest(), unexpected: true })).toThrow(/fields/i);
     const duplicate = validManifest();
     duplicate.personalBudgetState.files.push({ ...duplicate.personalBudgetState.files[0]! });

@@ -7,6 +7,8 @@
  */
 export class RequestAdmissionController {
   private inFlight = 0;
+  private exclusive = false;
+  private drainWaiter: (() => void) | null = null;
 
   public constructor(public readonly maxInFlight: number) {
     if (!Number.isSafeInteger(maxInFlight) || maxInFlight < 1 || maxInFlight > 128) {
@@ -19,7 +21,7 @@ export class RequestAdmissionController {
   }
 
   public tryAcquire(): (() => void) | null {
-    if (this.inFlight >= this.maxInFlight) return null;
+    if (this.exclusive || this.inFlight >= this.maxInFlight) return null;
 
     this.inFlight += 1;
     let released = false;
@@ -31,6 +33,47 @@ export class RequestAdmissionController {
         throw new Error('Request admission lease invariant violated.');
       }
       this.inFlight -= 1;
+      if (this.inFlight === 0 && this.drainWaiter) {
+        const waiter = this.drainWaiter;
+        this.drainWaiter = null;
+        waiter();
+      }
+    };
+  }
+
+  /**
+   * Blocks new requests until in-flight work drains. The bounded wait ensures
+   * an abandoned operation cannot lock the local API indefinitely.
+   */
+  public async beginExclusive(timeoutMs = 20_000): Promise<() => void> {
+    if (this.exclusive) throw new Error('A budget context transition is already in progress.');
+    if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120_000) {
+      throw new RangeError('Exclusive transition timeout must be between 1 and 120000 ms.');
+    }
+    this.exclusive = true;
+    try {
+      if (this.inFlight > 0) {
+        await new Promise<void>((resolveDrain, rejectDrain) => {
+          const timer = setTimeout(() => {
+            if (this.drainWaiter === drained) this.drainWaiter = null;
+            rejectDrain(new Error('Timed out waiting for admitted requests to finish before changing budget context.'));
+          }, timeoutMs);
+          const drained = () => {
+            clearTimeout(timer);
+            resolveDrain();
+          };
+          this.drainWaiter = drained;
+        });
+      }
+    } catch (error) {
+      this.exclusive = false;
+      throw error;
+    }
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.exclusive = false;
     };
   }
 }
@@ -49,7 +92,7 @@ export interface RequestAdmissionOptions {
 export function registerRequestAdmissionHooks(
   app: FastifyInstance,
   options: RequestAdmissionOptions,
-): void {
+): RequestAdmissionController {
   interface AdmissionLease {
     readonly release: () => void;
     handlerFinished: boolean;
@@ -87,7 +130,7 @@ export function registerRequestAdmissionHooks(
     }
 
     const pathname = request.url.split('?', 1)[0];
-    if (pathname === '/health' || pathname === '/ready') return;
+    if (pathname === '/health' || pathname === '/ready' || pathname === '/api/v1/budgets/active') return;
 
     const releaseLease = admission.tryAcquire();
     if (!releaseLease) {
@@ -138,4 +181,5 @@ export function registerRequestAdmissionHooks(
   app.addHook('onTimeout', async (request) => {
     if (!request.raw.complete) release(request);
   });
+  return admission;
 }

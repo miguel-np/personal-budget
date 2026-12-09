@@ -11,9 +11,10 @@ La aplicación valida la configuración de runtime mediante Zod. Los valores pri
 | `APP_ALLOWED_ORIGINS` | Orígenes web autorizados | Origins localhost definidos en la plantilla |
 | `ACTUAL_SERVER_URL` | Dirección del servidor Actual | `http://127.0.0.1:5006` |
 | `ACTUAL_SERVER_PASSWORD` | Contraseña del servidor Actual, si configuraste una | Vacío por defecto |
-| `ACTUAL_BUDGET_ID` | Sync ID del presupuesto elegido | Debes introducirlo |
+| `ACTUAL_BUDGET_ID` | Sync ID inicial opcional; normalmente se elige en Configuración | Vacío |
 | `ACTUAL_SERVER_DATA_DIR` | Volumen persistente de Actual en Compose | `./.local/actual-server-data` |
-| `ACTUAL_DATA_DIR` | Directorio de datos propios/API | `./.local/actual-api` |
+| `ACTUAL_DATA_DIR` | Caché y directorio de trabajo del SDK oficial de Actual | `./.local/actual-api` |
+| `APP_STATE_DIR` | Estado propio particionado por presupuesto | `./.local/personal-budget-state` |
 | `BUDGET_CURRENCY` | Divisa base de configuración | `EUR` |
 
 No confundas `ACTUAL_SERVER_PASSWORD` con una contraseña bancaria. Personal Budget no necesita ni solicita tus credenciales bancarias.
@@ -75,7 +76,7 @@ Consulta [MCP](mcp.md) para configurar un cliente compatible y conocer el catál
 
 ## Configuración inicial y preferencias de análisis
 
-En la primera ejecución, la aplicación ofrece un asistente para configurar el ámbito de cuentas, la divisa de presentación y una ventana histórica de hasta cinco años. El nombre del presupuesto activo se muestra como información de solo lectura; para cambiar de presupuesto será necesario un futuro aislamiento de datos propios por presupuesto.
+En la primera ejecución, la aplicación ofrece un asistente para configurar el ámbito de cuentas, la divisa de presentación y una ventana histórica de hasta cinco años. El selector enumera únicamente presupuestos locales confirmados por Actual. Cada presupuesto tiene un almacén independiente en APP_STATE_DIR; ACTUAL_DATA_DIR queda reservado a la caché del SDK y al estado global legado pendiente de migración.
 
 El estado de finalización y la ventana histórica se guardan en `app-preferences.json`, dentro del directorio de datos de Personal Budget. No alteran las variables de conexión a Actual ni los registros financieros. La marca temporal de sincronización que se muestra durante la sesión no se conserva entre reinicios y no representa una sincronización bancaria.
 

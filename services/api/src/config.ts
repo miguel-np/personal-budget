@@ -107,6 +107,7 @@ const EnvironmentSchema = z.object({
   WEB_SEARCH_MAX_RESPONSE_KB: z.coerce.number().int().min(8).max(256).default(128),
   ACTUAL_BUDGET_ID: z.string().trim().max(128).optional(),
   ACTUAL_DATA_DIR: z.string().trim().min(1).max(1024).default('./.local/actual-api'),
+  APP_STATE_DIR: z.string().trim().min(1).max(1024).default('./.local/personal-budget-state'),
   BUDGET_CURRENCY: z.string().regex(/^[A-Z]{3}$/).default('EUR'),
   APP_ALLOWED_ORIGINS: z.string().default(DEFAULT_ALLOWED_ORIGINS.join(',')),
   APP_MAGICDNS_ORIGIN: z.string().optional(),
@@ -134,7 +135,10 @@ export interface AppConfig {
   readonly webSearchMaxQueryChars: number;
   readonly webSearchMaxResponseBytes: number;
   readonly actualBudgetId?: string;
+  /** Active budget's Personal Budget state directory (resolved dynamically by the runtime). */
   readonly actualDataDir: string;
+  readonly actualCacheDir?: string;
+  readonly appStateDir?: string;
   readonly budgetCurrency: string;
   readonly allowedOrigins: readonly string[];
 }
@@ -168,7 +172,9 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     webSearchMaxQueryChars: parsed.WEB_SEARCH_MAX_QUERY_CHARS,
     webSearchMaxResponseBytes: parsed.WEB_SEARCH_MAX_RESPONSE_KB * 1_024,
     ...(normalizedBudgetId ? { actualBudgetId: normalizedBudgetId } : {}),
-    actualDataDir: parsed.ACTUAL_DATA_DIR,
+    actualDataDir: parsed.APP_STATE_DIR,
+    actualCacheDir: parsed.ACTUAL_DATA_DIR,
+    appStateDir: parsed.APP_STATE_DIR,
     budgetCurrency: parsed.BUDGET_CURRENCY,
     allowedOrigins: [...new Set([...parseAllowedOrigins(parsed.APP_ALLOWED_ORIGINS), ...(magicDnsOrigin ? [magicDnsOrigin] : [])])],
   };

@@ -56,9 +56,9 @@ function startRuntime() {
   runtime.once('exit', (code, signal) => { runtimeExit = { code, signal }; });
 }
 
-async function request(url) {
+async function request(url, timeoutMs = 1_000) {
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(1_000) });
+    const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
     return { ok: response.ok, status: response.status, response };
   } catch {
     return { ok: false, status: null, response: null };
@@ -129,15 +129,23 @@ async function assertRunningAndReady() {
   const readiness = await request('http://127.0.0.1:4173/ready');
   if (!readiness.response) throw new Error('El endpoint de readiness no respondió.');
   const readinessBody = await readiness.response.json();
-  if (readiness.status !== 503 || readinessBody.status !== 'not_configured') {
-    throw new Error(`Se esperaba HTTP 503 y status=not_configured; se recibió HTTP ${readiness.status} y status=${String(readinessBody.status)}.`);
+  if (readiness.status !== 200 || readinessBody.status !== 'budget_selection_required') {
+    throw new Error(`Se esperaba HTTP 200 y status=budget_selection_required; se recibió HTTP ${readiness.status} y status=${String(readinessBody.status)}.`);
   }
 
-  const preferences = await request('http://127.0.0.1:4173/api/v1/preferences/currency');
-  if (!preferences.ok || !preferences.response) throw new Error('No se pudieron leer las preferencias persistidas de prueba.');
-  const preferencesBody = await preferences.response.json();
-  if (preferencesBody.data?.displayCurrency !== 'GBP') {
-    throw new Error('La API no leyó el valor sintético guardado en el directorio de datos aislado.');
+  const budgets = await request('http://127.0.0.1:4173/api/v1/budgets', 15_000);
+  if (!budgets.response) {
+    throw new Error('La API no respondió al intentar enumerar presupuestos locales en el runtime desconectado.');
+  }
+  const budgetsBody = await budgets.response.json();
+  const validEmptyInventory = budgets.status === 200 && Array.isArray(budgetsBody.data) && budgetsBody.data.length === 0;
+  const validUnavailable = budgets.status === 503 && budgetsBody.error?.code === 'BUDGET_DISCOVERY_FAILED';
+  if (!validEmptyInventory && !validUnavailable) {
+    throw new Error('La enumeración desconectada debe devolver una lista local vacía o el error BUDGET_DISCOVERY_FAILED, nunca presupuestos no confirmados.');
+  }
+  const legacyPreferences = JSON.parse(await readFile(join(dataDir, 'currency-preferences.json'), 'utf8'));
+  if (legacyPreferences.displayCurrency !== 'GBP') {
+    throw new Error('El runtime modificó el estado global legado aunque no había un presupuesto seleccionado.');
   }
 }
 
@@ -216,7 +224,7 @@ try {
     console.log(`Runtime lifecycle iteration ${iteration}/2 passed.`);
   }
   await assertPartialStartupFailureCleansUp();
-  console.log('Runtime lifecycle OK: SIGINT/SIGTERM, restart, readiness, port release, isolated preference preservation and partial-startup cleanup verified.');
+  console.log('Runtime lifecycle OK: SIGINT/SIGTERM, restart, readiness, fail-closed Actual discovery, legacy-state preservation, port release and partial-startup cleanup verified.');
 } catch (error) {
   process.stderr.write((error instanceof Error ? error.message : String(error)) + '\n');
   process.exitCode = 1;

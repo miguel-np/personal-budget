@@ -51,6 +51,25 @@ describe('ActualBudgetAdapter', () => {
     await adapter.close();
   });
 
+
+  it('enumerates only local budgets without requiring an active budget id', async () => {
+    const api = createApi({
+      getBudgets: vi.fn(async () => [
+        { name: 'Presupuesto local', cloudFileId: 'local-sync-id', id: 'device-local-id' },
+        { name: 'Presupuesto remoto', cloudFileId: 'remote-sync-id', state: 'remote' },
+        { name: 'Entrada local sin ID', cloudFileId: 'local-without-id' },
+        { name: 'Entrada local sin identidad', name2: 'ignored' } as never,
+      ]),
+    });
+    const adapter = new ActualBudgetAdapter({ serverURL: 'http://127.0.0.1:5006', dataDir: resolve(tmpdir(), 'personal-budget-unselected-tests') }, api);
+    await expect(adapter.listLocalBudgets()).resolves.toEqual([
+      { cloudFileId: 'local-sync-id', name: 'Presupuesto local' },
+    ]);
+    expect(api.downloadBudget).not.toHaveBeenCalled();
+    expect(api.sync).not.toHaveBeenCalled();
+    await adapter.close();
+  });
+
   it('reports ambiguous active-budget metadata as unavailable instead of guessing', async () => {
     const api = createApi({
       getBudgets: vi.fn(async () => [
@@ -344,11 +363,15 @@ describe('ActualBudgetAdapter', () => {
     await adapter.close();
   });
 
-  it('does not initialize without a budget id', async () => {
+  it('initializes the SDK for budget discovery but performs no financial operation without a budget id', async () => {
     const api = createApi();
     const adapter = new ActualBudgetAdapter({ serverURL: config.serverURL, dataDir: config.dataDir }, api);
     await expect(adapter.listAccounts()).rejects.toMatchObject({ code: 'NOT_CONFIGURED' });
-    expect(api.init).not.toHaveBeenCalled();
+    expect(api.init).toHaveBeenCalledTimes(1);
+    expect(api.downloadBudget).not.toHaveBeenCalled();
+    expect(api.sync).not.toHaveBeenCalled();
+    expect(api.getAccounts).not.toHaveBeenCalled();
+    await adapter.close();
   });
   it('validates query periods before calling Actual', async () => {
     const api = createApi();
