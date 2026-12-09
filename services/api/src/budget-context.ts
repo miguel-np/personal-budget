@@ -33,7 +33,7 @@ export class BudgetContextManager {
   private activeBudgetId: string | null = null;
   private activeBudgetKey: string | null = null;
   private localBudgets: LocalBudgetRecord[] = [];
-  private switchQueue: Promise<void> = Promise.resolve();
+  private contextQueue: Promise<void> = Promise.resolve();
   private initialized = false;
   public readonly repository: BudgetRepository;
 
@@ -66,6 +66,12 @@ export class BudgetContextManager {
     }, createActualApiContract());
   }
 
+  private enqueueContextAction<T>(action: () => Promise<T>): Promise<T> {
+    const result = this.contextQueue.then(action);
+    this.contextQueue = result.then(() => undefined, () => undefined);
+    return result;
+  }
+
   public async initialize(): Promise<void> {
     if (this.initialized) return;
     const cachePath = resolve(this.options.cacheDirectory);
@@ -84,7 +90,8 @@ export class BudgetContextManager {
     this.initialized = true;
   }
 
-  public async refreshBudgets(): Promise<readonly LocalBudgetOption[]> {
+  public refreshBudgets(): Promise<readonly LocalBudgetOption[]> {
+    return this.enqueueContextAction(async () => {
     if (!this.initialized) await this.initialize();
     if (this.hasActiveBudget && this.adapter) {
       const refreshed = [...await this.adapter.listLocalBudgets()];
@@ -125,6 +132,7 @@ export class BudgetContextManager {
       throw error;
     }
     return this.listBudgets();
+    });
   }
   public get hasActiveBudget(): boolean { return this.activeBudgetId !== null && this.adapter !== null; }
   public getStateDirectory(): string {
@@ -152,8 +160,8 @@ export class BudgetContextManager {
     return this.adapter.getSetupInfo();
   }
 
-  public async switchBudget(key: string): Promise<LocalBudgetOption> {
-    const result = this.switchQueue.then(async () => {
+  public switchBudget(key: string): Promise<LocalBudgetOption> {
+    return this.enqueueContextAction(async () => {
       const matching = this.listBudgets().filter((budget) => budget.key === key);
       if (matching.length !== 1) throw new BudgetRepositoryError('INVALID_INPUT', 'The selected local budget is not available.');
       const selected = this.findBudgetByKey(key);
@@ -179,12 +187,10 @@ export class BudgetContextManager {
         throw error;
       }
     });
-    this.switchQueue = result.then(() => undefined, () => undefined);
-    return result;
   }
 
   public async close(): Promise<void> {
-    await this.switchQueue;
+    await this.contextQueue;
     if (this.adapter) {
       await this.adapter.close();
       this.adapter = null;
