@@ -167,17 +167,21 @@ async function readLegacyOwnerKey(path: string): Promise<string> {
   }
   return marker.budgetKey;
 }
-async function claimLegacyOwner(stateRoot: string, legacyDirectory: string, key: string): Promise<string | null> {
+async function claimLegacyOwner(
+  stateRoot: string,
+  legacyDirectory: string,
+  key: string,
+): Promise<{ readonly ownerKey: string | null; readonly created: boolean }> {
   const path = join(stateRoot, OWNER_MARKER);
-  if (await exists(path)) return readLegacyOwnerKey(path);
-  if (!await hasLegacyState(legacyDirectory)) return null;
+  if (await exists(path)) return { ownerKey: await readLegacyOwnerKey(path), created: false };
+  if (!await hasLegacyState(legacyDirectory)) return { ownerKey: null, created: false };
   try {
     await writeFile(path, JSON.stringify({ version: 1, budgetKey: key }) + '\n', { flag: 'wx', mode: 0o600 });
     await chmod(path, 0o600).catch(() => undefined);
-    return key;
+    return { ownerKey: key, created: true };
   } catch (error) {
     if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) throw error;
-    return readLegacyOwnerKey(path);
+    return { ownerKey: await readLegacyOwnerKey(path), created: false };
   }
 }
 async function prepareExistingPartition(target: string, key: string): Promise<boolean> {
@@ -210,7 +214,23 @@ export async function ensureBudgetStatePartition(
   }
   const target = join(budgetsRoot, key);
   if (await prepareExistingPartition(target, key)) return target;
-  const ownerKey = await claimLegacyOwner(stateRoot, legacyDirectory, key);
-  await installLegacyPartition(legacyDirectory, target, key, ownerKey === key);
+  const owner = await claimLegacyOwner(stateRoot, legacyDirectory, key);
+  if (owner.ownerKey && owner.ownerKey !== key) {
+    const ownerPartition = join(budgetsRoot, owner.ownerKey);
+    if (!await exists(ownerPartition)) {
+      throw new Error('Legacy state owner marker references a missing budget partition; refusing cross-budget adoption.');
+    }
+    await validatePartitionMarker(join(ownerPartition, PARTITION_MARKER), owner.ownerKey);
+  }
+  try {
+    await installLegacyPartition(legacyDirectory, target, key, owner.ownerKey === key);
+  } catch (error) {
+    if (owner.created && !await exists(target)) {
+      const ownerPath = join(stateRoot, OWNER_MARKER);
+      const currentOwner = await readLegacyOwnerKey(ownerPath).catch(() => null);
+      if (currentOwner === key) await rm(ownerPath, { force: true }).catch(() => undefined);
+    }
+    throw error;
+  }
   return target;
 }
