@@ -62,7 +62,7 @@ function currencyDigits(code: string): number | null {
 }
 function amountThreshold(major: number, code: string): number | null {
   const digits = currencyDigits(code); if (digits === null) return null;
-  const amount = Math.round(major * (10 ** digits)); return Number.isSafeInteger(amount) && amount > 0 ? amount : null;
+  const amount = Math.round(major * (10 ** digits)); return Number.isSafeInteger(amount) && amount >= 0 ? amount : null;
 }
 function weekStart(date: string): string {
   const value = new Date(date + 'T00:00:00.000Z'); const day = value.getUTCDay();
@@ -118,7 +118,7 @@ export function analyzeSmallExpenses(
     if (category?.isIncome) { excluded.income = safeAdd(excluded.income, 1, 'Income count'); continue; }
     if (entry.amountMinor === 0) { excluded.zeroAmount = safeAdd(excluded.zeroAmount, 1, 'Zero amount count'); continue; }
     const currencyCode = normalizeCurrencyCode(entry.currencyCode);
-    if (!currencyCode) { excluded.unknownCurrency = safeAdd(excluded.unknownCurrency, 1, 'Unknown currency count'); continue; }
+    if (!currencyCode || currencyCode === 'XXX') { excluded.unknownCurrency = safeAdd(excluded.unknownCurrency, 1, 'Unknown currency count'); continue; }
     const thresholdMinor = amountThreshold(thresholdMajor, currencyCode);
     if (thresholdMinor === null) { excluded.unknownCurrency = safeAdd(excluded.unknownCurrency, 1, 'Unsupported currency count'); continue; }
     const payeeLabel = normalizedPayee(entry.payeeLabel);

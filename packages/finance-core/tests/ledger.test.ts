@@ -41,6 +41,13 @@ describe('normalizeTransactions', () => {
       subtransactions: [raw({ id: 'child', category: undefined, payee_name: undefined, imported_payee: undefined })] });
     expect(normalizeTransactions([parent])[0]).toMatchObject({ id: 'child', categoryId: 'food', payeeLabel: 'mercado norte', isSplitLine: true });
   });
+  it('preserves an explicitly null split category instead of inheriting the parent', () => {
+    const parent = raw({
+      id: 'split-parent-null', category: 'food', is_parent: true,
+      subtransactions: [raw({ id: 'explicitly-uncategorized', category: null })],
+    });
+    expect(normalizeTransactions([parent])[0]?.categoryId).toBeNull();
+  });
   it('marks transfer entries', () => {
     expect(normalizeTransactions([raw({ transfer_id: 'paired-transfer' })])[0]?.isTransfer).toBe(true);
   });

@@ -34,9 +34,19 @@ describe('analyzeSmallExpenses', () => {
     const result = analyzeSmallExpenses([
       tx('eur', '2026-01-05', -499), tx('usd', '2026-01-05', -499, { account: 'b', currencyCode: 'USD' }),
       tx('jpy', '2026-01-05', -5, { account: 'b', currencyCode: 'JPY' }), tx('unknown', '2026-01-05', -100, { currencyCode: null }),
+      tx('no-currency-marker', '2026-01-05', -100, { currencyCode: 'XXX' }),
     ], accounts, categories, period);
     expect(result.groups.map((group) => [group.currencyCode, group.thresholdMinor])).toEqual([['EUR',500],['JPY',5],['USD',500]]);
-    expect(result.excluded.unknownCurrency).toBe(1);
+    expect(result.excluded.unknownCurrency).toBe(2);
+  });
+  it('treats a sub-minor-unit threshold as zero rather than an unknown currency', () => {
+    const result = analyzeSmallExpenses(
+      [tx('jpy-charge', '2026-01-05', -1, { currencyCode: 'JPY', account: 'b' })],
+      accounts, categories, { ...period, thresholdMajor: 0.01 },
+    );
+    expect(result.groups).toHaveLength(0);
+    expect(result.excluded.aboveThreshold).toBe(1);
+    expect(result.excluded.unknownCurrency).toBe(0);
   });
   it('keeps possible refunds separate and does not classify uncategorized or income inflows as refunds', () => {
     const result = analyzeSmallExpenses([

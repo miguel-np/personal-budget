@@ -37,7 +37,7 @@ function toEntry(
     date,
     ...(transaction.currencyCode !== undefined ? { currencyCode: transaction.currencyCode } : transaction.currency_code !== undefined ? { currencyCode: transaction.currency_code } : inherited?.currencyCode === undefined ? {} : { currencyCode: inherited.currencyCode }),
     amountMinor: transaction.amount,
-    categoryId: transaction.category ?? inherited?.category ?? null,
+    categoryId: transaction.category !== undefined ? transaction.category : inherited?.category ?? null,
     transferId,
     isTransfer: Boolean(transferId),
     ...(transaction.cleared !== undefined ? { cleared: transaction.cleared } : inherited?.cleared !== undefined ? { cleared: inherited.cleared } : {}),

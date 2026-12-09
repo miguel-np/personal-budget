@@ -4,7 +4,7 @@ La sección Planificación de la shell añade las mejoras P3: detección de pago
 
 ## Pagos recurrentes
 
-`GET /api/v1/insights/recurring` detecta candidatos con señales deterministas: beneficiario normalizado, número de cargos (mínimo 3 por defecto), huecos entre fechas (cadencia semanal/quincenal/mensual/trimestral/anual) y similitud de importe (desviación máxima, 20 % por defecto). La ventana de cadencia por defecto es de 20–45 días.
+`GET /api/v1/insights/recurring` detecta candidatos con señales deterministas: beneficiario normalizado, cuenta, categoría, divisa nativa, número de cargos (mínimo 3 por defecto), huecos entre fechas (cadencia semanal/quincenal/mensual/trimestral/anual) y similitud de importe (desviación máxima, 20 % por defecto). La ventana de cadencia por defecto es de 20–45 días; se requieren al menos tres fechas distintas para estimar un intervalo. Los cambios recientes de cadencia y la variación del intervalo se advierten, y las monedas incompatibles nunca se agregan ni se ordenan como si sus unidades fueran comparables.
 
 La salida de cada candidato incluye:
 
