@@ -85,6 +85,39 @@ describe('BudgetContextManager', () => {
     } finally { await manager.close(); }
   });
 
+
+  it('preserves isolated partition state after recreating the runtime manager', async () => {
+    const { manager, stateDirectory, legacyStateDirectory } = await setup();
+    const [budgetA, budgetB] = manager.listBudgets();
+    await manager.switchBudget(budgetA!.key);
+    const partitionA = manager.getStateDirectory();
+    await writeFile(join(partitionA, 'app-preferences.json'), JSON.stringify({
+      theme: 'dark', locale: 'es-ES', setupCompleted: true, analysisHistoryMonths: 12,
+    }));
+    await manager.switchBudget(budgetB!.key);
+    const partitionB = manager.getStateDirectory();
+    await writeFile(join(partitionB, 'app-preferences.json'), JSON.stringify({
+      theme: 'light', locale: 'en-GB', setupCompleted: true, analysisHistoryMonths: 24,
+    }));
+    await manager.close();
+
+    const restarted = new BudgetContextManager({
+      serverURL: 'http://127.0.0.1:5006',
+      cacheDirectory: join(stateDirectory, '..', 'actual-cache'),
+      stateDirectory,
+      legacyStateDirectory,
+      createAdapter,
+    });
+    try {
+      await restarted.initialize();
+      await restarted.refreshBudgets();
+      await restarted.switchBudget(budgetA!.key);
+      await expect(readFile(join(restarted.getStateDirectory(), 'app-preferences.json'), 'utf8')).resolves.toContain('"dark"');
+      await restarted.switchBudget(budgetB!.key);
+      await expect(readFile(join(restarted.getStateDirectory(), 'app-preferences.json'), 'utf8')).resolves.toContain('"light"');
+    } finally { await restarted.close(); }
+  });
+
   it('fails closed rather than adopting an existing unmarked partition', async () => {
     const { manager, stateDirectory } = await setup();
     const first = manager.listBudgets()[0]!;

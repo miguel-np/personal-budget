@@ -55,6 +55,15 @@ describe('RequestAdmissionController', () => {
     releaseExclusive();
     expect(admission.tryAcquire()).toBeTypeOf('function');
   });
+
+  it('releases the exclusive gate when draining admitted requests exceeds its timeout', async () => {
+    const admission = new RequestAdmissionController(2);
+    const release = admission.tryAcquire();
+    await expect(admission.beginExclusive(5)).rejects.toThrow('Timed out waiting');
+    expect(admission.tryAcquire()).toBeTypeOf('function');
+    release?.();
+  });
+
   it('rejects invalid capacity at construction', () => {
     for (const value of [0, -1, 1.5, 129, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(() => new RequestAdmissionController(value)).toThrow(RangeError);
