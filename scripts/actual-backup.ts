@@ -159,7 +159,7 @@ async function buildBundle(stage: string): Promise<string> {
       'External Ollama models, Docker images, environment variables and credentials.',
     ],
   };
-  await writeFile(join(bundle, 'backup-manifest.json'), JSON.stringify(manifest, null, 2) + '\\n', { flag: 'wx', mode: 0o600 });
+  await writeFile(join(bundle, 'backup-manifest.json'), JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
   return bundle;
 }
 

@@ -154,37 +154,60 @@ async function seed(): Promise<void> {
   process.stdout.write('Seeded two independent synthetic budget partitions, eighteen JSON state files, two documents and a legacy state owner marker.\n');
 }
 
-async function verifyBudgetState(tag: 'A' | 'B'): Promise<void> {
-  const key = tag === 'A' ? budgetAKey : budgetBKey;
-  const directory = budgetDirectory(key);
-  const fixture = fixtureFor(tag);
+async function verifyFixtureFiles(directory: string, fixture: StateFixture, tag: 'A' | 'B'): Promise<void> {
   for (const name of files) {
     const content = await readFile(join(directory, name), 'utf8');
-    const expected = JSON.stringify(fixture[name], null, 2) + '\n';
+    const expected = JSON.stringify(fixture[name], null, 2) + '\\n';
     if (content !== expected) throw new Error('Restored budget ' + tag + ' state differs from its synthetic fixture: ' + name);
   }
+  const key = tag === 'A' ? budgetAKey : budgetBKey;
   const marker = JSON.parse(await readFile(join(directory, '.personal-budget-context.json'), 'utf8')) as { version?: number; budgetKey?: string };
   if (marker.version !== 1 || marker.budgetKey !== key) throw new Error('Budget ' + tag + ' identity marker does not match.');
-  // Exercise production readers against each separate directory.
+}
+
+async function verifyPreferencesAndActions(directory: string, tag: 'A' | 'B'): Promise<void> {
   await readAccountScope(directory);
   const preferences = await readAppPreferences(directory);
   if (preferences.theme !== (tag === 'A' ? 'dark' : 'light')) throw new Error('Budget ' + tag + ' app preferences are not isolated.');
   await readFindingReviewState(directory);
   const actions = await readFinancialActionState(directory);
-  if (actions.budgetImprovements.goal !== (tag === 'A' ? 'increase_monthly_margin' : 'free_cash_flow')) throw new Error('Budget ' + tag + ' financial actions are not isolated.');
+  if (actions.budgetImprovements.goal !== (tag === 'A' ? 'increase_monthly_margin' : 'free_cash_flow')) {
+    throw new Error('Budget ' + tag + ' financial actions are not isolated.');
+  }
   await readPlanningData(directory);
+}
+
+async function verifyWealthAndCurrency(directory: string, tag: 'A' | 'B'): Promise<void> {
   const wealth = await readWealthData(directory);
-  if (wealth.assets.length !== 1 || wealth.assets[0]?.valuations[0]?.amountMinor !== (tag === 'A' ? 125_000 : 775_000)) throw new Error('Budget ' + tag + ' wealth valuation differs from the synthetic fixture.');
+  if (wealth.assets.length !== 1 || wealth.assets[0]?.valuations[0]?.amountMinor !== (tag === 'A' ? 125_000 : 775_000)) {
+    throw new Error('Budget ' + tag + ' wealth valuation differs from the synthetic fixture.');
+  }
   const currency = await readCurrencyPreferences(directory, 'EUR');
-  if (currency.displayCurrency !== (tag === 'A' ? 'EUR' : 'USD')) throw new Error('Budget ' + tag + ' currency preferences are not isolated.');
+  if (currency.displayCurrency !== (tag === 'A' ? 'EUR' : 'USD')) {
+    throw new Error('Budget ' + tag + ' currency preferences are not isolated.');
+  }
+}
+
+async function verifyDocumentsAndReviews(directory: string, tag: 'A' | 'B'): Promise<void> {
   const documents = await readDocumentIndex(directory);
-  if (documents.documents.length !== 1 || documents.documents[0]?.sha256 !== documentHash(tag)) throw new Error('Budget ' + tag + ' document index differs from its synthetic fixture.');
+  if (documents.documents.length !== 1 || documents.documents[0]?.sha256 !== documentHash(tag)) {
+    throw new Error('Budget ' + tag + ' document index differs from its synthetic fixture.');
+  }
   const document = await readDocumentFile(directory, documents.documents[0]!);
   if (!document.equals(syntheticDocumentBytes(tag))) throw new Error('Budget ' + tag + ' document binary differs from its fixture.');
   const periodic = await readPeriodicReviewState(directory);
   if (periodic.reviews.length !== 1 || periodic.reviews[0]?.accountScope.label !== 'Synthetic Budget ' + tag) {
     throw new Error('Budget ' + tag + ' periodic review state is not isolated.');
   }
+}
+
+async function verifyBudgetState(tag: 'A' | 'B'): Promise<void> {
+  const key = tag === 'A' ? budgetAKey : budgetBKey;
+  const directory = budgetDirectory(key);
+  await verifyFixtureFiles(directory, fixtureFor(tag), tag);
+  await verifyPreferencesAndActions(directory, tag);
+  await verifyWealthAndCurrency(directory, tag);
+  await verifyDocumentsAndReviews(directory, tag);
 }
 
 async function verifyAppState(): Promise<void> {

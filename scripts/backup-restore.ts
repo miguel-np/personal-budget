@@ -75,7 +75,26 @@ function validateStateFiles(value: unknown, label: string): asserts value is Bac
     seen.add(file.name);
   }
 }
-function validateDocumentInventory(value: unknown, expectedDirectory: 'documents', label: string): asserts value is { readonly directory: 'documents'; readonly files: readonly BackupManifestDocumentFile[] } {
+function validateDocumentEntry(entry: unknown, seen: Set<string>): void {
+  if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
+    throw new Error('Backup manifest contains an invalid document file entry.');
+  }
+  const file = entry as Record<string, unknown>;
+  if (Object.keys(file).sort().join('|') !== 'fileName|sha256|sizeBytes' ||
+      typeof file.fileName !== 'string' || !/^[0-9a-f-]{36}\.(?:pdf|jpg|png)$/.test(file.fileName) ||
+      seen.has(file.fileName) ||
+      typeof file.sizeBytes !== 'number' || !Number.isSafeInteger(file.sizeBytes) || file.sizeBytes < 8 || file.sizeBytes > 10 * 1024 * 1024 ||
+      typeof file.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(file.sha256)) {
+    throw new Error('Backup manifest contains an invalid or duplicate document file entry.');
+  }
+  seen.add(file.fileName);
+}
+
+function validateDocumentInventory(
+  value: unknown,
+  expectedDirectory: 'documents',
+  label: string,
+): asserts value is { readonly directory: 'documents'; readonly files: readonly BackupManifestDocumentFile[] } {
   if (typeof value !== 'object' || value === null || Array.isArray(value) ||
       (value as Record<string, unknown>).directory !== expectedDirectory ||
       Object.keys(value).sort().join('|') !== 'directory|files' ||
@@ -85,20 +104,7 @@ function validateDocumentInventory(value: unknown, expectedDirectory: 'documents
   const documentFiles = (value as Record<string, unknown>).files as unknown[];
   if (documentFiles.length > 2_000) throw new Error('Backup manifest contains too many local documents.');
   const seenDocuments = new Set<string>();
-  for (const entry of documentFiles) {
-    if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) {
-      throw new Error('Backup manifest contains an invalid document file entry.');
-    }
-    const file = entry as Record<string, unknown>;
-    if (Object.keys(file).sort().join('|') !== 'fileName|sha256|sizeBytes' ||
-        typeof file.fileName !== 'string' || !/^[0-9a-f-]{36}\.(?:pdf|jpg|png)$/.test(file.fileName) ||
-        seenDocuments.has(file.fileName) ||
-        typeof file.sizeBytes !== 'number' || !Number.isSafeInteger(file.sizeBytes) || file.sizeBytes < 8 || file.sizeBytes > 10 * 1024 * 1024 ||
-        typeof file.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(file.sha256)) {
-      throw new Error('Backup manifest contains an invalid or duplicate document file entry.');
-    }
-    seenDocuments.add(file.fileName);
-  }
+  for (const entry of documentFiles) validateDocumentEntry(entry, seenDocuments);
 }
 
 export function validateBackupManifest(value: unknown): asserts value is BackupManifest {
