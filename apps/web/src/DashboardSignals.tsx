@@ -140,6 +140,7 @@ export function DashboardSignals({
   const [smallExpenseError, setSmallExpenseError] = useState('');
   const budgetMonth = useMemo(localMonth, [reloadKey]);
   const activeIds = useMemo(() => new Set(activeAccountIds), [activeAccountIds]);
+  const activeAccountScopeKey = [...activeAccountIds].sort().join('|');
   const scopedOpenAccounts = accounts.filter((account) => !account.closed && activeIds.has(account.id));
   const knownBalances = scopedOpenAccounts.filter((account) => account.currentBalanceMinor !== null);
   const offBudgetAccounts = scopedOpenAccounts.filter((account) => account.offBudget);
@@ -171,6 +172,7 @@ export function DashboardSignals({
   useEffect(() => {
     const controller = new AbortController();
     setSmallExpenseLoading(true);
+    setSmallExpenseReport(null);
     setSmallExpenseError('');
     const query = new URLSearchParams({ startDate: summary.startDate, endDate: summary.endDate });
     void fetch('/api/v1/insights/small-expenses?' + query.toString(), {
@@ -191,7 +193,7 @@ export function DashboardSignals({
       if (!controller.signal.aborted) setSmallExpenseLoading(false);
     });
     return () => controller.abort();
-  }, [reloadKey, summary.endDate, summary.startDate]);
+  }, [activeAccountScopeKey, reloadKey, summary.endDate, summary.startDate]);
 
   const alerts = useMemo(() => getBudgetAlerts(budget?.categories ?? []), [budget]);
   const evaluableCategoryCount = (budget?.categories ?? []).filter((category) =>
