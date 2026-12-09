@@ -69,6 +69,7 @@ function BudgetSwitcher() {
       const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
       if (!response.ok) throw new Error(result.error?.message ?? 'No se pudo cambiar el presupuesto activo.');
       setNotice('Presupuesto cambiado correctamente. Actualizando los datos visibles…');
+      await new Promise((resolve) => window.setTimeout(resolve, 750));
       window.location.reload();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'No se pudo cambiar el presupuesto activo.');

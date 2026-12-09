@@ -2,6 +2,48 @@ import { expect, test } from '@playwright/test';
 
 const fixtureApi = 'http://127.0.0.1:3000';
 
+
+test('initial setup requires selecting one confirmed local budget before loading financial data', async ({ page, request }) => {
+  await request.post(fixtureApi + '/__test__/reset');
+  const budgetA = 'a'.repeat(64);
+  const budgetB = 'b'.repeat(64);
+  let activeKey: string | null = null;
+  let switchRequests = 0;
+
+  await page.route('**/api/v1/budgets', async (route) => {
+    await route.fulfill({ json: { data: [
+      { key: budgetA, name: 'Presupuesto familiar', active: activeKey === budgetA },
+      { key: budgetB, name: 'Presupuesto personal', active: activeKey === budgetB },
+    ] } });
+  });
+  await page.route('**/api/v1/budgets/active', async (route) => {
+    const body = route.request().postDataJSON() as { key?: string };
+    switchRequests += 1;
+    if (body.key !== budgetA && body.key !== budgetB) {
+      await route.fulfill({ status: 400, json: { error: { code: 'INVALID_BUDGET_SELECTION', message: 'Presupuesto no válido.' } } });
+      return;
+    }
+    activeKey = body.key;
+    await route.fulfill({ json: { data: {
+      key: activeKey,
+      name: activeKey === budgetA ? 'Presupuesto familiar' : 'Presupuesto personal',
+      active: true,
+    } } });
+  });
+
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Selecciona un presupuesto local' })).toBeVisible();
+  await expect(page.getByRole('option', { name: 'Presupuesto familiar' })).toBeVisible();
+  await expect(page.getByRole('option', { name: 'Presupuesto personal' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Prepara tu análisis financiero' })).toHaveCount(0);
+
+  await page.getByLabel('Presupuesto de Actual').selectOption(budgetB);
+  await page.getByRole('button', { name: 'Activar presupuesto' }).click();
+  await expect(page.getByRole('heading', { name: 'Prepara tu análisis financiero' })).toBeVisible();
+  expect(activeKey).toBe(budgetB);
+  expect(switchRequests).toBe(1);
+});
+
 test('guided setup configures scope, analysis currency and history without changing financial records', async ({ page, request }) => {
   await request.post(fixtureApi + '/__test__/reset');
 
