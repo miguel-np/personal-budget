@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { chmod, copyFile, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { BudgetRepository } from '@personal-budget/finance-core';
 import { BudgetRepositoryError } from '@personal-budget/finance-core';
 import { ActualBudgetAdapter, createActualApiContract } from '@personal-budget/actual-adapter';
@@ -159,7 +159,7 @@ async function ensureBudgetStatePartition(stateDirectory: string, legacyDirector
     ownerKey = owner.budgetKey;
   } else if (await hasLegacyState(legacyDirectory)) {
     try {
-      await writeFile(ownerPath, JSON.stringify({ version: 1, budgetKey: key }) + '\\n', { flag: 'wx', mode: 0o600 });
+      await writeFile(ownerPath, JSON.stringify({ version: 1, budgetKey: key }) + '\n', { flag: 'wx', mode: 0o600 });
       await chmod(ownerPath, 0o600).catch(() => undefined);
       ownerKey = key;
     } catch (error) {
@@ -215,8 +215,13 @@ export class BudgetContextManager {
 
   public async initialize(): Promise<void> {
     if (this.initialized) return;
-    if (resolve(this.options.cacheDirectory) === resolve(this.options.stateDirectory)) {
-      throw new Error('ACTUAL_DATA_DIR and APP_STATE_DIR must be separate directories.');
+    const cachePath = resolve(this.options.cacheDirectory);
+    const statePath = resolve(this.options.stateDirectory);
+    const cacheToState = relative(cachePath, statePath);
+    const stateToCache = relative(statePath, cachePath);
+    const overlaps = (path: string) => path === '' || (!path.startsWith('..' + sep) && path !== '..' && !isAbsolute(path));
+    if (overlaps(cacheToState) || overlaps(stateToCache)) {
+      throw new Error('ACTUAL_DATA_DIR and APP_STATE_DIR must be separate, non-overlapping directories.');
     }
     await mkdir(this.options.cacheDirectory, { recursive: true, mode: 0o700 });
     await mkdir(this.options.stateDirectory, { recursive: true, mode: 0o700 });
@@ -308,7 +313,6 @@ export class BudgetContextManager {
     }
     this.activeBudgetId = null;
     this.activeBudgetKey = null;
-    this.activeBudgetName = null;
   }
 
   private findBudgetByActualId(id: string): LocalBudgetRecord {

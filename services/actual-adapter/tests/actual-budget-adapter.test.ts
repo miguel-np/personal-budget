@@ -51,6 +51,24 @@ describe('ActualBudgetAdapter', () => {
     await adapter.close();
   });
 
+
+  it('enumerates only local budgets without requiring an active budget id', async () => {
+    const api = createApi({
+      getBudgets: vi.fn(async () => [
+        { name: 'Presupuesto local', cloudFileId: 'local-sync-id', id: 'device-local-id' },
+        { name: 'Presupuesto remoto', cloudFileId: 'remote-sync-id', state: 'remote' },
+        { name: 'Entrada local sin identidad', name2: 'ignored' } as never,
+      ]),
+    });
+    const adapter = new ActualBudgetAdapter({ serverURL: 'http://127.0.0.1:5006', dataDir: resolve(tmpdir(), 'personal-budget-unselected-tests') }, api);
+    await expect(adapter.listLocalBudgets()).resolves.toEqual([
+      { cloudFileId: 'local-sync-id', name: 'Presupuesto local' },
+    ]);
+    expect(api.downloadBudget).not.toHaveBeenCalled();
+    expect(api.sync).not.toHaveBeenCalled();
+    await adapter.close();
+  });
+
   it('reports ambiguous active-budget metadata as unavailable instead of guessing', async () => {
     const api = createApi({
       getBudgets: vi.fn(async () => [
