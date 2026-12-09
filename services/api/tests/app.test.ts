@@ -2809,15 +2809,16 @@ describe('phase 2 financial utility APIs', () => {
     const directory = await mkdtemp(join(tmpdir(), 'personal-budget-recurring-cash-flow-'));
     temporaryDirectories.push(directory);
     const asOfDate = todayInProcessTimeZone();
-    const recurringTransactions: BudgetTransaction[] = [-90, -60, -30].map((days, index) => ({
-      id: 'streaming-history-' + index,
-      account: 'account-1',
-      currencyCode: 'EUR',
-      date: plusDays(asOfDate, days),
-      amount: -1_200,
-      category: 'food',
-      payee_name: 'Streaming service',
-    }));
+    const recurringTransactions: BudgetTransaction[] = [
+      ...[-90, -60, -30].map((days, index) => ({
+        id: 'streaming-history-' + index, account: 'account-1', currencyCode: 'EUR',
+        date: plusDays(asOfDate, days), amount: -1_200, category: 'food', payee_name: 'Streaming service',
+      })),
+      ...[-90, -60, -30].map((days, index) => ({
+        id: 'streaming-usd-history-' + index, account: 'account-1', currencyCode: 'USD',
+        date: plusDays(asOfDate, days), amount: -1_200, category: 'food', payee_name: 'Streaming service',
+      })),
+    ];
     const repository = createRepository({
       listTransactions: vi.fn(async () => [...transactions, ...recurringTransactions]),
     });
@@ -2841,7 +2842,11 @@ describe('phase 2 financial utility APIs', () => {
     const candidate = baseData.recurringCandidates.find((item: { payee: string }) => item.payee === 'streaming service');
     expect(candidate).toBeDefined();
     expect(candidate.upcomingEventsCount).toBeGreaterThan(0);
+    expect(candidate.currencyCode).toBe('EUR');
     expect(baseData.recurringCandidateEvents.some((event: { candidateId: string }) => event.candidateId === candidate.id)).toBe(true);
+    const unconvertibleCandidate = baseData.recurringCandidates.find((item: { payee: string; currencyCode: string }) => item.payee === 'streaming service' && item.currencyCode === 'USD');
+    expect(unconvertibleCandidate).toMatchObject({ currencyCode: 'USD', upcomingEventsCount: 0, nextDate: null });
+    expect(unconvertibleCandidate.warnings.some((warning: string) => warning.includes('falta una conversión válida'))).toBe(true);
     expect(baseData.projection.sourceTotals.recurring_candidate.eventCount).toBe(0);
 
     const selected = await app.inject({

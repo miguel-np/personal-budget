@@ -51,7 +51,7 @@ Los resultados son escenarios estimados. No anticipan movimientos no registrados
 
 `POST /api/v1/cash-flow/project`
 
-Cuerpo estricto: `horizonDays` (7/30/90), `reserveMinor` opcional, `scenario` opcional con fecha/importe/dirección/descripción y `recurringCandidateIds` opcional. Los candidatos se detectan con historial local de hasta 800 días y cadencia estimada de 20–400 días; solo los seleccionados se incluyen en la proyección y se etiquetan como hipótesis. La respuesta incluye corte, horizonte, divisa, ámbito, saldos desconocidos, eventos reales, compromisos puntuales, recurrencias confirmadas, candidatos y eventos recurrentes estimados.
+Cuerpo estricto: `horizonDays` (7/30/90), `reserveMinor` opcional, `scenario` opcional con fecha/importe/dirección/descripción y `recurringCandidateIds` opcional. Los candidatos se detectan sobre hasta 800 días de historial en divisa nativa y se separan por beneficiario, cuenta, categoría y moneda. Solo los seleccionados se incluyen en la proyección: cada importe se convierte individualmente a la divisa de análisis con una tasa local válida a fecha de corte; si falta conversión, el candidato sigue visible pero no genera eventos proyectados. Todas las hipótesis se etiquetan como tales. La respuesta incluye corte, horizonte, divisa, ámbito, saldos desconocidos, eventos reales, compromisos puntuales, recurrencias confirmadas, candidatos y eventos recurrentes estimados.
 
 ## Privacidad y validación
 
