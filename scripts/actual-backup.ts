@@ -159,46 +159,126 @@ async function hashStateFile(path: string, name: typeof APP_STATE_FILE_NAMES[num
   return { name, sizeBytes: info.size, sha256: await checksumFile(path) };
 }
 
+interface StateDirectoryInventory {
+  readonly files: readonly ManifestFile[];
+  readonly documents: readonly ManifestDocumentFile[];
+}
+async function copyOwnedStateDirectory(sourceDirectory: string, targetDirectory: string): Promise<StateDirectoryInventory> {
+  await assertDirectory(sourceDirectory, 'Personal Budget state partition is missing or unsafe.');
+  await mkdir(targetDirectory, { recursive: true, mode: 0o700 });
+  const files: ManifestFile[] = [];
+  for (const name of APP_STATE_FILE_NAMES) {
+    const source = join(sourceDirectory, name);
+    const info = await lstat(source).catch((error: unknown) => isMissing(error) ? null : Promise.reject(error));
+    if (!info) continue;
+    if (!info.isFile() || info.isSymbolicLink() || info.size > 16 * 1024 * 1024) {
+      throw new Error('Refusing to back up non-regular or oversized application state: ' + name);
+    }
+    const entry = await hashStateFile(source, name);
+    await copyFile(source, join(targetDirectory, name));
+    await chmod(join(targetDirectory, name), 0o600).catch(() => undefined);
+    files.push(entry);
+  }
+
+  const documents = await listDocumentFilesForBackup(sourceDirectory);
+  const documentsSnapshot = join(targetDirectory, 'documents');
+  await mkdir(documentsSnapshot, { recursive: true, mode: 0o700 });
+  for (const file of documents) {
+    await copyFile(join(sourceDirectory, 'documents', file.fileName), join(documentsSnapshot, file.fileName));
+    await chmod(join(documentsSnapshot, file.fileName), 0o600).catch(() => undefined);
+  }
+  return { files, documents };
+}
+
+async function readLegacyOwnerBudgetKey(): Promise<string | null> {
+  const markerPath = join(appDataDir, '.legacy-state-owner.json');
+  const info = await lstat(markerPath).catch((error: unknown) => isMissing(error) ? null : Promise.reject(error));
+  if (!info) return null;
+  if (!info.isFile() || info.isSymbolicLink() || info.size > 4_096) {
+    throw new Error('Legacy state ownership marker is unsafe.');
+  }
+  const marker = JSON.parse(await readFile(markerPath, 'utf8')) as { version?: unknown; budgetKey?: unknown };
+  if (marker.version !== 1 || typeof marker.budgetKey !== 'string' || !/^[a-f0-9]{64}$/.test(marker.budgetKey)) {
+    throw new Error('Legacy state ownership marker is invalid.');
+  }
+  return marker.budgetKey;
+}
+
 async function buildBundle(stage: string): Promise<string> {
   const bundle = join(stage, archiveRoot);
   const actualSnapshot = join(bundle, actualRoot);
   const appSnapshot = join(bundle, appStateRoot);
+  const legacySnapshot = join(appSnapshot, 'legacy');
+  const budgetsSnapshot = join(appSnapshot, 'budgets');
   await mkdir(bundle, { recursive: true, mode: 0o700 });
   await mkdir(appSnapshot, { recursive: true, mode: 0o700 });
   await assertDirectory(dataDir, 'Actual server data directory is missing or unsafe.');
+  await mkdir(legacyDataDir, { recursive: true, mode: 0o700 });
+  await assertDirectory(legacyDataDir, 'Legacy Actual SDK cache directory is unsafe.');
   await mkdir(appDataDir, { recursive: true, mode: 0o700 });
-  await assertDirectory(appDataDir, 'Personal Budget application data directory is unsafe.');
+  await assertDirectory(appDataDir, 'Personal Budget application state directory is unsafe.');
   await cp(dataDir, actualSnapshot, { recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true });
 
-  const files: ManifestFile[] = [];
-  for (const name of APP_STATE_FILE_NAMES) {
-    const source = join(appDataDir, name);
-    const info = await lstat(source).catch((error: unknown) => isMissing(error) ? null : Promise.reject(error));
-    if (!info) continue;
-    if (!info.isFile() || info.isSymbolicLink()) throw new Error('Refusing to back up non-regular application state: ' + name);
-    const entry = await hashStateFile(source, name);
-    await copyFile(source, join(appSnapshot, name));
-    await chmod(join(appSnapshot, name), 0o600).catch(() => undefined);
-    files.push(entry);
-  }
+  const legacyInventory = await copyOwnedStateDirectory(legacyDataDir, legacySnapshot);
+  await mkdir(budgetsSnapshot, { recursive: true, mode: 0o700 });
+  const sourceBudgets = join(appDataDir, 'budgets');
+  await mkdir(sourceBudgets, { recursive: true, mode: 0o700 });
+  await assertDirectory(sourceBudgets, 'Personal Budget budget partition directory is unsafe.');
+  const budgetNames = await readdir(sourceBudgets);
+  const partitions: Array<{
+    key: string;
+    directory: string;
+    files: readonly ManifestFile[];
+    documents: { directory: 'documents'; files: readonly ManifestDocumentFile[] };
+  }> = [];
 
-  const documents = await listDocumentFilesForBackup(appDataDir);
-  const documentsSnapshot = join(appSnapshot, 'documents');
-  await mkdir(documentsSnapshot, { recursive: true, mode: 0o700 });
-  for (const file of documents) {
-    await copyFile(join(appDataDir, 'documents', file.fileName), join(documentsSnapshot, file.fileName));
-    await chmod(join(documentsSnapshot, file.fileName), 0o600).catch(() => undefined);
+  for (const key of budgetNames.sort()) {
+    if (!/^[a-f0-9]{64}$/.test(key)) throw new Error('Budget state contains an unexpected partition name.');
+    const source = join(sourceBudgets, key);
+    await assertDirectory(source, 'Budget state partition is not a regular directory.');
+    const markerPath = join(source, '.personal-budget-context.json');
+    const markerInfo = await lstat(markerPath).catch(() => null);
+    if (!markerInfo?.isFile() || markerInfo.isSymbolicLink() || markerInfo.size > 4_096) {
+      throw new Error('Budget state partition has no safe identity marker.');
+    }
+    const marker = JSON.parse(await readFile(markerPath, 'utf8')) as { version?: unknown; budgetKey?: unknown };
+    if (marker.version !== 1 || marker.budgetKey !== key) throw new Error('Budget state partition identity marker does not match its directory.');
+
+    const allowed = new Set([...APP_STATE_FILE_NAMES, 'documents', '.personal-budget-context.json']);
+    const sourceEntries = await readdir(source);
+    if (sourceEntries.some((name) => !allowed.has(name))) {
+      throw new Error('Budget state partition contains an unowned file; refusing to omit it from backup.');
+    }
+    const target = join(budgetsSnapshot, key);
+    const inventory = await copyOwnedStateDirectory(source, target);
+    await copyFile(markerPath, join(target, '.personal-budget-context.json'));
+    await chmod(join(target, '.personal-budget-context.json'), 0o600).catch(() => undefined);
+    partitions.push({
+      key,
+      directory: 'budgets/' + key,
+      files: inventory.files,
+      documents: { directory: 'documents', files: inventory.documents },
+    });
   }
 
   const manifest: BundleManifest = {
     format: 'personal-budget-backup',
-    schemaVersion: 2,
+    schemaVersion: 3,
     createdAt: new Date().toISOString(),
     actualServerData: { root: actualRoot },
-    personalBudgetState: { root: appStateRoot, files, documents: { directory: 'documents', files: documents } },
+    personalBudgetState: {
+      root: appStateRoot,
+      legacy: {
+        directory: 'legacy',
+        files: legacyInventory.files,
+        documents: { directory: 'documents', files: legacyInventory.documents },
+      },
+      budgets: partitions,
+      legacyOwnerBudgetKey: await readLegacyOwnerBudgetKey(),
+    },
     exclusions: [
       'Secret configuration (.env), backup keys, encrypted backup archives and logs.',
-      'Unmanaged ACTUAL_DATA_DIR contents belonging to @actual-app/api; only the explicitly listed Personal Budget JSON stores and validated local documents are included.',
+      'Unmanaged ACTUAL_DATA_DIR contents belonging to @actual-app/api; only the explicitly inventoried legacy state and budget-owned Personal Budget stores/documents are included.',
       'Temporary imports, downloaded AI models, node_modules, caches and other regenerable runtime files.',
       'External Ollama models, Docker images, environment variables and credentials.',
     ],
@@ -206,6 +286,74 @@ async function buildBundle(stage: string): Promise<string> {
   validateBackupManifest(manifest);
   await writeFile(join(bundle, 'backup-manifest.json'), JSON.stringify(manifest, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
   return bundle;
+}
+
+async function validateStateDirectory(
+  stateDirectory: string,
+  files: readonly ManifestFile[],
+  documents: { readonly directory: 'documents'; readonly files: readonly ManifestDocumentFile[] } | undefined,
+  budgetKey?: string,
+): Promise<void> {
+  await assertDirectory(stateDirectory, 'Backup Personal Budget state directory is missing or unsafe.');
+  const expectedFiles = new Set(files.map((file) => file.name));
+  const expectedEntries = new Set([
+    ...expectedFiles,
+    ...(documents ? ['documents'] : []),
+    ...(budgetKey ? ['.personal-budget-context.json'] : []),
+  ]);
+  const actualEntries = await readdir(stateDirectory);
+  if (actualEntries.length !== expectedEntries.size || actualEntries.some((name) => !expectedEntries.has(name)) ||
+      files.length !== expectedFiles.size) {
+    throw new Error('Backup Personal Budget state inventory does not match its manifest.');
+  }
+  for (const file of files) {
+    const path = join(stateDirectory, file.name);
+    const info = await lstat(path);
+    if (!info.isFile() || info.isSymbolicLink() || info.size !== file.sizeBytes ||
+        await checksumFile(path) !== file.sha256) {
+      throw new Error('Backup Personal Budget state failed semantic integrity validation: ' + file.name);
+    }
+    const parsed = JSON.parse(await readFile(path, 'utf8')) as unknown;
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error('Backup state JSON is invalid: ' + file.name);
+    }
+  }
+
+  if (budgetKey) {
+    const markerPath = join(stateDirectory, '.personal-budget-context.json');
+    const markerInfo = await lstat(markerPath);
+    if (!markerInfo.isFile() || markerInfo.isSymbolicLink() || markerInfo.size > 4_096) {
+      throw new Error('Backup partition identity marker is unsafe.');
+    }
+    const marker = JSON.parse(await readFile(markerPath, 'utf8')) as { version?: unknown; budgetKey?: unknown };
+    if (marker.version !== 1 || marker.budgetKey !== budgetKey) {
+      throw new Error('Backup partition identity marker does not match its manifest.');
+    }
+  }
+
+  if (documents) {
+    const documentsDirectory = join(stateDirectory, 'documents');
+    await assertDirectory(documentsDirectory, 'Backup local document directory is missing or unsafe.');
+    const index = await readDocumentIndex(stateDirectory);
+    if (index.documents.length !== documents.files.length) throw new Error('Backup document index count does not match its manifest.');
+    const expectedNames = new Set(documents.files.map((file) => file.fileName));
+    const actualNames = await readdir(documentsDirectory);
+    if (actualNames.length !== expectedNames.size || actualNames.some((name) => !expectedNames.has(name))) {
+      throw new Error('Backup binary document inventory does not match its manifest.');
+    }
+    const manifestByName = new Map(documents.files.map((file) => [file.fileName, file]));
+    for (const record of index.documents) {
+      const file = manifestByName.get(record.fileName);
+      if (!file || file.sizeBytes !== record.sizeBytes || file.sha256 !== record.sha256) {
+        throw new Error('Backup document metadata does not match the binary manifest.');
+      }
+      const content = await readDocumentFile(stateDirectory, record);
+      if (content.length !== file.sizeBytes ||
+          await checksumFile(join(documentsDirectory, record.fileName)) !== file.sha256) {
+        throw new Error('Backup document failed semantic integrity validation.');
+      }
+    }
+  }
 }
 
 async function validateExtractedBundle(bundle: string): Promise<BundleManifest> {
@@ -222,47 +370,38 @@ async function validateExtractedBundle(bundle: string): Promise<BundleManifest> 
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as unknown;
   validateBackupManifest(manifest);
   const typed = manifest as BundleManifest;
-  const expectedFiles = new Set(typed.personalBudgetState.files.map((file) => file.name));
-  const expectsDocuments = typed.schemaVersion === 2;
-  const actualFiles = await readdir(join(bundle, appStateRoot));
-  const expectedEntries = new Set([...expectedFiles, ...(expectsDocuments ? ['documents'] : [])]);
-  if (actualFiles.some((name) => !expectedEntries.has(name)) ||
-      actualFiles.length !== expectedEntries.size ||
-      typed.personalBudgetState.files.length !== expectedFiles.size) {
-    throw new Error('Backup Personal Budget state inventory does not match its manifest.');
+  const stateDirectory = join(bundle, appStateRoot);
+
+  if (typed.schemaVersion === 1 || typed.schemaVersion === 2) {
+    const files = typed.personalBudgetState.files ?? [];
+    const documents = typed.schemaVersion === 2 ? typed.personalBudgetState.documents : undefined;
+    await validateStateDirectory(stateDirectory, files, documents);
+    return typed;
   }
-  for (const file of typed.personalBudgetState.files) {
-    const path = join(bundle, appStateRoot, file.name);
-    const info = await lstat(path);
-    if (!info.isFile() || info.isSymbolicLink() || info.size !== file.sizeBytes ||
-        await checksumFile(path) !== file.sha256) {
-      throw new Error('Backup Personal Budget state failed semantic integrity validation: ' + file.name);
-    }
-    const parsed = JSON.parse(await readFile(path, 'utf8')) as unknown;
-    if (parsed === null || typeof parsed !== 'object') throw new Error('Backup state JSON is invalid: ' + file.name);
+
+  const expectedRootEntries = ['budgets', 'legacy'];
+  const actualRootEntries = (await readdir(stateDirectory)).sort();
+  if (actualRootEntries.join('|') !== expectedRootEntries.join('|')) {
+    throw new Error('Backup partition root inventory does not match its manifest.');
   }
-  if (expectsDocuments) {
-    const stateDirectory = join(bundle, appStateRoot);
-    await assertDirectory(join(stateDirectory, 'documents'), 'Backup local document directory is missing or unsafe.');
-    const index = await readDocumentIndex(stateDirectory);
-    const manifestDocuments = typed.personalBudgetState.documents?.files ?? [];
-    if (index.documents.length !== manifestDocuments.length) throw new Error('Backup document index count does not match its manifest.');
-    const expectedDocumentNames = new Set(manifestDocuments.map((file) => file.fileName));
-    const actualDocumentNames = await readdir(join(stateDirectory, 'documents'));
-    if (actualDocumentNames.length !== expectedDocumentNames.size || actualDocumentNames.some((name) => !expectedDocumentNames.has(name))) {
-      throw new Error('Backup binary document inventory does not match its manifest.');
-    }
-    const manifestByName = new Map(manifestDocuments.map((file) => [file.fileName, file]));
-    for (const record of index.documents) {
-      const file = manifestByName.get(record.fileName);
-      if (!file || file.sizeBytes !== record.sizeBytes || file.sha256 !== record.sha256) {
-        throw new Error('Backup document metadata does not match the binary manifest.');
-      }
-      const content = await readDocumentFile(stateDirectory, record);
-      if (content.length !== file.sizeBytes || await checksumFile(join(stateDirectory, 'documents', file.fileName)) !== file.sha256) {
-        throw new Error('Backup document failed semantic integrity validation.');
-      }
-    }
+  const legacy = typed.personalBudgetState.legacy!;
+  await validateStateDirectory(join(stateDirectory, legacy.directory), legacy.files, legacy.documents);
+
+  const expectedBudgetKeys = new Set((typed.personalBudgetState.budgets ?? []).map((partition) => partition.key));
+  const budgetsDirectory = join(stateDirectory, 'budgets');
+  await assertDirectory(budgetsDirectory, 'Backup budget partition directory is missing or unsafe.');
+  const actualBudgetKeys = await readdir(budgetsDirectory);
+  if (actualBudgetKeys.length !== expectedBudgetKeys.size ||
+      actualBudgetKeys.some((key) => !expectedBudgetKeys.has(key))) {
+    throw new Error('Backup budget partition inventory does not match its manifest.');
+  }
+  for (const partition of typed.personalBudgetState.budgets ?? []) {
+    await validateStateDirectory(
+      join(stateDirectory, partition.directory),
+      partition.files,
+      partition.documents,
+      partition.key,
+    );
   }
   return typed;
 }
