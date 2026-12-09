@@ -133,11 +133,17 @@ async function assertRunningAndReady() {
     throw new Error(`Se esperaba HTTP 200 y status=budget_selection_required; se recibió HTTP ${readiness.status} y status=${String(readinessBody.status)}.`);
   }
 
-  const preferences = await request('http://127.0.0.1:4173/api/v1/preferences/currency');
-  if (!preferences.ok || !preferences.response) throw new Error('No se pudieron leer las preferencias persistidas de prueba.');
-  const preferencesBody = await preferences.response.json();
-  if (preferencesBody.data?.displayCurrency !== 'GBP') {
-    throw new Error('La API no leyó el valor sintético guardado en el directorio de datos aislado.');
+  const budgets = await request('http://127.0.0.1:4173/api/v1/budgets');
+  if (budgets.status !== 503 || !budgets.response) {
+    throw new Error('La API debe fallar de forma controlada al enumerar presupuestos cuando Actual no está disponible.');
+  }
+  const budgetsBody = await budgets.response.json();
+  if (budgetsBody.error?.code !== 'BUDGET_DISCOVERY_FAILED') {
+    throw new Error('La indisponibilidad de Actual no devolvió el error de descubrimiento esperado.');
+  }
+  const legacyPreferences = JSON.parse(await readFile(join(dataDir, 'currency-preferences.json'), 'utf8'));
+  if (legacyPreferences.displayCurrency !== 'GBP') {
+    throw new Error('El runtime modificó el estado global legado aunque no había un presupuesto seleccionado.');
   }
 }
 
@@ -216,7 +222,7 @@ try {
     console.log(`Runtime lifecycle iteration ${iteration}/2 passed.`);
   }
   await assertPartialStartupFailureCleansUp();
-  console.log('Runtime lifecycle OK: SIGINT/SIGTERM, restart, readiness, port release, isolated preference preservation and partial-startup cleanup verified.');
+  console.log('Runtime lifecycle OK: SIGINT/SIGTERM, restart, readiness, fail-closed Actual discovery, legacy-state preservation, port release and partial-startup cleanup verified.');
 } catch (error) {
   process.stderr.write((error instanceof Error ? error.message : String(error)) + '\n');
   process.exitCode = 1;
