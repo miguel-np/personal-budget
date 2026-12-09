@@ -10,6 +10,11 @@ test('initial setup requires selecting one confirmed local budget before loading
   let activeKey: string | null = null;
   let switchRequests = 0;
 
+  await page.route('**/api/v1/preferences/app', async (route) => {
+    await route.fulfill({ json: { data: {
+      theme: 'system', locale: 'es-ES', setupCompleted: false, analysisHistoryMonths: 12,
+    } } });
+  });
   await page.route('**/api/v1/budgets', async (route) => {
     await route.fulfill({ json: { data: [
       { key: budgetA, name: 'Presupuesto familiar', active: activeKey === budgetA },
