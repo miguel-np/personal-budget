@@ -38,11 +38,12 @@ test('initial setup requires selecting one confirmed local budget before loading
 
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Selecciona un presupuesto local' })).toBeVisible();
-  await expect(page.getByRole('option', { name: 'Presupuesto familiar' })).toBeVisible();
-  await expect(page.getByRole('option', { name: 'Presupuesto personal' })).toBeVisible();
+  const budgetSelect = page.getByLabel('Presupuesto de Actual');
+  await expect(budgetSelect).toBeVisible();
+  await expect(budgetSelect.locator('option')).toHaveCount(2);
   await expect(page.getByRole('heading', { name: 'Prepara tu análisis financiero' })).toHaveCount(0);
 
-  await page.getByLabel('Presupuesto de Actual').selectOption(budgetB);
+  await budgetSelect.selectOption(budgetB);
   await page.getByRole('button', { name: 'Activar presupuesto' }).click();
   await expect(page.getByRole('heading', { name: 'Prepara tu análisis financiero' })).toBeVisible();
   expect(activeKey).toBe(budgetB);

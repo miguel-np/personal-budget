@@ -83,6 +83,7 @@ function BudgetSwitcher() {
       <p className="eyebrow">CONTEXTO FINANCIERO</p>
       <h3 id="budget-switcher-heading">Presupuesto local activo</h3>
       <p className="setting-hint">El estado propio de Personal Budget se mantiene separado para cada presupuesto local de Actual. El cambio cierra la sesión anterior y espera a que Actual confirme el nuevo contexto antes de actualizar la pantalla.</p>
+      <p className="setting-hint">El estado global heredado se asigna al primer presupuesto activado una sola vez; nunca se replica automáticamente a los demás.</p>
       {loading ? <p role="status" className="muted-copy">Consultando presupuestos locales…</p> : (
         <>
           <p className="setting-hint">Activo: <strong>{active?.name ?? 'Ninguno seleccionado'}</strong></p>

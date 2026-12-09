@@ -157,7 +157,7 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
         <section className="content-section setup-wizard" aria-labelledby="budget-selection-heading">
           <p className="eyebrow">CONTEXTO FINANCIERO</p>
           <h1 id="budget-selection-heading">Selecciona un presupuesto local</h1>
-          <p className="setting-hint">Personal Budget mantiene el estado propio separado para cada presupuesto. Solo aparecen los presupuestos locales que Actual confirma como disponibles; no se muestran presupuestos remotos.</p>
+          <p className="setting-hint">Personal Budget mantiene el estado propio separado para cada presupuesto. Solo aparecen los presupuestos locales que Actual confirma como disponibles; no se muestran presupuestos remotos. Los datos globales heredados, si existen, se asignan una sola vez al primer presupuesto que actives y no se copian a los demás.</p>
           {budgets.length > 0 ? (
             <>
               <label className="field-label" htmlFor="initial-budget-selection">Presupuesto de Actual</label>

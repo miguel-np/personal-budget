@@ -94,6 +94,12 @@ npm run restore:actual -- .local/backups/personal-budget-YYYYMMDDTHHMMSSZ.tar.gz
 
 El comando verifica checksum, autenticación, manifiesto e inventario completo. Después reemplaza atómicamente solo `APP_STATE_DIR/budgets/<clave-opaca>`, conservando una copia previa de esa partición. No detiene ni reemplaza Actual, no modifica el estado legado ni cambia el marcador de propiedad, y deja intactas las particiones de los demás presupuestos. No admite restauración selectiva desde v1/v2 porque esos manifiestos no contienen identidad de presupuesto.
 
+### Compatibilidad de backups v1/v2
+
+Los backups v1/v2 mantienen su significado histórico de estado global. La restauración completa los instala en el área heredada `ACTUAL_DATA_DIR`; el primer presupuesto local que se active después puede reclamar esos datos una sola vez mediante el marcador de propiedad. No se asigna automáticamente a todos los presupuestos.
+
+Para evitar una restauración cruzada, el restore v1/v2 falla de forma cerrada si `APP_STATE_DIR/budgets/` ya contiene particiones o si existe un marcador de propietario heredado. En ese caso conserva los archivos sin modificar; primero debe resolverse la pertenencia del estado o utilizarse un backup v3. Los backups v1/v2 no permiten identificar qué presupuesto poseía el estado original.
+
 ## Validación automatizada y límites
 
 La aceptación de CI utiliza un servidor Actual fijado a una versión concreta, dos particiones sintéticas, nueve almacenes JSON por presupuesto, valoraciones diferenciadas, dos justificantes PDF y un estado legado. Genera el backup cifrado, rechaza una clave incorrecta, restaura selectivamente un presupuesto sin alterar el otro, elimina los datos sintéticos y valida la restauración completa. Después compara el inventario de Actual, ambos conjuntos de almacenes y la integridad de los justificantes.
