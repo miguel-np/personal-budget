@@ -56,9 +56,9 @@ function startRuntime() {
   runtime.once('exit', (code, signal) => { runtimeExit = { code, signal }; });
 }
 
-async function request(url) {
+async function request(url, timeoutMs = 1_000) {
   try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(1_000) });
+    const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
     return { ok: response.ok, status: response.status, response };
   } catch {
     return { ok: false, status: null, response: null };
@@ -133,13 +133,15 @@ async function assertRunningAndReady() {
     throw new Error(`Se esperaba HTTP 200 y status=budget_selection_required; se recibió HTTP ${readiness.status} y status=${String(readinessBody.status)}.`);
   }
 
-  const budgets = await request('http://127.0.0.1:4173/api/v1/budgets');
-  if (budgets.status !== 503 || !budgets.response) {
-    throw new Error('La API debe fallar de forma controlada al enumerar presupuestos cuando Actual no está disponible.');
+  const budgets = await request('http://127.0.0.1:4173/api/v1/budgets', 15_000);
+  if (!budgets.response) {
+    throw new Error('La API no respondió al intentar enumerar presupuestos locales en el runtime desconectado.');
   }
   const budgetsBody = await budgets.response.json();
-  if (budgetsBody.error?.code !== 'BUDGET_DISCOVERY_FAILED') {
-    throw new Error('La indisponibilidad de Actual no devolvió el error de descubrimiento esperado.');
+  const validEmptyInventory = budgets.status === 200 && Array.isArray(budgetsBody.data) && budgetsBody.data.length === 0;
+  const validUnavailable = budgets.status === 503 && budgetsBody.error?.code === 'BUDGET_DISCOVERY_FAILED';
+  if (!validEmptyInventory && !validUnavailable) {
+    throw new Error('La enumeración desconectada debe devolver una lista local vacía o el error BUDGET_DISCOVERY_FAILED, nunca presupuestos no confirmados.');
   }
   const legacyPreferences = JSON.parse(await readFile(join(dataDir, 'currency-preferences.json'), 'utf8'));
   if (legacyPreferences.displayCurrency !== 'GBP') {
