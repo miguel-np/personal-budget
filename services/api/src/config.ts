@@ -137,8 +137,8 @@ export interface AppConfig {
   readonly actualBudgetId?: string;
   /** Active budget's Personal Budget state directory (resolved dynamically by the runtime). */
   readonly actualDataDir: string;
-  readonly actualCacheDir: string;
-  readonly appStateDir: string;
+  readonly actualCacheDir?: string;
+  readonly appStateDir?: string;
   readonly budgetCurrency: string;
   readonly allowedOrigins: readonly string[];
 }

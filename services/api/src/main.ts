@@ -21,9 +21,9 @@ async function main(): Promise<void> {
   const parsedConfig = loadConfig();
   const configPaths = {
     ...parsedConfig,
-    actualDataDir: isAbsolute(parsedConfig.appStateDir) ? parsedConfig.appStateDir : resolve(repositoryRoot, parsedConfig.appStateDir),
-    appStateDir: isAbsolute(parsedConfig.appStateDir) ? parsedConfig.appStateDir : resolve(repositoryRoot, parsedConfig.appStateDir),
-    actualCacheDir: isAbsolute(parsedConfig.actualCacheDir) ? parsedConfig.actualCacheDir : resolve(repositoryRoot, parsedConfig.actualCacheDir),
+    actualDataDir: isAbsolute(parsedConfig.appStateDir ?? parsedConfig.actualDataDir) ? (parsedConfig.appStateDir ?? parsedConfig.actualDataDir) : resolve(repositoryRoot, parsedConfig.appStateDir ?? parsedConfig.actualDataDir),
+    appStateDir: isAbsolute(parsedConfig.appStateDir ?? parsedConfig.actualDataDir) ? (parsedConfig.appStateDir ?? parsedConfig.actualDataDir) : resolve(repositoryRoot, parsedConfig.appStateDir ?? parsedConfig.actualDataDir),
+    actualCacheDir: isAbsolute(parsedConfig.actualCacheDir ?? './.local/actual-api') ? (parsedConfig.actualCacheDir ?? './.local/actual-api') : resolve(repositoryRoot, parsedConfig.actualCacheDir ?? './.local/actual-api'),
   };
   const budgetContext = new BudgetContextManager({
     serverURL: configPaths.actualServerURL,

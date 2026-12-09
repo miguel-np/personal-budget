@@ -141,7 +141,6 @@ export class BudgetContextManager {
   private adapter: ActualBudgetAdapter | null = null;
   private activeBudgetId: string | null = null;
   private activeBudgetKey: string | null = null;
-  private activeBudgetName: string | null = null;
   private localBudgets: LocalBudgetRecord[] = [];
   private switchQueue: Promise<void> = Promise.resolve();
   private initialized = false;
@@ -178,11 +177,17 @@ export class BudgetContextManager {
 
   public async initialize(): Promise<void> {
     if (this.initialized) return;
+    if (resolve(this.options.cacheDirectory) === resolve(this.options.stateDirectory)) {
+      throw new Error('ACTUAL_DATA_DIR and APP_STATE_DIR must be separate directories.');
+    }
     await mkdir(this.options.cacheDirectory, { recursive: true, mode: 0o700 });
     await mkdir(this.options.stateDirectory, { recursive: true, mode: 0o700 });
     const probe = this.createAdapter();
     try {
       this.localBudgets = [...await probe.listLocalBudgets()];
+      if (new Set(this.localBudgets.map((budget) => budget.cloudFileId)).size !== this.localBudgets.length) {
+        throw new BudgetRepositoryError('UPSTREAM_FAILURE', 'Actual Budget returned an ambiguous local budget inventory.');
+      }
       const selected = this.options.initialBudgetId
         ? this.findBudgetByActualId(this.options.initialBudgetId)
         : this.localBudgets.length === 1 ? this.localBudgets[0] ?? null : null;
@@ -244,7 +249,7 @@ export class BudgetContextManager {
         this.adapter = null;
         if (previousId) {
           try { await this.activate(this.findBudgetByActualId(previousId)); }
-          catch { this.adapter = null; this.activeBudgetId = null; this.activeBudgetKey = null; this.activeBudgetName = null; }
+          catch { this.adapter = null; this.activeBudgetId = null; this.activeBudgetKey = null;  }
         } else {
           const probe = this.createAdapter();
           try { await probe.listLocalBudgets(); this.adapter = probe; }
@@ -290,7 +295,6 @@ export class BudgetContextManager {
       this.adapter = candidate;
       this.activeBudgetId = budget.cloudFileId;
       this.activeBudgetKey = key;
-      this.activeBudgetName = setup.activeBudgetName;
     } catch (error) {
       await candidate.close().catch(() => undefined);
       throw error;
