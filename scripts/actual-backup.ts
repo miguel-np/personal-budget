@@ -177,7 +177,7 @@ async function validateExtractedBundle(bundle: string): Promise<BundleManifest> 
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as unknown;
   validateBackupManifest(manifest);
   const typed = manifest as BundleManifest;
-  await validateBudgetStateSnapshot(join(bundle, appStateRoot), typed, { assertDirectory, checksumFile, isMissing });
+  await validateBudgetStateSnapshot(join(bundle, appStateRoot), typed, { assertDirectory, checksumFile });
   return typed;
 }
 
@@ -298,7 +298,7 @@ async function restore(
   const timestamp = new Date().toISOString().replace(/[-:.]/g, '');
   const actualSafetyCopy = dataDir + '.pre-restore-' + timestamp;
   const appStateSafetyCopy = appDataDir + '.pre-restore-' + timestamp;
-  let previouslyPresent: AppStateSnapshot | null = null;
+  let previouslyPresent: Awaited<ReturnType<typeof stateRestore.snapshotAppState>> | null = null;
   let currentActualExists = false;
   let actualStopped = false;
   let oldActualMoved = false;

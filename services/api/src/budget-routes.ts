@@ -13,7 +13,7 @@ interface BudgetRoutesDependencies {
   readonly sanitizedErrorResponse: (error: unknown) => SanitizedErrorResponse;
 }
 
-class FixedWindowRateLimiter {
+export class FixedWindowRateLimiter {
   private windowStartedAt = 0;
   private requests = 0;
   public constructor(
