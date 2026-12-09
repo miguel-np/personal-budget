@@ -134,9 +134,13 @@ async function invokeRecurringCandidates(args) {
    cadenceChanged: candidate.cadenceChanged,
    firstDate: candidate.firstDate,
    lastDate: candidate.lastDate,
+   dates: candidate.dates,
    confidence: 'candidate_only',
+   signals: candidate.signals ?? [],
+   warning: candidate.warnings?.[0] ?? null,
    warnings: candidate.warnings ?? []
   })),
+  sourceRecords: response.sourceRecords ?? null,
   sourceCandidates: candidates.length,
   truncated: candidates.length > args.limit,
   accountScopeLabel: response.accountScope?.label ?? null,

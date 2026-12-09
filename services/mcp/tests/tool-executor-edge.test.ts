@@ -51,6 +51,7 @@ describe('MCP API response boundaries', () => {
       expect(String(request)).toContain('endDate=2026-05-31');
       return new Response(JSON.stringify({
         data: [candidate, { ...candidate, payee: 'Second merchant', currencyCode: 'USD' }],
+        sourceRecords: 135,
         accountScope: { label: 'Selected accounts' },
         notes: ['Native currencies remain separate.']
       }), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -64,6 +65,7 @@ describe('MCP API response boundaries', () => {
     });
 
     expect(result).toMatchObject({
+      sourceRecords: 135,
       sourceCandidates: 2,
       truncated: true,
       accountScopeLabel: 'Selected accounts',

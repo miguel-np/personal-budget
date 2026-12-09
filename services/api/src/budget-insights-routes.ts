@@ -279,6 +279,7 @@ function monthsBefore(date: string, months: number): string {
       });
       return {
         data: candidates,
+        sourceRecords: transactions.length,
         accountScope: scope,
         notes: [
           'Los candidatos se detectan con señales deterministas (beneficiario, frecuencia, importe y fechas) y no garantizan que el gasto se repita.',
