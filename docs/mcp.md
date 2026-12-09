@@ -36,7 +36,7 @@ Todas son de consulta o simulación no persistente. Los esquemas rechazan parám
 | `compare_periods` | `GET /api/v1/reports/summary` | Compara dos periodos (`currentStartDate`, `currentEndDate`, `previousStartDate`, `previousEndDate`). |
 | `get_yearly_overview` | `GET /api/v1/reports/summary` | Resumen de cada mes de un año (2000–2100). |
 | `get_uncategorized_transactions` | `GET /api/v1/transactions` | Hasta 200 movimientos sin categoría: ID, fecha, importe y cuenta; sin conceptos ni notas. |
-| `get_recurring_candidates` | `GET /api/v1/transactions` | Candidatos históricos de recurrencia (`limit` 1–50). Son patrones, no garantías. |
+| `get_recurring_candidates` | `GET /api/v1/insights/recurring` | Candidatos históricos calculados por el detector compartido y separados por cuenta, categoría y divisa nativa (`limit` 1–50). Son patrones, no garantías. |
 | `simulate_budget_change` | `GET /api/v1/reports/summary` | Reducción hipotética de una categoría (`reductionPercent` 0–100); devuelve `isEstimate: true` y `persisted: false`. |
 | `get_financial_findings` | `GET /api/v1/intelligence/findings` | Hallazgos y evidencias de un periodo explícito; omite IDs de cuentas. |
 | `get_budget_alerts` | `GET /api/v1/budget-alerts` | Alertas activas y resumen por categoría de un mes (`month` opcional). |

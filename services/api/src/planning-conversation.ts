@@ -301,7 +301,7 @@ async function preparePlanningScenario(input: PlanningScenarioInput) {
   const monthlyExpenseMinor = draft.monthlyExpenseMajor === null
     ? (goal.selectedGoal?.monthlyExpenseMinor ?? estimate.monthlyExpenseMinor)
     : dependencies.majorToMinor(draft.monthlyExpenseMajor, preferences.displayCurrency, 'gastos mensuales');
-  const recurringCandidates = detectRecurringCandidates(convertedHistory.transactions, {
+  const recurringCandidates = detectRecurringCandidates(historyTransactions, {
     startDate: historyStartDate, endDate: asOfDate,
   });
   const commitments = stored.commitments
