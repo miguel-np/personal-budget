@@ -118,6 +118,68 @@ describe('BudgetContextManager', () => {
     } finally { await restarted.close(); }
   });
 
+
+  it('serializes concurrent discovery so a single local budget activates exactly one adapter', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'budget-context-discovery-'));
+    directories.push(root);
+    let adapterCreations = 0;
+    const oneBudget = { cloudFileId: 'synthetic-only-local-budget', name: 'Only local budget' };
+    const manager = new BudgetContextManager({
+      serverURL: 'http://127.0.0.1:5006',
+      cacheDirectory: join(root, 'cache'),
+      stateDirectory: join(root, 'state'),
+      legacyStateDirectory: join(root, 'legacy'),
+      createAdapter: (budgetId) => {
+        adapterCreations += 1;
+        return {
+          isConfigured: Boolean(budgetId),
+          async listLocalBudgets() { return [oneBudget]; },
+          async getSetupInfo() {
+            return {
+              activeBudgetName: budgetId ? oneBudget.name : null,
+              budgetNameAvailable: true,
+              actualDefaultCurrencyCode: 'EUR',
+              serverVersion: '26.12.0',
+              lastSuccessfulSyncAt: null,
+            };
+          },
+          async close() {},
+        } as unknown as ActualBudgetAdapter;
+      },
+    });
+    try {
+      await manager.initialize();
+      const [first, second] = await Promise.all([manager.refreshBudgets(), manager.refreshBudgets()]);
+      expect(first).toHaveLength(1);
+      expect(second).toHaveLength(1);
+      expect(first[0]?.active).toBe(true);
+      expect(second[0]?.active).toBe(true);
+      expect(adapterCreations).toBe(2);
+      expect(manager.hasActiveBudget).toBe(true);
+    } finally { await manager.close(); }
+  });
+
+  it('releases a newly claimed legacy owner marker when migration validation fails, then retries safely', async () => {
+    const { manager, stateDirectory, legacyStateDirectory } = await setup(true);
+    const [budgetA] = manager.listBudgets();
+    const legacyPreferences = join(legacyStateDirectory, 'app-preferences.json');
+    const ownerMarker = join(stateDirectory, '.legacy-state-owner.json');
+    try {
+      await writeFile(legacyPreferences, '{invalid json');
+      await expect(manager.switchBudget(budgetA!.key)).rejects.toThrow();
+      await expect(readFile(ownerMarker, 'utf8')).rejects.toMatchObject({ code: 'ENOENT' });
+
+      await writeFile(legacyPreferences, JSON.stringify({
+        theme: 'dark', locale: 'es-ES',
+      }));
+      await manager.switchBudget(budgetA!.key);
+      expect(manager.getStateDirectory()).toContain(budgetA!.key);
+      await expect(readFile(join(manager.getStateDirectory(), 'app-preferences.json'), 'utf8')).resolves.toContain('"dark"');
+      const marker = JSON.parse(await readFile(ownerMarker, 'utf8')) as { version?: number; budgetKey?: string };
+      expect(marker).toEqual({ version: 1, budgetKey: budgetA!.key });
+    } finally { await manager.close(); }
+  });
+
   it('fails closed rather than adopting an existing unmarked partition', async () => {
     const { manager, stateDirectory } = await setup();
     const first = manager.listBudgets()[0]!;
