@@ -199,6 +199,9 @@ function mapRecurringCandidates(
     startDate, endDate, minOccurrences: 3, intervalWindowDays: [20, 400],
   }).map((candidate) => ({
     payee: candidate.payee,
+    accountId: candidate.accountId,
+    categoryId: candidate.categoryId,
+    currencyCode: candidate.currencyCode,
     occurrenceCount: candidate.occurrenceCount,
     estimatedIntervalDays: candidate.estimatedIntervalDays,
     estimatedFrequency: candidate.estimatedFrequency,
@@ -480,7 +483,7 @@ export async function loadBudgetImprovementContext(
     summary, monthlyMaps, budget.rows, periodMonths, endMonth, referenceMonths,
   );
   const categoryBreakdown = buildCategoryBreakdown(categories, observations, budget.rows, periodMonths);
-  const recurringCandidates = mapRecurringCandidates(converted.transactions, startDate, endDate);
+  const recurringCandidates = mapRecurringCandidates(rawTransactions, startDate, endDate);
   const activeCommitments = convertActiveCommitments(
     planningData.commitments, preferences, asOfDate, dependencies.planningScopeMatches, accountPreference,
   );

@@ -19,6 +19,26 @@ const transactions = [
  { id: 'synthetic-3', date: '2026-10-01', amount: -1020, account: 'Cuenta sintética', category: null, payee_name: 'Internet' }
 ];
 
+const recurringCandidate = {
+ payee: 'internet',
+ accountId: 'account-1',
+ categoryId: null,
+ currencyCode: 'EUR',
+ occurrenceCount: 3,
+ estimatedIntervalDays: 30,
+ estimatedFrequency: 'mensual',
+ meanAbsoluteAmountMinor: 1020,
+ amountDeviationPercent: 2.94,
+ intervalDeviationPercent: 0,
+ cadenceChanged: false,
+ firstDate: '2026-08-01',
+ lastDate: '2026-10-01',
+ dates: ['2026-08-01', '2026-09-01', '2026-10-01'],
+ confidence: 'candidate_only',
+ signals: ['Tres cargos sintéticos con cadencia mensual.'],
+ warnings: []
+};
+
 function response(data: unknown, status = 200, headers: Record<string, string> = {}) {
  return new Response(JSON.stringify({ data }), { status, headers: { 'content-type': 'application/json', ...headers } });
 }
@@ -27,6 +47,14 @@ function fixtureFetch() {
  return vi.fn(async (request: RequestInfo | URL) => {
   const url = new URL(String(request));
   if (url.pathname.endsWith('/reports/summary')) return response(summary);
+  if (url.pathname.endsWith('/insights/recurring')) {
+   return new Response(JSON.stringify({
+    data: [recurringCandidate],
+    sourceRecords: transactions.length,
+    accountScope: { label: 'Todas las cuentas' },
+    notes: ['Divisa nativa conservada; candidato no confirmado.']
+   }), { headers: { 'content-type': 'application/json' } });
+  }
   if (url.pathname.endsWith('/transactions')) return response(transactions);
   if (url.pathname.endsWith('/intelligence/findings')) return response({ period: {}, currency: 'EUR', accountScope: { label: 'Todas las cuentas' }, findings: [{ id: 'finding-1', type: 'spending', title: 'Hallazgo sintético', explanation: 'Explicación sintética', period: {}, currency: 'EUR', confidence: 0.9, priority: 'low', priorityReason: 'test', impactMinor: 100, metrics: {}, evidence: [], limitations: [], calculatedAt: '2026-10-31', reviewStatus: 'reviewed' }], warnings: [] });
   if (url.pathname.endsWith('/budget-alerts')) return response({ month: '2026-10', currency: 'EUR', alerts: [{ categoryName: 'Comida', metric: 'expense', threshold: 80, observedValue: 90, message: 'Alerta sintética', status: 'active' }], categories: [{ categoryName: 'Comida', budgetedMinor: 10000, spentMinor: 9000, availableMinor: 1000, state: 'warning' }], warnings: [] });
@@ -195,7 +223,10 @@ describe('MCP protocol logic coverage', () => {
   ];
   const results = [];
   for (const [name, args] of cases) results.push(await callTool(handler, name, args));
-  expect(results.every((result) => rpcResult(result).isError === false)).toBe(true);
+  const failingTools = results.flatMap((result, index) => (
+   rpcResult(result).isError === false ? [] : [cases[index]?.[0] ?? 'unknown']
+  ));
+  expect(failingTools, 'MCP tools returned errors: ' + failingTools.join(', ')).toEqual([]);
   expect(asObject(rpcResult(results[5]).structuredContent).candidates).toHaveLength(1);
   expect(asObject(rpcResult(results[6]).structuredContent).persisted).toBe(false);
   expect(asObject(asObject(rpcResult(results[10]).structuredContent).projection).timeline).toHaveLength(1);

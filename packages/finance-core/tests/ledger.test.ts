@@ -36,6 +36,21 @@ describe('normalizeTransactions', () => {
     expect(result).toHaveLength(2);
     expect(result.reduce((sum, entry) => sum + entry.amountMinor, 0)).toBe(-1_000);
   });
+  it('inherits parent payee and category for split lines when children omit them', () => {
+    const child: BudgetTransaction = {
+      id: 'child', account: 'account-1', date: '2026-10-01', amount: -1_000,
+    };
+    const parent = raw({ id: 'parent', payee_name: 'Mercado Norte', category: 'food', is_parent: true,
+      subtransactions: [child] });
+    expect(normalizeTransactions([parent])[0]).toMatchObject({ id: 'child', categoryId: 'food', payeeLabel: 'mercado norte', isSplitLine: true });
+  });
+  it('preserves an explicitly null split category instead of inheriting the parent', () => {
+    const parent = raw({
+      id: 'split-parent-null', category: 'food', is_parent: true,
+      subtransactions: [raw({ id: 'explicitly-uncategorized', category: null })],
+    });
+    expect(normalizeTransactions([parent])[0]?.categoryId).toBeNull();
+  });
   it('marks transfer entries', () => {
     expect(normalizeTransactions([raw({ transfer_id: 'paired-transfer' })])[0]?.isTransfer).toBe(true);
   });

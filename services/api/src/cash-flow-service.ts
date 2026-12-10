@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import {
   convertAmountMinor,
   detectRecurringCandidates,
+  recurringGroupKey,
   expandCommitmentOccurrences,
   normalizeTransactions,
   projectCashFlow,
@@ -176,6 +177,7 @@ function buildCandidateEventsForOne(
   endDate: string,
   actualMatchKeys: ReadonlySet<string>,
   knownCommitmentEvents: readonly CashFlowEvent[],
+  projectionAmountMinor: number,
   target: (event: CashFlowEvent & { readonly candidateId: string }) => void,
 ): string | null {
   if (candidate.estimatedIntervalDays === null || candidate.estimatedIntervalDays <= 0) return null;
@@ -184,7 +186,7 @@ function buildCandidateEventsForOne(
   const firstDate = nextDate;
   let occurrenceIndex = 0;
   while (nextDate <= endDate && occurrenceIndex < 12) {
-    const amountMinor = candidate.meanAbsoluteAmountMinor;
+    const amountMinor = projectionAmountMinor;
     const amountKey = futureMatchKey(nextDate, amountMinor, 'expense');
     const exactActualMatch = actualMatchKeys.has(amountKey + '|' + normalizedActionLabel(candidate.payee));
     const exactCommitmentMatch = knownCommitmentEvents.some((event) =>
@@ -213,6 +215,7 @@ function buildRecurringCandidateEvents(
   actualMatchKeys: ReadonlySet<string>,
   manualEvents: readonly CashFlowEvent[],
   confirmedRecurringEvents: readonly CashFlowEvent[],
+  preferences: CurrencyPreferences,
 ): {
   readonly candidates: Array<{ readonly id: string; readonly [key: string]: unknown }>;
   readonly events: Array<CashFlowEvent & { candidateId: string }>;
@@ -226,19 +229,28 @@ function buildRecurringCandidateEvents(
   const events: Array<CashFlowEvent & { candidateId: string }> = [];
   const knownCommitments = [...manualEvents, ...confirmedRecurringEvents];
   const candidates = detected.map((candidate) => {
-    const normalizedPayee = normalizedActionLabel(candidate.payee);
-    const candidateId = 'rc_' + createHashLike(normalizedPayee + '|' + candidate.firstDate);
-    const nextDate = buildCandidateEventsForOne(
-      candidate, candidateId, asOfDate, endDate, actualMatchKeys, knownCommitments,
+    const candidateId = 'rc_' + createHashLike(recurringGroupKey(candidate) + '|' + candidate.firstDate);
+    const conversion = candidate.currencyCode === null ? null : convertAmountMinor(
+      candidate.meanAbsoluteAmountMinor, candidate.currencyCode, preferences.displayCurrency, asOfDate, preferences.exchangeRates,
+    );
+    const projectionAmountMinor = conversion?.amountMinor ?? null;
+    const warnings = [...candidate.warnings];
+    if (projectionAmountMinor === null || projectionAmountMinor <= 0) {
+      warnings.push('No se proyecta este candidato en el flujo consolidado porque falta una conversión válida desde su divisa nativa a la divisa de análisis.');
+    }
+    const nextDate = projectionAmountMinor === null || projectionAmountMinor <= 0 ? null : buildCandidateEventsForOne(
+      candidate, candidateId, asOfDate, endDate, actualMatchKeys, knownCommitments, projectionAmountMinor,
       (event) => events.push(event),
     );
     return {
-      id: candidateId, payee: candidate.payee, occurrenceCount: candidate.occurrenceCount,
+      id: candidateId, payee: candidate.payee, accountId: candidate.accountId, categoryId: candidate.categoryId,
+      currencyCode: candidate.currencyCode, occurrenceCount: candidate.occurrenceCount,
       estimatedIntervalDays: candidate.estimatedIntervalDays, estimatedFrequency: candidate.estimatedFrequency,
-      meanAbsoluteAmountMinor: candidate.meanAbsoluteAmountMinor, amountDeviationPercent: candidate.amountDeviationPercent,
+      amountDeviationPercent: candidate.amountDeviationPercent, intervalDeviationPercent: candidate.intervalDeviationPercent,
+      cadenceChanged: candidate.cadenceChanged, meanAbsoluteAmountMinor: candidate.meanAbsoluteAmountMinor,
       nextDate,
       upcomingEventsCount: events.filter((event) => event.candidateId === candidateId).length,
-      signals: candidate.signals, warnings: candidate.warnings,
+      signals: candidate.signals, warnings,
     };
   });
   return { candidates, events };
@@ -298,8 +310,8 @@ export async function createCashFlowProjection(
   const rawHistory = await dependencies.transactionsForAccounts(scopedAccounts, historyStart, asOfDate, preferences);
   const convertedHistory = dependencies.convertTransactionsForAnalysis(rawHistory, preferences);
   const recurring = buildRecurringCandidateEvents(
-    convertedHistory.transactions, asOfDate, endDate, ledger.actualMatchKeys,
-    commitments.manualEvents, commitments.confirmedRecurringEvents,
+    rawHistory, asOfDate, endDate, ledger.actualMatchKeys,
+    commitments.manualEvents, commitments.confirmedRecurringEvents, preferences,
   );
   const requestedIds = new Set(parsed.recurringCandidateIds);
   if (!validateCandidateSelection(requestedIds, recurring.candidates)) {
@@ -347,7 +359,7 @@ export async function createCashFlowProjection(
     notes: [
       'Saldo estimado a partir del campo balance_current de Actual; no equivale a saldo bancario disponible, saldo liquidado ni efectivo garantizado.',
       'Las transferencias se incluyen con su signo para proyectar el ámbito seleccionado; las dos patas se compensan si ambas cuentas están dentro del ámbito.',
-      'Los candidatos recurrentes se detectan sobre hasta 800 días de historial convertido; solo se proyectan como hipótesis cuando se seleccionan expresamente.',
+      'Los candidatos recurrentes se detectan sobre hasta 800 días de historial nativo, separados por cuenta, categoría y divisa; se convierten individualmente a la divisa de análisis solo para proyectar y únicamente si hay una tasa válida.',
       'Los compromisos en otra divisa se convierten con la tasa local conocida a la fecha de corte; cuando falta tasa, se excluyen y se advierten, sin tratarlos como cero.',
       ...(parsed.recurringCandidateIds.length > 0 ? ['Se han incorporado como hipótesis los candidatos recurrentes seleccionados; no son obligaciones confirmadas.'] : []),
     ],

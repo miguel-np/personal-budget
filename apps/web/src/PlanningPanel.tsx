@@ -9,6 +9,9 @@ interface Account { id: string; name: string; closed: boolean; }
 interface Category { id: string; name: string; groupId: string; isIncome: boolean; }
 interface RecurringCandidate {
   payee: string;
+  accountId: string;
+  categoryId: string | null;
+  currencyCode: string | null;
   payeeVariants: readonly string[];
   occurrenceCount: number;
   refundsExcluded: number;
@@ -21,6 +24,8 @@ interface RecurringCandidate {
   amountDeviationPercent: number;
   estimatedIntervalDays: number | null;
   estimatedFrequency: string | null;
+  intervalDeviationPercent: number | null;
+  cadenceChanged: boolean;
   confidence: string;
   signals: readonly string[];
   warnings: readonly string[];
@@ -248,10 +253,11 @@ export function PlanningPanel({ currency }: { currency: string }) {
             <h4>Pagos recurrentes detectados ({candidates.length})</h4>
             <p className="section-footnote">Señales deterministas: beneficiario, frecuencia, importe y fechas. Son candidatos, no garantías de que el gasto se repita.</p>
             {candidates.map((candidate) => (
-              <div className="comparison-row" key={candidate.payee}>
-                <div><span>{candidate.payeeVariants[0] ?? candidate.payee}</span><strong>{money(candidate.meanAbsoluteAmountMinor, currency)}</strong></div>
+              <div className="comparison-row" key={[candidate.accountId, candidate.categoryId ?? '', candidate.currencyCode ?? '', candidate.payee].join('|')}>
+                <div><span>{candidate.payeeVariants[0] ?? candidate.payee}</span><strong>{candidate.currencyCode ? money(candidate.meanAbsoluteAmountMinor, candidate.currencyCode) : 'Divisa desconocida'}</strong></div>
                 <div className="comparison-meta">
                   <span>{candidate.occurrenceCount} cargos · {candidate.estimatedFrequency ?? 'cadencia irregular'} · {candidate.firstDate} — {candidate.lastDate}</span>
+                  <span>Cuenta: {accounts.find((account) => account.id === candidate.accountId)?.name ?? 'No disponible'} · Categoría: {categories.find((category) => category.id === candidate.categoryId)?.name ?? 'Sin categoría'} · Divisa nativa: {candidate.currencyCode ?? 'No identificada'}</span>
                   {candidate.warnings.map((warning) => <span key={warning} className="warning-text">{warning}</span>)}
                 </div>
               </div>

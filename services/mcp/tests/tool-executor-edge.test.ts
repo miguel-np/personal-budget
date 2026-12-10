@@ -27,44 +27,69 @@ describe('MCP API response boundaries', () => {
     await expect(invoke('get_monthly_summary', { month: '2026-01' })).rejects.toThrow();
   });
 
-  it('only returns recurring candidates backed by at least three stable monthly records', async () => {
-    const records = [
-      { payee_name: 12, imported_payee: null, date: '2026-01-01', amount: -100 },
-      { imported_payee: 'Fallback merchant', date: '2026-01-01', amount: -1000 },
-      { imported_payee: 'Fallback merchant', date: '2026-01-31', amount: -1020 },
-      { imported_payee: 'Fallback merchant', date: '2026-03-02', amount: -980 },
-      { payee_name: 'Only twice', date: '2026-01-01', amount: -500 },
-      { payee_name: 'Only twice', date: '2026-01-31', amount: -500 },
-      { payee_name: 'Too frequent', date: '2026-01-01', amount: -100 },
-      { payee_name: 'Too frequent', date: '2026-01-11', amount: -100 },
-      { payee_name: 'Too frequent', date: '2026-01-21', amount: -100 },
-      { payee_name: 'Too sparse', date: '2026-01-01', amount: -100 },
-      { payee_name: 'Too sparse', date: '2026-03-02', amount: -100 },
-      { payee_name: 'Too sparse', date: '2026-05-01', amount: -100 },
-      { payee_name: 'Unstable amounts', date: '2026-01-01', amount: -1000 },
-      { payee_name: 'Unstable amounts', date: '2026-01-31', amount: -1000 },
-      { payee_name: 'Unstable amounts', date: '2026-03-02', amount: -2000 },
-      { payee_name: 'Invalid date', date: '2026-02-30', amount: -100 },
-      { payee_name: 'Unsafe amount', date: '2026-02-01', amount: Number.MAX_SAFE_INTEGER + 1 }
-    ];
-    vi.stubGlobal('fetch', vi.fn(async () => apiResponse(records)));
+  it('uses the shared native-currency recurring detector API and returns bounded scoped candidates', async () => {
+    const candidate = {
+      payee: 'Fallback merchant',
+      accountId: 'account-a',
+      categoryId: 'subscriptions',
+      currencyCode: 'EUR',
+      occurrenceCount: 3,
+      estimatedIntervalDays: 30,
+      estimatedFrequency: 'monthly',
+      meanAbsoluteAmountMinor: 1000,
+      amountDeviationPercent: 2,
+      intervalDeviationPercent: 1,
+      cadenceChanged: false,
+      firstDate: '2026-01-01',
+      lastDate: '2026-03-02',
+      confidence: 'candidate_only',
+      warnings: ['Historical pattern only; review before acting.']
+    };
+    const fetchMock = vi.fn(async (request: RequestInfo | URL) => {
+      expect(String(request)).toContain('/api/v1/insights/recurring?');
+      expect(String(request)).toContain('startDate=2026-01-01');
+      expect(String(request)).toContain('endDate=2026-05-31');
+      return new Response(JSON.stringify({
+        data: [candidate, { ...candidate, payee: 'Second merchant', currencyCode: 'USD' }],
+        sourceRecords: 135,
+        accountScope: { label: 'Selected accounts' },
+        notes: ['Native currencies remain separate.']
+      }), { status: 200, headers: { 'content-type': 'application/json' } });
+    });
+    vi.stubGlobal('fetch', fetchMock);
 
     const result = await invoke('get_recurring_candidates', {
       startDate: '2026-01-01',
-      endDate: '2026-05-31'
+      endDate: '2026-05-31',
+      limit: 1
     });
 
     expect(result).toMatchObject({
-      sourceRecords: records.length,
-      truncated: false,
+      sourceRecords: 135,
+      sourceCandidates: 2,
+      truncated: true,
+      accountScopeLabel: 'Selected accounts',
+      warnings: ['Native currencies remain separate.'],
       candidates: [{
         payee: 'Fallback merchant',
+        accountId: 'account-a',
+        categoryId: 'subscriptions',
+        currencyCode: 'EUR',
         occurrenceCount: 3,
         estimatedIntervalDays: 30,
         confidence: 'candidate_only'
       }]
     });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('rejects malformed recurring-candidate API responses', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => apiResponse({ invalid: true })));
+    await expect(invoke('get_recurring_candidates', {
+      startDate: '2026-01-01', endDate: '2026-01-31'
+    })).rejects.toThrow('Invalid recurring-candidates response.');
+  });
+
 
   it('preserves safe defaults when optional findings, improvement and wealth fields are absent', async () => {
     vi.stubGlobal('fetch', vi.fn(async (request: RequestInfo | URL) => {

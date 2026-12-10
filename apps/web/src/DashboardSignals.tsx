@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { comparePeriodValues, getBudgetAlerts, type BudgetSignalCategory } from './financial-signals.js';
 import { formatMoney as sharedFormatMoney } from './finance-format.js';
+import { SmallExpensesPanel, type SmallExpenseNavigationGroup } from './SmallExpensesPanel.js';
 
 interface Account {
   readonly id: string;
@@ -28,7 +29,6 @@ interface BudgetData {
   readonly month: string;
   readonly categories: readonly BudgetSignalCategory[];
 }
-
 interface ApiPayload<T> {
   readonly data?: T;
   readonly error?: { readonly message?: string };
@@ -44,7 +44,7 @@ interface DashboardSignalsProps {
   readonly summary: Summary;
   readonly comparison: Pick<Summary, 'startDate' | 'endDate' | 'incomeMinor' | 'expenseMinor' | 'savingsMinor' | 'savingsRatePercent'> | null;
   readonly reloadKey: number;
-  readonly onNavigate: (href: string) => void;
+  readonly onNavigate: (target: string | SmallExpenseNavigationGroup) => void;
   readonly onQuickRegister: (kind: QuickRegisterKind) => void;
 }
 
@@ -81,6 +81,7 @@ export function DashboardSignals({
   const [budgetError, setBudgetError] = useState('');
   const budgetMonth = useMemo(localMonth, [reloadKey]);
   const activeIds = useMemo(() => new Set(activeAccountIds), [activeAccountIds]);
+  const activeAccountScopeKey = [...activeAccountIds].sort().join('|');
   const scopedOpenAccounts = accounts.filter((account) => !account.closed && activeIds.has(account.id));
   const knownBalances = scopedOpenAccounts.filter((account) => account.currentBalanceMinor !== null);
   const offBudgetAccounts = scopedOpenAccounts.filter((account) => account.offBudget);
@@ -108,6 +109,8 @@ export function DashboardSignals({
     });
     return () => controller.abort();
   }, [budgetMonth, reloadKey]);
+
+
 
   const alerts = useMemo(() => getBudgetAlerts(budget?.categories ?? []), [budget]);
   const evaluableCategoryCount = (budget?.categories ?? []).filter((category) =>
@@ -156,6 +159,8 @@ export function DashboardSignals({
       ) : (
         <article className="panel"><EmptyState title="Comparación no disponible" body="No se ha podido obtener el periodo anterior con el mismo ámbito. Los importes actuales se mantienen separados, sin estimar una variación." /></article>
       )}
+
+      <SmallExpensesPanel startDate={summary.startDate} endDate={summary.endDate} accountScopeKey={activeAccountScopeKey} reloadKey={reloadKey} onOpenGroup={(group) => onNavigate(group)} />
 
       <div className="two-column">
         <article className="panel" aria-labelledby="account-signal-heading">

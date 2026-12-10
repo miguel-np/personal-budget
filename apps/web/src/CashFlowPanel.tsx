@@ -4,7 +4,7 @@ import { formatMoney } from './finance-format.js';
 
 interface CashFlowEvent { id: string; date: string; amountMinor: number; source: 'actual_transaction' | 'manual_commitment' | 'confirmed_recurring' | 'recurring_candidate' | 'scenario'; label: string; clearedStatus?: 'cleared' | 'pending' | 'unknown'; isTransfer?: boolean; }
 interface RecurringCandidateEvent extends CashFlowEvent { candidateId: string; }
-interface RecurringCandidate { id: string; payee: string; occurrenceCount: number; estimatedIntervalDays: number | null; estimatedFrequency: string | null; meanAbsoluteAmountMinor: number; amountDeviationPercent: number; nextDate: string | null; upcomingEventsCount: number; signals: readonly string[]; warnings: readonly string[]; }
+interface RecurringCandidate { id: string; payee: string; accountId: string; categoryId: string | null; currencyCode: string | null; occurrenceCount: number; estimatedIntervalDays: number | null; estimatedFrequency: string | null; meanAbsoluteAmountMinor: number; amountDeviationPercent: number; nextDate: string | null; upcomingEventsCount: number; signals: readonly string[]; warnings: readonly string[]; }
 interface CashFlowDay {
   date: string; actualNetChangeMinor: number; actualClearedCount: number; actualPendingCount: number; actualUnknownCount: number; commitmentNetChangeMinor: number; confirmedRecurringNetChangeMinor?: number; recurringCandidateNetChangeMinor?: number; scenarioNetChangeMinor: number;
   totalInflowMinor: number; totalOutflowMinor: number; totalTransferInflowMinor?: number; totalTransferOutflowMinor?: number; netChangeMinor: number; projectedBalanceMinor: number | null;
@@ -141,7 +141,7 @@ export function CashFlowPanel({ currency }: { currency: string }) {
             {(result?.recurringCandidates ?? []).length === 0 ? <p className="muted-copy">No hay candidatos con una cadencia suficiente para estimar próximas fechas.</p> : null}
             {(result?.recurringCandidates ?? []).map((candidate) => (
               <label className="field-label" key={candidate.id}>
-                <span><strong>{candidate.payee}</strong> · {candidate.occurrenceCount} cargos · {candidate.estimatedFrequency ?? 'cadencia incierta'} · media {formatMoney(candidate.meanAbsoluteAmountMinor, currency)} · próximo {candidate.nextDate ?? 'sin fecha estimable'} · {candidate.upcomingEventsCount} evento(s) en el horizonte</span>
+                <span><strong>{candidate.payee}</strong> · {candidate.occurrenceCount} cargos · {candidate.estimatedFrequency ?? 'cadencia incierta'} · media nativa {candidate.currencyCode ? formatMoney(candidate.meanAbsoluteAmountMinor, candidate.currencyCode) : 'sin divisa identificada'} · próximo {candidate.nextDate ?? 'sin fecha convertible/estimable'} · {candidate.upcomingEventsCount} evento(s) en {currency}</span>
                 <input
                   type="checkbox"
                   aria-label={'Incluir ' + candidate.payee + ' como hipótesis'}

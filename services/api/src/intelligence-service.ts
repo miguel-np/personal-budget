@@ -308,7 +308,7 @@ export async function generateIntelligenceData(
     context.scope.accounts, historyStartDate, asOfDate, context.preferences,
   );
   const historyConverted = dependencies.convertTransactionsForAnalysis(historyTransactions, context.preferences);
-  const recurringCandidates = detectRecurringCandidates(historyConverted.transactions, {
+  const recurringCandidates = detectRecurringCandidates(historyTransactions, {
     startDate: historyStartDate, endDate: asOfDate,
   });
   findings.push(...buildRecurringFindings(

@@ -1,4 +1,4 @@
-import { date, period, parse, MAX_OUTPUT } from './tool-definitions.mjs';
+import { period, parse, MAX_OUTPUT } from './tool-definitions.mjs';
 import { base, TIMEOUT } from './runtime-config.mjs';
 
 async function boundedBody(response, maxBytes) {
@@ -112,55 +112,39 @@ async function invokeUncategorizedTransactions(args) {
  };
 }
 
-function recurringPayee(transaction) {
- if (typeof transaction.payee_name === 'string') return transaction.payee_name;
- if (typeof transaction.imported_payee === 'string') return transaction.imported_payee;
- return '';
-}
-
-function groupRecurringTransactions(records) {
- const groups = new Map();
- for (const transaction of records) {
-  const payee = recurringPayee(transaction);
-  const key = payee.trim().toLocaleLowerCase('es').replace(/\s+/g, ' ');
-  if (!key || !date(transaction.date) || !Number.isSafeInteger(transaction.amount)) continue;
-  const group = groups.get(key) ?? { label: payee.slice(0, 100), items: [] };
-  group.items.push({ date: transaction.date, amount: Math.abs(transaction.amount) });
-  groups.set(key, group);
- }
- return groups;
-}
-
-function buildRecurringCandidate(group) {
- const items = group.items.sort((left, right) => left.date.localeCompare(right.date));
- if (items.length < 3) return null;
- const gaps = items.slice(1).map((item, index) => (
-  (Date.parse(item.date + 'T00:00:00Z') - Date.parse(items[index].date + 'T00:00:00Z')) / 86400000
- ));
- const interval = gaps.reduce((total, gap) => total + gap, 0) / gaps.length;
- const mean = items.reduce((total, item) => total + item.amount, 0) / items.length;
- const deviation = mean ? Math.max(...items.map((item) => Math.abs(item.amount - mean) / mean)) : 0;
- if (interval < 20 || interval > 45 || deviation > 0.2) return null;
- return {
-  payee: group.label,
-  occurrenceCount: items.length,
-  estimatedIntervalDays: Math.round(interval),
-  meanAbsoluteAmountMinor: Math.round(mean),
-  dates: items.slice(-12).map((item) => item.date),
-  confidence: 'candidate_only',
-  warning: 'Historical pattern only; future payment is not guaranteed.'
- };
-}
-
 async function invokeRecurringCandidates(args) {
- const records = await rows(args.startDate, args.endDate);
- const candidates = [...groupRecurringTransactions(records).values()]
-  .map(buildRecurringCandidate)
-  .filter(Boolean);
+ const response = await api(q('insights/recurring', {
+  startDate: args.startDate,
+  endDate: args.endDate
+ }));
+ const candidates = response.data;
+ if (!Array.isArray(candidates)) throw Error('Invalid recurring-candidates response.');
  return {
-  candidates: candidates.slice(0, args.limit),
-  sourceRecords: records.length,
-  truncated: records.length >= 200
+  candidates: candidates.slice(0, args.limit).map((candidate) => ({
+   payee: candidate.payee,
+   accountId: candidate.accountId,
+   categoryId: candidate.categoryId ?? null,
+   currencyCode: candidate.currencyCode ?? null,
+   occurrenceCount: candidate.occurrenceCount,
+   estimatedIntervalDays: candidate.estimatedIntervalDays,
+   estimatedFrequency: candidate.estimatedFrequency,
+   meanAbsoluteAmountMinor: candidate.meanAbsoluteAmountMinor,
+   amountDeviationPercent: candidate.amountDeviationPercent,
+   intervalDeviationPercent: candidate.intervalDeviationPercent,
+   cadenceChanged: candidate.cadenceChanged,
+   firstDate: candidate.firstDate,
+   lastDate: candidate.lastDate,
+   dates: candidate.dates,
+   confidence: 'candidate_only',
+   signals: candidate.signals ?? [],
+   warning: candidate.warnings?.[0] ?? null,
+   warnings: candidate.warnings ?? []
+  })),
+  sourceRecords: response.sourceRecords ?? null,
+  sourceCandidates: candidates.length,
+  truncated: candidates.length > args.limit,
+  accountScopeLabel: response.accountScope?.label ?? null,
+  warnings: response.notes ?? []
  };
 }
 

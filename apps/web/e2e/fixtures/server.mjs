@@ -47,7 +47,7 @@ const transactions = Array.from({ length: 22 }, (_, index) => {
     id: 'synthetic-tx-' + (index + 1),
     account: index % 2 === 1 ? secondaryAccount.id : account.id,
     date: iso(date),
-    amount: index === 1 ? 425000 : -(2_500 + index * 100),
+    amount:index===1?425e3:index===2?-300:-2500-index*100,
     category: index === 2 ? null : categories[0].id,
     payee_name: index === 0 ? 'Supermercado sintético' : index === 1 ? 'Ingreso sintético' : index === 2 ? 'Cafetería sin categoría sintética' : 'Compra sintética ' + index,
     imported_payee: '',

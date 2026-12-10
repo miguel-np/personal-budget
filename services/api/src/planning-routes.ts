@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   detectRecurringCandidates,
+  recurringGroupKey,
   estimatePlanningCashFlow,
   expandCommitmentOccurrences,
   normalizeTransactions,
@@ -157,7 +158,7 @@ export async function registerPlanningRoutes(
           status: 'registered', notes: 'Movimiento ya registrado en Actual Budget; esta vista no lo modifica.',
         }));
 
-      const recurringCandidates = detectRecurringCandidates(convertedHistory.transactions, {
+      const recurringCandidates = detectRecurringCandidates(historyTransactions, {
         startDate: historyStartDate, endDate: asOfDate,
       });
       const candidateItems: Array<Record<string, unknown>> = [];
@@ -174,11 +175,12 @@ export async function registerPlanningRoutes(
         const date = nextDate.toISOString().slice(0, 10);
         if (date < monthPeriod.startDate || date > monthPeriod.endDate || date <= asOfDate) continue;
         candidateItems.push({
-          id: 'candidate:' + candidate.payee + '@' + date, source: 'recurring_candidate',
+          id: 'candidate:' + recurringGroupKey(candidate) + '@' + date, source: 'recurring_candidate',
           title: candidate.payeeVariants[0] ?? candidate.payee, date,
+          accountId: candidate.accountId, categoryId: candidate.categoryId,
           amountMinor: Math.round(candidate.meanAbsoluteAmountMinor), direction: 'expense',
           frequency: candidate.estimatedFrequency ?? 'estimated', frequencyLabel: 'Candidato · ' + (candidate.estimatedFrequency ?? 'cadencia estimada'),
-          currency: preferences.displayCurrency, status: 'candidate',
+          currency: candidate.currencyCode ?? preferences.displayCurrency, status: 'candidate',
           notes: 'Estimación estadística sin confirmar. No se añade a las proyecciones ni crea un compromiso automáticamente.',
         });
       }

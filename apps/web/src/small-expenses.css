@@ -1,0 +1,10 @@
+@media (max-width: 620px) {
+  .small-expenses-panel .panel-heading {
+    flex-wrap: wrap;
+  }
+
+  .small-expenses-panel .muted-label {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}

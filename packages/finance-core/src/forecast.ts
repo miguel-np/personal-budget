@@ -1,7 +1,7 @@
 import type { BudgetCategory, BudgetTransaction } from './domain.js';
 import { validatePeriod } from './date-range.js';
 import { normalizeTransactions } from './ledger.js';
-import { detectRecurringCandidates, stableMedian } from './recurring.js';
+import { detectRecurringCandidates, recurringGroupKey, stableMedian } from './recurring.js';
 
 export type ForecastScenario =
   | { readonly type: 'category_reduction'; readonly categoryId: string; readonly percent: number }
@@ -113,10 +113,11 @@ function aggregateMonths(
     byMonth.set(month, aggregate);
   }
   const recurring = detectRecurringCandidates(transactions, options);
-  const recurringPayees = new Set(recurring.map((candidate) => candidate.payee));
+  const recurringGroups = new Set(recurring.map((candidate) => recurringGroupKey(candidate)));
   for (const entry of historyEntries) {
     if (entry.isTransfer || entry.amountMinor >= 0 || !entry.payeeLabel) continue;
-    if (!recurringPayees.has(entry.payeeLabel)) continue;
+    if (!recurringGroups.has(recurringGroupKey({ payee: entry.payeeLabel, accountId: entry.accountId,
+      categoryId: entry.categoryId, currencyCode: entry.currencyCode ?? null }))) continue;
     const aggregate = byMonth.get(monthKey(entry.date));
     if (aggregate) aggregate.recurringExpense += -entry.amountMinor;
   }

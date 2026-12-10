@@ -65,3 +65,34 @@ test('dashboard uses an explicit empty state when budget numbers do not raise al
   await expect(page.getByRole('heading', { name: 'Sin alertas de límite' })).toBeVisible();
   await expect(page.locator('.signal-note').filter({ hasText: 'Las alertas se ordenan primero por exceso' })).toBeVisible();
 });
+
+
+test('dashboard explains small expenses and opens the related source movement', async ({ page }) => {
+  await page.route('**/api/v1/insights/small-expenses**', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ data: {
+        period: { startDate: '2026-10-01', endDate: '2026-10-31' }, thresholdMajor: 5,
+        totalSmallExpenseGroups: 1, returnedGroups: 1, truncatedGroupCount: 0,
+        groups: [{
+          payeeLabel: 'cafeteria sin categoria sintetica', payeeVariants: ['Cafetería sin categoría sintética'],
+          accountId: 'synthetic-account-1', accountName: 'Cuenta sintética', categoryId: null, categoryName: 'Sin categoría',
+          currencyCode: 'EUR', thresholdMinor: 500, occurrenceCount: 1, grossAmountMinor: 300,
+          refundCount: 0, refundAmountMinor: 0, netObservedAmountMinor: 300,
+          firstDate: '2026-10-15', lastDate: '2026-10-15', weeklyEvolution: [], monthlyEvolution: [], annualEvolution: [],
+          recurrence: null, sourceTransactionCount: 1, sourceTransactionIdsTruncated: false, warnings: [],
+        }],
+        limitations: [],
+      } }),
+    });
+  });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Pequeños gastos que se acumulan' })).toBeVisible();
+  await expect(page.getByText(/Bruto observado: 3,00/)).toBeVisible();
+  await expect(page.getByText(/Movimientos fuente: 1/)).toBeVisible();
+  await page.getByRole('button', { name: /Ver movimientos relacionados/ }).click();
+  await expect(page).toHaveURL(/\/movements$/);
+  await expect(page.getByRole('heading', { name: 'Transacciones' })).toBeVisible();
+  await expect(page.getByText('Cafetería sin categoría sintética')).toBeVisible();
+});

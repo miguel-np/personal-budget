@@ -137,4 +137,37 @@ describe('detectRecurringCandidates', () => {
     expect(() => detectRecurringCandidates(transactions, { ...october, maxAmountDeviationPercent: -1 })).toThrow(/maxAmountDeviationPercent/);
     expect(() => detectRecurringCandidates(transactions, { startDate: '2026-12-31', endDate: '2026-01-01' })).toThrow(/startDate/);
   });
+
+  it('keeps recurrence candidates separate by account, category and currency', () => {
+    const transactions = [
+      expense('a1', '2026-01-01', -1000, 'Gym', { account: 'a', category: 'health', currencyCode: 'EUR' }),
+      expense('a2', '2026-02-01', -1000, 'Gym', { account: 'a', category: 'health', currencyCode: 'EUR' }),
+      expense('a3', '2026-03-01', -1000, 'Gym', { account: 'a', category: 'health', currencyCode: 'EUR' }),
+      expense('b1', '2026-01-01', -1000, 'Gym', { account: 'b', category: 'health', currencyCode: 'USD' }),
+      expense('b2', '2026-02-01', -1000, 'Gym', { account: 'b', category: 'health', currencyCode: 'USD' }),
+      expense('b3', '2026-03-01', -1000, 'Gym', { account: 'b', category: 'health', currencyCode: 'USD' }),
+      expense('c1', '2026-01-01', -1000, 'Gym', { account: 'a', category: 'food', currencyCode: 'EUR' }),
+      expense('c2', '2026-02-01', -1000, 'Gym', { account: 'a', category: 'food', currencyCode: 'EUR' }),
+      expense('c3', '2026-03-01', -1000, 'Gym', { account: 'a', category: 'food', currencyCode: 'EUR' }),
+    ];
+    const candidates = detectRecurringCandidates(transactions, october);
+    expect(candidates).toHaveLength(3);
+    expect(new Set(candidates.map((item) => item.accountId + item.categoryId + item.currencyCode)).size).toBe(3);
+  });
+  it('requires three distinct dates for cadence and flags a shifted latest interval', () => {
+    const sparse = [
+      expense('a', '2026-01-01', -1000, 'Sparse'),
+      expense('b', '2026-01-01', -1000, 'Sparse'),
+      expense('c', '2026-02-01', -1000, 'Sparse'),
+    ];
+    expect(detectRecurringCandidates(sparse, october)[0]!.estimatedIntervalDays).toBeNull();
+    const changed = [
+      expense('d', '2026-01-01', -1000, 'Changed'),
+      expense('e', '2026-01-31', -1000, 'Changed'),
+      expense('f', '2026-03-01', -1000, 'Changed'),
+      expense('g', '2026-05-01', -1000, 'Changed'),
+    ];
+    expect(detectRecurringCandidates(changed, october)[0]!.cadenceChanged).toBe(true);
+  });
+
 });

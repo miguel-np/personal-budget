@@ -4,6 +4,7 @@ export * from './currency.js';
 export * from './ledger.js';
 export * from './summary.js';
 export * from './recurring.js';
+export * from './small-expenses.js';
 export * from './category-suggestions.js';
 export * from './forecast.js';
 export * from './planning.js';
