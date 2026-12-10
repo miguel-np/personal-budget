@@ -1,4 +1,4 @@
-import { date, period, parse, MAX_OUTPUT } from './tool-definitions.mjs';
+import { period, parse, MAX_OUTPUT } from './tool-definitions.mjs';
 import { base, TIMEOUT } from './runtime-config.mjs';
 
 async function boundedBody(response, maxBytes) {

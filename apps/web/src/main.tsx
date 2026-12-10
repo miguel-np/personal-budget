@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { AppContainer } from './AppContainer.js';
 import { ConfirmDialogProvider } from './ConfirmDialog.js';
 import './styles.css';
+import './small-expenses.css';
 
 const rootElement = document.getElementById('root');
 if (!rootElement) throw new Error('Missing root element.');
