@@ -37,8 +37,12 @@ describe('normalizeTransactions', () => {
     expect(result.reduce((sum, entry) => sum + entry.amountMinor, 0)).toBe(-1_000);
   });
   it('inherits parent payee and category for split lines when children omit them', () => {
+    const child = raw({ id: 'child' });
+    delete child.category;
+    delete child.payee_name;
+    delete child.imported_payee;
     const parent = raw({ id: 'parent', payee_name: 'Mercado Norte', category: 'food', is_parent: true,
-      subtransactions: [raw({ id: 'child', category: undefined, payee_name: undefined, imported_payee: undefined })] });
+      subtransactions: [child] });
     expect(normalizeTransactions([parent])[0]).toMatchObject({ id: 'child', categoryId: 'food', payeeLabel: 'mercado norte', isSplitLine: true });
   });
   it('preserves an explicitly null split category instead of inheriting the parent', () => {
