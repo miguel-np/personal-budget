@@ -62,7 +62,11 @@ function medianOf(values: readonly number[]): number | null {
 }
 function normalizedPayee(value: string | null | undefined): string {
   return (value ?? '').normalize('NFKD').replace(/\p{M}/gu, '')
-    .toLocaleLowerCase('es').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+    .toLocaleLowerCase('es')
+    .replace(/[^\p{L}\p{N}.\s]/gu, ' ')
+    .replace(/(?<![\p{L}\p{N}])\.|\.(?![\p{L}\p{N}])/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 export function recurringGroupKey(candidate: { readonly payee: string; readonly accountId: string; readonly categoryId: string | null; readonly currencyCode?: string | null | undefined }): string {
   return JSON.stringify([normalizedPayee(candidate.payee), candidate.accountId, candidate.categoryId, normalizeCurrencyCode(candidate.currencyCode)]);
