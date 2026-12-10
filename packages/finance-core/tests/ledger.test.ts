@@ -37,10 +37,9 @@ describe('normalizeTransactions', () => {
     expect(result.reduce((sum, entry) => sum + entry.amountMinor, 0)).toBe(-1_000);
   });
   it('inherits parent payee and category for split lines when children omit them', () => {
-    const child = raw({ id: 'child' });
-    delete child.category;
-    delete child.payee_name;
-    delete child.imported_payee;
+    const child: BudgetTransaction = {
+      id: 'child', account: 'account-1', date: '2026-10-01', amount: -1_000,
+    };
     const parent = raw({ id: 'parent', payee_name: 'Mercado Norte', category: 'food', is_parent: true,
       subtransactions: [child] });
     expect(normalizeTransactions([parent])[0]).toMatchObject({ id: 'child', categoryId: 'food', payeeLabel: 'mercado norte', isSplitLine: true });
