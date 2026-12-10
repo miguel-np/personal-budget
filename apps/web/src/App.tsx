@@ -3,6 +3,7 @@ import { confirmPreferencesReset, type ConfirmFunction } from './settings-confir
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { CategoryBars } from './CategoryBars.js';
 import { DashboardSignals } from './DashboardSignals.js';
+import { createDashboardNavigation } from './small-expense-navigation.js';
 import { GoalsDashboardSummary } from './GoalsDashboardSummary.js';
 import { formatAccountBalance, formatCivilDate, formatMoney as sharedFormatMoney, setFinanceLocale, urlPeriod as p } from './finance-format.js';
 import type { AppPreferences } from './SettingsCenter.js';
@@ -374,18 +375,12 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     setRoute(href);
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
-  function quickRegister(kind: 'income' | 'expense' | 'transfer'): void {
-    setManualQuickRequest((previous) => ({ key: (previous?.key ?? 0) + 1, kind }));
-    setAccountFilter('all');
-    setPage(1);
-    navigateTo('/movements');
-  }
-  function openAccountMovements(target: string | { accountId: string; categoryId: string | null; payeeVariants: readonly string[] }): void {
-    if (typeof target === 'string' && target.startsWith('/')) { navigateTo(target); return; }
-    const group = typeof target === 'string' ? null : target; setAccountFilter(group?.accountId ?? target as string);
-    if (group) { setCategoryFilter(group.categoryId ?? 'all'); setSearchText(group.payeeVariants[0] ?? ''); setUncategorizedOnly(group.categoryId === null); }
-    setPage(1); navigateTo('/movements');
-  }
+
+
+  const { openAccountMovements, quickRegister } = createDashboardNavigation({
+    setAccountFilter, setCategoryFilter, setSearchText, setUncategorizedOnly, setPage, navigateTo,
+    setManualQuickRequest,
+  });
   const pageTitle = NAV_ITEMS.find((item) => item.href === route)?.label ?? 'Resumen';
   const period = useMemo(() => periodFor(mode, anchor, customStart, customEnd), [mode, anchor, customStart, customEnd]);
   const previous = useMemo(() => previousPeriod(mode, period), [mode, period]);

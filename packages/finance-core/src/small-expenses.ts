@@ -251,7 +251,7 @@ function buildSmallExpenseRecurrence(
 function buildSmallExpenseGroup(
   group: GroupAccumulator,
   candidate: ReturnType<typeof detectRecurringCandidates>[number] | undefined,
-  accounts: ReadonlyMap<string, BudgetAccount>,
+  accounts: ReadonlyMap<string, Pick<BudgetAccount, 'id' | 'name'>>,
   categories: ReadonlyMap<string, BudgetCategory>,
   options: SmallExpenseAnalysisOptions,
 ): SmallExpenseGroup {
