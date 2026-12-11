@@ -2,7 +2,9 @@
 
 Este registro conserva la evidencia de aceptación manual transversal. **Una prueba automatizada no cambia por sí sola el estado de una comprobación manual a `Superado`.** Todos los datos de las ejecuciones descritas aquí son sintéticos.
 
-## Corte de evidencia: 2026-12-11
+## Corte de evidencia declarado: 2026-12-11
+
+Los siguientes resultados proceden de un registro previo. En la revisión actual no se ha localizado evidencia independiente de esa ejecución, por lo que sus cifras y su reproducibilidad permanecen sin verificar.
 
 | Campo | Resultado |
 |---|---|
@@ -14,7 +16,7 @@ Este registro conserva la evidencia de aceptación manual transversal. **Una pru
 | Suite navegador | `npm run test:e2e`: 60/60 superados con Chromium y fixtures en loopback. La suite usa un único worker porque el servidor de fixtures es mutable y compartido. |
 | Alcance excluido | No se arrancó Actual, SearXNG ni Docker; no hubo lector de pantalla, zoom real, revisión profesional ni logs de servicios reales. |
 
-La evidencia anterior acredita regresiones sintéticas reproducibles, no aceptación humana ni integración live.
+El registro anterior describe pruebas sintéticas; no acredita aceptación humana ni integración live.
 
 ## A. Interfaz, responsive y accesibilidad
 
@@ -108,4 +110,4 @@ La suite sintética cubre CSV/OFX, previsualización, duplicados, resultado parc
 
 ## Resultado global
 
-**Pendiente.** El corte técnico es reproducible y está en verde, pero no se ha ejecutado ninguna de las comprobaciones que exigen interacción humana, servicios locales consentidos, Docker aislado o revisión jurídica/fiscal competente. Al ejecutar cada fila, añadir fecha, operador, commit/build, versiones, pasos, resultado observado, evidencia redactada y referencia a una incidencia técnica si procede.
+**Pendiente.** El corte técnico anterior no se ha podido verificar en esta revisión y no acredita las comprobaciones que exigen interacción humana, servicios locales consentidos, Docker aislado o revisión jurídica/fiscal competente. Al ejecutar cada fila, añadir fecha, operador, commit/build, versiones, pasos, resultado observado, evidencia redactada y referencia a una incidencia técnica si procede.

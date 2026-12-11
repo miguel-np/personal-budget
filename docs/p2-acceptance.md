@@ -162,7 +162,7 @@ La CI ya ejecuta la aceptación sintética de backup/restore y actualización de
 | Backup, actualización e inventario sintético | Pendiente |
 | Incidencias y referencias a evidencias redactadas | Pendiente |
 
-No cierres #196 hasta registrar los resultados observados en el entorno manual. Los checks verdes de CI acreditan únicamente los escenarios sintéticos que ejecuta el workflow; no acreditan el lector de pantalla, el zoom real ni los logs de una instalación local. El registro de ejecución y la matriz vigente están en [la aceptación manual de #196](manual-acceptance-196.md).
+Aunque #196 figura cerrada, no des por completada la aceptación manual sin registrar los resultados observados. Los checks verdes de CI acreditan únicamente los escenarios sintéticos que ejecuta el workflow; no acreditan el lector de pantalla, el zoom real ni los logs de una instalación local. El registro de ejecución y la matriz vigente están en [la aceptación manual de #196](manual-acceptance-196.md).
 
 ## 6. Condiciones de cierre de las issues
 
