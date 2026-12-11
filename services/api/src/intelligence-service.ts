@@ -20,7 +20,7 @@ import type { CurrencyPreferences } from './currency-preferences.js';
 import { resolveAccountScope } from './account-scope.js';
 import type { AccountScopePreference, AccountScopeMetadata } from './account-scope.js';
 import { readPlanningData } from './planning-store.js';
-import { effectiveFindingReview, readFindingReviewState, readMerchantReview } from './intelligence-store.js';
+import { createMerchantReviewReader, effectiveFindingReview, readFindingReviewState } from './intelligence-store.js';
 import { buildBudgetOverspendFindings, buildCommitmentFindings, buildGoalFindings, buildRecurringFindings } from './intelligence-finding-builders.js';
 
 export interface IntelligenceAnomalyOptions {
@@ -250,15 +250,18 @@ async function finalizeFindings(
   const unique = new Map<string, FinancialFinding>();
   for (const finding of findings) unique.set(finding.id, finding);
   const state = await readFindingReviewState(context.actualDataDir);
+  const reviews = new Map(state.reviews.map((record) => [record.findingId, record]));
+  const accounts = new Map(context.accounts.map((account) => [account.id, account.name]));
+  const readMerchantReview = createMerchantReviewReader(state);
   const validated = sortFinancialFindings([...unique.values()]).map((finding) => {
-      const record = state.reviews.find((item) => item.findingId === finding.id);
+      const record = reviews.get(finding.id);
       const review = effectiveFindingReview(record, finding.fingerprint, asOfDate);
       const merchantReview = finding.metrics.anomalyKind === 'new-payee'
-        ? readMerchantReview(state, finding.identityKey)
+        ? readMerchantReview(finding.identityKey)
         : undefined;
       const relatedTransactions = finding.relatedTransactions?.map((transaction) => ({
         ...transaction,
-        accountName: context.accounts.find((account) => account.id === transaction.accountId)?.name ?? transaction.accountId,
+        accountName: accounts.get(transaction.accountId) ?? transaction.accountId,
       }));
       return validateFinding({
         ...finding,

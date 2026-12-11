@@ -186,6 +186,11 @@ export function readMerchantReview(
   return merchantSnapshot((state.merchantReviews ?? []).find((review) => review.merchantKey === parsedKey));
 }
 
+export function createMerchantReviewReader(state: FindingReviewState): (key: string) => MerchantReviewSnapshot {
+  const records = new Map((state.merchantReviews ?? []).map((record) => [record.merchantKey, record]));
+  return (key) => merchantSnapshot(records.get(merchantKey(key)));
+}
+
 async function writeMerchantReviewState(
   dataDirectory: string,
   state: FindingReviewState,

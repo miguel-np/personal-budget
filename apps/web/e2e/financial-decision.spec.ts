@@ -51,3 +51,41 @@ test('la agenda usa hoy y el mes siguiente incluso para informes históricos', a
   await expect.poll(() => months.length).toBe(4);
   expect(months).toEqual(['current', '2027-01', 'current', '2027-01']);
 });
+
+test('abrir un movimiento previsto usa su identificador, no el título alternativo', async ({ page }) => {
+  const queries: URL[] = [];
+  await page.route('**/ready', (route) => route.fulfill({ json: { data: { status: 'ready' } } }));
+  await page.route('**/api/v1/**', async (route) => {
+    const request = new URL(route.request().url());
+    const summary = {
+      startDate: request.searchParams.get('startDate') ?? '2026-12-01',
+      endDate: request.searchParams.get('endDate') ?? '2026-12-31',
+      currency: 'EUR', incomeMinor: 0, expenseMinor: 0, savingsMinor: 0, savingsRatePercent: null,
+      uncategorizedOutflowMinor: 0, unclassifiedInflowMinor: 0, excludedTransferCount: 0,
+      transactionCount: 0, expensesByCategory: [], incomeByCategory: [], warnings: [],
+      unconvertedTransactionCount: 0, exchangeRatesUsed: [],
+    };
+    let data: unknown;
+    if (request.pathname === '/api/v1/accounts' || request.pathname === '/api/v1/categories') data = [];
+    else if (request.pathname === '/api/v1/preferences/currency') data = { displayCurrency: 'EUR', accountCurrencyOverrides: {}, exchangeRates: [] };
+    else if (request.pathname === '/api/v1/preferences/accounts') data = { mode: 'all', accountIds: [] };
+    else if (request.pathname === '/api/v1/preferences/app') data = { theme: 'light', locale: 'es-ES' };
+    else if (request.pathname === '/api/v1/reports/summary') data = summary;
+    else if (request.pathname === '/api/v1/intelligence/findings') data = { findings: [], warnings: [] };
+    else if (request.pathname === '/api/v1/planning') data = {
+      asOfDate: '2026-12-30', currency: 'EUR',
+      history: { monthlyIncomeMinor: 0, monthlyExpenseMinor: 0, assumptions: [], warnings: [] },
+      calendarItems: [{ id: 'actual:transaction-without-payee', source: 'actual_transaction',
+        title: 'Movimiento registrado', date: '2027-01-02', amountMinor: 100, direction: 'expense', currency: 'EUR' }],
+      warnings: [],
+    };
+    else if (request.pathname === '/api/v1/transactions') { queries.push(request); data = []; }
+    else return route.fulfill({ status: 503, json: { error: { message: 'Servicio sintético no configurado.' } } });
+    await route.fulfill({ json: { data } });
+  });
+  await page.goto(url + '?app=1');
+  await page.getByRole('button', { name: 'Ver movimiento' }).click();
+  await expect.poll(() => queries.at(-1)?.searchParams.get('transactionId')).toBe('transaction-without-payee');
+  expect(queries.at(-1)?.searchParams.has('search')).toBe(false);
+  expect(queries.at(-1)?.searchParams.get('startDate')).toBe('2027-01-02');
+});

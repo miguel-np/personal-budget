@@ -76,8 +76,10 @@ test('dashboard turns existing analyses into traceable financial decisions', asy
   await expect(page.getByRole('heading', { name: 'Decide qué hacer ahora' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Asuntos que necesitan atención' })).toBeVisible();
   await expect(page.getByText('Hay movimientos sintéticos sin categoría en el periodo. No se aplican categorías automáticamente.')).toBeVisible();
-  await page.getByText('Ver evidencia y criterio').click();
-  await expect(page.getByText(/Fuente: finance-core\.normalizeTransactions/)).toBeVisible();
+  const uncategorizedFinding = page.locator('.decision-item')
+    .filter({ hasText: 'Hay movimientos sintéticos sin categoría en el periodo.' });
+  await uncategorizedFinding.getByText('Ver evidencia y criterio').click();
+  await expect(uncategorizedFinding.getByText(/Fuente: finance-core\.normalizeTransactions/)).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Próximos compromisos y previsión' })).toBeVisible();
   await expect(page.getByText('Compromiso sintético')).toBeVisible();
   await page.getByRole('button', { name: 'Ver movimientos' }).click();
