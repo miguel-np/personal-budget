@@ -154,6 +154,59 @@ function snoozeDate(days: number): string {
   return value.toISOString().slice(0, 10);
 }
 
+function FindingsPagination({ pagination, offset, loading, onChange }: {
+  pagination: FindingsPayload['pagination'];
+  offset: number;
+  loading: boolean;
+  onChange: (offset: number) => void;
+}) {
+  if (!pagination || pagination.total <= pagination.limit) return null;
+  return (
+    <nav className="tool-actions" aria-label="Páginas de hallazgos">
+      <button type="button" className="button secondary" disabled={offset === 0 || loading} onClick={() => onChange(Math.max(0, offset - pagination.limit))}>Anterior</button>
+      <span>{offset + 1}–{Math.min(offset + pagination.limit, pagination.total)} de {pagination.total}</span>
+      <button type="button" className="button secondary" disabled={offset + pagination.limit >= pagination.total || loading} onClick={() => onChange(offset + pagination.limit)}>Siguiente</button>
+    </nav>
+  );
+}
+
+function FindingsState({ notice, actionError, loading, error, findingsCount, payload, onRetry }: {
+  notice: string;
+  actionError: string;
+  loading: boolean;
+  error: string;
+  findingsCount: number;
+  payload: FindingsPayload | null;
+  onRetry: () => void;
+}) {
+  return <>
+    {notice ? <p className="form-alert success" role="status">{notice}</p> : null}
+    {actionError ? <p className="form-alert error" role="alert">{actionError}</p> : null}
+    {loading ? <div className="loading-state" role="status"><span className="spinner" aria-hidden="true" /> Calculando hallazgos locales…</div> : null}
+    {!loading && error ? (
+      <div className="notice notice-error" role="alert">
+        <div><strong>No se ha podido cargar la inteligencia financiera</strong><p>{error}</p></div>
+        <button className="button secondary" type="button" onClick={onRetry}>Reintentar</button>
+      </div>
+    ) : null}
+    {!loading && !error && findingsCount === 0 ? (
+      <div className="empty-state">
+        <span className="empty-symbol" aria-hidden="true" />
+        <h3>{(payload?.findings.length ?? 0) === 0 ? 'Sin hallazgos para este periodo' : 'No hay hallazgos con estos filtros'}</h3>
+        <p>{(payload?.warnings.length ?? 0) > 0
+          ? 'No se ha detectado evidencia suficiente para generar hallazgos activos. Consulta las limitaciones del análisis.'
+          : 'No se han activado las reglas deterministas disponibles. Esto no significa que no exista ningún riesgo financiero.'}</p>
+      </div>
+    ) : null}
+    {payload?.warnings.length ? (
+      <details className="intelligence-warnings">
+        <summary>Limitaciones del análisis ({payload.warnings.length})</summary>
+        <ul>{payload.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
+      </details>
+    ) : null}
+  </>;
+}
+
 export function FinancialIntelligencePanel({
   startDate, endDate, refreshKey, onNavigate,
 }: {
@@ -392,38 +445,8 @@ export function FinancialIntelligencePanel({
         </div>
       </div>
 
-      {notice ? <p className="form-alert success" role="status">{notice}</p> : null}
-      {actionError ? <p className="form-alert error" role="alert">{actionError}</p> : null}
-      {loading ? <div className="loading-state" role="status"><span className="spinner" aria-hidden="true" /> Calculando hallazgos locales…</div> : null}
-      {!loading && error ? (
-        <div className="notice notice-error" role="alert">
-          <div><strong>No se ha podido cargar la inteligencia financiera</strong><p>{error}</p></div>
-          <button className="button secondary" type="button" onClick={() => setReloadKey((value) => value + 1)}>Reintentar</button>
-        </div>
-      ) : null}
-      {!loading && !error && findings.length === 0 ? (
-        <div className="empty-state">
-          <span className="empty-symbol" aria-hidden="true" />
-          <h3>{(payload?.findings.length ?? 0) === 0 ? 'Sin hallazgos para este periodo' : 'No hay hallazgos con estos filtros'}</h3>
-          <p>{(payload?.warnings.length ?? 0) > 0
-            ? 'No se ha detectado evidencia suficiente para generar hallazgos activos. Consulta las limitaciones del análisis.'
-            : 'No se han activado las reglas deterministas disponibles. Esto no significa que no exista ningún riesgo financiero.'}</p>
-        </div>
-      ) : null}
-
-      {payload?.warnings.length ? (
-        <details className="intelligence-warnings">
-          <summary>Limitaciones del análisis ({payload.warnings.length})</summary>
-          <ul>{payload.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
-        </details>
-      ) : null}
-      {payload?.pagination && payload.pagination.total > payload.pagination.limit ? (
-        <nav className="tool-actions" aria-label="Páginas de hallazgos">
-          <button type="button" className="button secondary" disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - payload.pagination!.limit))}>Anterior</button>
-          <span>{offset + 1}–{Math.min(offset + payload.pagination.limit, payload.pagination.total)} de {payload.pagination.total}</span>
-          <button type="button" className="button secondary" disabled={offset + payload.pagination.limit >= payload.pagination.total || loading} onClick={() => setOffset(offset + payload.pagination!.limit)}>Siguiente</button>
-        </nav>
-      ) : null}
+      <FindingsState notice={notice} actionError={actionError} loading={loading} error={error} findingsCount={findings.length} payload={payload} onRetry={() => setReloadKey((value) => value + 1)} />
+      <FindingsPagination pagination={payload?.pagination} offset={offset} loading={loading} onChange={setOffset} />
 
       <div className="intelligence-list">
         {!loading && !error ? findings.map((finding) => (

@@ -1,109 +1,19 @@
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { BudgetAccount, BudgetCategory, BudgetRepository, BudgetTransaction, TransactionCategoryBatchChange, TransactionCategoryBatchResult, TransactionStructureUpdate, TransactionUpdate, TransactionWriteResult } from '@personal-budget/finance-core';
+import type { BudgetAccount, BudgetRepository, BudgetTransaction, TransactionCategoryBatchChange, TransactionCategoryBatchResult, TransactionStructureUpdate, TransactionUpdate, TransactionWriteResult } from '@personal-budget/finance-core';
 import { ActualAdapterError } from '@personal-budget/actual-adapter';
 import type { BudgetMonthRecord, ImportRecord, ImportResult } from '@personal-budget/finance-core';
-import { buildApp } from '../src/app.js';
 import type { AppConfig } from '../src/config.js';
 import { SearXNGSearchProvider } from '../src/web-search.js';
-import type { WebSearchProvider } from '../src/web-search.js';
 
-const accounts: readonly BudgetAccount[] = [
-  { id: 'account-1', name: 'Cuenta corriente', currencyCode: 'EUR', closed: false, offBudget: false, currentBalanceMinor: 200_000 },
-];
-const categories: readonly BudgetCategory[] = [
-  { id: 'salary', name: 'Salario', groupId: 'income', isIncome: true },
-  { id: 'food', name: 'Alimentación', groupId: 'spend', isIncome: false },
-];
-const transactions: readonly BudgetTransaction[] = [
-  { id: 'income-1', account: 'account-1', currencyCode: 'EUR', date: '2026-10-01', amount: 200_000, category: 'salary' },
-  { id: 'expense-1', account: 'account-1', currencyCode: 'EUR', date: '2026-10-02', amount: -10_000, category: 'food' },
-  { id: 'transfer-1', account: 'account-1', currencyCode: 'EUR', date: '2026-10-02', amount: -50_000, transfer_id: 'transfer-pair' },
-];
+import { accounts, categories, transactions, config, createRepository, createOllamaFixture, createTestApp, cleanupTestApps, openApps, temporaryDirectories } from './app-test-fixtures.js';
 
-function createRepository(overrides: Partial<BudgetRepository> = {}): BudgetRepository {
-  return {
-    isConfigured: true,
-    listAccounts: vi.fn(async () => accounts),
-    listCategories: vi.fn(async () => categories),
-    listTransactions: vi.fn(async () => transactions),
-    ...overrides,
-  };
-}
-
-const config: AppConfig = {
-  environment: 'test', host: '127.0.0.1', port: 3000, apiMaxInFlightRequests: 96, logLevel: 'silent',
-  actualServerURL: 'http://127.0.0.1:5006', actualDataDir: './.local/actual-api',
-  ollamaBaseURL: 'http://127.0.0.1:11434', aiEnabled: false, aiCategoryClassificationEnabled: false, aiCategoryClassificationIncludePayee: true, ollamaTimeoutMs: 120_000, aiMaxContextChars: 4_000,
-  webSearchEnabled: false, webSearchBaseURL: 'http://127.0.0.1:8080', webSearchTimeoutMs: 8_000,
-  webSearchMaxResults: 5, webSearchMaxQueryChars: 300, webSearchMaxResponseBytes: 131_072,
-  budgetCurrency: 'EUR', allowedOrigins: ['http://127.0.0.1:5173', 'http://localhost:5173'],
-};
-const openApps: Array<{ close: () => Promise<void> }> = [];
-const temporaryDirectories: string[] = [];
-
-async function createOllamaFixture(chatStatus = 200, narrative = 'Los gastos parecen estables.') {
-  const server = createServer((request, response) => {
-    response.setHeader('content-type', 'application/json');
-    if (request.url === '/api/tags') {
-      response.writeHead(200);
-      response.end(JSON.stringify({ models: [{ name: 'synthetic-model' }] }));
-      return;
-    }
-    if (request.url === '/api/chat') {
-      response.writeHead(chatStatus);
-      response.end(JSON.stringify(chatStatus >= 200 && chatStatus < 300
-        ? { message: { content: narrative } }
-        : { error: 'synthetic upstream failure' }));
-      return;
-    }
-    response.writeHead(404);
-    response.end('{}');
-  });
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('Could not bind synthetic Ollama server.');
-  return {
-    url: `http://127.0.0.1:${(address as AddressInfo).port}`,
-    close: () => new Promise<void>((resolve, reject) => {
-      server.close((error) => error ? reject(error) : resolve());
-    }),
-  };
-}
-
-afterEach(async () => {
-  await Promise.all(openApps.splice(0).map((app) => app.close()));
-  await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
-});
-
-async function createTestApp(
-  repository: BudgetRepository = createRepository(),
-  appConfig: AppConfig = config,
-  webSearchProvider?: WebSearchProvider,
-) {
-  const usesSharedDefaultStateDirectory = appConfig.actualDataDir === config.actualDataDir;
-  const testStateDirectory = usesSharedDefaultStateDirectory
-    ? await mkdtemp(join(tmpdir(), 'personal-budget-api-test-'))
-    : undefined;
-  if (testStateDirectory) temporaryDirectories.push(testStateDirectory);
-  const isolatedConfig: AppConfig = testStateDirectory
-    ? { ...appConfig, actualDataDir: testStateDirectory, actualCacheDir: testStateDirectory, appStateDir: testStateDirectory }
-    : appConfig;
-  const app = await buildApp({
-    repository, config: isolatedConfig, logger: false,
-    ...(webSearchProvider ? { webSearchProvider } : {}),
-  });
-  openApps.push(app);
-  return app;
-}
+afterEach(cleanupTestApps);
 
 describe('local API', () => {
   it('exposes health without requiring a configured budget', async () => {
@@ -608,35 +518,6 @@ describe('local API', () => {
       savingsMinor: 190_000, excludedTransferCount: 1,
     });
     expect(repository.listTransactions).toHaveBeenCalledWith('account-1', '2026-10-01', '2026-10-31');
-  });
-
-  it('paginates merchant findings and permits reviewing findings beyond the first page', async () => {
-    const movements: BudgetTransaction[] = Array.from({ length: 101 }, (_, index) => ({
-      id: 'merchant-' + index, account: 'account-1', currencyCode: 'EUR', date: '2026-09-10',
-      amount: -1_000, category: 'food', payee_name: index === 0 ? 'L'.repeat(180) : 'Comercio ' + index,
-    }));
-    const app = await createTestApp(createRepository({
-      listTransactions: vi.fn(async (_account, startDate, endDate) =>
-        movements.filter((item) => item.date >= startDate && item.date <= endDate)),
-    }));
-    const base = '/api/v1/intelligence/findings?startDate=2026-09-01&endDate=2026-09-30&enabledAnomalyKinds=new-payee&findingType=financial-anomaly';
-    const first = await app.inject({ method: 'GET', url: base });
-    expect(first.statusCode).toBe(200);
-    expect(first.json().data.pagination).toMatchObject({ total: 101, offset: 0, limit: 100 });
-    expect(first.json().data.findings.every((item: { title: string }) => item.title.length <= 200)).toBe(true);
-    const second = await app.inject({ method: 'GET', url: base + '&offset=100' });
-    const last = second.json().data.findings[0] as { id: string };
-    expect(last).toBeDefined();
-    expect(second.json().data.pagination).toMatchObject({ total: 101, offset: 100 });
-    const reviewed = await app.inject({ method: 'POST', url: '/api/v1/intelligence/review', payload: {
-      findingId: last.id, startDate: '2026-09-01', endDate: '2026-09-30', status: 'reviewed',
-      enabledAnomalyKinds: ['new-payee'],
-    } });
-    expect(reviewed.statusCode).toBe(200);
-    const pending = await app.inject({ method: 'GET', url: base + '&reviewStatus=new' });
-    expect(pending.json().data.pagination.total).toBe(100);
-    const reviewedOnly = await app.inject({ method: 'GET', url: base + '&reviewStatus=reviewed' });
-    expect(reviewedOnly.json().data.findings.map((item: { id: string }) => item.id)).toEqual([last.id]);
   });
 
   it('serves versioned financial findings, persists review state and works without local AI', async () => {

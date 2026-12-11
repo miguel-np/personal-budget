@@ -4,8 +4,10 @@ import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { CategoryBars } from './CategoryBars.js';
 import { DashboardSignals } from './DashboardSignals.js';
 import { FinancialDecisionCenter } from './FinancialDecisionCenter.js';
+import { createFindingNavigation } from './finding-navigation.js';
+import { PeriodPanel, type PeriodMode } from './PeriodPanel.js';
 import { createDashboardNavigation } from './small-expense-navigation.js';
-import { formatAccountBalance, formatCivilDate, formatMoney as sharedFormatMoney, setFinanceLocale, urlPeriod as p } from './finance-format.js';
+import { formatAccountBalance, formatMoney as sharedFormatMoney, setFinanceLocale, urlPeriod as p } from './finance-format.js';
 import type { AppPreferences } from './SettingsCenter.js';
 
 const AccountsPanel = lazy(() => import('./AccountsPanel.js').then((module) => ({ default: module.AccountsPanel })));
@@ -22,7 +24,6 @@ const SettingsCenter = lazy(() => import('./SettingsCenter.js').then((module) =>
 const WealthDocumentsPanel = lazy(() => import('./WealthDocumentsPanel.js').then((module) => ({ default: module.WealthDocumentsPanel })));
 
 type ConnectionState = 'checking' | 'connected' | 'unconfigured' | 'error';
-type PeriodMode = 'day' | 'month' | 'year' | 'custom';
 type SortKey = 'date' | 'amount' | 'description';
 
 interface Account {
@@ -251,7 +252,6 @@ async function apiData<T>(url: string, signal?: AbortSignal): Promise<T> {
   return payload.data === undefined ? payload as T : payload.data;
 }
 function formatMoney(amountMinor: number, currency: string): string { return sharedFormatMoney(amountMinor, currency); }
-function displayDate(value: string): string { return formatCivilDate(value); }
 function queryFor(period: Period): string {
   return '?startDate=' + encodeURIComponent(period.startDate) + '&endDate=' + encodeURIComponent(period.endDate);
 }
@@ -378,38 +378,10 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
-  function openFindingSource(
-    target: '/reports' | '/movements' | '/budgets' | '/planning' | '/goals',
-    findingPeriod: Period,
-    transactionIds: readonly string[] = [],
-  ): void {
-    if (target === '/movements') {
-      setMode('custom');
-      setCustomStart(findingPeriod.startDate);
-      setCustomEnd(findingPeriod.endDate);
-      setAccountFilter('all');
-      setCategoryFilter('all');
-      setSearchText('');
-      setUncategorizedOnly(false);
-      setPage(1);
-      setFindingTransactionIds([...new Set(transactionIds)].slice(0, 50));
-    } else {
-      setFindingTransactionIds([]);
-    }
-    navigateTo(target);
-  }
-
-  function openPlannedMovement(item: { id: string; date: string }): void {
-    setMode('day');
-    setAnchor(item.date);
-    setAccountFilter('all');
-    setCategoryFilter('all');
-    setSearchText('');
-    setUncategorizedOnly(false);
-    setPage(1);
-    setFindingTransactionIds(item.id.startsWith('actual:') ? [item.id.slice('actual:'.length)] : []);
-    navigateTo('/movements');
-  }
+  const { openFindingSource, openPlannedMovement } = createFindingNavigation({
+    setMode, setAnchor, setCustomStart, setCustomEnd, setAccountFilter, setCategoryFilter,
+    setSearchText, setUncategorizedOnly, setPage, setFindingTransactionIds, navigateTo,
+  });
 
 
   const { openAccountMovements, quickRegister } = createDashboardNavigation({
@@ -752,33 +724,8 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
             </section>
             {route === '/movements' && movementOperationNotice ? <p className="form-alert success" role="status">{movementOperationNotice}</p> : null}
             {(route === '/' || route === '/reports' || route === '/movements') && (
-              <section className="period-panel" aria-label="Periodo de consulta">
-                <div className="period-modes" role="group" aria-label="Tipo de periodo">
-                  {(['day', 'month', 'year', 'custom'] as const).map((value) => (
-                    <button key={value} type="button" className={'mode-button' + (mode === value ? ' selected' : '')} aria-pressed={mode === value}
-                      onClick={() => updateMode(value)}>{value === 'day' ? 'Día' : value === 'month' ? 'Mes' : value === 'year' ? 'Año' : 'Personalizado'}</button>
-                  ))}
-                </div>
-                <div className="period-fields">
-                  {mode !== 'custom' ? <label className="field-label">{mode === 'year' ? 'Selecciona una fecha del año' : mode === 'month' ? 'Selecciona un mes' : 'Selecciona un día'}
-                    <input type={mode === 'year' ? 'number' : mode === 'month' ? 'month' : 'date'}
-                      min={mode === 'year' ? '1900' : undefined} max={mode === 'year' ? '9999' : undefined}
-                      value={mode === 'year' ? anchor.slice(0, 4) : mode === 'month' ? anchor.slice(0, 7) : anchor}
-                      onChange={(event) => {
-                        const value = event.currentTarget.value;
-                        if (mode === 'year' && /^\d{4}$/.test(value)) setAnchor(value + '-01-01');
-                        else if (mode === 'month' && /^\d{4}-\d{2}$/.test(value)) setAnchor(value + '-01');
-                        else if (mode === 'day' && /^\d{4}-\d{2}-\d{2}$/.test(value)) setAnchor(value);
-                      }} />
-                  </label> : (
-                    <>
-                      <label className="field-label">Desde<input type="date" value={customStart} onChange={(event) => { setCustomStart(event.currentTarget.value); setPage(1); }} /></label>
-                      <label className="field-label">Hasta<input type="date" value={customEnd} onChange={(event) => { setCustomEnd(event.currentTarget.value); setPage(1); }} /></label>
-                    </>
-                  )}
-                  <p className="period-caption">{displayDate(period.startDate)} — {displayDate(period.endDate)}</p>
-                </div>
-              </section>
+              <PeriodPanel mode={mode} anchor={anchor} customStart={customStart} customEnd={customEnd} period={period}
+                updateMode={updateMode} setAnchor={setAnchor} setCustomStart={setCustomStart} setCustomEnd={setCustomEnd} setPage={setPage} />
             )}
 
             {invalidPeriod ? <ErrorNotice title="Periodo no válido" message="La fecha inicial debe ser anterior o igual a la fecha final." /> : null}
