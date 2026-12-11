@@ -20,9 +20,9 @@ function invalid(): never {
 }
 function canonical(records: readonly ImportRecord[]): string[] {
   return records.map((record) => JSON.stringify({
-    date: record.date, amount: record.amount, payee_name: record.payee_name,
-    imported_payee: record.imported_payee ?? null, category: record.category ?? null,
-    notes: record.notes ?? null, imported_id: record.imported_id,
+    date: record.date, amount: record.amount, payee_name: record.payee_name?.trim() ?? null,
+    imported_payee: record.imported_payee?.trim() ?? null, category: record.category?.trim() ?? null,
+    notes: record.notes ?? null, imported_id: record.imported_id?.trim() ?? null,
   })).sort();
 }
 export async function validateInboxStatement(

@@ -427,10 +427,14 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
         ? await inbox.execute(budget, parsed.inboxId, dryRun, parsed.reviewAcknowledged,
           { accountId: parsed.accountId, sourceFormat: parsed.sourceFormat, sourceCurrencyCode: parsed.sourceCurrencyCode,
             allowUnverifiedCurrency: parsed.allowUnverifiedCurrency, inboxOptions: parsed.inboxOptions, records },
+          records,
           (bytes, format) => validateInboxStatement(bytes, format, parsed.inboxOptions, parsed.accountId, records,
             categories, parsed.sourceFormat, parsed.sourceCurrencyCode),
           performImport, (value) => value.errors.length > 0)
-        : await performImport();
+        : await (async () => {
+          if (!dryRun) await inbox.assertManualImportSafe(budget, records);
+          return performImport();
+        })();
       if (result.errors.length > 0) {
         return reply.code(409).send({
           error: { code: 'IMPORT_RECONCILIATION_FAILED', message: 'Actual Budget reported an import error; check the budget in Actual before retrying.' },

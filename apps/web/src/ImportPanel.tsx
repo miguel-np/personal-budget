@@ -121,7 +121,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
   const fileInputRef = useRef<HTMLInputElement>(null);
   const operationVersion = useRef(0);
   const previewSourceOptions = useRef<ImportSourceOptions | undefined>(undefined);
-  const inboxRecovery = useRef(new Map<string, 'partial' | 'unknown'>());
+  const inboxRecovery = useRef(new Map<string, 'partial' | 'unknown' | 'review'>());
   const [result, setResult] = useState<ImportResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -211,10 +211,6 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     version.current += 1;
     const file = input.files?.[0];
     resetFile();
-    if (inboxId) {
-      setRecoveryState('none');
-      setRecoveryResult(null);
-    }
     if (!file) return;
     const format = classifyFile(file);
     if (!format) {
@@ -365,11 +361,13 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     setBusy(true);
     const previewAccount = accountId;
     const startVersion = version.current;
+    let inboxPreviewSent = false;
     try {
       requireOpenAccount('Selecciona explícitamente una cuenta de destino abierta.');
       const resolved = await resolveRecords(startVersion);
       if (!resolved || startVersion !== version.current || previewAccount !== accountId) return;
       const options = sourceOptions();
+      inboxPreviewSent = Boolean(options?.inboxId);
       const response = await sendImport('/api/v1/import/preview', previewAccount, resolved, options);
       if (startVersion !== version.current || previewAccount !== accountId) return;
       previewSourceOptions.current = options;
@@ -379,6 +377,11 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
       setResult(response);
       setMessage(previewMessage(fileFormat, ofxParsed, resolved.length, response));
     } catch (caught) {
+      if (inboxPreviewSent && inboxId) {
+        inboxRecovery.current.set(inboxId, 'review');
+        setRecoveryState('review');
+        setInboxRefreshKey((key) => key + 1);
+      }
       setError(caught instanceof Error ? caught.message : 'No se ha podido previsualizar la importación.');
     } finally {
       if (operationId === operationVersion.current) setBusy(false);

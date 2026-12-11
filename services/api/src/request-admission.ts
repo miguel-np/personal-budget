@@ -9,6 +9,7 @@ export class RequestAdmissionController {
   private inFlight = 0;
   private exclusive = false;
   private drainWaiter: (() => void) | null = null;
+  private readonly transitionWaiters = new Set<() => void>();
 
   public constructor(public readonly maxInFlight: number) {
     if (!Number.isSafeInteger(maxInFlight) || maxInFlight < 1 || maxInFlight > 128) {
@@ -41,6 +42,28 @@ export class RequestAdmissionController {
     };
   }
 
+  public async acquireAfterTransition(signal: AbortSignal, timeoutMs = 20_000): Promise<(() => void) | null> {
+    if (!this.exclusive) return this.tryAcquire();
+    if (signal.aborted || this.transitionWaiters.size >= this.maxInFlight) return null;
+    await new Promise<void>((resolve) => {
+      const finish = () => {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', finish);
+        this.transitionWaiters.delete(finish);
+        resolve();
+      };
+      const timer = setTimeout(finish, timeoutMs);
+      this.transitionWaiters.add(finish);
+      signal.addEventListener('abort', finish, { once: true });
+    });
+    return signal.aborted ? null : this.tryAcquire();
+  }
+
+  private endExclusive(): void {
+    this.exclusive = false;
+    for (const wake of this.transitionWaiters) wake();
+  }
+
   /**
    * Blocks new requests until in-flight work drains. The bounded wait ensures
    * an abandoned operation cannot lock the local API indefinitely.
@@ -66,14 +89,14 @@ export class RequestAdmissionController {
         });
       }
     } catch (error) {
-      this.exclusive = false;
+      this.endExclusive();
       throw error;
     }
     let released = false;
     return () => {
       if (released) return;
       released = true;
-      this.exclusive = false;
+      this.endExclusive();
     };
   }
 }
@@ -133,7 +156,15 @@ export function registerRequestAdmissionHooks(
     if (pathname === '/health' || pathname === '/ready' || pathname === '/api/v1/setup' ||
         pathname === '/api/v1/budgets' || pathname === '/api/v1/budgets/active') return;
 
-    const releaseLease = admission.tryAcquire();
+    const abort = new AbortController();
+    const onClose = () => abort.abort();
+    reply.raw.once('close', onClose);
+    const releaseLease = await admission.acquireAfterTransition(abort.signal);
+    reply.raw.removeListener('close', onClose);
+    if (abort.signal.aborted) {
+      releaseLease?.();
+      return;
+    }
     if (!releaseLease) {
       return reply.code(503).header('retry-after', '1').send({
         error: {

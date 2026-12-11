@@ -40,6 +40,8 @@ Cada exploración admite como máximo 2.000 entradas de directorio, 200 extracto
 
 Pausar o revocar detiene la vigilancia y el acceso de la bandeja. Al reiniciar o restaurar, las carpetas vuelven a quedar pausadas y hay que activarlas de nuevo. La copia cifrada conserva metadatos de la bandeja, no los extractos originales; tras restaurar, las entradas no importadas requieren revisión antes de confirmar. Si el resultado es parcial o incierto, consulta Actual, vuelve a previsualizar y confirma la revisión manual antes de otro envío.
 
+Para evitar eludir esa revisión al seleccionar el mismo archivo manualmente, la API conserva huellas locales con clave de los identificadores y datos mínimos de las operaciones enviadas. Bloquea una confirmación manual que coincida con una escritura de bandeja pendiente y pide resolverla desde la bandeja. Si se restaura un estado antiguo sin esas huellas, bloquea conservadoramente las confirmaciones manuales mientras exista una revisión incierta. Las coincidencias no prueban duplicidad; pueden requerir una revisión manual aunque sean legítimas.
+
 ### CSV
 
 - El CSV debe ser UTF-8 válido. Se rechazan UTF-16/UTF-32 y bytes inválidos; no se hace conversión silenciosa.

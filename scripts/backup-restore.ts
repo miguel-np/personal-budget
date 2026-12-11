@@ -29,6 +29,7 @@ const inboxEntrySchema = z.object({
   status: z.enum(['new', 'validating', 'prepared', 'review', 'partial', 'unknown', 'confirmed', 'imported']),
   needsReview: z.boolean(),
   previewHash: inboxHex.optional(),
+  writeHashes: z.array(inboxHex).max(4_000).optional(),
 }).strict();
 const inboxSchema = z.object({
   version: z.literal(1),

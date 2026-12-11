@@ -128,6 +128,42 @@ test('cambiar a archivo manual invalida la preview y no conserva inboxId', async
   expect(previews[1]).not.toHaveProperty('inboxOptions');
 });
 
+test('una preview fallida exige revisión tras volver a previsualizar', async ({ page }) => {
+  await mockInbox(page, 'new');
+  let previews = 0;
+  await page.route('**/api/v1/import/preview', async (route) => {
+    previews += 1;
+    if (previews === 1) {
+      await route.fulfill({ status: 503, json: { error: { message: 'Error sintético' } } });
+    } else {
+      await route.fulfill({ json: { data: { added: 1, updated: 0, errors: 0, submitted: 1, dryRun: true } } });
+    }
+  });
+  await page.goto(harnessUrl);
+  await page.getByRole('button', { name: 'Seleccionar sintetico.csv' }).click();
+  await page.locator('.csv-controls-top').getByLabel('Cuenta destino').selectOption('synthetic-account-1');
+  await page.locator('.csv-controls-top').getByLabel('Formato de fecha').selectOption('iso');
+  await page.getByRole('button', { name: 'Validar y previsualizar' }).click();
+  await expect(page.getByText('Error sintético')).toBeVisible();
+  await page.getByRole('button', { name: 'Volver a previsualizar para conciliar' }).click();
+  await expect(page.getByRole('button', { name: 'Confirmar importación (1)' })).toBeDisabled();
+  await page.getByRole('checkbox', { name: /He revisado manualmente el resultado/ }).check();
+  await expect(page.getByRole('button', { name: 'Confirmar importación (1)' })).toBeEnabled();
+});
+
+test('cambiar a selección manual no elimina la revisión pendiente', async ({ page }) => {
+  await mockInbox(page, 'unknown');
+  await page.route('**/api/v1/import/preview', (route) =>
+    route.fulfill({ json: { data: { added: 1, updated: 0, errors: 0, submitted: 1, dryRun: true } } }));
+  await page.goto(harnessUrl);
+  await page.getByRole('button', { name: 'Seleccionar sintetico.csv' }).click();
+  await page.locator('.csv-controls-top').getByLabel('Cuenta destino').selectOption('synthetic-account-1');
+  await page.locator('.csv-controls-top').getByLabel('Formato de fecha').selectOption('iso');
+  await page.getByLabel('Archivo CSV u OFX').setInputFiles({ name: 'manual.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await page.getByRole('button', { name: 'Volver a previsualizar para conciliar' }).click();
+  await expect(page.getByRole('button', { name: 'Confirmar importación (1)' })).toBeDisabled();
+});
+
 test('opciones CSV elegidas se conservan idénticas entre preview y commit', async ({ page }) => {
   const rows = 'date\tdescription\tamount\n2026-10-12\tDuplicado sintético\t12.50\n2026-10-12\tDuplicado sintético\t12.50\n2026-99-99\tRechazado\t1.00\n';
   await page.route('**/api/v1/statement-inbox', (route) => route.fulfill({ json: { data: {

@@ -3,6 +3,7 @@ import { constants } from 'node:fs';
 import { mkdir, open, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
+import type { ImportRecord } from '@personal-budget/finance-core';
 import { StatementDirectory } from './statement-files.js';
 
 const EntrySchema = z.object({
@@ -12,6 +13,7 @@ const EntrySchema = z.object({
   digest: z.string().regex(/^[a-f0-9]{64}$/),
   status: z.enum(['new', 'validating', 'prepared', 'review', 'partial', 'unknown', 'confirmed', 'imported']),
   needsReview: z.boolean(), previewHash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  writeHashes: z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(4_000).optional(),
 }).strict();
 const StateSchema = z.object({
   version: z.literal(1), salt: z.string().regex(/^[a-f0-9]{64}$/), entries: z.array(EntrySchema).max(10_000),
@@ -58,6 +60,22 @@ export class StatementInbox {
   }
   private id(state: State, path: string): string {
     return createHmac('sha256', Buffer.from(state.salt, 'hex')).update(path).digest('hex');
+  }
+  private recordHashes(state: State, records: readonly ImportRecord[]): string[] {
+    return [...new Set(records.flatMap((record) => [
+      ...(record.imported_id ? [this.id(state, 'imported-id\0' + record.imported_id)] : []),
+      ...(record.payee_name ? [this.id(state, 'record\0' + JSON.stringify([record.date, record.amount, record.payee_name.trim()]))] : []),
+    ]))];
+  }
+  async assertManualImportSafe(budget: string, records: readonly ImportRecord[]): Promise<void> {
+    const state = await this.load(budget);
+    const hashes = new Set(this.recordHashes(state, records));
+    if (state.entries.some((entry) =>
+      (entry.needsReview || ['review', 'partial', 'unknown', 'confirmed'].includes(entry.status)) &&
+      (!entry.writeHashes || entry.writeHashes.some((hash) => hashes.has(hash))))) {
+      throw new InboxError('INBOX_REVIEW_REQUIRED',
+        'Hay un extracto pendiente de revisión que puede contener estos movimientos. Revísalo y vuelve a importarlo desde la bandeja.');
+    }
   }
   private async save(budget: string, state: State): Promise<void> {
     const target = join(budget, 'statement-inbox.json');
@@ -260,7 +278,7 @@ export class StatementInbox {
   }
   async execute<T>(
     budget: string, id: string, dryRun: boolean, reviewAcknowledged: boolean,
-    payload: unknown, validate: (bytes: Buffer, format: Entry['format']) => Promise<void>,
+    payload: unknown, records: readonly ImportRecord[], validate: (bytes: Buffer, format: Entry['format']) => Promise<void>,
     run: () => Promise<T>, hasErrors: (result: T) => boolean,
   ): Promise<T> {
       const state = await this.load(budget);
@@ -278,7 +296,8 @@ export class StatementInbox {
           throw new InboxError('INBOX_PREVIEW_REQUIRED', 'Se requiere una previsualización idéntica antes de confirmar.');
         }
         if (requiresReview && !reviewAcknowledged) throw new InboxError('INBOX_REVIEW_REQUIRED', 'Confirma la revisión del resultado anterior.');
-        for (const item of related) { item.status = 'confirmed'; delete item.previewHash; }
+        const writeHashes = this.recordHashes(state, records);
+        for (const item of related) { item.status = 'confirmed'; item.writeHashes = writeHashes; delete item.previewHash; }
         await this.save(budget, state);
         try {
           await this.readEntry(budget, state, entry);
@@ -289,6 +308,7 @@ export class StatementInbox {
           throw error;
         }
       } else {
+        if (entry.status === 'new' && !entry.needsReview && !entry.writeHashes) entry.writeHashes = [];
         entry.needsReview ||= requiresReview;
         for (const item of related) {
           if (item !== entry && item.previewHash) {

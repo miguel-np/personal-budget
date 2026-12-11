@@ -94,6 +94,23 @@ describe.skipIf(process.platform !== 'linux')('statement inbox', () => {
     expect((await f.commit({ ...f.body, reviewAcknowledged: true })).statusCode).toBe(200);
   });
 
+  it('blocks matching manual imports after an uncertain inbox write, including after restart', async () => {
+    const run = vi.fn<ImportOperation>(async (_account, _records, options) => {
+      if (!options.dryRun) throw new Error('uncertain write');
+      return emptyResult;
+    });
+    const f = await fixture(run);
+    expect((await f.preview()).statusCode).toBe(200);
+    expect((await f.commit()).statusCode).toBe(502);
+    await f.app.close();
+    const restarted = await f.start();
+    const manual = { accountId: 'account', records: [{ ...record, imported_id: 'changed-id' }] };
+    const response = await restarted.inject({ method: 'POST', url: '/api/v1/import/commit', payload: manual });
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error.code).toBe('INBOX_REVIEW_REQUIRED');
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
   it('recovers confirmed as unknown after interruption and starts paused', async () => {
     let snapshot = '';
     let state = '';
@@ -212,6 +229,20 @@ describe.skipIf(process.platform !== 'linux')('statement inbox', () => {
     expect((await f.preview(body)).statusCode).toBe(200);
     expect((await f.commit({ ...body, inboxOptions: { ...options, invertSign: true } })).statusCode).toBe(409);
     expect((await f.commit(body)).statusCode).toBe(200);
+  });
+
+  it('accepts a CSV payee whose truncation ends in whitespace', async () => {
+    const name = 'a'.repeat(199) + ' more';
+    const text = `date;description;amount\n2026-01-02;${name};-1.00\n`;
+    const result = await buildCsvRecords([['2026-01-02', name, '-1.00']], [], {
+      accountId: 'account', expectedColumns: 3, columns: csvOptions.columns,
+      dateFormat: 'iso', decimalSeparator: '.', invertSign: false,
+    }, null);
+    const parsedRecords = result.records.map((item) => {
+      if (!item.payee_name) throw new Error('Expected parsed payee');
+      return { ...item, payee_name: item.payee_name.trim() };
+    });
+    await expect(validateInboxStatement(Buffer.from(text), 'csv', csvOptions, 'account', parsedRecords, [], undefined, undefined)).resolves.toBeUndefined();
   });
 
   it('exposes safe actionable scan errors and clears them on a successful scan', async () => {
