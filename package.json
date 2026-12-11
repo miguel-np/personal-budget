@@ -11,13 +11,14 @@
   "workspaces": [
     "packages/app-config",
     "packages/finance-core",
+    "packages/statement-import",
     "services/actual-adapter",
     "services/api",
     "apps/web",
     "services/mcp"
   ],
   "scripts": {
-    "build:libs": "npm run build --workspace=@personal-budget/app-config && npm run build --workspace=@personal-budget/finance-core && npm run build --workspace=@personal-budget/actual-adapter",
+    "build:libs": "npm run build --workspace=@personal-budget/app-config && npm run build --workspace=@personal-budget/finance-core && npm run build --workspace=@personal-budget/statement-import && npm run build --workspace=@personal-budget/actual-adapter",
     "build": "npm run build:libs && npm run build --workspace=@personal-budget/api && npm run build --workspace=@personal-budget/web",
     "typecheck": "npm run build:libs && npm run typecheck --workspace=@personal-budget/api && npm run typecheck --workspace=@personal-budget/web && npm run typecheck --workspace=@personal-budget/mcp && tsc --noEmit -p tsconfig.tests.json",
     "check": "npm run test:scripts && npm run lint && npm run typecheck && npm run test:coverage",

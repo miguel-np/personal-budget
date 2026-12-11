@@ -34,6 +34,7 @@ personal-budget/
 |---|---|---|
 | `packages/app-config` | Validaciones de configuración reutilizadas por la API y Vite. | Depender de workspaces de aplicación o servicios. |
 | `packages/finance-core` | Tipos neutrales, contratos financieros, validaciones y cálculos deterministas. | Depender de React, Fastify o del SDK de Actual. |
+| `packages/statement-import` | Lectura determinista de CSV y OFX compartida por web y API. | Depender de otros workspaces o acceder al libro financiero. |
 | `services/actual-adapter` | Encapsular `@actual-app/api`, mapear datos y errores de Actual. | Propagar tipos crudos del SDK a la web o al núcleo. |
 | `services/api` | Exponer endpoints Fastify, validar entradas, aplicar ámbito y coordinar dominio/adaptador. | Acceder directamente a SQLite de Actual o permitir herramientas arbitrarias a modelos. |
 | `apps/web` | Interfaz React/Vite y consumo de la API local. | Conectarse directamente al almacén financiero o a proveedores externos. |

@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
-  testDir: './e2e',
+  testDir: '../../tests/e2e',
   testMatch: 'statement-inbox.spec.ts',
   workers: 1,
   outputDir: '/tmp/personal-budget-inbox-playwright-' + process.pid,

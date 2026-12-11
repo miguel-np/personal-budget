@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { access, chmod, copyFile, mkdir, readFile, rename, rm, truncate, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildCsvRecords, parseOfx } from '@personal-budget/finance-core';
+import { buildCsvRecords, parseOfx } from '@personal-budget/statement-import';
 import type { BudgetRepository, ImportRecord, ImportResult } from '@personal-budget/finance-core';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';

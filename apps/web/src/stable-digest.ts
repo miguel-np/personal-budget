@@ -1,1 +1,1 @@
-export { stableDigest } from '@personal-budget/finance-core';
+export { stableDigest } from '@personal-budget/statement-import';

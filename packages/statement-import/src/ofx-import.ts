@@ -25,6 +25,13 @@ function fail(message: string): never {
   throw new Error(message);
 }
 
+function unsupportedUnicodeSignature(bytes: Uint8Array): boolean {
+  return (bytes[0] === 0xff && bytes[1] === 0xfe) ||
+    (bytes[0] === 0xfe && bytes[1] === 0xff) ||
+    (bytes[0] === 0x00 && bytes[1] === 0x00) ||
+    (bytes[0] === 0x00 && bytes[1] === 0x3c);
+}
+
 /**
  * Decodes an OFX byte stream based only on its declared charset. The initial
  * header is ASCII-compatible in the supported SGML profiles. No replacement
@@ -35,12 +42,7 @@ export function decodeOfxBytes(bytes: Uint8Array): string {
   if (bytes.byteLength > MAX_OFX_FILE_BYTES) {
     fail('El archivo OFX supera el límite de 350 KB.');
   }
-  if (
-    (bytes[0] === 0xff && bytes[1] === 0xfe) ||
-    (bytes[0] === 0xfe && bytes[1] === 0xff) ||
-    (bytes[0] === 0x00 && bytes[1] === 0x00) ||
-    (bytes[0] === 0x00 && bytes[1] === 0x3c)
-  ) {
+  if (unsupportedUnicodeSignature(bytes)) {
     fail('La codificación UTF-16/UTF-32 no está admitida. Exporta el extracto como UTF-8 o Windows-1252 declarado.');
   }
 
@@ -215,6 +217,76 @@ function selectProfile(source: string): { xml: boolean; profile: OfxParseResult[
   return { xml: true, profile: 'OFX XML 2.x' };
 }
 
+interface OfxRecordCandidate {
+  date: string;
+  amount: number;
+  fitId: string;
+  payee: string;
+  importedPayee: string;
+  memo: string | undefined;
+  checkNumber: string | undefined;
+  referenceNumber: string | undefined;
+  notes: string;
+}
+
+function parseRecordCandidate(block: string, xml: boolean, index: number, rejected: string[]): OfxRecordCandidate | null {
+  const date = parseOfxDate(readTag(block, 'DTPOSTED', xml));
+  const amount = parseOfxAmount(readTag(block, 'TRNAMT', xml));
+  const fitId = boundedText(readTag(block, 'FITID', xml), MAX_TEXT_FIELD_LENGTH);
+  const name = boundedText(readTag(block, 'NAME', xml), MAX_TEXT_FIELD_LENGTH);
+  const memo = boundedText(readTag(block, 'MEMO', xml), MAX_TEXT_FIELD_LENGTH);
+  const checkNumber = boundedText(readTag(block, 'CHECKNUM', xml), 100);
+  const referenceNumber = boundedText(readTag(block, 'REFNUM', xml), 200);
+  if (!date) { rejected.push(`Registro ${index + 1}: fecha DTPOSTED ausente o inválida.`); return null; }
+  if (amount === null) { rejected.push(`Registro ${index + 1}: TRNAMT ausente, cero, ambiguo o fuera de rango.`); return null; }
+  if (!fitId) { rejected.push(`Registro ${index + 1}: falta FITID; no se puede garantizar la deduplicación.`); return null; }
+  const payee = name || memo || '';
+  if (!payee.trim()) { rejected.push(`Registro ${index + 1}: falta NAME y MEMO; no se puede identificar el concepto.`); return null; }
+  if (payee.length > 200) { rejected.push(`Registro ${index + 1}: el concepto supera los 200 caracteres admitidos.`); return null; }
+  const importedPayee = [name, memo && memo !== name ? memo : undefined].filter(Boolean).join(' — ');
+  if (importedPayee.length > MAX_TEXT_FIELD_LENGTH) { rejected.push(`Registro ${index + 1}: NAME y MEMO combinados superan el límite de texto.`); return null; }
+  const notes = [
+    memo && name && memo !== name ? `Memo: ${memo}` : '',
+    checkNumber ? `Cheque: ${checkNumber}` : '',
+    referenceNumber ? `Referencia: ${referenceNumber}` : '',
+  ].filter(Boolean).join(' · ');
+  if (notes.length > 2_000) { rejected.push(`Registro ${index + 1}: los metadatos adicionales superan el límite admitido.`); return null; }
+  return { date, amount, fitId, payee, importedPayee, memo, checkNumber, referenceNumber, notes };
+}
+
+function parseRecords(blocks: readonly RegExpMatchArray[], xml: boolean, accountIdentity: string) {
+  const records: OfxImportRecord[] = [];
+  const rejected: string[] = [];
+  const signatures = new Map<string, string>();
+  let duplicateRecords = 0;
+  let recordsWithoutMemo = 0;
+  for (const [index, blockMatch] of blocks.entries()) {
+    try {
+      const candidate = parseRecordCandidate(blockMatch[1] ?? '', xml, index, rejected);
+      if (!candidate) continue;
+      const { date, amount, fitId, payee, importedPayee, memo, checkNumber, referenceNumber, notes } = candidate;
+      const identityKey = `${accountIdentity}|FITID:${fitId}`;
+      const signature = [date, amount, payee, memo ?? '', checkNumber ?? '', referenceNumber ?? ''].join('\u001f');
+      const prior = signatures.get(identityKey);
+      if (prior !== undefined) {
+        if (prior !== signature) fail('El OFX repite un FITID con datos distintos; se rechaza el archivo completo para evitar conciliaciones ambiguas.');
+        duplicateRecords += 1;
+        continue;
+      }
+      signatures.set(identityKey, signature);
+      if (!memo) recordsWithoutMemo += 1;
+      records.push({
+        date, amount, payee_name: payee, imported_payee: importedPayee,
+        imported_id: 'personal-budget-ofx:' + stableHash(identityKey),
+        ...(notes ? { notes } : {}),
+      });
+    } catch (error) {
+      recordOfxValidationFailure(error, index, rejected);
+    }
+  }
+  return { records, rejected, duplicateRecords, recordsWithoutMemo };
+}
+
 export function parseOfx(input: string): OfxParseResult {
   if (input.length === 0) fail('El archivo OFX está vacío.');
   if (input.length > MAX_OFX_FILE_BYTES) fail('El archivo OFX supera el límite de 350 KB.');
@@ -244,82 +316,7 @@ export function parseOfx(input: string): OfxParseResult {
   const accountIdentity = [bankId, branchId, sourceAccountId].join('|');
 
   const blocks = [...source.matchAll(/<STMTTRN\b[^>]*>([\s\S]*?)<\/STMTTRN\s*>/gi)];
-  const records: OfxImportRecord[] = [];
-  const rejected: string[] = [];
-  const signatures = new Map<string, string>();
-  let duplicateRecords = 0;
-  let recordsWithoutMemo = 0;
-
-  for (const [index, blockMatch] of blocks.entries()) {
-    const block = blockMatch[1] ?? '';
-    try {
-      const date = parseOfxDate(readTag(block, 'DTPOSTED', xml));
-      const amount = parseOfxAmount(readTag(block, 'TRNAMT', xml));
-      const fitId = boundedText(readTag(block, 'FITID', xml), MAX_TEXT_FIELD_LENGTH);
-      const name = boundedText(readTag(block, 'NAME', xml), MAX_TEXT_FIELD_LENGTH);
-      const memo = boundedText(readTag(block, 'MEMO', xml), MAX_TEXT_FIELD_LENGTH);
-      const checkNumber = boundedText(readTag(block, 'CHECKNUM', xml), 100);
-      const referenceNumber = boundedText(readTag(block, 'REFNUM', xml), 200);
-      if (!date) {
-        rejected.push(`Registro ${index + 1}: fecha DTPOSTED ausente o inválida.`);
-        continue;
-      }
-      if (amount === null) {
-        rejected.push(`Registro ${index + 1}: TRNAMT ausente, cero, ambiguo o fuera de rango.`);
-        continue;
-      }
-      if (!fitId) {
-        rejected.push(`Registro ${index + 1}: falta FITID; no se puede garantizar la deduplicación.`);
-        continue;
-      }
-      const payee = name || memo || '';
-      if (!payee.trim()) {
-        rejected.push(`Registro ${index + 1}: falta NAME y MEMO; no se puede identificar el concepto.`);
-        continue;
-      }
-      if (payee.length > 200) {
-        rejected.push(`Registro ${index + 1}: el concepto supera los 200 caracteres admitidos.`);
-        continue;
-      }
-      const importedPayee = [name, memo && memo !== name ? memo : undefined].filter(Boolean).join(' — ');
-      if (importedPayee.length > MAX_TEXT_FIELD_LENGTH) {
-        rejected.push(`Registro ${index + 1}: NAME y MEMO combinados superan el límite de texto.`);
-        continue;
-      }
-      const notes = [
-        memo && name && memo !== name ? `Memo: ${memo}` : '',
-        checkNumber ? `Cheque: ${checkNumber}` : '',
-        referenceNumber ? `Referencia: ${referenceNumber}` : '',
-      ].filter(Boolean).join(' · ');
-      if (notes.length > 2_000) {
-        rejected.push(`Registro ${index + 1}: los metadatos adicionales superan el límite admitido.`);
-        continue;
-      }
-
-      const identityKey = `${accountIdentity}|FITID:${fitId}`;
-      const signature = [date, amount, payee, memo ?? '', checkNumber ?? '', referenceNumber ?? ''].join('\u001f');
-      const prior = signatures.get(identityKey);
-      if (prior !== undefined) {
-        if (prior !== signature) {
-          fail('El OFX repite un FITID con datos distintos; se rechaza el archivo completo para evitar conciliaciones ambiguas.');
-        }
-        duplicateRecords += 1;
-        continue;
-      }
-      signatures.set(identityKey, signature);
-      if (!memo) recordsWithoutMemo += 1;
-      records.push({
-        date,
-        amount,
-        payee_name: payee,
-        imported_payee: importedPayee,
-        imported_id: 'personal-budget-ofx:' + stableHash(identityKey),
-        ...(notes ? { notes } : {}),
-      });
-    } catch (error) {
-      recordOfxValidationFailure(error, index, rejected);
-    }
-  }
+  const { records, rejected, duplicateRecords, recordsWithoutMemo } = parseRecords(blocks, xml, accountIdentity);
 
   const warnings: string[] = [];
   if (!currencyCode) warnings.push('El OFX no declara CURDEF; comprueba manualmente que la divisa coincide con la cuenta destino. No se aplicará conversión.');

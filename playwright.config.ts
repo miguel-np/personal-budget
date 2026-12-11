@@ -20,7 +20,10 @@ export default defineConfig({
     video: 'off',
     ...devices['Desktop Chrome'],
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'chromium-inbox', testDir: './tests/e2e', use: { ...devices['Desktop Chrome'] } },
+  ],
   webServer: [
     {
       command: 'node apps/web/e2e/fixtures/server.mjs',

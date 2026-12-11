@@ -197,7 +197,7 @@ test('CSV import requires preview and explicit confirmation; errors preserve ent
   expect((await (await request.get(fixtureApi + '/__test__/state')).json()).commitCount).toBe(0);
   await request.post(fixtureApi + '/__test__/mode', { data: { failImportPreview: true } });
   await page.getByRole('button', { name: 'Validar y previsualizar' }).click();
-  await expect(page.getByRole('alert').filter({ hasText: 'previsualización sintética ha fallado' })).toBeVisible();
+  await expect(page.getByText('previsualización sintética ha fallado')).toBeVisible();
   await expect(page.getByLabel('Archivo CSV')).toBeAttached();
   await expect(page.getByRole('button', { name: /Confirmar importación/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Confirmar importación/ })).toHaveCount(0);

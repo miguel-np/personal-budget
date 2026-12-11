@@ -1,8 +1,8 @@
 import Fastify, { LogController, type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import helmet from '@fastify/helmet';
-import { convertAmountMinor, isIsoDate, normalizeCurrencyCode, validatePeriod, BudgetRepositoryError } from '@personal-budget/finance-core';
+import { convertAmountMinor, isIsoDate, normalizeCurrencyCode, validatePeriod } from '@personal-budget/finance-core';
 import type { BudgetRepository, BudgetTransaction, FinancialFinding, ImportRecord, PlanningCommitment } from '@personal-budget/finance-core';
-import { z, ZodError } from 'zod';
+import { z } from 'zod';
 import type { AppConfig } from './config.js';
 import { apiContentSecurityPolicy } from './request-boundary.js';
 import { LocalAiClient } from './local-ai.js';
@@ -10,7 +10,7 @@ import { SearXNGSearchProvider } from './web-search.js';
 import type { WebSearchProvider } from './web-search.js';
 import { readCurrencyPreferences } from './currency-preferences.js';
 import type { CurrencyPreferences } from './currency-preferences.js';
-import { AccountScopeError, readAccountScope, resolveAccountScope } from './account-scope.js';
+import { readAccountScope, resolveAccountScope } from './account-scope.js';
 import type { AccountScopePreference, AccountScopeMetadata } from './account-scope.js';
 import type { StoredPlanningCommitment } from './planning-store.js';
 import { registerPortfolioRoutes } from './portfolio-routes.js';
@@ -33,44 +33,11 @@ import { loadBudgetImprovementContext as buildBudgetImprovementContext } from '.
 import { registerIntelligenceRoutes } from './intelligence-routes.js';
 import { registerSimulationRoutes } from './simulation-routes.js';
 import { registerAccountRoutes, registerTransactionRoutes } from './ledger-routes.js';
-import { InboxError, StatementInbox } from './statement-inbox.js';
-import { InboxOptionsSchema, validateInboxStatement } from './statement-validation.js';
+import { StatementInbox } from './statement-inbox.js';
+import { validateInboxStatement } from './statement-validation.js';
+import { ImportRequestSchema, TransferRequestSchema } from './import-schemas.js';
+import { sanitizedErrorResponse } from './api-errors.js';
 
-const ImportRecordSchema = z.object({
-  date: z.string().refine(isIsoDate, 'date must be a valid YYYY-MM-DD date.'),
-  amount: z.number().int().refine(Number.isSafeInteger, 'amount must be a safe integer.').refine((amount) => amount !== 0, 'amount cannot be zero.'),
-  payee_name: z.string().trim().min(1).max(200),
-  imported_payee: z.string().trim().max(500).optional(),
-  category: z.string().trim().min(1).max(128).optional(),
-  notes: z.string().max(2_000).optional(),
-  imported_id: z.string().trim().min(1).max(500),
-}).strict();
-const ImportRequestSchema = z.object({
-  accountId: z.string().trim().min(1).max(128),
-  sourceFormat: z.literal('ofx').optional(),
-  sourceCurrencyCode: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'sourceCurrencyCode must be an ISO-style currency code.').optional(),
-  allowUnverifiedCurrency: z.boolean().optional().default(false),
-  inboxId: z.string().uuid().optional(),
-  reviewAcknowledged: z.boolean().optional().default(false),
-  inboxOptions: InboxOptionsSchema.optional(),
-  records: z.array(ImportRecordSchema).min(1).max(2_000),
-}).strict().superRefine((request, context) => {
-  if (request.sourceFormat !== 'ofx' && (request.sourceCurrencyCode !== undefined || request.allowUnverifiedCurrency)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['sourceFormat'],
-      message: 'OFX currency metadata requires sourceFormat=ofx.',
-    });
-  }
-});
-const TransferRequestSchema = z.object({
-  sourceAccountId: z.string().trim().min(1).max(128),
-  destinationAccountId: z.string().trim().min(1).max(128),
-  date: z.string().refine(isIsoDate, 'date must be a valid YYYY-MM-DD date.'),
-  amountMinor: z.number().int().refine(Number.isSafeInteger, 'amount must be a safe integer.').positive().max(Number.MAX_SAFE_INTEGER),
-  notes: z.string().max(2_000).optional(),
-  importedId: z.string().trim().min(1).max(500),
-}).strict();
 const MAX_REPORT_DAYS = 366 * 5;
 export interface AppDependencies {
   readonly repository: BudgetRepository;
@@ -88,25 +55,6 @@ function isWithinMaximumPeriod(startDate: string, endDate: string): boolean {
   const start = Date.parse(startDate + 'T00:00:00.000Z');
   const end = Date.parse(endDate + 'T00:00:00.000Z');
   return end >= start && Math.floor((end - start) / 86_400_000) <= MAX_REPORT_DAYS;
-}
-
-function sanitizedErrorResponse(error: unknown): { statusCode: number; body: { error: { code: string; message: string } } } {
-  if (error instanceof InboxError) return { statusCode: error.status, body: { error: { code: error.code, message: error.message } } };
-  if (error instanceof AccountScopeError) {
-    return { statusCode: 400, body: { error: { code: error.code, message: error.message } } };
-  }
-  if (error instanceof ZodError) {
-    return { statusCode: 400, body: { error: { code: 'INVALID_REQUEST', message: 'Request parameters are invalid.' } } };
-  }
-  if (error instanceof BudgetRepositoryError) {
-    if (error.code === 'INVALID_INPUT') return { statusCode: 400, body: { error: { code: error.code, message: error.message } } };
-    if (error.code === 'NOT_CONFIGURED') return { statusCode: 503, body: { error: { code: error.code, message: 'The local Actual Budget connection is not configured.' } } };
-    if (error.code === 'CLOSED') return { statusCode: 503, body: { error: { code: error.code, message: 'The local Actual Budget connection is closed.' } } };
-  }
-  if (error instanceof RangeError || (error instanceof Error && error.name === 'InvalidPeriodError')) {
-    return { statusCode: 400, body: { error: { code: 'INVALID_PERIOD', message: error.message } } };
-  }
-  return { statusCode: 502, body: { error: { code: 'UPSTREAM_FAILURE', message: 'The local finance service could not complete this request.' } } };
 }
 
 function currencyFractionDigits(currency: string): number {

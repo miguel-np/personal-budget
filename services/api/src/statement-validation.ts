@@ -1,4 +1,4 @@
-import { buildCsvRecords, decodeCsvBytes, decodeOfxBytes, parseCsv, parseOfx } from '@personal-budget/finance-core';
+import { buildCsvRecords, decodeCsvBytes, decodeOfxBytes, parseCsv, parseOfx } from '@personal-budget/statement-import';
 import type { BudgetCategory, ImportRecord } from '@personal-budget/finance-core';
 import { z } from 'zod';
 import { InboxError } from './statement-inbox.js';

@@ -387,6 +387,25 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
       if (operationId === operationVersion.current) setBusy(false);
     }
   }
+  function handleCommitFailure(caught: unknown): void {
+    if (caught instanceof ImportRequestError && (caught.outcome === 'partial' || caught.outcome === 'unknown')) {
+      if (inboxId) {
+        inboxRecovery.current.set(inboxId, caught.outcome);
+        setInboxRefreshKey((key) => key + 1);
+      }
+      setRecoveryState(caught.outcome);
+      setReconciliationPreviewReady(false);
+      setManualReviewAcknowledged(false);
+      setRecords(null);
+      setResult(null);
+      setRecoveryResult(caught.result ?? null);
+      setMessage(caught.outcome === 'partial'
+        ? 'Actual devolvió un resultado parcial. No se repetirá ninguna escritura automáticamente; revisa los movimientos en Actual y vuelve a previsualizar antes de autorizar otro envío.'
+        : 'No se pudo verificar el resultado de la confirmación. Actual pudo haber recibido la escritura; no vuelvas a enviarla hasta revisar el presupuesto en Actual.');
+    } else {
+      setError(caught instanceof Error ? caught.message : 'No se ha podido confirmar la importación.');
+    }
+  }
   async function commitImport() {
     if (!records) return;
     const operationId = ++operationVersion.current;
@@ -433,23 +452,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
         ' error(es). Los movimientos se concilian mediante su identificador importado.',
       );
     } catch (caught) {
-      if (caught instanceof ImportRequestError && (caught.outcome === 'partial' || caught.outcome === 'unknown')) {
-        if (inboxId) {
-          inboxRecovery.current.set(inboxId, caught.outcome);
-          setInboxRefreshKey((key) => key + 1);
-        }
-        setRecoveryState(caught.outcome);
-        setReconciliationPreviewReady(false);
-        setManualReviewAcknowledged(false);
-        setRecords(null);
-        setResult(null);
-        setRecoveryResult(caught.result ?? null);
-        setMessage(caught.outcome === 'partial'
-          ? 'Actual devolvió un resultado parcial. No se repetirá ninguna escritura automáticamente; revisa los movimientos en Actual y vuelve a previsualizar antes de autorizar otro envío.'
-          : 'No se pudo verificar el resultado de la confirmación. Actual pudo haber recibido la escritura; no vuelvas a enviarla hasta revisar el presupuesto en Actual.');
-      } else {
-        setError(caught instanceof Error ? caught.message : 'No se ha podido confirmar la importación.');
-      }
+      handleCommitFailure(caught);
     } finally {
       if (operationId === operationVersion.current) setBusy(false);
     }

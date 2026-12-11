@@ -6,8 +6,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BudgetRepository } from '@personal-budget/finance-core';
-import { buildApp } from '../../../services/api/src/app.js';
-import { loadConfig } from '../../../services/api/src/config.js';
+import { buildApp } from '../../services/api/src/app.js';
+import { loadConfig } from '../../services/api/src/config.js';
 
 const csv = 'date;description;amount\n2026-10-12;Movimiento sintético de bandeja;12,50\n';
 let server: ViteDevServer;
@@ -18,7 +18,7 @@ test.beforeAll(async () => {
   cacheDir = await mkdtemp(join(tmpdir(), 'personal-budget-inbox-vite-'));
   server = await createServer({
     configFile: false,
-    root: fileURLToPath(new URL('..', import.meta.url)),
+    root: fileURLToPath(new URL('../../apps/web/', import.meta.url)),
     cacheDir,
     plugins: [react()],
     server: { host: '127.0.0.1', port: 0, strictPort: true },

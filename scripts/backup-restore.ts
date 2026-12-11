@@ -152,6 +152,13 @@ function validateDocumentInventory(
   for (const entry of documentFiles) validateDocumentEntry(entry, seenDocuments);
 }
 
+function validateLegacyStateFiles(value: unknown): void {
+  validateStateFiles(value, 'legacy');
+  if (value.some((file) => file.name === 'statement-inbox.json')) {
+    throw new Error('Statement inbox state must belong to a v3 budget partition.');
+  }
+}
+
 export function validateBackupManifest(value: unknown): asserts value is BackupManifest {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new Error('Backup manifest must be an object.');
@@ -182,10 +189,7 @@ export function validateBackupManifest(value: unknown): asserts value is BackupM
         Object.keys(stateRecord).sort().join('|') !== (manifest.schemaVersion === 2 ? 'documents|files|root' : 'files|root')) {
       throw new Error('Backup manifest does not identify legacy Personal Budget state.');
     }
-    validateStateFiles(stateRecord.files, 'legacy');
-    if ((stateRecord.files as BackupManifestFile[]).some((file) => file.name === 'statement-inbox.json')) {
-      throw new Error('Statement inbox state must belong to a v3 budget partition.');
-    }
+    validateLegacyStateFiles(stateRecord.files);
     if (manifest.schemaVersion === 2) validateDocumentInventory(stateRecord.documents, 'documents', 'legacy');
   } else {
     if (Object.keys(stateRecord).sort().join('|') !== 'budgets|legacy|legacyOwnerBudgetKey|root' ||
@@ -198,10 +202,7 @@ export function validateBackupManifest(value: unknown): asserts value is BackupM
         (legacy as Record<string, unknown>).directory !== 'legacy') {
       throw new Error('Backup manifest legacy state inventory is invalid.');
     }
-    validateStateFiles((legacy as Record<string, unknown>).files, 'legacy');
-    if (((legacy as Record<string, unknown>).files as BackupManifestFile[]).some((file) => file.name === 'statement-inbox.json')) {
-      throw new Error('Statement inbox state must belong to a v3 budget partition.');
-    }
+    validateLegacyStateFiles((legacy as Record<string, unknown>).files);
     validateDocumentInventory((legacy as Record<string, unknown>).documents, 'documents', 'legacy');
 
     const seenKeys = new Set<string>();

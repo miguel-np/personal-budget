@@ -276,6 +276,19 @@ export class StatementInbox {
       return this.readEntry(budget, state, this.entry(state, id));
     });
   }
+  private async beginPreview(budget: string, state: State, entry: Entry, related: readonly Entry[], requiresReview: boolean): Promise<void> {
+    if (entry.status === 'new' && !entry.needsReview && !entry.writeHashes) entry.writeHashes = [];
+    entry.needsReview ||= requiresReview;
+    for (const item of related) {
+      if (item !== entry && item.previewHash) {
+        delete item.previewHash;
+        item.status = item.needsReview ? 'review' : 'new';
+      }
+    }
+    entry.status = 'validating';
+    delete entry.previewHash;
+    await this.save(budget, state);
+  }
   async execute<T>(
     budget: string, id: string, dryRun: boolean, reviewAcknowledged: boolean,
     payload: unknown, records: readonly ImportRecord[], validate: (bytes: Buffer, format: Entry['format']) => Promise<void>,
@@ -308,17 +321,7 @@ export class StatementInbox {
           throw error;
         }
       } else {
-        if (entry.status === 'new' && !entry.needsReview && !entry.writeHashes) entry.writeHashes = [];
-        entry.needsReview ||= requiresReview;
-        for (const item of related) {
-          if (item !== entry && item.previewHash) {
-            delete item.previewHash;
-            item.status = item.needsReview ? 'review' : 'new';
-          }
-        }
-        entry.status = 'validating';
-        delete entry.previewHash;
-        await this.save(budget, state);
+        await this.beginPreview(budget, state, entry, related, requiresReview);
       }
       try {
         this.authorization(budget, entry.folderId);
