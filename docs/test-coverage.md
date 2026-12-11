@@ -5,6 +5,7 @@
 `npm run test:coverage` ejecuta Vitest con el proveedor V8. El informe incluye únicamente los archivos declarados explícitamente en `vitest.config.ts` y realmente ejecutados dentro del proceso de Vitest:
 
 - `packages/finance-core/src/**/*.ts`
+- `packages/statement-import/src/**/*.ts`
 - `services/actual-adapter/src/**/*.ts`
 - `services/api/src/**/*.ts`
 - `services/mcp/server.mjs`
