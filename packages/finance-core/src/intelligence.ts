@@ -115,6 +115,9 @@ export function createFinancialFinding(draft: FinancialFindingDraft): FinancialF
   if (!/^[A-Z]{3}$/.test(draft.currency)) throw new RangeError('Finding currency must be a three-letter uppercase code.');
   if (!Number.isFinite(Date.parse(draft.calculatedAt))) throw new RangeError('Finding calculatedAt must be an ISO timestamp.');
   const { entityKey, ...finding } = draft;
+  const title = finding.title.length > 200
+    ? finding.title.slice(0, 199).replace(/[\uD800-\uDBFF]$/, '').trimEnd() + '…'
+    : finding.title;
   const scopedIdentity = [
     finding.type,
     finding.accountScope.mode,
@@ -169,6 +172,7 @@ export function createFinancialFinding(draft: FinancialFindingDraft): FinancialF
   });
   return {
     ...finding,
+    title,
     schemaVersion: 1,
     id,
     identityKey,

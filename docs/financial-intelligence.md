@@ -18,6 +18,8 @@ Las prioridades consideran impacto, persistencia cuando se puede medir y proximi
 
 La interfaz permite cambiar explícitamente las fechas desde/hasta para analizar una ventana, además de filtrar por tipo y estado de revisión. Cambiar las fechas recalcula el intervalo elegido y no altera el periodo predeterminado del resto del dashboard.
 
+La API pagina los hallazgos con `offset` y `limit` (máximo 100) y admite `reviewStatus` y `findingType`; los filtros se aplican antes de paginar. El centro permite recorrer todas las páginas y conserva las acciones de revisión para hallazgos fuera de la primera. La revisión periódica sigue limitada a 100 y avisa cuando hay más; el resto se consulta en el centro.
+
 ## Identidad y revisión
 
 El ID permanece estable para la misma regla, sujeto, periodo y ámbito. La huella cambia si cambian materialmente las métricas o las evidencias; una decisión anterior no oculta evidencia nueva. Los hallazgos se deduplican por ID.

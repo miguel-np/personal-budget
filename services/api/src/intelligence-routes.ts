@@ -33,7 +33,13 @@ const IntelligenceAnomalyOptionsSchema = z.object({
   ),
 }).strict();
 type IntelligenceAnomalyOptions = z.infer<typeof IntelligenceAnomalyOptionsSchema>;
-const IntelligenceFindingsQuerySchema = IntelligenceDatesSchema.extend(IntelligenceAnomalyOptionsSchema.shape).strict();
+const IntelligenceFindingsQuerySchema = IntelligenceDatesSchema.extend(IntelligenceAnomalyOptionsSchema.shape).extend({
+  offset: z.coerce.number().int().min(0).max(100_000).default(0),
+  limit: z.coerce.number().int().min(1).max(100).default(100),
+  reviewStatus: z.enum(['new', 'reviewed', 'expected', 'dismissed', 'snoozed']).optional(),
+  findingType: z.enum(['expense-change', 'income-change', 'budget-overspend', 'pending-categorization',
+    'commitment-upcoming', 'recurring-candidate-upcoming', 'goal-at-risk', 'goal-progress', 'financial-anomaly']).optional(),
+}).strict();
 const OptionalTimeZoneSchema = z.string().trim().min(1).max(100).optional().refine((value) => {
   if (!value) return true;
   try {
@@ -150,10 +156,14 @@ export async function registerIntelligenceRoutes(
       const dismissedCount = feedback.filter((finding) => finding.reviewStatus === 'dismissed').length;
       const usefulCount = feedback.filter((finding) => finding.reviewStatus === 'reviewed').length;
       const expectedCount = feedback.filter((finding) => finding.reviewStatus === 'expected').length;
+      const filtered = result.findings.filter((finding) =>
+        (!query.reviewStatus || finding.reviewStatus === query.reviewStatus) &&
+        (!query.findingType || finding.type === query.findingType));
       return {
         data: {
           schemaVersion: 1,
-          findings: result.findings,
+          findings: filtered.slice(query.offset, query.offset + query.limit),
+          pagination: { offset: query.offset, limit: query.limit, total: filtered.length },
           warnings: result.warnings,
           period: { startDate: query.startDate, endDate: query.endDate },
           accountScope: result.accountScope,

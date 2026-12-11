@@ -52,6 +52,7 @@ interface Finding {
 interface FindingsPayload {
   schemaVersion: 1;
   findings: readonly Finding[];
+  pagination?: { offset: number; limit: number; total: number };
   warnings: readonly string[];
   period: { startDate: string; endDate: string };
   accountScope: { label: string };
@@ -171,7 +172,8 @@ export function FinancialIntelligencePanel({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | FindingType>('all');
-  const [statusFilter, setStatusFilter] = useState<'new' | 'all' | 'reviewed' | 'dismissed' | 'snoozed'>('new');
+  const [statusFilter, setStatusFilter] = useState<'new' | 'all' | 'reviewed' | 'expected' | 'dismissed' | 'snoozed'>('new');
+  const [offset, setOffset] = useState(0);
   const [busyFinding, setBusyFinding] = useState('');
   const [busyMerchant, setBusyMerchant] = useState('');
   const [actionError, setActionError] = useState('');
@@ -191,7 +193,9 @@ export function FinancialIntelligencePanel({
       setLoading(false);
       return () => controller.abort();
     }
-    const query = new URLSearchParams({ startDate: rangeStart, endDate: rangeEnd, referenceWindows: String(referenceWindows), minimumAbsoluteChangeMinor: String(minimumAbsoluteChangeMinor), minimumRelativeChangePercent: String(minimumRelativeChangePercent) });
+    const query = new URLSearchParams({ startDate: rangeStart, endDate: rangeEnd, referenceWindows: String(referenceWindows), minimumAbsoluteChangeMinor: String(minimumAbsoluteChangeMinor), minimumRelativeChangePercent: String(minimumRelativeChangePercent), offset: String(offset) });
+    if (statusFilter !== 'all') query.set('reviewStatus', statusFilter);
+    if (typeFilter !== 'all') query.set('findingType', typeFilter);
     enabledAnomalyKinds.forEach((kind) => query.append('enabledAnomalyKinds', kind));
     void fetch('/api/v1/intelligence/findings?' + query.toString(), {
       signal: controller.signal, headers: { Accept: 'application/json' },
@@ -210,14 +214,23 @@ export function FinancialIntelligencePanel({
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [rangeStart, rangeEnd, refreshKey, reloadKey, referenceWindows, minimumAbsoluteChangeMinor, minimumRelativeChangePercent, enabledAnomalyKinds]);
+  }, [rangeStart, rangeEnd, refreshKey, reloadKey, referenceWindows, minimumAbsoluteChangeMinor, minimumRelativeChangePercent, enabledAnomalyKinds, offset, statusFilter, typeFilter]);
+
+  useEffect(() => { setOffset(0); }, [rangeStart, rangeEnd, referenceWindows, minimumAbsoluteChangeMinor, minimumRelativeChangePercent, enabledAnomalyKinds, statusFilter, typeFilter]);
+  useEffect(() => {
+    if (payload?.pagination && offset > 0 && offset >= payload.pagination.total) {
+      setOffset(Math.max(0, Math.ceil(payload.pagination.total / payload.pagination.limit) - 1) * payload.pagination.limit);
+    }
+  }, [payload, offset]);
 
   const findings = useMemo(() => (payload?.findings ?? []).filter((finding) => {
     if (typeFilter !== 'all' && finding.type !== typeFilter) return false;
     if (statusFilter !== 'all' && finding.reviewStatus !== statusFilter) return false;
     return true;
   }), [payload, typeFilter, statusFilter]);
-  const pendingCount = (payload?.findings ?? []).filter((finding) => finding.reviewStatus === 'new').length;
+  const pendingCount = statusFilter === 'new' && payload?.pagination
+    ? payload.pagination.total
+    : (payload?.findings ?? []).filter((finding) => finding.reviewStatus === 'new').length;
 
   async function updateReview(finding: Finding, status: 'reviewed' | 'expected' | 'dismissed' | 'snoozed'): Promise<void> {
     setBusyFinding(finding.id);
@@ -403,6 +416,13 @@ export function FinancialIntelligencePanel({
           <summary>Limitaciones del análisis ({payload.warnings.length})</summary>
           <ul>{payload.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
         </details>
+      ) : null}
+      {payload?.pagination && payload.pagination.total > payload.pagination.limit ? (
+        <nav className="tool-actions" aria-label="Páginas de hallazgos">
+          <button type="button" className="button secondary" disabled={offset === 0 || loading} onClick={() => setOffset(Math.max(0, offset - payload.pagination!.limit))}>Anterior</button>
+          <span>{offset + 1}–{Math.min(offset + payload.pagination.limit, payload.pagination.total)} de {payload.pagination.total}</span>
+          <button type="button" className="button secondary" disabled={offset + payload.pagination.limit >= payload.pagination.total || loading} onClick={() => setOffset(offset + payload.pagination!.limit)}>Siguiente</button>
+        </nav>
       ) : null}
 
       <div className="intelligence-list">

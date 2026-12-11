@@ -250,7 +250,7 @@ async function finalizeFindings(
   const unique = new Map<string, FinancialFinding>();
   for (const finding of findings) unique.set(finding.id, finding);
   const state = await readFindingReviewState(context.actualDataDir);
-  const validated = sortFinancialFindings([...unique.values()]).slice(0, 100).map((finding) => {
+  const validated = sortFinancialFindings([...unique.values()]).map((finding) => {
       const record = state.reviews.find((item) => item.findingId === finding.id);
       const review = effectiveFindingReview(record, finding.fingerprint, asOfDate);
       const merchantReview = finding.metrics.anomalyKind === 'new-payee'
@@ -268,9 +268,6 @@ async function finalizeFindings(
         ...(relatedTransactions ? { relatedTransactions } : {}),
       });
     });
-  if (findings.length > validated.length) {
-      warnings.push('Se muestran los 100 hallazgos con mayor prioridad; el resto queda fuera de esta respuesta para mantener acotado el panel.');
-    }
   return {
     findings: validated,
     warnings: [...new Set(warnings)],

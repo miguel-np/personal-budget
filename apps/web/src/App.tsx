@@ -399,14 +399,15 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     navigateTo(target);
   }
 
-  function openPlannedMovement(item: { date: string; title: string }): void {
+  function openPlannedMovement(item: { id: string; date: string }): void {
     setMode('day');
     setAnchor(item.date);
     setAccountFilter('all');
     setCategoryFilter('all');
-    setSearchText(item.title);
+    setSearchText('');
     setUncategorizedOnly(false);
     setPage(1);
+    setFindingTransactionIds(item.id.startsWith('actual:') ? [item.id.slice('actual:'.length)] : []);
     navigateTo('/movements');
   }
 

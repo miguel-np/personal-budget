@@ -102,8 +102,13 @@ export function FinancialDecisionCenter({
     const controller = new AbortController();
     setLoading(true);
     setError('');
-    const intelligenceQuery = new URLSearchParams({ startDate, endDate });
-    const planningQuery = new URLSearchParams({ month: endDate.slice(0, 7) });
+    const intelligenceQuery = new URLSearchParams({ startDate, endDate, reviewStatus: 'new' });
+    const fetchPlanning = async (query = ''): Promise<PlanningPayload> => {
+      const response = await fetch('/api/v1/planning' + query, { signal: controller.signal, headers: { Accept: 'application/json' } });
+      const payload = await response.json() as ApiPayload<PlanningPayload>;
+      if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? 'No se han podido cargar las previsiones.');
+      return payload.data;
+    };
     void Promise.all([
       fetch('/api/v1/intelligence/findings?' + intelligenceQuery.toString(), { signal: controller.signal, headers: { Accept: 'application/json' } })
         .then(async (response) => {
@@ -111,12 +116,17 @@ export function FinancialDecisionCenter({
           if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? 'No se han podido cargar los asuntos a revisar.');
           return payload.data;
         }),
-      fetch('/api/v1/planning?' + planningQuery.toString(), { signal: controller.signal, headers: { Accept: 'application/json' } })
-        .then(async (response) => {
-          const payload = await response.json() as ApiPayload<PlanningPayload>;
-          if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? 'No se han podido cargar las previsiones.');
-          return payload.data;
-        }),
+      fetchPlanning().then(async (current) => {
+        const nextMonth = new Date(current.asOfDate.slice(0, 7) + '-01T00:00:00.000Z');
+        nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
+        const next = await fetchPlanning('?month=' + nextMonth.toISOString().slice(0, 7));
+        return {
+          ...current,
+          calendarItems: [...new Map([...current.calendarItems, ...next.calendarItems].map((item) => [item.id, item])).values()]
+            .sort((left, right) => left.date.localeCompare(right.date)),
+          warnings: [...new Set([...current.warnings, ...next.warnings])],
+        };
+      }),
     ]).then(([findingsResult, planningResult]) => {
       if (controller.signal.aborted) return;
       setFindings(findingsResult);
@@ -169,7 +179,7 @@ export function FinancialDecisionCenter({
         </article>
 
         <article className="panel decision-forecast" aria-labelledby="decision-forecast-heading">
-          <div className="panel-heading"><div><h3 id="decision-forecast-heading">Próximos compromisos y previsión</h3><p className="panel-description">Estimación mensual desde el historial compatible con tu ámbito.</p></div><button type="button" className="text-button" onClick={() => onNavigate('/planning')}>Planificar</button></div>
+          <div className="panel-heading"><div><h3 id="decision-forecast-heading">Próximos compromisos y previsión</h3><p className="panel-description">Agenda hasta el final del próximo mes y estimación mensual desde el historial compatible con tu ámbito.</p></div><button type="button" className="text-button" onClick={() => onNavigate('/planning')}>Planificar</button></div>
           {planning ? <>
             <div className="forecast-summary">
               <div><span>Ingreso mensual estimado</span><strong>{money(planning.history.monthlyIncomeMinor, planning.currency || currency)}</strong></div>
