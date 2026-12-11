@@ -51,7 +51,7 @@ Para una aceptación manual adicional, prepara un checkout desechable y una inst
 
 El checksum demuestra integridad respecto al sidecar, no autenticidad ni cifrado. Cualquier copia fuera del dispositivo debe cifrarse con una clave almacenada por separado.
 
-## 5. Aceptación manual post-merge (#201)
+## 5. Aceptación manual post-merge (#196; consolida #201)
 
 Esta aceptación completa los controles automatizados que no demuestran por sí solos la experiencia con tecnología asistiva ni el comportamiento de una instalación concreta de Windows + WSL2. Debe ejecutarse con un presupuesto de prueba y movimientos sintéticos en un entorno desechable. No se debe utilizar el presupuesto personal.
 
@@ -162,7 +162,7 @@ La CI ya ejecuta la aceptación sintética de backup/restore y actualización de
 | Backup, actualización e inventario sintético | Pendiente |
 | Incidencias y referencias a evidencias redactadas | Pendiente |
 
-No cierres #201 hasta registrar los resultados observados en el entorno manual. Los checks verdes de CI acreditan únicamente los escenarios sintéticos que ejecuta el workflow; no acreditan el lector de pantalla, el zoom real ni los logs de una instalación local.
+Aunque #196 figura cerrada, no des por completada la aceptación manual sin registrar los resultados observados. Los checks verdes de CI acreditan únicamente los escenarios sintéticos que ejecuta el workflow; no acreditan el lector de pantalla, el zoom real ni los logs de una instalación local. El registro de ejecución y la matriz vigente están en [la aceptación manual de #196](manual-acceptance-196.md).
 
 ## 6. Condiciones de cierre de las issues
 
@@ -172,6 +172,7 @@ No cierres #201 hasta registrar los resultados observados en el entorno manual. 
 - **#16:** CI/escaneo verdes y flujo integrado contrastado contra un presupuesto sintético; documentar límites de los escaneos. ✅ Flujo completo (import con previsualización y commit, dashboard, comparativas de periodos) contra el presupuesto sintético; CORS, loopback y logs saneados verificados; límites de escaneos documentados en SECURITY.md.
 - **#17:** backup y restore ejecutados en una instancia aislada; inventario antes/después idéntico. ✅ Ensayo registrado en docs/backup-restore.md: RESTORE_OK con inventario idéntico tras destruir datos y contenedor.
 - **#28:** paginación eficiente de movimientos con ventanas mensuales, límite de 100.000 presentados, selección acotada y desempate por ID. ✅ Benchmark reproducible en `services/api/tests/app.test.ts` con datasets repartido/mes denso/multi-cuenta, pico de heap muestreado durante la petición (PR #63, integrada), techos de regresión fijos (mediana < 3 s, heap < 128 MiB) y recorrido completo de páginas sin omisiones ni duplicados con fechas/importes idénticos, splits y filtros. Evaluación de ActualQL y efectos de cambios concurrentes registrados en docs/transactions-and-imports.md.
+- **#223:** cierre sujeto a las pruebas deterministas de comercio nuevo, gasto atípico, cargos pequeños repetidos, duplicados, reembolsos, transferencias y divisas; prueba API de revisión persistente/reversible y E2E de clasificación, historial, no escritura financiera y apertura de los movimientos exactos. La documentación debe mantener explícito que son señales de revisión, no fraude confirmado, y que no se analizan autorizaciones en tiempo real.
 
 No cerrar una issue solo por tener pruebas unitarias o un workflow verde si su criterio exige una prueba live o manual. La aceptación sintética de #64 en CI no completa #31: Windows nativo y una distribución WSL2 son entornos diferentes; el último necesita una ejecución manual documentada.
 
