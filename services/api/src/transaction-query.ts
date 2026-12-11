@@ -13,6 +13,7 @@ import type { CurrencyPreferences } from './currency-preferences.js';
 export interface TransactionQueryInput {
   readonly accountId?: string | undefined;
   readonly categoryId?: string | undefined;
+  readonly transactionIds?: readonly string[] | undefined;
   readonly search?: string | undefined;
   readonly uncategorized?: 'true' | 'false' | undefined;
   readonly startDate: string;
@@ -94,6 +95,7 @@ function createTransactionFilter(
   const accountsById = new Map(accounts.map((account) => [account.id, account]));
   const queryText = query.search?.toLocaleLowerCase('es') ?? '';
   return (transaction: PresentedTransaction): boolean => {
+    if (query.transactionIds?.length && !query.transactionIds.includes(transaction.id)) return false;
     if (query.categoryId && transaction.category !== query.categoryId) return false;
     if (query.uncategorized === 'true' && transaction.category) return false;
     if (query.uncategorized === 'false' && !transaction.category) return false;

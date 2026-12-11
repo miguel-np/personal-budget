@@ -71,6 +71,21 @@ test('dashboard loads synthetic finance figures and supports period changes', as
   await expect(page.locator('input[type="month"]')).toBeVisible();
 });
 
+test('dashboard turns existing analyses into traceable financial decisions', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Decide qué hacer ahora' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Asuntos que necesitan atención' })).toBeVisible();
+  await expect(page.getByText('Hay movimientos sintéticos sin categoría en el periodo. No se aplican categorías automáticamente.')).toBeVisible();
+  await page.getByText('Ver evidencia y criterio').click();
+  await expect(page.getByText(/Fuente: finance-core\.normalizeTransactions/)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Próximos compromisos y previsión' })).toBeVisible();
+  await expect(page.getByText('Compromiso sintético')).toBeVisible();
+  await page.getByRole('button', { name: 'Ver movimientos' }).click();
+  await expect(page).toHaveURL('/movements');
+  await expect(page.getByRole('heading', { name: 'Transacciones' })).toBeVisible();
+  await expect(page.getByText('Cafetería sin categoría sintética')).toBeVisible();
+});
+
 test('financial intelligence exposes evidence and persists review state without local AI', async ({ page }) => {
   await page.goto('/intelligence');
   await expect(page.getByRole('heading', { name: 'Centro de inteligencia financiera' })).toBeVisible();
@@ -78,11 +93,46 @@ test('financial intelligence exposes evidence and persists review state without 
   await expect(page.getByRole('heading', { name: 'Hay movimientos pendientes de clasificar' })).toBeVisible();
   await expect(page.getByText(/Fuente: finance-core\.normalizeTransactions/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Explicar con IA local' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Marcar útil' }).click();
+  await page.locator('.intelligence-card').filter({ hasText: 'Hay movimientos pendientes de clasificar' }).getByRole('button', { name: 'Marcar útil' }).click();
   await expect(page.locator('.form-alert.success')).toContainText('Hallazgo marcado como útil.');
   await page.getByLabel('Estado de revisión').selectOption('reviewed');
   await expect(page.getByRole('heading', { name: 'Hay movimientos pendientes de clasificar' })).toBeVisible();
   await expect(page.getByText('Útil confirmado', { exact: true })).toBeVisible();
+});
+
+test('new merchant review is reversible and opens the exact linked transaction', async ({ page }) => {
+  await page.goto('/intelligence');
+  const merchantFinding = page.locator('.intelligence-card').filter({ hasText: 'Comercio nuevo para revisar: Supermercado sintético' });
+  await expect(merchantFinding.getByText('Clasificación local: Pendiente de confirmar')).toBeVisible();
+  await expect(merchantFinding.getByText('Cuenta sintética')).toBeVisible();
+  await expect(merchantFinding.getByText('Alimentación sintética')).toBeVisible();
+
+  await merchantFinding.getByRole('button', { name: 'Lo reconozco', exact: true }).click();
+  await expect(merchantFinding.getByText('Clasificación local: Comercio reconocido')).toBeVisible();
+  await merchantFinding.getByRole('button', { name: 'No lo reconozco', exact: true }).click();
+  await expect(merchantFinding.getByText('Clasificación local: Comercio no reconocido')).toBeVisible();
+  await merchantFinding.locator('summary').filter({ hasText: 'Historial de clasificación' }).click();
+  await expect(merchantFinding.locator('.intelligence-merchant-review ol li').filter({ hasText: 'Actual' })).toContainText('Comercio no reconocido');
+  await expect(merchantFinding.locator('.intelligence-merchant-review ol li')).toHaveCount(2);
+
+  await merchantFinding.getByRole('button', { name: 'Deshacer' }).click();
+  await expect(merchantFinding.getByText('Clasificación local: Comercio reconocido')).toBeVisible();
+  await expect(merchantFinding.locator('.intelligence-merchant-review ol li').filter({ hasText: 'Por rehacer' })).toContainText('Comercio no reconocido');
+  await merchantFinding.getByRole('button', { name: 'Rehacer' }).click();
+  await expect(merchantFinding.getByText('Clasificación local: Comercio no reconocido')).toBeVisible();
+
+  await page.reload();
+  const persistedMerchantFinding = page.locator('.intelligence-card').filter({ hasText: 'Comercio nuevo para revisar: Supermercado sintético' });
+  await expect(persistedMerchantFinding.getByText('Clasificación local: Comercio no reconocido')).toBeVisible();
+  await expect(persistedMerchantFinding.locator('.intelligence-merchant-review ol li').filter({ hasText: 'Actual' })).toContainText('Comercio no reconocido');
+  const fixtureState = await page.context().request.get(fixtureApi + '/__test__/state');
+  expect((await fixtureState.json()).transactionWrites).toBe(0);
+
+  await persistedMerchantFinding.getByRole('button', { name: 'Abrir movimientos señalados (1)' }).click();
+  await expect(page).toHaveURL('/movements');
+  await expect(page.getByRole('heading', { name: 'Transacciones' })).toBeVisible();
+  await expect(page.locator('.finding-transaction-filter')).toContainText('Mostrando 1 operación concreta vinculada');
+  await expect(page.getByText('Supermercado sintético')).toBeVisible();
 });
 
 test('financial intelligence handles empty and API error states', async ({ page }) => {
@@ -1024,7 +1074,7 @@ test('movement editor previews validated changes before writing to Actual', asyn
   await page.goto('/movements');
   await expect(page.getByRole('heading', { name: 'Transacciones' })).toBeVisible();
 
-  const edit = page.locator('[data-transaction-edit]').first();
+  const edit = page.locator('[data-transaction-edit="synthetic-tx-1"]');
   await edit.focus();
   await page.keyboard.press('Enter');
 

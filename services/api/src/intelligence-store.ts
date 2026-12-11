@@ -19,16 +19,38 @@ const ReviewRecordSchema = z.object({
   }
 });
 
+const MerchantReviewStatusSchema = z.enum(['recognized', 'unknown', 'pending']);
+const MerchantReviewRecordSchema = z.object({
+  /** Opaque finding identity; merchant labels and transaction data are never persisted. */
+  merchantKey: z.string().regex(/^[0-9a-f]{16}$/),
+  history: z.array(z.object({
+    status: MerchantReviewStatusSchema,
+    updatedAt: z.string().datetime(),
+  }).strict()).min(1).max(50),
+  /** -1 is the unclassified baseline before the first stored revision. */
+  cursor: z.number().int().min(-1),
+}).strict().superRefine((record, context) => {
+  if (record.cursor >= record.history.length) {
+    context.addIssue({ code: 'custom', path: ['cursor'], message: 'Merchant review cursor must point within its history.' });
+  }
+});
+
 export type FindingReviewRecord = z.infer<typeof ReviewRecordSchema>;
 
 const ReviewStateSchema = z.object({
   version: z.literal(1),
   reviews: z.array(ReviewRecordSchema).max(5_000),
+  merchantReviews: z.array(MerchantReviewRecordSchema).max(5_000).optional(),
 }).strict().superRefine((state, context) => {
   const ids = new Set<string>();
   state.reviews.forEach((review, index) => {
     if (ids.has(review.findingId)) context.addIssue({ code: 'custom', path: ['reviews', index, 'findingId'], message: 'Finding review IDs must be unique.' });
     ids.add(review.findingId);
+  });
+  const keys = new Set<string>();
+  (state.merchantReviews ?? []).forEach((review, index) => {
+    if (keys.has(review.merchantKey)) context.addIssue({ code: 'custom', path: ['merchantReviews', index, 'merchantKey'], message: 'Merchant review keys must be unique.' });
+    keys.add(review.merchantKey);
   });
 });
 
@@ -103,7 +125,10 @@ export async function updateFindingReviewState(
     const reviews = current.reviews.filter((review) => review.findingId !== parsed.findingId);
     reviews.push(parsed);
     reviews.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt) || left.findingId.localeCompare(right.findingId));
-    const state = ReviewStateSchema.parse({ version: 1, reviews: reviews.slice(0, 5_000) });
+    const state = ReviewStateSchema.parse({
+      version: 1, reviews: reviews.slice(0, 5_000),
+      ...(current.merchantReviews ? { merchantReviews: current.merchantReviews } : {}),
+    });
     await writeFindingReviewState(dataDirectory, state);
     return state;
   });
@@ -120,4 +145,106 @@ export function effectiveFindingReview(
     return { status: 'snoozed', snoozedUntil: record.snoozedUntil };
   }
   return { status: record.status };
+}
+
+export type MerchantReviewSnapshot = {
+  readonly status: 'recognized' | 'unknown' | 'pending';
+  readonly history: readonly { readonly status: 'recognized' | 'unknown' | 'pending'; readonly updatedAt: string }[];
+  readonly currentIndex: number;
+  readonly canUndo: boolean;
+  readonly canRedo: boolean;
+};
+
+type MerchantReviewRecord = z.infer<typeof MerchantReviewRecordSchema>;
+
+function merchantSnapshot(record: MerchantReviewRecord | undefined): MerchantReviewSnapshot {
+  const cursor = record?.cursor ?? -1;
+  const history = [...(record?.history ?? [])];
+  return {
+    status: cursor >= 0 ? record!.history[cursor]!.status : 'pending',
+    history,
+    currentIndex: cursor,
+    canUndo: cursor >= 0,
+    canRedo: record !== undefined && cursor < record.history.length - 1,
+  };
+}
+
+function merchantRecords(state: FindingReviewState): MerchantReviewRecord[] {
+  return [...(state.merchantReviews ?? [])];
+}
+
+function merchantKey(value: string): string {
+  return z.string().regex(/^[0-9a-f]{16}$/).parse(value);
+}
+
+/** Returns only local review metadata; the opaque key cannot reveal the merchant. */
+export function readMerchantReview(
+  state: FindingReviewState,
+  key: string,
+): MerchantReviewSnapshot {
+  const parsedKey = merchantKey(key);
+  return merchantSnapshot((state.merchantReviews ?? []).find((review) => review.merchantKey === parsedKey));
+}
+
+async function writeMerchantReviewState(
+  dataDirectory: string,
+  state: FindingReviewState,
+  records: MerchantReviewRecord[],
+): Promise<FindingReviewState> {
+  const next = ReviewStateSchema.parse({ ...state, merchantReviews: records });
+  await writeFindingReviewState(dataDirectory, next);
+  return next;
+}
+
+/** Appends a local merchant classification and discards only redo revisions after a new choice. */
+export async function setMerchantReview(
+  dataDirectory: string,
+  key: string,
+  status: MerchantReviewSnapshot['status'],
+  updatedAt: string,
+): Promise<MerchantReviewSnapshot> {
+  const merchantKeyValue = merchantKey(key);
+  const nextStatus = MerchantReviewStatusSchema.parse(status);
+  z.string().datetime().parse(updatedAt);
+  return withLock(dataDirectory, async () => {
+    const state = await readFindingReviewState(dataDirectory);
+    const records = merchantRecords(state);
+    const index = records.findIndex((record) => record.merchantKey === merchantKeyValue);
+    const previous = index < 0 ? undefined : records[index]!;
+    if (merchantSnapshot(previous).status === nextStatus) return merchantSnapshot(previous);
+    const history = [...(previous?.history.slice(0, (previous.cursor ?? -1) + 1) ?? []), { status: nextStatus, updatedAt }];
+    const record = MerchantReviewRecordSchema.parse({ merchantKey: merchantKeyValue, history, cursor: history.length - 1 });
+    if (index < 0) records.push(record); else records[index] = record;
+    await writeMerchantReviewState(dataDirectory, state, records);
+    return merchantSnapshot(record);
+  });
+}
+
+async function moveMerchantReviewCursor(
+  dataDirectory: string,
+  key: string,
+  direction: -1 | 1,
+): Promise<MerchantReviewSnapshot> {
+  const merchantKeyValue = merchantKey(key);
+  return withLock(dataDirectory, async () => {
+    const state = await readFindingReviewState(dataDirectory);
+    const records = merchantRecords(state);
+    const index = records.findIndex((record) => record.merchantKey === merchantKeyValue);
+    if (index < 0) return merchantSnapshot(undefined);
+    const record = records[index]!;
+    const cursor = Math.max(-1, Math.min(record.history.length - 1, record.cursor + direction));
+    if (cursor === record.cursor) return merchantSnapshot(record);
+    const updated = MerchantReviewRecordSchema.parse({ ...record, cursor });
+    records[index] = updated;
+    await writeMerchantReviewState(dataDirectory, state, records);
+    return merchantSnapshot(updated);
+  });
+}
+
+export function undoMerchantReview(dataDirectory: string, key: string): Promise<MerchantReviewSnapshot> {
+  return moveMerchantReviewCursor(dataDirectory, key, -1);
+}
+
+export function redoMerchantReview(dataDirectory: string, key: string): Promise<MerchantReviewSnapshot> {
+  return moveMerchantReviewCursor(dataDirectory, key, 1);
 }

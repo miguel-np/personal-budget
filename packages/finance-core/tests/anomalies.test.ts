@@ -85,6 +85,70 @@ describe('financial anomaly detection', () => {
     expect(anomalyKind(similarNames, 'possible-duplicate')).toBeUndefined();
   });
 
+  it('flags a first imported expense at a new merchant without calling it fraud', () => {
+    const result = run([
+      entry({ id: 'first-charge', date: '2026-10-12', amountMinor: -8_500, payeeLabel: 'Librería Nueva' }),
+    ], { enabledKinds: ['new-payee'] });
+    const finding = anomalyKind(result, 'new-payee');
+    expect(finding).toMatchObject({
+      type: 'financial-anomaly', confidence: 'candidate', navigationTarget: '/movements',
+      metrics: { observedMinor: 8_500, historicalComparableChargeCount: 0 },
+    });
+    expect(finding?.explanation).toMatch(/no confirma fraude/i);
+    expect(finding?.limitations.join(' ')).toMatch(/no significa que sea fraudulento/i);
+  });
+
+  it('groups at least three small charges by normalized merchant and links the exact movements', () => {
+    const result = run([
+      entry({ id: 'small-1', date: '2026-10-04', amountMinor: -350, payeeLabel: 'Café Norte' }),
+      entry({ id: 'small-2', date: '2026-10-12', amountMinor: -700, payeeLabel: 'cafe-norte' }),
+      entry({ id: 'small-3', date: '2026-10-21', amountMinor: -900, payeeLabel: 'CAFÉ NORTE' }),
+    ], { enabledKinds: ['repeated-small-charges'] });
+    const finding = anomalyKind(result, 'repeated-small-charges');
+    expect(finding).toMatchObject({
+      confidence: 'candidate',
+      metrics: { occurrenceCount: 3, maximumChargeMinor: 1_000, repeatedTotalMinor: 1_950 },
+      relatedTransactions: [
+        { transactionId: 'small-1', date: '2026-10-04', amountMinor: -350 },
+        { transactionId: 'small-2', date: '2026-10-12', amountMinor: -700 },
+        { transactionId: 'small-3', date: '2026-10-21', amountMinor: -900 },
+      ],
+    });
+    expect(finding?.explanation).toMatch(/pueden ser legítimos/i);
+    expect(finding?.limitations.join(' ')).toMatch(/no demuestran fraude/i);
+  });
+
+  it('does not group two charges or include large charges, refunds, transfers, splits, or unlike currencies', () => {
+    const twoCharges = run([
+      entry({ id: 'small-1', date: '2026-10-04', amountMinor: -350, payeeLabel: 'Café Norte' }),
+      entry({ id: 'small-2', date: '2026-10-12', amountMinor: -700, payeeLabel: 'cafe-norte' }),
+    ], { enabledKinds: ['repeated-small-charges'] });
+    expect(anomalyKind(twoCharges, 'repeated-small-charges')).toBeUndefined();
+
+    const entries = [
+      entry({ id: 'small-1', date: '2026-10-04', amountMinor: -350, payeeLabel: 'Café Norte' }),
+      entry({ id: 'small-2', date: '2026-10-12', amountMinor: -700, payeeLabel: 'cafe-norte' }),
+      entry({ id: 'large', date: '2026-10-21', amountMinor: -1_001, payeeLabel: 'CAFÉ NORTE' }),
+      entry({ id: 'refund', date: '2026-10-22', amountMinor: 500, payeeLabel: 'CAFÉ NORTE' }),
+      entry({ id: 'transfer', date: '2026-10-23', amountMinor: -500, payeeLabel: 'CAFÉ NORTE', isTransfer: true, transferId: 'pair-1' }),
+      entry({ id: 'split', date: '2026-10-24', amountMinor: -500, payeeLabel: 'CAFÉ NORTE', isSplitLine: true, transactionGroupId: 'split-1' }),
+      entry({ id: 'usd', date: '2026-10-25', amountMinor: -500, payeeLabel: 'CAFÉ NORTE', currencyCode: 'USD' }),
+    ];
+    expect(anomalyKind(run(entries, { enabledKinds: ['repeated-small-charges'] }), 'repeated-small-charges')).toBeUndefined();
+  });
+
+  it('does not flag existing merchants, refunds, transfers, or incompatible currencies as new merchants', () => {
+    const result = run([
+      entry({ id: 'old-charge', date: '2026-09-12', amountMinor: -4_000, payeeLabel: 'Mercado habitual' }),
+      entry({ id: 'same-merchant', date: '2026-10-12', amountMinor: -4_500, payeeLabel: 'mercado-habitual' }),
+      entry({ id: 'refund', date: '2026-10-13', amountMinor: 4_000, payeeLabel: 'Abono nuevo' }),
+      entry({ id: 'transfer', date: '2026-10-14', amountMinor: -9_000, payeeLabel: 'Transferencia nueva', isTransfer: true, transferId: 'pair-1' }),
+      entry({ id: 'other-currency', date: '2026-10-15', amountMinor: -9_000, payeeLabel: 'Comercio USD', currencyCode: 'USD' }),
+    ], { enabledKinds: ['new-payee'] });
+    expect(anomalyKind(result, 'new-payee')).toBeUndefined();
+    expect(result.limitations.join(' ')).toMatch(/divisa desconocida/i);
+  });
+
   it('never flags a split allocation or transfer as a second charge', () => {
     const entries = [
       entry({ id: 'normal', date: '2026-10-12', amountMinor: -4_500, payeeLabel: 'Mercado Centro' }),

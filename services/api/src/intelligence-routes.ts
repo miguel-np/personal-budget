@@ -14,22 +14,22 @@ import {
 } from './local-ai.js';
 import { createPeriodicReviewReport } from './periodic-review-service.js';
 import { readPeriodicReviewState, updatePeriodicReviewItem } from './periodic-review-store.js';
-import { updateFindingReviewState } from './intelligence-store.js';
+import { redoMerchantReview, setMerchantReview, undoMerchantReview, updateFindingReviewState } from './intelligence-store.js';
 import type { IntelligenceResult } from './intelligence-service.js';
 
 const IntelligenceDatesSchema = z.object({
   startDate: z.string().refine(isIsoDate, 'startDate must be a valid YYYY-MM-DD date.'),
   endDate: z.string().refine(isIsoDate, 'endDate must be a valid YYYY-MM-DD date.'),
 }).strict();
-const AnomalyKindSchema = z.enum(['transaction-outlier', 'total-expense-change', 'category-change', 'payee-change', 'possible-duplicate', 'income-change', 'refund-change', 'frequency-change']);
+const AnomalyKindSchema = z.enum(['transaction-outlier', 'total-expense-change', 'category-change', 'payee-change', 'possible-duplicate', 'income-change', 'refund-change', 'frequency-change', 'new-payee', 'repeated-small-charges']);
 const IntelligenceAnomalyOptionsSchema = z.object({
   referenceWindows: z.coerce.number().int().min(3).max(24).default(6),
   minimumAbsoluteChangeMinor: z.coerce.number().int().min(1).max(1_000_000_000).default(5_000),
   minimumRelativeChangePercent: z.coerce.number().finite().min(1).max(1_000).default(30),
   enabledAnomalyKinds: z.preprocess(
     (value) => typeof value === 'string' ? [value] : value,
-    z.array(AnomalyKindSchema).max(8).refine((kinds) => new Set(kinds).size === kinds.length, 'Anomaly kinds must be unique.')
-      .default(['transaction-outlier', 'total-expense-change', 'category-change', 'payee-change', 'possible-duplicate', 'income-change', 'refund-change', 'frequency-change']),
+    z.array(AnomalyKindSchema).max(10).refine((kinds) => new Set(kinds).size === kinds.length, 'Anomaly kinds must be unique.')
+      .default(['transaction-outlier', 'total-expense-change', 'category-change', 'payee-change', 'possible-duplicate', 'income-change', 'refund-change', 'frequency-change', 'new-payee', 'repeated-small-charges']),
   ),
 }).strict();
 type IntelligenceAnomalyOptions = z.infer<typeof IntelligenceAnomalyOptionsSchema>;
@@ -76,6 +76,18 @@ const IntelligenceReviewRequestSchema = IntelligenceDatesSchema.extend(Intellige
 const IntelligenceExplainRequestSchema = IntelligenceDatesSchema.extend(IntelligenceAnomalyOptionsSchema.shape).extend({
   findingId: z.string().trim().min(1).max(200),
 }).strict();
+const MerchantReviewRequestSchema = IntelligenceDatesSchema.extend(IntelligenceAnomalyOptionsSchema.shape).extend({
+  findingId: z.string().trim().min(1).max(200),
+  action: z.enum(['set', 'undo', 'redo']),
+  status: z.enum(['recognized', 'unknown', 'pending']).optional(),
+}).strict().superRefine((value, context) => {
+  if (value.action === 'set' && !value.status) {
+    context.addIssue({ code: 'custom', path: ['status'], message: 'Choose a merchant classification.' });
+  }
+  if (value.action !== 'set' && value.status !== undefined) {
+    context.addIssue({ code: 'custom', path: ['status'], message: 'Only a classification action may include status.' });
+  }
+});
 
 type SanitizedErrorResponse = {
   readonly statusCode: number;
@@ -187,6 +199,28 @@ export async function registerIntelligenceRoutes(
       };
       await updateFindingReviewState(config.actualDataDir, record);
       return { data: { findingId: finding.id, status: parsed.status, ...(parsed.status === 'snoozed' ? { snoozedUntil: parsed.snoozedUntil } : {}) } };
+    } catch (error) {
+      const normalized = sanitizedErrorResponse(error);
+      return reply.code(normalized.statusCode).send(normalized.body);
+    }
+  });
+
+  app.post('/api/v1/intelligence/merchant-review', async (request, reply) => {
+    try {
+      const parsed = MerchantReviewRequestSchema.parse(request.body);
+      assertPeriod(parsed.startDate, parsed.endDate);
+      const result = await intelligenceData(parsed.startDate, parsed.endDate, parsed);
+      const finding = result.findings.find((item) =>
+        item.id === parsed.findingId && item.type === 'financial-anomaly' && item.metrics.anomalyKind === 'new-payee');
+      if (!finding) {
+        return reply.code(404).send({ error: { code: 'MERCHANT_SIGNAL_NOT_FOUND', message: 'La señal de comercio nuevo ya no existe en el periodo y ámbito actuales.' } });
+      }
+      const review = parsed.action === 'set'
+        ? await setMerchantReview(config.actualDataDir, finding.identityKey, parsed.status!, new Date().toISOString())
+        : parsed.action === 'undo'
+          ? await undoMerchantReview(config.actualDataDir, finding.identityKey)
+          : await redoMerchantReview(config.actualDataDir, finding.identityKey);
+      return { data: { findingId: finding.id, action: parsed.action, merchantReview: review } };
     } catch (error) {
       const normalized = sanitizedErrorResponse(error);
       return reply.code(normalized.statusCode).send(normalized.body);

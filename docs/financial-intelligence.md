@@ -49,7 +49,7 @@ Para validar el repositorio completo:
 El centro es informativo: no detecta fraude, no ofrece asesoramiento fiscal, de inversión o crédito y no aplica cambios automáticos al presupuesto.
 
 
-## Detección de anomalías financieras (issue #69)
+## Detección y revisión de anomalías financieras (issues #69 y #223)
 
 La detección se integra con el centro mediante el tipo versionado \`financial-anomaly\`. El motor en \`packages/finance-core/src/anomalies.ts\` es determinista, usa datos locales y no depende de la IA. Cada candidato incluye subtipo, periodo, ámbito, divisa, observaciones, mediana, diferencia absoluta y relativa, umbral aplicado y limitaciones.
 
@@ -61,11 +61,18 @@ La detección se integra con el centro mediante el tipo versionado \`financial-a
 - **Ingresos y reembolsos:** se agregan aparte según categoría y signo. Los movimientos positivos sin categoría no se suponen ingresos; los reembolsos no se incorporan a ingresos clasificados ni se tratan como gasto negativo.
 - **Frecuencia:** cuenta grupos de movimientos únicos; las líneas de un split comparten identidad de grupo.
 - **Duplicados candidatos:** igualdad exacta de cuenta, fecha, importe firmado, beneficiario normalizado y divisa. La regla es deliberadamente precisa, no demuestra duplicidad y no elimina, fusiona ni modifica operaciones.
+- **Comercios nuevos:** un gasto ya importado o sincronizado se señala cuando no aparece el mismo beneficiario normalizado en la ventana histórica comparable. La ausencia de coincidencias no significa que la persona desconozca el comercio ni que exista fraude.
+- **Cargos pequeños repetidos:** agrupa por beneficiario normalizado al menos tres gastos del periodo de hasta 1.000 unidades menores cada uno. Muestra el total acumulado y las operaciones origen; transferencias, reembolsos, ingresos, líneas divididas y divisas no comparables quedan fuera.
+- **Importes individuales atípicos:** compara cada operación con hasta 24 gastos/ingresos previos del mismo beneficiario normalizado y tipo de flujo. Requiere historial suficiente; un cambio pequeño o una referencia incompleta se abstiene de alertar.
 - **Estacionalidad:** para un mes natural completo y al menos 12 ventanas, se comparan meses homólogos de años previos si hay dos o más observaciones completas disponibles. Si no se puede ajustar, la evidencia lo declara.
 - **Ámbito y divisa:** se usan las cuentas incluidas en la preferencia global activa. Movimientos sin conversión válida se excluyen; si la cobertura no es completa, se omiten de forma conservadora las comparaciones agregadas.
 - **Historial insuficiente:** las reglas estadísticas se abstienen hasta contar con el mínimo de observaciones necesarias.
 
-Los umbrales y tipos de alerta se envían al recalcular, revisar o solicitar explicación, para que la misma configuración regenere la identidad y huella correspondientes. Los estados de revisión siguen usando el almacén local existente y no guardan importes ni detalles de movimientos.
+Los umbrales y tipos de alerta se envían al recalcular, revisar o solicitar explicación, para que la misma configuración regenere la identidad y huella correspondientes. Los candidatos incluyen referencias a las operaciones exactas (fecha, importe, beneficiario, categoría y cuenta) para que el detalle abra esos movimientos, no una lista genérica. Se conservan solo en la respuesta calculada; el almacén local de revisiones no guarda importes ni detalles financieros.
+
+La clasificación local de un comercio nuevo ofrece **reconocido**, **no reconocido** y **pendiente**. Se puede deshacer y rehacer; el historial completo permanece visible e indica qué revisión está activa y cuáles están por rehacer. Una nueva decisión después de deshacer descarta únicamente la rama de rehacer. Esta clasificación es independiente del estado de revisión del hallazgo y nunca modifica ni elimina movimientos.
+
+Los cargos pequeños repetidos se detectan con una regla v1 explícita de al menos tres cargos de hasta 1.000 unidades menores por beneficiario normalizado en el periodo elegido. El importe acumulado y cada operación son evidencia revisable; el patrón puede ser legítimo y no se presenta como fraude confirmado. La aplicación no recibe autorizaciones en tiempo real ni contacta con el banco. No se envían movimientos a servicios externos: la explicación opcional solo se solicita mediante acción explícita y usa el modelo local configurado.
 
 ### Validación de calidad
 

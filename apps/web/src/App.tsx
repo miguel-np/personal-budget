@@ -3,8 +3,8 @@ import { confirmPreferencesReset, type ConfirmFunction } from './settings-confir
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { CategoryBars } from './CategoryBars.js';
 import { DashboardSignals } from './DashboardSignals.js';
+import { FinancialDecisionCenter } from './FinancialDecisionCenter.js';
 import { createDashboardNavigation } from './small-expense-navigation.js';
-import { GoalsDashboardSummary } from './GoalsDashboardSummary.js';
 import { formatAccountBalance, formatCivilDate, formatMoney as sharedFormatMoney, setFinanceLocale, urlPeriod as p } from './finance-format.js';
 import type { AppPreferences } from './SettingsCenter.js';
 
@@ -319,6 +319,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
   const [accountScopeSaveNotice, setAccountScopeSaveNotice] = useState('');
   const [manualQuickRequest, setManualQuickRequest] = useState<{ key: number; kind: 'income' | 'expense' | 'transfer' } | null>(null);
   const [movementOperationNotice, setMovementOperationNotice] = useState('');
+  const [findingTransactionIds, setFindingTransactionIds] = useState<readonly string[]>([]);
 
   const [route, setRoute] = useState(() => window.location.pathname.replace(/\/+$/, '') || '/');
   const previousRoute = useRef(route);
@@ -370,10 +371,43 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     navigateTo(href);
   }
   function navigateTo(href: string): void {
+    if (href !== '/movements') setFindingTransactionIds([]);
     if (window.location.pathname !== href) setMovementOperationNotice('');
     if (window.location.pathname !== href) window.history.pushState(null, '', href);
     setRoute(href);
     window.scrollTo({ top: 0, behavior: 'auto' });
+  }
+
+  function openFindingSource(
+    target: '/reports' | '/movements' | '/budgets' | '/planning' | '/goals',
+    findingPeriod: Period,
+    transactionIds: readonly string[] = [],
+  ): void {
+    if (target === '/movements') {
+      setMode('custom');
+      setCustomStart(findingPeriod.startDate);
+      setCustomEnd(findingPeriod.endDate);
+      setAccountFilter('all');
+      setCategoryFilter('all');
+      setSearchText('');
+      setUncategorizedOnly(false);
+      setPage(1);
+      setFindingTransactionIds([...new Set(transactionIds)].slice(0, 50));
+    } else {
+      setFindingTransactionIds([]);
+    }
+    navigateTo(target);
+  }
+
+  function openPlannedMovement(item: { date: string; title: string }): void {
+    setMode('day');
+    setAnchor(item.date);
+    setAccountFilter('all');
+    setCategoryFilter('all');
+    setSearchText(item.title);
+    setUncategorizedOnly(false);
+    setPage(1);
+    navigateTo('/movements');
   }
 
 
@@ -446,6 +480,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     if (categoryFilter !== 'all') transactionQuery.set('categoryId', categoryFilter);
     if (uncategorizedOnly) transactionQuery.set('uncategorized', 'true');
     if (searchText.trim()) transactionQuery.set('search', searchText.trim());
+    findingTransactionIds.forEach((transactionId) => transactionQuery.append('transactionId', transactionId));
     const transactionRequest = route === '/movements'
       ? apiResponse<Transaction[]>('/api/v1/transactions?' + transactionQuery.toString(), controller.signal)
       : Promise.resolve({ data: [] as Transaction[], pagination: { total: 0, limit: 20, offset: 0 } });
@@ -469,7 +504,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
       })
       .finally(() => { if (active) setDataLoading(false); });
     return () => { active = false; controller.abort(); };
-  }, [accountFilter, accounts, bootLoaded, categoryFilter, connection, invalidPeriod, page, period, previous, refreshKey, route, searchText, sortAscending, sortKey, uncategorizedOnly]);
+  }, [accountFilter, accounts, bootLoaded, categoryFilter, connection, findingTransactionIds, invalidPeriod, page, period, previous, refreshKey, route, searchText, sortAscending, sortKey, uncategorizedOnly]);
 
   useEffect(() => {
     if (!bootLoaded || connection !== 'connected' || route !== '/') {
@@ -760,6 +795,15 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                       <StatCard label="Ahorro neto" value={formatMoney(summary.savingsMinor, currency)} detail="Ingresos menos gastos" tone={summary.savingsMinor >= 0 ? 'positive' : 'negative'} />
                       <StatCard label="Tasa de ahorro" value={summary.savingsRatePercent === null ? 'No aplicable' : new Intl.NumberFormat(appPreferences.locale, { maximumFractionDigits: 1 }).format(summary.savingsRatePercent) + ' %'} detail={summary.incomeMinor > 0 ? 'Ahorro neto / ingresos' : 'No hay ingresos positivos clasificados'} />
                     </div>
+                    <FinancialDecisionCenter
+                      startDate={summary.startDate}
+                      endDate={summary.endDate}
+                      currency={currency}
+                      reloadKey={refreshKey}
+                      onOpenFinding={openFindingSource}
+                      onOpenMovement={openPlannedMovement}
+                      onNavigate={navigateTo}
+                    />
                     <div className="two-column">
                       <article className="panel"><div className="panel-heading"><div><p className="eyebrow">DISTRIBUCIÓN</p><h3>Gastos por categoría</h3></div><span className="muted-label">{summary.expensesByCategory.length} categorías</span></div>
                         <CategoryBars totals={summary.expensesByCategory.slice(0, 6)} currency={currency} periodLabel={summary.startDate + ' — ' + summary.endDate} />
@@ -792,7 +836,6 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                       ))}</div>
                     </details> : null}
                     <MonthlyTrendPanel points={trendPoints} currency={currency} loading={trendLoading} error={trendError} />
-                    <GoalsDashboardSummary currency={currency} onNavigate={navigateTo} reloadKey={refreshKey} />
                     <div className="section-footnote">Importes calculados con reglas deterministas en el backend. Los movimientos divididos se normalizan antes de agregarse; no se suman divisas distintas.</div>
                   </>
                 ) : <EmptyState title="No hay resumen disponible" body="Selecciona un periodo válido o comprueba la conexión con Actual Budget." />}
@@ -813,6 +856,12 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
             {!dataLoading && !dataError && !invalidPeriod && route === '/movements' && (
               <section className="content-section" aria-labelledby="movements-heading">
                 <div className="section-heading"><div><p className="eyebrow">LIBRO DE MOVIMIENTOS</p><h2 id="movements-heading">Transacciones</h2></div><span className="date-badge">{transactionTotal} resultados</span></div>
+                {findingTransactionIds.length ? (
+                  <div className="finding-transaction-filter" role="status">
+                    <p>Mostrando {transactionTotal} {transactionTotal === 1 ? 'operación concreta vinculada' : 'operaciones concretas vinculadas'} a la señal. El libro no se modifica.</p>
+                    <button className="button secondary" type="button" onClick={() => { setFindingTransactionIds([]); setPage(1); }}>Mostrar todos los movimientos del periodo</button>
+                  </div>
+                ) : null}
                 <Suspense fallback={<LoadingState />}>
                   <MovementTools
                     accounts={movementAccounts}
@@ -900,7 +949,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
 
             {route === '/assistant' && <Suspense fallback={<LoadingState />}><AssistantPanel currency={currency} /></Suspense>}
             {route === '/planning' && <Suspense fallback={<LoadingState />}><PlanningPanel currency={currency} /></Suspense>}
-            {route === '/intelligence' && <Suspense fallback={<LoadingState />}><FinancialIntelligencePanel key={period.startDate + ':' + period.endDate} startDate={period.startDate} endDate={period.endDate} refreshKey={refreshKey} onNavigate={(target) => navigateTo(target)} /></Suspense>}
+            {route === '/intelligence' && <Suspense fallback={<LoadingState />}><FinancialIntelligencePanel key={period.startDate + ':' + period.endDate} startDate={period.startDate} endDate={period.endDate} refreshKey={refreshKey} onNavigate={openFindingSource} /></Suspense>}
             {route === '/review' && <Suspense fallback={<LoadingState />}><PeriodicReviewPanel onNavigate={(target) => navigateTo(target)} /></Suspense>}
             {route === '/goals' && <Suspense fallback={<LoadingState />}><GoalsPanel currency={currency} confirm={confirm} /></Suspense>}
             {route === '/patrimony' && <Suspense fallback={<LoadingState />}><WealthDocumentsPanel accounts={accounts} currency={currency} /></Suspense>}

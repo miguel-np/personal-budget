@@ -20,7 +20,7 @@ import type { CurrencyPreferences } from './currency-preferences.js';
 import { resolveAccountScope } from './account-scope.js';
 import type { AccountScopePreference, AccountScopeMetadata } from './account-scope.js';
 import { readPlanningData } from './planning-store.js';
-import { effectiveFindingReview, readFindingReviewState } from './intelligence-store.js';
+import { effectiveFindingReview, readFindingReviewState, readMerchantReview } from './intelligence-store.js';
 import { buildBudgetOverspendFindings, buildCommitmentFindings, buildGoalFindings, buildRecurringFindings } from './intelligence-finding-builders.js';
 
 export interface IntelligenceAnomalyOptions {
@@ -29,7 +29,8 @@ export interface IntelligenceAnomalyOptions {
   readonly minimumRelativeChangePercent: number;
   readonly enabledAnomalyKinds: (
     | 'transaction-outlier' | 'total-expense-change' | 'category-change' | 'payee-change'
-    | 'possible-duplicate' | 'income-change' | 'refund-change' | 'frequency-change'
+    | 'possible-duplicate' | 'income-change' | 'refund-change' | 'frequency-change' | 'new-payee'
+    | 'repeated-small-charges'
   )[];
 }
 
@@ -252,10 +253,19 @@ async function finalizeFindings(
   const validated = sortFinancialFindings([...unique.values()]).slice(0, 100).map((finding) => {
       const record = state.reviews.find((item) => item.findingId === finding.id);
       const review = effectiveFindingReview(record, finding.fingerprint, asOfDate);
+      const merchantReview = finding.metrics.anomalyKind === 'new-payee'
+        ? readMerchantReview(state, finding.identityKey)
+        : undefined;
+      const relatedTransactions = finding.relatedTransactions?.map((transaction) => ({
+        ...transaction,
+        accountName: context.accounts.find((account) => account.id === transaction.accountId)?.name ?? transaction.accountId,
+      }));
       return validateFinding({
         ...finding,
         reviewStatus: review.status,
         ...(review.snoozedUntil ? { snoozedUntil: review.snoozedUntil } : {}),
+        ...(merchantReview ? { merchantReview } : {}),
+        ...(relatedTransactions ? { relatedTransactions } : {}),
       });
     });
   if (findings.length > validated.length) {

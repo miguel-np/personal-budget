@@ -14,6 +14,7 @@ export type FindingType =
 export type FindingConfidence = 'observed' | 'estimated' | 'candidate' | 'suggestion';
 export type FindingPriority = 'low' | 'medium' | 'high';
 export type FindingReviewStatus = 'new' | 'reviewed' | 'expected' | 'dismissed' | 'snoozed';
+export type MerchantReviewStatus = 'recognized' | 'unknown' | 'pending';
 export type FindingNavigationTarget = '/reports' | '/movements' | '/budgets' | '/planning' | '/goals';
 
 export interface FindingAccountScope {
@@ -27,6 +28,17 @@ export interface FindingEvidence {
   readonly value: string | number;
   readonly source: string;
   readonly rule: string;
+}
+
+export interface FindingTransactionReference {
+  readonly transactionId: string;
+  readonly accountId: string;
+  readonly accountName?: string;
+  readonly date: string;
+  readonly amountMinor: number;
+  readonly currencyCode: string;
+  readonly payeeLabel: string;
+  readonly categoryName: string | null;
 }
 
 export interface FinancialFinding {
@@ -50,10 +62,19 @@ export interface FinancialFinding {
   readonly impactMinor: number | null;
   readonly metrics: Readonly<Record<string, number | string | boolean | null>>;
   readonly evidence: readonly FindingEvidence[];
+  readonly relatedTransactions?: readonly FindingTransactionReference[];
   readonly limitations: readonly string[];
   readonly calculatedAt: string;
   readonly reviewStatus: FindingReviewStatus;
   readonly snoozedUntil?: string;
+  /** Local classification for a new-merchant signal; it never changes the ledger. */
+  readonly merchantReview?: {
+    readonly status: MerchantReviewStatus;
+    readonly history: readonly { readonly status: MerchantReviewStatus; readonly updatedAt: string }[];
+    readonly currentIndex: number;
+    readonly canUndo: boolean;
+    readonly canRedo: boolean;
+  };
   readonly navigationTarget: FindingNavigationTarget;
 }
 
@@ -119,6 +140,7 @@ export function createFinancialFinding(draft: FinancialFindingDraft): FinancialF
     currency: finding.currency,
     metrics: finding.metrics,
     evidence: finding.evidence,
+    relatedTransactions: finding.relatedTransactions,
     confidence: finding.confidence,
     impactMinor: finding.impactMinor,
     priority: finding.priority,
@@ -139,6 +161,7 @@ export function createFinancialFinding(draft: FinancialFindingDraft): FinancialF
     currency: finding.currency,
     metrics: comparableMetrics,
     evidence: finding.evidence,
+    relatedTransactions: finding.relatedTransactions,
     confidence: finding.confidence,
     impactMinor: finding.impactMinor,
     priority: finding.priority,
