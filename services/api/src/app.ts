@@ -33,6 +33,8 @@ import { loadBudgetImprovementContext as buildBudgetImprovementContext } from '.
 import { registerIntelligenceRoutes } from './intelligence-routes.js';
 import { registerSimulationRoutes } from './simulation-routes.js';
 import { registerAccountRoutes, registerTransactionRoutes } from './ledger-routes.js';
+import { InboxError, StatementInbox } from './statement-inbox.js';
+import { InboxOptionsSchema, validateInboxStatement } from './statement-validation.js';
 
 const ImportRecordSchema = z.object({
   date: z.string().refine(isIsoDate, 'date must be a valid YYYY-MM-DD date.'),
@@ -48,6 +50,9 @@ const ImportRequestSchema = z.object({
   sourceFormat: z.literal('ofx').optional(),
   sourceCurrencyCode: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'sourceCurrencyCode must be an ISO-style currency code.').optional(),
   allowUnverifiedCurrency: z.boolean().optional().default(false),
+  inboxId: z.string().uuid().optional(),
+  reviewAcknowledged: z.boolean().optional().default(false),
+  inboxOptions: InboxOptionsSchema.optional(),
   records: z.array(ImportRecordSchema).min(1).max(2_000),
 }).strict().superRefine((request, context) => {
   if (request.sourceFormat !== 'ofx' && (request.sourceCurrencyCode !== undefined || request.allowUnverifiedCurrency)) {
@@ -86,6 +91,7 @@ function isWithinMaximumPeriod(startDate: string, endDate: string): boolean {
 }
 
 function sanitizedErrorResponse(error: unknown): { statusCode: number; body: { error: { code: string; message: string } } } {
+  if (error instanceof InboxError) return { statusCode: error.status, body: { error: { code: error.code, message: error.message } } };
   if (error instanceof AccountScopeError) {
     return { statusCode: 400, body: { error: { code: error.code, message: error.message } } };
   }
@@ -197,10 +203,14 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     port: config.port,
     environment: config.environment,
   });
+  const inbox = new StatementInbox(config.statementInboxFolders ?? [], () => config.actualDataDir);
+  app.addHook('onClose', async () => { await inbox.close(); });
 
   await registerBudgetRoutes(app, {
     ...(dependencies.budgetContext ? { budgetContext: dependencies.budgetContext } : {}),
     requestAdmission,
+    beforeBudgetSwitch: () => inbox.pauseAll(),
+    budgetStateDirectory: () => config.actualDataDir,
     sanitizedErrorResponse,
   });
 
@@ -337,11 +347,37 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
 
   await registerPreferencesRoutes(app, { repository, config, currencyPreferences, accountScopePreference, sanitizedErrorResponse });
   await registerSetupRoutes(app, {
-    ...(dependencies.activeBudgetMetadata ? { activeBudgetMetadata: dependencies.activeBudgetMetadata } : {}),
+    ...(dependencies.activeBudgetMetadata ? { activeBudgetMetadata: async () => {
+      const release = await requestAdmission.beginExclusive();
+      const previous = config.actualDataDir;
+      try { return await dependencies.activeBudgetMetadata!(); }
+      finally {
+        try { if (previous !== config.actualDataDir) await inbox.pauseAll(); }
+        finally { release(); }
+      }
+    } } : {}),
     sanitizedErrorResponse,
   });
 
   await registerTransactionRoutes(app, ledgerRouteDependencies);
+
+  app.get('/api/v1/statement-inbox', async () => ({ data: await inbox.list(config.actualDataDir) }));
+  app.get('/api/v1/statement-inbox/errors', async () => ({ data: inbox.errors(config.actualDataDir) }));
+  for (const action of ['enable', 'pause', 'revoke', 'scan'] as const) {
+    app.post('/api/v1/statement-inbox/folders/:id/' + action, async (request) => {
+      const { id } = z.object({ id: z.string().regex(/^[a-f0-9]{64}$/) }).parse(request.params);
+      const budget = config.actualDataDir;
+      if (action === 'enable') await inbox.enable(budget, id);
+      else if (action === 'scan') await inbox.scan(budget, id);
+      else await inbox.pause(budget, id);
+      return { data: await inbox.list(budget) };
+    });
+  }
+  app.get('/api/v1/statement-inbox/statements/:id/file', async (request, reply) => {
+    const { id } = z.object({ id: z.string().uuid() }).parse(request.params);
+    const bytes = await inbox.file(config.actualDataDir, id);
+    return reply.type('application/octet-stream').header('cache-control', 'no-store').send(bytes);
+  });
 
   const handleImport = async (
     request: FastifyRequest,
@@ -350,6 +386,8 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
   ) => {
     try {
       const parsed = ImportRequestSchema.parse(request.body);
+      const budget = config.actualDataDir;
+      return await inbox.serialize(budget, async () => {
       if (typeof repository.importTransactions !== 'function') {
         return reply.code(503).send({ error: { code: 'IMPORT_NOT_SUPPORTED', message: 'The configured local adapter does not support transaction imports.' } });
       }
@@ -384,7 +422,15 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
         ...(record.category === undefined ? {} : { category: record.category }),
         ...(record.notes === undefined ? {} : { notes: record.notes }),
       }));
-      const result = await repository.importTransactions(parsed.accountId, records, { dryRun });
+      const performImport = () => repository.importTransactions!(parsed.accountId, records, { dryRun });
+      const result = parsed.inboxId
+        ? await inbox.execute(budget, parsed.inboxId, dryRun, parsed.reviewAcknowledged,
+          { accountId: parsed.accountId, sourceFormat: parsed.sourceFormat, sourceCurrencyCode: parsed.sourceCurrencyCode,
+            allowUnverifiedCurrency: parsed.allowUnverifiedCurrency, inboxOptions: parsed.inboxOptions, records },
+          (bytes, format) => validateInboxStatement(bytes, format, parsed.inboxOptions, parsed.accountId, records,
+            categories, parsed.sourceFormat, parsed.sourceCurrencyCode),
+          performImport, (value) => value.errors.length > 0)
+        : await performImport();
       if (result.errors.length > 0) {
         return reply.code(409).send({
           error: { code: 'IMPORT_RECONCILIATION_FAILED', message: 'Actual Budget reported an import error; check the budget in Actual before retrying.' },
@@ -400,6 +446,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
           dryRun,
         },
       };
+      });
     } catch (error) {
       const normalized = sanitizedErrorResponse(error);
       return reply.code(normalized.statusCode).send(normalized.body);

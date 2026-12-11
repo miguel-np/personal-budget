@@ -130,7 +130,8 @@ export function registerRequestAdmissionHooks(
     }
 
     const pathname = request.url.split('?', 1)[0];
-    if (pathname === '/health' || pathname === '/ready' || pathname === '/api/v1/budgets/active') return;
+    if (pathname === '/health' || pathname === '/ready' || pathname === '/api/v1/setup' ||
+        pathname === '/api/v1/budgets' || pathname === '/api/v1/budgets/active') return;
 
     const releaseLease = admission.tryAcquire();
     if (!releaseLease) {

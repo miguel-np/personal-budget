@@ -15,6 +15,7 @@ La aplicación valida la configuración de runtime mediante Zod. Los valores pri
 | `ACTUAL_SERVER_DATA_DIR` | Volumen persistente de Actual en Compose | `./.local/actual-server-data` |
 | `ACTUAL_DATA_DIR` | Caché y directorio de trabajo del SDK oficial de Actual | `./.local/actual-api` |
 | `APP_STATE_DIR` | Estado propio particionado por presupuesto | `./.local/personal-budget-state` |
+| `STATEMENT_INBOX_FOLDERS` | Lista JSON de hasta diez rutas absolutas autorizadas para la bandeja Linux; exige activación en la interfaz | `[]` |
 | `BUDGET_CURRENCY` | Divisa base de configuración | `EUR` |
 
 No confundas `ACTUAL_SERVER_PASSWORD` con una contraseña bancaria. Personal Budget no necesita ni solicita tus credenciales bancarias.

@@ -1,6 +1,6 @@
 # Importación local de OFX
 
-La importación OFX de **personal-budget** es una función local de lectura y conciliación. No inicia sesiones bancarias, no solicita credenciales ni envía el fichero original a la API. El navegador lee el archivo y únicamente envía registros normalizados a la API local cuando se solicita una previsualización o una confirmación.
+La importación OFX de **personal-budget** es una función local de lectura y conciliación. No inicia sesiones bancarias ni solicita credenciales. En la selección manual, el navegador lee el archivo y únicamente envía registros normalizados a la API local cuando se solicita una previsualización o una confirmación; no envía el fichero original.
 
 ## Perfiles admitidos
 
@@ -40,6 +40,6 @@ La previsualización no garantiza que Actual vaya a aceptar una escritura poster
 
 ## Privacidad y pruebas
 
-El parser procesa bytes en memoria en el navegador. No se conserva el fichero en el servidor ni se registran los conceptos, los FITID, las rutas locales o el contenido del extracto. Las pruebas automatizadas emplean solo fixtures sintéticos. No añadas ficheros bancarios reales a tests, issues, commits ni logs.
+El parser procesa bytes en memoria en el navegador. En la selección manual no se conserva el fichero en el servidor. No se registran los conceptos, los FITID, las rutas locales o el contenido del extracto. Las pruebas automatizadas emplean solo fixtures sintéticos. No añadas ficheros bancarios reales a tests, issues, commits ni logs.
 
 La implementación usa el flujo oficial soportado por Actual Budget: [referencia de la API](https://actualbudget.org/docs/api/reference/) y [guía de importación de movimientos](https://actualbudget.org/docs/transactions/importing/). La compatibilidad descrita aquí es deliberadamente más limitada que el conjunto total de formatos que pueda admitir Actual.

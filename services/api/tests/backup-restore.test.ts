@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   APP_STATE_FILE_NAMES, checksum, checksumSidecarContents, isSafeArchiveMember, makeBackupFilename,
-  parseRetentionDays, validateArchiveEntryTypes, validateArchiveMembers, validateBackupManifest,
+  MAX_STATE_FILE_BYTES, parseRetentionDays, validateArchiveEntryTypes, validateArchiveMembers, validateBackupManifest,
 } from '../../../scripts/backup-restore.js';
 
 const validManifest = () => ({
@@ -55,7 +55,8 @@ describe('Actual and Personal Budget backup safety helpers', () => {
     expect(APP_STATE_FILE_NAMES).toContain('financial-actions.json');
     expect(APP_STATE_FILE_NAMES).toContain('wealth-data.json');
     expect(APP_STATE_FILE_NAMES).toContain('documents-index.json');
-    expect(APP_STATE_FILE_NAMES).toHaveLength(9);
+    expect(APP_STATE_FILE_NAMES).toContain('statement-inbox.json');
+    expect(APP_STATE_FILE_NAMES).toHaveLength(10);
     const v2 = {
       ...validManifest(), schemaVersion: 2,
       personalBudgetState: {
@@ -116,6 +117,17 @@ describe('Actual and Personal Budget backup safety helpers', () => {
     const unownedFile = validManifest();
     unownedFile.personalBudgetState.files[0]!.name = 'credentials.json' as never;
     expect(() => validateBackupManifest(unownedFile)).toThrow(/invalid/i);
+  });
+
+  it('does not impose the inbox size limit on historical state inventories', () => {
+    const v1 = validManifest();
+    v1.personalBudgetState.files[0]!.sizeBytes = MAX_STATE_FILE_BYTES + 1;
+    expect(() => validateBackupManifest(v1)).not.toThrow();
+    const v2 = {
+      ...v1, schemaVersion: 2,
+      personalBudgetState: { ...v1.personalBudgetState, documents: { directory: 'documents', files: [] } },
+    };
+    expect(() => validateBackupManifest(v2)).not.toThrow();
   });
 
   it('validates retention configuration and defaults safely', () => {

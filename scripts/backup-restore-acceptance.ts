@@ -32,6 +32,7 @@ const files = [
   'planning-data.json',
   'wealth-data.json',
   'documents-index.json',
+  'statement-inbox.json',
 ] as const;
 type StateFile = typeof files[number];
 type StateFixture = Record<StateFile, unknown>;
@@ -44,6 +45,23 @@ const syntheticDocumentBytes = (tag: 'A' | 'B') => Buffer.from('%PDF-1.4\n% synt
 const documentId = (tag: 'A' | 'B') => tag === 'A' ? budgetAUuid : budgetBUuid;
 const documentFileName = (tag: 'A' | 'B') => documentId(tag) + '.pdf';
 const documentHash = (tag: 'A' | 'B') => createHash('sha256').update(syntheticDocumentBytes(tag)).digest('hex');
+
+function inboxFixture(tag: 'A' | 'B', restored = false) {
+  const lower = tag.toLowerCase();
+  const common = { folderId: lower.repeat(64), name: 'synthetic-' + tag + '.csv', format: 'csv', size: 100, digest: 'c'.repeat(64) };
+  return {
+    version: 1,
+    salt: lower.repeat(64),
+    entries: [
+      {
+        ...common, id: '00000000-0000-4000-8000-000000000021',
+        status: restored ? 'review' : 'new', needsReview: restored,
+        ...(restored ? {} : { previewHash: 'd'.repeat(64) }),
+      },
+      { ...common, id: '00000000-0000-4000-8000-000000000022', status: 'imported', needsReview: false },
+    ],
+  };
+}
 
 function fixtureFor(tag: 'A' | 'B'): StateFixture {
   const lower = tag.toLowerCase();
@@ -109,6 +127,7 @@ function fixtureFor(tag: 'A' | 'B'): StateFixture {
         addedAt: timestamp, classification: 'receipt', reviewStatus: 'pending', tags: ['synthetic', tag], links: [],
       }],
     },
+    'statement-inbox.json': inboxFixture(tag),
   };
 }
 
@@ -150,13 +169,14 @@ async function seed(): Promise<void> {
     theme: 'system', locale: 'es-ES', setupCompleted: true, analysisHistoryMonths: 6,
   }, null, 2) + '\n', { mode: 0o600 });
   await writeFile(join(appStateDir, '.legacy-state-owner.json'), JSON.stringify({ version: 1, budgetKey: budgetAKey }) + '\n', { mode: 0o600 });
-  process.stdout.write('Seeded two independent synthetic budget partitions, eighteen JSON state files, two documents and a legacy state owner marker.\n');
+  process.stdout.write('Seeded two independent synthetic budget partitions, twenty JSON state files, two documents and a legacy state owner marker.\n');
 }
 
-async function verifyFixtureFiles(directory: string, fixture: StateFixture, tag: 'A' | 'B'): Promise<void> {
+async function verifyFixtureFiles(directory: string, fixture: StateFixture, tag: 'A' | 'B', restored: boolean): Promise<void> {
   for (const name of files) {
     const content = await readFile(join(directory, name), 'utf8');
-    const expected = JSON.stringify(fixture[name], null, 2) + '\n';
+    const expectedValue = name === 'statement-inbox.json' && restored ? inboxFixture(tag, true) : fixture[name];
+    const expected = JSON.stringify(expectedValue, null, 2) + '\n';
     if (content !== expected) throw new Error('Restored budget ' + tag + ' state differs from its synthetic fixture: ' + name);
   }
   const key = tag === 'A' ? budgetAKey : budgetBKey;
@@ -200,25 +220,25 @@ async function verifyDocumentsAndReviews(directory: string, tag: 'A' | 'B'): Pro
   }
 }
 
-async function verifyBudgetState(tag: 'A' | 'B'): Promise<void> {
+async function verifyBudgetState(tag: 'A' | 'B', restored = false): Promise<void> {
   const key = tag === 'A' ? budgetAKey : budgetBKey;
   const directory = budgetDirectory(key);
-  await verifyFixtureFiles(directory, fixtureFor(tag), tag);
+  await verifyFixtureFiles(directory, fixtureFor(tag), tag, restored);
   await verifyPreferencesAndActions(directory, tag);
   await verifyWealthAndCurrency(directory, tag);
   await verifyDocumentsAndReviews(directory, tag);
 }
 
-async function verifyAppState(): Promise<void> {
-  await verifyBudgetState('A');
-  await verifyBudgetState('B');
+async function verifyAppState(restored = false): Promise<void> {
+  await verifyBudgetState('A', restored);
+  await verifyBudgetState('B', restored);
   const owner = JSON.parse(await readFile(join(appStateDir, '.legacy-state-owner.json'), 'utf8')) as { version?: number; budgetKey?: string };
   if (owner.version !== 1 || owner.budgetKey !== budgetAKey) throw new Error('Legacy state owner marker was not restored.');
   const legacyPreferences = await readAppPreferences(legacyDataDir);
   if (legacyPreferences.theme !== 'system' || legacyPreferences.analysisHistoryMonths !== 6) {
     throw new Error('Legacy global state was not preserved by backup and restore.');
   }
-  process.stdout.write('Verified two independent budget partitions, all eighteen state files, two documents and the legacy state owner using production readers.\n');
+  process.stdout.write('Verified two independent budget partitions, all twenty state files, two documents and the legacy state owner.\n');
 }
 
 async function roundtrip(): Promise<void> {
@@ -265,6 +285,11 @@ async function roundtrip(): Promise<void> {
   run('npm', ['run', 'restore:actual', '--', relativeArchive, '--confirm-data-restore', '--budget-key', budgetAKey]);
   const selectiveRestoreDurationMs = Math.round(performance.now() - selectiveStartedAt);
   if ((await readAppPreferences(budgetAPath)).theme !== 'dark') throw new Error('Selective restore did not restore budget A.');
+  await verifyBudgetState('A', true);
+  const inboxB = await readFile(join(budgetBPath, 'statement-inbox.json'), 'utf8');
+  if (inboxB !== JSON.stringify(fixtureFor('B')['statement-inbox.json'], null, 2) + '\n') {
+    throw new Error('Selective restore altered budget B inbox state.');
+  }
   const preservedB = await readAppPreferences(budgetBPath);
   if (preservedB.theme !== 'system' || preservedB.locale !== 'en-GB' || preservedB.analysisHistoryMonths !== 24) {
     throw new Error('Selective restore overwrote state owned by budget B.');
@@ -283,7 +308,7 @@ async function roundtrip(): Promise<void> {
 
   const restoreStartedAt = performance.now();
   run('npm', ['run', 'restore:actual', '--', relativeArchive, '--confirm-data-restore']);
-  await verifyAppState();
+  await verifyAppState(true);
   run('npm', ['run', 'test:update:acceptance', '--', 'verify']);
   const restoreAndVerifyDurationMs = Math.round(performance.now() - restoreStartedAt);
   process.stdout.write('BACKUP_RESTORE_SYNTHETIC_ACCEPTANCE ' + JSON.stringify({

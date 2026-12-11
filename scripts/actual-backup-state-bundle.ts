@@ -2,10 +2,12 @@ import { chmod, copyFile, lstat, mkdir, readFile, readdir } from 'node:fs/promis
 import { join } from 'node:path';
 import {
   APP_STATE_FILE_NAMES,
+  MAX_STATE_FILE_BYTES,
   type BackupManifest,
   type BackupManifestDocumentFile,
   type BackupManifestFile,
   validateBackupManifest,
+  validateStatementInbox,
 } from './backup-restore.js';
 import { listDocumentFilesForBackup, readDocumentFile, readDocumentIndex } from '../services/api/src/documents-store.js';
 
@@ -44,18 +46,21 @@ export async function buildBudgetStateSnapshot(
     if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
       throw new Error('App-owned state is not a JSON object: ' + name);
     }
+    if (name === 'statement-inbox.json') validateStatementInbox(parsed);
     return { name, sizeBytes: info.size, sha256: await checksumFile(path) };
   }
 
-  async function copyOwnedStateDirectory(sourceDirectory: string, targetDirectory: string): Promise<StateDirectoryInventory> {
+  async function copyOwnedStateDirectory(sourceDirectory: string, targetDirectory: string, budget: boolean): Promise<StateDirectoryInventory> {
     await assertDirectory(sourceDirectory, 'Personal Budget state partition is missing or unsafe.');
     await mkdir(targetDirectory, { recursive: true, mode: 0o700 });
     const files: BackupManifestFile[] = [];
     for (const name of APP_STATE_FILE_NAMES) {
+      if (!budget && name === 'statement-inbox.json') continue;
       const source = join(sourceDirectory, name);
       const info = await lstat(source).catch((error: unknown) => isMissing(error) ? null : Promise.reject(error));
       if (!info) continue;
-      if (!info.isFile() || info.isSymbolicLink() || info.size > 16 * 1024 * 1024) {
+      if (!info.isFile() || info.isSymbolicLink() ||
+          (name === 'statement-inbox.json' && info.size > MAX_STATE_FILE_BYTES)) {
         throw new Error('Refusing to back up non-regular or oversized application state: ' + name);
       }
       const entry = await hashStateFile(source, name);
@@ -88,7 +93,7 @@ export async function buildBudgetStateSnapshot(
     return marker.budgetKey;
   }
 
-  const legacyInventory = await copyOwnedStateDirectory(legacyDataDir, legacySnapshot);
+  const legacyInventory = await copyOwnedStateDirectory(legacyDataDir, legacySnapshot, false);
   await mkdir(budgetsSnapshot, { recursive: true, mode: 0o700 });
   const sourceBudgets = join(appDataDir, 'budgets');
   await mkdir(sourceBudgets, { recursive: true, mode: 0o700 });
@@ -114,7 +119,7 @@ export async function buildBudgetStateSnapshot(
       throw new Error('Budget state partition contains an unowned file; refusing to omit it from backup.');
     }
     const target = join(budgetsSnapshot, key);
-    const inventory = await copyOwnedStateDirectory(source, target);
+    const inventory = await copyOwnedStateDirectory(source, target, true);
     await copyFile(markerPath, join(target, '.personal-budget-context.json'));
     await chmod(join(target, '.personal-budget-context.json'), 0o600).catch(() => undefined);
     partitions.push({
@@ -160,6 +165,7 @@ async function validateStateFiles(
     if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
       throw new Error('Backup state JSON is invalid: ' + file.name);
     }
+    if (file.name === 'statement-inbox.json') validateStatementInbox(parsed);
   }
 }
 
