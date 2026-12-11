@@ -91,8 +91,13 @@ export class StatementInbox {
       await file.close();
       file = undefined;
       await rename(temporary, target);
-      const directory = await open(budget, 'r');
-      try { await directory.sync(); } finally { await directory.close(); }
+      // Windows does not support opening directories for fsync through Node's file handles.
+      // The index file itself is synced before the atomic rename on every platform; directory
+      // fsync adds crash-durability on POSIX, but must not turn a successful Windows write into a 503.
+      if (process.platform !== 'win32') {
+        const directory = await open(budget, 'r');
+        try { await directory.sync(); } finally { await directory.close(); }
+      }
     } catch {
       this.persistenceErrors.add(budget);
       throw new InboxError('INBOX_PERSISTENCE_FAILED', 'No se pudo guardar el estado de la bandeja. Revisa el almacenamiento y reinicia el servidor.', 503);
