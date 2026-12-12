@@ -129,9 +129,14 @@ describe('local API', () => {
       publicDataConfirmed: true,
       question: 'Explica un concepto público.',
     };
+    const privateQuestion = await app.inject({
+      method: 'POST', url: '/api/v1/assistant/chat',
+      payload: { ...payload, question: 'My income is $3,200 and my expenses are $2,750.' },
+    });
     const first = await app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload });
     const second = await app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload });
 
+    expect(privateQuestion.statusCode).toBe(422);
     expect(first.statusCode).toBe(200);
     expect(second.statusCode).toBe(429);
     expect(second.headers['retry-after']).toBeTruthy();
