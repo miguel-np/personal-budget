@@ -41,10 +41,39 @@ describe('debt planner API and versioned local storage', () => {
   it('migrates version-one planning data without losing goals or commitments on the first write', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'personal-budget-debt-migration-'));
     directories.push(directory);
+    const timestamp = '2026-12-01T10:00:00.000Z';
+    const scope = { mode: 'all', accountIds: [] };
     const legacy = {
       version: 1,
-      goals: [],
-      commitments: [],
+      goals: [{
+        id: '00000000-0000-4000-8000-000000000101',
+        name: 'Fondo sintético',
+        targetAmountMinor: 100_000,
+        initialAmountMinor: 10_000,
+        monthlyContributionMinor: 5_000,
+        targetDate: '2027-12-31',
+        monthlyIncomeMinor: null,
+        monthlyExpenseMinor: null,
+        currency: 'EUR',
+        scope,
+        status: 'active',
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      }],
+      commitments: [{
+        id: '00000000-0000-4000-8000-000000000102',
+        title: 'Factura sintética',
+        amountMinor: 2_500,
+        date: '2027-01-15',
+        direction: 'expense',
+        frequency: 'monthly',
+        notes: 'Fixture',
+        currency: 'EUR',
+        scope,
+        status: 'active',
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      }],
     };
     await writeFile(join(directory, 'planning-data.json'), JSON.stringify(legacy), { mode: 0o600 });
     const app = await createApp(directory);
@@ -61,7 +90,9 @@ describe('debt planner API and versioned local storage', () => {
     });
 
     const stored = JSON.parse(await readFile(join(directory, 'planning-data.json'), 'utf8')) as Record<string, unknown>;
-    expect(stored).toMatchObject({ version: 2, goals: [], commitments: [] });
+    expect(stored).toMatchObject({ version: 2 });
+    expect(stored.goals).toEqual(legacy.goals);
+    expect(stored.commitments).toEqual(legacy.commitments);
     expect(stored.debts).toHaveLength(1);
   });
 
