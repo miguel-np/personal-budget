@@ -69,6 +69,7 @@ export function buildDebtScheduleCsv(
     'Estado',
     'Divisa',
     'Mes',
+    'APR aplicado por deuda',
     currencyColumn('Saldo inicial', scenario.currency),
     currencyColumn('Intereses', scenario.currency),
     currencyColumn('Pagos mínimos', scenario.currency),
@@ -82,6 +83,7 @@ export function buildDebtScheduleCsv(
     statusLabel(scenario.status),
     scenario.currency,
     row.month,
+    row.appliedAprByDebt.map((rate) => rate.debtName + ': ' + (rate.annualAprBps / 100).toFixed(2) + ' %').join(' · '),
     csvAmount(row.openingBalanceMinor, scenario.currency),
     csvAmount(row.interestAccruedMinor, scenario.currency),
     csvAmount(row.minimumPaymentsMinor, scenario.currency),
@@ -90,7 +92,7 @@ export function buildDebtScheduleCsv(
     csvAmount(row.totalPaidMinor, scenario.currency),
     csvAmount(row.closingBalanceMinor, scenario.currency),
   ]);
-  return serializeCsv(headers, rows, [0, 1, 2, 3]);
+  return serializeCsv(headers, rows, [0, 1, 2, 3, 4]);
 }
 
 /** A local workbook with summary, monthly schedule, per-debt results and assumptions. */
@@ -122,6 +124,7 @@ export function buildDebtScheduleWorkbook(
 
   const scheduleHeaders = [
     'Mes',
+    'APR aplicado por deuda',
     currencyColumn('Saldo inicial', currency),
     currencyColumn('Intereses', currency),
     currencyColumn('Pagos mínimos', currency),
@@ -134,6 +137,7 @@ export function buildDebtScheduleWorkbook(
     scheduleHeaders,
     ...scenario.monthlySchedule.map((row) => [
       row.month,
+      row.appliedAprByDebt.map((rate) => rate.debtName + ': ' + (rate.annualAprBps / 100).toFixed(2) + ' %').join(' · '),
       major(row.openingBalanceMinor, currency),
       major(row.interestAccruedMinor, currency),
       major(row.minimumPaymentsMinor, currency),
@@ -149,6 +153,7 @@ export function buildDebtScheduleWorkbook(
     'Divisa',
     currencyColumn('Saldo inicial', currency),
     'APR nominal anual (%)',
+    'Cambios APR programados',
     currencyColumn('Pago mínimo mensual', currency),
     currencyColumn('Intereses acumulados', currency),
     currencyColumn('Principal amortizado', currency),
@@ -163,6 +168,9 @@ export function buildDebtScheduleWorkbook(
       debt.currency,
       major(debt.initialBalanceMinor, debt.currency),
       debt.annualAprBps / 100,
+      debt.rateChanges.length > 0
+        ? debt.rateChanges.map((change) => change.effectiveMonth + ': ' + (change.annualAprBps / 100).toFixed(2) + ' %').join(' · ')
+        : 'Sin cambios programados',
       major(debt.minimumPaymentMinor, debt.currency),
       major(debt.totalInterestAccruedMinor, debt.currency),
       major(debt.totalPrincipalAmortizedMinor, debt.currency),
@@ -184,14 +192,14 @@ export function buildDebtScheduleWorkbook(
     {
       name: 'Calendario',
       rows: scheduleRows,
-      widths: [14, 22, 18, 22, 24, 24, 18, 22],
+      widths: [14, 42, 22, 18, 22, 24, 24, 18, 22],
       headerRows: [1],
       filterHeaderRow: 1,
     },
     {
       name: 'Por deuda',
       rows: debtRows,
-      widths: [30, 12, 22, 22, 24, 22, 24, 18, 22, 22],
+      widths: [30, 12, 22, 22, 42, 24, 22, 24, 18, 22, 22],
       headerRows: [1],
       filterHeaderRow: 1,
     },
