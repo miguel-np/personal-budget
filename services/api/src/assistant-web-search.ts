@@ -149,7 +149,7 @@ function sendSearchError(
   }
   if (error instanceof PrivacyPolicyViolationError) {
     return reply.code(422).send({
-      error: { code: 'WEB_SEARCH_QUERY_BLOCKED', message: 'La consulta contiene identificadores, credenciales o datos privados y no se enviará al buscador.' },
+      error: { code: 'WEB_SEARCH_CONTENT_BLOCKED', message: 'La consulta o el contenido externo contiene información restringida y no se procesará.' },
     });
   }
   if (error instanceof LocalAiBusyError) {
