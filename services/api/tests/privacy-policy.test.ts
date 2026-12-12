@@ -117,6 +117,15 @@ describe('provider-independent privacy policy', () => {
     expect(decision.reasons).toContain('sensitive_pattern_detected');
   });
 
+  it.each([
+    { destination: 'unknown', purpose: 'explanation', segments: [segment('public text')] },
+    { destination: 'remote', purpose: 'explanation', segments: [null] },
+    { destination: 'remote', purpose: 'explanation', segments: [{ content: 'text', trust: 'untrusted', source: 'unregistered-source' }] },
+    { destination: 'remote', purpose: ' '.repeat(2), segments: [segment('public text')] },
+  ])('fails closed for malformed runtime policy input', (value) => {
+    expect(evaluatePrivacyPolicy(value as unknown as Parameters<typeof evaluatePrivacyPolicy>[0]).allowed).toBe(false);
+  });
+
   it('rejects empty or oversized context', () => {
     expect(evaluatePrivacyPolicy({
       destination: 'local', purpose: 'explanation', segments: [],
