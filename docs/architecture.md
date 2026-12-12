@@ -11,8 +11,9 @@ flowchart TD
   B --> A[Actual adapter]
   A --> AB[Actual Budget]
   B --> F[finance-core determinista]
-  B --> O[Ollama local opcional]
-  B --> S[SearXNG configurado · solo consentimiento]
+  B --> PG[Privacy Gateway · clasificación y política de salida]
+  PG --> O[Ollama local opcional]
+  PG --> S[SearXNG configurado · solo consentimiento]
   S --> X[Motores upstream del buscador]
   B --> P[Almacenes locales versionados]
   M[MCP stdio · read-only] --> B
@@ -44,6 +45,7 @@ Después de validar la procedencia, un controlador en memoria admite como máxim
 |---|---|---|
 | Frontend | Dashboard, formularios, gráficos, chat y confirmaciones | No guarda credenciales ni llama directamente a Actual/Ollama/SearXNG. |
 | Backend | Validación, ámbito, permisos, límites, cálculo coordinado y persistencia | Escucha en loopback por defecto. |
+| Privacy Gateway | Evalúa confidencialidad, confianza, procedencia, destino y finalidad antes de cada salida con contenido | Deniega por defecto; no garantiza anonimización ni sustituye la minimización. |
 | packages/app-config | Validación de configuración compartida entre API y herramientas web | No depende de capas de aplicación ni de servicios. |
 | packages/finance-core | Contratos de dominio y cálculos financieros deterministas | No conoce SDK ni transporte del proveedor. |
 | packages/statement-import | Análisis determinista de CSV y OFX compartido por frontend y API | No depende de workspaces de aplicación ni accede al libro. |
@@ -64,13 +66,20 @@ Los cálculos se realizan con importes en unidades menores enteras. Las monedas 
 
 ## Flujos de datos de IA
 
+### Clasificación y política de salida
+
+Cada segmento transporta dos ejes independientes: confidencialidad (`public`, `synthetic`, `personal`, `financial`, `restricted`) y confianza (`trusted`/`untrusted`), junto con su procedencia y finalidad. Una clasificación ausente se trata como privada. Las transformaciones heredan la clasificación más restrictiva de sus fuentes; un resumen o una seudonimización no convierten datos financieros en públicos. El contenido externo o extraído nunca adquiere confianza por haber sido procesado.
+
+El módulo `services/api/src/privacy-policy.ts` aplica una política de salida antes de las inferencias locales actuales y antes de enviar consultas explícitas a la búsqueda externa. Los secretos se bloquean para cualquier modelo. Con la política vigente, cloud solo puede recibir segmentos declarados públicos o sintéticos y que superen las comprobaciones adicionales de identificadores/secretos. Esta capa es un gate, no un servicio de anonimización; no promete detección completa. Los adaptadores cloud futuros deberán invocar el mismo contrato antes de transmitir datos.
+
 ### Chat financiero
 
 1. API valida periodo, divisa y ámbito global de cuentas.
 2. Backend obtiene los movimientos mediante el adaptador.
 3. finance-core calcula los agregados.
-4. La API serializa un contexto compacto y limitado para Ollama local.
-5. El modelo devuelve una explicación cualitativa; la UI presenta los importes autoritativos por separado.
+4. La API construye un contexto compacto y limitado y lo etiqueta como financiero; la pregunta se etiqueta como dato de usuario no confiable.
+5. Privacy Gateway permite el destino local y bloquea credenciales/secretos antes de la llamada.
+6. El modelo devuelve una explicación cualitativa; la UI presenta los importes autoritativos por separado.
 
 El chat no tiene herramientas. No puede consultar datos adicionales, navegar, escribir movimientos ni cambiar presupuestos. La disponibilidad de Ollama no condiciona las demás funciones financieras.
 
@@ -78,7 +87,7 @@ El chat no tiene herramientas. No puede consultar datos adicionales, navegar, es
 
 1. La persona abre el panel de búsqueda, escribe la consulta y marca un consentimiento explícito para esa petición.
 2. El frontend envía solo la consulta autorizada, modo general/fiscal y, en modo fiscal, jurisdicción, materia, ejercicio fiscal, año de presentación y fecha de referencia.
-3. La API valida el consentimiento, longitud, dominios permitidos, límites de uso y configuración. No llama a repository ni consulta cuentas, movimientos, saldos, categorías u objetivos.
+3. La API valida el consentimiento, la consulta y el destino; Privacy Gateway bloquea identificadores/secretos y señales de divulgación privada antes de la salida. No llama a repository ni consulta cuentas, movimientos, saldos, categorías u objetivos.
 4. Ollama recibe la consulta y una única definición fija de herramienta web_search. El backend exige que el modelo llame exactamente a esa herramienta una vez y que el argumento query coincida byte por byte con la consulta aprobada.
 5. El backend ejecuta el proveedor SearXNG configurado, valida su destino, limita tiempo y respuesta, rechaza redirecciones y filtra enlaces/resúmenes. Solo los resultados acotados se devuelven como contenido no confiable.
 6. Ollama realiza una segunda inferencia sin herramientas para sintetizar hallazgos y referencias [S1], [S2], etc. La UI presenta los enlaces originales para revisión humana.
