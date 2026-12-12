@@ -87,7 +87,23 @@ describe('deterministic debt repayment planner', () => {
     }), 'avalanche');
     expect(result.status).toBe('paid_off');
     expect(result.monthsSimulated).toBe(0);
+    expect(result.monthlyMinimumBudgetMinor).toBe(0);
+    expect(result.monthlyPaymentBudgetMinor).toBe(0);
     expect(result.totalPaidMinor).toBe(0);
+  });
+
+  it('does not count the minimum of an already-zero balance as a monthly obligation', () => {
+    const result = simulateDebtRepayment(input({
+      debts: [
+        { ...debts[0]!, balanceMinor: 0, minimumPaymentMinor: 500 },
+        { ...debts[1]!, balanceMinor: 10_000, minimumPaymentMinor: 100 },
+      ],
+      monthlyExtraMinor: 0,
+      horizonMonths: 1,
+    }), 'avalanche');
+    expect(result.monthlyMinimumBudgetMinor).toBe(100);
+    expect(result.monthlySchedule[0]?.minimumPaymentsMinor).toBe(100);
+    expect(result.totalPaidMinor).toBe(100);
   });
 
   it('uses half-up rounding for monthly interest', () => {

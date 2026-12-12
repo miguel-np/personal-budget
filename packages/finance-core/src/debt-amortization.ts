@@ -305,7 +305,7 @@ export function simulateDebtRepayment(
   }
 
   const debts = [...input.debts];
-  const minimumBudget = debts.reduce((total, debt) => addSafe(total, debt.minimumPaymentMinor, 'monthly minimum budget'), 0);
+  const minimumBudget = debts.filter((debt) => debt.balanceMinor > 0).reduce((total, debt) => addSafe(total, debt.minimumPaymentMinor, 'monthly minimum budget'), 0);
   const paymentBudget = addSafe(minimumBudget, input.monthlyExtraMinor, 'monthly payment budget');
   const state = [...debts].sort((left, right) => compareText(left.id, right.id)).map((debt): MutableDebtState => ({
     debt, balanceMinor: debt.balanceMinor, totalInterestAccruedMinor: 0,
