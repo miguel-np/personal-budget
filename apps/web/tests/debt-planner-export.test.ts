@@ -110,6 +110,7 @@ describe('debt schedule CSV export', () => {
         totalPaidMinor: 100,
         principalAmortizedMinor: 100,
         closingBalanceMinor: 0,
+        appliedAprByDebt: [],
       }],
     });
     const csv = buildDebtScheduleCsv(malicious, 'snowball');
@@ -168,6 +169,7 @@ describe('debt schedule CSV export', () => {
         totalPaidMinor: 100,
         principalAmortizedMinor: 99,
         closingBalanceMinor: 24,
+        appliedAprByDebt: [],
       }],
     });
     expect(buildDebtScheduleCsv(jpy, 'snowball')).toContain('"123";"1";"100";"0";"99";"100";"24"');
