@@ -27,18 +27,23 @@ describe('provider-independent privacy policy', () => {
     expect(decision).toMatchObject({ allowed: true, segmentCount: 2, untrustedSegmentCount: 0 });
   });
 
-  it.each(['personal', 'financial', undefined] as const)(
-    'blocks %s data from remote providers even after a caller claims it is transformed',
-    (classification) => {
-      const decision = evaluatePrivacyPolicy({
-        destination: 'remote',
-        purpose: 'financial-analysis',
-        segments: [segment('Aggregate with names removed: monthly expenses and savings.', classification)],
-      });
-      expect(decision.allowed).toBe(false);
-      expect(decision.reasons).toContain('remote_private_data');
-    },
-  );
+  it.each([
+    { label: 'personal', context: segment('Aggregate with names removed: monthly expenses and savings.', 'personal') },
+    { label: 'financial', context: segment('Aggregate with names removed: monthly expenses and savings.', 'financial') },
+    { label: 'unclassified', context: {
+      content: 'Aggregate with names removed: monthly expenses and savings.',
+      trust: 'untrusted' as const,
+      source: 'user-input' as const,
+    } },
+  ])('blocks $label data from remote providers even after a caller claims it is transformed', ({ context }) => {
+    const decision = evaluatePrivacyPolicy({
+      destination: 'remote',
+      purpose: 'financial-analysis',
+      segments: [context],
+    });
+    expect(decision.allowed).toBe(false);
+    expect(decision.reasons).toContain('remote_private_data');
+  });
 
   it('treats a missing classification as private but permits it for local processing', () => {
     const decision = evaluatePrivacyPolicy({
