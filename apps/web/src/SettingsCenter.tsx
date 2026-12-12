@@ -4,7 +4,7 @@ export interface AppPreferences {
   theme: 'system' | 'dark' | 'light';
   locale: 'es-ES' | 'en-GB';
 }
-interface ServiceState { label: string; detail: string; state: 'checking' | 'ok' | 'warning' | 'error' }
+interface ServiceState { label: string; detail: string; state: 'checking' | 'configured' | 'ok' | 'warning' | 'error' }
 interface SettingsCenterProps {
   preferences: AppPreferences;
   onChange: (preferences: AppPreferences) => void;
@@ -28,7 +28,7 @@ async function readStatus(url: string): Promise<Record<string, unknown>> {
   return data;
 }
 function statusIcon(state: ServiceState['state']): string {
-  return state === 'ok' ? 'Disponible' : state === 'warning' ? 'No configurado' : state === 'error' ? 'No disponible' : 'Comprobando…';
+  return state === 'ok' ? 'Disponible' : state === 'configured' ? 'Configurado' : state === 'warning' ? 'No configurado' : state === 'error' ? 'No disponible' : 'Comprobando…';
 }
 
 interface LocalBudgetOption { key: string; name: string; active: boolean }
@@ -159,7 +159,7 @@ export function SettingsCenter(props: SettingsCenterProps) {
             : openAiStatus === 'not_configured'
             ? 'Sin configurar. Añade OPENAI_API_KEY y OPENAI_MODEL a .env; la clave permanece en backend.'
             : 'Configurado, pero no se pudo validar la conexión o el modelo.',
-        state: openAiStatus === 'available' || openAiStatus === 'configured' ? 'ok' : 'warning',
+        state: openAiStatus === 'available' ? 'ok' : openAiStatus === 'configured' ? 'configured' : 'warning',
       });
     } catch (error) {
       results.push({ label: 'Asistente local', detail: error instanceof Error ? error.message : 'No se pudo consultar el estado del asistente.', state: 'warning' });
@@ -231,7 +231,7 @@ export function SettingsCenter(props: SettingsCenterProps) {
         <ul className="privacy-list">
           <li>Las preferencias de interfaz, divisa y ámbito de cuentas se guardan como archivos JSON locales en el directorio de datos configurado, con permisos de archivo restrictivos.</li>
           <li>Los movimientos y los presupuestos siguen en el presupuesto de Actual Budget; esta pantalla no crea una copia financiera paralela.</li>
-          <li>No se envían datos a analítica ni a servicios en la nube desde las funciones de esta pantalla. El asistente es opcional y local.</li>
+          <li>Esta pantalla no envía datos a servicios externos. El asistente permite análisis financiero con Ollama local y preguntas públicas/sintéticas con OpenAI solo tras selección y confirmación explícitas.</li>
           <li>Las contraseñas, claves de cifrado, IDs del presupuesto y el contenido de <code>.env</code> no se muestran ni se editan aquí.</li>
         </ul>
         <h4>Copias de seguridad y restauración</h4>
