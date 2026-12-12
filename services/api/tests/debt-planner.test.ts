@@ -183,7 +183,7 @@ describe('debt planner API and versioned local storage', () => {
       debt({ rateChanges: [{ effectiveMonth: '2027-13', annualAprBps: 1_500 }] }),
       debt({ rateChanges: [{ effectiveMonth: '2027-02', annualAprBps: 1_500 }, { effectiveMonth: '2027-01', annualAprBps: 1_800 }] }),
       debt({ rateChanges: [{ effectiveMonth: '2027-02', annualAprBps: 1_500 }, { effectiveMonth: '2027-02', annualAprBps: 1_800 }] }),
-      debt({ rateChanges: Array.from({ length: 601 }, (_, index) => ({ effectiveMonth: '2027-01', annualAprBps: 1_200 })) }),
+      debt({ rateChanges: Array.from({ length: 601 }, () => ({ effectiveMonth: '2027-01', annualAprBps: 1_200 })) }),
     ];
     for (const payload of invalid) {
       const response = await app.inject({ method: 'POST', url: '/api/v1/planning/debts', payload });
