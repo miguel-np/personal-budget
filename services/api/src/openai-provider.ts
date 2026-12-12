@@ -12,9 +12,7 @@ interface OpenAiResponsesPayload {
 }
 
 const MAX_RESPONSE_BYTES = 256 * 1024;
-const STATUS_CACHE_TTL_MS = 15_000;
 const OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses';
-const OPENAI_MODELS_URL = 'https://api.openai.com/v1/models/';
 
 async function readBoundedBody(response: Response, maxBytes: number): Promise<string> {
   const announcedLength = Number(response.headers.get('content-length'));
@@ -85,8 +83,7 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
   };
 
   private readonly fetcher: typeof fetch;
-  private cachedStatus: { readonly value: AiProviderStatus; readonly expiresAt: number } | undefined;
-  private statusInFlight: Promise<AiProviderStatus> | undefined;
+  private validated = false;
 
   public constructor(private readonly config: OpenAiProviderConfig, fetcher: typeof fetch = fetch) {
     this.fetcher = fetcher;
@@ -103,18 +100,16 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
     if (!this.config.apiKey || !this.config.model) {
       return { id: this.id, label: this.label, status: 'not_configured', configured: false, capabilities: this.capabilities };
     }
-    if (this.cachedStatus && this.cachedStatus.expiresAt > Date.now()) return this.cachedStatus.value;
-    if (!this.statusInFlight) {
-      const pending = this.checkStatus().then((value) => {
-        this.cachedStatus = { value, expiresAt: Date.now() + STATUS_CACHE_TTL_MS };
-        return value;
-      });
-      this.statusInFlight = pending;
-      void pending.finally(() => {
-        if (this.statusInFlight === pending) this.statusInFlight = undefined;
-      });
-    }
-    return this.waitForCaller(this.statusInFlight, callerSignal);
+    // Status checks never contact OpenAI. A remote request is made only after
+    // the user selects this provider and submits an explicitly public question.
+    return {
+      id: this.id,
+      label: this.label,
+      status: this.validated ? 'available' : 'configured',
+      configured: true,
+      model: this.config.model,
+      capabilities: this.capabilities,
+    };
   }
 
   public async generateText(
@@ -139,8 +134,6 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
     )).join('\n');
     if (!input || input.length > this.config.maxContextChars) throw new AiProviderUnavailableError();
 
-    const configuredStatus = await this.status(callerSignal);
-    if (configuredStatus.status !== 'available') throw new AiProviderUnavailableError();
     const signals = [AbortSignal.timeout(this.config.timeoutMs)];
     if (callerSignal) signals.push(callerSignal);
     const signal = AbortSignal.any(signals);
@@ -170,7 +163,7 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
     }
     if (response.status === 429) throw new AiProviderBusyError();
     if (!response.ok) {
-      this.cachedStatus = undefined;
+      this.validated = false;
       throw new AiProviderUnavailableError();
     }
 
@@ -185,45 +178,13 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
     const text = outputText(payload);
     if (!text || text.length > 32_000) throw new AiProviderUnavailableError();
     const usage = safeUsage(payload);
+    this.validated = true;
     return {
       provider: this.id,
       model: this.config.model,
       text,
       ...(usage ? { usage } : {}),
     };
-  }
-
-  private async checkStatus(): Promise<AiProviderStatus> {
-    const model = this.config.model;
-    const apiKey = this.config.apiKey;
-    if (!model || !apiKey) {
-      return { id: this.id, label: this.label, status: 'not_configured', configured: false, capabilities: this.capabilities };
-    }
-    try {
-      const response = await this.fetcher(OPENAI_MODELS_URL + encodeURIComponent(model), {
-        method: 'GET',
-        headers: { Authorization: 'Bearer ' + apiKey, Accept: 'application/json' },
-        redirect: 'error',
-        signal: AbortSignal.timeout(this.config.timeoutMs),
-      });
-      return {
-        id: this.id,
-        label: this.label,
-        status: response.ok ? 'available' : 'unavailable',
-        configured: true,
-        model,
-        capabilities: this.capabilities,
-      };
-    } catch {
-      return {
-        id: this.id,
-        label: this.label,
-        status: 'unavailable',
-        configured: true,
-        model,
-        capabilities: this.capabilities,
-      };
-    }
   }
 
   private waitForCaller<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
