@@ -557,7 +557,7 @@ export function DebtPlannerPanel({ currency }: { currency: string }) {
       } else {
         downloadXlsxFile(
           debtScheduleFilename(selectedStrategy, 'xlsx'),
-          buildDebtScheduleWorkbook(selected, selectedStrategy),
+          buildDebtScheduleWorkbook(selected, selectedStrategy, comparison.warnings),
         );
       }
       setError('');
