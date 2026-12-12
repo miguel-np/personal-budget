@@ -26,8 +26,13 @@ test('dashboard turns existing analyses into traceable financial decisions', asy
     .filter({ hasText: 'Hay movimientos sintéticos sin categoría en el periodo.' });
   await uncategorizedFinding.getByText('Ver evidencia y criterio').click();
   await expect(uncategorizedFinding.getByText(/Fuente: finance-core\.normalizeTransactions/)).toBeVisible();
+  await expect(uncategorizedFinding).toContainText('Periodo:');
+  await expect(uncategorizedFinding).toContainText('Ámbito: Todas las cuentas abiertas');
+  await expect(uncategorizedFinding).toContainText('Motivo de prioridad: Prioridad informativa en el fixture sintético.');
+  await expect(uncategorizedFinding).toContainText('Importe asociado a la señal');
   await expect(page.getByRole('heading', { name: 'Próximos compromisos y previsión' })).toBeVisible();
   await expect(page.getByText('Compromiso sintético')).toBeVisible();
+  await expect(page.getByText(/Estas cifras mensuales son estimaciones derivadas del historial compatible/)).toBeVisible();
   await page.getByRole('button', { name: 'Ver movimientos' }).click();
   await expect(page).toHaveURL('/movements');
   await expect(page.getByRole('heading', { name: 'Transacciones' })).toBeVisible();
@@ -63,4 +68,122 @@ test('new merchant review is reversible and opens the exact linked transaction',
   await expect(page.getByRole('heading', { name: 'Transacciones' })).toBeVisible();
   await expect(page.locator('.finding-transaction-filter')).toContainText('Mostrando 1 operación concreta vinculada');
   await expect(page.getByText('Supermercado sintético')).toBeVisible();
+});
+
+
+test('dashboard keeps planning visible when the findings service fails', async ({ page }) => {
+  await page.route('**/api/v1/intelligence/findings**', (route) => route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: { code: 'SYNTHETIC_FAILURE', message: 'El servicio de hallazgos no está disponible.' } }),
+  }));
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Asuntos que necesitan atención' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'El servicio de hallazgos no está disponible.' })).toBeVisible();
+  await expect(page.getByText('Compromiso sintético')).toBeVisible();
+  await expect(page.getByText(/Estas cifras mensuales son estimaciones derivadas/)).toBeVisible();
+});
+
+test('dashboard keeps findings visible when the planning service fails', async ({ page }) => {
+  await page.route('**/api/v1/planning**', (route) => route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: { code: 'SYNTHETIC_FAILURE', message: 'El servicio de planificación no está disponible.' } }),
+  }));
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Próximos compromisos y previsión' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'El servicio de planificación no está disponible.' })).toBeVisible();
+  await expect(page.getByText('Hay movimientos sintéticos sin categoría en el periodo. No se aplican categorías automáticamente.')).toBeVisible();
+  await expect(page.getByText('Motivo de prioridad: Prioridad informativa en el fixture sintético.')).toBeVisible();
+});
+
+test('dashboard labels annualized small-expense cost as estimated only when cadence is supported', async ({ page }) => {
+  let annualizedEstimateMinor: number | null = 2_433;
+  await page.route('**/api/v1/insights/small-expenses**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ data: {
+      period: { startDate: '2026-10-01', endDate: '2026-12-01' },
+      thresholdMajor: 5,
+      totalSmallExpenseGroups: 1,
+      returnedGroups: 1,
+      truncatedGroupCount: 0,
+      groups: [{
+        payeeLabel: 'cafeteria sintetica',
+        payeeVariants: ['Cafetería sintética'],
+        accountId: 'synthetic-account',
+        accountName: 'Cuenta sintética',
+        categoryId: 'synthetic-category',
+        categoryName: 'Comida',
+        currencyCode: 'EUR',
+        thresholdMinor: 500,
+        occurrenceCount: 3,
+        grossAmountMinor: 600,
+        refundCount: 0,
+        refundAmountMinor: 0,
+        netObservedAmountMinor: 600,
+        firstDate: '2026-10-01',
+        lastDate: '2026-12-01',
+        weeklyEvolution: [],
+        monthlyEvolution: [],
+        annualEvolution: [],
+        recurrence: {
+          occurrenceCount: 3,
+          estimatedIntervalDays: 30,
+          estimatedFrequency: 'mensual',
+          meanChargeMinor: 200,
+          amountDeviationPercent: 0,
+          intervalDeviationPercent: 0,
+          cadenceChanged: false,
+          annualizedEstimateMinor,
+          annualizationRule: annualizedEstimateMinor === null ? null : 'mean-charge-times-365-divided-by-estimated-interval-days',
+          reviewSuggested: false,
+          confidence: 'candidate_only',
+          warnings: [],
+        },
+        sourceTransactionCount: 3,
+        sourceTransactionIdsTruncated: false,
+        warnings: [],
+      }],
+      limitations: [],
+    } }),
+  }));
+  await page.goto('/');
+  await expect(page.getByText(/Coste anual estimado \(no observado\):/)).toBeVisible();
+
+  annualizedEstimateMinor = null;
+  await page.reload();
+  await expect(page.getByText(/No se estima un coste anual:/)).toBeVisible();
+  await expect(page.getByText(/Coste anual estimado \(no observado\):/)).toHaveCount(0);
+});
+
+test('dashboard explains partial finding coverage separately from service errors', async ({ page }) => {
+  await page.route('**/api/v1/intelligence/findings**', async (route) => {
+    const response = await route.fetch();
+    const payload = await response.json();
+    payload.data.warnings = ['El historial comparable disponible es parcial.'];
+    await route.fulfill({ response, json: payload });
+  });
+  await page.goto('/');
+  const coverageNotice = page.getByRole('status').filter({ hasText: 'Cobertura parcial del análisis' });
+  await expect(coverageNotice).toContainText('El historial comparable disponible es parcial.');
+});
+
+test('dashboard preserves current commitments when the next-month planning request fails', async ({ page }) => {
+  await page.route('**/api/v1/planning**', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.has('month')) {
+      await route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: { code: 'SYNTHETIC_FAILURE', message: 'El siguiente mes no está disponible.' } }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto('/');
+  await expect(page.getByText('Compromiso sintético')).toBeVisible();
+  const planningWarning = page.getByRole('status').filter({ hasText: 'Limitaciones de la previsión' });
+  await expect(planningWarning).toContainText('No se pudo cargar el mes siguiente; la agenda muestra solo los datos disponibles.');
 });
