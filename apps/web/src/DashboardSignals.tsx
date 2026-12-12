@@ -120,7 +120,7 @@ export function DashboardSignals({
   return (
     <section className="content-section dashboard-signals" aria-labelledby="dashboard-signals-heading">
       <div className="section-heading">
-        <div><p className="eyebrow">CONTEXTO Y SIGUIENTES PASOS</p><h2 id="dashboard-signals-heading">Señales accionables</h2></div>
+        <div><p className="eyebrow">ENTENDER Y MEJORAR</p><h2 id="dashboard-signals-heading">Dónde se va el dinero y qué puedo mejorar</h2></div>
         <span className="date-badge">{summary.startDate} — {summary.endDate} · {currency}</span>
       </div>
       <p className="section-context">Ámbito global activo: {accountScopeLabel.replace(/^Cuentas seleccionadas:\s*/, '')}. Las comparativas usan la misma selección global y divisa de análisis; las alertas pertenecen al presupuesto completo de Actual.</p>
@@ -214,8 +214,8 @@ export function DashboardSignals({
       </article>
 
       <article className="panel planning-status-panel" aria-labelledby="planning-status-heading">
-        <div className="panel-heading"><div><p className="eyebrow">PLANIFICACIÓN</p><h3 id="planning-status-heading">Estimaciones, objetivos y compromisos</h3></div></div>
-        <p>Las previsiones actuales son escenarios estimados y los candidatos recurrentes son patrones detectados, no pagos confirmados. Los objetivos definidos por el usuario y el registro de compromisos futuros aún no están implementados; no se mostrarán como si existieran datos.</p>
+        <div className="panel-heading"><div><p className="eyebrow">PLANIFICACIÓN</p><h3 id="planning-status-heading">Objetivos y flujo de caja</h3></div></div>
+        <p>Los objetivos de ahorro y los compromisos registrados se gestionan en Planificación. Inicio resume los próximos compromisos, movimientos futuros y patrones candidatos que están disponibles; el flujo de caja detallado de 7, 30 o 90 días se consulta en Planificación. Las proyecciones son escenarios estimados, no dinero disponible ni garantías de cobros o pagos futuros.</p>
         <div className="button-row"><button className="button secondary" type="button" onClick={() => onNavigate('/planning')}>Abrir planificación</button></div>
       </article>
     </section>
