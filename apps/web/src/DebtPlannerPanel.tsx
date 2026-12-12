@@ -3,12 +3,14 @@ import type { DebtRepaymentMonthlyRow, DebtRepaymentScenario, DebtStrategyCompar
 import { amountInput, aprInput, money, parseAprBps, parseMinor } from './debt-planner-format.js';
 import { downloadTextFile, downloadXlsxFile } from './export-utils.js';
 import { buildDebtScheduleCsv, buildDebtScheduleWorkbook, debtScheduleFilename, type DebtScheduleExportFormat } from './debt-planner-export.js';
+import { DebtAprScheduleEditor, type DebtRateChangeDraft } from './DebtAprScheduleEditor.js';
 interface DebtRecord {
   id: string;
   name: string;
   currency: string;
   balanceMinor: number;
   annualAprBps: number;
+  rateChanges: { effectiveMonth: string; annualAprBps: number }[];
   minimumPaymentMinor: number;
   status: 'active' | 'archived';
   createdAt: string;
@@ -24,9 +26,11 @@ interface DebtDraft {
   balance: string;
   annualApr: string;
   minimumPayment: string;
+  rateChanges: DebtRateChangeDraft[];
 }
+type DebtDraftField = Exclude<keyof DebtDraft, 'rateChanges'>;
 function emptyDraft(currency: string): DebtDraft {
-  return { name: '', currency, balance: '', annualApr: '', minimumPayment: '' };
+  return { name: '', currency, balance: '', annualApr: '', minimumPayment: '', rateChanges: [] };
 }
 
 function apiError(payload: ApiPayload<unknown>): string {
@@ -74,12 +78,13 @@ function ScheduleTable({ rows, currency }: { rows: readonly DebtRepaymentMonthly
   return (
     <div className="debt-table-scroll" role="region" tabIndex={0} aria-label="Evolución mensual de la deuda">
       <table className="debt-schedule-table">
-        <caption className="sr-only">Evolución mensual de saldos, intereses y pagos</caption>
+        <caption className="sr-only">Evolución mensual de saldos, intereses, APR aplicado y pagos</caption>
         <thead>
           <tr>
             <th scope="col">Mes</th>
             <th scope="col">Saldo inicial</th>
             <th scope="col">Intereses</th>
+            <th scope="col">APR aplicado</th>
             <th scope="col">Principal amortizado</th>
             <th scope="col">Pago total</th>
             <th scope="col">Saldo final</th>
@@ -91,6 +96,7 @@ function ScheduleTable({ rows, currency }: { rows: readonly DebtRepaymentMonthly
               <th scope="row">{row.month}</th>
               <td>{money(row.openingBalanceMinor, currency)}</td>
               <td>{money(row.interestAccruedMinor, currency)}</td>
+        <td><span className="debt-apr-applied">{row.appliedAprByDebt.map((rate) => rate.debtName + ': ' + aprInput(rate.annualAprBps) + ' %').join(' · ')}</span></td>
               <td>{money(row.principalAmortizedMinor, currency)}</td>
               <td>{money(row.totalPaidMinor, currency)}</td>
               <td>{money(row.closingBalanceMinor, currency)}</td>
@@ -128,6 +134,7 @@ function DebtRecordList({ debts, activeCount, loading, busy, onEdit, onStatusCha
             <div className="debt-record-main">
               <strong>{debt.name}</strong>
               <span>{money(debt.balanceMinor, debt.currency)} · APR {aprInput(debt.annualAprBps)} % · Mínimo {money(debt.minimumPaymentMinor, debt.currency)}</span>
+              {debt.rateChanges.length > 0 ? <span>{debt.rateChanges.length} cambios programados de APR</span> : null}
               {debt.status === 'archived' ? <span className="debt-archived-label">Archivada · excluida de las simulaciones</span> : null}
             </div>
             <div className="button-row debt-record-actions">
@@ -147,12 +154,15 @@ interface DebtEditorPanelProps {
   draft: DebtDraft;
   editing: boolean;
   busy: boolean;
-  onDraftChange: (field: keyof DebtDraft, value: string) => void;
+  onDraftChange: (field: DebtDraftField, value: string) => void;
+  onRateChange: (index: number, field: keyof DebtRateChangeDraft, value: string) => void;
+  onRateAdd: () => void;
+  onRateRemove: (index: number) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onCancel: () => void;
 }
 
-function DebtEditorPanel({ draft, editing, busy, onDraftChange, onSubmit, onCancel }: DebtEditorPanelProps) {
+function DebtEditorPanel({ draft, editing, busy, onDraftChange, onRateChange, onRateAdd, onRateRemove, onSubmit, onCancel }: DebtEditorPanelProps) {
   return (
     <article className="panel debt-form-panel" aria-labelledby="debt-form-heading">
       <div className="panel-heading">
@@ -179,6 +189,7 @@ function DebtEditorPanel({ draft, editing, busy, onDraftChange, onSubmit, onCanc
           Pago mínimo mensual
           <input value={draft.minimumPayment} required inputMode="decimal" placeholder="0,00" onChange={(event) => onDraftChange('minimumPayment', event.currentTarget.value)} />
         </label>
+        <DebtAprScheduleEditor changes={draft.rateChanges} disabled={busy} onChange={onRateChange} onAdd={onRateAdd} onRemove={onRateRemove} />
         <div className="button-row debt-form-actions">
           <button className="button primary" type="submit" disabled={busy}>{busy ? 'Guardando…' : editing ? 'Guardar cambios' : 'Añadir deuda'}</button>
           {editing ? <button className="button secondary" type="button" disabled={busy} onClick={onCancel}>Cancelar edición</button> : null}
@@ -376,12 +387,25 @@ function useDebtRecords(reloadKey: number): {
 function buildDebtInput(draft: DebtDraft) {
   const currency = draft.currency.trim().toUpperCase();
   if (!/^[A-Z]{3}$/.test(currency)) throw new Error('La divisa debe ser un código de tres letras, por ejemplo EUR.');
+  const rateChanges = draft.rateChanges.map((change, index) => {
+    if (!/^(?:19\d{2}|[2-9]\d{3})-(?:0[1-9]|1[0-2])$/.test(change.effectiveMonth)) {
+      throw new Error('Cambio APR ' + (index + 1) + ': selecciona un mes válido.');
+    }
+    return { effectiveMonth: change.effectiveMonth, annualAprBps: parseAprBps(change.annualApr) };
+  }).sort((left, right) => left.effectiveMonth.localeCompare(right.effectiveMonth));
+  if (rateChanges.length > 600) throw new Error('No puedes registrar más de 600 cambios de APR por deuda.');
+  for (let index = 1; index < rateChanges.length; index += 1) {
+    if (rateChanges[index]!.effectiveMonth === rateChanges[index - 1]!.effectiveMonth) {
+      throw new Error('Cada cambio de APR debe tener un mes efectivo distinto.');
+    }
+  }
   return {
     name: draft.name.trim(),
     currency,
     balanceMinor: parseMinor(draft.balance, currency, 'Saldo pendiente'),
     annualAprBps: parseAprBps(draft.annualApr),
     minimumPaymentMinor: parseMinor(draft.minimumPayment, currency, 'Pago mínimo mensual'),
+    rateChanges,
   };
 }
 
@@ -489,6 +513,10 @@ export function DebtPlannerPanel({ currency }: { currency: string }) {
       balance: amountInput(debt.balanceMinor, debt.currency),
       annualApr: aprInput(debt.annualAprBps),
       minimumPayment: amountInput(debt.minimumPaymentMinor, debt.currency),
+      rateChanges: debt.rateChanges.map((change) => ({
+        effectiveMonth: change.effectiveMonth,
+        annualApr: aprInput(change.annualAprBps),
+      })),
     });
     setError('');
     setNotice('');
@@ -568,8 +596,31 @@ export function DebtPlannerPanel({ currency }: { currency: string }) {
     }
   }
 
-  function updateDraft(field: keyof DebtDraft, value: string): void {
+  function updateDraft(field: DebtDraftField, value: string): void {
     setDraft((previous) => ({ ...previous, [field]: value }));
+  }
+
+  function updateRateChange(index: number, field: keyof DebtRateChangeDraft, value: string): void {
+    setDraft((previous) => ({
+      ...previous,
+      rateChanges: previous.rateChanges.map((change, itemIndex) =>
+        itemIndex === index ? { ...change, [field]: value } : change,
+      ),
+    }));
+  }
+
+  function addRateChange(): void {
+    setDraft((previous) => ({
+      ...previous,
+      rateChanges: [...previous.rateChanges, { effectiveMonth: '', annualApr: '' }],
+    }));
+  }
+
+  function removeRateChange(index: number): void {
+    setDraft((previous) => ({
+      ...previous,
+      rateChanges: previous.rateChanges.filter((_, itemIndex) => itemIndex !== index),
+    }));
   }
 
   return (
@@ -591,7 +642,9 @@ export function DebtPlannerPanel({ currency }: { currency: string }) {
       />
       <DebtEditorPanel
         draft={draft} editing={editingId !== null} busy={busy}
-        onDraftChange={updateDraft} onSubmit={(event) => { void saveDebt(event); }} onCancel={resetForm}
+        onDraftChange={updateDraft} onRateChange={updateRateChange}
+        onRateAdd={addRateChange} onRateRemove={removeRateChange}
+        onSubmit={(event) => { void saveDebt(event); }} onCancel={resetForm}
       />
       <DebtSimulationForm
         currencies={currencies} selectedCurrency={selectedCurrency} selectedDebts={selectedDebts}
