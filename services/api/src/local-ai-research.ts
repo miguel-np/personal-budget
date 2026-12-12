@@ -296,6 +296,11 @@ export async function executeWebResearch(
 
   const query = request.query;
   const userMessage = createResearchUserMessage(request, domains, dependencies.config.maxContextChars);
+  assertPrivacyPolicyAllows({
+    destination: 'local',
+    purpose: 'web-research-request',
+    segments: [{ content: userMessage, classification: 'personal', trust: 'untrusted', source: 'user-input' }],
+  });
   const status = await dependencies.status(callerSignal);
   if (status.status !== 'available') throw new LocalAiUnavailableError();
 
