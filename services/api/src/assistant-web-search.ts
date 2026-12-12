@@ -5,6 +5,7 @@ import {
   LocalAiContextBudgetError,
   LocalAiToolCallUnsupportedError,
   LocalAiUnavailableError,
+  PrivacyPolicyViolationError,
 } from './local-ai.js';
 import type { LocalAiClient, WebResearchRequest } from './local-ai.js';
 import {
@@ -144,6 +145,11 @@ function sendSearchError(
     if (request.raw.aborted || reply.raw.destroyed) return;
     return reply.code(499).send({
       error: { code: 'AI_CANCELLED', message: 'La investigación local se ha cancelado.' },
+    });
+  }
+  if (error instanceof PrivacyPolicyViolationError) {
+    return reply.code(422).send({
+      error: { code: 'WEB_SEARCH_QUERY_BLOCKED', message: 'La consulta contiene identificadores, credenciales o datos privados y no se enviará al buscador.' },
     });
   }
   if (error instanceof LocalAiBusyError) {
