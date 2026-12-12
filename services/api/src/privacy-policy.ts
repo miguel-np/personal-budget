@@ -190,6 +190,7 @@ export function evaluatePrivacyPolicy(request: PrivacyPolicyRequest): PrivacyPol
     segmentCount: typedSegments.length,
     untrustedSegmentCount,
   };
+}
 
 export class PrivacyPolicyViolationError extends Error {
   public readonly reasons: readonly PrivacyBlockReason[];
