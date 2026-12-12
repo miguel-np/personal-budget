@@ -174,7 +174,7 @@ describe('debt schedule CSV export', () => {
     });
     expect(buildDebtScheduleCsv(jpy, 'snowball')).toContain('"123";"1";"100";"0";"99";"100";"24"');
     expect(buildDebtScheduleWorkbook(jpy, 'snowball')[1]?.rows[1]).toEqual([
-      '2027-01', 123, 1, 100, 0, 99, 100, 24,
+      '2027-01', '', 123, 1, 100, 0, 99, 100, 24,
     ]);
   });
 
