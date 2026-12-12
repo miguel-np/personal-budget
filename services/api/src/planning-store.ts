@@ -58,7 +58,7 @@ export const DebtInputSchema = z.object({
   name: z.string().trim().min(1).max(100),
   currency: currencyCode,
   balanceMinor: nonNegativeMinor,
-  annualAprBps: safeInteger.refine((value) => value <= 100_000, 'APR must be between 0 and 1000 percent.'),
+  annualAprBps: nonNegativeMinor.refine((value) => value <= 100_000, 'APR must be between 0 and 1000 percent.'),
   minimumPaymentMinor: nonNegativeMinor,
 }).strict();
 
@@ -103,7 +103,18 @@ const LegacyPlanningDataSchema = z.object({
   version: z.literal(1),
   goals: PlanningRecordsShape.goals,
   commitments: PlanningRecordsShape.commitments,
-}).strict();
+}).strict().superRefine((data, context) => {
+  const goalIds = new Set<string>();
+  data.goals.forEach((goal, index) => {
+    if (goalIds.has(goal.id)) context.addIssue({ code: 'custom', path: ['goals', index, 'id'], message: 'Planning goal IDs must be unique.' });
+    goalIds.add(goal.id);
+  });
+  const commitmentIds = new Set<string>();
+  data.commitments.forEach((commitment, index) => {
+    if (commitmentIds.has(commitment.id)) context.addIssue({ code: 'custom', path: ['commitments', index, 'id'], message: 'Planning commitment IDs must be unique.' });
+    commitmentIds.add(commitment.id);
+  });
+});
 
 export type PlanningData = z.infer<typeof PlanningDataSchema>;
 const MAX_PLANNING_FILE_BYTES = 2 * 1024 * 1024;

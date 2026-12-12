@@ -192,7 +192,7 @@ export function simulateDebtRepayment(
   const debts = [...input.debts];
   const minimumBudget = debts.reduce((total, debt) => addSafe(total, debt.minimumPaymentMinor, 'monthly minimum budget'), 0);
   const paymentBudget = addSafe(minimumBudget, input.monthlyExtraMinor, 'monthly payment budget');
-  const state = debts.map((debt): MutableDebtState => ({
+  const state = [...debts].sort((left, right) => compareText(left.id, right.id)).map((debt): MutableDebtState => ({
     debt, balanceMinor: debt.balanceMinor, totalInterestAccruedMinor: 0,
     totalPrincipalAmortizedMinor: 0, totalPaidMinor: 0, payoffDate: debt.balanceMinor === 0 ? null : null,
   }));
@@ -257,7 +257,7 @@ export function simulateDebtRepayment(
       interestThisMonth = addSafe(interestThisMonth, interest, 'monthly accrued interest');
       minimumPaidThisMonth = addSafe(minimumPaidThisMonth, minimumPaid, 'monthly minimum payments');
       if (item.debt.minimumPaymentMinor < interest && item.debt.balanceMinor > 0) {
-        warnings.add('El pago mínimo de «' + item.debt.name + '» no cubre el interés estimado de algunos periodos; el saldo puede aumentar.');
+        warnings.add('El pago mínimo por sí solo no cubre el interés estimado de «' + item.debt.name + '» en algunos periodos; revisa si la asignación adicional compensa la diferencia.');
       }
     }
 
