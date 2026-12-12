@@ -14,7 +14,7 @@ type ProviderId = 'ollama' | 'openai';
 interface ProviderStatus {
   id: ProviderId;
   label: string;
-  status: 'available' | 'disabled' | 'not_configured' | 'unavailable';
+  status: 'available' | 'configured' | 'disabled' | 'not_configured' | 'unavailable';
   configured: boolean;
   model?: string;
   capabilities: {
@@ -67,6 +67,7 @@ async function jsonResponse<T>(response: Response): Promise<T> {
 }
 function providerStatusLabel(status: ProviderStatus['status']): string {
   if (status === 'available') return 'Disponible';
+  if (status === 'configured') return 'Configurado';
   if (status === 'not_configured') return 'Sin configurar';
   if (status === 'disabled') return 'Desactivado';
   return 'No disponible';
@@ -103,7 +104,7 @@ export function AssistantPanel({ currency }: { currency: string }) {
     () => status?.providers.find((item) => item.id === provider),
     [provider, status],
   );
-  const selectedProviderReady = selectedProvider?.status === 'available';
+  const selectedProviderReady = selectedProvider?.status === 'available' || (provider === 'openai' && selectedProvider?.status === 'configured');
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -206,7 +207,9 @@ export function AssistantPanel({ currency }: { currency: string }) {
                 ? provider === 'openai'
                   ? 'OpenAI no está configurado. Añade OPENAI_API_KEY y OPENAI_MODEL en .env; nunca compartas la clave.'
                   : 'Activa AI_ENABLED, configura OLLAMA_MODEL y arranca Ollama en el mismo entorno local.'
-                : 'El proveedor no está disponible. Comprueba su configuración y vuelve a intentarlo.'}
+                : selectedProvider?.status === 'configured'
+                  ? 'Configurado. La conexión se comprobará al enviar esta consulta; no se realiza ninguna llamada automática al abrir esta pantalla.'
+                  : 'El proveedor no está disponible. Comprueba su configuración y vuelve a intentarlo.'}
             </p>
           ) : null}
           <button
