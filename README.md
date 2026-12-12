@@ -95,6 +95,7 @@ Lee [Privacidad](docs/privacy.md), [Seguridad](SECURITY.md) y [Búsqueda web](do
 |---|---|
 | `packages/app-config` | Validación de configuración compartida entre la API y la web. |
 | `packages/finance-core` | Contratos de dominio y cálculos financieros deterministas, sin depender de proveedores ni transporte. |
+| `packages/statement-import` | Lectura y normalización de extractos CSV y OFX compartida entre web y API. |
 | `services/actual-adapter` | Encapsula el SDK oficial de Actual y adapta sus datos y errores. |
 | `services/api` | API local Fastify; coordina dominio, adaptadores y persistencia propia. |
 | `apps/web` | Interfaz React/Vite; consume la API local. |

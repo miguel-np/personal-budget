@@ -64,6 +64,21 @@ describe('RequestAdmissionController', () => {
     release?.();
   });
 
+  it('waits for a transition with a bounded queue and releases cancelled waiters', async () => {
+    const admission = new RequestAdmissionController(1);
+    const release = await admission.beginExclusive();
+    const abort = new AbortController();
+    const waiting = admission.acquireAfterTransition(abort.signal);
+    expect(await admission.acquireAfterTransition(new AbortController().signal)).toBeNull();
+    abort.abort();
+    expect(await waiting).toBeNull();
+    const next = admission.acquireAfterTransition(new AbortController().signal);
+    release();
+    const lease = await next;
+    expect(lease).toBeTypeOf('function');
+    lease?.();
+  });
+
   it('rejects invalid capacity at construction', () => {
     for (const value of [0, -1, 1.5, 129, Number.NaN, Number.POSITIVE_INFINITY]) {
       expect(() => new RequestAdmissionController(value)).toThrow(RangeError);

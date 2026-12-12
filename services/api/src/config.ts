@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { parseMagicDnsOrigin } from '@personal-budget/app-config';
+import { isAbsolute, resolve } from 'node:path';
 
 const LOCAL_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 const DEFAULT_ALLOWED_ORIGINS = [
@@ -108,6 +109,19 @@ const EnvironmentSchema = z.object({
   ACTUAL_BUDGET_ID: z.string().trim().max(128).optional(),
   ACTUAL_DATA_DIR: z.string().trim().min(1).max(1024).default('./.local/actual-api'),
   APP_STATE_DIR: z.string().trim().min(1).max(1024).default('./.local/personal-budget-state'),
+  STATEMENT_INBOX_FOLDERS: z.string().max(16_384).default('[]').transform((value, context): string[] => {
+    try {
+      const paths: unknown = JSON.parse(value);
+      if (!Array.isArray(paths) || paths.length > 10 || paths.some((path) =>
+        typeof path !== 'string' || path.length > 1024 || path.includes('\0') || !isAbsolute(path))) throw new Error();
+      const normalized = (paths as string[]).map((path) => resolve(path));
+      if (new Set(normalized).size !== normalized.length) throw new Error();
+      return normalized;
+    } catch {
+      context.addIssue({ code: 'custom', message: 'STATEMENT_INBOX_FOLDERS must be a JSON array of at most 10 distinct absolute paths.' });
+      return z.NEVER;
+    }
+  }),
   BUDGET_CURRENCY: z.string().regex(/^[A-Z]{3}$/).default('EUR'),
   APP_ALLOWED_ORIGINS: z.string().default(DEFAULT_ALLOWED_ORIGINS.join(',')),
   APP_MAGICDNS_ORIGIN: z.string().optional(),
@@ -141,6 +155,7 @@ export interface AppConfig {
   readonly appStateDir?: string;
   readonly budgetCurrency: string;
   readonly allowedOrigins: readonly string[];
+  readonly statementInboxFolders?: readonly string[];
 }
 
 export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -176,6 +191,7 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     actualCacheDir: parsed.ACTUAL_DATA_DIR,
     appStateDir: parsed.APP_STATE_DIR,
     budgetCurrency: parsed.BUDGET_CURRENCY,
+    statementInboxFolders: parsed.STATEMENT_INBOX_FOLDERS,
     allowedOrigins: [...new Set([...parseAllowedOrigins(parsed.APP_ALLOWED_ORIGINS), ...(magicDnsOrigin ? [magicDnsOrigin] : [])])],
   };
 }

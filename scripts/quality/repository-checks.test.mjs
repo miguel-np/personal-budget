@@ -115,6 +115,10 @@ test('enforces workspace dependency direction', () => {
   assert.match(getImportBoundaryViolation('apps/web/src/App.tsx', '@actual-app/api') ?? '', /exclusively to services\/actual-adapter/u);
   assert.equal(getImportBoundaryViolation('services/api/src/app.ts', '@personal-budget/finance-core'), undefined);
   assert.equal(getImportBoundaryViolation('apps/web/vite.config.ts', '@personal-budget/app-config'), undefined);
+  assert.equal(getImportBoundaryViolation('apps/web/src/csv-import.ts', '@personal-budget/statement-import'), undefined);
+  assert.equal(getImportBoundaryViolation('services/api/src/statement-validation.ts', '@personal-budget/statement-import'), undefined);
+  assert.match(getImportBoundaryViolation('packages/statement-import/src/index.ts', '@personal-budget/finance-core') ?? '', /forbidden workspace boundary/u);
+  assert.match(getImportBoundaryViolation('apps/web/src/App.tsx', '@personal-budget/finance-core') ?? '', /forbidden workspace boundary/u);
   assert.equal(getImportBoundaryViolation('packages/finance-core/src/domain.ts', '@personal-budget/app-config')?.includes('forbidden workspace boundary'), true);
   assert.equal(getImportBoundaryViolation('services/actual-adapter/src/adapter.ts', '@actual-app/api'), undefined);
 });

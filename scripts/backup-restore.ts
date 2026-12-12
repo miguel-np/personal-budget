@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { basename } from 'node:path';
+import { z } from 'zod';
 
 export const APP_STATE_FILE_NAMES = [
   'account-scope-preferences.json',
@@ -11,7 +12,50 @@ export const APP_STATE_FILE_NAMES = [
   'planning-data.json',
   'wealth-data.json',
   'documents-index.json',
+  'statement-inbox.json',
 ] as const;
+
+export const MAX_STATE_FILE_BYTES = 16 * 1024 * 1024;
+export const MAX_STATEMENT_INBOX_ENTRIES = 10_000;
+
+const inboxHex = z.string().regex(/^[a-f0-9]{64}$/);
+const inboxEntrySchema = z.object({
+  id: z.string().uuid(),
+  folderId: inboxHex,
+  name: z.string().min(1).max(255).refine((name) => name !== '.' && name !== '..' && !/[\/\\\u0000]/.test(name)),
+  format: z.enum(['csv', 'ofx']),
+  size: z.number().int().min(1).max(350_000),
+  digest: inboxHex,
+  status: z.enum(['new', 'validating', 'prepared', 'review', 'partial', 'unknown', 'confirmed', 'imported']),
+  needsReview: z.boolean(),
+  previewHash: inboxHex.optional(),
+  writeHashes: z.array(inboxHex).max(4_000).optional(),
+}).strict();
+const inboxSchema = z.object({
+  version: z.literal(1),
+  salt: inboxHex,
+  entries: z.array(inboxEntrySchema).max(MAX_STATEMENT_INBOX_ENTRIES),
+}).strict().refine((state) => new Set(state.entries.map((entry) => entry.id)).size === state.entries.length);
+type StatementInbox = z.infer<typeof inboxSchema>;
+
+export function validateStatementInbox(value: unknown): asserts value is StatementInbox {
+  if (!inboxSchema.safeParse(value).success) {
+    throw new Error('Statement inbox state contains invalid or unsupported metadata.');
+  }
+}
+
+export function migrateStatementInboxForRestore(value: unknown): unknown {
+  validateStatementInbox(value);
+  return {
+    ...value,
+    entries: value.entries.map((entry) => {
+      if (entry.status === 'imported') return entry;
+      const metadata = { ...entry };
+      delete metadata.previewHash;
+      return { ...metadata, status: 'review', needsReview: true };
+    }),
+  };
+}
 
 export interface BackupManifestFile {
   readonly name: typeof APP_STATE_FILE_NAMES[number];
@@ -69,6 +113,7 @@ function validateStateFiles(value: unknown, label: string): asserts value is Bac
         !(APP_STATE_FILE_NAMES as readonly string[]).includes(file.name) ||
         seen.has(file.name) ||
         typeof file.sizeBytes !== 'number' || !Number.isSafeInteger(file.sizeBytes) || file.sizeBytes < 0 ||
+        (file.name === 'statement-inbox.json' && file.sizeBytes > MAX_STATE_FILE_BYTES) ||
         typeof file.sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(file.sha256)) {
       throw new Error('Backup manifest contains an invalid or duplicate state file entry.');
     }
@@ -107,6 +152,13 @@ function validateDocumentInventory(
   for (const entry of documentFiles) validateDocumentEntry(entry, seenDocuments);
 }
 
+function validateLegacyStateFiles(value: unknown): void {
+  validateStateFiles(value, 'legacy');
+  if (value.some((file) => file.name === 'statement-inbox.json')) {
+    throw new Error('Statement inbox state must belong to a v3 budget partition.');
+  }
+}
+
 export function validateBackupManifest(value: unknown): asserts value is BackupManifest {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     throw new Error('Backup manifest must be an object.');
@@ -137,7 +189,7 @@ export function validateBackupManifest(value: unknown): asserts value is BackupM
         Object.keys(stateRecord).sort().join('|') !== (manifest.schemaVersion === 2 ? 'documents|files|root' : 'files|root')) {
       throw new Error('Backup manifest does not identify legacy Personal Budget state.');
     }
-    validateStateFiles(stateRecord.files, 'legacy');
+    validateLegacyStateFiles(stateRecord.files);
     if (manifest.schemaVersion === 2) validateDocumentInventory(stateRecord.documents, 'documents', 'legacy');
   } else {
     if (Object.keys(stateRecord).sort().join('|') !== 'budgets|legacy|legacyOwnerBudgetKey|root' ||
@@ -150,7 +202,7 @@ export function validateBackupManifest(value: unknown): asserts value is BackupM
         (legacy as Record<string, unknown>).directory !== 'legacy') {
       throw new Error('Backup manifest legacy state inventory is invalid.');
     }
-    validateStateFiles((legacy as Record<string, unknown>).files, 'legacy');
+    validateLegacyStateFiles((legacy as Record<string, unknown>).files);
     validateDocumentInventory((legacy as Record<string, unknown>).documents, 'documents', 'legacy');
 
     const seenKeys = new Set<string>();

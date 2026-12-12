@@ -24,10 +24,13 @@ La whitelist de estado de Personal Budget es:
 | periodic-reviews.json | Historial y estado de revisiones periódicas |
 | wealth-data.json | Clasificaciones patrimoniales de cuentas Actual, activos/pasivos externos, reglas de vigencia y snapshots de valoración |
 | documents-index.json | Metadata versionada, estado de revisión y vínculos de justificantes locales |
+| statement-inbox.json | Metadatos de estado de la futura bandeja de extractos, por presupuesto |
 
 En schema v3, los binarios se guardan dentro de la partición propietaria: `personal-budget-state/budgets/<clave-opaca>/documents/<uuid>.(pdf|jpg|png)`; los documentos heredados se guardan bajo `legacy/documents/`. El nombre es generado por el servidor; el índice, tamaño, firma real y SHA-256 deben coincidir. El backup no sigue rutas suministradas por usuarios.
 
-Los archivos ausentes se registran como ausentes: no se inventa estado durante la restauración. La whitelist contiene nueve almacenes JSON. Los documentos se respaldan en una carpeta separada del índice para mantener el inventario binario explícito. Los ficheros que no estén referenciados por el índice provocan un fallo cerrado del backup, en lugar de quedar excluidos silenciosamente.
+Los archivos ausentes se registran como ausentes: no se inventa estado durante la restauración. La whitelist contiene diez almacenes JSON; la bandeja solo se admite en particiones de presupuesto v3, no en estado global heredado. Los documentos se respaldan en una carpeta separada del índice para mantener el inventario binario explícito. Los ficheros que no estén referenciados por el índice provocan un fallo cerrado del backup, en lugar de quedar excluidos silenciosamente.
+
+El contrato de la bandeja usa la raíz estricta `{version: 1, salt, entries}`. `salt` es hexadecimal minúsculo de 64 caracteres. Cada entrada estricta contiene `id` UUID único en la bandeja, `folderId` y `digest` hexadecimales de 64 caracteres, `name` (nombre de fichero de 1 a 255 caracteres, sin separadores de ruta), `format` (`csv` u `ofx`), `size` (entero de 1 a 350.000), `status` (`new`, `validating`, `prepared`, `review`, `partial`, `unknown`, `confirmed` o `imported`), `needsReview` booleano y `previewHash` opcional hexadecimal de 64 caracteres. Se rechazan campos adicionales, rutas y contenido de extractos, en lugar de copiarlos o descartarlos silenciosamente. Se admiten hasta 10.000 entradas y 16 MiB por fichero. El nombre del fichero, las huellas y el salt son metadatos potencialmente sensibles y quedan protegidos por el cifrado del backup.
 
 ## Qué se excluye deliberadamente
 
@@ -35,6 +38,7 @@ Los archivos ausentes se registran como ausentes: no se inventa estado durante l
 - La clave de backup, que se guarda separada del archivo cifrado.
 - El contenido no inventariado de ACTUAL_DATA_DIR que pertenece al espacio de trabajo/caché de @actual-app/api; no se copia indiscriminadamente ese directorio.
 - Importaciones temporales, extractos intermedios, logs, node_modules, cachés, imágenes Docker y modelos locales de Ollama.
+- Rutas de carpetas autorizadas y extractos originales de la bandeja: las autorizaciones y la vigilancia solo viven en memoria de la API. No guardar esos datos en el volumen completo de Actual ni en otros almacenes inventariados, que se respaldan por separado.
 - Datos externos a este checkout que no estén en el volumen persistente del servidor Actual.
 
 La exclusión de los ficheros no inventariados evita incorporar accidentalmente credenciales, cachés o datos internos del cliente Actual. Si una nueva funcionalidad añade un almacén persistente de Personal Budget, debe añadirse a APP_STATE_FILE_NAMES, a la validación/fixture de backup y a este inventario antes de considerarla recuperable.
@@ -82,6 +86,8 @@ Antes de parar Actual o sustituir cualquier fichero, el script:
 
 Después detiene Actual, conserva el directorio de datos anterior y una copia separada de los almacenes JSON y la carpeta documental existentes, instala el volumen, los almacenes y los binarios documentales del backup y vuelve a iniciar Actual. Si el servicio no arranca, el procedimiento intenta recuperar el volumen y los almacenes anteriores y reinicia el servicio con el estado previo. Las copias *.pre-restore-* se conservan para inspección; no las borres hasta comprobar la restauración.
 
+Tras validar el manifiesto y sus hashes, la restauración migra la copia temporal de cada `statement-inbox.json`: las entradas cuyo `status` no sea `imported` pasan a `status: "review"`, `needsReview: true` y pierden `previewHash`. El salt, las identidades y los demás metadatos se conservan; las entradas `imported` se conservan sin cambios. La copia cifrada original no cambia y el rollback recupera el estado previo sin aplicar esta migración. Tras restaurar o reiniciar la API, la vigilancia queda pausada y hay que volver a autorizar las carpetas; no se reanudan reintentos automáticamente.
+
 La API de Personal Budget debe permanecer detenida hasta que termine la restauración. No se sobrescribe el directorio de caché completo de @actual-app/api: solo se reemplazan los almacenes explícitos del estado legado y las particiones de APP_STATE_DIR, mientras que los datos del servidor Actual se restauran desde su propio volumen.
 
 ### Restaurar solo un presupuesto (schema v3)
@@ -92,7 +98,7 @@ Antes de detener la API, consulta `GET http://127.0.0.1:3000/api/v1/budgets` y a
 npm run restore:actual -- .local/backups/personal-budget-YYYYMMDDTHHMMSSZ.tar.gz.enc --confirm-data-restore --budget-key <clave-opaca>
 ~~~
 
-El comando verifica checksum, autenticación, manifiesto e inventario completo. Después reemplaza atómicamente solo `APP_STATE_DIR/budgets/<clave-opaca>`, conservando una copia previa de esa partición. No detiene ni reemplaza Actual, no modifica el estado legado ni cambia el marcador de propiedad, y deja intactas las particiones de los demás presupuestos. No admite restauración selectiva desde v1/v2 porque esos manifiestos no contienen identidad de presupuesto.
+El comando verifica checksum, autenticación, manifiesto e inventario completo. Después aplica la misma migración de revisión a la bandeja seleccionada y reemplaza atómicamente solo `APP_STATE_DIR/budgets/<clave-opaca>`, conservando una copia previa de esa partición. No detiene ni reemplaza Actual, no modifica el estado legado ni cambia el marcador de propiedad, y deja intactas las particiones de los demás presupuestos. No admite restauración selectiva desde v1/v2 porque esos manifiestos no contienen identidad de presupuesto.
 
 ### Compatibilidad de backups v1/v2
 
@@ -102,7 +108,7 @@ Para evitar una restauración cruzada, el restore v1/v2 falla de forma cerrada s
 
 ## Validación automatizada y límites
 
-La aceptación de CI utiliza un servidor Actual fijado a una versión concreta, dos particiones sintéticas, nueve almacenes JSON por presupuesto, valoraciones diferenciadas, dos justificantes PDF y un estado legado. Genera el backup cifrado, rechaza una clave incorrecta, restaura selectivamente un presupuesto sin alterar el otro, elimina los datos sintéticos y valida la restauración completa. Después compara el inventario de Actual, ambos conjuntos de almacenes y la integridad de los justificantes.
+La aceptación de CI utiliza un servidor Actual fijado a una versión concreta, dos particiones sintéticas, diez almacenes JSON por presupuesto, valoraciones diferenciadas, dos justificantes PDF y un estado legado. Genera el backup cifrado, rechaza una clave incorrecta, restaura selectivamente un presupuesto sin alterar el otro, elimina los datos sintéticos y valida la restauración completa. Después compara el inventario de Actual, ambos conjuntos de almacenes, la revisión de la bandeja y la integridad de los justificantes.
 
 Esta comprobación automatizada no equivale a una restauración manual de un backup personal ni acredita que se haya ejecutado el flujo dentro de una distribución WSL2 concreta. Antes de depender del sistema en el entorno de uso, conserva la clave por separado y ejecuta una restauración de ensayo en una instancia aislada con datos sintéticos.
 

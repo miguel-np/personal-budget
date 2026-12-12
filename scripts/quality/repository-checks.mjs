@@ -7,10 +7,11 @@ import { evaluateVersionConsistency, extractMarkdownAnchors, extractMarkdownLink
 const ROOT = process.cwd();
 const EXCLUDED_DIRECTORIES = new Set(['.git', 'node_modules', 'dist', 'coverage', '.local', '.agents']);
 const SOURCE_EXTENSIONS = new Set(['.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs']);
-const WORKSPACES = ['packages/app-config', 'packages/finance-core', 'services/actual-adapter', 'services/api', 'apps/web', 'services/mcp'];
+const WORKSPACES = ['packages/app-config', 'packages/finance-core', 'packages/statement-import', 'services/actual-adapter', 'services/api', 'apps/web', 'services/mcp'];
 const INTERNAL_PACKAGE_PATHS = new Map([
   ['@personal-budget/app-config', 'packages/app-config'],
   ['@personal-budget/finance-core', 'packages/finance-core'],
+  ['@personal-budget/statement-import', 'packages/statement-import'],
   ['@personal-budget/actual-adapter', 'services/actual-adapter'],
   ['@personal-budget/api', 'services/api'],
   ['@personal-budget/web', 'apps/web'],
@@ -19,9 +20,10 @@ const INTERNAL_PACKAGE_PATHS = new Map([
 const ALLOWED_WORKSPACE_IMPORTS = new Map([
   ['packages/app-config', new Set(['packages/app-config'])],
   ['packages/finance-core', new Set(['packages/finance-core'])],
+  ['packages/statement-import', new Set(['packages/statement-import'])],
   ['services/actual-adapter', new Set(['services/actual-adapter', 'packages/finance-core'])],
-  ['services/api', new Set(['services/api', 'services/actual-adapter', 'packages/app-config', 'packages/finance-core'])],
-  ['apps/web', new Set(['apps/web', 'packages/app-config'])],
+  ['services/api', new Set(['services/api', 'services/actual-adapter', 'packages/app-config', 'packages/finance-core', 'packages/statement-import'])],
+  ['apps/web', new Set(['apps/web', 'packages/app-config', 'packages/statement-import'])],
   ['services/mcp', new Set(['services/mcp'])],
 ]);
 const RESTRICTED_PACKAGES = new Map([
@@ -36,9 +38,10 @@ const MANIFEST_RULES = new Map([
   ['package.json', new Set()],
   ['packages/app-config/package.json', new Set()],
   ['packages/finance-core/package.json', new Set()],
+  ['packages/statement-import/package.json', new Set()],
   ['services/actual-adapter/package.json', new Set(['@personal-budget/finance-core'])],
-  ['services/api/package.json', new Set(['@personal-budget/app-config', '@personal-budget/finance-core', '@personal-budget/actual-adapter'])],
-  ['apps/web/package.json', new Set(['@personal-budget/app-config'])],
+  ['services/api/package.json', new Set(['@personal-budget/app-config', '@personal-budget/finance-core', '@personal-budget/actual-adapter', '@personal-budget/statement-import'])],
+  ['apps/web/package.json', new Set(['@personal-budget/app-config', '@personal-budget/statement-import'])],
   ['services/mcp/package.json', new Set()],
 ]);
 const MANIFEST_DEPENDENCY_SECTIONS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];

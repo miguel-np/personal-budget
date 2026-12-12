@@ -28,7 +28,19 @@ No existe garantía de compatibilidad universal con todos los formatos propietar
 
 ## Importación de datos en `personal-budget`
 
-El flujo propio admite CSV y OFX; QFX, QIF y CAMT siguen fuera de alcance. Los ficheros se leen y analizan en el navegador. El contenido original no se envía al API: únicamente se transmiten los registros normalizados cuando se solicita una previsualización o una confirmación local. Actual Budget sigue siendo la única fuente de verdad y la conciliación se realiza mediante `@actual-app/api`; no se modifican archivos internos, SQLite ni ficheros de sincronización.
+El flujo propio admite CSV y OFX; QFX, QIF y CAMT siguen fuera de alcance. En la selección manual, los ficheros se leen y analizan en el navegador. El contenido original no se envía al API: únicamente se transmiten los registros normalizados cuando se solicita una previsualización o una confirmación local. Actual Budget sigue siendo la única fuente de verdad y la conciliación se realiza mediante `@actual-app/api`; no se modifican archivos internos, SQLite ni ficheros de sincronización.
+
+### Bandeja de extractos en Linux
+
+La bandeja vigila únicamente carpetas explícitamente configuradas en el equipo que ejecuta la API. Añade a `.env` una lista JSON de rutas absolutas, por ejemplo `STATEMENT_INBOX_FOLDERS='["/home/usuario/Extractos"]'`, y reinicia la aplicación. Se admiten hasta diez carpetas. En otros sistemas la vigilancia no está disponible; la selección manual continúa funcionando.
+
+En Movimientos, abre **Importar CSV / OFX**, activa la carpeta y explórala. La API lee los archivos autorizados y los envía al navegador para analizarlos con los mismos parsers que la selección manual. No se piden credenciales bancarias ni se envían extractos a IA. Selecciona la cuenta destino, revisa las filas y advertencias, previsualiza y confirma expresamente la escritura. Activar o explorar una carpeta no importa movimientos.
+
+Cada exploración admite como máximo 2.000 entradas de directorio, 200 extractos y 20 MB en total; cada fichero conserva el límite de 350.000 bytes. Solo se examinan archivos CSV u OFX del directorio configurado, sin recorrer subdirectorios ni seguir enlaces de archivo. Si se alcanza un límite o falla la exploración, reduce el contenido de la carpeta o corrige el problema indicado antes de volver a explorar.
+
+Pausar o revocar detiene la vigilancia y el acceso de la bandeja. Al reiniciar o restaurar, las carpetas vuelven a quedar pausadas y hay que activarlas de nuevo. La copia cifrada conserva metadatos de la bandeja, no los extractos originales; tras restaurar, las entradas no importadas requieren revisión antes de confirmar. Si el resultado es parcial o incierto, consulta Actual, vuelve a previsualizar y confirma la revisión manual antes de otro envío.
+
+Para evitar eludir esa revisión al seleccionar el mismo archivo manualmente, la API conserva huellas locales con clave de los identificadores y datos mínimos de las operaciones enviadas. Bloquea una confirmación manual que coincida con una escritura de bandeja pendiente y pide resolverla desde la bandeja. Si se restaura un estado antiguo sin esas huellas, bloquea conservadoramente las confirmaciones manuales mientras exista una revisión incierta. Las coincidencias no prueban duplicidad; pueden requerir una revisión manual aunque sean legítimas.
 
 ### CSV
 

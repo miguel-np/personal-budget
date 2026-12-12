@@ -46,6 +46,7 @@ Después de validar la procedencia, un controlador en memoria admite como máxim
 | Backend | Validación, ámbito, permisos, límites, cálculo coordinado y persistencia | Escucha en loopback por defecto. |
 | packages/app-config | Validación de configuración compartida entre API y herramientas web | No depende de capas de aplicación ni de servicios. |
 | packages/finance-core | Contratos de dominio y cálculos financieros deterministas | No conoce SDK ni transporte del proveedor. |
+| packages/statement-import | Análisis determinista de CSV y OFX compartido por frontend y API | No depende de workspaces de aplicación ni accede al libro. |
 | services/actual-adapter | Inicializar @actual-app/api, abrir presupuesto y adaptar estructuras/errores | Único paquete runtime que importa el SDK. |
 | Actual Budget | Fuente de verdad de cuentas, categorías, presupuestos y movimientos | No se modifica SQLite ni archivos internos directamente. |
 | Estado propio | Preferencias, planificación, revisiones, alertas, patrimonio y metadata documental | No duplica movimientos; cada almacén se inventaría en backup. |

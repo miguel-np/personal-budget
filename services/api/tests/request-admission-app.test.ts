@@ -143,4 +143,31 @@ describe('global API request admission', () => {
     expect(recovered.statusCode).toBe(200);
     expect(calls).toBe(2);
   });
+
+  it('waits for setup to finish before admitting concurrent financial reads', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'personal-budget-setup-admission-'));
+    temporaryDirectories.push(directory);
+    let started!: () => void;
+    let release!: () => void;
+    const entered = new Promise<void>((resolve) => { started = resolve; });
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const repository = createRepository();
+    const app = await buildApp({
+      repository, config: { ...config, actualDataDir: directory }, logger: false,
+      activeBudgetMetadata: async () => {
+        started();
+        await gate;
+        return { activeBudgetName: null, budgetNameAvailable: false, actualDefaultCurrencyCode: null, serverVersion: null, lastSuccessfulSyncAt: null };
+      },
+    });
+    openApps.push(app);
+    const setup = app.inject({ method: 'GET', url: '/api/v1/setup' });
+    await entered;
+    const read = app.inject({ method: 'GET', url: '/api/v1/accounts' }).then((response) => response);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(repository.listAccounts).not.toHaveBeenCalled();
+    release();
+    expect((await setup).statusCode).toBe(200);
+    expect((await read).statusCode).toBe(200);
+  });
 });

@@ -1,0 +1,39 @@
+import { isIsoDate } from '@personal-budget/finance-core';
+import { z } from 'zod';
+import { InboxOptionsSchema } from './statement-validation.js';
+
+const ImportRecordSchema = z.object({
+  date: z.string().refine(isIsoDate, 'date must be a valid YYYY-MM-DD date.'),
+  amount: z.number().int().refine(Number.isSafeInteger, 'amount must be a safe integer.').refine((amount) => amount !== 0, 'amount cannot be zero.'),
+  payee_name: z.string().trim().min(1).max(200),
+  imported_payee: z.string().trim().max(500).optional(),
+  category: z.string().trim().min(1).max(128).optional(),
+  notes: z.string().max(2_000).optional(),
+  imported_id: z.string().trim().min(1).max(500),
+}).strict();
+export const ImportRequestSchema = z.object({
+  accountId: z.string().trim().min(1).max(128),
+  sourceFormat: z.literal('ofx').optional(),
+  sourceCurrencyCode: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'sourceCurrencyCode must be an ISO-style currency code.').optional(),
+  allowUnverifiedCurrency: z.boolean().optional().default(false),
+  inboxId: z.string().uuid().optional(),
+  reviewAcknowledged: z.boolean().optional().default(false),
+  inboxOptions: InboxOptionsSchema.optional(),
+  records: z.array(ImportRecordSchema).min(1).max(2_000),
+}).strict().superRefine((request, context) => {
+  if (request.sourceFormat !== 'ofx' && (request.sourceCurrencyCode !== undefined || request.allowUnverifiedCurrency)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['sourceFormat'],
+      message: 'OFX currency metadata requires sourceFormat=ofx.',
+    });
+  }
+});
+export const TransferRequestSchema = z.object({
+  sourceAccountId: z.string().trim().min(1).max(128),
+  destinationAccountId: z.string().trim().min(1).max(128),
+  date: z.string().refine(isIsoDate, 'date must be a valid YYYY-MM-DD date.'),
+  amountMinor: z.number().int().refine(Number.isSafeInteger, 'amount must be a safe integer.').positive().max(Number.MAX_SAFE_INTEGER),
+  notes: z.string().max(2_000).optional(),
+  importedId: z.string().trim().min(1).max(500),
+}).strict();

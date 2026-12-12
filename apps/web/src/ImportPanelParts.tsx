@@ -1,4 +1,4 @@
-import type { ChangeEvent } from 'react';
+import type { ChangeEvent, RefObject } from 'react';
 import { CsvDiagnostics, CsvMapping, CsvPreview, OfxSummary } from './ImportParts.js';
 import { FormAlert } from './MovementFormAlert.js';
 import { LoadingState } from './AsyncStates.js';
@@ -8,7 +8,7 @@ import type { CsvBuildResult, CsvColumns, CsvDuplicatePolicy } from './movement-
 import type { ImportRecord, ImportResult, MovementAccount, MovementCategory } from './movement-types.js';
 
 export type FileFormat = 'csv' | 'ofx';
-export type RecoveryState = 'none' | 'partial' | 'unknown';
+export type RecoveryState = 'none' | 'partial' | 'unknown' | 'review';
 
 interface ImportSourceFieldsProps {
   openAccounts: readonly MovementAccount[];
@@ -21,6 +21,7 @@ interface ImportSourceFieldsProps {
   dateFormat: DateFormat;
   invertSign: boolean;
   disabled: boolean;
+  fileInputRef: RefObject<HTMLInputElement | null>;
   onFileChange: (event: ChangeEvent<HTMLInputElement>) => void;
   onAccountChange: (value: string) => void;
   onDelimiterChange: (value: Delimiter) => void;
@@ -32,7 +33,7 @@ interface ImportSourceFieldsProps {
 export function ImportSourceFields(props: ImportSourceFieldsProps) {
   const {
     openAccounts, accountId, fileName, fileFormat, csvRows, delimiter, decimalSeparator, dateFormat,
-    invertSign, disabled, onFileChange, onAccountChange, onDelimiterChange, onDecimalSeparatorChange,
+    invertSign, disabled, fileInputRef, onFileChange, onAccountChange, onDelimiterChange, onDecimalSeparatorChange,
     onDateFormatChange, onSignChange,
   } = props;
   return (
@@ -40,7 +41,7 @@ export function ImportSourceFields(props: ImportSourceFieldsProps) {
       <fieldset className="form-section import-source-fields">
         <legend>Archivo, cuenta y formato</legend>
         <div className="csv-controls-top">
-          <label className="field-label">Archivo CSV u OFX<input type="file" accept=".csv,text/csv,.ofx,application/x-ofx,application/ofx" disabled={disabled} onChange={onFileChange} /></label>
+          <label className="field-label">Archivo CSV u OFX<input ref={fileInputRef} type="file" accept=".csv,text/csv,.ofx,application/x-ofx,application/ofx" disabled={disabled} onChange={onFileChange} /></label>
           <label className="field-label">Cuenta destino<select value={accountId} disabled={disabled} onChange={(event) => onAccountChange(event.currentTarget.value)} required><option value="">Selecciona cuenta destino…</option>{openAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
           <label className="field-label">Delimitador<select value={delimiter === '\t' ? 'tab' : delimiter} disabled={disabled} onChange={(event) => onDelimiterChange(event.currentTarget.value === 'tab' ? '\t' : event.currentTarget.value as Delimiter)}><option value=";">Punto y coma (;)</option><option value=",">Coma (,)</option><option value="tab">Tabulador</option></select></label>
           <label className="field-label">Separador decimal<select value={decimalSeparator} disabled={disabled} onChange={(event) => onDecimalSeparatorChange(event.currentTarget.value as ',' | '.') }><option value=",">Coma (12,34)</option><option value=".">Punto (12.34)</option></select></label>
@@ -136,11 +137,13 @@ export function ImportRecoveryPanel({ state, result, previewReady, acknowledged,
   if (state === 'none') return null;
   return (
     <fieldset className="form-section import-recovery">
-      <legend>Recuperación tras resultado {state === 'partial' ? 'parcial' : 'incierto'}</legend>
+      <legend>{state === 'review' ? 'Revisión requerida' : 'Recuperación tras resultado ' + (state === 'partial' ? 'parcial' : 'incierto')}</legend>
       <FormAlert error>
         {state === 'partial'
           ? 'Actual informó de errores parciales; algunos movimientos pueden haberse importado o actualizado. No se ha repetido ninguna escritura.'
-          : 'No se recibió una confirmación verificable. La escritura pudo haberse aplicado en Actual aunque la respuesta se perdiera.'}
+          : state === 'unknown'
+            ? 'No se recibió una confirmación verificable. La escritura pudo haberse aplicado en Actual aunque la respuesta se perdiera.'
+            : 'El estado de este extracto requiere una revisión manual. No presupongas que una operación anterior terminó correctamente.'}
         {' '}Consulta la cuenta destino y comprueba los movimientos antes de autorizar otro envío.
       </FormAlert>
       {result ? (
@@ -202,13 +205,14 @@ export function ImportOutcomeMessages({ result, message, error }: { result: Impo
 }
 
 export function ImportPanelHeading() {
-  return <div className="panel-heading"><div><p className="eyebrow">EXTRACTO LOCAL</p><h4>CSV / OFX con previsualización y conciliación</h4></div><span className="muted-label">Máx. 350 KB / 2.000 operaciones</span></div>;
+  return <div className="panel-heading import-panel-heading"><div><p className="eyebrow">EXTRACTO LOCAL</p><h4>CSV / OFX con previsualización y conciliación</h4></div><span className="muted-label">Máx. 350 KB / 2.000 operaciones</span></div>;
 }
 
 export function ImportPanelGuidance() {
   return (
     <>
-      <p className="tool-hint">Los archivos se leen y procesan localmente en el navegador. Selecciona la cuenta destino de forma explícita y revisa los registros, advertencias y posibles coincidencias antes de confirmar. OFX admite SGML 1.02/1.03 y XML OFX 2.x; no se admiten QFX, QIF ni CAMT. Consulta la <a href="https://github.com/miguel-np/personal-budget/blob/main/docs/ofx-import.md" target="_blank" rel="noreferrer">guía de importación OFX</a>.</p>
+      <p className="tool-hint">Selección manual: el archivo original se lee y analiza en el navegador y no se envía al servidor. Bandeja: el servidor local lee el archivo autorizado y lo entrega al navegador para analizarlo. En ambos casos, al previsualizar o confirmar se envían los registros normalizados a la API local.</p>
+      <p className="tool-hint">Selecciona la cuenta destino de forma explícita y revisa los registros, advertencias y posibles coincidencias antes de confirmar. OFX admite SGML 1.02/1.03 y XML OFX 2.x; no se admiten QFX, QIF ni CAMT. Consulta la <a href="https://github.com/miguel-np/personal-budget/blob/main/docs/ofx-import.md" target="_blank" rel="noreferrer">guía de importación OFX</a>.</p>
       <p className="tool-hint">Los IDs CSV generados por versiones anteriores (basados en el número de fila) no se migran automáticamente. Antes de reimportar un extracto que ya se cargó anteriormente, revisa los movimientos en Actual y compara el periodo para evitar duplicados.</p>
     </>
   );

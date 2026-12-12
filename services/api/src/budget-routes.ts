@@ -10,6 +10,8 @@ interface SanitizedErrorResponse {
 interface BudgetRoutesDependencies {
   readonly budgetContext?: BudgetContextManager;
   readonly requestAdmission: RequestAdmissionController;
+  readonly beforeBudgetSwitch?: () => Promise<void>;
+  readonly budgetStateDirectory?: () => string;
   readonly sanitizedErrorResponse: (error: unknown) => SanitizedErrorResponse;
 }
 
@@ -69,8 +71,13 @@ export async function registerBudgetRoutes(
         error: { code: 'BUDGET_LIST_RATE_LIMITED', message: 'Se han realizado demasiadas consultas de presupuestos locales. Espera y vuelve a intentarlo.' },
       });
     }
+    let release: (() => void) | null = null;
+    let previous: string | null = null;
     try {
-      return { data: await budgetContext.refreshBudgets() };
+      release = await requestAdmission.beginExclusive();
+      previous = dependencies.budgetStateDirectory?.() ?? null;
+      const data = await budgetContext.refreshBudgets();
+      return { data };
     } catch (error) {
       const normalized = sanitizedErrorResponse(error);
       return reply.code(normalized.statusCode >= 500 ? 503 : normalized.statusCode).send(
@@ -78,6 +85,10 @@ export async function registerBudgetRoutes(
           ? { error: { code: 'BUDGET_DISCOVERY_FAILED', message: 'No se pudieron consultar los presupuestos locales de Actual.' } }
           : normalized.body,
       );
+    } finally {
+      try {
+        if (previous !== null && previous !== dependencies.budgetStateDirectory?.()) await dependencies.beforeBudgetSwitch?.();
+      } finally { release?.(); }
     }
   });
 
@@ -95,6 +106,7 @@ export async function registerBudgetRoutes(
     let release: (() => void) | null = null;
     try {
       release = await requestAdmission.beginExclusive();
+      await dependencies.beforeBudgetSwitch?.();
       const active = await budgetContext.switchBudget(parsed.data.key);
       return { data: active };
     } catch (error) {

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
-import { chmod, copyFile, cp, lstat, mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, cp, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import type { BackupManifest, BackupManifestDocumentFile, BackupManifestFile } from './backup-restore.js';
+import { migrateStatementInboxForRestore, type BackupManifest, type BackupManifestDocumentFile, type BackupManifestFile } from './backup-restore.js';
 
 export interface StateRestoreDependencies {
   readonly appDataDir: string;
@@ -211,6 +211,14 @@ export function createAppStateRestoreService(dependencies: StateRestoreDependenc
     }
   }
 
+  // Only modify the private extracted copy, after manifest validation and before installation.
+  async function migratePartition(directory: string, stateFiles: readonly BackupManifestFile[]): Promise<void> {
+    if (!stateFiles.some((file) => file.name === 'statement-inbox.json')) return;
+    const path = join(directory, 'statement-inbox.json');
+    const state = migrateStatementInboxForRestore(JSON.parse(await readFile(path, 'utf8')) as unknown);
+    await writeFile(path, JSON.stringify(state, null, 2) + '\n', { mode: 0o600 });
+  }
+
   async function installAppState(bundle: string, manifest: BackupManifest): Promise<void> {
     const sourceDirectory = join(bundle, appStateRoot);
     if (manifest.schemaVersion === 1 || manifest.schemaVersion === 2) {
@@ -239,6 +247,9 @@ export function createAppStateRestoreService(dependencies: StateRestoreDependenc
     }
 
     const legacy = manifest.personalBudgetState.legacy!;
+    for (const partition of manifest.personalBudgetState.budgets ?? []) {
+      await migratePartition(join(sourceDirectory, partition.directory), partition.files);
+    }
     await installFlatState(
       join(sourceDirectory, legacy.directory),
       legacyDataDir,
@@ -311,6 +322,7 @@ export function createAppStateRestoreService(dependencies: StateRestoreDependenc
     const temporary = target + '.' + randomUUID() + '.restore.tmp';
     let moved = false;
     try {
+      await migratePartition(join(extracted.bundle, appStateRoot, partition[0]!.directory), partition[0]!.files);
       if (targetInfo) {
         await rename(target, previous);
         moved = true;
@@ -323,8 +335,13 @@ export function createAppStateRestoreService(dependencies: StateRestoreDependenc
     } catch (error) {
       await rm(temporary, { recursive: true, force: true }).catch(() => undefined);
       if (moved) {
-        await rm(target, { recursive: true, force: true }).catch(() => undefined);
-        await rename(previous, target).catch(() => undefined);
+        try {
+          await rm(target, { recursive: true, force: true });
+          await rename(previous, target);
+        } catch {
+          const reason = error instanceof Error ? error.message : 'Unknown restore failure';
+          throw new Error(reason + '; rollback also failed. Preserve the budget safety copy and inspect the state before retrying.');
+        }
       }
       throw error;
     } finally {

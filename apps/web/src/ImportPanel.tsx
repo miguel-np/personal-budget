@@ -6,6 +6,8 @@ import {
   ImportRecoveryPanel, ImportSourceFields, type FileFormat,
 } from './ImportPanelParts.js';
 import { accountCurrency, accountNativeCurrency, ImportRequestError, sendImport } from './movement-api.js';
+import { StatementInbox } from './StatementInbox.js';
+import { getInboxFile, inboxNeedsReview, type InboxStatement } from './statement-inbox-api.js';
 import {
   buildCsvRecords, detectColumns, EMPTY_COLUMNS, ofxCommitCurrencyError, ofxCurrencyState, ofxPreviewRecords, ofxSourceOptions,
   type CsvColumns, type CsvDuplicatePolicy, type CsvBuildResult,
@@ -110,13 +112,16 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
   const [csvDuplicatePolicy, setCsvDuplicatePolicy] = useState<CsvDuplicatePolicy | null>(null);
   const [csvValidOnlyAcknowledged, setCsvValidOnlyAcknowledged] = useState(false);
   const [ofxRejectedAcknowledged, setOfxRejectedAcknowledged] = useState(false);
-  const [recoveryState, setRecoveryState] = useState<'none' | 'partial' | 'unknown'>('none');
+  const [recoveryState, setRecoveryState] = useState<'none' | 'partial' | 'unknown' | 'review'>('none');
   const [recoveryResult, setRecoveryResult] = useState<ImportResult | null>(null);
   const [reconciliationPreviewReady, setReconciliationPreviewReady] = useState(false);
   const [manualReviewAcknowledged, setManualReviewAcknowledged] = useState(false);
   const version = useRef(0);
   const fileReadVersion = useRef(0);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const operationVersion = useRef(0);
+  const previewSourceOptions = useRef<ImportSourceOptions | undefined>(undefined);
+  const inboxRecovery = useRef(new Map<string, 'partial' | 'unknown' | 'review'>());
   const [result, setResult] = useState<ImportResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -124,6 +129,8 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
   const [fileFormat, setFileFormat] = useState<FileFormat | null>(null);
   const [ofxParsed, setOfxParsed] = useState<OfxParseResult | null>(null);
   const [ofxAcknowledged, setOfxAcknowledged] = useState(false);
+  const [inboxId, setInboxId] = useState<string | null>(null);
+  const [inboxRefreshKey, setInboxRefreshKey] = useState(0);
 
   useEffect(() => {
     if (resetKey > 0) setError('');
@@ -148,6 +155,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
   }, []);
 
   function resetFile(): void {
+    setInboxId(null);
     setError('');
     setMessage('');
     setRecords(null);
@@ -166,7 +174,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     setReconciliationPreviewReady(false);
     setManualReviewAcknowledged(false);
   }
-  async function loadOfx(file: File, readVersion: number) {
+  async function loadOfx(file: File, readVersion: number, fromInbox = false) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (readVersion !== fileReadVersion.current) return;
     const parsed = parseOfx(decodeOfxBytes(bytes));
@@ -177,10 +185,12 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     setMessage(
       parsed.records.length + ' operaciones válidas; ' + parsed.rejected.length +
       ' rechazadas y ' + parsed.duplicateRecords +
-      ' duplicadas dentro del archivo omitidas. El extracto se ha procesado íntegramente en este navegador.',
+      ' duplicadas dentro del archivo omitidas. ' + (fromInbox
+        ? 'El servidor local ha leído el archivo autorizado y lo ha entregado al navegador para analizarlo.'
+        : 'El archivo seleccionado manualmente se ha leído y analizado en el navegador; el original no se envía al servidor.'),
     );
   }
-  async function loadCsv(file: File, readVersion: number) {
+  async function loadCsv(file: File, readVersion: number, fromInbox = false) {
     const text = decodeCsvBytes(new Uint8Array(await file.arrayBuffer()));
     if (readVersion !== fileReadVersion.current) return;
     const table = readTable(text, delimiter, 'El archivo debe contener una cabecera y al menos una fila de datos.');
@@ -191,7 +201,9 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     setHeaders(table.headerRow);
     setCsvRows(table.rows);
     setColumns(detectColumns(table.headerRow));
-    setMessage(table.rows.length + ' filas detectadas. El archivo se procesa en el navegador y no se envía al servidor hasta que confirmes la importación.');
+    setMessage(fromInbox
+      ? table.rows.length + ' filas detectadas. El servidor local ha leído el archivo autorizado y lo ha entregado al navegador para analizarlo; al previsualizar o confirmar se envían los registros normalizados a la API local.'
+      : table.rows.length + ' filas detectadas. El archivo original se procesa en el navegador y no se envía al servidor; al previsualizar o confirmar se envían los registros normalizados a la API local.');
   }
   async function handleFile(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
@@ -221,6 +233,35 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
       setOfxParsed(null);
       setError(caught instanceof Error ? caught.message : 'No se ha podido leer el archivo local.');
       input.value = '';
+    }
+  }
+  async function selectInboxStatement(statement: InboxStatement) {
+    const readVersion = ++fileReadVersion.current;
+    version.current += 1;
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    resetFile();
+    setRecoveryState('none');
+    setRecoveryResult(null);
+    setBusy(true);
+    try {
+      const format = statement.format.toLowerCase();
+      if (format !== 'csv' && format !== 'ofx') throw new Error('El formato de este extracto no es CSV ni OFX.');
+      const file = await getInboxFile(statement, format === 'csv' ? MAX_CSV_FILE_BYTES : MAX_OFX_FILE_BYTES);
+      if (readVersion !== fileReadVersion.current) return;
+      if (format === 'ofx') await loadOfx(file, readVersion, true);
+      else await loadCsv(file, readVersion, true);
+      if (readVersion !== fileReadVersion.current) return;
+      setInboxId(statement.id);
+      const remembered = inboxRecovery.current.get(statement.id);
+      if (remembered) setRecoveryState(remembered);
+      else if (inboxNeedsReview(statement)) {
+        const status = statement.status.toLowerCase();
+        setRecoveryState(status === 'partial' ? 'partial' : status === 'unknown' ? 'unknown' : 'review');
+      }
+    } catch (caught) {
+      if (readVersion === fileReadVersion.current) setError(caught instanceof Error ? caught.message : 'No se ha podido cargar el extracto de la bandeja.');
+    } finally {
+      if (readVersion === fileReadVersion.current) setBusy(false);
     }
   }
   function rebuildForDelimiter(nextDelimiter: Delimiter) {
@@ -291,8 +332,18 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     return [...analysis.records];
   }
   function sourceOptions(): ImportSourceOptions | undefined {
-    if (fileFormat !== 'ofx' || !ofxParsed) return undefined;
-    return ofxSourceOptions(ofxParsed, ofxCurrencyState(ofxParsed, selectedNativeCurrency), ofxAcknowledged);
+    const ofx = fileFormat === 'ofx' && ofxParsed
+      ? ofxSourceOptions(ofxParsed, ofxCurrencyState(ofxParsed, selectedNativeCurrency), ofxAcknowledged) : undefined;
+    if (!inboxId) return ofx;
+    if (fileFormat === 'ofx') return { ...ofx, inboxId, inboxOptions: { format: 'ofx', rejectedAcknowledged: ofxRejectedAcknowledged } };
+    if (fileFormat === 'csv') return {
+      inboxId,
+      inboxOptions: {
+        format: 'csv', delimiter, decimalSeparator, dateFormat, invertSign,
+        columns: { ...columns }, duplicatePolicy: csvDuplicatePolicy, validOnlyAcknowledged: csvValidOnlyAcknowledged,
+      },
+    };
+    throw new Error('Selecciona de nuevo el extracto de la bandeja antes de previsualizar.');
   }
   function requireOpenAccount(failure: string): void {
     if (!accountId || !openAccounts.some((account) => account.id === accountId)) throw new Error(failure);
@@ -310,21 +361,49 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     setBusy(true);
     const previewAccount = accountId;
     const startVersion = version.current;
+    let inboxPreviewSent = false;
     try {
       requireOpenAccount('Selecciona explícitamente una cuenta de destino abierta.');
       const resolved = await resolveRecords(startVersion);
       if (!resolved || startVersion !== version.current || previewAccount !== accountId) return;
-      const response = await sendImport('/api/v1/import/preview', previewAccount, resolved, sourceOptions());
+      const options = sourceOptions();
+      inboxPreviewSent = Boolean(options?.inboxId);
+      const response = await sendImport('/api/v1/import/preview', previewAccount, resolved, options);
       if (startVersion !== version.current || previewAccount !== accountId) return;
+      previewSourceOptions.current = options;
       setRecords(resolved);
       if (recoveryState !== 'none') setReconciliationPreviewReady(true);
       setPreviewAccountId(previewAccount);
       setResult(response);
       setMessage(previewMessage(fileFormat, ofxParsed, resolved.length, response));
     } catch (caught) {
+      if (inboxPreviewSent && inboxId) {
+        inboxRecovery.current.set(inboxId, 'review');
+        setRecoveryState('review');
+        setInboxRefreshKey((key) => key + 1);
+      }
       setError(caught instanceof Error ? caught.message : 'No se ha podido previsualizar la importación.');
     } finally {
       if (operationId === operationVersion.current) setBusy(false);
+    }
+  }
+  function handleCommitFailure(caught: unknown): void {
+    if (caught instanceof ImportRequestError && (caught.outcome === 'partial' || caught.outcome === 'unknown')) {
+      if (inboxId) {
+        inboxRecovery.current.set(inboxId, caught.outcome);
+        setInboxRefreshKey((key) => key + 1);
+      }
+      setRecoveryState(caught.outcome);
+      setReconciliationPreviewReady(false);
+      setManualReviewAcknowledged(false);
+      setRecords(null);
+      setResult(null);
+      setRecoveryResult(caught.result ?? null);
+      setMessage(caught.outcome === 'partial'
+        ? 'Actual devolvió un resultado parcial. No se repetirá ninguna escritura automáticamente; revisa los movimientos en Actual y vuelve a previsualizar antes de autorizar otro envío.'
+        : 'No se pudo verificar el resultado de la confirmación. Actual pudo haber recibido la escritura; no vuelvas a enviarla hasta revisar el presupuesto en Actual.');
+    } else {
+      setError(caught instanceof Error ? caught.message : 'No se ha podido confirmar la importación.');
     }
   }
   async function commitImport() {
@@ -352,7 +431,14 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
           throw new Error(currencyError);
         }
       }
-      const response = await sendImport('/api/v1/import/commit', previewAccountId, records, sourceOptions());
+      const options = previewSourceOptions.current;
+      const response = await sendImport('/api/v1/import/commit', previewAccountId, records,
+        options?.inboxId && recoveryState !== 'none' && manualReviewAcknowledged
+          ? { ...options, reviewAcknowledged: true } : options);
+      if (inboxId) {
+        inboxRecovery.current.delete(inboxId);
+        setInboxRefreshKey((key) => key + 1);
+      }
       setRecoveryState('none');
       setRecoveryResult(null);
       setReconciliationPreviewReady(false);
@@ -366,19 +452,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
         ' error(es). Los movimientos se concilian mediante su identificador importado.',
       );
     } catch (caught) {
-      if (caught instanceof ImportRequestError && (caught.outcome === 'partial' || caught.outcome === 'unknown')) {
-        setRecoveryState(caught.outcome);
-        setReconciliationPreviewReady(false);
-        setManualReviewAcknowledged(false);
-        setRecords(null);
-        setResult(null);
-        setRecoveryResult(caught.result ?? null);
-        setMessage(caught.outcome === 'partial'
-          ? 'Actual devolvió un resultado parcial. No se repetirá ninguna escritura automáticamente; revisa los movimientos en Actual y vuelve a previsualizar antes de autorizar otro envío.'
-          : 'No se pudo verificar el resultado de la confirmación. Actual pudo haber recibido la escritura; no vuelvas a enviarla hasta revisar el presupuesto en Actual.');
-      } else {
-        setError(caught instanceof Error ? caught.message : 'No se ha podido confirmar la importación.');
-      }
+      handleCommitFailure(caught);
     } finally {
       if (operationId === operationVersion.current) setBusy(false);
     }
@@ -394,9 +468,10 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
 
   if (!open) return null;
   return (
-    <div className="tool-panel">
+    <div className="tool-panel import-panel">
       <ImportPanelHeading />
       <ImportPanelGuidance />
+      <StatementInbox disabled={busy || (recoveryLocked && !inboxId)} refreshKey={inboxRefreshKey} onSelect={selectInboxStatement} />
       <ImportSourceFields
         openAccounts={openAccounts}
         accountId={accountId}
@@ -407,7 +482,8 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
         decimalSeparator={decimalSeparator}
         dateFormat={dateFormat}
         invertSign={invertSign}
-        disabled={busy || recoveryLocked}
+        fileInputRef={fileInputRef}
+        disabled={busy || (recoveryLocked && !inboxId)}
         onFileChange={(event) => void handleFile(event)}
         onAccountChange={(value) => {
           version.current += 1;
@@ -472,7 +548,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
         categories={categories}
         result={result}
         importCurrency={importCurrency}
-        disabled={busy || recoveryLocked}
+        disabled={busy || (recoveryLocked && !inboxId)}
         onOfxAcknowledged={(checked) => {
           version.current += 1;
           setOfxAcknowledged(checked);

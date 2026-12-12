@@ -1,3 +1,6 @@
+import type { DateFormat, Delimiter } from './csv-import.js';
+import type { CsvColumns, CsvDuplicatePolicy } from './movement-csv.js';
+
 export interface MovementAccount {
   readonly id: string;
   readonly name: string;
@@ -31,7 +34,22 @@ export interface ImportSourceOptions {
   readonly sourceFormat?: 'ofx';
   readonly sourceCurrencyCode?: string;
   readonly allowUnverifiedCurrency?: boolean;
+  readonly inboxId?: string;
+  readonly reviewAcknowledged?: boolean;
+  readonly inboxOptions?: InboxImportOptions;
 }
+export type InboxImportOptions =
+  | {
+    readonly format: 'csv';
+    readonly delimiter: Delimiter;
+    readonly decimalSeparator: ',' | '.';
+    readonly dateFormat: DateFormat;
+    readonly invertSign: boolean;
+    readonly columns: CsvColumns;
+    readonly duplicatePolicy: CsvDuplicatePolicy | null;
+    readonly validOnlyAcknowledged: boolean;
+  }
+  | { readonly format: 'ofx'; readonly rejectedAcknowledged: boolean };
 export interface TransferRequestPayload {
   readonly sourceAccountId: string;
   readonly destinationAccountId: string;

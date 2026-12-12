@@ -301,6 +301,15 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .form-alert.error { border-color: #67483e; background: #271b19; color: #f1bba8; }
 .form-alert.warning { border-color: var(--warning-border); background: var(--warning-surface); color: var(--warning); }
 .csv-controls-top { display: grid; grid-template-columns: minmax(180px, 1.5fr) repeat(2, minmax(140px, 1fr)); gap: 12px; }
+.statement-inbox { margin-block: var(--space-4); }
+.import-panel-heading { flex-wrap: wrap; }
+.import-panel-heading .muted-label,
+.import-panel-heading .eyebrow { color: var(--text-tertiary); }
+.import-panel .tool-hint { color: var(--text-tertiary); }
+.inbox-list { list-style: none; padding: 0; margin: var(--space-3) 0; }
+.inbox-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding-block: var(--space-3); border-bottom: 1px solid var(--border-subtle); overflow-wrap: anywhere; }
+.inbox-list li > div:first-child { min-width: 0; }
+.inbox-list .tool-actions { margin: 0; }
 .csv-mapping-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
 .file-caption { color: #a5b6cc; font-size: 11px; }
 .file-caption strong { color: #e7effc; }

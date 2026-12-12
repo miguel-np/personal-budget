@@ -6,6 +6,7 @@ export default defineConfig({
     alias: [
       { find: '@personal-budget/app-config', replacement: fileURLToPath(new URL('./packages/app-config/src/index.ts', import.meta.url)) },
       { find: '@personal-budget/finance-core', replacement: fileURLToPath(new URL('./packages/finance-core/src/index.ts', import.meta.url)) },
+      { find: '@personal-budget/statement-import', replacement: fileURLToPath(new URL('./packages/statement-import/src/index.ts', import.meta.url)) },
       { find: '@personal-budget/actual-adapter', replacement: fileURLToPath(new URL('./services/actual-adapter/src/index.ts', import.meta.url)) },
     ],
   },
@@ -21,6 +22,7 @@ export default defineConfig({
       include: [
         'packages/app-config/src/**/*.ts',
         'packages/finance-core/src/**/*.ts',
+        'packages/statement-import/src/**/*.ts',
         'services/actual-adapter/src/**/*.ts',
         'services/api/src/**/*.ts',
         'services/mcp/server.mjs',
