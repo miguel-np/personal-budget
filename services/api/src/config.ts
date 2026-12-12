@@ -146,7 +146,7 @@ export interface AppConfig {
   readonly ollamaTimeoutMs: number;
   readonly openAiApiKey?: string;
   readonly openAiModel?: string;
-  readonly openAiTimeoutMs: number;
+  readonly openAiTimeoutMs?: number;
   readonly aiMaxContextChars: number;
   readonly webSearchEnabled: boolean;
   readonly webSearchBaseURL: string;
