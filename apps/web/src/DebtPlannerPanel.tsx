@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { formatMoney as sharedFormatMoney } from './finance-format.js';
 import type { DebtRepaymentMonthlyRow, DebtRepaymentScenario, DebtStrategyComparison, Strategy } from './debt-planner-contract.js';
 interface DebtRecord {
   id: string;
@@ -90,7 +89,24 @@ async function apiRequest<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 function money(amountMinor: number, currency: string): string {
-  return sharedFormatMoney(amountMinor, currency);
+  const digits = fractionDigits(currency);
+  const scale = 10n ** BigInt(digits);
+  const amount = BigInt(amountMinor);
+  const whole = amount / scale;
+  const fraction = (amount % scale).toString().padStart(digits, '0');
+  try {
+    const formatter = new Intl.NumberFormat('es-ES', {
+      style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits,
+    });
+    return formatter.formatToParts(whole)
+      .map((part) => part.type === 'fraction' ? fraction : part.value).join('');
+  } catch {
+    const grouped = new Intl.NumberFormat('es-ES').format(whole);
+    const decimal = digits
+      ? new Intl.NumberFormat('es-ES', { minimumFractionDigits: 1 }).formatToParts(0).find((part) => part.type === 'decimal')?.value ?? ','
+      : '';
+    return grouped + (digits ? decimal + fraction : '') + ' ' + currency;
+  }
 }
 
 function civilDate(value: string | null): string {
