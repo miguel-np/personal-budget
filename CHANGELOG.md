@@ -5,6 +5,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Added
+- Privacy Gateway inicial en `services/api`: clasificación de confidencialidad/confianza/procedencia, bloqueo de secretos y control previo a inferencias locales y consultas web explícitas. No anonimiza ni habilita datos financieros en cloud.
 - Planificador determinista de deudas (#239): registro manual local, comparación de bola de nieve, avalancha e híbrida, calendario con intereses y principal, divisas separadas y simulaciones sin escrituras en Actual.\n- Análisis local de pequeños gastos y recurrencias (#222): agrupación por beneficiario, cuenta, categoría y divisa nativa; tendencias por periodo, posibles reembolsos, candidatos de cadencia explicables y navegación a movimientos fuente, sin escrituras en Actual.
 - Exportación local de calendarios de amortización (#252): CSV por estrategia seleccionada y libro Excel con resumen, calendario, resultados por deuda, supuestos y advertencias.
 - Cambios programados de APR en el planificador (#254): calendario mensual de tipos nominales introducidos manualmente, migración de planificación v2 a v3 y exportación del APR aplicado por deuda.
