@@ -54,6 +54,8 @@ jobs:
         run: npm run typecheck && npm run build
       - name: Smoke synthetic API load harness
         run: node scripts/api-load-benchmark.mjs --smoke
+      - name: Smoke synthetic debt planner benchmark
+        run: node scripts/debt-planner-benchmark.mjs --smoke
       - name: Smoke production runtime lifecycle (synthetic, unconfigured budget)
         shell: bash
         run: |

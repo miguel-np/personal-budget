@@ -53,3 +53,24 @@ El simulador recibe solo las deudas activas de la divisa solicitada. No accede a
 ## Interpretación
 
 Las cifras son estimaciones deterministas bajo los supuestos anteriores, no asesoramiento financiero, jurídico ni fiscal. Comprueba los saldos, APR, mínimos y condiciones de cada contrato antes de utilizar un calendario como referencia. El producto no ejecuta pagos, transferencias ni cambios de presupuesto.
+
+
+## Benchmark de rendimiento
+
+El repositorio incluye un benchmark local del motor de amortización, sin conexión a Actual Budget ni a servicios externos. Solo genera obligaciones sintéticas en EUR y ejecuta las estrategias deterministas existentes.
+
+Ejecuta la matriz completa desde la raíz del repositorio:
+
+```bash
+npm run benchmark:debt
+```
+
+El comando construye primero `finance-core` y después informa el entorno de ejecución, tamaño de cartera, horizonte, estrategia, duración mediana, p95, rango, estado de simulación y checksum del resultado. Por defecto realiza tres repeticiones por escenario; puede ajustarse con `DEBT_BENCHMARK_REPEATS` (1–10). El modo reducido utilizado por CI se ejecuta después del build:
+
+```bash
+node scripts/debt-planner-benchmark.mjs --smoke
+```
+
+La matriz completa cubre 1, 10, 25 y 50 deudas, horizontes de 12, 120 y 600 meses, y perfiles estándar y de horizonte largo. El perfil de horizonte largo utiliza pagos mínimos sintéticos de una unidad menor para ejercitar el límite del horizonte; no representa una recomendación de pago ni una condición contractual típica.
+
+Las mediciones sirven para comparar ejecuciones en entornos equivalentes. No hay un umbral de milisegundos en CI porque los runners y la carga del sistema varían. Cada repetición se compara con una ejecución de calentamiento mediante un checksum de la respuesta completa; una diferencia funcional hace fallar el benchmark. Las métricas se toman únicamente alrededor de la simulación, no incluyen el cálculo del checksum.
