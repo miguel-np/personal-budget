@@ -172,6 +172,7 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
       const body = await readBoundedBody(response, MAX_RESPONSE_BYTES);
       payload = JSON.parse(body) as OpenAiResponsesPayload;
     } catch {
+      if (signal.aborted && callerSignal?.aborted) throw new AiProviderCancelledError();
       throw new AiProviderUnavailableError();
     }
     if (payload.status !== 'completed') throw new AiProviderUnavailableError();
