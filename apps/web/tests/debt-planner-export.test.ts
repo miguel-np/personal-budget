@@ -87,7 +87,7 @@ describe('debt schedule CSV export', () => {
     expect(csv.startsWith('\uFEFF')).toBe(true);
     expect(csv).toContain('"Estrategia";"Estado";"Divisa";"Mes"');
     expect(csv).toContain('"Avalancha";"Deudas liquidadas";"KWD";"2027-01"');
-    expect(csv).toContain('"12.345";"0.123";"1";"0.2";"1.077";"1.2";"11.268"');
+    expect(csv).toContain('"12,345";"0,123";"1,000";"0,200";"1,077";"1,200";"11,268"');
     expect(csv).toContain('"Pagos mínimos (KWD)"');
     expect(csv.endsWith('\r\n')).toBe(true);
   });
@@ -107,7 +107,7 @@ describe('debt schedule CSV export', () => {
     });
     const csv = buildDebtScheduleCsv(malicious, 'snowball');
     expect(csv).toContain('"\'=HYPERLINK(""https://invalid.example"",""open"")"');
-    expect(csv).toContain(';"1";"0";"1";"0";"1";"1";"0"');
+    expect(csv).toContain(';"1,00";"0,00";"1,00";"0,00";"1,00";"1,00";"0,00"');
   });
 
   it('labels incomplete simulation states without inventing a payoff date', () => {
@@ -123,8 +123,12 @@ describe('debt schedule CSV export', () => {
     });
     expect(buildDebtScheduleCsv(exhausted, 'avalanche')).toContain('"Horizonte agotado"');
     expect(buildDebtScheduleCsv(nonConvergent, 'snowball')).toContain('"La deuda no disminuye"');
-    expect(buildDebtScheduleWorkbook(exhausted, 'avalanche')[0]?.rows[2]).toEqual([
+    expect(buildDebtScheduleWorkbook(exhausted, 'avalanche', ['Aviso general de comparación'])[0]?.rows[2]).toEqual([
       'Estado', 'Horizonte agotado',
+    ]);
+    expect(buildDebtScheduleWorkbook(exhausted, 'avalanche', ['Aviso general de comparación'])[3]?.rows.slice(1)).toEqual([
+      ['Advertencia', 'Aviso general de comparación'],
+      ['Advertencia', 'El horizonte de la simulación se ha agotado.'],
     ]);
   });
 
