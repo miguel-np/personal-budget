@@ -146,7 +146,7 @@ describe('debt planner API and versioned local storage', () => {
     expect(listed.statusCode).toBe(200);
     expect(listed.json().data.debts).toHaveLength(1);
     expect(listed.json().data.debts[0]).toMatchObject({
-      id: legacy.debts[0].id,
+      id: legacy.debts[0]!.id,
       annualAprBps: 1_200,
       rateChanges: [],
     });
@@ -163,7 +163,7 @@ describe('debt planner API and versioned local storage', () => {
     expect(stored.goals).toEqual(legacy.goals);
     expect(stored.commitments).toEqual(legacy.commitments);
     expect(stored.debts).toEqual(expect.arrayContaining([
-      expect.objectContaining({ id: legacy.debts[0].id, rateChanges: [] }),
+      expect.objectContaining({ id: legacy.debts[0]!.id, rateChanges: [] }),
       expect.objectContaining({ name: 'Nueva deuda sintética', rateChanges: [] }),
     ]));
   });
