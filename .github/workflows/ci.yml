@@ -88,7 +88,30 @@ jobs:
       - name: Start pinned Actual Budget server
         run: |
           mkdir -p .local/actual-server-data
-          docker compose up -d --wait --wait-timeout 120 actual
+          pull_log="$(mktemp)"
+          for attempt in 1 2 3 4; do
+            if docker compose up -d --wait --wait-timeout 120 actual >"$pull_log" 2>&1; then
+              cat "$pull_log"
+              rm -f "$pull_log"
+              exit 0
+            else
+              status=$?
+            fi
+
+            cat "$pull_log"
+            if ! grep -Eiq '(Client\.Timeout exceeded|timeout|TLS handshake|connection reset|unexpected EOF|temporary failure|no such host|HTTP 5[0-9][0-9]|429 Too Many Requests)' "$pull_log"; then
+              rm -f "$pull_log"
+              exit "$status"
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "Docker registry remained unavailable after $attempt attempts." >&2
+              rm -f "$pull_log"
+              exit "$status"
+            fi
+            delay=$((attempt * 5))
+            echo "Transient Docker registry failure; retrying in ${delay}s (attempt $((attempt + 1))/4)." >&2
+            sleep "$delay"
+          done
       - name: Check Actual Budget answers on the loopback-bound port
         run: curl --silent --show-error --fail --max-time 3 http://127.0.0.1:5006/ -o /dev/null
       - name: Show Actual container logs on failure
@@ -203,7 +226,30 @@ jobs:
           printf 'ACTUAL_IMAGE=actualbudget/actual-server:26.11.0\n' > .env
           mkdir -p .local/actual-server-data
           docker compose config --quiet
-          docker compose up -d --wait --wait-timeout 120 actual
+          pull_log="$(mktemp)"
+          for attempt in 1 2 3 4; do
+            if docker compose up -d --wait --wait-timeout 120 actual >"$pull_log" 2>&1; then
+              cat "$pull_log"
+              rm -f "$pull_log"
+              exit 0
+            else
+              status=$?
+            fi
+
+            cat "$pull_log"
+            if ! grep -Eiq '(Client\.Timeout exceeded|timeout|TLS handshake|connection reset|unexpected EOF|temporary failure|no such host|HTTP 5[0-9][0-9]|429 Too Many Requests)' "$pull_log"; then
+              rm -f "$pull_log"
+              exit "$status"
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "Docker registry remained unavailable after $attempt attempts." >&2
+              rm -f "$pull_log"
+              exit "$status"
+            fi
+            delay=$((attempt * 5))
+            echo "Transient Docker registry failure; retrying in ${delay}s (attempt $((attempt + 1))/4)." >&2
+            sleep "$delay"
+          done
       - name: Bootstrap the isolated Actual test server with a CI-only password
         run: |
           curl --silent --show-error --fail --retry 5 --retry-delay 1 -X POST http://127.0.0.1:5006/account/bootstrap -H 'content-type: application/json' --data "$(node -e 'process.stdout.write(JSON.stringify({password:process.env.ACTUAL_SERVER_PASSWORD}))')"
