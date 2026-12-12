@@ -289,7 +289,7 @@ function DebtSimulationForm({
           </select>
         </label>
         <div className="button-row debt-simulation-actions">
-          <button className="button primary" type="submit" disabled={busy || selectedDebts.length === 0}>{busy ? 'Calculando…' : 'Comparar las tres estrategias'}</button>
+          <button className="button primary" type="submit" disabled={busy || selectedDebts.length === 0}>{busy ? 'Calculando…' : hybridFirstDebtId ? 'Comparar las tres estrategias' : 'Comparar bola de nieve y avalancha'}</button>
         </div>
       </form>
       <p className="section-footnote">El importe adicional es una decisión explícita del usuario; no se deduce del saldo de las cuentas ni del flujo de caja. La comparación solo incluye deudas activas de la divisa elegida.</p>
@@ -476,9 +476,15 @@ export function DebtPlannerPanel({ currency }: { currency: string }) {
     [activeDebts, selectedCurrency],
   );
 
+  function selectCurrency(value: string): void {
+    setSelectedCurrency(value);
+    setHybridFirstDebtId('');
+    setComparison(null);
+  }
+
   useEffect(() => {
     if (currencies.length > 0 && !currencies.includes(selectedCurrency)) {
-      setSelectedCurrency(currencies.includes(currency) ? currency : currencies[0]!);
+      selectCurrency(currencies.includes(currency) ? currency : currencies[0]!);
     }
   }, [currencies, currency, selectedCurrency]);
 
@@ -501,7 +507,7 @@ export function DebtPlannerPanel({ currency }: { currency: string }) {
         editingId ? '/api/v1/planning/debts/' + editingId : '/api/v1/planning/debts',
         { method: editingId ? 'PUT' : 'POST', body: JSON.stringify(payload) },
       );
-      setSelectedCurrency(payload.currency);
+      selectCurrency(payload.currency);
       setEditingId(null);
       setDraft(emptyDraft(payload.currency));
       setNotice(editingId ? 'Deuda actualizada en el almacén local.' : 'Deuda guardada en el almacén local.');
@@ -515,7 +521,7 @@ export function DebtPlannerPanel({ currency }: { currency: string }) {
 
   function editDebt(debt: DebtRecord): void {
     setEditingId(debt.id);
-    setSelectedCurrency(debt.currency);
+    selectCurrency(debt.currency);
     setDraft({
       name: debt.name,
       currency: debt.currency,
@@ -602,9 +608,11 @@ export function DebtPlannerPanel({ currency }: { currency: string }) {
         currencies={currencies} selectedCurrency={selectedCurrency} selectedDebts={selectedDebts}
         monthlyExtra={monthlyExtra} startMonth={startMonth} horizonMonths={horizonMonths}
         hybridFirstDebtId={hybridFirstDebtId} busy={busy}
-        onCurrencyChange={(value) => { setSelectedCurrency(value); setComparison(null); }}
-        onExtraChange={setMonthlyExtra} onStartMonthChange={setStartMonth}
-        onHorizonChange={setHorizonMonths} onHybridDebtChange={setHybridFirstDebtId}
+        onCurrencyChange={selectCurrency}
+        onExtraChange={(value) => { setMonthlyExtra(value); setComparison(null); }}
+        onStartMonthChange={(value) => { setStartMonth(value); setComparison(null); }}
+        onHorizonChange={(value) => { setHorizonMonths(value); setComparison(null); }}
+        onHybridDebtChange={(value) => { setHybridFirstDebtId(value); setComparison(null); }}
         onSubmit={(event) => { void simulate(event); }}
       />
       {comparison ? (

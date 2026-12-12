@@ -96,6 +96,8 @@ test('registers a debt and compares the deterministic repayment strategies local
   await expect(page.getByRole('heading', { name: 'Deudas liquidadas' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Evolución mensual de la deuda' })).toBeVisible();
   await expect(page.getByText('No se han guardado cambios ni ejecutado pagos.')).toBeVisible();
+  await page.getByLabel('Importe adicional mensual').fill('6,00');
+  await expect(page.getByRole('heading', { name: 'Deudas liquidadas' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Archivar', exact: true }).click();
   await expect(page.getByText('Archivada · excluida de las simulaciones')).toBeVisible();
