@@ -153,6 +153,31 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     return true;
   };
 
+  const openAiRequestTimes: number[] = [];
+  let openAiRequestsInFlight = 0;
+  const reserveOpenAiRequest = (): { allowed: false; retryAfterSeconds: number } | { allowed: true; release: () => void } => {
+    const now = Date.now();
+    while (openAiRequestTimes.length > 0 && openAiRequestTimes[0]! <= now - 60_000) openAiRequestTimes.shift();
+    if (openAiRequestsInFlight >= 2) return { allowed: false, retryAfterSeconds: 1 };
+    if (openAiRequestTimes.length >= config.openAiMaxRequestsPerMinute) {
+      return {
+        allowed: false,
+        retryAfterSeconds: Math.max(1, Math.ceil((openAiRequestTimes[0]! + 60_000 - now) / 1_000)),
+      };
+    }
+    openAiRequestTimes.push(now);
+    openAiRequestsInFlight += 1;
+    let released = false;
+    return {
+      allowed: true,
+      release: () => {
+        if (released) return;
+        released = true;
+        openAiRequestsInFlight = Math.max(0, openAiRequestsInFlight - 1);
+      },
+    };
+  };
+
   await app.register(helmet, {
     contentSecurityPolicy: apiContentSecurityPolicy,
     strictTransportSecurity: false,
@@ -287,6 +312,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     config,
     localAi,
     aiProviderRegistry,
+    reserveOpenAiRequest,
     webSearchProvider,
     currencyPreferences,
     accountScopePreference,
