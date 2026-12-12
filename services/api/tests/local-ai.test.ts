@@ -554,6 +554,23 @@ describe('LocalAiClient', () => {
     expect(provider.search).not.toHaveBeenCalled();
   });
 
+  it('blocks secrets in local fiscal research filters before contacting the model', async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    const provider = { search: vi.fn() } as unknown as WebSearchProvider;
+    const client = new LocalAiClient(config, fetcher);
+    await expect(client.researchWithWebSearch({
+      query: 'normativa pública',
+      mode: 'tax',
+      jurisdiction: 'España',
+      matter: 'password=synthetic-secret-value',
+      taxYear: '2025',
+      filingYear: '2026',
+      referenceDate: '2026-11-01',
+    }, provider, ['boe.es'])).rejects.toBeInstanceOf(PrivacyPolicyViolationError);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(provider.search).not.toHaveBeenCalled();
+  });
+
   it('blocks restricted secrets returned by external sources before the synthesis inference', async () => {
     let chatCalls = 0;
     const fetcher = vi.fn<typeof fetch>(async (input) => {
