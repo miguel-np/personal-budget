@@ -87,7 +87,7 @@ test('registers a debt and compares the deterministic repayment strategies local
   await page.getByLabel('Pago mínimo mensual', { exact: true }).fill('10,00');
   await page.getByRole('button', { name: 'Añadir deuda' }).click();
 
-  await expect(page.getByText('Tarjeta sintética', { exact: true })).toBeVisible();
+  await expect(page.getByRole('article', { name: 'Tus deudas' }).getByText('Tarjeta sintética', { exact: true })).toBeVisible();
   await page.getByLabel('Deuda inicial para la estrategia híbrida').selectOption({ label: 'Tarjeta sintética' });
   await page.getByLabel('Importe adicional mensual').fill('5,00');
   await page.getByRole('button', { name: 'Comparar las tres estrategias' }).click();
