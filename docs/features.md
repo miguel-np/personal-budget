@@ -24,7 +24,15 @@ Incluye movimientos, transferencias y operaciones divididas. Permite registrar y
 
 **Cómo utilizarlo:** filtra por periodo, cuenta o categoría; revisa los detalles y verifica la previsualización antes de confirmar una importación o modificación.
 
-**Límites:** la aplicación no inicia sesión en tu banco ni descarga movimientos automáticamente. OFX admite perfiles concretos documentados en [Importación OFX](ofx-import.md). La detección de duplicados y la conciliación deben revisarse antes de confirmar lotes grandes.
+**Límites:** la aplicación no inicia sesión en tu banco ni descarga movimientos desde el banco. En Linux puedes utilizar la bandeja local descrita a continuación para explorar carpetas donde hayas guardado exportaciones CSV/OFX. OFX admite perfiles concretos documentados en [Importación OFX](ofx-import.md). La detección de duplicados y la conciliación deben revisarse antes de confirmar lotes grandes.
+
+#### Bandeja local de extractos (Linux)
+
+La bandeja puede explorar periódicamente carpetas locales configuradas en el equipo que ejecuta la API. Añade hasta diez rutas absolutas a `STATEMENT_INBOX_FOLDERS` en `.env` (consulta [Configuración](configuration.md)) y reinicia la aplicación. La configuración por sí sola no concede acceso: en **Movimientos → Importar CSV / OFX** debes activar cada carpeta expresamente.
+
+Mientras está activada, la carpeta se explora cada 30 segundos. La bandeja detecta archivos CSV/OFX y permite seleccionarlos para analizarlos con el flujo habitual. Activar o explorar una carpeta no importa movimientos: siempre debes revisar la cuenta destino, las filas y advertencias, ejecutar la previsualización y confirmar expresamente la escritura. Puedes pausar o revocar el acceso; después de reiniciar la aplicación, las carpetas vuelven a quedar pausadas. La selección manual sigue disponible en otros sistemas.
+
+Cada exploración está limitada a 2.000 entradas de directorio, 200 extractos y 20 MB en total; cada fichero tiene un máximo de 350.000 bytes. No se recorren subdirectorios ni se siguen enlaces de archivo. Los extractos no se envían a IA ni se solicitan credenciales bancarias. Los resultados parciales o inciertos requieren revisar Actual, obtener otra previsualización y confirmar la revisión antes de un nuevo envío.
 
 ### 3. Cuentas
 
@@ -144,7 +152,7 @@ La marca de sincronización indica la última llamada satisfactoria de Personal 
 
 | Función | Qué hace | Qué no hace |
 |---|---|---|
-| Importación CSV/OFX | Lee ficheros locales, previsualiza y confirma registros normalizados. | No solicita credenciales bancarias ni inicia conexiones con el banco. |
+| Importación CSV/OFX | Lee ficheros locales manualmente o mediante la bandeja de carpetas configuradas en Linux; previsualiza y confirma registros normalizados. | No solicita credenciales bancarias, inicia sesiones bancarias ni descarga movimientos del banco. |
 | Exportación | Genera informes y movimientos en formatos portables. | No crea un backup restaurable. |
 | Multidivisa | Convierte importes usando tipos de cambio manuales/locales y fechados. | No consulta cotizaciones automáticas. |
 | Ollama | Ejecuta inferencia local opcional para asistente y clasificación híbrida. | No es necesario para cálculos ni gestión básica. |

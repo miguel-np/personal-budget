@@ -189,7 +189,7 @@ Los compromisos manuales y las previsiones no son movimientos bancarios ni garan
 
 El flujo de importación debe ser una tarea guiada que explique el origen, el formato, la cuenta de destino, las filas nuevas, coincidencias, errores y resultado. La previsualización y confirmación explícita permanecen obligatorias.
 
-La primera versión de la futura bandeja de extractos (#227) debe tratar los archivos localmente, usar el importador existente, identificar estados parciales o inciertos y exigir revisión antes de reintentar. No debe iniciar sesión en bancos, solicitar credenciales ni enviar extractos a IA.
+La bandeja local de extractos (#227) ya está integrada. En Linux puede explorar cada 30 segundos las carpetas absolutas configuradas y activadas expresamente por la persona. Detecta CSV/OFX y prepara su lectura con los parsers existentes; no importa movimientos por sí sola. La persona debe seleccionar o confirmar la cuenta, revisar las filas y advertencias, previsualizar y confirmar cada escritura. Los resultados parciales o inciertos requieren conciliación y revisión antes de otro envío. No inicia sesión en bancos, solicita credenciales ni envía extractos a IA. La vigilancia vuelve a quedar pausada tras reiniciar la aplicación.
 
 ### 5.8. Usar IA o conexiones MCP
 
@@ -346,7 +346,7 @@ No se permiten comodines de permisos, ejecución arbitraria de comandos, shell, 
 
 ### 10.3. Automatización de extractos (#227)
 
-La primera automatización bancaria de alto valor es la preparación local de extractos CSV/OFX aportados por el usuario:
+La bandeja local de extractos CSV/OFX (#227) está implementada para carpetas configuradas en Linux. La vigilancia es local y revocable; no equivale a una conexión bancaria:
 
 - Observar únicamente directorios locales autorizados y revocables.
 - Identificar formato y cuenta destino propuesta.
@@ -357,7 +357,7 @@ La primera automatización bancaria de alto valor es la preparación local de ex
 - No pedir credenciales bancarias, iniciar sesión en la web del banco ni enviar extractos a IA.
 - Mantener la confirmación explícita de escritura.
 
-Esta especificación no autoriza pagos, transferencias, Open Banking ni importaciones silenciosas.
+La exploración periódica no descarga datos del banco ni confirma importaciones. Esta especificación no autoriza pagos, transferencias, Open Banking ni importaciones silenciosas.
 
 ## 11. Accesibilidad, responsive y confianza
 
@@ -425,18 +425,18 @@ Los siguientes esquemas expresan jerarquía y contenido, no colores, estética d
 | Recurrentes, presupuestos y planificación | Candidatos, propuestas y simulaciones existentes. | Reorganizar dentro de Entender/Planificar; conservar sus advertencias. |
 | Flujo de caja y compromisos | Proyección y datos manuales con supuestos. | Reutilizar y hacer más visible la separación entre observado y proyectado. |
 | Objetivos y patrimonio | Capacidades existentes con datos propios. | Reubicar contextualmente, sin duplicar el libro de Actual. |
-| Importación CSV/OFX | Previsualización, confirmación, deduplicación y recuperación existentes. | Reutilizar como base de #227; no crear un importador alternativo. |
+| Importación CSV/OFX | Selección manual y bandeja local Linux, con previsualización, confirmación, deduplicación y recuperación. | Mantener un único flujo de importación; no iniciar sesión en bancos ni importar sin confirmación. |
 | IA Ollama | Asistente local opcional y explicaciones limitadas. | Mantener opcional; #224 define la plataforma multiproveedor y el consentimiento remoto. |
 | MCP servidor local | Herramientas autorizadas explícitamente por nombre, consulta/simulación. | Reutilizar para #225; no confundirlo con ser cliente de servidores externos. |
 | Onboarding dentro de la aplicación | No hay un recorrido inicial de producto completo descrito en la documentación funcional. | Diseñar e implementar mediante #220. |
 | Centro único de calidad/cobertura | La información existe dispersa y ciertos límites están documentados; no hay una vista unificada que cubra todas las dimensiones propuestas. | Definir datos acreditables y brechas en #220. |
 | Inicio orientado a las cinco preguntas | El dashboard ya reúne algunas señales pero no la arquitectura de experiencia completa. | Rediseñar mediante #221. |
-| Agrupación y coste acumulado de microgastos | No existe un detector consolidado de microgastos por comercio. | Desarrollar con #222 sobre reglas existentes y pruebas financieras. |
+| Agrupación y coste acumulado de microgastos | Existe una regla v1 de cargos pequeños repetidos por comercio, con operaciones origen y límites explícitos; no equivale a un análisis completo de recurrencias ni a una anualización. | Mantener el detector determinista y completar el análisis de pequeños gastos dentro del alcance de #222. |
 | Revisión de movimientos desconocidos | #223 incorpora comercios nuevos, importes atípicos, cargos pequeños repetidos y duplicados, con contexto de operaciones y clasificación local reversible. | Mantener explicaciones y límites visibles; no etiquetar fraude confirmado ni actuar sobre el libro. |
 | Plataforma de IA multiproveedor | El asistente integrado utiliza Ollama; no existe una capa multiproveedor de producto descrita como integrada. | Diseñar/implementar por #224, con privacidad explícita. |
 | Conexión guiada de clientes MCP | Servidor MCP existente; la conexión de clientes concretos sigue necesitando configuración manual. | #225. |
 | Personal Budget como cliente MCP | No existe como capacidad integrada. | #226, tras aprobar límites de confianza y red. |
-| Bandeja automatizada de extractos | Importación manual segura ya integrada; no existe vigilancia de carpetas. | #227, reutilizando importación y recuperación actuales. |
+| Bandeja local de extractos | Integrada en #227: vigilancia revocable de carpetas Linux configuradas, CSV/OFX, estados recuperables y confirmación explícita. | Mantener límites de lectura, privacidad local, pausa por defecto tras reinicio y conciliación de resultados inciertos. |
 
 ## 14. Métricas de comprensión y utilidad
 
@@ -493,7 +493,7 @@ Las cuestiones anteriores no deben resolverse mediante supuestos escondidos en l
 | #224 | Plataforma de IA multiproveedor, selección por tarea y control de datos transmitidos. | Contratos y consentimiento; no habilitar transmisión financiera remota por defecto. |
 | #225 | Conexión guiada de clientes MCP al servidor local existente. | Catálogo de herramientas, permisos exactos, revocación y frontera de confianza. |
 | #226 | Personal Budget como cliente de servidores MCP externos. | Arquitectura, controles de red/SSRF, autorización, límites y tratamiento de respuestas externas. |
-| #227 | Bandeja local de extractos con preparación y recuperación seguras. | Reutilizar el importador y preservar previsualización, idempotencia, conciliación y confirmación. |
+| #227 | Bandeja local de extractos CSV/OFX integrada en Linux, con preparación y recuperación seguras. | Capacidad entregada en PR #242; mantener previsualización, idempotencia, conciliación y confirmación explícita. |
 
 Cada issue mantiene su propio alcance y aceptación. Esta especificación no aprueba la implementación automática de todas ellas, no introduce dependencias entre líneas que no estén justificadas y no autoriza ampliar permisos.
 
