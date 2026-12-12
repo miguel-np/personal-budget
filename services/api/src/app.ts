@@ -6,6 +6,9 @@ import { z } from 'zod';
 import type { AppConfig } from './config.js';
 import { apiContentSecurityPolicy } from './request-boundary.js';
 import { LocalAiClient } from './local-ai.js';
+import { AiProviderRegistry, OllamaProviderAdapter } from './ai-provider-registry.js';
+import type { AiProviderRegistry as AiProviderRegistryType } from './ai-provider-registry.js';
+import { OpenAiResponsesProvider } from './openai-provider.js';
 import { SearXNGSearchProvider } from './web-search.js';
 import type { WebSearchProvider } from './web-search.js';
 import { readCurrencyPreferences } from './currency-preferences.js';
@@ -47,6 +50,8 @@ export interface AppDependencies {
   readonly connectionTimeoutMs?: number;
   /** Test seam; production defaults to the configured SearXNG provider. */
   readonly webSearchProvider?: WebSearchProvider;
+  /** Test seam for provider contracts; production uses the configured local/cloud adapters. */
+  readonly aiProviderRegistry?: AiProviderRegistryType;
   readonly activeBudgetMetadata?: () => Promise<ActiveBudgetMetadata>;
   readonly budgetContext?: BudgetContextManager;
 }
@@ -122,6 +127,15 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
   }, fetch, (metric) => {
     app.log.info({ component: 'local-ai', ...metric }, 'Local AI request metrics.');
   });
+  const aiProviderRegistry = dependencies.aiProviderRegistry ?? new AiProviderRegistry([
+    new OllamaProviderAdapter(localAi),
+    new OpenAiResponsesProvider({
+      ...(config.openAiApiKey ? { apiKey: config.openAiApiKey } : {}),
+      ...(config.openAiModel ? { model: config.openAiModel } : {}),
+      timeoutMs: config.openAiTimeoutMs ?? 45_000,
+      maxContextChars: config.aiMaxContextChars,
+    }),
+  ]);
 
   const webSearchProvider = dependencies.webSearchProvider ?? new SearXNGSearchProvider({
     baseURL: config.webSearchBaseURL,
@@ -272,6 +286,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     repository,
     config,
     localAi,
+    aiProviderRegistry,
     webSearchProvider,
     currencyPreferences,
     accountScopePreference,
