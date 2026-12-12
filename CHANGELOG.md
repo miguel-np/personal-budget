@@ -6,6 +6,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ### Added
 - Planificador determinista de deudas (#239): registro manual local, comparación de bola de nieve, avalancha e híbrida, calendario con intereses y principal, divisas separadas y simulaciones sin escrituras en Actual.\n- Análisis local de pequeños gastos y recurrencias (#222): agrupación por beneficiario, cuenta, categoría y divisa nativa; tendencias por periodo, posibles reembolsos, candidatos de cadencia explicables y navegación a movimientos fuente, sin escrituras en Actual.
+- Exportación local de calendarios de amortización (#252): CSV por estrategia seleccionada y libro Excel con resumen, calendario, resultados por deuda, supuestos y advertencias.
 - Configuración inicial guiada: presupuesto activo en modo informativo, ámbito de cuentas, divisa de análisis y ventana histórica configurable; cobertura observada con límites explícitos, estado de sincronización local de Actual diferenciado de bank sync y ausencia declarada de historial global de importaciones.
 - Se define la experiencia de producto de Personal Budget como acompañante financiero: recorridos de usuario, navegación por objetivos, naturaleza de los datos, certeza y prioridad separadas, estados de cobertura, privacidad de IA/MCP, automatización segura y métricas de comprensión. La especificación diferencia capacidades existentes de trabajo futuro.
 
