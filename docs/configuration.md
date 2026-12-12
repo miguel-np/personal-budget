@@ -59,6 +59,7 @@ OpenAI no se selecciona automáticamente. Para habilitarlo, añade a `.env`:
 | `OPENAI_API_KEY` | Clave de API gestionada solo por el backend | Vacío |
 | `OPENAI_MODEL` | Identificador exacto del modelo permitido en tu cuenta API | Vacío |
 | `OPENAI_REQUEST_TIMEOUT_SECONDS` | Timeout de la petición | `45` (entre `1` y `120`) |
+| `OPENAI_MAX_REQUESTS_PER_MINUTE` | Límite local de solicitudes OpenAI por proceso | `10` (entre `1` y `120`); máximo de dos simultáneas |
 
 No se admite un endpoint configurable: el adaptador utiliza el endpoint oficial fijo de Responses API. El estado del proveedor se comprueba de forma pasiva al abrir el asistente; no se contacta con OpenAI hasta que selecciones ese proveedor y envíes una pregunta.
 
