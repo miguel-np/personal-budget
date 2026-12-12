@@ -16,6 +16,10 @@ La aplicación no configura sincronización bancaria automática ni pide credenc
 
 ## Qué sale del equipo
 
+### Exportaciones iniciadas por el usuario
+
+El calendario de amortización puede descargarse en CSV o XLSX mediante una acción explícita en el navegador. El archivo se crea localmente a partir de la simulación visible: no se realiza una nueva llamada a la API, no se modifica Actual ni el almacén local y no se envía el contenido a un proveedor externo. El archivo descargado puede contener nombres de deudas, importes, tipos y proyecciones introducidos por el usuario; una vez guardado, su ubicación, custodia y cualquier uso compartido quedan bajo el control del usuario. Estos archivos exportados no forman parte del backup cifrado de la aplicación.
+
 La aplicación financiera no envía movimientos ni agregados a servicios de búsqueda o a APIs de IA en la nube. Ollama debe permanecer en loopback (127.0.0.1:11434) para mantener la inferencia local. Configurar otro runtime alojado o remoto puede cambiar esa frontera de privacidad.
 
 ### Búsqueda web explícita (#84)

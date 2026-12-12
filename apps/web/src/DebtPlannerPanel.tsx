@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { DebtRepaymentMonthlyRow, DebtRepaymentScenario, DebtStrategyComparison, Strategy } from './debt-planner-contract.js';
 import { amountInput, aprInput, money, parseAprBps, parseMinor } from './debt-planner-format.js';
+import { downloadTextFile, downloadXlsxFile } from './export-utils.js';
+import { buildDebtScheduleCsv, buildDebtScheduleWorkbook, debtScheduleFilename, type DebtScheduleExportFormat } from './debt-planner-export.js';
 interface DebtRecord {
   id: string;
   name: string;
@@ -253,9 +255,10 @@ interface DebtComparisonPanelProps {
   comparison: DebtStrategyComparison;
   selectedStrategy: Strategy;
   onStrategyChange: (strategy: Strategy) => void;
+  onExport: (format: DebtScheduleExportFormat) => void;
 }
 
-function DebtComparisonPanel({ comparison, selectedStrategy, onStrategyChange }: DebtComparisonPanelProps) {
+function DebtComparisonPanel({ comparison, selectedStrategy, onStrategyChange, onExport }: DebtComparisonPanelProps) {
   const scenarios = [comparison.snowball, comparison.avalanche, comparison.hybrid].filter(
     (scenario): scenario is DebtRepaymentScenario => scenario !== null,
   );
@@ -300,6 +303,10 @@ function DebtComparisonPanel({ comparison, selectedStrategy, onStrategyChange }:
               <p className="eyebrow">DETALLE · {strategyLabel(selectedStrategy).toUpperCase()}</p>
               <h5 id="debt-selected-result-heading">{statusLabel(selected.status)}</h5>
             </div>
+          </div>
+          <div className="button-row debt-export-actions">
+            <button className="button secondary" type="button" onClick={() => onExport('csv')}>Descargar calendario CSV</button>
+            <button className="button secondary" type="button" onClick={() => onExport('xlsx')}>Descargar libro Excel</button>
           </div>
           <div className="stats-grid debt-metrics">
             <article className="forecast-metric"><p className="eyebrow">INTERESES ACUMULADOS</p><strong>{money(selected.totalInterestAccruedMinor, selected.currency)}</strong></article>
@@ -533,6 +540,34 @@ export function DebtPlannerPanel({ currency }: { currency: string }) {
     }
   }
 
+  function exportSchedule(format: DebtScheduleExportFormat): void {
+    if (!comparison) return;
+    const selected = scenarioFor(comparison, selectedStrategy);
+    if (!selected) {
+      setError('Selecciona una estrategia calculada antes de exportar su calendario.');
+      return;
+    }
+    try {
+      if (format === 'csv') {
+        downloadTextFile(
+          debtScheduleFilename(selectedStrategy, 'csv'),
+          buildDebtScheduleCsv(selected, selectedStrategy),
+          'text/csv;charset=utf-8',
+        );
+      } else {
+        downloadXlsxFile(
+          debtScheduleFilename(selectedStrategy, 'xlsx'),
+          buildDebtScheduleWorkbook(selected, selectedStrategy, comparison.warnings),
+        );
+      }
+      setError('');
+      setNotice('El calendario de ' + strategyLabel(selectedStrategy) + ' se ha generado localmente.');
+    } catch (caught) {
+      setNotice('');
+      setError(caught instanceof Error ? caught.message : 'No se pudo exportar el calendario de amortización.');
+    }
+  }
+
   function updateDraft(field: keyof DebtDraft, value: string): void {
     setDraft((previous) => ({ ...previous, [field]: value }));
   }
@@ -572,7 +607,7 @@ export function DebtPlannerPanel({ currency }: { currency: string }) {
       {comparison ? (
         <DebtComparisonPanel
           comparison={comparison} selectedStrategy={selectedStrategy}
-          onStrategyChange={setSelectedStrategy}
+          onStrategyChange={setSelectedStrategy} onExport={exportSchedule}
         />
       ) : null}
     </section>

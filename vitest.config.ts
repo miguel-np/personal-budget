@@ -31,6 +31,7 @@ export default defineConfig({
         'services/mcp/tool-executors.mjs',
         'apps/web/src/csv-import.ts',
         'apps/web/src/export-utils.ts',
+        'apps/web/src/debt-planner-export.ts',
         'apps/web/src/finance-format.ts',
         'apps/web/src/financial-signals.ts',
         'apps/web/src/ofx-import.ts',
