@@ -12,7 +12,8 @@ flowchart TD
   A --> AB[Actual Budget]
   B --> F[finance-core determinista]
   B --> PG[Privacy Gateway · clasificación y política de salida]
-  PG --> O[Ollama local opcional]
+  PG --> O[Ollama local opcional · análisis financiero local]
+  PG --> OA[OpenAI Responses API · pregunta pública confirmada]
   PG --> S[SearXNG configurado · solo consentimiento]
   S --> X[Motores upstream del buscador]
   B --> P[Almacenes locales versionados]
@@ -45,7 +46,7 @@ Después de validar la procedencia, un controlador en memoria admite como máxim
 |---|---|---|
 | Frontend | Dashboard, formularios, gráficos, chat y confirmaciones | No guarda credenciales ni llama directamente a Actual/Ollama/SearXNG. |
 | Backend | Validación, ámbito, permisos, límites, cálculo coordinado y persistencia | Escucha en loopback por defecto. |
-| Privacy Gateway | Evalúa confidencialidad, confianza, procedencia, destino y finalidad antes de cada salida con contenido | Deniega por defecto; no garantiza anonimización ni sustituye la minimización. |
+| Privacy Gateway | Evalúa confidencialidad, confianza, procedencia, destino y finalidad antes de cada salida con contenido | Deniega por defecto; no garantiza anonimización ni sustituye la minimización. |\n| AI Provider Registry | Registra adaptadores Ollama/OpenAI, expone capacidades implementadas y exige selección explícita sin proveedor por defecto | No implica fallback ni equivalencia de privacidad/capacidades. |
 | packages/app-config | Validación de configuración compartida entre API y herramientas web | No depende de capas de aplicación ni de servicios. |
 | packages/finance-core | Contratos de dominio y cálculos financieros deterministas | No conoce SDK ni transporte del proveedor. |
 | packages/statement-import | Análisis determinista de CSV y OFX compartido por frontend y API | No depende de workspaces de aplicación ni accede al libro. |
@@ -54,7 +55,7 @@ Después de validar la procedencia, un controlador en memoria admite como máxim
 | Estado propio | Preferencias, planificación, revisiones, alertas, patrimonio y metadata documental | No duplica movimientos; cada almacén se inventaría en backup. |
 | Asistente financiero | Explicación cualitativa de agregados calculados por backend | No recibe herramientas, filas de movimientos ni permisos de escritura. |
 | Investigación web | Buscar el texto explícito aprobado por el usuario y devolver fuentes acotadas | Una única herramienta backend; sin contexto financiero, navegación general ni fetch arbitrario de páginas. |
-| Ollama | Generación local y tool calling compatible cuando se habilita una herramienta concreta | Modelo/runtime compatible requerido; no se le da red directa. |
+| Ollama | Generación local y explicación de contexto financiero compacto | Solo loopback; el modelo no recibe herramientas financieras ni acceso directo a red. |\n| OpenAI Responses API | Generación de texto para pregunta pública/sintética confirmada | Endpoint fijo; no recibe contexto financiero, documentos, estado de proyecto ni credenciales distintas de la clave del adaptador. |
 | SearXNG | Adaptador de búsqueda configurado por el operador | Local loopback o remoto HTTPS; puede remitir la consulta a motores upstream. |
 | MCP | Herramientas revisadas para clientes locales | Transporte stdio, solo lectura y denegación por defecto; el operador concede nombres exactos de herramientas. El cliente puede reenviar las respuestas a un proveedor externo. |
 
@@ -70,7 +71,11 @@ Los cálculos se realizan con importes en unidades menores enteras. Las monedas 
 
 Cada segmento transporta dos ejes independientes: confidencialidad (`public`, `synthetic`, `personal`, `financial`, `restricted`) y confianza (`trusted`/`untrusted`), junto con su procedencia y finalidad. Una clasificación ausente se trata como privada. Las transformaciones heredan la clasificación más restrictiva de sus fuentes; un resumen o una seudonimización no convierten datos financieros en públicos. El contenido externo o extraído nunca adquiere confianza por haber sido procesado.
 
-El módulo `services/api/src/privacy-policy.ts` aplica una política de salida antes de las inferencias locales actuales y antes de enviar consultas explícitas a la búsqueda externa. Los secretos se bloquean para cualquier modelo. Con la política vigente, cloud solo puede recibir segmentos declarados públicos o sintéticos y que superen las comprobaciones adicionales de identificadores/secretos. Esta capa es un gate, no un servicio de anonimización; no promete detección completa. Los adaptadores cloud futuros deberán invocar el mismo contrato antes de transmitir datos.
+El módulo `services/api/src/privacy-policy.ts` aplica una política de salida antes de las inferencias locales y las salidas remotas. Los secretos se bloquean para cualquier modelo. Las fuentes internas financieras/documentales/configuración no pueden reclasificarse como públicas. Cloud solo puede recibir segmentos de entrada de usuario explícitamente declarados públicos o sintéticos que superen comprobaciones adicionales de identificadores/secretos. Esta capa es un gate, no un servicio de anonimización; no promete detección completa.
+
+### Selección de proveedor
+
+No existe proveedor predeterminado. `GET /api/v1/assistant/status` enumera proveedores y capacidades sin realizar llamadas de diagnóstico a OpenAI. La ruta de chat exige `provider` explícito; no hay fallback. Ollama procesa análisis financiero local. OpenAI solo acepta una pregunta pública confirmada y su ruta no consulta repositorios, Actual ni `finance-core`.
 
 ### Chat financiero
 
@@ -81,7 +86,18 @@ El módulo `services/api/src/privacy-policy.ts` aplica una política de salida a
 5. Privacy Gateway permite el destino local y bloquea credenciales/secretos antes de la llamada.
 6. El modelo devuelve una explicación cualitativa; la UI presenta los importes autoritativos por separado.
 
-El chat no tiene herramientas. No puede consultar datos adicionales, navegar, escribir movimientos ni cambiar presupuestos. La disponibilidad de Ollama no condiciona las demás funciones financieras.
+El chat local no tiene herramientas. No puede consultar datos adicionales, navegar, escribir movimientos ni cambiar presupuestos. La disponibilidad de Ollama no condiciona las demás funciones financieras.
+
+### Pregunta pública a OpenAI
+
+1. La interfaz exige que la persona seleccione OpenAI y confirme que la pregunta solo contiene información pública/sintética.
+2. El backend recibe únicamente proveedor, confirmación y pregunta; no recibe mes, ámbito de cuentas ni adjuntos en esta ruta.
+3. La ruta no invoca `BudgetRepository`, Actual, `finance-core` ni estado propio.
+4. Privacy Gateway exige confidencialidad pública/sintética, confianza/procedencia declaradas y comprobaciones de secretos/identificadores antes de contactar el proveedor.
+5. El adaptador usa el endpoint fijo Responses API, sin streaming ni herramientas, y establece `store:false`. La conexión se valida en la primera petición explícita, no al abrir la pantalla.
+6. Se devuelve texto/uso del proveedor; no se persiste ni se registra el prompt/respuesta.
+
+`store:false` no es una garantía de retención cero. La política de datos del proveedor y sus condiciones vigentes siguen aplicando.
 
 ### Investigación web independiente (#84)
 
