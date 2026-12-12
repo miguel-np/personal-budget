@@ -154,6 +154,13 @@ export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependenci
             source: 'user-input',
           }],
         });
+        const provider = aiProviderRegistry.get('openai');
+        const status = await provider.status(requestAbort.signal);
+        if (!admission.allowed) {
+          return reply.code(429).header('retry-after', String(admission.retryAfterSeconds)).send({
+            error: { code: 'AI_PROVIDER_RATE_LIMITED', message: 'Se ha alcanzado el límite local de uso de OpenAI. Vuelve a intentarlo después del intervalo indicado.' },
+          });
+        }
         const admission = reserveOpenAiRequest();
         if (!admission.allowed) {
           return reply.code(429).header('retry-after', String(admission.retryAfterSeconds)).send({
@@ -161,8 +168,6 @@ export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependenci
           });
         }
         releaseOpenAiRequest = admission.release;
-        const provider = aiProviderRegistry.get('openai');
-        const status = await provider.status(requestAbort.signal);
         if (status.status !== 'available' && status.status !== 'configured') {
           return reply.code(503).send({
             error: { code: 'AI_PROVIDER_UNAVAILABLE', message: 'OpenAI no está configurado o no se encuentra disponible. Comprueba el proveedor y el modelo en la configuración local.' },
