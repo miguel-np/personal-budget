@@ -70,8 +70,8 @@ function scenario(overrides: Partial<DebtRepaymentScenario> = {}): DebtRepayment
       openingBalanceMinor: 11_268,
       interestAccruedMinor: 123,
       minimumPaymentsMinor: 800,
-      additionalPaymentsMinor: 10_514,
-      totalPaidMinor: 11_314,
+      additionalPaymentsMinor: 10_591,
+      totalPaidMinor: 11_391,
       principalAmortizedMinor: 11_268,
       closingBalanceMinor: 0,
     }],
@@ -108,6 +108,60 @@ describe('debt schedule CSV export', () => {
     const csv = buildDebtScheduleCsv(malicious, 'snowball');
     expect(csv).toContain('"\'=HYPERLINK(""https://invalid.example"",""open"")"');
     expect(csv).toContain(';"1";"0";"1";"0";"1";"1";"0"');
+  });
+
+  it('labels incomplete simulation states without inventing a payoff date', () => {
+    const exhausted = scenario({
+      status: 'horizon_exceeded',
+      estimatedPayoffDate: null,
+      warnings: ['El horizonte de la simulación se ha agotado.'],
+    });
+    const nonConvergent = scenario({
+      status: 'non_convergent',
+      estimatedPayoffDate: null,
+      warnings: ['El saldo total no disminuye.'],
+    });
+    expect(buildDebtScheduleCsv(exhausted, 'avalanche')).toContain('"Horizonte agotado"');
+    expect(buildDebtScheduleCsv(nonConvergent, 'snowball')).toContain('"La deuda no disminuye"');
+    expect(buildDebtScheduleWorkbook(exhausted, 'avalanche')[0]?.rows[2]).toEqual([
+      'Estado', 'Horizonte agotado',
+    ]);
+  });
+
+  it('honors zero-fraction currency amounts in CSV and Excel', () => {
+    const jpy = scenario({
+      currency: 'JPY',
+      initialBalanceMinor: 123,
+      monthlyMinimumBudgetMinor: 100,
+      monthlyExtraMinor: 0,
+      monthlyPaymentBudgetMinor: 100,
+      totalInterestAccruedMinor: 1,
+      totalPrincipalAmortizedMinor: 123,
+      totalPaidMinor: 124,
+      debts: [{
+        ...scenario().debts[0]!,
+        currency: 'JPY',
+        initialBalanceMinor: 123,
+        minimumPaymentMinor: 100,
+        totalInterestAccruedMinor: 1,
+        totalPrincipalAmortizedMinor: 123,
+        totalPaidMinor: 124,
+      }],
+      monthlySchedule: [{
+        month: '2027-01',
+        openingBalanceMinor: 123,
+        interestAccruedMinor: 1,
+        minimumPaymentsMinor: 100,
+        additionalPaymentsMinor: 0,
+        totalPaidMinor: 100,
+        principalAmortizedMinor: 99,
+        closingBalanceMinor: 24,
+      }],
+    });
+    expect(buildDebtScheduleCsv(jpy, 'snowball')).toContain('"123";"1";"100";"0";"99";"100";"24"');
+    expect(buildDebtScheduleWorkbook(jpy, 'snowball')[1]?.rows[1]).toEqual([
+      '2027-01', 123, 1, 100, 0, 99, 100, 24,
+    ]);
   });
 
   it('refuses to create an empty calendar or use an invalid currency', () => {
