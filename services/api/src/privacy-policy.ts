@@ -1,0 +1,183 @@
+export type DataClassification = 'public' | 'synthetic' | 'personal' | 'financial' | 'restricted';
+export type ContentTrust = 'trusted' | 'untrusted';
+export type PrivacyDestination = 'local' | 'remote';
+export type PrivacySource =
+  | 'user-input'
+  | 'finance-core'
+  | 'actual-budget'
+  | 'project-state'
+  | 'document-metadata'
+  | 'document-extraction'
+  | 'external-result'
+  | 'configuration'
+  | 'unknown';
+
+export interface PrivacySegment {
+  readonly content: string;
+  /** Missing or unknown classifications are treated as personal. */
+  readonly classification?: DataClassification;
+  /** Trust is independent from confidentiality and must survive transformations. */
+  readonly trust: ContentTrust;
+  readonly source: PrivacySource;
+}
+
+export interface PrivacyPolicyRequest {
+  readonly destination: PrivacyDestination;
+  readonly purpose: string;
+  readonly segments: readonly PrivacySegment[];
+}
+
+export type PrivacyBlockReason =
+  | 'invalid_context'
+  | 'context_too_large'
+  | 'restricted_content'
+  | 'remote_private_data'
+  | 'sensitive_pattern_detected';
+
+export interface PrivacyPolicyDecision {
+  readonly allowed: boolean;
+  readonly reasons: readonly PrivacyBlockReason[];
+  readonly segmentCount: number;
+  readonly untrustedSegmentCount: number;
+}
+
+const MAX_SEGMENTS = 64;
+const MAX_CONTEXT_CHARS = 32_000;
+
+const SECRET_PATTERNS: readonly RegExp[] = [
+  /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/i,
+  /\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|authorization)\s*[:=]\s*["']?[^\s"']{8,}/i,
+  /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/,
+  /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/,
+  /\bAKIA[0-9A-Z]{16}\b/,
+  /\bsk-[A-Za-z0-9_-]{20,}\b/,
+  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/,
+];
+
+function normalizeDigits(value: string): string {
+  return value.replace(/\s+/g, '').toUpperCase();
+}
+
+function hasValidIban(value: string): boolean {
+  const iban = normalizeDigits(value);
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban)) return false;
+  const rearranged = iban.slice(4) + iban.slice(0, 4);
+  let remainder = 0;
+  for (const character of rearranged) {
+    const digits = character >= 'A' && character <= 'Z'
+      ? String(character.charCodeAt(0) - 55)
+      : character;
+    for (const digit of digits) remainder = (remainder * 10 + Number(digit)) % 97;
+  }
+  return remainder === 1;
+}
+
+function hasValidSpanishIdentity(value: string): boolean {
+  const normalized = value.toUpperCase();
+  const match = /\b([0-9]{8}|[XYZ][0-9]{7})[ -]?([A-Z])\b/.exec(normalized);
+  if (!match) return false;
+  const numeric = match[1]!.replace(/^X/, '0').replace(/^Y/, '1').replace(/^Z/, '2');
+  const letters = 'TRWAGMYFPDXBNJZSQVHLCKE';
+  return letters[Number(numeric) % 23] === match[2];
+}
+
+function hasLuhnValidCard(value: string): boolean {
+  const digits = value.replace(/[ -]/g, '');
+  if (!/^\d{13,19}$/.test(digits)) return false;
+  let sum = 0;
+  let doubleDigit = false;
+  for (let index = digits.length - 1; index >= 0; index -= 1) {
+    let digit = Number(digits[index]);
+    if (doubleDigit) {
+      digit *= 2;
+      if (digit > 9) digit -= 9;
+    }
+    sum += digit;
+    doubleDigit = !doubleDigit;
+  }
+  return sum % 10 === 0;
+}
+
+function containsPersonalIdentifier(value: string): boolean {
+  if (/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i.test(value)) return true;
+  if (/(?:^|\b)(?:ES)?\d{2}(?:[ ]?[A-Z0-9]){15,30}\b/i.test(value) && hasValidIban(
+    /(?:^|\b)((?:[A-Z]{2}\s?\d{2})(?:\s?[A-Z0-9]){11,30})\b/i.exec(value)?.[1] ?? '',
+  )) return true;
+  if (hasValidSpanishIdentity(value)) return true;
+  if (/(?:\+34[ .-]?)?[6789](?:[ .-]?\d){8}\b/.test(value)) return true;
+  const cardCandidate = /\b(?:\d[ -]?){13,19}\b/g;
+  for (const match of value.matchAll(cardCandidate)) {
+    if (hasLuhnValidCard(match[0])) return true;
+  }
+  return false;
+}
+
+function hasPrivateFinanceDisclosure(value: string): boolean {
+  const financeTerm = /\b(?:mi|mis|nuestro|nuestra|nuestros|nuestras)\s+(?:ingresos?|gastos?|deudas?|saldo|patrimonio|cuentas?|n[oó]mina|presupuesto)\b/i;
+  const currencyAmount = /\b\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?\s?(?:€|eur|usd|gbp)\b/i;
+  return financeTerm.test(value) && currencyAmount.test(value);
+}
+
+function detectedSensitivePattern(value: string): boolean {
+  return SECRET_PATTERNS.some((pattern) => pattern.test(value)) ||
+    containsPersonalIdentifier(value) || hasPrivateFinanceDisclosure(value);
+}
+
+/**
+ * Evaluates data before it crosses a provider/service boundary.
+ * This module does not anonymize or transform content. It enforces provenance
+ * labels and blocks high-confidence secret/identifier patterns as defence in depth.
+ */
+export function evaluatePrivacyPolicy(request: PrivacyPolicyRequest): PrivacyPolicyDecision {
+  const reasons = new Set<PrivacyBlockReason>();
+  const { segments } = request;
+  if (!request.purpose.trim() || segments.length === 0 || segments.length > MAX_SEGMENTS ||
+      segments.some((segment) => typeof segment.content !== 'string' ||
+        !['trusted', 'untrusted'].includes(segment.trust) ||
+        typeof segment.source !== 'string')) {
+    reasons.add('invalid_context');
+    return { allowed: false, reasons: [...reasons], segmentCount: segments.length, untrustedSegmentCount: 0 };
+  }
+
+  let totalChars = 0;
+  let untrustedSegmentCount = 0;
+  for (const segment of segments) {
+    totalChars += segment.content.length;
+    if (segment.trust === 'untrusted') untrustedSegmentCount += 1;
+    if (segment.classification === 'restricted' || SECRET_PATTERNS.some((pattern) => pattern.test(segment.content))) {
+      reasons.add('restricted_content');
+    }
+    const classification = segment.classification ?? 'personal';
+    if (!['public', 'synthetic', 'personal', 'financial', 'restricted'].includes(classification)) {
+      reasons.add('remote_private_data');
+    } else if (request.destination === 'remote' && classification !== 'public' && classification !== 'synthetic') {
+      reasons.add('remote_private_data');
+    }
+    if (request.destination === 'remote' && detectedSensitivePattern(segment.content)) {
+      reasons.add('sensitive_pattern_detected');
+    }
+  }
+  if (totalChars > MAX_CONTEXT_CHARS) reasons.add('context_too_large');
+  return {
+    allowed: reasons.size === 0,
+    reasons: [...reasons],
+    segmentCount: segments.length,
+    untrustedSegmentCount,
+  };
+}
+
+export class PrivacyPolicyViolationError extends Error {
+  public readonly reasons: readonly PrivacyBlockReason[];
+
+  public constructor(reasons: readonly PrivacyBlockReason[]) {
+    super('The requested AI context is blocked by the local privacy policy.');
+    this.name = 'PrivacyPolicyViolationError';
+    this.reasons = [...reasons];
+  }
+}
+
+export function assertPrivacyPolicyAllows(request: PrivacyPolicyRequest): PrivacyPolicyDecision {
+  const decision = evaluatePrivacyPolicy(request);
+  if (!decision.allowed) throw new PrivacyPolicyViolationError(decision.reasons);
+  return decision;
+}
