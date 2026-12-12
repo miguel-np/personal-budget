@@ -10,6 +10,8 @@ import { ActualAdapterError } from '@personal-budget/actual-adapter';
 import type { BudgetMonthRecord, ImportRecord, ImportResult } from '@personal-budget/finance-core';
 import type { AppConfig } from '../src/config.js';
 import { SearXNGSearchProvider } from '../src/web-search.js';
+import { AiProviderRegistry } from '../src/ai-provider-registry.js';
+import type { AiProviderAdapter, ProviderGenerationRequest } from '../src/ai-provider.js';
 
 import { accounts, categories, transactions, config, createRepository, createOllamaFixture, createTestApp, cleanupTestApps, openApps, temporaryDirectories } from './app-test-fixtures.js';
 
@@ -35,11 +37,73 @@ describe('local API', () => {
   it('reports the assistant disabled without contacting Ollama by default', async () => {
     const app = await createTestApp();
     const status = await app.inject({ method: 'GET', url: '/api/v1/assistant/status' });
-    const chat = await app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload: { question: 'Resume octubre', startDate: '2026-10-01', endDate: '2026-10-31' } });
+    const chat = await app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload: { provider: 'ollama', question: 'Resume octubre', startDate: '2026-10-01', endDate: '2026-10-31' } });
     expect(status.statusCode).toBe(200);
     expect(status.json()).toMatchObject({ enabled: false, status: 'disabled' });
     expect(chat.statusCode).toBe(503);
     expect(chat.json().error.code).toBe('AI_DISABLED');
+  });
+
+  it('requires an explicit provider and keeps OpenAI requests isolated from financial repositories', async () => {
+    let capturedRequest: ProviderGenerationRequest | undefined;
+    const openAi: AiProviderAdapter = {
+      id: 'openai',
+      label: 'OpenAI API',
+      capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
+      status: vi.fn(async () => ({
+        id: 'openai' as const, label: 'OpenAI API', status: 'available' as const,
+        configured: true, model: 'synthetic-openai-model',
+        capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
+      })),
+      generateText: vi.fn(async (request: ProviderGenerationRequest) => {
+        capturedRequest = request;
+        return { provider: 'openai' as const, model: 'synthetic-openai-model', text: 'Explicación pública sintética.' };
+      }),
+    };
+    const registry = new AiProviderRegistry([openAi]);
+    const repository = createRepository();
+    const app = await createTestApp(repository, config, undefined, registry);
+    const status = await app.inject({ method: 'GET', url: '/api/v1/assistant/status' });
+    const noProvider = await app.inject({
+      method: 'POST', url: '/api/v1/assistant/chat',
+      payload: { question: 'Explica el concepto de presupuesto.' },
+    });
+    const noConfirmation = await app.inject({
+      method: 'POST', url: '/api/v1/assistant/chat',
+      payload: { provider: 'openai', question: 'Explica el concepto de presupuesto.' },
+    });
+    const response = await app.inject({
+      method: 'POST', url: '/api/v1/assistant/chat',
+      payload: {
+        provider: 'openai',
+        publicDataConfirmed: true,
+        question: 'Explica públicamente la diferencia entre presupuesto y gasto.',
+      },
+    });
+
+    expect(status.json()).toMatchObject({
+      defaultProvider: null,
+      selectionRequired: true,
+      providers: [{ id: 'openai', status: 'available', model: 'synthetic-openai-model' }],
+    });
+    expect(noProvider.statusCode).toBe(400);
+    expect(noConfirmation.statusCode).toBe(400);
+    expect(response.statusCode).toBe(200);
+    expect(response.json().data).toMatchObject({
+      provider: 'openai',
+      model: 'synthetic-openai-model',
+      context: 'public-only',
+      answer: 'Explicación pública sintética.',
+    });
+    expect(capturedRequest?.segments).toEqual([{
+      content: 'Explica públicamente la diferencia entre presupuesto y gasto.',
+      classification: 'public',
+      trust: 'untrusted',
+      source: 'user-input',
+    }]);
+    expect(repository.listAccounts).not.toHaveBeenCalled();
+    expect(repository.listCategories).not.toHaveBeenCalled();
+    expect(repository.listTransactions).not.toHaveBeenCalled();
   });
 
   it('keeps web search disabled by default and requires explicit consent', async () => {
