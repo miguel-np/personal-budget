@@ -1,8 +1,8 @@
 # Estado de implementación
 
-**Snapshot documental:** 8-dic-2026.  
+**Snapshot documental:** 12-dic-2026.  
 **Rama de referencia:** `main`.  
-**SHA funcional consultado:** `b6dc0a0f53cf6113cc885008bfa119f750f75239`.
+**SHA funcional consultado:** `79f4230f33330066739f9ae6a3db8e14058cd902`.
 
 El snapshot refleja el estado de `main` consultado para esta revisión. Las evidencias de CI y Security están vinculadas al SHA indicado. Este documento no sustituye el estado operativo de issues, PR o checks futuros: consulta GitHub antes de decidir si una propuesta está integrada o validada.
 
@@ -25,7 +25,8 @@ Compose conserva deliberadamente Actual 26.10.0 como versión de origen del fluj
 |---|---|---|
 | Núcleo financiero | Integrado | Actual Budget es la fuente de verdad; `finance-core` contiene contratos neutrales y cálculos deterministas. |
 | Gestión diaria | Integrada | Resumen, cuentas, movimientos, transferencias, divisiones, presupuestos e informes. |
-| Importación | Integrada | CSV y perfiles OFX admitidos, con previsualización, conciliación y confirmación; los resultados parciales o inciertos requieren recuperación y revisión explícita. |
+| Importación | Integrada | Selección manual CSV/OFX y bandeja local de carpetas en Linux; previsualización, conciliación y confirmación obligatorias; los resultados parciales o inciertos requieren recuperación y revisión explícita. |
+| Bandeja local de extractos | Integrada | Exploración revocable de carpetas Linux configuradas (cada 30 s), CSV/OFX, límites por exploración, pausa al reiniciar y confirmación explícita; no descarga datos bancarios. |
 | Multidivisa | Integrada | Divisas y tasas manuales/locales fechadas; no hay cotizaciones automáticas. |
 | Planificación | Integrada | Candidatos recurrentes, sugerencias híbridas, previsiones, objetivos, compromisos y simulaciones. |
 | Inteligencia financiera | Integrada | Hallazgos, anomalías, revisiones, flujo de caja, propuestas y alertas locales. No se determina automáticamente la causa de una variación. |
@@ -45,13 +46,15 @@ Los workflows de GitHub Actions finalizaron correctamente para el SHA funcional 
 
 | Workflow | Ejecución | Resultado | SHA |
 |---|---:|---|---|
-| CI | [#1071](https://github.com/miguel-np/personal-budget/actions/runs/48081875537) | Success | `b6dc0a0` |
-| Security | [#1004](https://github.com/miguel-np/personal-budget/actions/runs/48081875510) | Success | `b6dc0a0` |
+| CI | [#1174](https://github.com/miguel-np/personal-budget/actions/runs/48961888970) | Success | `79f4230` |
+| Security | [#1107](https://github.com/miguel-np/personal-budget/actions/runs/48961888917) | Success | `79f4230` |
 
 La CI incluye validaciones de repositorio/documentación, lint, typecheck, cobertura, build, aceptación sintética, Playwright y calidad Windows. Security ejecuta auditorías de dependencias, escaneo de secretos y CodeQL. Los resultados acreditan esos workflows y ese SHA, no la ausencia permanente de vulnerabilidades ni la aceptación manual de integraciones externas.
 
 Cambios recientes relevantes integrados antes del snapshot:
 - [PR #212](https://github.com/miguel-np/personal-budget/pull/212): identidad CSV estable, conciliación por `imported_id`, protección ante escrituras parciales o inciertas y aceptación sintética de importación.
+- [PR #242](https://github.com/miguel-np/personal-budget/pull/242): bandeja local de extractos CSV/OFX, exploración de carpetas Linux revocable, límites de lectura, revisión de resultados inciertos y confirmación explícita.
+- [PR #243](https://github.com/miguel-np/personal-budget/pull/243): centro de decisiones y revisión reversible de anomalías y comercios nuevos.
 - [PR #213](https://github.com/miguel-np/personal-budget/pull/213): Actual Budget server y SDK 26.12.0, con aceptación sintética de la transición 26.11.0 → 26.12.0.
 - [PR #214](https://github.com/miguel-np/personal-budget/pull/214): Node.js 26.14.0 y npm 12.2.3.
 - [PR #215](https://github.com/miguel-np/personal-budget/pull/215): migración de las pruebas de interoperabilidad MCP al cliente SDK v2, manteniendo el protocolo legacy del servidor.
