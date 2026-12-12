@@ -129,32 +129,57 @@ function detectedSensitivePattern(value: string): boolean {
  * labels and blocks high-confidence secret/identifier patterns as defence in depth.
  */
 export function evaluatePrivacyPolicy(request: PrivacyPolicyRequest): PrivacyPolicyDecision {
-  const reasons = new Set<PrivacyBlockReason>();
-  const { segments } = request;
-  if (!request.purpose.trim() || segments.length === 0 || segments.length > MAX_SEGMENTS ||
-      segments.some((segment) => typeof segment.content !== 'string' ||
-        !['trusted', 'untrusted'].includes(segment.trust) ||
-        typeof segment.source !== 'string')) {
-    reasons.add('invalid_context');
-    return { allowed: false, reasons: [...reasons], segmentCount: segments.length, untrustedSegmentCount: 0 };
+  const candidate: unknown = request;
+  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+    return { allowed: false, reasons: ['invalid_context'], segmentCount: 0, untrustedSegmentCount: 0 };
+  }
+  const input = candidate as Record<string, unknown>;
+  if ((input.destination !== 'local' && input.destination !== 'remote') ||
+      typeof input.purpose !== 'string' || input.purpose.trim().length === 0 || input.purpose.length > 120 ||
+      !Array.isArray(input.segments) || input.segments.length === 0 || input.segments.length > MAX_SEGMENTS) {
+    return {
+      allowed: false,
+      reasons: ['invalid_context'],
+      segmentCount: Array.isArray(input.segments) ? input.segments.length : 0,
+      untrustedSegmentCount: 0,
+    };
   }
 
+  const segments = input.segments as readonly unknown[];
+  const validSources: readonly string[] = [
+    'user-input', 'finance-core', 'actual-budget', 'project-state',
+    'document-metadata', 'document-extraction', 'external-result', 'configuration', 'unknown',
+  ];
+  const validClassifications: readonly string[] = ['public', 'synthetic', 'personal', 'financial', 'restricted'];
+  const hasInvalidSegment = segments.some((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return true;
+    const segment = item as Record<string, unknown>;
+    return typeof segment.content !== 'string' ||
+      (segment.classification !== undefined && typeof segment.classification !== 'string') ||
+      (segment.trust !== 'trusted' && segment.trust !== 'untrusted') ||
+      typeof segment.source !== 'string' || !validSources.includes(segment.source);
+  });
+  if (hasInvalidSegment) {
+    return { allowed: false, reasons: ['invalid_context'], segmentCount: segments.length, untrustedSegmentCount: 0 };
+  }
+
+  const typedSegments = segments as readonly PrivacySegment[];
+  const reasons = new Set<PrivacyBlockReason>();
   let totalChars = 0;
   let untrustedSegmentCount = 0;
-  for (const segment of segments) {
+  for (const segment of typedSegments) {
     totalChars += segment.content.length;
     if (segment.trust === 'untrusted') untrustedSegmentCount += 1;
     if (segment.classification === 'restricted' || SECRET_PATTERNS.some((pattern) => pattern.test(segment.content))) {
       reasons.add('restricted_content');
     }
-    const knownClassifications: readonly string[] = ['public', 'synthetic', 'personal', 'financial', 'restricted'];
-    const classification: DataClassification = knownClassifications.includes(segment.classification ?? '')
+    const classification: DataClassification = validClassifications.includes(segment.classification ?? '')
       ? segment.classification!
       : 'personal';
-    if (request.destination === 'remote' && classification !== 'public' && classification !== 'synthetic') {
+    if (input.destination === 'remote' && classification !== 'public' && classification !== 'synthetic') {
       reasons.add('remote_private_data');
     }
-    if (request.destination === 'remote' && detectedSensitivePattern(segment.content)) {
+    if (input.destination === 'remote' && detectedSensitivePattern(segment.content)) {
       reasons.add('sensitive_pattern_detected');
     }
   }
@@ -162,10 +187,9 @@ export function evaluatePrivacyPolicy(request: PrivacyPolicyRequest): PrivacyPol
   return {
     allowed: reasons.size === 0,
     reasons: [...reasons],
-    segmentCount: segments.length,
+    segmentCount: typedSegments.length,
     untrustedSegmentCount,
   };
-}
 
 export class PrivacyPolicyViolationError extends Error {
   public readonly reasons: readonly PrivacyBlockReason[];
