@@ -167,6 +167,141 @@ function validateDebtRepaymentInput(input: DebtRepaymentInput): void {
   }
 }
 
+function orderDebtPriority(
+  debts: readonly DebtAmortizationDebt[],
+  strategy: DebtRepaymentStrategy,
+  firstDebt: DebtAmortizationDebt | undefined,
+): DebtAmortizationDebt[] {
+  return [...debts].sort((left, right) => {
+    if (strategy === 'hybrid' && left.id === firstDebt?.id) return right.id === firstDebt?.id ? 0 : -1;
+    if (strategy === 'hybrid' && right.id === firstDebt?.id) return 1;
+    if (strategy === 'snowball') {
+      return left.balanceMinor - right.balanceMinor ||
+        right.annualAprBps - left.annualAprBps || compareText(left.id, right.id);
+    }
+    return right.annualAprBps - left.annualAprBps ||
+      left.balanceMinor - right.balanceMinor || compareText(left.id, right.id);
+  });
+}
+
+interface DebtPeriodSimulation {
+  readonly monthlySchedule: readonly DebtRepaymentMonthlyRow[];
+  readonly warnings: ReadonlySet<string>;
+  readonly totalInterest: number;
+  readonly totalPrincipal: number;
+  readonly totalPaid: number;
+  readonly estimatedPayoffDate: string | null;
+}
+
+function simulateDebtPeriods(
+  input: DebtRepaymentInput,
+  state: MutableDebtState[],
+  priority: readonly DebtAmortizationDebt[],
+  paymentBudget: number,
+): DebtPeriodSimulation {
+    const monthlySchedule: DebtRepaymentMonthlyRow[] = [];
+    const warnings = new Set<string>();
+    if (debts.every((debt) => debt.balanceMinor === 0)) {
+      return {
+        strategy, status: 'paid_off', currency: input.currency, startMonth: input.startMonth,
+        horizonMonths: input.horizonMonths, monthsSimulated: 0, initialBalanceMinor: 0,
+        finalBalanceMinor: 0, monthlyMinimumBudgetMinor: minimumBudget,
+        monthlyExtraMinor: input.monthlyExtraMinor, monthlyPaymentBudgetMinor: paymentBudget,
+        priorityOrder: priority.map((debt) => debt.id), totalInterestAccruedMinor: 0, totalPrincipalAmortizedMinor: 0, totalPaidMinor: 0,
+        estimatedPayoffDate: null,
+        debts: state.map((item) => ({
+          id: item.debt.id, name: item.debt.name, currency: item.debt.currency,
+          initialBalanceMinor: item.debt.balanceMinor, annualAprBps: item.debt.annualAprBps,
+          minimumPaymentMinor: item.debt.minimumPaymentMinor, finalBalanceMinor: 0,
+          totalInterestAccruedMinor: 0, totalPrincipalAmortizedMinor: 0,
+          totalPaidMinor: 0, estimatedPayoffDate: null,
+        })),
+        monthlySchedule: [],
+        assumptions: debtRepaymentAssumptions(),
+        warnings: [],
+      };
+    }
+  
+    let totalInterest = 0;
+    let totalPrincipal = 0;
+    let totalPaid = 0;
+    let estimatedPayoffDate: string | null = null;
+    const startIndex = monthIndex(input.startMonth);
+  
+    for (let period = 0; period < input.horizonMonths; period += 1) {
+      const month = monthKey(startIndex + period);
+      const openingBalance = state.reduce((sum, item) => addSafe(sum, item.balanceMinor, 'opening portfolio balance'), 0);
+      const interestById = new Map<string, number>();
+      const minimumPaidById = new Map<string, number>();
+      const additionalPaidById = new Map<string, number>();
+      let interestThisMonth = 0;
+      let minimumPaidThisMonth = 0;
+  
+      for (const item of state) {
+        const interest = monthlyInterest(item.balanceMinor, item.debt.annualAprBps);
+        const due = addSafe(item.balanceMinor, interest, 'debt balance including interest');
+        const minimumPaid = Math.min(item.debt.minimumPaymentMinor, due);
+        item.balanceMinor = due - minimumPaid;
+        item.totalInterestAccruedMinor = addSafe(item.totalInterestAccruedMinor, interest, 'debt accrued interest');
+        interestById.set(item.debt.id, interest);
+        minimumPaidById.set(item.debt.id, minimumPaid);
+        additionalPaidById.set(item.debt.id, 0);
+        interestThisMonth = addSafe(interestThisMonth, interest, 'monthly accrued interest');
+        minimumPaidThisMonth = addSafe(minimumPaidThisMonth, minimumPaid, 'monthly minimum payments');
+        if (item.debt.minimumPaymentMinor < interest && item.debt.balanceMinor > 0) {
+          warnings.add('El pago mínimo por sí solo no cubre el interés estimado de «' + item.debt.name + '» en algunos periodos; revisa si la asignación adicional compensa la diferencia.');
+        }
+      }
+  
+      // The total budget stays constant. Minimum payments released by a debt
+      // paid in full become available to the next debt in the same period.
+      let additionalPool = paymentBudget - minimumPaidThisMonth;
+      for (const debt of priority) {
+        if (additionalPool <= 0) break;
+        const item = state.find((candidate) => candidate.debt.id === debt.id)!;
+        if (item.balanceMinor <= 0) continue;
+        const paid = Math.min(item.balanceMinor, additionalPool);
+        item.balanceMinor -= paid;
+        additionalPaidById.set(debt.id, paid);
+        additionalPool -= paid;
+      }
+  
+      let principalThisMonth = 0;
+      let paidThisMonth = minimumPaidThisMonth;
+      for (const item of state) {
+        const minimumPaid = minimumPaidById.get(item.debt.id)!;
+        const additionalPaid = additionalPaidById.get(item.debt.id)!;
+        const paid = addSafe(minimumPaid, additionalPaid, 'debt monthly payment');
+        const interest = interestById.get(item.debt.id)!;
+        const interestCovered = Math.min(paid, interest);
+        const principalPaid = Math.max(0, paid - interestCovered);
+        item.totalPaidMinor = addSafe(item.totalPaidMinor, paid, 'debt total paid');
+        item.totalPrincipalAmortizedMinor = addSafe(item.totalPrincipalAmortizedMinor, principalPaid, 'debt principal amortized');
+        principalThisMonth = addSafe(principalThisMonth, principalPaid, 'monthly principal amortized');
+        paidThisMonth = addSafe(paidThisMonth, additionalPaid, 'monthly total paid');
+        if (item.balanceMinor === 0 && item.payoffDate === null && paid > 0) {
+          item.payoffDate = monthEndDate(month);
+        }
+      }
+      totalInterest = addSafe(totalInterest, interestThisMonth, 'portfolio accrued interest');
+      totalPrincipal = addSafe(totalPrincipal, principalThisMonth, 'portfolio principal amortized');
+      totalPaid = addSafe(totalPaid, paidThisMonth, 'portfolio total paid');
+      const closingBalance = state.reduce((sum, item) => addSafe(sum, item.balanceMinor, 'closing portfolio balance'), 0);
+      monthlySchedule.push({
+        month, openingBalanceMinor: openingBalance, interestAccruedMinor: interestThisMonth,
+        minimumPaymentsMinor: minimumPaidThisMonth,
+        additionalPaymentsMinor: paidThisMonth - minimumPaidThisMonth,
+        totalPaidMinor: paidThisMonth, principalAmortizedMinor: principalThisMonth,
+        closingBalanceMinor: closingBalance,
+      });
+      if (closingBalance === 0) {
+        estimatedPayoffDate = monthEndDate(month);
+        break;
+      }
+    }
+  return { monthlySchedule, warnings, totalInterest, totalPrincipal, totalPaid, estimatedPayoffDate };
+}
+
 /**
  * Simulates one repayment strategy using exact integer arithmetic for all money
  * and interest calculations. Interest is accrued on the opening balance, then
@@ -197,7 +332,7 @@ export function simulateDebtRepayment(
     totalPrincipalAmortizedMinor: 0, totalPaidMinor: 0, payoffDate: debt.balanceMinor === 0 ? null : null,
   }));
   const initialBalance = debts.reduce((total, debt) => addSafe(total, debt.balanceMinor, 'initial portfolio balance'), 0);
-  const priority = [...debts].sort((left, right) => {
+  const priority = orderDebtPriority(debts, strategy, firstDebt);
     if (strategy === 'hybrid' && left.id === firstDebt!.id) return right.id === firstDebt!.id ? 0 : -1;
     if (strategy === 'hybrid' && right.id === firstDebt!.id) return 1;
     if (strategy === 'snowball') {
@@ -207,107 +342,8 @@ export function simulateDebtRepayment(
     return right.annualAprBps - left.annualAprBps ||
       left.balanceMinor - right.balanceMinor || compareText(left.id, right.id);
   });
-  const monthlySchedule: DebtRepaymentMonthlyRow[] = [];
-  const warnings = new Set<string>();
-  if (debts.every((debt) => debt.balanceMinor === 0)) {
-    return {
-      strategy, status: 'paid_off', currency: input.currency, startMonth: input.startMonth,
-      horizonMonths: input.horizonMonths, monthsSimulated: 0, initialBalanceMinor: 0,
-      finalBalanceMinor: 0, monthlyMinimumBudgetMinor: minimumBudget,
-      monthlyExtraMinor: input.monthlyExtraMinor, monthlyPaymentBudgetMinor: paymentBudget,
-      priorityOrder: priority.map((debt) => debt.id), totalInterestAccruedMinor: 0, totalPrincipalAmortizedMinor: 0, totalPaidMinor: 0,
-      estimatedPayoffDate: null,
-      debts: state.map((item) => ({
-        id: item.debt.id, name: item.debt.name, currency: item.debt.currency,
-        initialBalanceMinor: item.debt.balanceMinor, annualAprBps: item.debt.annualAprBps,
-        minimumPaymentMinor: item.debt.minimumPaymentMinor, finalBalanceMinor: 0,
-        totalInterestAccruedMinor: 0, totalPrincipalAmortizedMinor: 0,
-        totalPaidMinor: 0, estimatedPayoffDate: null,
-      })),
-      monthlySchedule: [],
-      assumptions: debtRepaymentAssumptions(),
-      warnings: [],
-    };
-  }
-
-  let totalInterest = 0;
-  let totalPrincipal = 0;
-  let totalPaid = 0;
-  let estimatedPayoffDate: string | null = null;
-  const startIndex = monthIndex(input.startMonth);
-
-  for (let period = 0; period < input.horizonMonths; period += 1) {
-    const month = monthKey(startIndex + period);
-    const openingBalance = state.reduce((sum, item) => addSafe(sum, item.balanceMinor, 'opening portfolio balance'), 0);
-    const interestById = new Map<string, number>();
-    const minimumPaidById = new Map<string, number>();
-    const additionalPaidById = new Map<string, number>();
-    let interestThisMonth = 0;
-    let minimumPaidThisMonth = 0;
-
-    for (const item of state) {
-      const interest = monthlyInterest(item.balanceMinor, item.debt.annualAprBps);
-      const due = addSafe(item.balanceMinor, interest, 'debt balance including interest');
-      const minimumPaid = Math.min(item.debt.minimumPaymentMinor, due);
-      item.balanceMinor = due - minimumPaid;
-      item.totalInterestAccruedMinor = addSafe(item.totalInterestAccruedMinor, interest, 'debt accrued interest');
-      interestById.set(item.debt.id, interest);
-      minimumPaidById.set(item.debt.id, minimumPaid);
-      additionalPaidById.set(item.debt.id, 0);
-      interestThisMonth = addSafe(interestThisMonth, interest, 'monthly accrued interest');
-      minimumPaidThisMonth = addSafe(minimumPaidThisMonth, minimumPaid, 'monthly minimum payments');
-      if (item.debt.minimumPaymentMinor < interest && item.debt.balanceMinor > 0) {
-        warnings.add('El pago mínimo por sí solo no cubre el interés estimado de «' + item.debt.name + '» en algunos periodos; revisa si la asignación adicional compensa la diferencia.');
-      }
-    }
-
-    // The total budget stays constant. Minimum payments released by a debt
-    // paid in full become available to the next debt in the same period.
-    let additionalPool = paymentBudget - minimumPaidThisMonth;
-    for (const debt of priority) {
-      if (additionalPool <= 0) break;
-      const item = state.find((candidate) => candidate.debt.id === debt.id)!;
-      if (item.balanceMinor <= 0) continue;
-      const paid = Math.min(item.balanceMinor, additionalPool);
-      item.balanceMinor -= paid;
-      additionalPaidById.set(debt.id, paid);
-      additionalPool -= paid;
-    }
-
-    let principalThisMonth = 0;
-    let paidThisMonth = minimumPaidThisMonth;
-    for (const item of state) {
-      const minimumPaid = minimumPaidById.get(item.debt.id)!;
-      const additionalPaid = additionalPaidById.get(item.debt.id)!;
-      const paid = addSafe(minimumPaid, additionalPaid, 'debt monthly payment');
-      const interest = interestById.get(item.debt.id)!;
-      const interestCovered = Math.min(paid, interest);
-      const principalPaid = Math.max(0, paid - interestCovered);
-      item.totalPaidMinor = addSafe(item.totalPaidMinor, paid, 'debt total paid');
-      item.totalPrincipalAmortizedMinor = addSafe(item.totalPrincipalAmortizedMinor, principalPaid, 'debt principal amortized');
-      principalThisMonth = addSafe(principalThisMonth, principalPaid, 'monthly principal amortized');
-      paidThisMonth = addSafe(paidThisMonth, additionalPaid, 'monthly total paid');
-      if (item.balanceMinor === 0 && item.payoffDate === null && paid > 0) {
-        item.payoffDate = monthEndDate(month);
-      }
-    }
-    totalInterest = addSafe(totalInterest, interestThisMonth, 'portfolio accrued interest');
-    totalPrincipal = addSafe(totalPrincipal, principalThisMonth, 'portfolio principal amortized');
-    totalPaid = addSafe(totalPaid, paidThisMonth, 'portfolio total paid');
-    const closingBalance = state.reduce((sum, item) => addSafe(sum, item.balanceMinor, 'closing portfolio balance'), 0);
-    monthlySchedule.push({
-      month, openingBalanceMinor: openingBalance, interestAccruedMinor: interestThisMonth,
-      minimumPaymentsMinor: minimumPaidThisMonth,
-      additionalPaymentsMinor: paidThisMonth - minimumPaidThisMonth,
-      totalPaidMinor: paidThisMonth, principalAmortizedMinor: principalThisMonth,
-      closingBalanceMinor: closingBalance,
-    });
-    if (closingBalance === 0) {
-      estimatedPayoffDate = monthEndDate(month);
-      break;
-    }
-  }
-
+  const simulation = simulateDebtPeriods(input, state, priority, paymentBudget);
+  const { monthlySchedule, warnings, totalInterest, totalPrincipal, totalPaid, estimatedPayoffDate } = simulation;
   const finalBalance = state.reduce((sum, item) => addSafe(sum, item.balanceMinor, 'final portfolio balance'), 0);
   const status: DebtRepaymentStatus = finalBalance === 0
     ? 'paid_off'
