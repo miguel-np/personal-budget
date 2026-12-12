@@ -1,4 +1,4 @@
-function fractionDigits(currency: string): number {
+export function fractionDigits(currency: string): number {
   try {
     return new Intl.NumberFormat('es-ES', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
   } catch {
@@ -6,7 +6,7 @@ function fractionDigits(currency: string): number {
   }
 }
 
-function parseMinor(value: string, currency: string, label: string): number {
+export function parseMinor(value: string, currency: string, label: string): number {
   const digits = fractionDigits(currency);
   const normalized = value.trim().replace(/\s/g, '').replace(',', '.');
   const match = /^(\d+)(?:\.(\d+))?$/.exec(normalized);
@@ -20,7 +20,7 @@ function parseMinor(value: string, currency: string, label: string): number {
   return Number(amount);
 }
 
-function amountInput(amountMinor: number, currency: string): string {
+export function amountInput(amountMinor: number, currency: string): string {
   const digits = fractionDigits(currency);
   const scale = 10n ** BigInt(digits);
   const amount = BigInt(amountMinor);
@@ -29,7 +29,7 @@ function amountInput(amountMinor: number, currency: string): string {
   return whole + '.' + (amount % scale).toString().padStart(digits, '0');
 }
 
-function parseAprBps(value: string): number {
+export function parseAprBps(value: string): number {
   const normalized = value.trim().replace(',', '.');
   const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(normalized);
   if (!match) throw new Error('TAE/APR: introduce un porcentaje con hasta dos decimales.');
@@ -38,11 +38,11 @@ function parseAprBps(value: string): number {
   return Number(bps);
 }
 
-function aprInput(annualAprBps: number): string {
+export function aprInput(annualAprBps: number): string {
   return (annualAprBps / 100).toFixed(2);
 }
 
-function money(amountMinor: number, currency: string): string {
+export function money(amountMinor: number, currency: string): string {
   const digits = fractionDigits(currency);
   const scale = 10n ** BigInt(digits);
   const amount = BigInt(amountMinor);
