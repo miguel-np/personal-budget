@@ -147,10 +147,11 @@ export function evaluatePrivacyPolicy(request: PrivacyPolicyRequest): PrivacyPol
     if (segment.classification === 'restricted' || SECRET_PATTERNS.some((pattern) => pattern.test(segment.content))) {
       reasons.add('restricted_content');
     }
-    const classification = segment.classification ?? 'personal';
-    if (!['public', 'synthetic', 'personal', 'financial', 'restricted'].includes(classification)) {
-      reasons.add('remote_private_data');
-    } else if (request.destination === 'remote' && classification !== 'public' && classification !== 'synthetic') {
+    const knownClassifications: readonly string[] = ['public', 'synthetic', 'personal', 'financial', 'restricted'];
+    const classification: DataClassification = knownClassifications.includes(segment.classification ?? '')
+      ? segment.classification!
+      : 'personal';
+    if (request.destination === 'remote' && classification !== 'public' && classification !== 'synthetic') {
       reasons.add('remote_private_data');
     }
     if (request.destination === 'remote' && detectedSensitivePattern(segment.content)) {
