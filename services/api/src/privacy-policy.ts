@@ -117,7 +117,7 @@ function containsPersonalIdentifier(value: string): boolean {
 
 function hasPrivateFinanceDisclosure(value: string): boolean {
   const financeTerm = /\b(?:mi|mis|nuestro|nuestra|nuestros|nuestras|my|our)\s+(?:ingresos?|gastos?|deudas?|saldo|patrimonio|cuentas?|n[oó]mina|presupuesto|income|earnings?|expenses?|debts?|balance|assets?|accounts?|salary|budget)\b/i;
-  const currencyAmount = /\b\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?\s?(?:€|\$|£|eur|usd|gbp)\b/i;
+  const currencyAmount = /\b\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?\s?(?:€|\$|£|\b(?:eur|usd|gbp)\b)/i;
   return financeTerm.test(value) && currencyAmount.test(value);
 }
 
