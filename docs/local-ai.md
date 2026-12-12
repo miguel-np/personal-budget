@@ -4,6 +4,12 @@ La integración de Ollama es opcional y utiliza la API del runtime en loopback. 
 
 La configuración rechaza endpoints remotos de Ollama. El modelo debe estar instalado antes de utilizar el asistente.
 
+## Política de privacidad de contexto
+
+Antes de inferir, el backend clasifica cada segmento por confidencialidad, confianza y procedencia mediante `services/api/src/privacy-policy.ts`. La clasificación ausente se trata como privada; los datos personales/financieros no salen a cloud y los secretos/credenciales se bloquean también para inferencia local. Los detectores de patrones son una defensa complementaria: no constituyen una garantía de anonimización ni sustituyen las etiquetas estructuradas.
+
+La búsqueda web (#84) aplica el mismo gate a la consulta exacta aprobada antes de remitirla al proveedor externo. No incorpora contexto financiero ni documentos adjuntos.
+
 ## Asistente financiero
 
 - Estado disponible en GET /api/v1/assistant/status.
@@ -46,6 +52,6 @@ Consulta la guía de búsqueda web (web-search.md) para los límites, configurac
 
 Las variables AI_ENABLED, OLLAMA_BASE_URL, OLLAMA_MODEL, OLLAMA_REQUEST_TIMEOUT_SECONDS y AI_MAX_CONTEXT_CHARS controlan la inferencia local. Las variables WEB_SEARCH_* configuran por separado el proveedor y sus límites.
 
-La CI utiliza respuestas sintéticas y no requiere descargar Ollama ni realizar búsquedas reales. Las pruebas live deben usar prompts sintéticos, un modelo instalado y fuentes no sensibles.
+La CI utiliza respuestas sintéticas y no requiere descargar Ollama ni realizar búsquedas reales. Las pruebas de privacidad verifican bloqueos de secretos, datos remotos privados e identificadores de alta confianza antes de invocar un proveedor. Las pruebas live deben usar prompts sintéticos, un modelo instalado y fuentes no sensibles.
 
 La IA no constituye asesoramiento financiero, fiscal, jurídico ni profesional. Verifica los documentos originales y consulta a un profesional cuando dependa de circunstancias personales o de la vigencia normativa.
