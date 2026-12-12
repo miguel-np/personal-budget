@@ -129,71 +129,85 @@ function detectedSensitivePattern(value: string): boolean {
     containsPersonalIdentifier(value) || hasPrivateFinanceDisclosure(value);
 }
 
+const VALID_SOURCES = new Set<string>([
+  'user-input', 'finance-core', 'actual-budget', 'project-state',
+  'document-metadata', 'document-extraction', 'external-result', 'configuration', 'unknown',
+]);
+const VALID_CLASSIFICATIONS = new Set<string>(['public', 'synthetic', 'personal', 'financial', 'restricted']);
+
+interface ValidatedPrivacyRequest {
+  readonly destination: PrivacyDestination;
+  readonly segments: readonly PrivacySegment[];
+}
+
+function isPrivacySegment(value: unknown): value is PrivacySegment {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const segment = value as Record<string, unknown>;
+  return typeof segment.content === 'string' &&
+    (segment.classification === undefined || typeof segment.classification === 'string') &&
+    (segment.trust === 'trusted' || segment.trust === 'untrusted') &&
+    typeof segment.source === 'string' && VALID_SOURCES.has(segment.source);
+}
+
+function validatePrivacyRequest(candidate: unknown): ValidatedPrivacyRequest | undefined {
+  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return undefined;
+  const input = candidate as Record<string, unknown>;
+  if ((input.destination !== 'local' && input.destination !== 'remote') ||
+      typeof input.purpose !== 'string' || input.purpose.trim().length === 0 || input.purpose.length > 120 ||
+      !Array.isArray(input.segments) || input.segments.length === 0 || input.segments.length > MAX_SEGMENTS) {
+    return undefined;
+  }
+  if (!input.segments.every(isPrivacySegment)) return undefined;
+  return { destination: input.destination, segments: input.segments };
+}
+
+function effectiveClassification(segment: PrivacySegment): DataClassification {
+  return VALID_CLASSIFICATIONS.has(segment.classification ?? '')
+    ? segment.classification!
+    : 'personal';
+}
+
+function evaluatePrivacySegment(
+  segment: PrivacySegment,
+  destination: PrivacyDestination,
+  reasons: Set<PrivacyBlockReason>,
+): void {
+  if (segment.classification === 'restricted' || SECRET_PATTERNS.some((pattern) => pattern.test(segment.content))) {
+    reasons.add('restricted_content');
+  }
+  const classification = effectiveClassification(segment);
+  if (destination === 'remote' && classification !== 'public' && classification !== 'synthetic') {
+    reasons.add('remote_private_data');
+  }
+  if (destination === 'remote' && detectedSensitivePattern(segment.content)) {
+    reasons.add('sensitive_pattern_detected');
+  }
+}
+
 /**
  * Evaluates data before it crosses a provider/service boundary.
  * This module does not anonymize or transform content. It enforces provenance
  * labels and blocks high-confidence secret/identifier patterns as defence in depth.
  */
 export function evaluatePrivacyPolicy(request: PrivacyPolicyRequest): PrivacyPolicyDecision {
-  const candidate: unknown = request;
-  if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) {
+  const validated = validatePrivacyRequest(request);
+  if (!validated) {
     return { allowed: false, reasons: ['invalid_context'], segmentCount: 0, untrustedSegmentCount: 0 };
   }
-  const input = candidate as Record<string, unknown>;
-  if ((input.destination !== 'local' && input.destination !== 'remote') ||
-      typeof input.purpose !== 'string' || input.purpose.trim().length === 0 || input.purpose.length > 120 ||
-      !Array.isArray(input.segments) || input.segments.length === 0 || input.segments.length > MAX_SEGMENTS) {
-    return {
-      allowed: false,
-      reasons: ['invalid_context'],
-      segmentCount: Array.isArray(input.segments) ? input.segments.length : 0,
-      untrustedSegmentCount: 0,
-    };
-  }
 
-  const segments = input.segments as readonly unknown[];
-  const validSources: readonly string[] = [
-    'user-input', 'finance-core', 'actual-budget', 'project-state',
-    'document-metadata', 'document-extraction', 'external-result', 'configuration', 'unknown',
-  ];
-  const validClassifications: readonly string[] = ['public', 'synthetic', 'personal', 'financial', 'restricted'];
-  const hasInvalidSegment = segments.some((item) => {
-    if (!item || typeof item !== 'object' || Array.isArray(item)) return true;
-    const segment = item as Record<string, unknown>;
-    return typeof segment.content !== 'string' ||
-      (segment.classification !== undefined && typeof segment.classification !== 'string') ||
-      (segment.trust !== 'trusted' && segment.trust !== 'untrusted') ||
-      typeof segment.source !== 'string' || !validSources.includes(segment.source);
-  });
-  if (hasInvalidSegment) {
-    return { allowed: false, reasons: ['invalid_context'], segmentCount: segments.length, untrustedSegmentCount: 0 };
-  }
-
-  const typedSegments = segments as readonly PrivacySegment[];
   const reasons = new Set<PrivacyBlockReason>();
   let totalChars = 0;
   let untrustedSegmentCount = 0;
-  for (const segment of typedSegments) {
+  for (const segment of validated.segments) {
     totalChars += segment.content.length;
     if (segment.trust === 'untrusted') untrustedSegmentCount += 1;
-    if (segment.classification === 'restricted' || SECRET_PATTERNS.some((pattern) => pattern.test(segment.content))) {
-      reasons.add('restricted_content');
-    }
-    const classification: DataClassification = validClassifications.includes(segment.classification ?? '')
-      ? segment.classification!
-      : 'personal';
-    if (input.destination === 'remote' && classification !== 'public' && classification !== 'synthetic') {
-      reasons.add('remote_private_data');
-    }
-    if (input.destination === 'remote' && detectedSensitivePattern(segment.content)) {
-      reasons.add('sensitive_pattern_detected');
-    }
+    evaluatePrivacySegment(segment, validated.destination, reasons);
   }
   if (totalChars > MAX_CONTEXT_CHARS) reasons.add('context_too_large');
   return {
     allowed: reasons.size === 0,
     reasons: [...reasons],
-    segmentCount: typedSegments.length,
+    segmentCount: validated.segments.length,
     untrustedSegmentCount,
   };
 }
