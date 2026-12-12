@@ -55,7 +55,7 @@ export type StoredPlanningGoal = z.infer<typeof StoredPlanningGoalSchema>;
 export type StoredPlanningCommitment = z.infer<typeof StoredPlanningCommitmentSchema>;
 
 export const DebtRateChangeSchema = z.object({
-  effectiveMonth: z.string().regex(/^(?:19\\d{2}|[2-9]\\d{3})-(?:0[1-9]|1[0-2])$/, 'APR effective month must use YYYY-MM.'),
+  effectiveMonth: z.string().regex(/^(?:19\d{2}|[2-9]\d{3})-(?:0[1-9]|1[0-2])$/, 'APR effective month must use YYYY-MM.'),
   annualAprBps: nonNegativeMinor.refine((value) => value <= 100_000, 'APR must be between 0 and 1000 percent.'),
 }).strict();
 
