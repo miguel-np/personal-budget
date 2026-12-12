@@ -84,6 +84,7 @@ describe('deterministic debt repayment planner', () => {
   it('supports zero balances without producing negative payments', () => {
     const result = simulateDebtRepayment(input({
       debts: [{ ...debts[0]!, balanceMinor: 0 }],
+      monthlyExtraMinor: 0,
     }), 'avalanche');
     expect(result.status).toBe('paid_off');
     expect(result.monthsSimulated).toBe(0);
