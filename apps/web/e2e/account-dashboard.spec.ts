@@ -6,7 +6,7 @@ test.beforeEach(async ({ request }) => {
 
 test('account view audits balances and opens movements in the selected account', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Señales accionables' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Dónde se va el dinero y qué puedo mejorar' })).toBeVisible();
 
   await page.getByRole('link', { name: /Cuentas/ }).click();
   await expect(page.getByRole('heading', { name: 'Cuentas y saldos' })).toBeVisible();
