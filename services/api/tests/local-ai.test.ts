@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LocalAiBusyError, LocalAiCancelledError, LocalAiClient, LocalAiContextBudgetError, LocalAiToolCallUnsupportedError, LocalAiUnavailableError } from '../src/local-ai.js';
+import { LocalAiBusyError, LocalAiCancelledError, LocalAiClient, LocalAiContextBudgetError, LocalAiToolCallUnsupportedError, LocalAiUnavailableError, PrivacyPolicyViolationError } from '../src/local-ai.js';
 import type { AssistantContext, WebResearchRequest } from '../src/local-ai.js';
 import type { SearXNGSearchProvider, WebSearchProvider } from '../src/web-search.js';
 
@@ -15,6 +15,16 @@ const context: AssistantContext = {
 };
 
 describe('LocalAiClient', () => {
+  it('blocks restricted credentials before contacting the local model', async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    const client = new LocalAiClient(config, fetcher);
+    await expect(client.explain({
+      ...context,
+      question: 'Usa esta clave privada ghp_abcdefghijklmnopqrstuvwxyz0123456789 para continuar.',
+    })).rejects.toBeInstanceOf(PrivacyPolicyViolationError);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it('does not contact a model when AI is disabled', async () => {
     const fetcher = vi.fn<typeof fetch>();
     const client = new LocalAiClient({ ...config, enabled: false }, fetcher);
