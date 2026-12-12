@@ -542,6 +542,18 @@ describe('LocalAiClient', () => {
     expect(result.answer).toContain('[S1]');
   });
 
+  it('blocks sensitive identifiers in an approved public search query before contacting any service', async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    const provider = { search: vi.fn() } as unknown as WebSearchProvider;
+    const client = new LocalAiClient(config, fetcher);
+    await expect(client.researchWithWebSearch({
+      query: 'Contacta conmigo en private.person@example.test',
+      mode: 'general',
+    }, provider, [])).rejects.toBeInstanceOf(PrivacyPolicyViolationError);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(provider.search).not.toHaveBeenCalled();
+  });
+
   it('rejects a model-generated query that differs from the exact user-approved query', async () => {
     const fetcher = vi.fn<typeof fetch>(async (input) => {
       if (String(input).endsWith('/api/tags')) return new Response(JSON.stringify({ models: [{ name: 'synthetic-model' }] }), { status: 200 });
