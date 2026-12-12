@@ -97,6 +97,9 @@ const EnvironmentSchema = z.object({
   AI_CATEGORY_CLASSIFICATION_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   AI_CATEGORY_CLASSIFICATION_INCLUDE_PAYEE: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
   OLLAMA_REQUEST_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(180).default(120),
+  OPENAI_API_KEY: z.preprocess((value) => typeof value === 'string' && value.trim() === '' ? undefined : value, z.string().trim().min(1).max(4_096).optional()),
+  OPENAI_MODEL: z.preprocess((value) => typeof value === 'string' && value.trim() === '' ? undefined : value, z.string().trim().min(1).max(128).optional()),
+  OPENAI_REQUEST_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(120).default(45),
   AI_MAX_CONTEXT_CHARS: z.coerce.number().int().min(512).max(8_000).default(4_000),
   WEB_SEARCH_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   WEB_SEARCH_BASE_URL: z.string().url().default('http://127.0.0.1:8080').refine(isAllowedWebSearchURL, {
@@ -141,6 +144,9 @@ export interface AppConfig {
   readonly aiCategoryClassificationEnabled: boolean;
   readonly aiCategoryClassificationIncludePayee: boolean;
   readonly ollamaTimeoutMs: number;
+  readonly openAiApiKey?: string;
+  readonly openAiModel?: string;
+  readonly openAiTimeoutMs: number;
   readonly aiMaxContextChars: number;
   readonly webSearchEnabled: boolean;
   readonly webSearchBaseURL: string;
@@ -163,6 +169,8 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
   const normalizedBudgetId = parsed.ACTUAL_BUDGET_ID?.trim();
   const normalizedPassword = parsed.ACTUAL_SERVER_PASSWORD;
   const normalizedModel = parsed.OLLAMA_MODEL?.trim();
+  const normalizedOpenAiApiKey = parsed.OPENAI_API_KEY?.trim();
+  const normalizedOpenAiModel = parsed.OPENAI_MODEL?.trim();
   const magicDnsOrigin = parseMagicDnsOrigin(parsed.APP_MAGICDNS_ORIGIN);
 
   return {
@@ -179,6 +187,9 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     aiCategoryClassificationEnabled: parsed.AI_CATEGORY_CLASSIFICATION_ENABLED,
     aiCategoryClassificationIncludePayee: parsed.AI_CATEGORY_CLASSIFICATION_INCLUDE_PAYEE,
     ollamaTimeoutMs: parsed.OLLAMA_REQUEST_TIMEOUT_SECONDS * 1_000,
+    ...(normalizedOpenAiApiKey ? { openAiApiKey: normalizedOpenAiApiKey } : {}),
+    ...(normalizedOpenAiModel ? { openAiModel: normalizedOpenAiModel } : {}),
+    openAiTimeoutMs: parsed.OPENAI_REQUEST_TIMEOUT_SECONDS * 1_000,
     aiMaxContextChars: parsed.AI_MAX_CONTEXT_CHARS,
     webSearchEnabled: parsed.WEB_SEARCH_ENABLED,
     webSearchBaseURL: parsed.WEB_SEARCH_BASE_URL,
