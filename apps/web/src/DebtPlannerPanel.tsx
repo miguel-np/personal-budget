@@ -1,44 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-type Strategy = 'snowball' | 'avalanche' | 'hybrid';
-type DebtRepaymentStatus = 'paid_off' | 'horizon_exceeded' | 'non_convergent';
-interface DebtRepaymentMonthlyRow {
-  month: string;
-  openingBalanceMinor: number;
-  interestAccruedMinor: number;
-  principalAmortizedMinor: number;
-  totalPaidMinor: number;
-  closingBalanceMinor: number;
-}
-interface DebtRepaymentDebtResult {
-  id: string;
-  name: string;
-  currency: string;
-  finalBalanceMinor: number;
-  totalInterestAccruedMinor: number;
-  totalPaidMinor: number;
-  estimatedPayoffDate: string | null;
-}
-interface DebtRepaymentScenario {
-  status: DebtRepaymentStatus;
-  currency: string;
-  monthsSimulated: number;
-  totalInterestAccruedMinor: number;
-  totalPaidMinor: number;
-  totalPrincipalAmortizedMinor: number;
-  estimatedPayoffDate: string | null;
-  warnings: readonly string[];
-  monthlySchedule: readonly DebtRepaymentMonthlyRow[];
-  debts: readonly DebtRepaymentDebtResult[];
-  assumptions: readonly string[];
-}
-interface DebtStrategyComparison {
-  snowball: DebtRepaymentScenario;
-  avalanche: DebtRepaymentScenario;
-  hybrid: DebtRepaymentScenario | null;
-  warnings: readonly string[];
-}
-import { formatMoney as sharedFormatMoney } from './finance-format.js';
-
+import type { DebtRepaymentMonthlyRow, DebtRepaymentScenario, DebtStrategyComparison, Strategy } from './debt-planner-contract.js';
 interface DebtRecord {
   id: string;
   name: string;
