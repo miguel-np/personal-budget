@@ -194,7 +194,11 @@ function validateDebtRepaymentInput(input: DebtRepaymentInput): void {
     }
     let previousMonth = '';
     for (const change of changes) {
-      monthIndex(change.effectiveMonth);
+      try {
+        monthIndex(change.effectiveMonth);
+      } catch {
+        throw new RangeError('rateChanges effectiveMonth must be a valid YYYY-MM calendar month.');
+      }
       if (change.effectiveMonth <= previousMonth) {
         throw new RangeError('rateChanges must use unique effective months in ascending order.');
       }
