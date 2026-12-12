@@ -43,6 +43,8 @@ interface AssistantStatus {
   enabled: boolean;
   status: string;
   model?: string;
+  openAiRequestLimitPerMinute?: number;
+  openAiMaxConcurrentRequests?: number;
 }
 function currentMonth(): string {
   const date = new Date();
@@ -195,6 +197,7 @@ export function AssistantPanel({ currency }: { currency: string }) {
               </label>
               <p className="section-footnote">
                 La detección automática ayuda a bloquear identificadores y secretos, pero puede no detectar todos los datos sensibles. No pegues ingresos, gastos, deudas, cuentas, movimientos, justificantes ni credenciales.
+                Límite local: {status?.openAiRequestLimitPerMinute ?? 10} consultas por minuto y {status?.openAiMaxConcurrentRequests ?? 2} simultáneas. El coste monetario depende de la tarifa del modelo y la cuenta API.
               </p>
             </>
           ) : null}
