@@ -52,7 +52,7 @@ Las prioridades de esta línea siguen una secuencia por resultados, no por módu
 | Asistencia adaptable | [#224](https://github.com/miguel-np/personal-budget/issues/224) | Plataforma de IA multiproveedor, por tarea y con consentimiento explícito. | Sin transmisión financiera remota por defecto ni fallback local-cloud silencioso. |
 | Integración MCP | [#225](https://github.com/miguel-np/personal-budget/issues/225) | Conectar clientes al servidor MCP existente con permisos visibles y revocables. | Denegación por defecto y concesión por herramienta exacta. |
 | Integración MCP externa | [#226](https://github.com/miguel-np/personal-budget/issues/226) | Permitir que Personal Budget invoque servidores MCP externos autorizados. | Requiere límites de red/SSRF, permisos, secretos y respuestas no confiables; sin escrituras financieras autónomas. |
-| Importación asistida | [#227](https://github.com/miguel-np/personal-budget/issues/227) | Preparar extractos locales CSV/OFX y recuperar importaciones de forma segura. | Reutilizar importador, deduplicación e idempotencia; confirmar antes de escribir en Actual. |
+| Bandeja local de extractos | [#227](https://github.com/miguel-np/personal-budget/issues/227) | Capacidad integrada: explorar carpetas Linux configuradas, preparar CSV/OFX y recuperar importaciones de forma segura. | Mantener importador único, límites de lectura, deduplicación e idempotencia; confirmar antes de escribir en Actual. |
 
 Las dos líneas MCP representan direcciones diferentes: #225 permite que clientes se conecten al servidor de Personal Budget; #226 convierte a Personal Budget en cliente de servidores externos. No deben compartir un modelo de confianza implícito.
 
