@@ -1,6 +1,7 @@
 import type { FastifyPluginAsync } from 'fastify';
 import type { AiProviderRegistry } from './ai-provider-registry.js';
 import { AiProviderBusyError, AiProviderCancelledError, AiProviderUnavailableError } from './ai-provider.js';
+import { assertPrivacyPolicyAllows } from './privacy-policy.js';
 import { calculateSummary, isIsoDate, normalizeTransactions } from '@personal-budget/finance-core';
 import type { BudgetRepository, BudgetTransaction } from '@personal-budget/finance-core';
 import { z } from 'zod';
@@ -143,6 +144,16 @@ export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependenci
     try {
       const query = AssistantRequestSchema.parse(request.body);
       if (query.provider === 'openai') {
+        assertPrivacyPolicyAllows({
+          destination: 'remote',
+          purpose: 'public-general-assistant',
+          segments: [{
+            content: query.question,
+            classification: 'public',
+            trust: 'untrusted',
+            source: 'user-input',
+          }],
+        });
         const admission = reserveOpenAiRequest();
         if (!admission.allowed) {
           return reply.code(429).header('retry-after', String(admission.retryAfterSeconds)).send({
