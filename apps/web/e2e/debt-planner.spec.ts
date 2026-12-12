@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 const fixtureApi = 'http://127.0.0.1:3000';
@@ -6,7 +7,7 @@ test.beforeEach(async ({ request }) => {
   await request.post(fixtureApi + '/__test__/reset');
 });
 
-test('registers a debt and compares the deterministic repayment strategies locally', async ({ page }) => {
+test('registers, compares and exports the selected deterministic debt schedule locally', async ({ page }, testInfo) => {
   const debts: Array<Record<string, unknown>> = [];
   let sequence = 1;
 
@@ -96,6 +97,34 @@ test('registers a debt and compares the deterministic repayment strategies local
   await expect(page.getByRole('heading', { name: 'Deudas liquidadas' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Evolución mensual de la deuda' })).toBeVisible();
   await expect(page.getByText('No se han guardado cambios ni ejecutado pagos.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Descargar calendario CSV' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Descargar libro Excel' })).toBeVisible();
+
+  await page.getByRole('button', { name: /Bola de nieve/ }).click();
+  const csvDownloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Descargar calendario CSV' }).click();
+  const csvDownload = await csvDownloadPromise;
+  expect(csvDownload.suggestedFilename()).toMatch(/^calendario-amortizacion-bola-de-nieve-\\d{4}-\\d{2}-\\d{2}\\.csv$/u);
+  const csvPath = testInfo.outputPath('debt-schedule.csv');
+  await csvDownload.saveAs(csvPath);
+  const csvContent = await readFile(csvPath, 'utf8');
+  expect(csvContent.startsWith('\\uFEFF')).toBe(true);
+  expect(csvContent).toContain('"Bola de nieve";"Deudas liquidadas";"EUR"');
+  expect(csvContent).toContain('"Pagos mínimos (EUR)"');
+
+  await page.getByRole('button', { name: /Avalancha/ }).click();
+  const xlsxDownloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Descargar libro Excel' }).click();
+  const xlsxDownload = await xlsxDownloadPromise;
+  expect(xlsxDownload.suggestedFilename()).toMatch(/^calendario-amortizacion-avalancha-\\d{4}-\\d{2}-\\d{2}\\.xlsx$/u);
+  const xlsxPath = testInfo.outputPath('debt-schedule.xlsx');
+  await xlsxDownload.saveAs(xlsxPath);
+  const xlsxContent = (await readFile(xlsxPath)).toString('utf8');
+  expect(xlsxContent).toContain('name="Resumen"');
+  expect(xlsxContent).toContain('name="Calendario"');
+  expect(xlsxContent).toContain('name="Por deuda"');
+  expect(xlsxContent).toContain('name="Supuestos"');
+
   await page.getByLabel('Importe adicional mensual').fill('6,00');
   await expect(page.getByRole('heading', { name: 'Deudas liquidadas' })).toHaveCount(0);
 
