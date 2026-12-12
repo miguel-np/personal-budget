@@ -21,6 +21,7 @@ import {
   LocalAiCancelledError,
   LocalAiContextBudgetError,
   LocalAiUnavailableError,
+  PrivacyPolicyViolationError,
 } from './local-ai.js';
 import type { LocalAiClient } from './local-ai.js';
 
@@ -476,6 +477,9 @@ export async function handlePlanningConversationPreview(
     if (error instanceof LocalAiCancelledError) {
       if (request.raw.aborted || reply.raw.destroyed) return;
       return reply.code(499).send({ error: { code: 'AI_CANCELLED', message: 'La consulta de planificación se ha cancelado.' } });
+    }
+    if (error instanceof PrivacyPolicyViolationError) {
+      return reply.code(422).send({ error: { code: 'AI_CONTEXT_BLOCKED', message: 'La petición contiene credenciales o información restringida. Retira esos datos y vuelve a intentarlo.' } });
     }
     if (error instanceof LocalAiBusyError) {
       return reply.code(503).header('retry-after', '1').send({ error: { code: 'AI_BUSY', message: 'La IA local está ocupada; vuelve a intentarlo.' } });

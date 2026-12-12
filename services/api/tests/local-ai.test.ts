@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LocalAiBusyError, LocalAiCancelledError, LocalAiClient, LocalAiContextBudgetError, LocalAiToolCallUnsupportedError, LocalAiUnavailableError } from '../src/local-ai.js';
+import { LocalAiBusyError, LocalAiCancelledError, LocalAiClient, LocalAiContextBudgetError, LocalAiToolCallUnsupportedError, LocalAiUnavailableError, PrivacyPolicyViolationError } from '../src/local-ai.js';
 import type { AssistantContext, WebResearchRequest } from '../src/local-ai.js';
 import type { SearXNGSearchProvider, WebSearchProvider } from '../src/web-search.js';
 
@@ -15,6 +15,16 @@ const context: AssistantContext = {
 };
 
 describe('LocalAiClient', () => {
+  it('blocks restricted credentials before contacting the local model', async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    const client = new LocalAiClient(config, fetcher);
+    await expect(client.explain({
+      ...context,
+      question: 'Usa esta clave privada ghp_abcdefghijklmnopqrstuvwxyz0123456789 para continuar.',
+    })).rejects.toBeInstanceOf(PrivacyPolicyViolationError);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it('does not contact a model when AI is disabled', async () => {
     const fetcher = vi.fn<typeof fetch>();
     const client = new LocalAiClient({ ...config, enabled: false }, fetcher);
@@ -530,6 +540,67 @@ describe('LocalAiClient', () => {
     expect(JSON.stringify(requestBodies[1])).not.toContain('LÍMITE DE PRUEBA QUE NO DEBE LLEGAR AL MODELO');
     expect(JSON.stringify(requestBodies[1])).not.toContain('tools');
     expect(result.answer).toContain('[S1]');
+  });
+
+  it('blocks sensitive identifiers in an approved public search query before contacting any service', async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    const provider = { search: vi.fn() } as unknown as WebSearchProvider;
+    const client = new LocalAiClient(config, fetcher);
+    await expect(client.researchWithWebSearch({
+      query: 'Contacta conmigo en private.person@example.test',
+      mode: 'general',
+    }, provider, [])).rejects.toBeInstanceOf(PrivacyPolicyViolationError);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(provider.search).not.toHaveBeenCalled();
+  });
+
+  it('blocks secrets in local fiscal research filters before contacting the model', async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    const provider = { search: vi.fn() } as unknown as WebSearchProvider;
+    const client = new LocalAiClient(config, fetcher);
+    await expect(client.researchWithWebSearch({
+      query: 'normativa pública',
+      mode: 'tax',
+      jurisdiction: 'España',
+      matter: 'password=synthetic-secret-value',
+      taxYear: '2025',
+      filingYear: '2026',
+      referenceDate: '2026-11-01',
+    }, provider, ['boe.es'])).rejects.toBeInstanceOf(PrivacyPolicyViolationError);
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(provider.search).not.toHaveBeenCalled();
+  });
+
+  it('blocks restricted secrets returned by external sources before the synthesis inference', async () => {
+    let chatCalls = 0;
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      if (String(input).endsWith('/api/tags')) {
+        return new Response(JSON.stringify({ models: [{ name: 'synthetic-model' }] }), { status: 200 });
+      }
+      chatCalls += 1;
+      return new Response(JSON.stringify({ message: { role: 'assistant', content: '', tool_calls: [{
+        function: { name: 'web_search', arguments: { query: 'consulta pública' } },
+      }] } }), { status: 200 });
+    });
+    const provider = {
+      search: vi.fn(async () => ({
+        provider: 'SearXNG',
+        searchedAt: '2026-11-01T12:00:00.000Z',
+        sources: [{
+          id: 'S1', title: 'Source', url: 'https://example.test', domain: 'example.test',
+          institution: 'External', publishedAt: null, modifiedAt: null,
+          snippet: 'Accidental credential: ghp_abcdefghijklmnopqrstuvwxyz0123456789',
+          sourceKind: 'externa', sourceAuthority: 'external',
+        }],
+      })),
+    } as unknown as WebSearchProvider;
+    const client = new LocalAiClient(config, fetcher);
+    await expect(client.researchWithWebSearch({
+      query: 'consulta pública',
+      mode: 'general',
+    }, provider, [])).rejects.toBeInstanceOf(PrivacyPolicyViolationError);
+    expect(provider.search).toHaveBeenCalledTimes(1);
+    expect(chatCalls).toBe(1);
   });
 
   it('rejects a model-generated query that differs from the exact user-approved query', async () => {

@@ -11,6 +11,7 @@ import {
   LocalAiCancelledError,
   LocalAiContextBudgetError,
   LocalAiUnavailableError,
+  PrivacyPolicyViolationError,
 } from './local-ai.js';
 import { createPeriodicReviewReport } from './periodic-review-service.js';
 import { readPeriodicReviewState, updatePeriodicReviewItem } from './periodic-review-store.js';
@@ -283,6 +284,9 @@ export async function registerIntelligenceRoutes(
       if (error instanceof LocalAiCancelledError) {
         if (request.raw.aborted || reply.raw.destroyed) return;
         return reply.code(499).send({ error: { code: 'AI_CANCELLED', message: 'La explicación local se ha cancelado.' } });
+      }
+      if (error instanceof PrivacyPolicyViolationError) {
+        return reply.code(422).send({ error: { code: 'AI_CONTEXT_BLOCKED', message: 'El contenido incluye información restringida que no se puede enviar al modelo. El hallazgo determinista sigue disponible.' } });
       }
       if (error instanceof LocalAiBusyError) {
         return reply.code(503).header('retry-after', '1').send({ error: { code: 'AI_BUSY', message: 'El asistente local está ocupado; vuelve a intentarlo en unos segundos.' } });

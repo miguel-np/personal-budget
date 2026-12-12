@@ -6,6 +6,7 @@ import {
   LocalAiUnavailableError,
 } from './local-ai-types.js';
 import type { WebSearchProvider, WebSearchResponse } from './web-search.js';
+import { assertPrivacyPolicyAllows } from './privacy-policy.js';
 import { errorForAbort, cleanBoundedText, sanitizeWebNarrative, urlWithPath } from './local-ai-utils.js';
 import { MODEL_CONTEXT_TOKENS } from './local-ai-prompts.js';
 
@@ -295,6 +296,11 @@ export async function executeWebResearch(
 
   const query = request.query;
   const userMessage = createResearchUserMessage(request, domains, dependencies.config.maxContextChars);
+  assertPrivacyPolicyAllows({
+    destination: 'local',
+    purpose: 'web-research-request',
+    segments: [{ content: userMessage, classification: 'personal', trust: 'untrusted', source: 'user-input' }],
+  });
   const status = await dependencies.status(callerSignal);
   if (status.status !== 'available') throw new LocalAiUnavailableError();
 
@@ -317,6 +323,15 @@ export async function executeWebResearch(
   const toolCalls = assertApprovedWebSearchCall(firstPayload, query);
   const search = await retrieveResearchSources(request, query, provider, domains, signal);
   const safeToolResult = createUntrustedToolResult(search, dependencies.config.maxContextChars);
+  assertPrivacyPolicyAllows({
+    destination: 'local',
+    purpose: 'web-research-synthesis',
+    segments: [
+      { content: userMessage, classification: 'personal', trust: 'untrusted', source: 'user-input' },
+      { content: firstPayload.message?.content ?? '', classification: 'personal', trust: 'untrusted', source: 'external-result' },
+      { content: safeToolResult, trust: 'untrusted', source: 'external-result' },
+    ],
+  });
 
   const finalPayload = await sendChat({
     model: dependencies.config.model,

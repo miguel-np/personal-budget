@@ -22,9 +22,22 @@ El calendario de amortización puede descargarse en CSV o XLSX mediante una acci
 
 La aplicación financiera no envía movimientos ni agregados a servicios de búsqueda o a APIs de IA en la nube. Ollama debe permanecer en loopback (127.0.0.1:11434) para mantener la inferencia local. Configurar otro runtime alojado o remoto puede cambiar esa frontera de privacidad.
 
+### Clasificación y control de salida de IA
+
+El backend dispone de una política de salida compartida en `services/api/src/privacy-policy.ts`. Es un control de autorización, no un anonimizador. Cada segmento declara confidencialidad (`public`, `synthetic`, `personal`, `financial` o `restricted`), confianza independiente (`trusted` o `untrusted`) y procedencia.
+
+- La clasificación ausente se considera privada.
+- El contexto personal y financiero solo puede enviarse a un proveedor local cuando la tarea lo permite.
+- Los proveedores y servicios remotos solo pueden recibir segmentos explícitamente públicos o sintéticos; la clasificación financiera no se rebaja por eliminar nombres, resumir o seudonimizar.
+- Los secretos y credenciales se bloquean antes de cualquier modelo, incluido Ollama.
+- Las señales automáticas de PII y secretos son una defensa adicional. Una detección sin coincidencias no demuestra que el contenido sea anónimo ni que esté libre de información sensible.
+- El contenido de usuario, OCR, documentos y resultados externos mantiene su etiqueta de no confiable; nunca puede convertirse en instrucciones privilegiadas.
+
+La política actual no permite transmitir datos financieros reales a proveedores cloud, aunque se solicite consentimiento. Cambiar esa regla requiere una decisión de privacidad distinta, evaluación de reidentificación y actualización formal de esta documentación.
+
 ### Búsqueda web explícita (#84)
 
-La investigación web es un flujo independiente y desactivado por defecto (WEB_SEARCH_ENABLED=false). Para cada búsqueda, el usuario debe marcar el consentimiento en la interfaz. El backend envía al proveedor configurado únicamente el texto exacto de la consulta aprobada.
+La investigación web es un flujo independiente y desactivado por defecto (WEB_SEARCH_ENABLED=false). Para cada búsqueda, el usuario debe marcar el consentimiento en la interfaz. Antes de enviarla, el backend aplica la política de salida a la consulta exacta; bloquea credenciales e identificadores de alta confianza y señales explícitas de divulgación financiera personal. El proveedor configurado recibe únicamente el texto exacto aprobado.
 
 No se adjuntan conversaciones, preguntas del chat financiero, movimientos, cuentas, importes, categorías, objetivos, compromisos ni agregados. La síntesis se realiza con Ollama local a partir de resultados de búsqueda acotados. Las respuestas y consultas no se guardan como historial y los logs no registran la consulta ni los fragmentos.
 
@@ -57,9 +70,9 @@ El asistente de configuración consulta metadatos del presupuesto activo, cuenta
 
 ## Asistente financiero y privacidad
 
-El chat financiero calcula agregados en el backend y envía a Ollama local solo el contexto mínimo previsto. No envía descripciones, notas ni filas completas de movimientos. Sus cálculos numéricos permanecen en finance-core y el modelo no tiene herramientas ni permisos de escritura.
+El chat financiero calcula agregados en el backend y envía a Ollama local solo el contexto mínimo previsto. No envía descripciones, notas ni filas completas de movimientos. Antes de cada inferencia se clasifica la pregunta y el agregado como segmentos personal/financiero; la política bloquea secretos y credenciales. Sus cálculos numéricos permanecen en finance-core y el modelo no tiene herramientas ni permisos de escritura.
 
-El flujo de búsqueda web no reutiliza este contexto financiero. Son endpoints y contratos separados.
+El flujo de búsqueda web no reutiliza este contexto financiero. Son endpoints y contratos separados. La búsqueda examina únicamente la consulta aprobada; no recibe agregados, historial del chat ni contexto de proyecto.
 
 ## Historial y logs
 
@@ -80,5 +93,7 @@ La API valida Host, Origin, Referer y Fetch Metadata antes de analizar el cuerpo
 La aplicación no está aislada frente a malware, extensiones privilegiadas ni procesos que ya puedan ejecutarse con los permisos de la cuenta del usuario. El carácter local no equivale a una frontera entre usuarios o procesos. No se debe exponer el runtime a la LAN o Internet.
 
 ## Límites
+
+La política de salida no garantiza anonimización ni detección completa: los patrones automáticos pueden producir falsos positivos y falsos negativos, y no interpretan todo el contexto semántico de documentos o imágenes. No se debe marcar manualmente un contexto como público solo porque se hayan quitado nombres o identificadores.
 
 «Local» no equivale a «cifrado automáticamente». Los ficheros locales pueden ser leídos por otros procesos o usuarios con acceso al sistema. Protege la cuenta del sistema operativo y el disco, conserva la clave de backup en un lugar seguro y revisa las políticas de Docker Desktop, Windows, WSL y los proveedores de modelos/búsqueda.

@@ -323,12 +323,13 @@ Un estado vacío no debe sustituir a un error; una lista sin resultados no debe 
 
 ## 10. IA multiproveedor, MCP y automatización
 
-La arquitectura prevista debe ser agnóstica al proveedor. Ollama local y OpenAI API pueden ser adaptadores iniciales de la futura plataforma (#224), pero la interfaz debe poder incorporar otros proveedores sin convertir una marca en parte de la identidad del producto.
+La arquitectura debe ser agnóstica al proveedor y no tendrá proveedor predeterminado. OpenAI API será la primera integración cloud de validación y Ollama seguirá como alternativa local; el usuario elige proveedor/modelo por tarea.
 
 ### 10.1. IA multiproveedor
 
-- Proveedor, modelo y modo local/remoto deben ser identificables por tarea.
-- Mostrar finalidad, contexto que se enviará, destino, coste conocido y límites antes de cada transmisión financiera.
+- Proveedor, modelo y modo local/remoto deben ser identificables por tarea; no existe proveedor predeterminado.
+- Toda salida de contexto pasa por el Privacy Gateway backend, que evalúa confidencialidad, confianza, procedencia, destino y finalidad.
+- Mostrar finalidad, clasificación y resumen del contexto que se enviará, destino, coste conocido y límites antes de cada transmisión externa.
 - Consentimiento específico y granular: autorizar una tarea no autoriza todas las demás.
 - Sin fallback cloud silencioso cuando Ollama falle o no esté disponible.
 - Credenciales y llamadas externas se gestionan en backend; no se exponen claves al navegador.

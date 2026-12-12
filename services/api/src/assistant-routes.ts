@@ -11,6 +11,7 @@ import {
   LocalAiCancelledError,
   LocalAiContextBudgetError,
   LocalAiUnavailableError,
+  PrivacyPolicyViolationError,
 } from './local-ai.js';
 import type { AssistantContext, LocalAiClient } from './local-ai.js';
 import { OFFICIAL_SOURCE_DOMAINS } from './web-search.js';
@@ -168,6 +169,9 @@ export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependenci
       if (error instanceof LocalAiCancelledError) {
         if (request.raw.aborted || reply.raw.destroyed) return;
         return reply.code(499).send({ error: { code: 'AI_CANCELLED', message: 'La consulta local se ha cancelado.' } });
+      }
+      if (error instanceof PrivacyPolicyViolationError) {
+        return reply.code(422).send({ error: { code: 'AI_CONTEXT_BLOCKED', message: 'El contenido incluye información restringida que no se puede enviar al modelo. Retira credenciales o identificadores y vuelve a intentarlo.' } });
       }
       if (error instanceof LocalAiBusyError) {
         return reply.code(503).header('retry-after', '1').send({
