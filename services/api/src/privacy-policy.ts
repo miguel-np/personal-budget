@@ -46,10 +46,13 @@ const MAX_CONTEXT_CHARS = 32_000;
 
 const SECRET_PATTERNS: readonly RegExp[] = [
   /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/i,
-  /\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|passwd|authorization)\s*[:=]\s*["']?[^\s"']{8,}/i,
+  /\b[A-Z0-9_]*(?:API[_-]?KEY|ACCESS[_-]?TOKEN|REFRESH[_-]?TOKEN|CLIENT[_-]?SECRET|SERVER[_-]?PASSWORD|ACTUAL[_-]?SERVER[_-]?PASSWORD)\b\s*[:=]\s*["']?[^\s"']{8,}/i,
+  /\b(?:authorization)\s*[:=]\s*bearer\s+[A-Za-z0-9._~+/-]{8,}/i,
+  /\b(?:password|passwd)\s*[:=]\s*["']?[^\s"']{8,}/i,
   /\bgh[pousr]_[A-Za-z0-9_]{20,}\b/,
   /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/,
-  /\bAKIA[0-9A-Z]{16}\b/,
+  /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/,
+  /\bAIza[0-9A-Za-z_-]{30,}\b/,
   /\bsk-[A-Za-z0-9_-]{20,}\b/,
   /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/,
 ];
@@ -113,8 +116,8 @@ function containsPersonalIdentifier(value: string): boolean {
 }
 
 function hasPrivateFinanceDisclosure(value: string): boolean {
-  const financeTerm = /\b(?:mi|mis|nuestro|nuestra|nuestros|nuestras)\s+(?:ingresos?|gastos?|deudas?|saldo|patrimonio|cuentas?|n[oó]mina|presupuesto)\b/i;
-  const currencyAmount = /\b\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?\s?(?:€|eur|usd|gbp)\b/i;
+  const financeTerm = /\b(?:mi|mis|nuestro|nuestra|nuestros|nuestras|my|our)\s+(?:ingresos?|gastos?|deudas?|saldo|patrimonio|cuentas?|n[oó]mina|presupuesto|income|earnings?|expenses?|debts?|balance|assets?|accounts?|salary|budget)\b/i;
+  const currencyAmount = /\b\d{1,3}(?:[.,]\d{3})*(?:[.,]\d{1,2})?\s?(?:€|\$|£|eur|usd|gbp)\b/i;
   return financeTerm.test(value) && currencyAmount.test(value);
 }
 
