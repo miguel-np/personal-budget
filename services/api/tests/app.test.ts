@@ -139,6 +139,39 @@ describe('local API', () => {
     expect(openAi.generateText).toHaveBeenCalledTimes(1);
   });
 
+  it('limits concurrent OpenAI requests and releases admission slots after completion', async () => {
+    let releaseGeneration!: () => void;
+    const generationGate = new Promise<void>((resolve) => { releaseGeneration = resolve; });
+    const openAi: AiProviderAdapter = {
+      id: 'openai',
+      label: 'OpenAI API',
+      capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
+      status: vi.fn(async () => ({
+        id: 'openai' as const, label: 'OpenAI API', status: 'available' as const,
+        configured: true, model: 'synthetic-openai-model',
+        capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
+      })),
+      generateText: vi.fn(async () => {
+        await generationGate;
+        return { provider: 'openai' as const, model: 'synthetic-openai-model', text: 'Respuesta pública.' };
+      }),
+    };
+    const app = await createTestApp(createRepository(), config, undefined, new AiProviderRegistry([openAi]));
+    const payload = { provider: 'openai', publicDataConfirmed: true, question: 'Explica un concepto público.' };
+    const first = app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload });
+    const second = app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload });
+    const third = app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload });
+    const thirdResponse = await third;
+
+    expect(thirdResponse.statusCode).toBe(429);
+    expect(thirdResponse.headers['retry-after']).toBe('1');
+    expect(openAi.generateText).toHaveBeenCalledTimes(2);
+    releaseGeneration();
+    const [firstResponse, secondResponse] = await Promise.all([first, second]);
+    expect(firstResponse.statusCode).toBe(200);
+    expect(secondResponse.statusCode).toBe(200);
+  });
+
   it('keeps web search disabled by default and requires explicit consent', async () => {
     const app = await createTestApp(createRepository(), { ...config, aiEnabled: true });
     const status = await app.inject({ method: 'GET', url: '/api/v1/assistant/web-search/status' });
