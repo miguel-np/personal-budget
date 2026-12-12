@@ -26,8 +26,13 @@ test('dashboard turns existing analyses into traceable financial decisions', asy
     .filter({ hasText: 'Hay movimientos sintéticos sin categoría en el periodo.' });
   await uncategorizedFinding.getByText('Ver evidencia y criterio').click();
   await expect(uncategorizedFinding.getByText(/Fuente: finance-core\.normalizeTransactions/)).toBeVisible();
+  await expect(uncategorizedFinding).toContainText('Periodo:');
+  await expect(uncategorizedFinding).toContainText('Ámbito: Todas las cuentas abiertas');
+  await expect(uncategorizedFinding).toContainText('Motivo de prioridad: Prioridad informativa en el fixture sintético.');
+  await expect(uncategorizedFinding).toContainText('Importe asociado a la señal');
   await expect(page.getByRole('heading', { name: 'Próximos compromisos y previsión' })).toBeVisible();
   await expect(page.getByText('Compromiso sintético')).toBeVisible();
+  await expect(page.getByText(/Estas cifras mensuales son estimaciones derivadas del historial compatible/)).toBeVisible();
   await page.getByRole('button', { name: 'Ver movimientos' }).click();
   await expect(page).toHaveURL('/movements');
   await expect(page.getByRole('heading', { name: 'Transacciones' })).toBeVisible();
@@ -63,4 +68,31 @@ test('new merchant review is reversible and opens the exact linked transaction',
   await expect(page.getByRole('heading', { name: 'Transacciones' })).toBeVisible();
   await expect(page.locator('.finding-transaction-filter')).toContainText('Mostrando 1 operación concreta vinculada');
   await expect(page.getByText('Supermercado sintético')).toBeVisible();
+});
+
+
+test('dashboard keeps planning visible when the findings service fails', async ({ page }) => {
+  await page.route('**/api/v1/intelligence/findings**', (route) => route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: { code: 'SYNTHETIC_FAILURE', message: 'El servicio de hallazgos no está disponible.' } }),
+  }));
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Asuntos que necesitan atención' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'El servicio de hallazgos no está disponible.' })).toBeVisible();
+  await expect(page.getByText('Compromiso sintético')).toBeVisible();
+  await expect(page.getByText(/Estas cifras mensuales son estimaciones derivadas/)).toBeVisible();
+});
+
+test('dashboard keeps findings visible when the planning service fails', async ({ page }) => {
+  await page.route('**/api/v1/planning**', (route) => route.fulfill({
+    status: 503,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: { code: 'SYNTHETIC_FAILURE', message: 'El servicio de planificación no está disponible.' } }),
+  }));
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Próximos compromisos y previsión' })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: 'El servicio de planificación no está disponible.' })).toBeVisible();
+  await expect(page.getByText('Hay movimientos sintéticos sin categoría en el periodo. No se aplican categorías automáticamente.')).toBeVisible();
+  await expect(page.getByText('Motivo de prioridad: Prioridad informativa en el fixture sintético.')).toBeVisible();
 });
