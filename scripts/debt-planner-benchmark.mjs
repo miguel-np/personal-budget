@@ -90,6 +90,34 @@ export function fingerprintScenario(scenario) {
   return createHash('sha256').update(JSON.stringify(scenario)).digest('hex');
 }
 
+function measureScenario(simulate, repeats) {
+  const expectedFingerprint = fingerprintScenario(simulate());
+  const durations = [];
+  let representative;
+  for (let iteration = 0; iteration < repeats; iteration += 1) {
+    const startedAt = performance.now();
+    const result = simulate();
+    durations.push(performance.now() - startedAt);
+    if (fingerprintScenario(result) !== expectedFingerprint) {
+      throw new Error('Non-deterministic result detected during debt planner benchmark.');
+    }
+    representative = result;
+  }
+  return {
+    status: representative.status,
+    monthsSimulated: representative.monthsSimulated,
+    totalInterestMinor: representative.totalInterestAccruedMinor,
+    totalPaidMinor: representative.totalPaidMinor,
+    checksum: expectedFingerprint,
+    ...summarizeSamples(durations),
+  };
+}
+
+function createScenarioMatrix(portfolioSizes, horizons, profiles) {
+  return profiles.flatMap((profile) => portfolioSizes.flatMap((debtCount) =>
+    horizons.map((horizonMonths) => ({ profile, debtCount, horizonMonths }))));
+}
+
 export async function runDebtPlannerBenchmark({ smokeMode = false, repeats = 3 } = {}) {
   if (!Number.isSafeInteger(repeats) || repeats < 1 || repeats > 10) {
     throw new RangeError('repeats must be an integer from 1 to 10.');
@@ -98,45 +126,21 @@ export async function runDebtPlannerBenchmark({ smokeMode = false, repeats = 3 }
   const portfolioSizes = smokeMode ? [1, 5] : [1, 10, 25, MAX_PORTFOLIO_SIZE];
   const horizons = smokeMode ? [12, 36] : [12, 120, MAX_HORIZON_MONTHS];
   const profiles = smokeMode ? ['standard'] : ['standard', 'long-horizon'];
+  const matrix = createScenarioMatrix(portfolioSizes, horizons, profiles);
   const scenarios = [];
 
-  for (const profile of profiles) {
-    for (const debtCount of portfolioSizes) {
-      for (const horizonMonths of horizons) {
-        const input = createSyntheticDebtInput(debtCount, horizonMonths, profile);
-        for (const strategy of STRATEGIES) {
-          const hybridFirstDebtId = strategy === 'hybrid' ? input.debts[0].id : undefined;
-          const simulate = () => simulateDebtRepayment(input, strategy, hybridFirstDebtId);
-
-          // Warm up the same scenario before measuring it.
-          const expectedFingerprint = fingerprintScenario(simulate());
-          const durations = [];
-          let representative;
-          for (let iteration = 0; iteration < repeats; iteration += 1) {
-            const startedAt = performance.now();
-            const result = simulate();
-            durations.push(performance.now() - startedAt);
-            if (fingerprintScenario(result) !== expectedFingerprint) {
-              throw new Error('Non-deterministic result detected for ' + profile + '/' +
-                debtCount + ' debts/' + horizonMonths + ' months/' + strategy + '.');
-            }
-            representative = result;
-          }
-
-          scenarios.push({
-            profile,
-            debtCount,
-            horizonMonths,
-            strategy,
-            status: representative.status,
-            monthsSimulated: representative.monthsSimulated,
-            totalInterestMinor: representative.totalInterestAccruedMinor,
-            totalPaidMinor: representative.totalPaidMinor,
-            checksum: expectedFingerprint,
-            ...summarizeSamples(durations),
-          });
-        }
-      }
+  for (const { profile, debtCount, horizonMonths } of matrix) {
+    const input = createSyntheticDebtInput(debtCount, horizonMonths, profile);
+    for (const strategy of STRATEGIES) {
+      const hybridFirstDebtId = strategy === 'hybrid' ? input.debts[0].id : undefined;
+      const simulate = () => simulateDebtRepayment(input, strategy, hybridFirstDebtId);
+      scenarios.push({
+        profile,
+        debtCount,
+        horizonMonths,
+        strategy,
+        ...measureScenario(simulate, repeats),
+      });
     }
   }
 
