@@ -579,7 +579,7 @@ const server = createServer(async (req, res) => {
       else delete run.completedAt;
       return send(res, 200, { data: run });
     }
-    if (req.method === 'GET' && url.pathname === '/api/v1/planning') {
+    if (req.method === 'GET' && url.pathname.includes('/planning')) {
       return handlePlanningFixture({ res, url, currentMonthStart, now, iso, currencyPreferences, accounts, send });
     }
     if (req.method === 'GET' && url.pathname === '/api/v1/intelligence/findings') {
