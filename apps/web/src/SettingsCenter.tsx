@@ -153,9 +153,9 @@ export function SettingsCenter(props: SettingsCenterProps) {
       results.push({
         label: 'OpenAI API',
         detail: openAiStatus === 'available'
-          ? 'OpenAI ha completado una consulta correctamente. Las consultas cloud solo admiten contenido público o sintético.'
+          ? 'OpenAI ha completado una consulta correctamente. Solo se permiten preguntas públicas/sintéticas; límite local: ' + String(assistant.openAiRequestLimitPerMinute ?? 10) + ' por minuto y 2 simultáneas.'
           : openAiStatus === 'configured'
-            ? 'Configurado. La conexión se comprobará solo cuando el usuario seleccione OpenAI y envíe una consulta.'
+            ? 'Configurado; se comprueba al seleccionar OpenAI y enviar una consulta. Límite local: ' + String(assistant.openAiRequestLimitPerMinute ?? 10) + ' por minuto y 2 simultáneas.'
             : openAiStatus === 'not_configured'
             ? 'Sin configurar. Añade OPENAI_API_KEY y OPENAI_MODEL a .env; la clave permanece en backend.'
             : 'Configurado, pero no se pudo validar la conexión o el modelo.',
