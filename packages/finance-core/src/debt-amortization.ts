@@ -282,10 +282,7 @@ export function simulateDebtRepayment(
       const paid = addSafe(minimumPaid, additionalPaid, 'debt monthly payment');
       const interest = interestById.get(item.debt.id)!;
       const interestCovered = Math.min(paid, interest);
-      const principalPaid = Math.min(
-        item.debt.balanceMinor,
-        Math.max(0, paid - interestCovered),
-      );
+      const principalPaid = Math.max(0, paid - interestCovered);
       item.totalPaidMinor = addSafe(item.totalPaidMinor, paid, 'debt total paid');
       item.totalPrincipalAmortizedMinor = addSafe(item.totalPrincipalAmortizedMinor, principalPaid, 'debt principal amortized');
       principalThisMonth = addSafe(principalThisMonth, principalPaid, 'monthly principal amortized');

@@ -397,7 +397,7 @@ export function GoalsPanel({ currency, confirm }: { currency: string; confirm: C
   async function deleteAllPlanningData(): Promise<void> {
     const accepted = await confirmDeleteAllPlanning(confirm);
     if (!accepted) return;
-    const deleted = await runMutation('/api/v1/planning/reset', 'POST', { confirmation: 'DELETE_PLANNING_DATA' }, 'Se han eliminado los objetivos y compromisos locales.');
+    const deleted = await runMutation('/api/v1/planning/reset', 'POST', { confirmation: 'DELETE_PLANNING_DATA' }, 'Se han eliminado los objetivos, compromisos y deudas locales.');
     if (!deleted) return;
     setEditingGoalId(null); setGoalDraft(emptyGoalDraft());
     setEditingCommitmentId(null); setCommitmentDraft(emptyCommitmentDraft());

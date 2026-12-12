@@ -275,7 +275,7 @@ describe('local planning API', () => {
     expect(rejected.statusCode).toBe(400);
     const reset = await app.inject({ method: 'POST', url: '/api/v1/planning/reset', payload: { confirmation: 'DELETE_PLANNING_DATA' } });
     expect(reset.statusCode).toBe(200);
-    expect(reset.json().data).toEqual({ deleted: true, goals: 0, commitments: 0 });
+    expect(reset.json().data).toEqual({ deleted: true, goals: 0, commitments: 0, debts: 0 });
     const read = await app.inject({ method: 'GET', url: '/api/v1/planning' });
     expect(read.json().data.goals).toEqual([]);
     const appPreferences = await app.inject({ method: 'GET', url: '/api/v1/preferences/app' });

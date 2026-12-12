@@ -124,7 +124,11 @@ describe('debt planner API and versioned local storage', () => {
     const eur = await app.inject({ method: 'POST', url: '/api/v1/planning/debts', payload: debt() });
     const eurId = eur.json().data.id as string;
     await app.inject({ method: 'POST', url: '/api/v1/planning/debts', payload: debt({ name: 'Saldo USD', currency: 'USD' }) });
-    await app.inject({ method: 'POST', url: '/api/v1/planning/debts', payload: debt({ name: 'Archivada', status: 'archived' }) });
+    const archived = await app.inject({ method: 'POST', url: '/api/v1/planning/debts', payload: debt({ name: 'Archivada' }) });
+    await app.inject({
+      method: 'PATCH', url: '/api/v1/planning/debts/' + archived.json().data.id + '/status',
+      payload: { status: 'archived' },
+    });
 
     const response = await app.inject({
       method: 'POST', url: '/api/v1/planning/debts/simulate',
