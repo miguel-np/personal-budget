@@ -102,8 +102,35 @@ describe('debt planner API and versioned local storage', () => {
     const timestamp = '2026-12-01T10:00:00.000Z';
     const legacy = {
       version: 2,
-      goals: [],
-      commitments: [],
+      goals: [{
+        id: '00000000-0000-4000-8000-000000000202',
+        name: 'Meta sintética conservada',
+        targetAmountMinor: 80_000,
+        initialAmountMinor: 5_000,
+        monthlyContributionMinor: 2_000,
+        targetDate: '2027-10-31',
+        monthlyIncomeMinor: null,
+        monthlyExpenseMinor: null,
+        currency: 'EUR',
+        scope: { mode: 'all', accountIds: [] },
+        status: 'active',
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      }],
+      commitments: [{
+        id: '00000000-0000-4000-8000-000000000203',
+        title: 'Pago sintético conservado',
+        amountMinor: 1_500,
+        date: '2027-02-15',
+        direction: 'expense',
+        frequency: 'monthly',
+        notes: 'Migración de prueba',
+        currency: 'EUR',
+        scope: { mode: 'all', accountIds: [] },
+        status: 'active',
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      }],
       debts: [{
         id: '00000000-0000-4000-8000-000000000201',
         ...debt(),
@@ -133,6 +160,8 @@ describe('debt planner API and versioned local storage', () => {
 
     const stored = JSON.parse(await readFile(join(directory, 'planning-data.json'), 'utf8')) as Record<string, unknown>;
     expect(stored.version).toBe(3);
+    expect(stored.goals).toEqual(legacy.goals);
+    expect(stored.commitments).toEqual(legacy.commitments);
     expect(stored.debts).toEqual(expect.arrayContaining([
       expect.objectContaining({ id: legacy.debts[0].id, rateChanges: [] }),
       expect.objectContaining({ name: 'Nueva deuda sintética', rateChanges: [] }),
@@ -172,10 +201,16 @@ describe('debt planner API and versioned local storage', () => {
 
     const updated = await app.inject({
       method: 'PUT', url: '/api/v1/planning/debts/' + id,
-      payload: debt({ name: 'Tarjeta revisada', balanceMinor: 8_000 }),
+      payload: debt({
+        name: 'Tarjeta revisada', balanceMinor: 8_000,
+        rateChanges: [{ effectiveMonth: '2027-04', annualAprBps: 2_400 }],
+      }),
     });
     expect(updated.statusCode).toBe(200);
-    expect(updated.json().data).toMatchObject({ id, name: 'Tarjeta revisada', balanceMinor: 8_000 });
+    expect(updated.json().data).toMatchObject({
+      id, name: 'Tarjeta revisada', balanceMinor: 8_000,
+      rateChanges: [{ effectiveMonth: '2027-04', annualAprBps: 2_400 }],
+    });
 
     const archived = await app.inject({
       method: 'PATCH', url: '/api/v1/planning/debts/' + id + '/status',
