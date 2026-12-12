@@ -1,0 +1,55 @@
+# Planificador determinista de amortización de deudas
+
+El planificador permite registrar manualmente obligaciones y comparar calendarios de amortización. Los cálculos se realizan localmente en `packages/finance-core`; el resultado es una simulación informativa, no una orden de pago ni una garantía contractual.
+
+## Datos que introduce el usuario
+
+Cada deuda contiene un nombre, código de divisa de tres letras, saldo pendiente en unidades monetarias menores, APR nominal anual y pago mínimo mensual. Se pueden editar y archivar; una deuda archivada permanece almacenada, pero no participa en simulaciones hasta reactivarla.
+
+El pago adicional mensual es un parámetro independiente de la cartera. Su valor inicial es cero y no se deduce del saldo de cuentas, de ingresos estimados ni de movimientos. El usuario debe decidir explícitamente qué importe puede destinar a la amortización.
+
+Los registros se conservan en `planning-data.json`, junto a objetivos y compromisos. El almacén usa versión 2; los ficheros versión 1 se leen mediante una migración compatible que añade una colección vacía de deudas. La primera escritura posterior conserva objetivos y compromisos y persiste el esquema actualizado. El fichero continúa incluido en el backup cifrado unificado de Personal Budget.
+
+## Estrategias
+
+- **Bola de nieve:** ordena las deudas por saldo pendiente ascendente.
+- **Avalancha:** ordena por APR descendente.
+- **Híbrida:** prioriza la deuda elegida expresamente por el usuario y continúa por APR descendente. No se calcula hasta que se selecciona esa deuda.
+
+Los empates se resuelven mediante reglas deterministas basadas en los datos iniciales y el identificador de deuda. Las tres estrategias parten de los mismos saldos, mínimos, divisa, mes inicial, horizonte e importe adicional.
+
+Cada periodo mantiene un presupuesto fijo igual a la suma de los pagos mínimos iniciales más el importe adicional. Primero se aplica el interés, después se cubren los pagos mínimos de todas las deudas y, finalmente, se distribuye el presupuesto restante según la prioridad elegida. Cuando una deuda se liquida, la parte de su mínimo que queda libre se redistribuye durante ese mismo periodo.
+
+## Modelo y redondeo
+
+Los importes usan enteros en unidades monetarias menores. El APR se almacena en puntos básicos: 100 puntos básicos equivalen al 1 %. El interés mensual estimado de cada deuda se calcula sobre el saldo al inicio del periodo:
+
+```
+interés = redondear_mitad_hacia_arriba(saldo_inicial × APR_puntos_básicos / 120000)
+```
+
+El interés se redondea una vez por deuda y mes a la unidad monetaria menor; los empates se redondean hacia arriba. Se utiliza aritmética entera exacta para el cálculo y se rechazan resultados fuera del rango entero seguro.
+
+El interés se añade al saldo antes de aplicar los pagos. Los pagos cubren primero el interés acumulado y después el principal. El último pago se limita al saldo pendiente. La fecha estimada de liquidación es el último día del mes simulado en el que el saldo alcanza cero.
+
+La simulación limita la cartera a 50 deudas activas por cálculo y el horizonte a 600 meses. Si el saldo total no disminuye se devuelve un estado no convergente; si disminuye pero quedan importes pendientes al agotar el horizonte, se indica que el horizonte se ha agotado. También se advierte cuando un pago mínimo individual no cubre el interés mensual estimado.
+
+## Divisas y límites contractuales
+
+Una comparación incluye únicamente obligaciones activas de una misma divisa. Los importes en monedas diferentes no se convierten ni se agregan. El usuario puede ejecutar otra simulación seleccionando otra divisa.
+
+El modelo no incorpora comisiones, nuevas disposiciones, seguros, penalizaciones, impagos, tipos variables, periodos promocionales, cambios de fecha de cargo ni fórmulas específicas de cada prestamista. Utiliza un APR nominal mensualizado; no reconstruye una TAE efectiva ni calcula el coste financiero exacto de un contrato. Las condiciones reales pueden diferir.
+
+## Persistencia y API
+
+- `GET /api/v1/planning/debts`: consulta los registros, incluidos los archivados.
+- `POST /api/v1/planning/debts`: crea una deuda.
+- `PUT /api/v1/planning/debts/:id`: edita sus datos.
+- `PATCH /api/v1/planning/debts/:id/status`: archiva o reactiva una deuda.
+- `POST /api/v1/planning/debts/simulate`: compara las estrategias sin escribir en el almacén.
+
+El simulador recibe solo las deudas activas de la divisa solicitada. No accede a Actual Budget ni necesita movimientos, cuentas, prestamistas, servicios externos o IA. El restablecimiento local de planificación requiere confirmación explícita y elimina también los registros de deudas.
+
+## Interpretación
+
+Las cifras son estimaciones deterministas bajo los supuestos anteriores, no asesoramiento financiero, jurídico ni fiscal. Comprueba los saldos, APR, mínimos y condiciones de cada contrato antes de utilizar un calendario como referencia. El producto no ejecuta pagos, transferencias ni cambios de presupuesto.

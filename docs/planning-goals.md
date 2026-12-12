@@ -1,6 +1,6 @@
 # Objetivos de ahorro y compromisos futuros
 
-La sección **Objetivos** complementa Planificación con metas de ahorro y una agenda mensual. La funcionalidad es local-first: los objetivos y compromisos se almacenan en el fichero local planning-data.json dentro de ACTUAL_DATA_DIR, fuera de las tablas de Actual Budget. No hay pagos automáticos, importación silenciosa de compromisos ni escritura de movimientos al crear, editar, pausar o borrar un objetivo.
+La sección **Objetivos** complementa Planificación con metas de ahorro y una agenda mensual. La funcionalidad es local-first: los objetivos y compromisos se almacenan en el fichero local planning-data.json dentro de ACTUAL_DATA_DIR, fuera de las tablas de Actual Budget. El mismo almacén conserva las deudas manuales del [planificador de amortización](debt-planner.md). No hay pagos automáticos, importación silenciosa de compromisos ni escritura de movimientos al crear, editar, pausar o borrar un objetivo.
 
 ## Funciones incluidas
 
@@ -13,11 +13,11 @@ La sección **Objetivos** complementa Planificación con metas de ahorro y una a
 
 ## Modelo y seguridad de almacenamiento
 
-La API valida y versiona el fichero (version: 1), limita el número de objetivos/compromisos y el tamaño máximo de los datos, y escribe mediante archivo temporal exclusivo y renombrado atómico. El fichero y directorio se crean con permisos restrictivos (0600/0700 cuando el sistema de archivos los admite). Las mutaciones se serializan dentro del proceso para evitar pérdidas por escrituras concurrentes.
+La API valida y versiona el fichero (version: 2), limita el número de objetivos, compromisos y deudas, y el tamaño máximo de los datos. Los ficheros versión 1 se migran de forma compatible al leerse y la primera escritura conserva los objetivos y compromisos existentes. Las escrituras utilizan archivo temporal exclusivo y renombrado atómico. El fichero y directorio se crean con permisos restrictivos (0600/0700 cuando el sistema de archivos los admite). Las mutaciones se serializan dentro del proceso para evitar pérdidas por escrituras concurrentes.
 
 Los importes persistidos son enteros en unidades monetarias menores (por ejemplo, céntimos); las fechas son fechas civiles YYYY-MM-DD. Cada objetivo y compromiso guarda la divisa de análisis y una referencia al ámbito de cuentas vigentes al crearlo o editarlo. Si cambia la divisa o el ámbito global, se avisa y el registro se excluye de las proyecciones hasta que el usuario lo edite para confirmar el nuevo contexto. No se mezclan divisas diferentes ni se infiere una tasa de cambio.
 
-La ruta POST /api/v1/planning/reset exige el literal de confirmación DELETE_PLANNING_DATA y solo elimina objetivos y compromisos locales; no restablece preferencias de la aplicación ni borra datos de Actual.
+La ruta POST /api/v1/planning/reset exige el literal de confirmación DELETE_PLANNING_DATA y elimina objetivos, compromisos y deudas locales; no restablece preferencias de la aplicación ni borra datos de Actual.
 
 ## Cómo interpretar las proyecciones
 

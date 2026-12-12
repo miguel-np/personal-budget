@@ -1,0 +1,34 @@
+.debt-planner { display: grid; gap: 16px; }
+.debt-planner > .section-heading { margin-bottom: 0; }
+.debt-management-panel, .debt-form-panel, .debt-simulation-panel { display: grid; gap: 14px; }
+.debt-record-list { display: grid; gap: 10px; }
+.debt-record { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px; border: 1px solid var(--border-subtle); border-radius: 12px; min-width: 0; }
+.debt-record.is-archived { opacity: .76; }
+.debt-record-main { display: grid; gap: 4px; min-width: 0; }
+.debt-record-main strong { color: var(--text-primary); overflow-wrap: anywhere; }
+.debt-record-main span { color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
+.debt-record-main .debt-archived-label { color: var(--text-muted); }
+.debt-record-actions { flex: 0 0 auto; }
+.debt-form, .debt-simulation-form { grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); align-items: end; }
+.debt-form-actions, .debt-simulation-actions { grid-column: 1 / -1; }
+.debt-strategy-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 10px; margin-top: 16px; }
+.debt-strategy-card { display: grid; gap: 6px; min-width: 0; padding: 14px; text-align: left; color: var(--text-primary); background: var(--surface-raised); border: 1px solid var(--border-subtle); border-radius: 12px; cursor: pointer; }
+.debt-strategy-card.is-selected { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.debt-strategy-card:disabled { cursor: not-allowed; opacity: .65; }
+.debt-strategy-card span { font-size: 13px; font-weight: 700; }
+.debt-strategy-card strong { font-size: 21px; overflow-wrap: anywhere; }
+.debt-strategy-card small { color: var(--text-secondary); font-size: 11px; line-height: 1.5; }
+.debt-selected-result { display: grid; gap: 12px; margin-top: 20px; }
+.debt-selected-result h6 { margin: 8px 0 0; font-size: 13px; }
+.debt-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); }
+.debt-table-scroll { max-width: 100%; max-height: 420px; overflow: auto; border: 1px solid var(--border-subtle); border-radius: 10px; }
+.debt-schedule-table { width: 100%; border-collapse: collapse; min-width: 690px; font-size: 12px; }
+.debt-schedule-table th, .debt-schedule-table td { padding: 9px 10px; border-bottom: 1px solid var(--border-subtle); text-align: right; white-space: nowrap; }
+.debt-schedule-table thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-raised); color: var(--text-secondary); }
+.debt-schedule-table th:first-child, .debt-schedule-table td:first-child { text-align: left; }
+.debt-schedule-table tbody th { color: var(--text-primary); font-weight: 600; }
+.debt-assumptions { display: grid; gap: 6px; margin: 0; padding-left: 20px; color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
+@media (max-width: 560px) {
+  .debt-record { align-items: stretch; flex-direction: column; }
+  .debt-record-actions { justify-content: flex-start; }
+}

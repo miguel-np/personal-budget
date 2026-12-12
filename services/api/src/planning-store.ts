@@ -54,10 +54,55 @@ export const StoredPlanningCommitmentSchema = PlanningCommitmentInputSchema.exte
 export type StoredPlanningGoal = z.infer<typeof StoredPlanningGoalSchema>;
 export type StoredPlanningCommitment = z.infer<typeof StoredPlanningCommitmentSchema>;
 
-export const PlanningDataSchema = z.object({
-  version: z.literal(1),
+export const DebtInputSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  currency: currencyCode,
+  balanceMinor: nonNegativeMinor,
+  annualAprBps: nonNegativeMinor.refine((value) => value <= 100_000, 'APR must be between 0 and 1000 percent.'),
+  minimumPaymentMinor: nonNegativeMinor,
+}).strict();
+
+export const StoredDebtSchema = DebtInputSchema.extend({
+  id: z.string().uuid(),
+  status: z.enum(['active', 'archived']),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+}).strict();
+
+export type DebtInput = z.infer<typeof DebtInputSchema>;
+export type StoredDebt = z.infer<typeof StoredDebtSchema>;
+
+const PlanningRecordsShape = {
   goals: z.array(StoredPlanningGoalSchema).max(100),
   commitments: z.array(StoredPlanningCommitmentSchema).max(500),
+  debts: z.array(StoredDebtSchema).max(100),
+};
+
+export const PlanningDataSchema = z.object({
+  version: z.literal(2),
+  ...PlanningRecordsShape,
+}).strict().superRefine((data, context) => {
+  const goalIds = new Set<string>();
+  data.goals.forEach((goal, index) => {
+    if (goalIds.has(goal.id)) context.addIssue({ code: 'custom', path: ['goals', index, 'id'], message: 'Planning goal IDs must be unique.' });
+    goalIds.add(goal.id);
+  });
+  const commitmentIds = new Set<string>();
+  data.commitments.forEach((commitment, index) => {
+    if (commitmentIds.has(commitment.id)) context.addIssue({ code: 'custom', path: ['commitments', index, 'id'], message: 'Planning commitment IDs must be unique.' });
+    commitmentIds.add(commitment.id);
+  });
+  const debtIds = new Set<string>();
+  data.debts.forEach((debt, index) => {
+    if (debtIds.has(debt.id)) context.addIssue({ code: 'custom', path: ['debts', index, 'id'], message: 'Planning debt IDs must be unique.' });
+    debtIds.add(debt.id);
+  });
+});
+
+const LegacyPlanningDataSchema = z.object({
+  version: z.literal(1),
+  goals: PlanningRecordsShape.goals,
+  commitments: PlanningRecordsShape.commitments,
 }).strict().superRefine((data, context) => {
   const goalIds = new Set<string>();
   data.goals.forEach((goal, index) => {
@@ -76,7 +121,7 @@ const MAX_PLANNING_FILE_BYTES = 2 * 1024 * 1024;
 const locks = new Map<string, Promise<void>>();
 
 export function emptyPlanningData(): PlanningData {
-  return { version: 1, goals: [], commitments: [] };
+  return { version: 2, goals: [], commitments: [], debts: [] };
 }
 
 function dataPath(dataDirectory: string): string {
@@ -94,7 +139,13 @@ export async function readPlanningData(dataDirectory: string): Promise<PlanningD
   if (Buffer.byteLength(contents, 'utf8') > MAX_PLANNING_FILE_BYTES) {
     throw new Error('Local planning data exceeds its permitted size.');
   }
-  return PlanningDataSchema.parse(JSON.parse(contents) as unknown);
+  const payload = JSON.parse(contents) as unknown;
+  const version = z.object({ version: z.number().int() }).passthrough().parse(payload).version;
+  if (version === 1) {
+    const legacy = LegacyPlanningDataSchema.parse(payload);
+    return { version: 2, goals: legacy.goals, commitments: legacy.commitments, debts: [] };
+  }
+  return PlanningDataSchema.parse(payload);
 }
 
 /** Validates and atomically replaces the app-owned planning file with private permissions. */

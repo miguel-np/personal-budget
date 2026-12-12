@@ -1,0 +1,104 @@
+import { expect, test } from '@playwright/test';
+
+const fixtureApi = 'http://127.0.0.1:3000';
+
+test.beforeEach(async ({ request }) => {
+  await request.post(fixtureApi + '/__test__/reset');
+});
+
+test('registers a debt and compares the deterministic repayment strategies locally', async ({ page }) => {
+  const debts: Array<Record<string, unknown>> = [];
+  let sequence = 1;
+
+  await page.route('**/api/v1/planning/debts**', async (route) => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const method = request.method();
+    const basePath = '/api/v1/planning/debts';
+
+    if (url.pathname === basePath && method === 'GET') {
+      return route.fulfill({ json: { data: { debts } } });
+    }
+    if (url.pathname === basePath && method === 'POST') {
+      const body = request.postDataJSON() as Record<string, unknown>;
+      const id = '00000000-0000-4000-8000-' + String(sequence++).padStart(12, '0');
+      const now = '2026-12-12T10:00:00.000Z';
+      const created = { ...body, id, status: 'active', createdAt: now, updatedAt: now };
+      debts.push(created);
+      return route.fulfill({ status: 201, json: { data: created } });
+    }
+    if (url.pathname.endsWith('/simulate') && method === 'POST') {
+      const body = request.postDataJSON() as { currency: string; startMonth: string; monthlyExtraMinor: number; horizonMonths: number; hybridFirstDebtId: string | null };
+      const scenario = (strategy: 'snowball' | 'avalanche' | 'hybrid', interest: number) => ({
+        strategy, status: 'paid_off', currency: body.currency, startMonth: body.startMonth,
+        horizonMonths: body.horizonMonths, monthsSimulated: 2,
+        initialBalanceMinor: 10_000, finalBalanceMinor: 0,
+        monthlyMinimumBudgetMinor: 1_000, monthlyExtraMinor: body.monthlyExtraMinor,
+        monthlyPaymentBudgetMinor: 1_000 + body.monthlyExtraMinor,
+        priorityOrder: [body.hybridFirstDebtId ?? String(debts[0]?.id)],
+        totalInterestAccruedMinor: interest, totalPrincipalAmortizedMinor: 10_000,
+        totalPaidMinor: 10_000 + interest, estimatedPayoffDate: '2027-01-31',
+        debts: [{
+          id: String(debts[0]?.id), name: String(debts[0]?.name), currency: body.currency,
+          initialBalanceMinor: 10_000, annualAprBps: 1_200, minimumPaymentMinor: 1_000,
+          finalBalanceMinor: 0, totalInterestAccruedMinor: interest,
+          totalPrincipalAmortizedMinor: 10_000, totalPaidMinor: 10_000 + interest,
+          estimatedPayoffDate: '2027-01-31',
+        }],
+        monthlySchedule: [
+          { month: body.startMonth, openingBalanceMinor: 10_000, interestAccruedMinor: Math.floor(interest / 2), minimumPaymentsMinor: 1_000, additionalPaymentsMinor: body.monthlyExtraMinor, totalPaidMinor: 1_000 + body.monthlyExtraMinor, principalAmortizedMinor: 1_000 + body.monthlyExtraMinor, closingBalanceMinor: 5_000 },
+          { month: '2027-01', openingBalanceMinor: 5_000, interestAccruedMinor: interest - Math.floor(interest / 2), minimumPaymentsMinor: 1_000, additionalPaymentsMinor: 4_000, totalPaidMinor: 5_000, principalAmortizedMinor: 5_000, closingBalanceMinor: 0 },
+        ],
+        assumptions: ['Interés mensual estimado sobre el saldo inicial.'],
+        warnings: [],
+      });
+      return route.fulfill({
+        json: {
+          data: {
+            currency: body.currency, startMonth: body.startMonth,
+            monthlyExtraMinor: body.monthlyExtraMinor, horizonMonths: body.horizonMonths,
+            debts, snowball: scenario('snowball', 150),
+            avalanche: scenario('avalanche', 100),
+            hybrid: body.hybridFirstDebtId ? scenario('hybrid', 120) : null,
+            assumptions: ['Interés mensual estimado sobre el saldo inicial.'],
+            warnings: [],
+          },
+        },
+      });
+    }
+    if (url.pathname.startsWith(basePath + '/') && method === 'PATCH') {
+      const id = url.pathname.split('/')[5];
+      const body = request.postDataJSON() as { status: 'active' | 'archived' };
+      const current = debts.find((debt) => debt.id === id);
+      if (!current) return route.fulfill({ status: 404, json: { error: { message: 'Not found' } } });
+      current.status = body.status;
+      return route.fulfill({ json: { data: current } });
+    }
+    return route.continue();
+  });
+
+  await page.goto('/planning');
+  await expect(page.getByRole('heading', { name: 'Planificador de deudas' })).toBeVisible();
+
+  await page.getByLabel('Nombre', { exact: true }).fill('Tarjeta sintética');
+  await page.getByLabel('Divisa', { exact: true }).fill('EUR');
+  await page.getByLabel('Saldo pendiente', { exact: true }).fill('100,00');
+  await page.getByLabel('APR nominal anual (%)', { exact: true }).fill('12,00');
+  await page.getByLabel('Pago mínimo mensual', { exact: true }).fill('10,00');
+  await page.getByRole('button', { name: 'Añadir deuda' }).click();
+
+  await expect(page.getByRole('article', { name: 'Tus deudas' }).getByText('Tarjeta sintética', { exact: true })).toBeVisible();
+  await page.getByLabel('Deuda inicial para la estrategia híbrida').selectOption({ label: 'Tarjeta sintética' });
+  await page.getByLabel('Importe adicional mensual').fill('5,00');
+  await page.getByRole('button', { name: 'Comparar las tres estrategias' }).click();
+
+  await expect(page.getByRole('button', { name: /Avalancha/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Deudas liquidadas' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Evolución mensual de la deuda' })).toBeVisible();
+  await expect(page.getByText('No se han guardado cambios ni ejecutado pagos.')).toBeVisible();
+  await page.getByLabel('Importe adicional mensual').fill('6,00');
+  await expect(page.getByRole('heading', { name: 'Deudas liquidadas' })).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Archivar', exact: true }).click();
+  await expect(page.getByText('Archivada · excluida de las simulaciones')).toBeVisible();
+});

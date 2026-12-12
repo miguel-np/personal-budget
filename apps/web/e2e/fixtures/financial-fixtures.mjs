@@ -1,4 +1,5 @@
 export function handlePlanningFixture({ res, url, currentMonthStart, now, iso, currencyPreferences, accounts, send }) {
+  if (url.pathname.endsWith('/debts')) return send(res, 200, { data: { debts: [] } });
       const month = url.searchParams.get('month') || currentMonthStart.slice(0, 7);
       const commitmentDate = new Date(now);
       commitmentDate.setDate(commitmentDate.getDate() + 5);

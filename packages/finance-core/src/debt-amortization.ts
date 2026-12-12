@@ -1,0 +1,400 @@
+export const MAX_DEBT_SIMULATION_HORIZON_MONTHS = 600;
+export const MAX_DEBT_PORTFOLIO_SIZE = 50;
+export const MAX_DEBT_ANNUAL_APR_BPS = 100_000;
+
+export type DebtRepaymentStrategy = 'snowball' | 'avalanche' | 'hybrid';
+export type DebtRepaymentStatus = 'paid_off' | 'horizon_exceeded' | 'non_convergent';
+
+export interface DebtAmortizationDebt {
+  readonly id: string;
+  readonly name: string;
+  readonly currency: string;
+  readonly balanceMinor: number;
+  /** Annual nominal APR in basis points: 1 bp = 0.01 percentage points. */
+  readonly annualAprBps: number;
+  readonly minimumPaymentMinor: number;
+}
+
+export interface DebtRepaymentInput {
+  readonly debts: readonly DebtAmortizationDebt[];
+  readonly currency: string;
+  /** First calendar month included in the projection, in YYYY-MM format. */
+  readonly startMonth: string;
+  readonly monthlyExtraMinor: number;
+  readonly horizonMonths: number;
+}
+
+export interface DebtRepaymentMonthlyRow {
+  readonly month: string;
+  readonly openingBalanceMinor: number;
+  readonly interestAccruedMinor: number;
+  readonly minimumPaymentsMinor: number;
+  /** Includes the user extra and minimum payments released by debts already paid off. */
+  readonly additionalPaymentsMinor: number;
+  readonly totalPaidMinor: number;
+  readonly principalAmortizedMinor: number;
+  readonly closingBalanceMinor: number;
+}
+
+export interface DebtRepaymentDebtResult {
+  readonly id: string;
+  readonly name: string;
+  readonly currency: string;
+  readonly initialBalanceMinor: number;
+  readonly annualAprBps: number;
+  readonly minimumPaymentMinor: number;
+  readonly finalBalanceMinor: number;
+  readonly totalInterestAccruedMinor: number;
+  readonly totalPrincipalAmortizedMinor: number;
+  readonly totalPaidMinor: number;
+  readonly estimatedPayoffDate: string | null;
+}
+
+export interface DebtRepaymentScenario {
+  readonly strategy: DebtRepaymentStrategy;
+  readonly status: DebtRepaymentStatus;
+  readonly currency: string;
+  readonly startMonth: string;
+  readonly horizonMonths: number;
+  readonly monthsSimulated: number;
+  readonly initialBalanceMinor: number;
+  readonly finalBalanceMinor: number;
+  readonly monthlyMinimumBudgetMinor: number;
+  readonly monthlyExtraMinor: number;
+  readonly monthlyPaymentBudgetMinor: number;
+  readonly priorityOrder: readonly string[];
+  readonly totalInterestAccruedMinor: number;
+  readonly totalPrincipalAmortizedMinor: number;
+  readonly totalPaidMinor: number;
+  readonly estimatedPayoffDate: string | null;
+  readonly debts: readonly DebtRepaymentDebtResult[];
+  readonly monthlySchedule: readonly DebtRepaymentMonthlyRow[];
+  readonly assumptions: readonly string[];
+  readonly warnings: readonly string[];
+}
+
+export interface DebtStrategyComparison {
+  readonly currency: string;
+  readonly startMonth: string;
+  readonly monthlyExtraMinor: number;
+  readonly horizonMonths: number;
+  readonly snowball: DebtRepaymentScenario;
+  readonly avalanche: DebtRepaymentScenario;
+  /** Null until the user explicitly selects the debt to liquidate first. */
+  readonly hybrid: DebtRepaymentScenario | null;
+  readonly assumptions: readonly string[];
+  readonly warnings: readonly string[];
+}
+
+interface MutableDebtState {
+  readonly debt: DebtAmortizationDebt;
+  balanceMinor: number;
+  totalInterestAccruedMinor: number;
+  totalPrincipalAmortizedMinor: number;
+  totalPaidMinor: number;
+  payoffDate: string | null;
+}
+
+function safeMinor(value: number, label: string): void {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw new RangeError(label + ' must be a non-negative safe integer in minor currency units.');
+  }
+}
+
+function addSafe(left: number, right: number, label: string): number {
+  const result = left + right;
+  safeMinor(result, label);
+  return result;
+}
+
+function compareText(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function monthIndex(month: string): number {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new RangeError('startMonth must use YYYY-MM.');
+  const year = Number(month.slice(0, 4));
+  if (year < 1900 || year > 9999) throw new RangeError('startMonth is outside the supported calendar range.');
+  return year * 12 + Number(month.slice(5, 7)) - 1;
+}
+
+function monthKey(index: number): string {
+  const year = Math.floor(index / 12);
+  const month = index % 12 + 1;
+  if (year < 1900 || year > 9999) throw new RangeError('Debt simulation horizon is outside supported calendar years.');
+  return String(year).padStart(4, '0') + '-' + String(month).padStart(2, '0');
+}
+
+function monthEndDate(month: string): string {
+  const [year, value] = month.split('-').map(Number);
+  return new Date(Date.UTC(year!, value!, 0)).toISOString().slice(0, 10);
+}
+
+function monthlyInterest(balanceMinor: number, annualAprBps: number): number {
+  const numerator = BigInt(balanceMinor) * BigInt(annualAprBps);
+  const denominator = 120_000n;
+  const rounded = (numerator + denominator / 2n) / denominator;
+  if (rounded > BigInt(Number.MAX_SAFE_INTEGER)) {
+    throw new RangeError('Estimated monthly interest exceeds the safe integer range.');
+  }
+  return Number(rounded);
+}
+
+function validateDebtRepaymentInput(input: DebtRepaymentInput): void {
+  if (!/^[A-Z]{3}$/.test(input.currency)) throw new RangeError('currency must be a three-letter uppercase code.');
+  monthIndex(input.startMonth);
+  safeMinor(input.monthlyExtraMinor, 'monthlyExtraMinor');
+  if (!Number.isInteger(input.horizonMonths) || input.horizonMonths < 1 ||
+      input.horizonMonths > MAX_DEBT_SIMULATION_HORIZON_MONTHS) {
+    throw new RangeError('horizonMonths must be an integer from 1 to ' + MAX_DEBT_SIMULATION_HORIZON_MONTHS + '.');
+  }
+  if (input.debts.length < 1 || input.debts.length > MAX_DEBT_PORTFOLIO_SIZE) {
+    throw new RangeError('A debt simulation must contain between 1 and ' + MAX_DEBT_PORTFOLIO_SIZE + ' debts.');
+  }
+  const ids = new Set<string>();
+  for (const debt of input.debts) {
+    if (!debt.id || debt.id.length > 128 || ids.has(debt.id)) throw new RangeError('Debt IDs must be non-empty, unique values.');
+    ids.add(debt.id);
+    if (!debt.name.trim() || debt.name.trim().length > 100) throw new RangeError('Debt name must contain 1 to 100 characters.');
+    if (debt.currency !== input.currency) throw new RangeError('All debts in a simulation must use the selected currency.');
+    if (!/^[A-Z]{3}$/.test(debt.currency)) throw new RangeError('Debt currency must be a three-letter uppercase code.');
+    safeMinor(debt.balanceMinor, 'balanceMinor');
+    safeMinor(debt.minimumPaymentMinor, 'minimumPaymentMinor');
+    if (!Number.isInteger(debt.annualAprBps) || debt.annualAprBps < 0 ||
+        debt.annualAprBps > MAX_DEBT_ANNUAL_APR_BPS) {
+      throw new RangeError('annualAprBps must be an integer from 0 to ' + MAX_DEBT_ANNUAL_APR_BPS + '.');
+    }
+  }
+}
+
+function orderDebtPriority(
+  debts: readonly DebtAmortizationDebt[],
+  strategy: DebtRepaymentStrategy,
+  firstDebt: DebtAmortizationDebt | undefined,
+): DebtAmortizationDebt[] {
+  return [...debts].sort((left, right) => {
+    if (strategy === 'hybrid' && left.id === firstDebt?.id) return right.id === firstDebt?.id ? 0 : -1;
+    if (strategy === 'hybrid' && right.id === firstDebt?.id) return 1;
+    if (strategy === 'snowball') {
+      return left.balanceMinor - right.balanceMinor ||
+        right.annualAprBps - left.annualAprBps || compareText(left.id, right.id);
+    }
+    return right.annualAprBps - left.annualAprBps ||
+      left.balanceMinor - right.balanceMinor || compareText(left.id, right.id);
+  });
+}
+
+interface DebtPeriodSimulation {
+  readonly monthlySchedule: readonly DebtRepaymentMonthlyRow[];
+  readonly warnings: Set<string>;
+  readonly totalInterest: number;
+  readonly totalPrincipal: number;
+  readonly totalPaid: number;
+  readonly estimatedPayoffDate: string | null;
+}
+
+function simulateDebtPeriods(
+  input: DebtRepaymentInput,
+  state: MutableDebtState[],
+  priority: readonly DebtAmortizationDebt[],
+  paymentBudget: number,
+): DebtPeriodSimulation {
+  const monthlySchedule: DebtRepaymentMonthlyRow[] = [];
+  const warnings = new Set<string>();
+  let totalInterest = 0;
+  let totalPrincipal = 0;
+  let totalPaid = 0;
+  let estimatedPayoffDate: string | null = null;
+  const startIndex = monthIndex(input.startMonth);
+
+  for (let period = 0; period < input.horizonMonths; period += 1) {
+    const month = monthKey(startIndex + period);
+    const openingBalance = state.reduce((sum, item) => addSafe(sum, item.balanceMinor, 'opening portfolio balance'), 0);
+    const interestById = new Map<string, number>();
+    const minimumPaidById = new Map<string, number>();
+    const additionalPaidById = new Map<string, number>();
+    let interestThisMonth = 0;
+    let minimumPaidThisMonth = 0;
+
+    for (const item of state) {
+      const interest = monthlyInterest(item.balanceMinor, item.debt.annualAprBps);
+      const due = addSafe(item.balanceMinor, interest, 'debt balance including interest');
+      const minimumPaid = Math.min(item.debt.minimumPaymentMinor, due);
+      item.balanceMinor = due - minimumPaid;
+      item.totalInterestAccruedMinor = addSafe(item.totalInterestAccruedMinor, interest, 'debt accrued interest');
+      interestById.set(item.debt.id, interest);
+      minimumPaidById.set(item.debt.id, minimumPaid);
+      additionalPaidById.set(item.debt.id, 0);
+      interestThisMonth = addSafe(interestThisMonth, interest, 'monthly accrued interest');
+      minimumPaidThisMonth = addSafe(minimumPaidThisMonth, minimumPaid, 'monthly minimum payments');
+      if (item.debt.minimumPaymentMinor < interest && item.debt.balanceMinor > 0) {
+        warnings.add('El pago mínimo por sí solo no cubre el interés estimado de «' + item.debt.name + '» en algunos periodos; revisa si la asignación adicional compensa la diferencia.');
+      }
+    }
+
+    // The total budget stays constant. Minimum payments released by a debt
+    // paid in full become available to the next debt in the same period.
+    let additionalPool = paymentBudget - minimumPaidThisMonth;
+    for (const debt of priority) {
+      if (additionalPool <= 0) break;
+      const item = state.find((candidate) => candidate.debt.id === debt.id)!;
+      if (item.balanceMinor <= 0) continue;
+      const paid = Math.min(item.balanceMinor, additionalPool);
+      item.balanceMinor -= paid;
+      additionalPaidById.set(debt.id, paid);
+      additionalPool -= paid;
+    }
+
+    let principalThisMonth = 0;
+    let paidThisMonth = minimumPaidThisMonth;
+    for (const item of state) {
+      const minimumPaid = minimumPaidById.get(item.debt.id)!;
+      const additionalPaid = additionalPaidById.get(item.debt.id)!;
+      const paid = addSafe(minimumPaid, additionalPaid, 'debt monthly payment');
+      const interest = interestById.get(item.debt.id)!;
+      const interestCovered = Math.min(paid, interest);
+      const principalPaid = Math.max(0, paid - interestCovered);
+      item.totalPaidMinor = addSafe(item.totalPaidMinor, paid, 'debt total paid');
+      item.totalPrincipalAmortizedMinor = addSafe(item.totalPrincipalAmortizedMinor, principalPaid, 'debt principal amortized');
+      principalThisMonth = addSafe(principalThisMonth, principalPaid, 'monthly principal amortized');
+      paidThisMonth = addSafe(paidThisMonth, additionalPaid, 'monthly total paid');
+      if (item.balanceMinor === 0 && item.payoffDate === null && paid > 0) {
+        item.payoffDate = monthEndDate(month);
+      }
+    }
+    totalInterest = addSafe(totalInterest, interestThisMonth, 'portfolio accrued interest');
+    totalPrincipal = addSafe(totalPrincipal, principalThisMonth, 'portfolio principal amortized');
+    totalPaid = addSafe(totalPaid, paidThisMonth, 'portfolio total paid');
+    const closingBalance = state.reduce((sum, item) => addSafe(sum, item.balanceMinor, 'closing portfolio balance'), 0);
+    monthlySchedule.push({
+      month, openingBalanceMinor: openingBalance, interestAccruedMinor: interestThisMonth,
+      minimumPaymentsMinor: minimumPaidThisMonth,
+      additionalPaymentsMinor: paidThisMonth - minimumPaidThisMonth,
+      totalPaidMinor: paidThisMonth, principalAmortizedMinor: principalThisMonth,
+      closingBalanceMinor: closingBalance,
+    });
+    if (closingBalance === 0) {
+      estimatedPayoffDate = monthEndDate(month);
+      break;
+    }
+  }
+
+  return { monthlySchedule, warnings, totalInterest, totalPrincipal, totalPaid, estimatedPayoffDate };
+}
+
+/**
+ * Simulates one repayment strategy using exact integer arithmetic for all money
+ * and interest calculations. Interest is accrued on the opening balance, then
+ * minimum payments are applied, then the remaining fixed monthly budget is
+ * distributed according to a stable priority order.
+ */
+export function simulateDebtRepayment(
+  input: DebtRepaymentInput,
+  strategy: DebtRepaymentStrategy,
+  hybridFirstDebtId?: string | null,
+): DebtRepaymentScenario {
+  validateDebtRepaymentInput(input);
+  if (!['snowball', 'avalanche', 'hybrid'].includes(strategy)) {
+    throw new RangeError('Unsupported debt repayment strategy.');
+  }
+  const firstDebt = strategy === 'hybrid'
+    ? input.debts.find((debt) => debt.id === hybridFirstDebtId)
+    : undefined;
+  if (strategy === 'hybrid' && !firstDebt) {
+    throw new RangeError('Hybrid repayment requires an explicitly selected active debt.');
+  }
+
+  const debts = [...input.debts];
+  const minimumBudget = debts.filter((debt) => debt.balanceMinor > 0).reduce((total, debt) => addSafe(total, debt.minimumPaymentMinor, 'monthly minimum budget'), 0);
+  const paymentBudget = addSafe(minimumBudget, input.monthlyExtraMinor, 'monthly payment budget');
+  const state = [...debts].sort((left, right) => compareText(left.id, right.id)).map((debt): MutableDebtState => ({
+    debt, balanceMinor: debt.balanceMinor, totalInterestAccruedMinor: 0,
+    totalPrincipalAmortizedMinor: 0, totalPaidMinor: 0, payoffDate: null,
+  }));
+  const initialBalance = debts.reduce((total, debt) => addSafe(total, debt.balanceMinor, 'initial portfolio balance'), 0);
+  const priority = orderDebtPriority(debts, strategy, firstDebt);
+
+  if (initialBalance === 0) {
+    return {
+      strategy, status: 'paid_off', currency: input.currency, startMonth: input.startMonth,
+      horizonMonths: input.horizonMonths, monthsSimulated: 0, initialBalanceMinor: 0,
+      finalBalanceMinor: 0, monthlyMinimumBudgetMinor: minimumBudget,
+      monthlyExtraMinor: input.monthlyExtraMinor, monthlyPaymentBudgetMinor: paymentBudget,
+      priorityOrder: priority.map((debt) => debt.id),
+      totalInterestAccruedMinor: 0, totalPrincipalAmortizedMinor: 0, totalPaidMinor: 0,
+      estimatedPayoffDate: null,
+      debts: state.map((item) => ({
+        id: item.debt.id, name: item.debt.name, currency: item.debt.currency,
+        initialBalanceMinor: item.debt.balanceMinor, annualAprBps: item.debt.annualAprBps,
+        minimumPaymentMinor: item.debt.minimumPaymentMinor, finalBalanceMinor: 0,
+        totalInterestAccruedMinor: 0, totalPrincipalAmortizedMinor: 0,
+        totalPaidMinor: 0, estimatedPayoffDate: null,
+      })),
+      monthlySchedule: [], assumptions: debtRepaymentAssumptions(), warnings: [],
+    };
+  }
+
+  const simulation = simulateDebtPeriods(input, state, priority, paymentBudget);
+  const { monthlySchedule, warnings, totalInterest, totalPrincipal, totalPaid, estimatedPayoffDate } = simulation;
+  const finalBalance = state.reduce((sum, item) => addSafe(sum, item.balanceMinor, 'final portfolio balance'), 0);
+  const status: DebtRepaymentStatus = finalBalance === 0
+    ? 'paid_off'
+    : finalBalance >= initialBalance ? 'non_convergent' : 'horizon_exceeded';
+  if (status === 'non_convergent') {
+    warnings.add('El saldo total no disminuye dentro del horizonte simulado. Revisa los pagos mínimos y el importe adicional.');
+  } else if (status === 'horizon_exceeded') {
+    warnings.add('Quedan saldos pendientes al terminar el horizonte simulado de ' + input.horizonMonths + ' meses.');
+  }
+
+  return {
+    strategy, status, currency: input.currency, startMonth: input.startMonth,
+    horizonMonths: input.horizonMonths, monthsSimulated: monthlySchedule.length,
+    initialBalanceMinor: initialBalance, finalBalanceMinor: finalBalance,
+    monthlyMinimumBudgetMinor: minimumBudget, monthlyExtraMinor: input.monthlyExtraMinor,
+    monthlyPaymentBudgetMinor: paymentBudget, priorityOrder: priority.map((debt) => debt.id),
+    totalInterestAccruedMinor: totalInterest,
+    totalPrincipalAmortizedMinor: totalPrincipal, totalPaidMinor: totalPaid,
+    estimatedPayoffDate,
+    debts: state.map((item) => ({
+      id: item.debt.id, name: item.debt.name, currency: item.debt.currency,
+      initialBalanceMinor: item.debt.balanceMinor, annualAprBps: item.debt.annualAprBps,
+      minimumPaymentMinor: item.debt.minimumPaymentMinor, finalBalanceMinor: item.balanceMinor,
+      totalInterestAccruedMinor: item.totalInterestAccruedMinor,
+      totalPrincipalAmortizedMinor: item.totalPrincipalAmortizedMinor,
+      totalPaidMinor: item.totalPaidMinor, estimatedPayoffDate: item.payoffDate,
+    })),
+    monthlySchedule, assumptions: debtRepaymentAssumptions(), warnings: [...warnings],
+  };
+}
+
+export function compareDebtRepaymentStrategies(
+  input: DebtRepaymentInput,
+  hybridFirstDebtId?: string | null,
+): DebtStrategyComparison {
+  validateDebtRepaymentInput(input);
+  const snowball = simulateDebtRepayment(input, 'snowball');
+  const avalanche = simulateDebtRepayment(input, 'avalanche');
+  const hybrid = hybridFirstDebtId
+    ? simulateDebtRepayment(input, 'hybrid', hybridFirstDebtId)
+    : null;
+  return {
+    currency: input.currency, startMonth: input.startMonth,
+    monthlyExtraMinor: input.monthlyExtraMinor, horizonMonths: input.horizonMonths,
+    snowball, avalanche, hybrid,
+    assumptions: debtRepaymentAssumptions(),
+    warnings: hybrid === null
+      ? ['La estrategia híbrida requiere elegir expresamente una deuda inicial.']
+      : [],
+  };
+}
+
+function debtRepaymentAssumptions(): readonly string[] {
+  return [
+    'El interés estimado se calcula mensualmente sobre el saldo al inicio del periodo: APR nominal anual / 12.',
+    'El interés se redondea una vez por deuda y mes a la unidad monetaria menor más próxima; los empates se redondean hacia arriba.',
+    'El interés se aplica antes de los pagos mínimos y del pago adicional; cada pago cubre primero el interés acumulado y después el principal.',
+    'El presupuesto mensual total permanece constante: suma de los pagos mínimos iniciales más el importe adicional indicado. Las cuotas liberadas se redistribuyen a la deuda prioritaria.',
+    'El pago final se limita al saldo pendiente; la fecha estimada corresponde al último día del mes de liquidación.',
+    'No se modelan comisiones, nuevas disposiciones, impagos, tipos variables, promociones ni condiciones contractuales especiales.',
+  ];
+}
