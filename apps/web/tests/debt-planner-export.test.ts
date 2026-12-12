@@ -49,6 +49,7 @@ function scenario(overrides: Partial<DebtRepaymentScenario> = {}): DebtRepayment
       currency: 'KWD',
       initialBalanceMinor: 12_345,
       annualAprBps: 1_200,
+      rateChanges: [{ effectiveMonth: '2027-02', annualAprBps: 2_400 }],
       minimumPaymentMinor: 1_000,
       finalBalanceMinor: 0,
       totalInterestAccruedMinor: 246,
@@ -65,6 +66,7 @@ function scenario(overrides: Partial<DebtRepaymentScenario> = {}): DebtRepayment
       totalPaidMinor: 1_200,
       principalAmortizedMinor: 1_077,
       closingBalanceMinor: 11_268,
+      appliedAprByDebt: [{ debtId: 'synthetic-debt-001', debtName: 'Deuda sintética', annualAprBps: 1_200 }],
     }, {
       month: '2027-02',
       openingBalanceMinor: 11_268,
@@ -74,6 +76,7 @@ function scenario(overrides: Partial<DebtRepaymentScenario> = {}): DebtRepayment
       totalPaidMinor: 11_391,
       principalAmortizedMinor: 11_268,
       closingBalanceMinor: 0,
+      appliedAprByDebt: [{ debtId: 'synthetic-debt-001', debtName: 'Deuda sintética', annualAprBps: 2_400 }],
     }],
     assumptions: ['Interés nominal mensualizado sobre el saldo inicial.'],
     warnings: ['El pago mínimo por sí solo no cubre el interés estimado.'],
@@ -86,6 +89,8 @@ describe('debt schedule CSV export', () => {
     const csv = buildDebtScheduleCsv(scenario(), 'avalanche');
     expect(csv.startsWith('\uFEFF')).toBe(true);
     expect(csv).toContain('"Estrategia";"Estado";"Divisa";"Mes"');
+    expect(csv).toContain('"APR aplicado por deuda"');
+    expect(csv).toContain('"Deuda sintética: 12.00 %"');
     expect(csv).toContain('"Avalancha";"Deudas liquidadas";"KWD";"2027-01"');
     expect(csv).toContain('"12,345";"0,123";"1,000";"0,200";"1,077";"1,200";"11,268"');
     expect(csv).toContain('"Pagos mínimos (KWD)"');
@@ -195,10 +200,10 @@ describe('debt schedule XLSX export', () => {
     ]);
     expect(workbook[0]?.rows[1]).toEqual(['Estrategia', 'Híbrida']);
     expect(workbook[1]?.rows[1]).toEqual([
-      '2027-01', 12.345, 0.123, 1, 0.2, 1.077, 1.2, 11.268,
+      '2027-01', 'Deuda sintética: 12.00 %', 12.345, 0.123, 1, 0.2, 1.077, 1.2, 11.268,
     ]);
     expect(workbook[2]?.rows[1]).toEqual([
-      'Deuda sintética', 'KWD', 12.345, 12, 1, 0.246, 12.345, 12.591, 0, '2027-02-28',
+      'Deuda sintética', 'KWD', 12.345, 12, '2027-02: 24.00 %', 1, 0.246, 12.345, 12.591, 0, '2027-02-28',
     ]);
     expect(workbook[3]?.rows.slice(1)).toEqual([
       ['Supuesto', 'Interés nominal mensualizado sobre el saldo inicial.'],
@@ -212,6 +217,7 @@ describe('debt schedule XLSX export', () => {
     expect(workbookXml).toContain('name="Por deuda"');
     expect(workbookXml).toContain('name="Supuestos"');
     const calendarXml = files.get('xl/worksheets/sheet2.xml') ?? '';
+    expect(calendarXml).toContain('APR aplicado por deuda');
     expect(calendarXml).toContain('<autoFilter ref="A1:H3"/>');
     expect(calendarXml).toContain('<v>12.345</v>');
     expect(calendarXml).not.toMatch(/<f(?:\s|>)/i);
