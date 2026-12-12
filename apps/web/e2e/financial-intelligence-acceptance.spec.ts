@@ -168,3 +168,22 @@ test('dashboard explains partial finding coverage separately from service errors
   const coverageNotice = page.getByRole('status').filter({ hasText: 'Cobertura parcial del análisis' });
   await expect(coverageNotice).toContainText('El historial comparable disponible es parcial.');
 });
+
+test('dashboard preserves current commitments when the next-month planning request fails', async ({ page }) => {
+  await page.route('**/api/v1/planning**', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.searchParams.has('month')) {
+      await route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: { code: 'SYNTHETIC_FAILURE', message: 'El siguiente mes no está disponible.' } }),
+      });
+      return;
+    }
+    await route.continue();
+  });
+  await page.goto('/');
+  await expect(page.getByText('Compromiso sintético')).toBeVisible();
+  const planningWarning = page.getByRole('status').filter({ hasText: 'Limitaciones de la previsión' });
+  await expect(planningWarning).toContainText('No se pudo cargar el mes siguiente; la agenda muestra solo los datos disponibles.');
+});
