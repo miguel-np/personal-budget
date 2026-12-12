@@ -164,6 +164,29 @@ function monthlyInterest(balanceMinor: number, annualAprBps: number): number {
   return Number(rounded);
 }
 
+function validateScheduledAprChanges(changes: readonly DebtAprChange[] | undefined): void {
+  const scheduled = changes ?? [];
+  if (scheduled.length > MAX_DEBT_SIMULATION_HORIZON_MONTHS) {
+    throw new RangeError('rateChanges cannot contain more than ' + MAX_DEBT_SIMULATION_HORIZON_MONTHS + ' entries.');
+  }
+  let previousMonth = '';
+  for (const change of scheduled) {
+    try {
+      monthIndex(change.effectiveMonth);
+    } catch {
+      throw new RangeError('rateChanges effectiveMonth must be a valid YYYY-MM calendar month.');
+    }
+    if (change.effectiveMonth <= previousMonth) {
+      throw new RangeError('rateChanges must use unique effective months in ascending order.');
+    }
+    if (!Number.isInteger(change.annualAprBps) || change.annualAprBps < 0 ||
+        change.annualAprBps > MAX_DEBT_ANNUAL_APR_BPS) {
+      throw new RangeError('rateChanges APR must be an integer from 0 to ' + MAX_DEBT_ANNUAL_APR_BPS + '.');
+    }
+    previousMonth = change.effectiveMonth;
+  }
+}
+
 function validateDebtRepaymentInput(input: DebtRepaymentInput): void {
   if (!/^[A-Z]{3}$/.test(input.currency)) throw new RangeError('currency must be a three-letter uppercase code.');
   monthIndex(input.startMonth);
@@ -188,26 +211,7 @@ function validateDebtRepaymentInput(input: DebtRepaymentInput): void {
         debt.annualAprBps > MAX_DEBT_ANNUAL_APR_BPS) {
       throw new RangeError('annualAprBps must be an integer from 0 to ' + MAX_DEBT_ANNUAL_APR_BPS + '.');
     }
-    const changes = debt.rateChanges ?? [];
-    if (changes.length > MAX_DEBT_SIMULATION_HORIZON_MONTHS) {
-      throw new RangeError('rateChanges cannot contain more than ' + MAX_DEBT_SIMULATION_HORIZON_MONTHS + ' entries.');
-    }
-    let previousMonth = '';
-    for (const change of changes) {
-      try {
-        monthIndex(change.effectiveMonth);
-      } catch {
-        throw new RangeError('rateChanges effectiveMonth must be a valid YYYY-MM calendar month.');
-      }
-      if (change.effectiveMonth <= previousMonth) {
-        throw new RangeError('rateChanges must use unique effective months in ascending order.');
-      }
-      if (!Number.isInteger(change.annualAprBps) || change.annualAprBps < 0 ||
-          change.annualAprBps > MAX_DEBT_ANNUAL_APR_BPS) {
-        throw new RangeError('rateChanges APR must be an integer from 0 to ' + MAX_DEBT_ANNUAL_APR_BPS + '.');
-      }
-      previousMonth = change.effectiveMonth;
-    }
+    validateScheduledAprChanges(debt.rateChanges);
   }
 }
 
