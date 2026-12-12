@@ -140,7 +140,7 @@ export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependenci
       if (query.provider === 'openai') {
         const provider = aiProviderRegistry.get('openai');
         const status = await provider.status(requestAbort.signal);
-        if (status.status !== 'available') {
+        if (status.status !== 'available' && status.status !== 'configured') {
           return reply.code(503).send({
             error: { code: 'AI_PROVIDER_UNAVAILABLE', message: 'OpenAI no está configurado o no se encuentra disponible. Comprueba el proveedor y el modelo en la configuración local.' },
           });
