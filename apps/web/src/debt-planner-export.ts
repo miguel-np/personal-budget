@@ -1,5 +1,6 @@
 import type { DebtRepaymentScenario, Strategy } from './debt-planner-contract.js';
 import {
+  currencyMinorUnitExponent,
   exportDateStamp,
   minorUnitsToMajor,
   serializeCsv,
@@ -40,6 +41,19 @@ function major(amountMinor: number, currency: string): number {
   return minorUnitsToMajor(amountMinor, currency);
 }
 
+function csvAmount(amountMinor: number, currency: string): string {
+  if (!Number.isSafeInteger(amountMinor) || amountMinor < 0) {
+    throw new RangeError('El importe exportado debe ser un entero no negativo en unidades menores.');
+  }
+  const digits = currencyMinorUnitExponent(currency);
+  const scale = 10n ** BigInt(digits);
+  const amount = BigInt(amountMinor);
+  const whole = (amount / scale).toString();
+  if (digits === 0) return whole;
+  const fraction = (amount % scale).toString().padStart(digits, '0');
+  return whole + ',' + fraction;
+}
+
 function currencyColumn(label: string, currency: string): string {
   return label + ' (' + currency + ')';
 }
@@ -68,13 +82,13 @@ export function buildDebtScheduleCsv(
     statusLabel(scenario.status),
     scenario.currency,
     row.month,
-    major(row.openingBalanceMinor, scenario.currency),
-    major(row.interestAccruedMinor, scenario.currency),
-    major(row.minimumPaymentsMinor, scenario.currency),
-    major(row.additionalPaymentsMinor, scenario.currency),
-    major(row.principalAmortizedMinor, scenario.currency),
-    major(row.totalPaidMinor, scenario.currency),
-    major(row.closingBalanceMinor, scenario.currency),
+    csvAmount(row.openingBalanceMinor, scenario.currency),
+    csvAmount(row.interestAccruedMinor, scenario.currency),
+    csvAmount(row.minimumPaymentsMinor, scenario.currency),
+    csvAmount(row.additionalPaymentsMinor, scenario.currency),
+    csvAmount(row.principalAmortizedMinor, scenario.currency),
+    csvAmount(row.totalPaidMinor, scenario.currency),
+    csvAmount(row.closingBalanceMinor, scenario.currency),
   ]);
   return serializeCsv(headers, rows, [0, 1, 2, 3]);
 }
@@ -83,6 +97,7 @@ export function buildDebtScheduleCsv(
 export function buildDebtScheduleWorkbook(
   scenario: DebtRepaymentScenario,
   strategy: Strategy,
+  additionalWarnings: readonly string[] = [],
 ): readonly XlsxSheet[] {
   assertExportable(scenario);
   const currency = scenario.currency;
@@ -160,7 +175,7 @@ export function buildDebtScheduleWorkbook(
   const noteRows: XlsxCellValue[][] = [
     ['Tipo', 'Detalle'],
     ...scenario.assumptions.map((item) => ['Supuesto', item]),
-    ...scenario.warnings.map((item) => ['Advertencia', item]),
+    ...[...new Set([...additionalWarnings, ...scenario.warnings])].map((item) => ['Advertencia', item]),
   ];
   if (noteRows.length === 1) noteRows.push(['Estado', 'Sin advertencias ni supuestos adicionales.']);
 
