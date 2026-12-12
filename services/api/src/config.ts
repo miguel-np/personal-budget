@@ -97,7 +97,7 @@ const EnvironmentSchema = z.object({
   AI_CATEGORY_CLASSIFICATION_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   AI_CATEGORY_CLASSIFICATION_INCLUDE_PAYEE: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
   OLLAMA_REQUEST_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(180).default(120),
-  OPENAI_API_KEY: z.preprocess((value) => typeof value === 'string' && value.trim() === '' ? undefined : value, z.string().trim().min(1).max(4_096).optional()),
+  OPENAI_API_KEY: z.preprocess((value) => typeof value === 'string' && value.trim() === '' ? undefined : value, z.string().trim().min(1).max(4_096).refine((value) => !/[\\u0000-\\u001f\\u007f]/u.test(value), 'OPENAI_API_KEY must not contain control characters.').optional()),
   OPENAI_MODEL: z.preprocess((value) => typeof value === 'string' && value.trim() === '' ? undefined : value, z.string().trim().min(1).max(128).optional()),
   OPENAI_REQUEST_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(120).default(45),
   OPENAI_MAX_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).max(120).default(10),
