@@ -48,6 +48,29 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ AI_CATEGORY_CLASSIFICATION_ENABLED: 'yes' })).toThrow();
   });
 
+  it('keeps OpenAI unconfigured by default and validates optional backend credentials', () => {
+    expect(loadConfig({})).toMatchObject({
+      openAiApiKey: undefined,
+      openAiModel: undefined,
+      openAiTimeoutMs: 45_000,
+    });
+    expect(loadConfig({
+      OPENAI_API_KEY: '  synthetic-api-key  ',
+      OPENAI_MODEL: '  synthetic-model  ',
+      OPENAI_REQUEST_TIMEOUT_SECONDS: '60',
+    })).toMatchObject({
+      openAiApiKey: 'synthetic-api-key',
+      openAiModel: 'synthetic-model',
+      openAiTimeoutMs: 60_000,
+    });
+    expect(loadConfig({ OPENAI_API_KEY: '', OPENAI_MODEL: '' })).toMatchObject({
+      openAiApiKey: undefined, openAiModel: undefined,
+    });
+    for (const value of ['0', '121', '1.5', 'NaN']) {
+      expect(() => loadConfig({ OPENAI_REQUEST_TIMEOUT_SECONDS: value })).toThrow();
+    }
+  });
+
   it('rejects remote Ollama endpoints and invalid timeout values', () => {
     expect(() => loadConfig({ OLLAMA_BASE_URL: 'https://ollama.example.com' })).toThrow();
     expect(() => loadConfig({ OLLAMA_REQUEST_TIMEOUT_SECONDS: '0' })).toThrow();
