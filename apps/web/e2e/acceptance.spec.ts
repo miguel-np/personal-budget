@@ -311,7 +311,8 @@ test('Actual not configured is actionable and the financial UI works without Oll
   await request.post(fixtureApi + '/__test__/reset');
   await page.goto('/assistant');
   await expect(page.getByRole('heading', { name: 'Asistente financiero' })).toBeVisible();
-  await expect(page.getByText('El asistente no está disponible')).toBeVisible();
+  await expect(page.getByLabel('Proveedor de IA')).toHaveValue('');
+  await expect(page.getByRole('option', { name: /OpenAI API · Sin configurar/ })).toBeVisible();
 });
 
 test('controlled web research requires per-query consent and shows official source links', async ({ page }) => {
