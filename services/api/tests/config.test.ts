@@ -31,6 +31,15 @@ describe('loadConfig', () => {
     expect(config.ollamaBaseURL).toBe('http://127.0.0.1:11434');
     expect(config.ollamaTimeoutMs).toBe(120_000);
   });
+  it('configures a bounded OpenAI request ceiling independently from the account spending limit', () => {
+    expect(loadConfig({}).openAiMaxRequestsPerMinute).toBe(10);
+    expect(loadConfig({ OPENAI_MAX_REQUESTS_PER_MINUTE: '1' }).openAiMaxRequestsPerMinute).toBe(1);
+    expect(loadConfig({ OPENAI_MAX_REQUESTS_PER_MINUTE: '120' }).openAiMaxRequestsPerMinute).toBe(120);
+    for (const value of ['0', '-1', '1.5', '121', 'NaN']) {
+      expect(() => loadConfig({ OPENAI_MAX_REQUESTS_PER_MINUTE: value })).toThrow();
+    }
+  });
+
   it('keeps hybrid category classification opt-in and allows disabling payee names', () => {
     expect(loadConfig({})).toMatchObject({
       aiCategoryClassificationEnabled: false,
