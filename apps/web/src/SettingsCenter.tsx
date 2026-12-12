@@ -153,11 +153,13 @@ export function SettingsCenter(props: SettingsCenterProps) {
       results.push({
         label: 'OpenAI API',
         detail: openAiStatus === 'available'
-          ? 'Proveedor configurado y modelo accesible. Las consultas cloud solo admiten contenido público o sintético.'
-          : openAiStatus === 'not_configured'
+          ? 'OpenAI ha completado una consulta correctamente. Las consultas cloud solo admiten contenido público o sintético.'
+          : openAiStatus === 'configured'
+            ? 'Configurado. La conexión se comprobará solo cuando el usuario seleccione OpenAI y envíe una consulta.'
+            : openAiStatus === 'not_configured'
             ? 'Sin configurar. Añade OPENAI_API_KEY y OPENAI_MODEL a .env; la clave permanece en backend.'
             : 'Configurado, pero no se pudo validar la conexión o el modelo.',
-        state: openAiStatus === 'available' ? 'ok' : 'warning',
+        state: openAiStatus === 'available' || openAiStatus === 'configured' ? 'ok' : 'warning',
       });
     } catch (error) {
       results.push({ label: 'Asistente local', detail: error instanceof Error ? error.message : 'No se pudo consultar el estado del asistente.', state: 'warning' });
