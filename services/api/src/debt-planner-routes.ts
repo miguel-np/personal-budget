@@ -112,7 +112,7 @@ export async function registerDebtPlannerRoutes(
         .map((item) => ({
           id: item.id, name: item.name, currency: item.currency,
           balanceMinor: item.balanceMinor, annualAprBps: item.annualAprBps,
-          minimumPaymentMinor: item.minimumPaymentMinor,
+          minimumPaymentMinor: item.minimumPaymentMinor, rateChanges: item.rateChanges,
         }));
       if (debts.length === 0) {
         return reply.code(409).send({
