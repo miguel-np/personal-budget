@@ -82,6 +82,8 @@ describe('provider-independent privacy policy', () => {
   });
 
   it.each([
+    'OPENAI_API_KEY=synthetic-secret-value-123456',
+    'Authorization: Bearer synthetic-secret-value-123456',
     'Contact me at private.person@example.test',
     'The identifier is 12345678Z',
     'The account is ES91 2100 0418 4502 0005 1332',
@@ -112,6 +114,7 @@ describe('provider-independent privacy policy', () => {
       destination: 'remote',
       purpose: 'public-search',
       segments: [segment('Mis ingresos son 3200 EUR y mis gastos 2750 EUR.', 'public', 'untrusted')],
+      segments: [segment('My income is $3,200 and my expenses are $2,750.', 'public', 'untrusted')],
     });
     expect(decision.allowed).toBe(false);
     expect(decision.reasons).toContain('sensitive_pattern_detected');
