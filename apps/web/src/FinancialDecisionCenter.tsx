@@ -131,13 +131,21 @@ export function FinancialDecisionCenter({
       const current = await fetchPlanning();
       const nextMonth = new Date(current.asOfDate.slice(0, 7) + '-01T00:00:00.000Z');
       nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1);
-      const next = await fetchPlanning('?month=' + nextMonth.toISOString().slice(0, 7));
-      return {
-        ...current,
-        calendarItems: [...new Map([...current.calendarItems, ...next.calendarItems].map((item) => [item.id, item])).values()]
-          .sort((left, right) => left.date.localeCompare(right.date)),
-        warnings: [...new Set([...current.warnings, ...next.warnings])],
-      };
+      try {
+        const next = await fetchPlanning('?month=' + nextMonth.toISOString().slice(0, 7));
+        return {
+          ...current,
+          calendarItems: [...new Map([...current.calendarItems, ...next.calendarItems].map((item) => [item.id, item])).values()]
+            .sort((left, right) => left.date.localeCompare(right.date)),
+          warnings: [...new Set([...current.warnings, ...next.warnings])],
+        };
+      } catch (cause: unknown) {
+        if (controller.signal.aborted) throw cause;
+        return {
+          ...current,
+          warnings: [...new Set([...current.warnings, 'No se pudo cargar el mes siguiente; la agenda muestra solo los datos disponibles.'])],
+        };
+      }
     };
 
     void fetchFindings()
