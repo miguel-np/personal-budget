@@ -1,0 +1,68 @@
+export interface DebtRateChangeDraft {
+  effectiveMonth: string;
+  annualApr: string;
+}
+
+interface DebtAprScheduleEditorProps {
+  changes: readonly DebtRateChangeDraft[];
+  disabled: boolean;
+  onChange: (index: number, field: keyof DebtRateChangeDraft, value: string) => void;
+  onAdd: () => void;
+  onRemove: (index: number) => void;
+}
+
+export function DebtAprScheduleEditor({
+  changes,
+  disabled,
+  onChange,
+  onAdd,
+  onRemove,
+}: DebtAprScheduleEditorProps) {
+  return (
+    <fieldset className="debt-rate-schedule">
+      <legend>Cambios programados de APR</legend>
+      <p className="field-help">
+        Añade las fechas y tipos nominales que indique el contrato. Cada cambio se aplica desde el primer día del mes indicado.
+      </p>
+      {changes.map((change, index) => (
+        <div className="debt-rate-change-row" key={index}>
+          <label className="field-label">
+            Mes efectivo del cambio APR {index + 1}
+            <input
+              type="month"
+              value={change.effectiveMonth}
+              disabled={disabled}
+              required
+              onChange={(event) => onChange(index, 'effectiveMonth', event.currentTarget.value)}
+            />
+          </label>
+          <label className="field-label">
+            APR desde ese mes (%) cambio APR {index + 1}
+            <input
+              inputMode="decimal"
+              value={change.annualApr}
+              disabled={disabled}
+              required
+              placeholder="12,50"
+              onChange={(event) => onChange(index, 'annualApr', event.currentTarget.value)}
+            />
+          </label>
+          <button
+            className="button secondary small"
+            type="button"
+            disabled={disabled}
+            aria-label={'Eliminar cambio APR ' + (index + 1)}
+            onClick={() => onRemove(index)}
+          >
+            Eliminar
+          </button>
+        </div>
+      ))}
+      <div className="button-row">
+        <button className="button secondary small" type="button" disabled={disabled || changes.length >= 600} onClick={onAdd}>
+          Añadir cambio de APR
+        </button>
+      </div>
+    </fieldset>
+  );
+}
