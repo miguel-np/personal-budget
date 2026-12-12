@@ -94,6 +94,8 @@ describe('debt schedule CSV export', () => {
 
   it('protects formula-like month values while leaving numeric payment columns intact', () => {
     const malicious = scenario({
+      currency: 'EUR',
+      debts: [{ ...scenario().debts[0]!, currency: 'EUR' }],
       monthlySchedule: [{
         month: '=HYPERLINK("https://invalid.example","open")',
         openingBalanceMinor: 100,
@@ -127,6 +129,7 @@ describe('debt schedule CSV export', () => {
       'Estado', 'Horizonte agotado',
     ]);
     expect(buildDebtScheduleWorkbook(exhausted, 'avalanche', ['Aviso general de comparación'])[3]?.rows.slice(1)).toEqual([
+      ['Supuesto', 'Interés nominal mensualizado sobre el saldo inicial.'],
       ['Advertencia', 'Aviso general de comparación'],
       ['Advertencia', 'El horizonte de la simulación se ha agotado.'],
     ]);
