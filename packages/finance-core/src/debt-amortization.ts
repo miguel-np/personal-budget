@@ -16,6 +16,18 @@ export interface AppliedDebtApr {
   readonly annualAprBps: number;
 }
 
+export interface DebtCapitalizedFee {
+  readonly id: string;
+  readonly effectiveMonth: string;
+  readonly amountMinor: number;
+  readonly description: string;
+}
+
+export interface AppliedCapitalizedFee extends DebtCapitalizedFee {
+  readonly debtId: string;
+  readonly debtName: string;
+}
+
 export interface DebtAmortizationDebt {
   readonly id: string;
   readonly name: string;
@@ -26,6 +38,8 @@ export interface DebtAmortizationDebt {
   readonly minimumPaymentMinor: number;
   /** Optional, manually entered APR changes; each change applies from its calendar month. */
   readonly rateChanges?: readonly DebtAprChange[];
+  /** One-off fees capitalized into the debt balance on or before their effective month. */
+  readonly capitalizedFees?: readonly DebtCapitalizedFee[];
 }
 
 export interface DebtRepaymentInput {
@@ -48,6 +62,8 @@ export interface DebtRepaymentMonthlyRow {
   readonly principalAmortizedMinor: number;
   readonly closingBalanceMinor: number;
   readonly appliedAprByDebt: readonly AppliedDebtApr[];
+  readonly capitalizedFeesMinor: number;
+  readonly capitalizedFeesByDebt: readonly AppliedCapitalizedFee[];
 }
 
 export interface DebtRepaymentDebtResult {
@@ -57,10 +73,13 @@ export interface DebtRepaymentDebtResult {
   readonly initialBalanceMinor: number;
   readonly annualAprBps: number;
   readonly rateChanges: readonly DebtAprChange[];
+  readonly capitalizedFees: readonly DebtCapitalizedFee[];
+  readonly totalCapitalizedFeesMinor: number;
   readonly minimumPaymentMinor: number;
   readonly finalBalanceMinor: number;
   readonly totalInterestAccruedMinor: number;
   readonly totalPrincipalAmortizedMinor: number;
+  readonly totalCapitalizedFeesMinor: number;
   readonly totalPaidMinor: number;
   readonly estimatedPayoffDate: string | null;
 }
@@ -107,6 +126,8 @@ interface MutableDebtState {
   totalInterestAccruedMinor: number;
   totalPrincipalAmortizedMinor: number;
   totalPaidMinor: number;
+  totalCapitalizedFeesMinor: number;
+  readonly appliedFeeIds: Set<string>;
   payoffDate: string | null;
 }
 
@@ -187,6 +208,33 @@ function validateScheduledAprChanges(changes: readonly DebtAprChange[] | undefin
   }
 }
 
+function validateCapitalizedFees(fees: readonly DebtCapitalizedFee[] | undefined, debtBalanceMinor: number): void {
+  const scheduled = fees ?? [];
+  if (scheduled.length > MAX_DEBT_SIMULATION_HORIZON_MONTHS) {
+    throw new RangeError('capitalizedFees cannot contain more than ' + MAX_DEBT_SIMULATION_HORIZON_MONTHS + ' entries.');
+  }
+  if (scheduled.length > 0 && debtBalanceMinor === 0) {
+    throw new RangeError('capitalizedFees require a positive opening debt balance.');
+  }
+  const ids = new Set<string>();
+  for (const fee of scheduled) {
+    if (!fee.id || fee.id.length > 128 || ids.has(fee.id)) {
+      throw new RangeError('Capitalized fee IDs must be non-empty, unique values.');
+    }
+    ids.add(fee.id);
+    try {
+      monthIndex(fee.effectiveMonth);
+    } catch {
+      throw new RangeError('capitalizedFees effectiveMonth must be a valid YYYY-MM calendar month.');
+    }
+    safeMinor(fee.amountMinor, 'capitalized fee amountMinor');
+    if (fee.amountMinor === 0) throw new RangeError('Capitalized fee amountMinor must be greater than zero.');
+    if (typeof fee.description !== 'string' || fee.description.trim().length > 120) {
+      throw new RangeError('Capitalized fee description must contain at most 120 characters.');
+    }
+  }
+}
+
 function validateDebtRepaymentInput(input: DebtRepaymentInput): void {
   if (!/^[A-Z]{3}$/.test(input.currency)) throw new RangeError('currency must be a three-letter uppercase code.');
   monthIndex(input.startMonth);
@@ -212,6 +260,7 @@ function validateDebtRepaymentInput(input: DebtRepaymentInput): void {
       throw new RangeError('annualAprBps must be an integer from 0 to ' + MAX_DEBT_ANNUAL_APR_BPS + '.');
     }
     validateScheduledAprChanges(debt.rateChanges);
+    validateCapitalizedFees(debt.capitalizedFees, debt.balanceMinor);
   }
 }
 
@@ -256,11 +305,26 @@ function simulateDebtPeriods(
   let totalPrincipal = 0;
   let totalPaid = 0;
   let estimatedPayoffDate: string | null = null;
+  let totalCapitalizedFees = 0;
   const startIndex = monthIndex(input.startMonth);
 
   for (let period = 0; period < input.horizonMonths; period += 1) {
     const month = monthKey(startIndex + period);
     const openingBalance = state.reduce((sum, item) => addSafe(sum, item.balanceMinor, 'opening portfolio balance'), 0);
+    const capitalizedFeesByDebt: AppliedCapitalizedFee[] = [];
+    for (const item of state) {
+      if (item.balanceMinor <= 0) continue;
+      for (const fee of item.debt.capitalizedFees ?? []) {
+        if (item.appliedFeeIds.has(fee.id) || fee.effectiveMonth > month) continue;
+        item.balanceMinor = addSafe(item.balanceMinor, fee.amountMinor, 'debt balance including capitalized fees');
+        item.totalCapitalizedFeesMinor = addSafe(item.totalCapitalizedFeesMinor, fee.amountMinor, 'debt capitalized fees');
+        item.appliedFeeIds.add(fee.id);
+        capitalizedFeesByDebt.push({ ...fee, debtId: item.debt.id, debtName: item.debt.name });
+      }
+    }
+    const capitalizedFeesThisMonth = capitalizedFeesByDebt.reduce(
+      (total, fee) => addSafe(total, fee.amountMinor, 'monthly capitalized fees'), 0,
+    );
     const appliedAprByDebt = state.map((item) => ({
       debtId: item.debt.id,
       debtName: item.debt.name,
@@ -319,6 +383,7 @@ function simulateDebtPeriods(
         item.payoffDate = monthEndDate(month);
       }
     }
+    totalCapitalizedFees = addSafe(totalCapitalizedFees, capitalizedFeesThisMonth, 'portfolio capitalized fees');
     totalInterest = addSafe(totalInterest, interestThisMonth, 'portfolio accrued interest');
     totalPrincipal = addSafe(totalPrincipal, principalThisMonth, 'portfolio principal amortized');
     totalPaid = addSafe(totalPaid, paidThisMonth, 'portfolio total paid');
@@ -330,6 +395,8 @@ function simulateDebtPeriods(
       totalPaidMinor: paidThisMonth, principalAmortizedMinor: principalThisMonth,
       closingBalanceMinor: closingBalance,
       appliedAprByDebt,
+      capitalizedFeesMinor: capitalizedFeesThisMonth,
+      capitalizedFeesByDebt,
     });
     if (closingBalance === 0) {
       estimatedPayoffDate = monthEndDate(month);
@@ -337,7 +404,7 @@ function simulateDebtPeriods(
     }
   }
 
-  return { monthlySchedule, warnings, totalInterest, totalPrincipal, totalPaid, estimatedPayoffDate };
+  return { monthlySchedule, warnings, totalInterest, totalPrincipal, totalCapitalizedFees, totalPaid, estimatedPayoffDate };
 }
 
 /**
@@ -367,7 +434,8 @@ export function simulateDebtRepayment(
   const paymentBudget = addSafe(minimumBudget, input.monthlyExtraMinor, 'monthly payment budget');
   const state = [...debts].sort((left, right) => compareText(left.id, right.id)).map((debt): MutableDebtState => ({
     debt, balanceMinor: debt.balanceMinor, totalInterestAccruedMinor: 0,
-    totalPrincipalAmortizedMinor: 0, totalPaidMinor: 0, payoffDate: null,
+    totalPrincipalAmortizedMinor: 0, totalPaidMinor: 0, totalCapitalizedFeesMinor: 0,
+    appliedFeeIds: new Set<string>(), payoffDate: null,
   }));
   const initialBalance = debts.reduce((total, debt) => addSafe(total, debt.balanceMinor, 'initial portfolio balance'), 0);
   const priority = orderDebtPriority(debts, strategy, firstDebt, input.startMonth);
@@ -384,7 +452,8 @@ export function simulateDebtRepayment(
       debts: state.map((item) => ({
         id: item.debt.id, name: item.debt.name, currency: item.debt.currency,
         initialBalanceMinor: item.debt.balanceMinor, annualAprBps: item.debt.annualAprBps,
-        rateChanges: item.debt.rateChanges ?? [],
+        rateChanges: item.debt.rateChanges ?? [], capitalizedFees: item.debt.capitalizedFees ?? [],
+        totalCapitalizedFeesMinor: 0,
         minimumPaymentMinor: item.debt.minimumPaymentMinor, finalBalanceMinor: 0,
         totalInterestAccruedMinor: 0, totalPrincipalAmortizedMinor: 0,
         totalPaidMinor: 0, estimatedPayoffDate: null,
@@ -394,11 +463,12 @@ export function simulateDebtRepayment(
   }
 
   const simulation = simulateDebtPeriods(input, state, priority, paymentBudget);
-  const { monthlySchedule, warnings, totalInterest, totalPrincipal, totalPaid, estimatedPayoffDate } = simulation;
+  const { monthlySchedule, warnings, totalInterest, totalPrincipal, totalCapitalizedFees, totalPaid, estimatedPayoffDate } = simulation;
   const finalBalance = state.reduce((sum, item) => addSafe(sum, item.balanceMinor, 'final portfolio balance'), 0);
+  const totalObligation = addSafe(initialBalance, totalCapitalizedFees, 'initial balance including capitalized fees');
   const status: DebtRepaymentStatus = finalBalance === 0
     ? 'paid_off'
-    : finalBalance >= initialBalance ? 'non_convergent' : 'horizon_exceeded';
+    : finalBalance >= totalObligation ? 'non_convergent' : 'horizon_exceeded';
   if (status === 'non_convergent') {
     warnings.add('El saldo total no disminuye dentro del horizonte simulado. Revisa los pagos mínimos y el importe adicional.');
   } else if (status === 'horizon_exceeded') {
@@ -412,7 +482,8 @@ export function simulateDebtRepayment(
     monthlyMinimumBudgetMinor: minimumBudget, monthlyExtraMinor: input.monthlyExtraMinor,
     monthlyPaymentBudgetMinor: paymentBudget, priorityOrder: priority.map((debt) => debt.id),
     totalInterestAccruedMinor: totalInterest,
-    totalPrincipalAmortizedMinor: totalPrincipal, totalPaidMinor: totalPaid,
+    totalPrincipalAmortizedMinor: totalPrincipal, totalCapitalizedFeesMinor: totalCapitalizedFees,
+    totalPaidMinor: totalPaid,
     estimatedPayoffDate,
     debts: state.map((item) => ({
       id: item.debt.id, name: item.debt.name, currency: item.debt.currency,
@@ -421,6 +492,8 @@ export function simulateDebtRepayment(
       minimumPaymentMinor: item.debt.minimumPaymentMinor, finalBalanceMinor: item.balanceMinor,
       totalInterestAccruedMinor: item.totalInterestAccruedMinor,
       totalPrincipalAmortizedMinor: item.totalPrincipalAmortizedMinor,
+      capitalizedFees: item.debt.capitalizedFees ?? [],
+      totalCapitalizedFeesMinor: item.totalCapitalizedFeesMinor,
       totalPaidMinor: item.totalPaidMinor, estimatedPayoffDate: item.payoffDate,
     })),
     monthlySchedule, assumptions: debtRepaymentAssumptions(), warnings: [...warnings],
@@ -452,11 +525,12 @@ function debtRepaymentAssumptions(): readonly string[] {
   return [
     'El interés estimado se calcula mensualmente sobre el saldo al inicio del periodo: APR nominal anual aplicable / 12.',
     'Los cambios de APR programados se aplican desde el mes efectivo, antes de calcular el interés de ese mes; sin cambios se mantiene el APR inicial.',
+    'Los cargos únicos capitalizados se añaden al saldo al inicio de su mes efectivo y generan intereses desde ese periodo; los eventos posteriores a la liquidación no se aplican.',
     'Las estrategias avalancha e híbrida ordenan las deudas por el APR vigente al inicio de la simulación; el orden permanece fijo durante todo el escenario.',
     'El interés se redondea una vez por deuda y mes a la unidad monetaria menor más próxima; los empates se redondean hacia arriba.',
     'El interés se aplica antes de los pagos mínimos y del pago adicional; cada pago cubre primero el interés acumulado y después el principal.',
     'El presupuesto mensual total permanece constante: suma de los pagos mínimos iniciales más el importe adicional indicado. Las cuotas liberadas se redistribuyen a la deuda prioritaria.',
     'El pago final se limita al saldo pendiente; la fecha estimada corresponde al último día del mes de liquidación.',
-    'No se modelan comisiones, nuevas disposiciones, impagos, promociones ni condiciones contractuales especiales; los cambios de APR deben introducirse manualmente.',
+    'Solo se modelan cargos únicos capitalizados introducidos manualmente; se excluyen comisiones pagadas aparte, periódicas, porcentuales, penalizaciones, nuevas disposiciones, impagos, promociones y condiciones contractuales especiales.',
   ];
 }
