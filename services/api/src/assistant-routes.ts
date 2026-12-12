@@ -46,6 +46,7 @@ export interface AssistantRoutesDependencies {
   ) => Promise<readonly BudgetTransaction[]>;
   readonly assertPeriod: (startDate: string, endDate: string) => void;
   readonly allowWebSearchRequest: () => boolean;
+  readonly reserveOpenAiRequest: () => { readonly allowed: false; readonly retryAfterSeconds: number } | { readonly allowed: true; readonly release: () => void };
   readonly sanitizedErrorResponse: (error: unknown) => AssistantErrorResponse;
 }
 
@@ -100,6 +101,7 @@ export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependenci
     config,
     localAi,
     aiProviderRegistry,
+    reserveOpenAiRequest,
     webSearchProvider,
     currencyPreferences,
     accountScopePreference,
@@ -116,6 +118,8 @@ export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependenci
     ]);
     return {
       ...providers,
+      openAiRequestLimitPerMinute: config.openAiMaxRequestsPerMinute,
+      openAiMaxConcurrentRequests: 2,
       enabled: local.enabled,
       status: local.status,
       ...(local.model ? { model: local.model } : {}),
@@ -135,9 +139,17 @@ export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependenci
     const abortResponse = () => { if (!reply.raw.writableEnded) requestAbort.abort(); };
     request.raw.once('aborted', abortRequest);
     reply.raw.once('close', abortResponse);
+    let releaseOpenAiRequest: (() => void) | undefined;
     try {
       const query = AssistantRequestSchema.parse(request.body);
       if (query.provider === 'openai') {
+        const admission = reserveOpenAiRequest();
+        if (!admission.allowed) {
+          return reply.code(429).header('retry-after', String(admission.retryAfterSeconds)).send({
+            error: { code: 'AI_PROVIDER_RATE_LIMITED', message: 'Se ha alcanzado el límite local de uso de OpenAI. Vuelve a intentarlo después del intervalo indicado.' },
+          });
+        }
+        releaseOpenAiRequest = admission.release;
         const provider = aiProviderRegistry.get('openai');
         const status = await provider.status(requestAbort.signal);
         if (status.status !== 'available' && status.status !== 'configured') {
@@ -248,6 +260,7 @@ export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependenci
       const normalized = sanitizedErrorResponse(error);
       return reply.code(normalized.statusCode).send(normalized.body);
     } finally {
+      releaseOpenAiRequest?.();
       request.raw.removeListener('aborted', abortRequest);
       reply.raw.removeListener('close', abortResponse);
     }
