@@ -8,6 +8,7 @@ export * from './small-expenses.js';
 export * from './category-suggestions.js';
 export * from './forecast.js';
 export * from './planning.js';
+export * from './debt-amortization.js';
 export * from './intelligence.js';
 export * from './anomalies.js';
 export * from './cash-flow.js';

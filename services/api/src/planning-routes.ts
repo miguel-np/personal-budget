@@ -24,6 +24,7 @@ import {
   updatePlanningData,
 } from './planning-store.js';
 import type { StoredPlanningCommitment } from './planning-store.js';
+import { registerDebtPlannerRoutes } from './debt-planner-routes.js';
 
 const PlanningMonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'month must use YYYY-MM.');
 const SafeMinorAmountSchema = z.number().int().refine(
@@ -431,10 +432,15 @@ export async function registerPlanningRoutes(
     try {
       DeletePlanningDataRequestSchema.parse(request.body);
       await resetPlanningData(config.actualDataDir);
-      return { data: { deleted: true, goals: 0, commitments: 0 } };
+      return { data: { deleted: true, goals: 0, commitments: 0, debts: 0 } };
     } catch (error) {
       const normalized = sanitizedErrorResponse(error);
       return reply.code(normalized.statusCode).send(normalized.body);
     }
+  });
+
+  await registerDebtPlannerRoutes(app, {
+    dataDirectory: config.actualDataDir,
+    sanitizedErrorResponse,
   });
 }

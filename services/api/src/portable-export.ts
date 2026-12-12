@@ -183,7 +183,7 @@ async function collectDataset(dataset: ExportDataset, deps: ExportDeps, query: E
   switch (dataset) {
     case 'planning': {
       const value = await readPlanningData(directory);
-      return local(dataset, value, value.goals.length + value.commitments.length);
+      return local(dataset, value, value.goals.length + value.commitments.length + value.debts.length);
     }
     case 'preferences': return collectPreferences(deps);
     case 'financial-actions': return collectFinancialActions(directory);

@@ -167,7 +167,7 @@ async function createSyntheticPlanningState(directory, today) {
   const now = new Date().toISOString();
   const scope = { mode: 'all', accountIds: [] };
   await writePlanningData(directory, {
-    version: 1,
+    version: 2,
     goals: [{
       id: '00000000-0000-4000-8000-000000000101',
       name: 'Synthetic emergency fund',
@@ -197,6 +197,7 @@ async function createSyntheticPlanningState(directory, today) {
       createdAt: now,
       updatedAt: now,
     }],
+    debts: [],
   });
 }
 
