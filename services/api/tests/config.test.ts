@@ -78,7 +78,7 @@ describe('loadConfig', () => {
     for (const value of ['0', '121', '1.5', 'NaN']) {
       expect(() => loadConfig({ OPENAI_REQUEST_TIMEOUT_SECONDS: value })).toThrow();
     }
-    expect(() => loadConfig({ OPENAI_API_KEY: 'synthetic-key\\nheader: injected' })).toThrow();
+    expect(() => loadConfig({ OPENAI_API_KEY: ['synthetic-key', 'header: injected'].join(String.fromCharCode(10)) })).toThrow();
   });
 
   it('rejects remote Ollama endpoints and invalid timeout values', () => {
