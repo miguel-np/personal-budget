@@ -104,7 +104,7 @@ test('registers, compares and exports the selected deterministic debt schedule l
   const csvDownloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Descargar calendario CSV' }).click();
   const csvDownload = await csvDownloadPromise;
-  expect(csvDownload.suggestedFilename()).toMatch(/^calendario-amortizacion-bola-de-nieve-\d{4}-\d{2}-\d{2}\\.csv$/u);
+  expect(csvDownload.suggestedFilename()).toMatch(/^calendario-amortizacion-bola-de-nieve-\d{4}-\d{2}-\d{2}\.csv$/u);
   const csvPath = testInfo.outputPath('debt-schedule.csv');
   await csvDownload.saveAs(csvPath);
   const csvContent = await readFile(csvPath, 'utf8');
@@ -116,7 +116,7 @@ test('registers, compares and exports the selected deterministic debt schedule l
   const xlsxDownloadPromise = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Descargar libro Excel' }).click();
   const xlsxDownload = await xlsxDownloadPromise;
-  expect(xlsxDownload.suggestedFilename()).toMatch(/^calendario-amortizacion-avalancha-\d{4}-\d{2}-\d{2}\\.xlsx$/u);
+  expect(xlsxDownload.suggestedFilename()).toMatch(/^calendario-amortizacion-avalancha-\d{4}-\d{2}-\d{2}\.xlsx$/u);
   const xlsxPath = testInfo.outputPath('debt-schedule.xlsx');
   await xlsxDownload.saveAs(xlsxPath);
   const xlsxContent = (await readFile(xlsxPath)).toString('utf8');
