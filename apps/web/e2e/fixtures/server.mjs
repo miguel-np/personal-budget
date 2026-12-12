@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import * as setupState from './setup-state.mjs';
+import { handlePlanningFixture, handleFindingsFixture, handleMerchantReviewFixture } from './financial-fixtures.mjs';
 
 let readiness = 'configured';
 
@@ -22,6 +23,7 @@ let budgetedMinor = 50_000;
 let currencyPreferences = { displayCurrency: 'EUR', accountCurrencyOverrides: {}, exchangeRates: [] };
 let accountScope = { mode: 'all', accountIds: [] };
 const intelligenceReviews = new Map();
+const merchantReviews = new Map();
 const periodicReviews = [];
 let periodicReviewSequence = 1;
 const syntheticFingerprint = (label) => createHash('sha256').update(label).digest('hex').slice(0, 16);
@@ -178,7 +180,7 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url || '/', 'http://127.0.0.1:3000');
   try {
     if (req.method === 'POST' && url.pathname === '/__test__/reset') {
-      readiness = 'configured'; failImportPreview = false; batchFailAtTransactionId = null; commitCount = 0; importPreviewCount = 0; lastImportPreview = null; lastImportCommit = null; transferPreviewCount = 0; transferCommitCount = 0; lastTransferPayload = null; categoryWrites = 0; transactionWrites = 0; lastTransactionUpdate = null; setupState.resetAppPreferences(true); lastPreviewChanges = []; lastCommittedChanges = []; budgetedMinor = 50_000; currencyPreferences = { displayCurrency: 'EUR', accountCurrencyOverrides: {}, exchangeRates: [] }; accountScope = { mode: 'all', accountIds: [] }; intelligenceReviews.clear(); periodicReviews.splice(0); periodicReviewSequence = 1; resetTransactions(); resetLinkedTransactions();
+      readiness = 'configured'; failImportPreview = false; batchFailAtTransactionId = null; commitCount = 0; importPreviewCount = 0; lastImportPreview = null; lastImportCommit = null; transferPreviewCount = 0; transferCommitCount = 0; lastTransferPayload = null; categoryWrites = 0; transactionWrites = 0; lastTransactionUpdate = null; setupState.resetAppPreferences(true); lastPreviewChanges = []; lastCommittedChanges = []; budgetedMinor = 50_000; currencyPreferences = { displayCurrency: 'EUR', accountCurrencyOverrides: {}, exchangeRates: [] }; accountScope = { mode: 'all', accountIds: [] }; intelligenceReviews.clear(); merchantReviews.clear(); periodicReviews.splice(0); periodicReviewSequence = 1; resetTransactions(); resetLinkedTransactions();
       return send(res, 200, { ok: true });
     }
     if (req.method === 'POST' && url.pathname === '/__test__/mode') {
@@ -270,6 +272,8 @@ const server = createServer(async (req, res) => {
       if (accountScope.mode === 'selected') filtered = filtered.filter((tx) => accountScope.accountIds.includes(tx.account));
       const q = url.searchParams.get('search')?.toLocaleLowerCase('es') || '';
       if (q) filtered = filtered.filter((tx) => (tx.payee_name + ' ' + (accounts.find((entry) => entry.id === tx.account)?.name ?? '')).toLocaleLowerCase('es').includes(q));
+      const transactionIds = url.searchParams.getAll('transactionId');
+      if (transactionIds.length) filtered = filtered.filter((tx) => transactionIds.includes(tx.id));
       const accountId = url.searchParams.get('accountId');
       if (accountId) filtered = filtered.filter((tx) => tx.account === accountId);
       const categoryId = url.searchParams.get('categoryId');
@@ -575,28 +579,14 @@ const server = createServer(async (req, res) => {
       else delete run.completedAt;
       return send(res, 200, { data: run });
     }
+    if (req.method === 'GET' && url.pathname === '/api/v1/planning') {
+      return handlePlanningFixture({ res, url, currentMonthStart, now, iso, currencyPreferences, accounts, send });
+    }
     if (req.method === 'GET' && url.pathname === '/api/v1/intelligence/findings') {
-      const startDate = url.searchParams.get('startDate') || currentMonthStart;
-      const endDate = url.searchParams.get('endDate') || iso(now);
-      const findingId = 'fi-v1-pending-categorization-' + startDate + '-' + endDate + '-fixture';
-      const review = intelligenceReviews.get(findingId) || { status: 'new' };
-      const finding = {
-        schemaVersion: 1, id: findingId, identityKey: periodicFindingIdentity, evidenceFingerprint: periodicFindingEvidence, fingerprint: periodicFindingFingerprint,
-        type: 'pending-categorization', title: 'Hay movimientos pendientes de clasificar',
-        explanation: 'Hay movimientos sintéticos sin categoría en el periodo. No se aplican categorías automáticamente.',
-        period: { startDate, endDate },
-        accountScope: { mode: accountScope.mode, accountIds: accountScope.mode === 'selected' ? accountScope.accountIds : accounts.filter((item) => !item.closed).map((item) => item.id), label: accountScope.mode === 'selected' ? 'Ámbito seleccionado' : 'Todas las cuentas abiertas' },
-        currency: currencyPreferences.displayCurrency, confidence: 'observed', priority: 'low',
-        priorityReason: 'Prioridad informativa en el fixture sintético.',
-        impactMinor: 2700,
-        metrics: { transactionCount: 1, uncategorizedOutflowMinor: 2700, unclassifiedInflowMinor: 0 },
-        evidence: [{ label: 'Movimientos sin categoría', value: 1, source: 'finance-core.normalizeTransactions', rule: 'Cuenta movimientos normalizados una vez; excluye traspasos internos.' }],
-        limitations: ['Datos ficticios para las pruebas E2E.'],
-        calculatedAt: now.toISOString(), reviewStatus: review.status,
-        ...(review.snoozedUntil ? { snoozedUntil: review.snoozedUntil } : {}),
-        navigationTarget: '/movements',
-      };
-      return send(res, 200, { data: { schemaVersion: 1, findings: [finding], warnings: [], period: { startDate, endDate }, accountScope: finding.accountScope, currency: currencyPreferences.displayCurrency, calculatedAt: now.toISOString(), aiEnabled: false, qualityMetrics: (() => { const feedback = [...intelligenceReviews.values()].filter((item) => item.status === 'reviewed' || item.status === 'dismissed'); const dismissedCount = feedback.filter((item) => item.status === 'dismissed').length; return { feedbackCount: feedback.length, usefulCount: feedback.filter((item) => item.status === 'reviewed').length, dismissedCount, dismissalRatePercent: feedback.length ? dismissedCount / feedback.length * 100 : null, note: 'Métrica sintética de E2E.' }; })() } });
+      return handleFindingsFixture({ res, url, currentMonthStart, now, iso, intelligenceReviews, merchantReviews, periodicFindingIdentity, periodicFindingEvidence, periodicFindingFingerprint, accountScope, accounts, currencyPreferences, account, categories, send });
+    }
+    if (req.method === 'POST' && url.pathname === '/api/v1/intelligence/merchant-review') {
+      return handleMerchantReviewFixture({ req, res, readBody, merchantReviews, send });
     }
     if (req.method === 'POST' && url.pathname === '/api/v1/intelligence/review') {
       const body = await readBody(req);

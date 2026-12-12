@@ -13,6 +13,10 @@ import { handleTransactionUpdate } from './transaction-update.js';
 const TransactionQuerySchema = z.object({
   accountId: z.string().trim().min(1).max(128).optional(),
   categoryId: z.string().trim().min(1).max(128).optional(),
+  transactionId: z.preprocess(
+    (value) => typeof value === 'string' ? [value] : value,
+    z.array(z.string().trim().min(1).max(128)).max(50).optional(),
+  ),
   search: z.string().trim().max(200).optional(),
   uncategorized: z.enum(['true', 'false']).optional(),
   startDate: z.string().refine(isIsoDate, 'startDate must be a valid YYYY-MM-DD date.'),
@@ -113,7 +117,8 @@ export async function registerTransactionRoutes(
 
   app.get('/api/v1/transactions', async (request, reply) => {
     try {
-      const query = TransactionQuerySchema.parse(request.query);
+      const { transactionId, ...query } = TransactionQuerySchema.parse(request.query);
+      const transactionQuery = { ...query, transactionIds: transactionId };
       assertPeriod(query.startDate, query.endDate);
       const [allAccounts, preferences, preference, categories] = await Promise.all([
         repository.listAccounts(), currencyPreferences(), accountScopePreference(), repository.listCategories(),
@@ -122,7 +127,7 @@ export async function registerTransactionRoutes(
       const allAccountsById = new Map(allAccounts.map((account) => [account.id, account]));
       const scopedAccounts = scope.accounts.map((account) => allAccountsById.get(account.id))
         .filter((account): account is NonNullable<typeof account> => account !== undefined);
-      const result = await queryTransactions(query, scopedAccounts, categories, preferences, repository);
+      const result = await queryTransactions(transactionQuery, scopedAccounts, categories, preferences, repository);
       return { ...result, accountScope: scope.metadata };
     } catch (error) {
       if (error instanceof TransactionQueryTooBroadError) {

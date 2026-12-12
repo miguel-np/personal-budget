@@ -1,101 +1,19 @@
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { BudgetAccount, BudgetCategory, BudgetRepository, BudgetTransaction, TransactionCategoryBatchChange, TransactionCategoryBatchResult, TransactionStructureUpdate, TransactionUpdate, TransactionWriteResult } from '@personal-budget/finance-core';
+import type { BudgetAccount, BudgetRepository, BudgetTransaction, TransactionCategoryBatchChange, TransactionCategoryBatchResult, TransactionStructureUpdate, TransactionUpdate, TransactionWriteResult } from '@personal-budget/finance-core';
 import { ActualAdapterError } from '@personal-budget/actual-adapter';
 import type { BudgetMonthRecord, ImportRecord, ImportResult } from '@personal-budget/finance-core';
-import { buildApp } from '../src/app.js';
 import type { AppConfig } from '../src/config.js';
 import { SearXNGSearchProvider } from '../src/web-search.js';
-import type { WebSearchProvider } from '../src/web-search.js';
 
-const accounts: readonly BudgetAccount[] = [
-  { id: 'account-1', name: 'Cuenta corriente', currencyCode: 'EUR', closed: false, offBudget: false, currentBalanceMinor: 200_000 },
-];
-const categories: readonly BudgetCategory[] = [
-  { id: 'salary', name: 'Salario', groupId: 'income', isIncome: true },
-  { id: 'food', name: 'Alimentación', groupId: 'spend', isIncome: false },
-];
-const transactions: readonly BudgetTransaction[] = [
-  { id: 'income-1', account: 'account-1', currencyCode: 'EUR', date: '2026-10-01', amount: 200_000, category: 'salary' },
-  { id: 'expense-1', account: 'account-1', currencyCode: 'EUR', date: '2026-10-02', amount: -10_000, category: 'food' },
-  { id: 'transfer-1', account: 'account-1', currencyCode: 'EUR', date: '2026-10-02', amount: -50_000, transfer_id: 'transfer-pair' },
-];
+import { accounts, categories, transactions, config, createRepository, createOllamaFixture, createTestApp, cleanupTestApps, openApps, temporaryDirectories } from './app-test-fixtures.js';
 
-function createRepository(overrides: Partial<BudgetRepository> = {}): BudgetRepository {
-  return {
-    isConfigured: true,
-    listAccounts: vi.fn(async () => accounts),
-    listCategories: vi.fn(async () => categories),
-    listTransactions: vi.fn(async () => transactions),
-    ...overrides,
-  };
-}
-
-const config: AppConfig = {
-  environment: 'test', host: '127.0.0.1', port: 3000, apiMaxInFlightRequests: 96, logLevel: 'silent',
-  actualServerURL: 'http://127.0.0.1:5006', actualDataDir: './.local/actual-api',
-  ollamaBaseURL: 'http://127.0.0.1:11434', aiEnabled: false, aiCategoryClassificationEnabled: false, aiCategoryClassificationIncludePayee: true, ollamaTimeoutMs: 120_000, aiMaxContextChars: 4_000,
-  webSearchEnabled: false, webSearchBaseURL: 'http://127.0.0.1:8080', webSearchTimeoutMs: 8_000,
-  webSearchMaxResults: 5, webSearchMaxQueryChars: 300, webSearchMaxResponseBytes: 131_072,
-  budgetCurrency: 'EUR', allowedOrigins: ['http://127.0.0.1:5173', 'http://localhost:5173'],
-};
-const openApps: Array<{ close: () => Promise<void> }> = [];
-const temporaryDirectories: string[] = [];
-
-async function createOllamaFixture(chatStatus = 200, narrative = 'Los gastos parecen estables.') {
-  const server = createServer((request, response) => {
-    response.setHeader('content-type', 'application/json');
-    if (request.url === '/api/tags') {
-      response.writeHead(200);
-      response.end(JSON.stringify({ models: [{ name: 'synthetic-model' }] }));
-      return;
-    }
-    if (request.url === '/api/chat') {
-      response.writeHead(chatStatus);
-      response.end(JSON.stringify(chatStatus >= 200 && chatStatus < 300
-        ? { message: { content: narrative } }
-        : { error: 'synthetic upstream failure' }));
-      return;
-    }
-    response.writeHead(404);
-    response.end('{}');
-  });
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', resolve);
-  });
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('Could not bind synthetic Ollama server.');
-  return {
-    url: `http://127.0.0.1:${(address as AddressInfo).port}`,
-    close: () => new Promise<void>((resolve, reject) => {
-      server.close((error) => error ? reject(error) : resolve());
-    }),
-  };
-}
-
-afterEach(async () => {
-  await Promise.all(openApps.splice(0).map((app) => app.close()));
-  await Promise.all(temporaryDirectories.splice(0).map((directory) => rm(directory, { recursive: true, force: true })));
-});
-
-async function createTestApp(
-  repository: BudgetRepository = createRepository(),
-  appConfig: AppConfig = config,
-  webSearchProvider?: WebSearchProvider,
-) {
-  const app = await buildApp({
-    repository, config: appConfig, logger: false,
-    ...(webSearchProvider ? { webSearchProvider } : {}),
-  });
-  openApps.push(app);
-  return app;
-}
+afterEach(cleanupTestApps);
 
 describe('local API', () => {
   it('exposes health without requiring a configured budget', async () => {
@@ -632,12 +550,43 @@ describe('local API', () => {
     expect(initial.statusCode).toBe(200);
     expect(initial.json().data.schemaVersion).toBe(1);
     expect(initial.json().data.qualityMetrics).toMatchObject({ feedbackCount: 0, usefulCount: 0, dismissedCount: 0, dismissalRatePercent: null });
-    const findings = initial.json().data.findings as Array<{ id: string; fingerprint: string; type: string; reviewStatus: string; evidence: unknown[] }>;
+    const findings = initial.json().data.findings as Array<{
+      id: string; fingerprint: string; type: string; reviewStatus: string; evidence: unknown[];
+      metrics: Record<string, unknown>;
+      merchantReview?: { status: string; history: unknown[]; canUndo: boolean; canRedo: boolean };
+      relatedTransactions?: readonly { transactionId: string; accountId: string; amountMinor: number; currencyCode: string; payeeLabel: string; accountName?: string }[];
+    }>;
     expect(findings.map((item) => item.type)).toContain('expense-change');
     expect(findings.map((item) => item.type)).toContain('income-change');
     expect(findings.map((item) => item.type)).toContain('pending-categorization');
     expect(findings.every((item) => item.id.length > 0 && /^[0-9a-f]{16}$/.test(item.fingerprint))).toBe(true);
     expect(findings.find((item) => item.type === 'expense-change')?.evidence.length).toBeGreaterThan(0);
+    const newMerchant = findings.find((item) => item.metrics.anomalyKind === 'new-payee');
+    expect(newMerchant?.merchantReview).toMatchObject({ status: 'pending', history: [], canUndo: false, canRedo: false });
+    expect(newMerchant?.relatedTransactions?.[0]).toMatchObject({
+      transactionId: 'possible-duplicate-1', accountId: 'account-1', amountMinor: -3_000,
+      currencyCode: 'EUR', payeeLabel: 'café norte',
+    });
+    expect(newMerchant?.relatedTransactions?.[0]?.accountName).toBeTruthy();
+
+    const classifyMerchant = await app.inject({
+      method: 'POST', url: '/api/v1/intelligence/merchant-review',
+      payload: { findingId: newMerchant!.id, startDate: '2026-09-01', endDate: '2026-09-30', action: 'set', status: 'unknown' },
+    });
+    expect(classifyMerchant.statusCode).toBe(200);
+    expect(classifyMerchant.json().data.merchantReview).toMatchObject({ status: 'unknown', canUndo: true, canRedo: false });
+    const undoMerchant = await app.inject({
+      method: 'POST', url: '/api/v1/intelligence/merchant-review',
+      payload: { findingId: newMerchant!.id, startDate: '2026-09-01', endDate: '2026-09-30', action: 'undo' },
+    });
+    expect(undoMerchant.statusCode).toBe(200);
+    expect(undoMerchant.json().data.merchantReview).toMatchObject({ status: 'pending', canUndo: false, canRedo: true });
+    const redoMerchant = await app.inject({
+      method: 'POST', url: '/api/v1/intelligence/merchant-review',
+      payload: { findingId: newMerchant!.id, startDate: '2026-09-01', endDate: '2026-09-30', action: 'redo' },
+    });
+    expect(redoMerchant.statusCode).toBe(200);
+    expect(redoMerchant.json().data.merchantReview.status).toBe('unknown');
 
     const configured = await app.inject({
       method: 'GET',
@@ -648,6 +597,15 @@ describe('local API', () => {
     expect(anomalyFindings).toHaveLength(1);
     expect(anomalyFindings[0].metrics.anomalyKind).toBe('possible-duplicate');
     expect(anomalyFindings[0].reviewStatus).toBe('new');
+    expect(anomalyFindings[0].relatedTransactions.map((transaction: { transactionId: string }) => transaction.transactionId).sort())
+      .toEqual(['possible-duplicate-1', 'possible-duplicate-2']);
+    const linkedDuplicates = await app.inject({
+      method: 'GET',
+      url: '/api/v1/transactions?startDate=2026-09-25&endDate=2026-09-25&transactionId=possible-duplicate-1&transactionId=possible-duplicate-2',
+    });
+    expect(linkedDuplicates.statusCode).toBe(200);
+    expect(linkedDuplicates.json().data.map((transaction: BudgetTransaction) => transaction.id).sort())
+      .toEqual(['possible-duplicate-1', 'possible-duplicate-2']);
 
     const pending = findings.find((item) => item.type === 'pending-categorization');
     expect(pending?.reviewStatus).toBe('new');
@@ -682,6 +640,8 @@ describe('local API', () => {
     const expectedState = await app.inject({ method: 'GET', url: '/api/v1/intelligence/findings?startDate=2026-09-01&endDate=2026-09-30&referenceWindows=3&minimumAbsoluteChangeMinor=2500&minimumRelativeChangePercent=20&enabledAnomalyKinds=possible-duplicate' });
     expect(expectedState.json().data.findings.find((item: { id: string }) => item.id === anomalyFindings[0].id).reviewStatus).toBe('expected');
     expect(expectedState.json().data.qualityMetrics.expectedCount).toBe(1);
+    const merchantAfterUnrelatedReview = await app.inject({ method: 'GET', url });
+    expect(merchantAfterUnrelatedReview.json().data.findings.find((item: { id: string }) => item.id === newMerchant!.id).merchantReview.status).toBe('unknown');
   });
 
   it('explains a verified deterministic finding through local Ollama and rejects an unknown finding', async () => {
@@ -799,6 +759,14 @@ describe('local API', () => {
     expect(response.json().pagination).toMatchObject({ total: 1, limit: 1, offset: 0, sortBy: 'amount', order: 'asc' });
     expect(repository.listAccounts).toHaveBeenCalledTimes(1);
     expect(repository.listTransactions).toHaveBeenCalledTimes(1);
+
+    const linked = await app.inject({
+      method: 'GET',
+      url: '/api/v1/transactions?startDate=2026-10-01&endDate=2026-10-31&transactionId=expense-1&limit=20',
+    });
+    expect(linked.statusCode).toBe(200);
+    expect(linked.json().data.map((transaction: BudgetTransaction) => transaction.id)).toEqual(['expense-1']);
+    expect(linked.json().pagination.total).toBe(1);
   });
 
   it('scans multi-month transaction history in disjoint month windows without duplicates across pages', async () => {

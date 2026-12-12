@@ -1,16 +1,23 @@
 import type { BudgetCategory, LedgerEntry, Period } from './domain.js';
 import { isIsoDate } from './date-range.js';
 import { createFinancialFinding } from './intelligence.js';
-import type { FindingAccountScope, FindingPriority, FinancialFinding } from './intelligence.js';
+import type { FindingAccountScope, FinancialFinding } from './intelligence.js';
+import { addDays, addSafe, priorityFor, relatedTransaction, relatedTransactionLimitations } from './anomaly-utils.js';
+import type { EntrySignal, Flow } from './anomaly-utils.js';
+import { addNewPayeeFindings, addRepeatedSmallChargeFindings } from './anomaly-merchants.js';
 
 export type FinancialAnomalyKind =
   | 'transaction-outlier' | 'total-expense-change' | 'category-change' | 'payee-change'
-  | 'possible-duplicate' | 'income-change' | 'refund-change' | 'frequency-change';
+  | 'possible-duplicate' | 'income-change' | 'refund-change' | 'frequency-change' | 'new-payee'
+  | 'repeated-small-charges';
 
 export const FINANCIAL_ANOMALY_KINDS: readonly FinancialAnomalyKind[] = [
   'transaction-outlier', 'total-expense-change', 'category-change', 'payee-change',
-  'possible-duplicate', 'income-change', 'refund-change', 'frequency-change',
+  'possible-duplicate', 'income-change', 'refund-change', 'frequency-change', 'new-payee',
+  'repeated-small-charges',
 ];
+
+const MAX_RELATED_TRANSACTIONS = 50;
 
 export interface FinancialAnomalyOptions {
   readonly period: Period;
@@ -34,13 +41,6 @@ export interface FinancialAnomalyResult {
   readonly findings: readonly FinancialFinding[];
   readonly limitations: readonly string[];
 }
-type Flow = 'expense' | 'income' | 'refund' | null;
-interface EntrySignal {
-  readonly entry: LedgerEntry;
-  readonly payee: string;
-  readonly amountMinor: number;
-  readonly flow: Flow;
-}
 interface Aggregates {
   readonly expense: Map<number, number>;
   readonly byCategory: Map<string, Map<number, number>>;
@@ -58,11 +58,6 @@ interface Aggregates {
 function day(date: string): number {
   if (!isIsoDate(date)) throw new RangeError('Anomaly dates must use valid YYYY-MM-DD dates.');
   return Math.floor(Date.parse(date + 'T00:00:00.000Z') / 86_400_000);
-}
-function addDays(date: string, delta: number): string {
-  const result = new Date(date + 'T00:00:00.000Z');
-  result.setUTCDate(result.getUTCDate() + delta);
-  return result.toISOString().slice(0, 10);
 }
 function monthEnd(date: string): string {
   return new Date(Date.UTC(Number(date.slice(0, 4)), Number(date.slice(5, 7)), 0)).toISOString().slice(0, 10);
@@ -84,11 +79,6 @@ function normalizedPayee(value: string | null | undefined): string {
   return (value ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
     .toLocaleLowerCase('es').replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ')
     .replace(/\b([a-z])\s+(?=[a-z]\b)/g, '$1').trim();
-}
-function addSafe(current: number, value: number, label: string): number {
-  const result = current + value;
-  if (!Number.isSafeInteger(result)) throw new RangeError(label + ' exceeds the safe integer range.');
-  return result;
 }
 function addBucket(map: Map<number, number>, bucket: number, value: number, label: string): void {
   map.set(bucket, addSafe(map.get(bucket) ?? 0, value, label));
@@ -112,15 +102,6 @@ function classify(entry: LedgerEntry, categories: ReadonlyMap<string, BudgetCate
   if (entry.amountMinor > 0 && category?.isIncome) return 'income';
   if (entry.amountMinor > 0 && entry.categoryId) return 'refund';
   return null;
-}
-function priorityFor(impact: number | null, percent: number): { priority: FindingPriority; reason: string } {
-  if (impact !== null && (impact >= 100_000 || (impact >= 25_000 && Math.abs(percent) >= 50))) {
-    return { priority: 'high', reason: 'Impacto ≥ 100000 unidades menores, o ≥ 25000 con variación relativa ≥ 50 % (regla de anomalías v1).' };
-  }
-  if ((impact !== null && impact >= 25_000) || Math.abs(percent) >= 30) {
-    return { priority: 'medium', reason: 'Impacto ≥ 25000 unidades menores o variación relativa ≥ 30 % (regla de anomalías v1).' };
-  }
-  return { priority: 'low', reason: 'La desviación supera la regla de detección, sin alcanzar un umbral de prioridad superior.' };
 }
 function createAggregates(): Aggregates {
   return {
@@ -323,6 +304,7 @@ export function buildFinancialAnomalyFindings(
   const findings: FinancialFinding[] = [];
   const source = 'finance-core.buildFinancialAnomalyFindings';
 
+  addNewPayeeFindings(enabled.has('new-payee'), current, historical, findings, categoryById, context, historyStart);
   if (enabled.has('possible-duplicate')) {
     const matches = new Map<string, EntrySignal[]>();
     for (const signal of current) {
@@ -357,16 +339,20 @@ export function buildFinancialAnomalyFindings(
           { label: 'Operaciones coincidentes', value: unique.length, source, rule: 'Mismo beneficiario normalizado y cuenta; no se usa coincidencia difusa.' },
           { label: 'Importe potencialmente repetido', value: impact, source, rule: 'Importe por coincidencias adicionales; no demuestra duplicidad.' },
         ],
+        relatedTransactions: unique.slice(0, MAX_RELATED_TRANSACTIONS)
+          .map((signal) => relatedTransaction(signal, categoryById, context.currency)),
         limitations: [
           'Dos operaciones legítimas pueden compartir estos atributos; la alerta no demuestra duplicidad.',
           'Las líneas de transacciones divididas se excluyen para evitar contar asignaciones como cargos adicionales.',
           'No se elimina, fusiona ni modifica ninguna operación; esta regla es distinta de la prevención de duplicados de importación.',
+          ...relatedTransactionLimitations(unique.length, MAX_RELATED_TRANSACTIONS),
         ],
         calculatedAt: context.calculatedAt, navigationTarget: '/movements',
       }));
     }
   }
 
+  addRepeatedSmallChargeFindings(enabled.has('repeated-small-charges'), current, findings, categoryById, context);
   if (enabled.has('transaction-outlier') && (context.allowTransactionOutliers ?? true)) {
     for (const signal of current) {
       if (signal.entry.isSplitLine || signal.flow === null || !signal.payee || signal.amountMinor <= 0) continue;
@@ -405,6 +391,7 @@ export function buildFinancialAnomalyFindings(
           { label: 'Umbral de activación', value: threshold, source, rule: 'Máximo entre umbral absoluto, porcentaje mínimo y tres MAD escaladas.' },
           { label: 'Observaciones históricas', value: prior.length, source, rule: 'Se requieren al menos ' + minObservations + ' operaciones previas comparables.' },
         ],
+        relatedTransactions: [relatedTransaction(signal, categoryById, context.currency)],
         limitations: [
           'El cambio puede deberse a consumo, tarifas, cambios de servicio u otras circunstancias puntuales.',
           'La desviación estadística no demuestra error ni fraude.',

@@ -154,10 +154,11 @@ El número de tarjetas o alertas destacadas debe ser reducido y basado en una re
 
 1. Abrir el movimiento desde la señal o desde Movimientos.
 2. Ver fecha, importe, divisa, cuenta, beneficiario y categoría tal como constan en Actual.
-3. Conocer por qué ha llamado la atención: comercio nuevo, importe atípico, frecuencia o posible duplicado.
-4. Compararlo con referencias históricas realmente disponibles.
-5. Marcarlo como reconocido, pendiente o desconocido, sin alterar el movimiento.
-6. Cuando proceda, recibir orientación para comprobar el cargo mediante los canales oficiales del banco.
+3. Conocer por qué ha llamado la atención: comercio nuevo, importe atípico, cargos pequeños repetidos o posible duplicado.
+4. Ver la fecha, importe, divisa, cuenta, beneficiario y categoría de cada movimiento señalado y abrir esas operaciones exactas.
+5. Compararlo con referencias históricas realmente disponibles y revisar las limitaciones de cobertura.
+6. Marcar el comercio como reconocido, pendiente o no reconocido, sin alterar el movimiento; consultar y deshacer/rehacer el historial.
+7. Cuando proceda, recibir orientación para comprobar el cargo mediante los canales oficiales del banco.
 
 No se afirmará que un movimiento sea fraudulento. La ausencia de coincidencias históricas no es evidencia suficiente de fraude. Personal Budget no ve autorizaciones bancarias ni puede bloquear una tarjeta.
 
@@ -431,7 +432,7 @@ Los siguientes esquemas expresan jerarquía y contenido, no colores, estética d
 | Centro único de calidad/cobertura | La información existe dispersa y ciertos límites están documentados; no hay una vista unificada que cubra todas las dimensiones propuestas. | Definir datos acreditables y brechas en #220. |
 | Inicio orientado a las cinco preguntas | El dashboard ya reúne algunas señales pero no la arquitectura de experiencia completa. | Rediseñar mediante #221. |
 | Agrupación y coste acumulado de microgastos | No existe un detector consolidado de microgastos por comercio. | Desarrollar con #222 sobre reglas existentes y pruebas financieras. |
-| Revisión de movimientos desconocidos | Existen reglas de anomalías y duplicados, pero no un flujo integral de reconocimiento/desconocimiento del comercio. | Ampliar mediante #223; nunca etiquetar fraude confirmado. |
+| Revisión de movimientos desconocidos | #223 incorpora comercios nuevos, importes atípicos, cargos pequeños repetidos y duplicados, con contexto de operaciones y clasificación local reversible. | Mantener explicaciones y límites visibles; no etiquetar fraude confirmado ni actuar sobre el libro. |
 | Plataforma de IA multiproveedor | El asistente integrado utiliza Ollama; no existe una capa multiproveedor de producto descrita como integrada. | Diseñar/implementar por #224, con privacidad explícita. |
 | Conexión guiada de clientes MCP | Servidor MCP existente; la conexión de clientes concretos sigue necesitando configuración manual. | #225. |
 | Personal Budget como cliente MCP | No existe como capacidad integrada. | #226, tras aprobar límites de confianza y red. |

@@ -33,10 +33,30 @@ export const FinancialFindingContractSchema = z.object({
     source: z.string().min(1).max(200),
     rule: z.string().min(1).max(1_000),
   }).strict()).max(100),
+  relatedTransactions: z.array(z.object({
+    transactionId: z.string().trim().min(1).max(128),
+    accountId: z.string().trim().min(1).max(128),
+    accountName: z.string().trim().min(1).max(200).optional(),
+    date: z.string().refine(isIsoDate),
+    amountMinor: z.number().int().refine(Number.isSafeInteger),
+    currencyCode: z.string().regex(/^[A-Z]{3}$/),
+    payeeLabel: z.string().max(200),
+    categoryName: z.string().max(200).nullable(),
+  }).strict()).max(50).optional(),
   limitations: z.array(z.string().min(1).max(1_000)).max(100),
   calculatedAt: z.string().datetime(),
   reviewStatus: z.enum(['new', 'reviewed', 'expected', 'dismissed', 'snoozed']),
   snoozedUntil: z.string().refine(isIsoDate).optional(),
+  merchantReview: z.object({
+    status: z.enum(['recognized', 'unknown', 'pending']),
+    history: z.array(z.object({
+      status: z.enum(['recognized', 'unknown', 'pending']),
+      updatedAt: z.string().datetime(),
+    }).strict()).max(50),
+    currentIndex: z.number().int().min(-1).max(49),
+    canUndo: z.boolean(),
+    canRedo: z.boolean(),
+  }).strict().optional(),
   navigationTarget: z.enum(['/reports', '/movements', '/budgets', '/planning', '/goals']),
 }).strict().superRefine((finding, context) => {
   if (finding.reviewStatus === 'snoozed' && !finding.snoozedUntil) {

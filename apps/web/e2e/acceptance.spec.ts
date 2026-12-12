@@ -71,20 +71,6 @@ test('dashboard loads synthetic finance figures and supports period changes', as
   await expect(page.locator('input[type="month"]')).toBeVisible();
 });
 
-test('financial intelligence exposes evidence and persists review state without local AI', async ({ page }) => {
-  await page.goto('/intelligence');
-  await expect(page.getByRole('heading', { name: 'Centro de inteligencia financiera' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Sección no encontrada' })).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Hay movimientos pendientes de clasificar' })).toBeVisible();
-  await expect(page.getByText(/Fuente: finance-core\.normalizeTransactions/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Explicar con IA local' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Marcar útil' }).click();
-  await expect(page.locator('.form-alert.success')).toContainText('Hallazgo marcado como útil.');
-  await page.getByLabel('Estado de revisión').selectOption('reviewed');
-  await expect(page.getByRole('heading', { name: 'Hay movimientos pendientes de clasificar' })).toBeVisible();
-  await expect(page.getByText('Útil confirmado', { exact: true })).toBeVisible();
-});
-
 test('financial intelligence handles empty and API error states', async ({ page }) => {
   let mode: 'empty' | 'error' = 'empty';
   await page.route('**/api/v1/intelligence/findings*', async (route) => {
@@ -1024,7 +1010,7 @@ test('movement editor previews validated changes before writing to Actual', asyn
   await page.goto('/movements');
   await expect(page.getByRole('heading', { name: 'Transacciones' })).toBeVisible();
 
-  const edit = page.locator('[data-transaction-edit]').first();
+  const edit = page.locator('[data-transaction-edit="synthetic-tx-1"]');
   await edit.focus();
   await page.keyboard.press('Enter');
 

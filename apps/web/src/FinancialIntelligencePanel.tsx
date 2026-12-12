@@ -4,8 +4,9 @@ import { formatCivilDate, formatMoney as sharedFormatMoney } from './finance-for
 type FindingType =
   | 'expense-change' | 'income-change' | 'budget-overspend' | 'pending-categorization'
   | 'commitment-upcoming' | 'recurring-candidate-upcoming' | 'goal-at-risk' | 'goal-progress' | 'financial-anomaly';
-type AnomalyKind = 'transaction-outlier' | 'total-expense-change' | 'category-change' | 'payee-change' | 'possible-duplicate' | 'income-change' | 'refund-change' | 'frequency-change';
+type AnomalyKind = 'transaction-outlier' | 'total-expense-change' | 'category-change' | 'payee-change' | 'possible-duplicate' | 'income-change' | 'refund-change' | 'frequency-change' | 'new-payee' | 'repeated-small-charges';
 type ReviewStatus = 'new' | 'reviewed' | 'expected' | 'dismissed' | 'snoozed';
+type MerchantReviewStatus = 'recognized' | 'unknown' | 'pending';
 type Confidence = 'observed' | 'estimated' | 'candidate' | 'suggestion';
 type NavigationTarget = '/reports' | '/movements' | '/budgets' | '/planning' | '/goals';
 
@@ -25,15 +26,33 @@ interface Finding {
   impactMinor: number | null;
   metrics: Readonly<Record<string, number | string | boolean | null>>;
   evidence: readonly { label: string; value: string | number; source: string; rule: string }[];
+  relatedTransactions?: readonly {
+    transactionId: string;
+    accountId: string;
+    accountName?: string;
+    date: string;
+    amountMinor: number;
+    currencyCode: string;
+    payeeLabel: string;
+    categoryName: string | null;
+  }[];
   limitations: readonly string[];
   calculatedAt: string;
   reviewStatus: ReviewStatus;
   snoozedUntil?: string;
+  merchantReview?: {
+    status: MerchantReviewStatus;
+    history: readonly { status: MerchantReviewStatus; updatedAt: string }[];
+    currentIndex: number;
+    canUndo: boolean;
+    canRedo: boolean;
+  };
   navigationTarget: NavigationTarget;
 }
 interface FindingsPayload {
   schemaVersion: 1;
   findings: readonly Finding[];
+  pagination?: { offset: number; limit: number; total: number };
   warnings: readonly string[];
   period: { startDate: string; endDate: string };
   accountScope: { label: string };
@@ -67,6 +86,7 @@ const ANOMALY_KIND_LABELS: Record<AnomalyKind, string> = {
   'category-change': 'Cambio por categoría', 'payee-change': 'Cambio por beneficiario',
   'possible-duplicate': 'Posibles duplicados', 'income-change': 'Cambio en ingresos',
   'refund-change': 'Cambio en reembolsos', 'frequency-change': 'Cambio en frecuencia',
+  'new-payee': 'Comercio nuevo', 'repeated-small-charges': 'Cargos pequeños repetidos',
 };
 const ANOMALY_KIND_DEFAULTS = Object.keys(ANOMALY_KIND_LABELS) as AnomalyKind[];
 const CONFIDENCE_LABELS: Record<Confidence, string> = {
@@ -79,8 +99,12 @@ const PRIORITY_LABELS = { high: 'Alta', medium: 'Media', low: 'Baja' } as const;
 const REVIEW_LABELS: Record<ReviewStatus, string> = {
   new: 'Pendiente', reviewed: 'Útil confirmado', expected: 'Esperada', dismissed: 'Descartado', snoozed: 'Aplazado',
 };
+const MERCHANT_REVIEW_LABELS: Record<MerchantReviewStatus, string> = {
+  recognized: 'Comercio reconocido', unknown: 'Comercio no reconocido', pending: 'Pendiente de confirmar',
+};
 const MONEY_KEYS = new Set([
   'currentMinor', 'previousMinor', 'deltaMinor', 'budgetedMinor', 'spentMinor', 'overByMinor',
+  'repeatedTotalMinor', 'maximumChargeMinor',
   'uncategorizedOutflowMinor', 'unclassifiedInflowMinor', 'amountMinor', 'meanAbsoluteAmountMinor',
   'targetAmountMinor', 'projectedBalanceMinor', 'gapMinor', 'baselineMedianMinor', 'observedMinor',
   'minimumAbsoluteChangeMinor', 'triggerThresholdMinor', 'medianAbsoluteDeviationMinor', 'potentiallyRepeatedAmountMinor',
@@ -130,13 +154,66 @@ function snoozeDate(days: number): string {
   return value.toISOString().slice(0, 10);
 }
 
+function FindingsPagination({ pagination, offset, loading, onChange }: {
+  pagination: FindingsPayload['pagination'];
+  offset: number;
+  loading: boolean;
+  onChange: (offset: number) => void;
+}) {
+  if (!pagination || pagination.total <= pagination.limit) return null;
+  return (
+    <nav className="tool-actions" aria-label="Páginas de hallazgos">
+      <button type="button" className="button secondary" disabled={offset === 0 || loading} onClick={() => onChange(Math.max(0, offset - pagination.limit))}>Anterior</button>
+      <span>{offset + 1}–{Math.min(offset + pagination.limit, pagination.total)} de {pagination.total}</span>
+      <button type="button" className="button secondary" disabled={offset + pagination.limit >= pagination.total || loading} onClick={() => onChange(offset + pagination.limit)}>Siguiente</button>
+    </nav>
+  );
+}
+
+function FindingsState({ notice, actionError, loading, error, findingsCount, payload, onRetry }: {
+  notice: string;
+  actionError: string;
+  loading: boolean;
+  error: string;
+  findingsCount: number;
+  payload: FindingsPayload | null;
+  onRetry: () => void;
+}) {
+  return <>
+    {notice ? <p className="form-alert success" role="status">{notice}</p> : null}
+    {actionError ? <p className="form-alert error" role="alert">{actionError}</p> : null}
+    {loading ? <div className="loading-state" role="status"><span className="spinner" aria-hidden="true" /> Calculando hallazgos locales…</div> : null}
+    {!loading && error ? (
+      <div className="notice notice-error" role="alert">
+        <div><strong>No se ha podido cargar la inteligencia financiera</strong><p>{error}</p></div>
+        <button className="button secondary" type="button" onClick={onRetry}>Reintentar</button>
+      </div>
+    ) : null}
+    {!loading && !error && findingsCount === 0 ? (
+      <div className="empty-state">
+        <span className="empty-symbol" aria-hidden="true" />
+        <h3>{(payload?.findings.length ?? 0) === 0 ? 'Sin hallazgos para este periodo' : 'No hay hallazgos con estos filtros'}</h3>
+        <p>{(payload?.warnings.length ?? 0) > 0
+          ? 'No se ha detectado evidencia suficiente para generar hallazgos activos. Consulta las limitaciones del análisis.'
+          : 'No se han activado las reglas deterministas disponibles. Esto no significa que no exista ningún riesgo financiero.'}</p>
+      </div>
+    ) : null}
+    {payload?.warnings.length ? (
+      <details className="intelligence-warnings">
+        <summary>Limitaciones del análisis ({payload.warnings.length})</summary>
+        <ul>{payload.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
+      </details>
+    ) : null}
+  </>;
+}
+
 export function FinancialIntelligencePanel({
   startDate, endDate, refreshKey, onNavigate,
 }: {
   startDate: string;
   endDate: string;
   refreshKey: number;
-  onNavigate: (target: NavigationTarget) => void;
+  onNavigate: (target: NavigationTarget, period: { startDate: string; endDate: string }, transactionIds?: readonly string[]) => void;
 }) {
   const [payload, setPayload] = useState<FindingsPayload | null>(null);
   const [rangeStart, setRangeStart] = useState(startDate);
@@ -148,8 +225,10 @@ export function FinancialIntelligencePanel({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | FindingType>('all');
-  const [statusFilter, setStatusFilter] = useState<'new' | 'all' | 'reviewed' | 'dismissed' | 'snoozed'>('new');
+  const [statusFilter, setStatusFilter] = useState<'new' | 'all' | 'reviewed' | 'expected' | 'dismissed' | 'snoozed'>('new');
+  const [offset, setOffset] = useState(0);
   const [busyFinding, setBusyFinding] = useState('');
+  const [busyMerchant, setBusyMerchant] = useState('');
   const [actionError, setActionError] = useState('');
   const [notice, setNotice] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
@@ -167,7 +246,9 @@ export function FinancialIntelligencePanel({
       setLoading(false);
       return () => controller.abort();
     }
-    const query = new URLSearchParams({ startDate: rangeStart, endDate: rangeEnd, referenceWindows: String(referenceWindows), minimumAbsoluteChangeMinor: String(minimumAbsoluteChangeMinor), minimumRelativeChangePercent: String(minimumRelativeChangePercent) });
+    const query = new URLSearchParams({ startDate: rangeStart, endDate: rangeEnd, referenceWindows: String(referenceWindows), minimumAbsoluteChangeMinor: String(minimumAbsoluteChangeMinor), minimumRelativeChangePercent: String(minimumRelativeChangePercent), offset: String(offset) });
+    if (statusFilter !== 'all') query.set('reviewStatus', statusFilter);
+    if (typeFilter !== 'all') query.set('findingType', typeFilter);
     enabledAnomalyKinds.forEach((kind) => query.append('enabledAnomalyKinds', kind));
     void fetch('/api/v1/intelligence/findings?' + query.toString(), {
       signal: controller.signal, headers: { Accept: 'application/json' },
@@ -186,14 +267,23 @@ export function FinancialIntelligencePanel({
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [rangeStart, rangeEnd, refreshKey, reloadKey, referenceWindows, minimumAbsoluteChangeMinor, minimumRelativeChangePercent, enabledAnomalyKinds]);
+  }, [rangeStart, rangeEnd, refreshKey, reloadKey, referenceWindows, minimumAbsoluteChangeMinor, minimumRelativeChangePercent, enabledAnomalyKinds, offset, statusFilter, typeFilter]);
+
+  useEffect(() => { setOffset(0); }, [rangeStart, rangeEnd, referenceWindows, minimumAbsoluteChangeMinor, minimumRelativeChangePercent, enabledAnomalyKinds, statusFilter, typeFilter]);
+  useEffect(() => {
+    if (payload?.pagination && offset > 0 && offset >= payload.pagination.total) {
+      setOffset(Math.max(0, Math.ceil(payload.pagination.total / payload.pagination.limit) - 1) * payload.pagination.limit);
+    }
+  }, [payload, offset]);
 
   const findings = useMemo(() => (payload?.findings ?? []).filter((finding) => {
     if (typeFilter !== 'all' && finding.type !== typeFilter) return false;
     if (statusFilter !== 'all' && finding.reviewStatus !== statusFilter) return false;
     return true;
   }), [payload, typeFilter, statusFilter]);
-  const pendingCount = (payload?.findings ?? []).filter((finding) => finding.reviewStatus === 'new').length;
+  const pendingCount = statusFilter === 'new' && payload?.pagination
+    ? payload.pagination.total
+    : (payload?.findings ?? []).filter((finding) => finding.reviewStatus === 'new').length;
 
   async function updateReview(finding: Finding, status: 'reviewed' | 'expected' | 'dismissed' | 'snoozed'): Promise<void> {
     setBusyFinding(finding.id);
@@ -217,6 +307,34 @@ export function FinancialIntelligencePanel({
       setActionError(cause instanceof Error ? cause.message : 'No se pudo guardar el estado de revisión.');
     } finally {
       setBusyFinding('');
+    }
+  }
+
+  async function updateMerchantReview(
+    finding: Finding,
+    action: 'set' | 'undo' | 'redo',
+    status?: MerchantReviewStatus,
+  ): Promise<void> {
+    setBusyMerchant(finding.id);
+    setActionError('');
+    setNotice('');
+    try {
+      const request = await fetch('/api/v1/intelligence/merchant-review', {
+        method: 'POST', headers: { 'content-type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          findingId: finding.id, startDate: rangeStart, endDate: rangeEnd, action, status,
+          referenceWindows, minimumAbsoluteChangeMinor, minimumRelativeChangePercent, enabledAnomalyKinds,
+        }),
+      });
+      const result = await request.json() as ApiPayload<{ merchantReview: { status: MerchantReviewStatus } }>;
+      if (!request.ok || !result.data) throw new Error(result.error?.message ?? 'No se pudo guardar la clasificación local del comercio.');
+      setNotice(action === 'undo' ? 'Se deshizo la última clasificación del comercio.' : action === 'redo'
+        ? 'Se rehízo la clasificación del comercio.' : 'Clasificación local actualizada: ' + MERCHANT_REVIEW_LABELS[result.data.merchantReview.status] + '.');
+      setReloadKey((value) => value + 1);
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : 'No se pudo guardar la clasificación local del comercio.');
+    } finally {
+      setBusyMerchant('');
     }
   }
 
@@ -327,31 +445,8 @@ export function FinancialIntelligencePanel({
         </div>
       </div>
 
-      {notice ? <p className="form-alert success" role="status">{notice}</p> : null}
-      {actionError ? <p className="form-alert error" role="alert">{actionError}</p> : null}
-      {loading ? <div className="loading-state" role="status"><span className="spinner" aria-hidden="true" /> Calculando hallazgos locales…</div> : null}
-      {!loading && error ? (
-        <div className="notice notice-error" role="alert">
-          <div><strong>No se ha podido cargar la inteligencia financiera</strong><p>{error}</p></div>
-          <button className="button secondary" type="button" onClick={() => setReloadKey((value) => value + 1)}>Reintentar</button>
-        </div>
-      ) : null}
-      {!loading && !error && findings.length === 0 ? (
-        <div className="empty-state">
-          <span className="empty-symbol" aria-hidden="true" />
-          <h3>{(payload?.findings.length ?? 0) === 0 ? 'Sin hallazgos para este periodo' : 'No hay hallazgos con estos filtros'}</h3>
-          <p>{(payload?.warnings.length ?? 0) > 0
-            ? 'No se ha detectado evidencia suficiente para generar hallazgos activos. Consulta las limitaciones del análisis.'
-            : 'No se han activado las reglas deterministas disponibles. Esto no significa que no exista ningún riesgo financiero.'}</p>
-        </div>
-      ) : null}
-
-      {payload?.warnings.length ? (
-        <details className="intelligence-warnings">
-          <summary>Limitaciones del análisis ({payload.warnings.length})</summary>
-          <ul>{payload.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
-        </details>
-      ) : null}
+      <FindingsState notice={notice} actionError={actionError} loading={loading} error={error} findingsCount={findings.length} payload={payload} onRetry={() => setReloadKey((value) => value + 1)} />
+      <FindingsPagination pagination={payload?.pagination} offset={offset} loading={loading} onChange={setOffset} />
 
       <div className="intelligence-list">
         {!loading && !error ? findings.map((finding) => (
@@ -388,10 +483,42 @@ export function FinancialIntelligencePanel({
                 <ul>{finding.limitations.map((limitation, index) => <li key={index}>{limitation}</li>)}</ul>
               </details>
             ) : null}
+            {finding.relatedTransactions?.length ? (
+              <details className="intelligence-related-transactions" open>
+                <summary>Movimientos que originan la señal ({finding.relatedTransactions.length})</summary>
+                <ul>
+                  {finding.relatedTransactions.map((transaction) => (
+                    <li key={transaction.accountId + ':' + transaction.transactionId}>
+                      <span>
+                        <strong>{transaction.payeeLabel || 'Beneficiario sin nombre'}</strong>
+                        <small>{formatCivilDate(transaction.date)} · {transaction.accountName ?? finding.accountScope.label} · {transaction.categoryName ?? 'Sin categoría'}</small>
+                      </span>
+                      <strong>{money(Math.abs(transaction.amountMinor), transaction.currencyCode)}</strong>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            ) : null}
+            {finding.merchantReview ? (
+              <section className="intelligence-merchant-review" aria-label="Clasificación local del comercio">
+                <div><strong>Clasificación local: {MERCHANT_REVIEW_LABELS[finding.merchantReview.status]}</strong><p>Esta decisión es reversible y no modifica ni borra movimientos. No reconocer un comercio no confirma fraude; verifica cualquier cargo con tu banco por sus canales oficiales.</p></div>
+                <div className="intelligence-actions">
+                  <button className="button secondary" type="button" disabled={Boolean(busyMerchant)} onClick={() => { void updateMerchantReview(finding, 'set', 'recognized'); }}>Lo reconozco</button>
+                  <button className="button secondary" type="button" disabled={Boolean(busyMerchant)} onClick={() => { void updateMerchantReview(finding, 'set', 'unknown'); }}>No lo reconozco</button>
+                  <button className="button secondary" type="button" disabled={Boolean(busyMerchant)} onClick={() => { void updateMerchantReview(finding, 'set', 'pending'); }}>Dejar pendiente</button>
+                  {finding.merchantReview.canUndo ? <button className="button text-button" type="button" disabled={Boolean(busyMerchant)} onClick={() => { void updateMerchantReview(finding, 'undo'); }}>Deshacer</button> : null}
+                  {finding.merchantReview.canRedo ? <button className="button text-button" type="button" disabled={Boolean(busyMerchant)} onClick={() => { void updateMerchantReview(finding, 'redo'); }}>Rehacer</button> : null}
+                  {busyMerchant === finding.id ? <span role="status" className="muted-label">Guardando clasificación…</span> : null}
+                </div>
+                {finding.merchantReview.history.length ? <details><summary>Historial de clasificación ({finding.merchantReview.history.length})</summary><ol>{finding.merchantReview.history.map((revision, index) => <li key={revision.updatedAt + '-' + index}>{MERCHANT_REVIEW_LABELS[revision.status]} · {new Date(revision.updatedAt).toLocaleString('es-ES')} · {index === finding.merchantReview?.currentIndex ? 'Actual' : index > (finding.merchantReview?.currentIndex ?? -1) ? 'Por rehacer' : 'Anterior'}</li>)}</ol></details> : null}
+              </section>
+            ) : null}
             {explanations[finding.id] ? <div className="intelligence-ai-note"><strong>Explicación cualitativa de IA local</strong><p>{explanations[finding.id]}</p><small>El cálculo determinista es la fuente de verdad; la explicación no añade evidencias.</small></div> : null}
             {explanationErrors[finding.id] ? <p className="form-alert error" role="alert">{explanationErrors[finding.id]}</p> : null}
             <div className="intelligence-actions">
-              <button className="button secondary" type="button" onClick={() => onNavigate(finding.navigationTarget)}>Abrir detalle</button>
+              <button className="button secondary" type="button" onClick={() => onNavigate(
+                finding.navigationTarget, finding.period, finding.relatedTransactions?.map((transaction) => transaction.transactionId),
+              )}>{finding.relatedTransactions?.length ? 'Abrir movimientos señalados (' + finding.relatedTransactions.length + ')' : 'Abrir detalle'}</button>
               {payload?.aiEnabled ? <button className="button secondary" type="button" disabled={Boolean(explanationBusy)} onClick={() => { void explainLocally(finding); }}>{explanationBusy === finding.id ? 'Generando explicación…' : 'Explicar con IA local'}</button> : null}
               {finding.reviewStatus === 'new' ? (
                 <>

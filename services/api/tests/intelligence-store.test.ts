@@ -2,7 +2,15 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { effectiveFindingReview, readFindingReviewState, updateFindingReviewState } from '../src/intelligence-store.js';
+import {
+  effectiveFindingReview,
+  readFindingReviewState,
+  readMerchantReview,
+  redoMerchantReview,
+  setMerchantReview,
+  undoMerchantReview,
+  updateFindingReviewState,
+} from '../src/intelligence-store.js';
 
 const directories: string[] = [];
 async function makeDirectory(): Promise<string> {
@@ -73,5 +81,35 @@ describe('financial intelligence review state', () => {
     expect(effectiveFindingReview(record, snoozed.fingerprint, '2026-10-29').status).toBe('snoozed');
     expect(effectiveFindingReview(record, snoozed.fingerprint, '2026-10-30')).toEqual({ status: 'new' });
     await expect(updateFindingReviewState(path, { ...snoozed, snoozedUntil: undefined } as never)).rejects.toThrow();
+  });
+
+  it('keeps opaque merchant classifications locally with reversible history', async () => {
+    const path = await makeDirectory();
+    const merchantKey = 'aabbccddeeff0011';
+    await setMerchantReview(path, merchantKey, 'recognized', '2026-10-29T12:00:00.000Z');
+    await setMerchantReview(path, merchantKey, 'unknown', '2026-10-29T13:00:00.000Z');
+    let state = await readFindingReviewState(path);
+    expect(readMerchantReview(state, merchantKey)).toMatchObject({
+      status: 'unknown', currentIndex: 1, canUndo: true, canRedo: false,
+      history: [{ status: 'recognized' }, { status: 'unknown' }],
+    });
+    await undoMerchantReview(path, merchantKey);
+    state = await readFindingReviewState(path);
+    expect(readMerchantReview(state, merchantKey)).toMatchObject({
+      status: 'recognized', currentIndex: 0, canUndo: true, canRedo: true,
+      history: [{ status: 'recognized' }, { status: 'unknown' }],
+    });
+    await redoMerchantReview(path, merchantKey);
+    state = await readFindingReviewState(path);
+    expect(readMerchantReview(state, merchantKey).status).toBe('unknown');
+    await updateFindingReviewState(path, {
+      findingId: 'finding-1', fingerprint: '1234567890abcdef', status: 'reviewed',
+      updatedAt: '2026-10-29T14:00:00.000Z',
+    });
+    state = await readFindingReviewState(path);
+    expect(readMerchantReview(state, merchantKey).status).toBe('unknown');
+    const raw = await readFile(join(path, 'financial-intelligence-state.json'), 'utf8');
+    expect(raw).not.toContain('amountMinor');
+    expect(raw).not.toContain('Mercado');
   });
 });

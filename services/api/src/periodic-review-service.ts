@@ -334,9 +334,16 @@ export async function createPeriodicReviewReport(
   const timeZone = parsed.timeZone ?? 'UTC';
   const asOfDate = civilDateInTimeZone(timeZone);
   const period = buildReviewPeriod(parsed.periodType, parsed.anchorDate, asOfDate, dependencies.assertPeriod);
-  const result = await dependencies.generateIntelligenceData(
+  const generated = await dependencies.generateIntelligenceData(
     period.startDate, period.endDate, dependencies.defaultAnomalyOptions, asOfDate,
   );
+  const result = {
+    ...generated,
+    findings: generated.findings.slice(0, 100),
+    warnings: generated.findings.length > 100
+      ? [...generated.warnings, 'La revisión periódica incluye los 100 hallazgos de mayor prioridad; consulta el centro de inteligencia para ver todos los resultados.']
+      : generated.warnings,
+  };
   const previousPeriod = previousReviewPeriod(parsed.periodType, period, dependencies.assertPeriod);
   const previousSummary = await buildPreviousSummary(previousPeriod, dependencies);
   const previousState = await readPeriodicReviewState(dependencies.config.actualDataDir);
