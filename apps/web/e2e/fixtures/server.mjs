@@ -600,7 +600,13 @@ const server = createServer(async (req, res) => {
     if (req.method === 'POST' && url.pathname === '/api/v1/intelligence/explain') {
       return send(res, 503, { error: { code: 'AI_DISABLED', message: 'La IA local está desactivada en el fixture.' } });
     }
-    if (req.method === 'GET' && url.pathname === '/api/v1/assistant/status') return send(res, 200, { enabled: false, status: 'disabled' });
+    if (req.method === 'GET' && url.pathname === '/api/v1/assistant/status') return send(res, 200, {
+      enabled: false, status: 'disabled', defaultProvider: null, selectionRequired: true,
+      providers: [
+        { id: 'ollama', label: 'Ollama local', status: 'disabled', configured: false, capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false } },
+        { id: 'openai', label: 'OpenAI API', status: 'not_configured', configured: false, capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false } },
+      ],
+    });
     if (req.method === 'POST' && url.pathname === '/api/v1/assistant/chat') return send(res, 503, { error: { code: 'AI_DISABLED', message: 'El asistente local está desactivado.' } });
     if (req.method === 'POST' && url.pathname === '/api/v1/forecasts/simulate') {
       const body = await readBody(req);
