@@ -106,6 +106,39 @@ describe('local API', () => {
     expect(repository.listTransactions).not.toHaveBeenCalled();
   });
 
+  it('applies the configured per-process OpenAI request ceiling', async () => {
+    const openAi: AiProviderAdapter = {
+      id: 'openai',
+      label: 'OpenAI API',
+      capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
+      status: vi.fn(async () => ({
+        id: 'openai' as const, label: 'OpenAI API', status: 'available' as const,
+        configured: true, model: 'synthetic-openai-model',
+        capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
+      })),
+      generateText: vi.fn(async () => ({
+        provider: 'openai' as const, model: 'synthetic-openai-model', text: 'Respuesta pública.',
+      })),
+    };
+    const registry = new AiProviderRegistry([openAi]);
+    const app = await createTestApp(createRepository(), {
+      ...config, openAiMaxRequestsPerMinute: 1,
+    }, undefined, registry);
+    const payload = {
+      provider: 'openai',
+      publicDataConfirmed: true,
+      question: 'Explica un concepto público.',
+    };
+    const first = await app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload });
+    const second = await app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload });
+
+    expect(first.statusCode).toBe(200);
+    expect(second.statusCode).toBe(429);
+    expect(second.headers['retry-after']).toBeTruthy();
+    expect(second.json().error.code).toBe('AI_PROVIDER_RATE_LIMITED');
+    expect(openAi.generateText).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps web search disabled by default and requires explicit consent', async () => {
     const app = await createTestApp(createRepository(), { ...config, aiEnabled: true });
     const status = await app.inject({ method: 'GET', url: '/api/v1/assistant/web-search/status' });
