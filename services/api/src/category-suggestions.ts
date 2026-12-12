@@ -13,6 +13,7 @@ import {
   LocalAiCancelledError,
   LocalAiContextBudgetError,
   LocalAiUnavailableError,
+  PrivacyPolicyViolationError,
 } from './local-ai.js';
 import type { LocalAiClient } from './local-ai.js';
 
@@ -40,7 +41,7 @@ type Entry = ReturnType<typeof normalizeTransactions>[number];
 type AiCandidate = z.infer<typeof CategoryClassificationPayloadSchema>['suggestions'][number];
 type ClassificationOutcome =
   | 'disabled' | 'no_candidates' | 'not_configured' | 'payee_sharing_disabled'
-  | 'completed' | 'abstained' | 'invalid_response' | 'unavailable' | 'context_limited';
+  | 'completed' | 'abstained' | 'invalid_response' | 'unavailable' | 'context_limited' | 'privacy_blocked';
 
 interface ClassificationDiagnostics {
   readonly outcome: ClassificationOutcome;
@@ -173,6 +174,7 @@ function suggestionFromAi(
 }
 
 function unavailableOutcome(error: unknown): ClassificationOutcome {
+  if (error instanceof PrivacyPolicyViolationError) return 'privacy_blocked';
   if (error instanceof LocalAiUnavailableError || error instanceof LocalAiBusyError ||
       error instanceof LocalAiCancelledError) return 'unavailable';
   if (error instanceof LocalAiContextBudgetError) return 'context_limited';
@@ -182,6 +184,7 @@ function unavailableOutcome(error: unknown): ClassificationOutcome {
 function fallbackRationale(outcome: ClassificationOutcome): string {
   if (outcome === 'unavailable') return 'La IA local no está disponible; elige una categoría manualmente.';
   if (outcome === 'context_limited') return 'El contexto supera el límite local; elige una categoría manualmente.';
+  if (outcome === 'privacy_blocked') return 'El contexto contiene información restringida; revisa las etiquetas localmente y elige una categoría manualmente.';
   return 'La respuesta local no fue válida; elige una categoría manualmente.';
 }
 
