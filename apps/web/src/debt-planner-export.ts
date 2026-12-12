@@ -31,6 +31,9 @@ function assertExportable(scenario: DebtRepaymentScenario): void {
   if (!Array.isArray(scenario.debts) || scenario.debts.length === 0) {
     throw new Error('La simulación no contiene un desglose de deudas exportable.');
   }
+  if (scenario.debts.some((debt) => debt.currency !== scenario.currency)) {
+    throw new Error('No se puede exportar un calendario con varias divisas.');
+  }
 }
 
 function major(amountMinor: number, currency: string): number {
