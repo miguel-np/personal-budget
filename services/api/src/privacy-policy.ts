@@ -134,6 +134,10 @@ const VALID_SOURCES = new Set<string>([
   'document-metadata', 'document-extraction', 'external-result', 'configuration', 'unknown',
 ]);
 const VALID_CLASSIFICATIONS = new Set<string>(['public', 'synthetic', 'personal', 'financial', 'restricted']);
+const REMOTE_RESTRICTED_SOURCES = new Set<string>([
+  'finance-core', 'actual-budget', 'project-state', 'document-metadata',
+  'document-extraction', 'configuration', 'unknown',
+]);
 
 interface ValidatedPrivacyRequest {
   readonly destination: PrivacyDestination;
@@ -176,7 +180,10 @@ function evaluatePrivacySegment(
     reasons.add('restricted_content');
   }
   const classification = effectiveClassification(segment);
-  if (destination === 'remote' && classification !== 'public' && classification !== 'synthetic') {
+  if (destination === 'remote' && (
+    REMOTE_RESTRICTED_SOURCES.has(segment.source) ||
+    (classification !== 'public' && classification !== 'synthetic')
+  )) {
     reasons.add('remote_private_data');
   }
   if (destination === 'remote' && detectedSensitivePattern(segment.content)) {
