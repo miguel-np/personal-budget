@@ -116,6 +116,7 @@ export function SettingsCenter(props: SettingsCenterProps) {
     { label: 'API local', detail: 'Comprobando el backend en este equipo.', state: 'checking' },
     { label: 'Actual Budget', detail: 'Comprobando el presupuesto configurado.', state: 'checking' },
     { label: 'Asistente local', detail: 'Comprobando Ollama y el modelo configurado.', state: 'checking' },
+    { label: 'OpenAI API', detail: 'Comprobando la configuración del proveedor cloud.', state: 'checking' },
   ]);
   const [checking, setChecking] = useState(false);
   const [serviceError, setServiceError] = useState('');
@@ -138,15 +139,29 @@ export function SettingsCenter(props: SettingsCenterProps) {
     }
     try {
       const assistant = await readStatus('/api/v1/assistant/status');
-      const enabled = assistant.enabled === true;
-      const status = String(assistant.status ?? 'unknown');
+      const providers = Array.isArray(assistant.providers) ? assistant.providers as Array<Record<string, unknown>> : [];
+      const ollama = providers.find((item) => item.id === 'ollama');
+      const openai = providers.find((item) => item.id === 'openai');
+      const localEnabled = assistant.enabled === true;
+      const localStatus = String(ollama?.status ?? assistant.status ?? 'unknown');
       results.push({
         label: 'Asistente local',
-        detail: !enabled ? 'Desactivado. La aplicación financiera funciona sin el asistente.' : status === 'available' ? 'Ollama y el modelo están disponibles en local.' : 'Activado, pero el modelo local no está disponible en este momento.',
-        state: !enabled ? 'warning' : status === 'available' ? 'ok' : 'warning',
+        detail: !localEnabled ? 'Desactivado. La aplicación financiera funciona sin IA local.' : localStatus === 'available' ? 'Ollama y el modelo están disponibles en local.' : 'Ollama está activado, pero el modelo local no está disponible.',
+        state: !localEnabled ? 'warning' : localStatus === 'available' ? 'ok' : 'warning',
+      });
+      const openAiStatus = String(openai?.status ?? 'not_configured');
+      results.push({
+        label: 'OpenAI API',
+        detail: openAiStatus === 'available'
+          ? 'Proveedor configurado y modelo accesible. Las consultas cloud solo admiten contenido público o sintético.'
+          : openAiStatus === 'not_configured'
+            ? 'Sin configurar. Añade OPENAI_API_KEY y OPENAI_MODEL a .env; la clave permanece en backend.'
+            : 'Configurado, pero no se pudo validar la conexión o el modelo.',
+        state: openAiStatus === 'available' ? 'ok' : 'warning',
       });
     } catch (error) {
       results.push({ label: 'Asistente local', detail: error instanceof Error ? error.message : 'No se pudo consultar el estado del asistente.', state: 'warning' });
+      results.push({ label: 'OpenAI API', detail: 'No se pudo consultar el estado del proveedor cloud.', state: 'warning' });
     }
     setServices(results);
     if (results[0]?.state === 'error') setServiceError('La API local no responde. Comprueba el proceso local y vuelve a intentarlo.');
