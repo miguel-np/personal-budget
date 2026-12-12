@@ -218,7 +218,7 @@ describe('debt schedule XLSX export', () => {
     expect(workbookXml).toContain('name="Supuestos"');
     const calendarXml = files.get('xl/worksheets/sheet2.xml') ?? '';
     expect(calendarXml).toContain('APR aplicado por deuda');
-    expect(calendarXml).toContain('<autoFilter ref="A1:H3"/>');
+    expect(calendarXml).toContain('<autoFilter ref="A1:I3"/>');
     expect(calendarXml).toContain('<v>12.345</v>');
     expect(calendarXml).not.toMatch(/<f(?:\s|>)/i);
   });
