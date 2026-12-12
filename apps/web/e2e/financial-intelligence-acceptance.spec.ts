@@ -135,7 +135,7 @@ test('dashboard labels annualized small-expense cost as estimated only when cade
           amountDeviationPercent: 0,
           intervalDeviationPercent: 0,
           cadenceChanged: false,
-          get annualizedEstimateMinor() { return annualizedEstimateMinor; },
+          annualizedEstimateMinor,
           annualizationRule: annualizedEstimateMinor === null ? null : 'mean-charge-times-365-divided-by-estimated-interval-days',
           reviewSuggested: false,
           confidence: 'candidate_only',
