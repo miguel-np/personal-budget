@@ -22,7 +22,7 @@
 .debt-selected-result h6 { margin: 8px 0 0; font-size: 13px; }
 .debt-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); }
 .debt-table-scroll { max-width: 100%; max-height: 420px; overflow: auto; border: 1px solid var(--border-subtle); border-radius: 10px; }
-.debt-schedule-table { width: 100%; border-collapse: collapse; min-width: 690px; font-size: 12px; }
+.debt-schedule-table { width: 100%; border-collapse: collapse; min-width: 790px; font-size: 12px; }
 .debt-schedule-table th, .debt-schedule-table td { padding: 9px 10px; border-bottom: 1px solid var(--border-subtle); text-align: right; white-space: nowrap; }
 .debt-schedule-table thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-raised); color: var(--text-secondary); }
 .debt-schedule-table th:first-child, .debt-schedule-table td:first-child { text-align: left; }
