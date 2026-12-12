@@ -159,7 +159,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     const now = Date.now();
     while (openAiRequestTimes.length > 0 && openAiRequestTimes[0]! <= now - 60_000) openAiRequestTimes.shift();
     if (openAiRequestsInFlight >= 2) return { allowed: false, retryAfterSeconds: 1 };
-    if (openAiRequestTimes.length >= config.openAiMaxRequestsPerMinute) {
+    if (openAiRequestTimes.length >= (config.openAiMaxRequestsPerMinute ?? 10)) {
       return {
         allowed: false,
         retryAfterSeconds: Math.max(1, Math.ceil((openAiRequestTimes[0]! + 60_000 - now) / 1_000)),
