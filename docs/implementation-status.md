@@ -53,6 +53,7 @@ La CI incluye validaciones de repositorio/documentación, lint, typecheck, cober
 
 Cambios recientes relevantes integrados antes del snapshot:
 - [PR #212](https://github.com/miguel-np/personal-budget/pull/212): identidad CSV estable, conciliación por `imported_id`, protección ante escrituras parciales o inciertas y aceptación sintética de importación.
+- [PR #222](https://github.com/miguel-np/personal-budget/pull/222): análisis determinista de pequeños gastos por beneficiario, cuenta, categoría y divisa nativa; tendencias, reembolsos, recurrencias candidatas, anualización condicionada y panel en Inicio.
 - [PR #242](https://github.com/miguel-np/personal-budget/pull/242): bandeja local de extractos CSV/OFX, exploración de carpetas Linux revocable, límites de lectura, revisión de resultados inciertos y confirmación explícita.
 - [PR #243](https://github.com/miguel-np/personal-budget/pull/243): centro de decisiones y revisión reversible de anomalías y comercios nuevos.
 - [PR #213](https://github.com/miguel-np/personal-budget/pull/213): Actual Budget server y SDK 26.12.0, con aceptación sintética de la transición 26.11.0 → 26.12.0.
