@@ -74,3 +74,12 @@ node scripts/debt-planner-benchmark.mjs --smoke
 La matriz completa cubre 1, 10, 25 y 50 deudas, horizontes de 12, 120 y 600 meses, y perfiles estándar y de horizonte largo. El perfil de horizonte largo utiliza pagos mínimos sintéticos de una unidad menor para ejercitar el límite del horizonte; no representa una recomendación de pago ni una condición contractual típica.
 
 Las mediciones sirven para comparar ejecuciones en entornos equivalentes. No hay un umbral de milisegundos en CI porque los runners y la carga del sistema varían. Cada repetición se compara con una ejecución de calentamiento mediante un checksum de la respuesta completa; una diferencia funcional hace fallar el benchmark. Las métricas se toman únicamente alrededor de la simulación, no incluyen el cálculo del checksum.
+
+
+## Exportar el calendario
+
+Después de calcular una estrategia, puedes descargar el resultado seleccionado en CSV o Excel. La exportación no vuelve a calcular ni guarda la simulación: utiliza exactamente la estrategia y el escenario visibles en pantalla.
+
+El CSV contiene una fila por mes con la estrategia, estado, divisa, saldo inicial, intereses, pagos mínimos, pagos adicionales, principal amortizado, pago total y saldo final. El libro Excel incluye cuatro hojas: resumen y condiciones; calendario mensual; resultado por deuda con APR nominal y liquidación estimada; y supuestos y advertencias.
+
+Los importes del libro se expresan como valores numéricos en la unidad principal de la divisa y los encabezados identifican el código ISO. La exportación respeta las fracciones monetarias de divisas como JPY (0 decimales) y KWD (3 decimales). Los valores de texto se escriben como texto, nunca como fórmulas. Los archivos se generan en el navegador cuando pulsas el botón y quedan bajo el control del usuario en la carpeta de descargas; no se transmiten a servicios externos ni se incorporan al backup de la aplicación.
