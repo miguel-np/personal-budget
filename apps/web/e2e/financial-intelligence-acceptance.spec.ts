@@ -96,3 +96,75 @@ test('dashboard keeps findings visible when the planning service fails', async (
   await expect(page.getByText('Hay movimientos sintéticos sin categoría en el periodo. No se aplican categorías automáticamente.')).toBeVisible();
   await expect(page.getByText('Motivo de prioridad: Prioridad informativa en el fixture sintético.')).toBeVisible();
 });
+
+test('dashboard labels annualized small-expense cost as estimated only when cadence is supported', async ({ page }) => {
+  let annualizedEstimateMinor: number | null = 2_433;
+  await page.route('**/api/v1/insights/small-expenses**', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ data: {
+      period: { startDate: '2026-10-01', endDate: '2026-12-01' },
+      thresholdMajor: 5,
+      totalSmallExpenseGroups: 1,
+      returnedGroups: 1,
+      truncatedGroupCount: 0,
+      groups: [{
+        payeeLabel: 'cafeteria sintetica',
+        payeeVariants: ['Cafetería sintética'],
+        accountId: 'synthetic-account',
+        accountName: 'Cuenta sintética',
+        categoryId: 'synthetic-category',
+        categoryName: 'Comida',
+        currencyCode: 'EUR',
+        thresholdMinor: 500,
+        occurrenceCount: 3,
+        grossAmountMinor: 600,
+        refundCount: 0,
+        refundAmountMinor: 0,
+        netObservedAmountMinor: 600,
+        firstDate: '2026-10-01',
+        lastDate: '2026-12-01',
+        weeklyEvolution: [],
+        monthlyEvolution: [],
+        annualEvolution: [],
+        recurrence: {
+          occurrenceCount: 3,
+          estimatedIntervalDays: 30,
+          estimatedFrequency: 'mensual',
+          meanChargeMinor: 200,
+          amountDeviationPercent: 0,
+          intervalDeviationPercent: 0,
+          cadenceChanged: false,
+          get annualizedEstimateMinor() { return annualizedEstimateMinor; },
+          annualizationRule: annualizedEstimateMinor === null ? null : 'mean-charge-times-365-divided-by-estimated-interval-days',
+          reviewSuggested: false,
+          confidence: 'candidate_only',
+          warnings: [],
+        },
+        sourceTransactionCount: 3,
+        sourceTransactionIdsTruncated: false,
+        warnings: [],
+      }],
+      limitations: [],
+    } }),
+  }));
+  await page.goto('/');
+  await expect(page.getByText(/Coste anual estimado \(no observado\):/)).toBeVisible();
+
+  annualizedEstimateMinor = null;
+  await page.reload();
+  await expect(page.getByText(/No se estima un coste anual:/)).toBeVisible();
+  await expect(page.getByText(/Coste anual estimado \(no observado\):/)).toHaveCount(0);
+});
+
+test('dashboard explains partial finding coverage separately from service errors', async ({ page }) => {
+  await page.route('**/api/v1/intelligence/findings**', async (route) => {
+    const response = await route.fetch();
+    const payload = await response.json();
+    payload.data.warnings = ['El historial comparable disponible es parcial.'];
+    await route.fulfill({ response, json: payload });
+  });
+  await page.goto('/');
+  const coverageNotice = page.getByRole('status').filter({ hasText: 'Cobertura parcial del análisis' });
+  await expect(coverageNotice).toContainText('El historial comparable disponible es parcial.');
+});
