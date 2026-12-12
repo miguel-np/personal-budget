@@ -40,6 +40,16 @@ describe('provider-independent privacy policy', () => {
     },
   );
 
+  it('treats a missing classification as private but permits it for local processing', () => {
+    const decision = evaluatePrivacyPolicy({
+      destination: 'local',
+      purpose: 'local-financial-review',
+      segments: [{ content: 'Local user-provided context.', trust: 'untrusted', source: 'user-input' }],
+    });
+    expect(decision.allowed).toBe(true);
+    expect(decision.untrustedSegmentCount).toBe(1);
+  });
+
   it('blocks restricted content for both local and remote models', () => {
     for (const destination of ['local', 'remote'] as const) {
       const decision = evaluatePrivacyPolicy({
