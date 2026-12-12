@@ -1,7 +1,7 @@
 import type { PrivacySegment } from './privacy-policy.js';
 
 export type AiProviderId = 'ollama' | 'openai';
-export type AiProviderAvailability = 'available' | 'disabled' | 'not_configured' | 'unavailable';
+export type AiProviderAvailability = 'available' | 'configured' | 'disabled' | 'not_configured' | 'unavailable';
 
 export interface AiProviderCapabilities {
   readonly textGeneration: boolean;
