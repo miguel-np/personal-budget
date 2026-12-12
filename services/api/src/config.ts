@@ -156,7 +156,7 @@ export interface AppConfig {
   readonly openAiApiKey?: string;
   readonly openAiModel?: string;
   readonly openAiTimeoutMs?: number;
-  readonly openAiMaxRequestsPerMinute: number;
+  readonly openAiMaxRequestsPerMinute?: number;
   readonly aiMaxContextChars: number;
   readonly webSearchEnabled: boolean;
   readonly webSearchBaseURL: string;
