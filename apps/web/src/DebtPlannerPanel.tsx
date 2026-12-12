@@ -163,7 +163,10 @@ export function DebtPlannerPanel({ currency }: { currency: string }) {
   const [draft, setDraft] = useState<DebtDraft>(() => emptyDraft(currency));
   const [selectedCurrency, setSelectedCurrency] = useState(currency);
   const [monthlyExtra, setMonthlyExtra] = useState('0');
-  const [startMonth, setStartMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [startMonth, setStartMonth] = useState(() => {
+    const now = new Date();
+    return String(now.getFullYear()).padStart(4, '0') + '-' + String(now.getMonth() + 1).padStart(2, '0');
+  });
   const [horizonMonths, setHorizonMonths] = useState('360');
   const [hybridFirstDebtId, setHybridFirstDebtId] = useState('');
   const [comparison, setComparison] = useState<DebtStrategyComparison | null>(null);
@@ -188,6 +191,9 @@ export function DebtPlannerPanel({ currency }: { currency: string }) {
     : [];
   const bestInterest = comparableScenarios.length
     ? Math.min(...comparableScenarios.map((scenario) => scenario.totalInterestAccruedMinor))
+    : null;
+  const bestDuration = comparableScenarios.length
+    ? Math.min(...comparableScenarios.map((scenario) => scenario.monthsSimulated))
     : null;
 
   useEffect(() => {
@@ -380,7 +386,7 @@ export function DebtPlannerPanel({ currency }: { currency: string }) {
             <input value={draft.balance} required inputMode="decimal" placeholder="0,00" onChange={(event) => setDraft((value) => ({ ...value, balance: event.currentTarget.value }))} />
           </label>
           <label className="field-label">
-            TAE/APR anual (%)
+            APR nominal anual (%)
             <input value={draft.annualApr} required inputMode="decimal" placeholder="12,50" onChange={(event) => setDraft((value) => ({ ...value, annualApr: event.currentTarget.value }))} />
           </label>
           <label className="field-label">
@@ -459,6 +465,7 @@ export function DebtPlannerPanel({ currency }: { currency: string }) {
                 );
               })}
             </div>
+            {comparison.warnings.map((warning) => <p className="form-alert warning" role="note" key={warning}>{warning}</p>)}
 
             {selectedResult ? (
               <section className="debt-selected-result" aria-labelledby="debt-selected-result-heading">
@@ -474,10 +481,11 @@ export function DebtPlannerPanel({ currency }: { currency: string }) {
                   <article className="forecast-metric"><p className="eyebrow">PRINCIPAL AMORTIZADO</p><strong>{money(selectedResult.totalPrincipalAmortizedMinor, selectedResult.currency)}</strong></article>
                   <article className="forecast-metric"><p className="eyebrow">FECHA ESTIMADA</p><strong>{civilDate(selectedResult.estimatedPayoffDate)}</strong></article>
                 </div>
-                {bestInterest !== null ? (
+                {bestInterest !== null && bestDuration !== null ? (
                   <p className="section-footnote">
-                    Diferencia de intereses frente a la estrategia con menor interés acumulado:
-                    {' '}{money(selectedResult.totalInterestAccruedMinor - bestInterest, selectedResult.currency)}.
+                    Diferencia frente a la estrategia más favorable: intereses adicionales de
+                    {' '}{money(selectedResult.totalInterestAccruedMinor - bestInterest, selectedResult.currency)}
+                    {' '}y duración adicional de {selectedResult.monthsSimulated - bestDuration} meses.
                   </p>
                 ) : null}
                 {selectedResult.warnings.map((warning) => <p className="form-alert warning" role="note" key={warning}>{warning}</p>)}

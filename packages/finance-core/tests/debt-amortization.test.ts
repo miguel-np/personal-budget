@@ -116,7 +116,7 @@ describe('deterministic debt repayment planner', () => {
     expect(() => simulateDebtRepayment(input({ horizonMonths: 601 }), 'snowball')).toThrow(/horizonMonths/);
     expect(() => simulateDebtRepayment(input({
       debts: [{ ...debts[0]!, balanceMinor: Number.MAX_SAFE_INTEGER, annualAprBps: 100_000 }],
-    }), 'snowball')).toThrow(/interest exceeds the safe integer range/i);
+    }), 'snowball')).toThrow(/debt balance including interest/i);
   });
 
   it('uses stable ordering for equal balances and rates', () => {

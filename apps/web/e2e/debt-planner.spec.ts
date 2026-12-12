@@ -83,7 +83,7 @@ test('registers a debt and compares the deterministic repayment strategies local
   await page.getByLabel('Nombre', { exact: true }).fill('Tarjeta sintética');
   await page.getByLabel('Divisa', { exact: true }).fill('EUR');
   await page.getByLabel('Saldo pendiente', { exact: true }).fill('100,00');
-  await page.getByLabel('TAE/APR anual (%)', { exact: true }).fill('12,00');
+  await page.getByLabel('APR nominal anual (%)', { exact: true }).fill('12,00');
   await page.getByLabel('Pago mínimo mensual', { exact: true }).fill('10,00');
   await page.getByRole('button', { name: 'Añadir deuda' }).click();
 
