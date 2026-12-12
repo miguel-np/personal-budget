@@ -36,4 +36,3 @@ export interface DebtStrategyComparison {
   hybrid: DebtRepaymentScenario | null;
   warnings: readonly string[];
 }
-import { formatMoney as sharedFormatMoney } from './finance-format.js';
