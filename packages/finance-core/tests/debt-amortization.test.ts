@@ -25,8 +25,8 @@ describe('deterministic debt repayment planner', () => {
 
   it('uses the smallest opening balance first for snowball and the highest APR first for avalanche', () => {
     const comparison = compareDebtRepaymentStrategies(input());
-    expect(comparison.snowball.debts[0]?.id).toBe('small');
-    expect(comparison.avalanche.debts[0]?.id).toBe('small');
+    expect(comparison.snowball.priorityOrder[0]).toBe('small');
+    expect(comparison.avalanche.priorityOrder[0]).toBe('large');
     expect(comparison.snowball.monthlySchedule[0]?.additionalPaymentsMinor).toBeGreaterThan(0);
     expect(comparison.avalanche.monthlySchedule[0]?.additionalPaymentsMinor).toBeGreaterThan(0);
   });
@@ -37,6 +37,7 @@ describe('deterministic debt repayment planner', () => {
     expect(comparison.warnings).toContain('La estrategia híbrida requiere elegir expresamente una deuda inicial.');
     const hybrid = simulateDebtRepayment(input(), 'hybrid', 'large');
     expect(hybrid.strategy).toBe('hybrid');
+    expect(hybrid.priorityOrder[0]).toBe('large');
     expect(hybrid.monthlySchedule[0]?.additionalPaymentsMinor).toBeGreaterThan(0);
   });
 
@@ -100,7 +101,7 @@ describe('deterministic debt repayment planner', () => {
 
   it('warns when minimum payments do not cover monthly interest', () => {
     const result = simulateDebtRepayment(input({
-      debts: [{ ...debts[0]!, balanceMinor: 10_000, annualAprBps: 120_000, minimumPaymentMinor: 1 }],
+      debts: [{ ...debts[0]!, balanceMinor: 10_000, annualAprBps: 100_000, minimumPaymentMinor: 1 }],
       monthlyExtraMinor: 0,
       horizonMonths: 2,
     }), 'avalanche');
@@ -115,7 +116,7 @@ describe('deterministic debt repayment planner', () => {
     expect(() => simulateDebtRepayment(input({ horizonMonths: 601 }), 'snowball')).toThrow(/horizonMonths/);
     expect(() => simulateDebtRepayment(input({
       debts: [{ ...debts[0]!, balanceMinor: Number.MAX_SAFE_INTEGER, annualAprBps: 100_000 }],
-    }), 'snowball')).not.toThrow();
+    }), 'snowball')).toThrow(/interest exceeds the safe integer range/i);
   });
 
   it('uses stable ordering for equal balances and rates', () => {

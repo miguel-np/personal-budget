@@ -62,6 +62,7 @@ export interface DebtRepaymentScenario {
   readonly monthlyMinimumBudgetMinor: number;
   readonly monthlyExtraMinor: number;
   readonly monthlyPaymentBudgetMinor: number;
+  readonly priorityOrder: readonly string[];
   readonly totalInterestAccruedMinor: number;
   readonly totalPrincipalAmortizedMinor: number;
   readonly totalPaidMinor: number;
@@ -214,7 +215,7 @@ export function simulateDebtRepayment(
       horizonMonths: input.horizonMonths, monthsSimulated: 0, initialBalanceMinor: 0,
       finalBalanceMinor: 0, monthlyMinimumBudgetMinor: minimumBudget,
       monthlyExtraMinor: input.monthlyExtraMinor, monthlyPaymentBudgetMinor: paymentBudget,
-      totalInterestAccruedMinor: 0, totalPrincipalAmortizedMinor: 0, totalPaidMinor: 0,
+      priorityOrder: priority.map((debt) => debt.id), totalInterestAccruedMinor: 0, totalPrincipalAmortizedMinor: 0, totalPaidMinor: 0,
       estimatedPayoffDate: null,
       debts: state.map((item) => ({
         id: item.debt.id, name: item.debt.name, currency: item.debt.currency,
@@ -325,7 +326,8 @@ export function simulateDebtRepayment(
     horizonMonths: input.horizonMonths, monthsSimulated: monthlySchedule.length,
     initialBalanceMinor: initialBalance, finalBalanceMinor: finalBalance,
     monthlyMinimumBudgetMinor: minimumBudget, monthlyExtraMinor: input.monthlyExtraMinor,
-    monthlyPaymentBudgetMinor: paymentBudget, totalInterestAccruedMinor: totalInterest,
+    monthlyPaymentBudgetMinor: paymentBudget, priorityOrder: priority.map((debt) => debt.id),
+    totalInterestAccruedMinor: totalInterest,
     totalPrincipalAmortizedMinor: totalPrincipal, totalPaidMinor: totalPaid,
     estimatedPayoffDate,
     debts: state.map((item) => ({
