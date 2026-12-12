@@ -20,7 +20,7 @@ La whitelist de estado de Personal Budget es:
 | currency-preferences.json | Divisa visible, excepciones por cuenta y tipos de cambio |
 | financial-intelligence-state.json | Decisiones/metadatos de revisión de hallazgos |
 | financial-actions.json | Reglas/estado de alertas, preferencias de categorías, decisiones y escenarios de mejora presupuestaria |
-| planning-data.json | Objetivos de ahorro y compromisos |
+| planning-data.json | Objetivos de ahorro, compromisos y deudas manuales con calendarios de APR programados |
 | periodic-reviews.json | Historial y estado de revisiones periódicas |
 | wealth-data.json | Clasificaciones patrimoniales de cuentas Actual, activos/pasivos externos, reglas de vigencia y snapshots de valoración |
 | documents-index.json | Metadata versionada, estado de revisión y vínculos de justificantes locales |

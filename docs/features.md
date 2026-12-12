@@ -86,7 +86,7 @@ Incluye:
 - **Pagos recurrentes candidatos:** patrones históricos de fechas e importes que podrían corresponder a pagos periódicos.
 - **Sugerencias de categoría:** propuestas para movimientos sin clasificar, basadas en evidencia determinista y, opcionalmente, IA local.
 - **Previsiones:** simulaciones de cambios de gasto o ingresos con supuestos y horizonte definidos.
-- **Flujo de caja:** proyección de 7, 30 o 90 días con reserva mínima y primera fecha de posible déficit, a partir de movimientos futuros, compromisos y los candidatos recurrentes que selecciones.\n- **Planificador de deudas:** registro manual de saldo, APR y cuota mínima; comparación de bola de nieve, avalancha e híbrida con importe adicional explícito, calendario estimado y advertencias, con exportación local del escenario seleccionado en CSV o Excel.
+- **Flujo de caja:** proyección de 7, 30 o 90 días con reserva mínima y primera fecha de posible déficit, a partir de movimientos futuros, compromisos y los candidatos recurrentes que selecciones.\n- **Planificador de deudas:** registro manual de saldo, APR inicial y cuota mínima, además de cambios de APR programados por mes; comparación determinista de bola de nieve, avalancha e híbrida con importe adicional explícito, calendario con tipo aplicado por deuda/mes, advertencias y exportación local CSV/Excel.
 
 **Cómo utilizarlo:** revisa las señales y advertencias de cada candidato. Previsualiza las sugerencias y confirma explícitamente las que quieras aplicar.
 

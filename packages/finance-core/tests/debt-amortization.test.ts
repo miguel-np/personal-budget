@@ -136,6 +136,83 @@ describe('deterministic debt repayment planner', () => {
     }), 'snowball')).toThrow(/debt balance including interest/i);
   });
 
+  it('applies scheduled APR changes from their effective month before monthly interest accrues', () => {
+    const result = simulateDebtRepayment(input({
+      debts: [{
+        ...debts[0]!,
+        balanceMinor: 120_000,
+        minimumPaymentMinor: 0,
+        annualAprBps: 1_200,
+        rateChanges: [{ effectiveMonth: '2027-02', annualAprBps: 2_400 }],
+      }],
+      startMonth: '2027-01',
+      monthlyExtraMinor: 0,
+      horizonMonths: 2,
+    }), 'avalanche');
+
+    expect(result.monthlySchedule.map((row) => row.interestAccruedMinor)).toEqual([1_200, 2_424]);
+    expect(result.monthlySchedule.map((row) => row.appliedAprByDebt[0]?.annualAprBps)).toEqual([1_200, 2_400]);
+    expect(result.debts[0]?.rateChanges).toEqual([{ effectiveMonth: '2027-02', annualAprBps: 2_400 }]);
+  });
+
+  it('uses the last rate change effective on or before the simulation start for strategy ordering', () => {
+    const result = simulateDebtRepayment(input({
+      debts: [
+        {
+          ...debts[0]!, id: 'rate-reset', balanceMinor: 20_000, annualAprBps: 1_200,
+          rateChanges: [
+            { effectiveMonth: '2027-01', annualAprBps: 3_600 },
+            { effectiveMonth: '2027-02', annualAprBps: 4_800 },
+          ],
+        },
+        { ...debts[1]!, id: 'fixed', balanceMinor: 20_000, annualAprBps: 2_400 },
+      ],
+      startMonth: '2027-02',
+      monthlyExtraMinor: 0,
+      horizonMonths: 1,
+    }), 'avalanche');
+
+    expect(result.priorityOrder[0]).toBe('rate-reset');
+    expect(result.monthlySchedule[0]?.appliedAprByDebt).toEqual([
+      { debtId: 'fixed', debtName: 'Saldo grande', annualAprBps: 2_400 },
+      { debtId: 'rate-reset', debtName: 'Saldo pequeño', annualAprBps: 4_800 },
+    ]);
+  });
+
+  it('validates scheduled APR changes are calendar-valid, ordered, unique and within bounds', () => {
+    const base = { ...debts[0]!, rateChanges: [] };
+    const invalid = [
+      { ...base, rateChanges: [{ effectiveMonth: '2027-13', annualAprBps: 1_200 }] },
+      { ...base, rateChanges: [
+        { effectiveMonth: '2027-02', annualAprBps: 1_200 },
+        { effectiveMonth: '2027-01', annualAprBps: 1_300 },
+      ] },
+      { ...base, rateChanges: [
+        { effectiveMonth: '2027-02', annualAprBps: 1_200 },
+        { effectiveMonth: '2027-02', annualAprBps: 1_300 },
+      ] },
+      { ...base, rateChanges: [{ effectiveMonth: '2027-02', annualAprBps: 100_001 }] },
+      { ...base, rateChanges: Array.from({ length: 601 }, (_, index) => ({
+        effectiveMonth: String(2000 + Math.floor(index / 12)).padStart(4, '0') + '-' +
+          String(index % 12 + 1).padStart(2, '0'),
+        annualAprBps: 1_200,
+      })) },
+    ];
+    for (const debt of invalid) {
+      expect(() => simulateDebtRepayment(input({ debts: [debt] }), 'snowball')).toThrow(/rateChanges/u);
+    }
+  });
+
+  it('preserves the original APR for debts without scheduled changes', () => {
+    const result = simulateDebtRepayment(input({
+      debts: [{ ...debts[0]!, balanceMinor: 12_000, minimumPaymentMinor: 0 }],
+      monthlyExtraMinor: 0,
+      horizonMonths: 2,
+    }), 'snowball');
+
+    expect(result.monthlySchedule.map((row) => row.appliedAprByDebt[0]?.annualAprBps)).toEqual([1_200, 1_200]);
+  });
+
   it('uses stable ordering for equal balances and rates', () => {
     const equal = [
       { ...debts[0]!, id: 'b', balanceMinor: 5_000, annualAprBps: 1_000 },

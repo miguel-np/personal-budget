@@ -54,12 +54,41 @@ export const StoredPlanningCommitmentSchema = PlanningCommitmentInputSchema.exte
 export type StoredPlanningGoal = z.infer<typeof StoredPlanningGoalSchema>;
 export type StoredPlanningCommitment = z.infer<typeof StoredPlanningCommitmentSchema>;
 
+export const DebtRateChangeSchema = z.object({
+  effectiveMonth: z.string().regex(/^(?:19\d{2}|[2-9]\d{3})-(?:0[1-9]|1[0-2])$/, 'APR effective month must use YYYY-MM.'),
+  annualAprBps: nonNegativeMinor.refine((value) => value <= 100_000, 'APR must be between 0 and 1000 percent.'),
+}).strict();
+
+const debtRateChanges = z.array(DebtRateChangeSchema).max(600).default([]).superRefine((changes, context) => {
+  for (let index = 1; index < changes.length; index += 1) {
+    if (changes[index]!.effectiveMonth <= changes[index - 1]!.effectiveMonth) {
+      context.addIssue({ code: 'custom', path: [index, 'effectiveMonth'], message: 'APR changes must use unique effective months in ascending order.' });
+    }
+  }
+});
+
+const LegacyDebtInputSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  currency: currencyCode,
+  balanceMinor: nonNegativeMinor,
+  annualAprBps: nonNegativeMinor.refine((value) => value <= 100_000, 'APR must be between 0 and 1000 percent.'),
+  minimumPaymentMinor: nonNegativeMinor,
+}).strict();
+
+const LegacyStoredDebtSchema = LegacyDebtInputSchema.extend({
+  id: z.string().uuid(),
+  status: z.enum(['active', 'archived']),
+  createdAt: z.string().datetime(),
+  updatedAt: z.string().datetime(),
+}).strict();
+
 export const DebtInputSchema = z.object({
   name: z.string().trim().min(1).max(100),
   currency: currencyCode,
   balanceMinor: nonNegativeMinor,
   annualAprBps: nonNegativeMinor.refine((value) => value <= 100_000, 'APR must be between 0 and 1000 percent.'),
   minimumPaymentMinor: nonNegativeMinor,
+  rateChanges: debtRateChanges,
 }).strict();
 
 export const StoredDebtSchema = DebtInputSchema.extend({
@@ -79,7 +108,7 @@ const PlanningRecordsShape = {
 };
 
 export const PlanningDataSchema = z.object({
-  version: z.literal(2),
+  version: z.literal(3),
   ...PlanningRecordsShape,
 }).strict().superRefine((data, context) => {
   const goalIds = new Set<string>();
@@ -92,6 +121,19 @@ export const PlanningDataSchema = z.object({
     if (commitmentIds.has(commitment.id)) context.addIssue({ code: 'custom', path: ['commitments', index, 'id'], message: 'Planning commitment IDs must be unique.' });
     commitmentIds.add(commitment.id);
   });
+  const debtIds = new Set<string>();
+  data.debts.forEach((debt, index) => {
+    if (debtIds.has(debt.id)) context.addIssue({ code: 'custom', path: ['debts', index, 'id'], message: 'Planning debt IDs must be unique.' });
+    debtIds.add(debt.id);
+  });
+});
+
+const LegacyPlanningDataV2Schema = z.object({
+  version: z.literal(2),
+  goals: PlanningRecordsShape.goals,
+  commitments: PlanningRecordsShape.commitments,
+  debts: z.array(LegacyStoredDebtSchema).max(100),
+}).strict().superRefine((data, context) => {
   const debtIds = new Set<string>();
   data.debts.forEach((debt, index) => {
     if (debtIds.has(debt.id)) context.addIssue({ code: 'custom', path: ['debts', index, 'id'], message: 'Planning debt IDs must be unique.' });
@@ -121,7 +163,7 @@ const MAX_PLANNING_FILE_BYTES = 2 * 1024 * 1024;
 const locks = new Map<string, Promise<void>>();
 
 export function emptyPlanningData(): PlanningData {
-  return { version: 2, goals: [], commitments: [], debts: [] };
+  return { version: 3, goals: [], commitments: [], debts: [] };
 }
 
 function dataPath(dataDirectory: string): string {
@@ -143,7 +185,16 @@ export async function readPlanningData(dataDirectory: string): Promise<PlanningD
   const version = z.object({ version: z.number().int() }).passthrough().parse(payload).version;
   if (version === 1) {
     const legacy = LegacyPlanningDataSchema.parse(payload);
-    return { version: 2, goals: legacy.goals, commitments: legacy.commitments, debts: [] };
+    return { version: 3, goals: legacy.goals, commitments: legacy.commitments, debts: [] };
+  }
+  if (version === 2) {
+    const legacy = LegacyPlanningDataV2Schema.parse(payload);
+    return {
+      version: 3,
+      goals: legacy.goals,
+      commitments: legacy.commitments,
+      debts: legacy.debts.map((debt) => ({ ...debt, rateChanges: [] })),
+    };
   }
   return PlanningDataSchema.parse(payload);
 }

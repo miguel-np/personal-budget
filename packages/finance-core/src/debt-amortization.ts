@@ -5,6 +5,17 @@ export const MAX_DEBT_ANNUAL_APR_BPS = 100_000;
 export type DebtRepaymentStrategy = 'snowball' | 'avalanche' | 'hybrid';
 export type DebtRepaymentStatus = 'paid_off' | 'horizon_exceeded' | 'non_convergent';
 
+export interface DebtAprChange {
+  readonly effectiveMonth: string;
+  readonly annualAprBps: number;
+}
+
+export interface AppliedDebtApr {
+  readonly debtId: string;
+  readonly debtName: string;
+  readonly annualAprBps: number;
+}
+
 export interface DebtAmortizationDebt {
   readonly id: string;
   readonly name: string;
@@ -13,6 +24,8 @@ export interface DebtAmortizationDebt {
   /** Annual nominal APR in basis points: 1 bp = 0.01 percentage points. */
   readonly annualAprBps: number;
   readonly minimumPaymentMinor: number;
+  /** Optional, manually entered APR changes; each change applies from its calendar month. */
+  readonly rateChanges?: readonly DebtAprChange[];
 }
 
 export interface DebtRepaymentInput {
@@ -34,6 +47,7 @@ export interface DebtRepaymentMonthlyRow {
   readonly totalPaidMinor: number;
   readonly principalAmortizedMinor: number;
   readonly closingBalanceMinor: number;
+  readonly appliedAprByDebt: readonly AppliedDebtApr[];
 }
 
 export interface DebtRepaymentDebtResult {
@@ -42,6 +56,7 @@ export interface DebtRepaymentDebtResult {
   readonly currency: string;
   readonly initialBalanceMinor: number;
   readonly annualAprBps: number;
+  readonly rateChanges: readonly DebtAprChange[];
   readonly minimumPaymentMinor: number;
   readonly finalBalanceMinor: number;
   readonly totalInterestAccruedMinor: number;
@@ -130,6 +145,15 @@ function monthEndDate(month: string): string {
   return new Date(Date.UTC(year!, value!, 0)).toISOString().slice(0, 10);
 }
 
+function annualAprForMonth(debt: DebtAmortizationDebt, month: string): number {
+  let annualAprBps = debt.annualAprBps;
+  for (const change of debt.rateChanges ?? []) {
+    if (change.effectiveMonth > month) break;
+    annualAprBps = change.annualAprBps;
+  }
+  return annualAprBps;
+}
+
 function monthlyInterest(balanceMinor: number, annualAprBps: number): number {
   const numerator = BigInt(balanceMinor) * BigInt(annualAprBps);
   const denominator = 120_000n;
@@ -138,6 +162,29 @@ function monthlyInterest(balanceMinor: number, annualAprBps: number): number {
     throw new RangeError('Estimated monthly interest exceeds the safe integer range.');
   }
   return Number(rounded);
+}
+
+function validateScheduledAprChanges(changes: readonly DebtAprChange[] | undefined): void {
+  const scheduled = changes ?? [];
+  if (scheduled.length > MAX_DEBT_SIMULATION_HORIZON_MONTHS) {
+    throw new RangeError('rateChanges cannot contain more than ' + MAX_DEBT_SIMULATION_HORIZON_MONTHS + ' entries.');
+  }
+  let previousMonth = '';
+  for (const change of scheduled) {
+    try {
+      monthIndex(change.effectiveMonth);
+    } catch {
+      throw new RangeError('rateChanges effectiveMonth must be a valid YYYY-MM calendar month.');
+    }
+    if (change.effectiveMonth <= previousMonth) {
+      throw new RangeError('rateChanges must use unique effective months in ascending order.');
+    }
+    if (!Number.isInteger(change.annualAprBps) || change.annualAprBps < 0 ||
+        change.annualAprBps > MAX_DEBT_ANNUAL_APR_BPS) {
+      throw new RangeError('rateChanges APR must be an integer from 0 to ' + MAX_DEBT_ANNUAL_APR_BPS + '.');
+    }
+    previousMonth = change.effectiveMonth;
+  }
 }
 
 function validateDebtRepaymentInput(input: DebtRepaymentInput): void {
@@ -164,6 +211,7 @@ function validateDebtRepaymentInput(input: DebtRepaymentInput): void {
         debt.annualAprBps > MAX_DEBT_ANNUAL_APR_BPS) {
       throw new RangeError('annualAprBps must be an integer from 0 to ' + MAX_DEBT_ANNUAL_APR_BPS + '.');
     }
+    validateScheduledAprChanges(debt.rateChanges);
   }
 }
 
@@ -171,15 +219,18 @@ function orderDebtPriority(
   debts: readonly DebtAmortizationDebt[],
   strategy: DebtRepaymentStrategy,
   firstDebt: DebtAmortizationDebt | undefined,
+  startMonth: string,
 ): DebtAmortizationDebt[] {
   return [...debts].sort((left, right) => {
+    const leftApr = annualAprForMonth(left, startMonth);
+    const rightApr = annualAprForMonth(right, startMonth);
     if (strategy === 'hybrid' && left.id === firstDebt?.id) return right.id === firstDebt?.id ? 0 : -1;
     if (strategy === 'hybrid' && right.id === firstDebt?.id) return 1;
     if (strategy === 'snowball') {
       return left.balanceMinor - right.balanceMinor ||
-        right.annualAprBps - left.annualAprBps || compareText(left.id, right.id);
+        rightApr - leftApr || compareText(left.id, right.id);
     }
-    return right.annualAprBps - left.annualAprBps ||
+    return rightApr - leftApr ||
       left.balanceMinor - right.balanceMinor || compareText(left.id, right.id);
   });
 }
@@ -210,6 +261,12 @@ function simulateDebtPeriods(
   for (let period = 0; period < input.horizonMonths; period += 1) {
     const month = monthKey(startIndex + period);
     const openingBalance = state.reduce((sum, item) => addSafe(sum, item.balanceMinor, 'opening portfolio balance'), 0);
+    const appliedAprByDebt = state.map((item) => ({
+      debtId: item.debt.id,
+      debtName: item.debt.name,
+      annualAprBps: annualAprForMonth(item.debt, month),
+    }));
+    const aprById = new Map(appliedAprByDebt.map((item) => [item.debtId, item.annualAprBps]));
     const interestById = new Map<string, number>();
     const minimumPaidById = new Map<string, number>();
     const additionalPaidById = new Map<string, number>();
@@ -217,7 +274,7 @@ function simulateDebtPeriods(
     let minimumPaidThisMonth = 0;
 
     for (const item of state) {
-      const interest = monthlyInterest(item.balanceMinor, item.debt.annualAprBps);
+      const interest = monthlyInterest(item.balanceMinor, aprById.get(item.debt.id)!);
       const due = addSafe(item.balanceMinor, interest, 'debt balance including interest');
       const minimumPaid = Math.min(item.debt.minimumPaymentMinor, due);
       item.balanceMinor = due - minimumPaid;
@@ -272,6 +329,7 @@ function simulateDebtPeriods(
       additionalPaymentsMinor: paidThisMonth - minimumPaidThisMonth,
       totalPaidMinor: paidThisMonth, principalAmortizedMinor: principalThisMonth,
       closingBalanceMinor: closingBalance,
+      appliedAprByDebt,
     });
     if (closingBalance === 0) {
       estimatedPayoffDate = monthEndDate(month);
@@ -312,7 +370,7 @@ export function simulateDebtRepayment(
     totalPrincipalAmortizedMinor: 0, totalPaidMinor: 0, payoffDate: null,
   }));
   const initialBalance = debts.reduce((total, debt) => addSafe(total, debt.balanceMinor, 'initial portfolio balance'), 0);
-  const priority = orderDebtPriority(debts, strategy, firstDebt);
+  const priority = orderDebtPriority(debts, strategy, firstDebt, input.startMonth);
 
   if (initialBalance === 0) {
     return {
@@ -326,6 +384,7 @@ export function simulateDebtRepayment(
       debts: state.map((item) => ({
         id: item.debt.id, name: item.debt.name, currency: item.debt.currency,
         initialBalanceMinor: item.debt.balanceMinor, annualAprBps: item.debt.annualAprBps,
+        rateChanges: item.debt.rateChanges ?? [],
         minimumPaymentMinor: item.debt.minimumPaymentMinor, finalBalanceMinor: 0,
         totalInterestAccruedMinor: 0, totalPrincipalAmortizedMinor: 0,
         totalPaidMinor: 0, estimatedPayoffDate: null,
@@ -358,6 +417,7 @@ export function simulateDebtRepayment(
     debts: state.map((item) => ({
       id: item.debt.id, name: item.debt.name, currency: item.debt.currency,
       initialBalanceMinor: item.debt.balanceMinor, annualAprBps: item.debt.annualAprBps,
+      rateChanges: item.debt.rateChanges ?? [],
       minimumPaymentMinor: item.debt.minimumPaymentMinor, finalBalanceMinor: item.balanceMinor,
       totalInterestAccruedMinor: item.totalInterestAccruedMinor,
       totalPrincipalAmortizedMinor: item.totalPrincipalAmortizedMinor,
@@ -390,11 +450,13 @@ export function compareDebtRepaymentStrategies(
 
 function debtRepaymentAssumptions(): readonly string[] {
   return [
-    'El interés estimado se calcula mensualmente sobre el saldo al inicio del periodo: APR nominal anual / 12.',
+    'El interés estimado se calcula mensualmente sobre el saldo al inicio del periodo: APR nominal anual aplicable / 12.',
+    'Los cambios de APR programados se aplican desde el mes efectivo, antes de calcular el interés de ese mes; sin cambios se mantiene el APR inicial.',
+    'Las estrategias avalancha e híbrida ordenan las deudas por el APR vigente al inicio de la simulación; el orden permanece fijo durante todo el escenario.',
     'El interés se redondea una vez por deuda y mes a la unidad monetaria menor más próxima; los empates se redondean hacia arriba.',
     'El interés se aplica antes de los pagos mínimos y del pago adicional; cada pago cubre primero el interés acumulado y después el principal.',
     'El presupuesto mensual total permanece constante: suma de los pagos mínimos iniciales más el importe adicional indicado. Las cuotas liberadas se redistribuyen a la deuda prioritaria.',
     'El pago final se limita al saldo pendiente; la fecha estimada corresponde al último día del mes de liquidación.',
-    'No se modelan comisiones, nuevas disposiciones, impagos, tipos variables, promociones ni condiciones contractuales especiales.',
+    'No se modelan comisiones, nuevas disposiciones, impagos, promociones ni condiciones contractuales especiales; los cambios de APR deben introducirse manualmente.',
   ];
 }

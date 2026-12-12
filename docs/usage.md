@@ -73,7 +73,8 @@ En **Planificación** puedes revisar posibles pagos recurrentes, sugerencias de 
 
 - Verifica manualmente cada pago recurrente candidato con el contrato o extracto correspondiente.
 - Comprueba la evidencia de una sugerencia de categoría antes de aplicarla.
-- Lee los supuestos y advertencias de una previsión antes de utilizarla para planificar.\n- En el planificador de deudas, introduce manualmente las condiciones verificadas, selecciona una divisa y un importe adicional que realmente decidas destinar a amortización. Compara los métodos y revisa sus supuestos; la aplicación no ejecuta pagos.
+- Lee los supuestos y advertencias de una previsión antes de utilizarla para planificar.
+- En el planificador de deudas, introduce manualmente el saldo, APR inicial y pago mínimo. Añade los cambios de APR con el mes efectivo y el porcentaje indicado por tu contrato; revisa el tipo que aparece en cada periodo del calendario. Selecciona una divisa y un importe adicional explícito. La aplicación no ejecuta pagos ni consulta índices de mercado.
 - Después de calcular una estrategia, puedes descargar el calendario visible en CSV o Excel. Comprueba la divisa, el método y los supuestos incluidos antes de utilizar o compartir el fichero.
 
 Una previsualización no escribe datos. Cuando una operación requiere confirmación, revisa el cambio antes de aplicarlo.

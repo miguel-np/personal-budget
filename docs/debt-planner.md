@@ -4,17 +4,19 @@ El planificador permite registrar manualmente obligaciones y comparar calendario
 
 ## Datos que introduce el usuario
 
-Cada deuda contiene un nombre, código de divisa de tres letras, saldo pendiente en unidades monetarias menores, APR nominal anual y pago mínimo mensual. Se pueden editar y archivar; una deuda archivada permanece almacenada, pero no participa en simulaciones hasta reactivarla.
+Cada deuda contiene un nombre, código de divisa de tres letras, saldo pendiente en unidades monetarias menores, APR nominal anual inicial y pago mínimo mensual. También admite hasta 600 cambios manuales de APR, cada uno con un mes efectivo `YYYY-MM` y un nuevo APR nominal anual entre 0 % y 1000 %. Se deben guardar en orden cronológico y no se permiten dos cambios en el mismo mes. Se pueden editar y archivar; una deuda archivada permanece almacenada, pero no participa en simulaciones hasta reactivarla.
 
 El pago adicional mensual es un parámetro independiente de la cartera. Su valor inicial es cero y no se deduce del saldo de cuentas, de ingresos estimados ni de movimientos. El usuario debe decidir explícitamente qué importe puede destinar a la amortización.
 
-Los registros se conservan en `planning-data.json`, junto a objetivos y compromisos. El almacén usa versión 2; los ficheros versión 1 se leen mediante una migración compatible que añade una colección vacía de deudas. La primera escritura posterior conserva objetivos y compromisos y persiste el esquema actualizado. El fichero continúa incluido en el backup cifrado unificado de Personal Budget.
+Los registros se conservan en `planning-data.json`, junto a objetivos y compromisos. El almacén usa versión 3; los ficheros versión 1 se migran añadiendo una colección de deudas vacía, y los ficheros versión 2 conservan todas las deudas existentes añadiendo un calendario APR vacío. La primera escritura posterior conserva objetivos, compromisos y deudas y persiste el esquema actualizado. El fichero continúa incluido en el backup cifrado unificado de Personal Budget.
 
 ## Estrategias
 
 - **Bola de nieve:** ordena las deudas por saldo pendiente ascendente.
-- **Avalancha:** ordena por APR descendente.
-- **Híbrida:** prioriza la deuda elegida expresamente por el usuario y continúa por APR descendente. No se calcula hasta que se selecciona esa deuda.
+- **Avalancha:** ordena por el APR vigente en el primer mes de la simulación, de mayor a menor.
+- **Híbrida:** prioriza la deuda elegida expresamente por el usuario y continúa por el APR vigente al inicio de la simulación. No se calcula hasta que se selecciona esa deuda.
+
+Los cambios de APR anteriores o coincidentes con el primer mes determinan el tipo vigente para el orden inicial. El orden de prioridad queda fijo durante ese escenario: no se reordena retroactivamente cuando cambia un APR más adelante. Los cambios futuros afectan al interés desde su mes efectivo.
 
 Los empates se resuelven mediante reglas deterministas basadas en los datos iniciales y el identificador de deuda. Las tres estrategias parten de los mismos saldos, mínimos, divisa, mes inicial, horizonte e importe adicional.
 
@@ -22,13 +24,13 @@ Cada periodo mantiene un presupuesto fijo igual a la suma de los pagos mínimos 
 
 ## Modelo y redondeo
 
-Los importes usan enteros en unidades monetarias menores. El APR se almacena en puntos básicos: 100 puntos básicos equivalen al 1 %. El interés mensual estimado de cada deuda se calcula sobre el saldo al inicio del periodo:
+Los importes usan enteros en unidades monetarias menores. El APR se almacena en puntos básicos: 100 puntos básicos equivalen al 1 %. El interés mensual estimado de cada deuda se calcula sobre el saldo al inicio del periodo, usando el APR vigente en ese mes:
 
 ```
 interés = redondear_mitad_hacia_arriba(saldo_inicial × APR_puntos_básicos / 120000)
 ```
 
-El interés se redondea una vez por deuda y mes a la unidad monetaria menor; los empates se redondean hacia arriba. Se utiliza aritmética entera exacta para el cálculo y se rechazan resultados fuera del rango entero seguro.
+El interés se redondea una vez por deuda y mes a la unidad monetaria menor; los empates se redondean hacia arriba. Se utiliza aritmética entera exacta para el cálculo y se rechazan resultados fuera del rango entero seguro. El calendario de resultados muestra el APR nominal realmente aplicado a cada deuda en cada mes.
 
 El interés se añade al saldo antes de aplicar los pagos. Los pagos cubren primero el interés acumulado y después el principal. El último pago se limita al saldo pendiente. La fecha estimada de liquidación es el último día del mes simulado en el que el saldo alcanza cero.
 
@@ -38,7 +40,7 @@ La simulación limita la cartera a 50 deudas activas por cálculo y el horizonte
 
 Una comparación incluye únicamente obligaciones activas de una misma divisa. Los importes en monedas diferentes no se convierten ni se agregan. El usuario puede ejecutar otra simulación seleccionando otra divisa.
 
-El modelo no incorpora comisiones, nuevas disposiciones, seguros, penalizaciones, impagos, tipos variables, periodos promocionales, cambios de fecha de cargo ni fórmulas específicas de cada prestamista. Utiliza un APR nominal mensualizado; no reconstruye una TAE efectiva ni calcula el coste financiero exacto de un contrato. Las condiciones reales pueden diferir.
+Los cambios de APR son datos manuales aportados por el usuario; no se consultan Euríbor, índices oficiales, cotizaciones ni fuentes externas, y no se infieren cambios automáticamente. La cuota mínima permanece constante salvo que el usuario la edite. No se modelan comisiones, cargos capitalizados, nuevas disposiciones, seguros, penalizaciones, impagos, reglas intramensuales ni fórmulas específicas de cada prestamista. Utiliza un APR nominal mensualizado; no reconstruye una TAE efectiva ni calcula el coste financiero exacto de un contrato. Las condiciones reales pueden diferir.
 
 ## Persistencia y API
 
@@ -80,6 +82,6 @@ Las mediciones sirven para comparar ejecuciones en entornos equivalentes. No hay
 
 Después de calcular una estrategia, puedes descargar el resultado seleccionado en CSV o Excel. La exportación no vuelve a calcular ni guarda la simulación: utiliza exactamente la estrategia y el escenario visibles en pantalla.
 
-El CSV contiene una fila por mes con la estrategia, estado, divisa, saldo inicial, intereses, pagos mínimos, pagos adicionales, principal amortizado, pago total y saldo final; usa BOM UTF-8, separador punto y coma y coma decimal para hojas de cálculo en español. El libro Excel incluye cuatro hojas: resumen y condiciones; calendario mensual; resultado por deuda con APR nominal y liquidación estimada; y supuestos y advertencias.
+El CSV contiene una fila por mes con la estrategia, estado, divisa, APR aplicado por deuda, saldo inicial, intereses, pagos mínimos, pagos adicionales, principal amortizado, pago total y saldo final; usa BOM UTF-8, separador punto y coma y coma decimal para hojas de cálculo en español. El libro Excel incluye cuatro hojas: resumen y condiciones; calendario mensual con APR aplicado; resultado por deuda con APR inicial, cambios programados y liquidación estimada; y supuestos y advertencias.
 
 Los importes del libro se expresan como valores numéricos en la unidad principal de la divisa y los encabezados identifican el código ISO. La exportación respeta las fracciones monetarias de divisas como JPY (0 decimales) y KWD (3 decimales). Los valores de texto se escriben como texto, nunca como fórmulas. Los archivos se generan en el navegador cuando pulsas el botón y quedan bajo el control del usuario en la carpeta de descargas; no se transmiten a servicios externos ni se incorporan al backup de la aplicación.

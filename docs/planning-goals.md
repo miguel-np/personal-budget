@@ -13,11 +13,15 @@ La sección **Objetivos** complementa Planificación con metas de ahorro y una a
 
 ## Modelo y seguridad de almacenamiento
 
-La API valida y versiona el fichero (version: 2), limita el número de objetivos, compromisos y deudas, y el tamaño máximo de los datos. Los ficheros versión 1 se migran de forma compatible al leerse y la primera escritura conserva los objetivos y compromisos existentes. Las escrituras utilizan archivo temporal exclusivo y renombrado atómico. El fichero y directorio se crean con permisos restrictivos (0600/0700 cuando el sistema de archivos los admite). Las mutaciones se serializan dentro del proceso para evitar pérdidas por escrituras concurrentes.
+La API valida y versiona el fichero (version: 3), limita el número de objetivos, compromisos y deudas, y el tamaño máximo de los datos. Los ficheros versión 1 se migran a la estructura actual conservando objetivos y compromisos; los ficheros versión 2 conservan también las deudas existentes y reciben un calendario de APR vacío. La primera escritura persiste la nueva versión sin perder registros. Las escrituras utilizan archivo temporal exclusivo y renombrado atómico. El fichero y directorio se crean con permisos restrictivos (0600/0700 cuando el sistema de archivos los admite). Las mutaciones se serializan dentro del proceso para evitar pérdidas por escrituras concurrentes.
 
 Los importes persistidos son enteros en unidades monetarias menores (por ejemplo, céntimos); las fechas son fechas civiles YYYY-MM-DD. Cada objetivo y compromiso guarda la divisa de análisis y una referencia al ámbito de cuentas vigentes al crearlo o editarlo. Si cambia la divisa o el ámbito global, se avisa y el registro se excluye de las proyecciones hasta que el usuario lo edite para confirmar el nuevo contexto. No se mezclan divisas diferentes ni se infiere una tasa de cambio.
 
 La ruta POST /api/v1/planning/reset exige el literal de confirmación DELETE_PLANNING_DATA y elimina objetivos, compromisos y deudas locales; no restablece preferencias de la aplicación ni borra datos de Actual.
+
+## Versión del almacén
+
+El fichero `planning-data.json` utiliza la versión 3. La migración de la versión 2 conserva todos los objetivos, compromisos y deudas, y añade `rateChanges: []` a las deudas existentes. La migración de la versión 1 mantiene objetivos y compromisos y crea la colección de deudas vacía. La actualización se persiste de forma atómica en la primera escritura posterior.
 
 ## Cómo interpretar las proyecciones
 
