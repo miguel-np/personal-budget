@@ -19,6 +19,10 @@ Los importes persistidos son enteros en unidades monetarias menores (por ejemplo
 
 La ruta POST /api/v1/planning/reset exige el literal de confirmación DELETE_PLANNING_DATA y elimina objetivos, compromisos y deudas locales; no restablece preferencias de la aplicación ni borra datos de Actual.
 
+## Versión del almacén
+
+El fichero `planning-data.json` utiliza la versión 3. La migración de la versión 2 conserva todos los objetivos, compromisos y deudas, y añade `rateChanges: []` a las deudas existentes. La migración de la versión 1 mantiene objetivos y compromisos y crea la colección de deudas vacía. La actualización se persiste de forma atómica en la primera escritura posterior.
+
 ## Cómo interpretar las proyecciones
 
 - El historial se calcula con finance-core, sobre el ámbito de cuentas seleccionado y después de convertir los movimientos que dispongan de una tasa aplicable. La API conserva avisos de importes no convertidos.
