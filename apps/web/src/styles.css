@@ -1294,3 +1294,15 @@ textarea::placeholder {
   .form-section > legend { line-height: 1.5; }
   .chart-data-disclosure .trend-table-wrap { margin-inline: -4px; }
 }
+
+
+/* Inicio #221: contexto de hallazgos y límites de las estimaciones. */
+.decision-item-context { margin: 0; color: var(--text-tertiary); font-size: var(--text-2xs); line-height: 1.6; overflow-wrap: anywhere; }
+.decision-item-context strong, .decision-priority-reason strong { color: var(--text-secondary); font-weight: 650; }
+.decision-priority-reason { margin: 0; color: var(--text-secondary); font-size: var(--text-xs); line-height: 1.65; overflow-wrap: anywhere; }
+.decision-forecast-note { margin: -4px 0 0; color: var(--text-secondary); font-size: var(--text-xs); line-height: 1.65; }
+@media (max-width: 760px) {
+  .decision-center-grid { grid-template-columns: minmax(0, 1fr); }
+  .decision-item-context { line-height: 1.75; }
+  .decision-impact { align-items: flex-start; flex-direction: column; gap: 5px; }
+}
