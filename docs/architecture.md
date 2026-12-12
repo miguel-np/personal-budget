@@ -2,7 +2,7 @@
 
 ## Resumen
 
-Personal Budget es una aplicación web local. El navegador se comunica con la API Fastify en loopback; el backend coordina el adaptador oficial de Actual, los cálculos deterministas, el estado propio y las inferencias locales. El navegador no accede directamente a la base de datos financiera, a Ollama ni al proveedor de búsqueda.
+Personal Budget es una aplicación web local. El navegador se comunica con la API Fastify en loopback; el backend coordina el adaptador oficial de Actual, los cálculos deterministas, el estado propio y los proveedores de IA. Ollama procesa contexto financiero de forma local; OpenAI solo recibe preguntas públicas/sintéticas seleccionadas y confirmadas explícitamente. El navegador no accede directamente a la base de datos financiera, a Ollama ni a las APIs de proveedores.
 
 ~~~mermaid
 flowchart TD
