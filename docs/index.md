@@ -45,7 +45,7 @@ Elige la ruta que corresponda a lo que quieres hacer. No necesitas leer toda la 
 ## Funciones financieras y planificación
 
 - [Movimientos, importación y rendimiento de historiales](transactions-and-imports.md)
-- [Objetivos y compromisos futuros](planning-goals.md)
+- [Objetivos y compromisos futuros](planning-goals.md)\n- [Planificador de amortización de deudas](debt-planner.md)
 - [Pagos recurrentes, sugerencias y previsiones](planning.md)
 - [Centro de inteligencia financiera y anomalías](financial-intelligence.md)
 - [Revisión financiera periódica](periodic-financial-review.md)

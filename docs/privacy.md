@@ -10,7 +10,7 @@ La aplicación no configura sincronización bancaria automática ni pide credenc
 
 - Transacciones, fechas, importes, divisas, descripciones, categorías y cuentas mediante el adaptador oficial de Actual.
 - Agregados deterministas generados en backend/finance-core.
-- Preferencias de ámbito/divisa, objetivos, compromisos, revisiones, alertas y decisiones.
+- Preferencias de ámbito/divisa, objetivos, compromisos, deudas introducidas manualmente, revisiones, alertas y decisiones.
 - Valoraciones manuales y metadata/binarios documentales privados.
 - Preguntas y respuestas de asistentes locales, sin persistencia de conversaciones por defecto.
 

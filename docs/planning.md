@@ -74,7 +74,7 @@ El test informa métricas agregadas y deltas por consola; no guarda prompts, eje
 
 La previsión separa el gasto recurrente estimado (transacciones de candidatos recurrentes) del extraordinario/variable, proyecta cada mes del horizonte (1–60 meses) y devuelve `assumptions` (supuestos explícitos) y `warnings` (historial insuficiente, ingresos cero o irregulares, picos extraordinarios, horizonte sin datos). Mismos datos y parámetros producen el mismo resultado; la UI marca todo como **estimación, no garantía** y nunca crea ni edita movimientos reales.
 
-## Validación registrada (25-oct-2026)
+## Planificador de deudas\n\nLa sección Planificación incluye el [planificador determinista de amortización](debt-planner.md). Registra condiciones introducidas manualmente, compara bola de nieve, avalancha e híbrida y mantiene las simulaciones fuera de Actual Budget. El importe adicional debe indicarlo explícitamente el usuario; la divisa de cada comparación es única.\n\n## Validación registrada (25-oct-2026)
 
 - Candidato real detectado contra el presupuesto sintético: `supermercado`, 3 cargos, cadencia mensual de 30 días, importe medio estable.
 - Sugerencia real aplicada: un movimiento sin categoría de `Supermercado` recibió `Comida` (2 evidencias); la previsualización no escribió y el commit dejó la categoría actualizada en Actual Budget.
@@ -87,7 +87,7 @@ La nueva sección **Objetivos** añade objetivos de ahorro, aportaciones deseada
 
 Las proyecciones incluyen doce meses naturales (los meses vacíos cuentan como cero), excluyen traspasos, aplican únicamente compromisos activos de la misma divisa y ámbito de cuentas y limitan cada aportación al efectivo mensual estimado disponible. Los reembolsos con categoría de gasto reducen el gasto neto del mes (el gasto base estimado nunca es negativo); las devoluciones de ingresos reducen el ingreso neto. Los abonos positivos sin categoría no se clasifican automáticamente como ingresos ni como reembolsos. No se aplican intereses ni se escriben movimientos en Actual. Si cambia la divisa o el ámbito guardado, el registro requiere revisión explícita antes de ser proyectado.
 
-La copia cifrada existente de Actual **no incluye** planning-data.json: el fichero está bajo ACTUAL_DATA_DIR, distinto del directorio de datos del servidor empaquetado por el backup de Actual. Consulta [Objetivos de ahorro y compromisos futuros](planning-goals.md) para el contrato API, supuestos financieros, límites y procedimiento de copia local.
+El backup cifrado unificado de Personal Budget incluye planning-data.json mediante la whitelist de estado local; el backup del volumen de Actual por sí solo no contiene ese fichero, que se almacena en ACTUAL_DATA_DIR. Consulta [Objetivos de ahorro y compromisos futuros](planning-goals.md) y el [planificador de deudas](debt-planner.md) para los contratos, supuestos y límites.
 
 
 ## Planificador conversacional de ahorro (#70)
