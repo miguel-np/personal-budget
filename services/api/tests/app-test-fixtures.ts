@@ -8,6 +8,7 @@ import type { BudgetAccount, BudgetCategory, BudgetRepository, BudgetTransaction
 import { buildApp } from '../src/app.js';
 import type { AppConfig } from '../src/config.js';
 import type { WebSearchProvider } from '../src/web-search.js';
+import type { AiProviderRegistry } from '../src/ai-provider-registry.js';
 
 export const accounts: readonly BudgetAccount[] = [
   { id: 'account-1', name: 'Cuenta corriente', currencyCode: 'EUR', closed: false, offBudget: false, currentBalanceMinor: 200_000 },
@@ -84,6 +85,7 @@ export async function createTestApp(
   repository: BudgetRepository = createRepository(),
   appConfig: AppConfig = config,
   webSearchProvider?: WebSearchProvider,
+  aiProviderRegistry?: AiProviderRegistry,
 ) {
   const usesSharedDefaultStateDirectory = appConfig.actualDataDir === config.actualDataDir;
   const testStateDirectory = usesSharedDefaultStateDirectory
@@ -96,6 +98,7 @@ export async function createTestApp(
   const app = await buildApp({
     repository, config: isolatedConfig, logger: false,
     ...(webSearchProvider ? { webSearchProvider } : {}),
+    ...(aiProviderRegistry ? { aiProviderRegistry } : {}),
   });
   openApps.push(app);
   return app;
