@@ -241,11 +241,11 @@ export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependenci
         return reply.code(499).send({ error: { code: 'AI_CANCELLED', message: 'La consulta de IA se ha cancelado.' } });
       }
       if (error instanceof PrivacyPolicyViolationError) {
-        return reply.code(422).send({ error: { code: 'AI_CONTEXT_BLOCKED', message: 'El contenido incluye información restringida que no se puede enviar al modelo. Retira credenciales o identificadores y vuelve a intentarlo.' } });
+        return reply.code(422).send({ error: { code: 'AI_CONTEXT_BLOCKED', message: 'La política de privacidad ha bloqueado la consulta. Revisa que no incluya datos personales, financieros, documentos ni credenciales.' } });
       }
       if (error instanceof LocalAiBusyError || error instanceof AiProviderBusyError) {
         return reply.code(503).header('retry-after', '1').send({
-          error: { code: 'AI_BUSY', message: 'El asistente local está ocupado; vuelve a intentarlo en unos segundos.' },
+          error: { code: 'AI_BUSY', message: 'El proveedor seleccionado está ocupado; vuelve a intentarlo en unos segundos.' },
         });
       }
       if (error instanceof LocalAiContextBudgetError) {
