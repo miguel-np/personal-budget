@@ -484,7 +484,9 @@ export function DebtPlannerPanel({ currency }: { currency: string }) {
 
   useEffect(() => {
     if (currencies.length > 0 && !currencies.includes(selectedCurrency)) {
-      selectCurrency(currencies.includes(currency) ? currency : currencies[0]!);
+      setSelectedCurrency(currencies.includes(currency) ? currency : currencies[0]!);
+      setHybridFirstDebtId('');
+      setComparison(null);
     }
   }, [currencies, currency, selectedCurrency]);
 
