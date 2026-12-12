@@ -332,7 +332,6 @@ La arquitectura debe ser agnóstica al proveedor y no tendrá proveedor predeter
 - Mostrar finalidad, clasificación y resumen del contexto que se enviará, destino, coste conocido y límites antes de cada transmisión externa.
 - Consentimiento específico y granular: autorizar una tarea no autoriza todas las demás.
 - Sin fallback cloud silencioso cuando Ollama falle o no esté disponible.
-- No existe proveedor predeterminado: la persona selecciona proveedor y modelo para cada tarea.
 - OpenAI se ofrece para preguntas públicas/sintéticas confirmadas, sin consultar ni transmitir el contexto financiero local.
 - Credenciales y llamadas externas se gestionan en backend; no se exponen claves al navegador.
 - Funciones básicas y cálculos siguen operativos cuando falla IA.
