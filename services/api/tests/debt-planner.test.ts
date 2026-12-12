@@ -90,10 +90,53 @@ describe('debt planner API and versioned local storage', () => {
     });
 
     const stored = JSON.parse(await readFile(join(directory, 'planning-data.json'), 'utf8')) as Record<string, unknown>;
-    expect(stored).toMatchObject({ version: 2 });
+    expect(stored).toMatchObject({ version: 3 });
     expect(stored.goals).toEqual(legacy.goals);
     expect(stored.commitments).toEqual(legacy.commitments);
     expect(stored.debts).toHaveLength(1);
+  });
+
+  it('migrates version-two debts without losing records and defaults their APR schedules', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'personal-budget-debt-v2-migration-'));
+    directories.push(directory);
+    const timestamp = '2026-12-01T10:00:00.000Z';
+    const legacy = {
+      version: 2,
+      goals: [],
+      commitments: [],
+      debts: [{
+        id: '00000000-0000-4000-8000-000000000201',
+        ...debt(),
+        status: 'active',
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      }],
+    };
+    await writeFile(join(directory, 'planning-data.json'), JSON.stringify(legacy), { mode: 0o600 });
+    const app = await createApp(directory);
+
+    const listed = await app.inject({ method: 'GET', url: '/api/v1/planning/debts' });
+    expect(listed.statusCode).toBe(200);
+    expect(listed.json().data.debts).toHaveLength(1);
+    expect(listed.json().data.debts[0]).toMatchObject({
+      id: legacy.debts[0].id,
+      annualAprBps: 1_200,
+      rateChanges: [],
+    });
+
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/v1/planning/debts',
+      payload: debt({ name: 'Nueva deuda sintética' }),
+    });
+    expect(created.statusCode).toBe(201);
+
+    const stored = JSON.parse(await readFile(join(directory, 'planning-data.json'), 'utf8')) as Record<string, unknown>;
+    expect(stored.version).toBe(3);
+    expect(stored.debts).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: legacy.debts[0].id, rateChanges: [] }),
+      expect.objectContaining({ name: 'Nueva deuda sintética', rateChanges: [] }),
+    ]));
   });
 
   it('rejects invalid names, currencies, amounts, APR values and unsafe integers', async () => {
@@ -108,6 +151,9 @@ describe('debt planner API and versioned local storage', () => {
       debt({ annualAprBps: -1 }),
       debt({ annualAprBps: 100_001 }),
       debt({ minimumPaymentMinor: -1 }),
+      debt({ rateChanges: [{ effectiveMonth: '2027-13', annualAprBps: 1_500 }] }),
+      debt({ rateChanges: [{ effectiveMonth: '2027-02', annualAprBps: 1_500 }, { effectiveMonth: '2027-01', annualAprBps: 1_800 }] }),
+      debt({ rateChanges: Array.from({ length: 601 }, (_, index) => ({ effectiveMonth: '2027-01', annualAprBps: 1_200 })) }),
     ];
     for (const payload of invalid) {
       const response = await app.inject({ method: 'POST', url: '/api/v1/planning/debts', payload });
@@ -152,7 +198,10 @@ describe('debt planner API and versioned local storage', () => {
     const directory = await mkdtemp(join(tmpdir(), 'personal-budget-debt-simulate-'));
     directories.push(directory);
     const app = await createApp(directory);
-    const eur = await app.inject({ method: 'POST', url: '/api/v1/planning/debts', payload: debt() });
+    const eur = await app.inject({
+      method: 'POST', url: '/api/v1/planning/debts',
+      payload: debt({ rateChanges: [{ effectiveMonth: '2026-12', annualAprBps: 2_400 }] }),
+    });
     const eurId = eur.json().data.id as string;
     await app.inject({ method: 'POST', url: '/api/v1/planning/debts', payload: debt({ name: 'Saldo USD', currency: 'USD' }) });
     const archived = await app.inject({ method: 'POST', url: '/api/v1/planning/debts', payload: debt({ name: 'Archivada' }) });
@@ -173,6 +222,7 @@ describe('debt planner API and versioned local storage', () => {
     expect(response.json().data.hybrid.strategy).toBe('hybrid');
     expect(response.json().data.hybrid.priorityOrder[0]).toBe(eurId);
     expect(response.json().data.snowball.monthlySchedule[0].totalPaidMinor).toBeGreaterThan(0);
+    expect(response.json().data.snowball.monthlySchedule[0].appliedAprByDebt[0]).toMatchObject({ debtId: eurId, annualAprBps: 2_400 });
 
     const withoutHybrid = await app.inject({
       method: 'POST', url: '/api/v1/planning/debts/simulate',
