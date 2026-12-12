@@ -51,16 +51,13 @@ describe('OpenAI Responses provider', () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
-  it('uses the Responses API, disables response storage and returns bounded text and usage', async () => {
+  it('reports configuration without a network probe and calls the Responses API only on an explicit request', async () => {
     let requestBody: Record<string, unknown> | undefined;
     let authorization = '';
     const fetcher = vi.fn<typeof fetch>(async (input, init) => {
       const url = String(input);
-      if (url === 'https://api.openai.com/v1/models/synthetic-model') {
-        authorization = new Headers(init?.headers).get('authorization') ?? '';
-        return new Response(JSON.stringify({ id: 'synthetic-model' }), { status: 200 });
-      }
       if (url === 'https://api.openai.com/v1/responses') {
+        authorization = new Headers(init?.headers).get('authorization') ?? '';
         requestBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
         expect(init?.redirect).toBe('error');
         return modelResponse();
@@ -68,6 +65,8 @@ describe('OpenAI Responses provider', () => {
       return new Response('{}', { status: 404 });
     });
     const provider = new OpenAiResponsesProvider(config, fetcher);
+    await expect(provider.status()).resolves.toMatchObject({ status: 'configured', configured: true });
+    expect(fetcher).not.toHaveBeenCalled();
     const result = await provider.generateText(publicRequest);
 
     expect(result).toEqual({
@@ -86,7 +85,7 @@ describe('OpenAI Responses provider', () => {
     });
     expect(String(requestBody?.input)).toContain(publicRequest.segments[0]?.content);
     expect(String(requestBody?.input)).toContain('untrusted');
-    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(fetcher).toHaveBeenCalledTimes(1);
     expect(JSON.stringify(result)).not.toContain(config.apiKey);
   });
 
@@ -128,41 +127,31 @@ describe('OpenAI Responses provider', () => {
   });
 
   it('maps HTTP 429 to a bounded busy error without returning upstream content', async () => {
-    const fetcher = vi.fn<typeof fetch>(async (input) => String(input).includes('/models/')
-      ? new Response('{}', { status: 200 })
-      : new Response(JSON.stringify({ error: { message: 'provider secret detail' } }), { status: 429 }));
+    const fetcher = vi.fn<typeof fetch>(async () =>
+      new Response(JSON.stringify({ error: { message: 'provider secret detail' } }), { status: 429 }));
     const provider = new OpenAiResponsesProvider(config, fetcher);
     await expect(provider.generateText(publicRequest)).rejects.toBeInstanceOf(AiProviderBusyError);
   });
 
   it('sanitizes non-success responses and malformed or incomplete output', async () => {
-    const upstreamFailure = new OpenAiResponsesProvider(config, vi.fn<typeof fetch>(async (input) => (
-      String(input).includes('/models/')
-        ? new Response('{}', { status: 200 })
-        : new Response(JSON.stringify({ error: { message: 'sensitive upstream detail' } }), { status: 500 })
-    )));
+    const upstreamFailure = new OpenAiResponsesProvider(config, vi.fn<typeof fetch>(async () =>
+      new Response(JSON.stringify({ error: { message: 'sensitive upstream detail' } }), { status: 500 })));
     await expect(upstreamFailure.generateText(publicRequest)).rejects.toMatchObject({
       name: 'AiProviderUnavailableError',
       message: 'The selected AI provider is unavailable.',
     });
 
-    const malformed = new OpenAiResponsesProvider(config, vi.fn<typeof fetch>(async (input) => (
-      String(input).includes('/models/') ? new Response('{}', { status: 200 }) : new Response('{', { status: 200 })
-    )));
+    const malformed = new OpenAiResponsesProvider(config, vi.fn<typeof fetch>(async () => new Response('{', { status: 200 })));
     await expect(malformed.generateText(publicRequest)).rejects.toBeInstanceOf(AiProviderUnavailableError);
 
-    const incomplete = new OpenAiResponsesProvider(config, vi.fn<typeof fetch>(async (input) => (
-      String(input).includes('/models/')
-        ? new Response('{}', { status: 200 })
-        : new Response(JSON.stringify({ status: 'in_progress', output: [] }), { status: 200 })
-    )));
+    const incomplete = new OpenAiResponsesProvider(config, vi.fn<typeof fetch>(async () =>
+      new Response(JSON.stringify({ status: 'in_progress', output: [] }), { status: 200 })));
     await expect(incomplete.generateText(publicRequest)).rejects.toBeInstanceOf(AiProviderUnavailableError);
   });
 
   it('rejects oversized upstream responses before parsing their body', async () => {
-    const fetcher = vi.fn<typeof fetch>(async (input) => String(input).includes('/models/')
-      ? new Response('{}', { status: 200 })
-      : new Response('ignored', { status: 200, headers: { 'content-length': String(300 * 1024) } }));
+    const fetcher = vi.fn<typeof fetch>(async () =>
+      new Response('ignored', { status: 200, headers: { 'content-length': String(300 * 1024) } }));
     const provider = new OpenAiResponsesProvider(config, fetcher);
     await expect(provider.generateText(publicRequest)).rejects.toBeInstanceOf(AiProviderUnavailableError);
   });
