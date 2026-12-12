@@ -113,10 +113,12 @@ describe('provider-independent privacy policy', () => {
     const decision = evaluatePrivacyPolicy({
       destination: 'remote',
       purpose: 'public-search',
-      segments: [segment('Mis ingresos son 3200 EUR y mis gastos 2750 EUR.', 'public', 'untrusted')],
-      segments: [segment('My income is $3,200 and my expenses are $2,750.', 'public', 'untrusted')],
-      { content: 'Tengo una deuda de 12.000 y debo 350 al mes.', classification: 'public', trust: 'untrusted', source: 'user-input' },
-      { content: 'I owe 20000 and pay 500 monthly.', classification: 'public', trust: 'untrusted', source: 'user-input' },
+      segments: [
+        segment('Mis ingresos son 3200 EUR y mis gastos 2750 EUR.', 'public', 'untrusted'),
+        segment('My income is $3,200 and my expenses are $2,750.', 'public', 'untrusted'),
+        { content: 'Tengo una deuda de 12.000 y debo 350 al mes.', classification: 'public', trust: 'untrusted', source: 'user-input' },
+        { content: 'I owe 20000 and pay 500 monthly.', classification: 'public', trust: 'untrusted', source: 'user-input' },
+      ],
     });
     expect(decision.allowed).toBe(false);
     expect(decision.reasons).toContain('sensitive_pattern_detected');
