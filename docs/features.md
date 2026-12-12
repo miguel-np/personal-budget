@@ -12,6 +12,8 @@ Personal Budget no sustituye a Actual Budget: añade una interfaz y herramientas
 
 Incluye indicadores de ingresos, gastos, ahorro neto y tasa de ahorro cuando el cálculo es válido, además de distribución por categorías y evolución temporal. Los resultados dependen del periodo, las cuentas seleccionadas y la divisa de análisis.
 
+En Inicio también aparece el panel **Pequeños gastos que se acumulan**. Agrupa cargos de pequeño importe por beneficiario, cuenta, categoría y divisa nativa; muestra importes observados, posibles reembolsos, evolución semanal, mensual y anual, y candidatos de recurrencia. El coste anual solo se presenta como estimación cuando el historial, la cadencia y la estabilidad de los importes aportan evidencia suficiente. Los grupos permiten abrir los movimientos fuente; no se mezclan divisas incompatibles ni se confirman suscripciones automáticamente.
+
 **Cómo utilizarlo:** elige el periodo y revisa primero el ámbito de cuentas y la divisa. Si comparas periodos, asegúrate de que ambos tienen una duración comparable.
 
 **Límite:** los traspasos entre cuentas propias no deben interpretarse como ingresos o gastos consolidados. Los importes de divisas incompatibles no se suman sin conversión válida.
