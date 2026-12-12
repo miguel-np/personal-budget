@@ -55,6 +55,19 @@ describe('provider-independent privacy policy', () => {
     expect(decision.untrustedSegmentCount).toBe(1);
   });
 
+  it.each(['finance-core', 'actual-budget', 'project-state', 'document-extraction', 'configuration', 'unknown'])(
+    'blocks remote transmission when a private internal source is mislabeled public: %s',
+    (source) => {
+      const decision = evaluatePrivacyPolicy({
+        destination: 'remote',
+        purpose: 'public-question',
+        segments: [{ content: 'No identifier present.', classification: 'public', trust: 'trusted', source: source as PrivacySegment['source'] }],
+      });
+      expect(decision.allowed).toBe(false);
+      expect(decision.reasons).toContain('remote_private_data');
+    },
+  );
+
   it('blocks restricted content for both local and remote models', () => {
     for (const destination of ['local', 'remote'] as const) {
       const decision = evaluatePrivacyPolicy({
