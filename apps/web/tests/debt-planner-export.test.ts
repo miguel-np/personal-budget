@@ -164,6 +164,14 @@ describe('debt schedule CSV export', () => {
     ]);
   });
 
+  it('rejects debt result rows that declare a different currency', () => {
+    const mixed = scenario({
+      debts: [{ ...scenario().debts[0]!, currency: 'EUR' }],
+    });
+    expect(() => buildDebtScheduleWorkbook(mixed, 'avalanche'))
+      .toThrow('No se puede exportar un calendario con varias divisas.');
+  });
+
   it('refuses to create an empty calendar or use an invalid currency', () => {
     expect(() => buildDebtScheduleCsv(scenario({ monthlySchedule: [] }), 'avalanche'))
       .toThrow('La simulación no contiene un calendario mensual exportable.');
