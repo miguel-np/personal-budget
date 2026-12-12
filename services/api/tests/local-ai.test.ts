@@ -554,6 +554,38 @@ describe('LocalAiClient', () => {
     expect(provider.search).not.toHaveBeenCalled();
   });
 
+  it('blocks restricted secrets returned by external sources before the synthesis inference', async () => {
+    let chatCalls = 0;
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      if (String(input).endsWith('/api/tags')) {
+        return new Response(JSON.stringify({ models: [{ name: 'synthetic-model' }] }), { status: 200 });
+      }
+      chatCalls += 1;
+      return new Response(JSON.stringify({ message: { role: 'assistant', content: '', tool_calls: [{
+        function: { name: 'web_search', arguments: { query: 'consulta pública' } },
+      }] } }), { status: 200 });
+    });
+    const provider = {
+      search: vi.fn(async () => ({
+        provider: 'SearXNG',
+        searchedAt: '2026-11-01T12:00:00.000Z',
+        sources: [{
+          id: 'S1', title: 'Source', url: 'https://example.test', domain: 'example.test',
+          institution: 'External', publishedAt: null, modifiedAt: null,
+          snippet: 'Accidental credential: ghp_abcdefghijklmnopqrstuvwxyz0123456789',
+          sourceKind: 'externa', sourceAuthority: 'external',
+        }],
+      })),
+    } as unknown as WebSearchProvider;
+    const client = new LocalAiClient(config, fetcher);
+    await expect(client.researchWithWebSearch({
+      query: 'consulta pública',
+      mode: 'general',
+    }, provider, [])).rejects.toBeInstanceOf(PrivacyPolicyViolationError);
+    expect(provider.search).toHaveBeenCalledTimes(1);
+    expect(chatCalls).toBe(1);
+  });
+
   it('rejects a model-generated query that differs from the exact user-approved query', async () => {
     const fetcher = vi.fn<typeof fetch>(async (input) => {
       if (String(input).endsWith('/api/tags')) return new Response(JSON.stringify({ models: [{ name: 'synthetic-model' }] }), { status: 200 });
