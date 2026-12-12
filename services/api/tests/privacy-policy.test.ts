@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest';
+import {
+  assertPrivacyPolicyAllows,
+  evaluatePrivacyPolicy,
+  PrivacyPolicyViolationError,
+} from '../src/privacy-policy.js';
+import type { PrivacySegment } from '../src/privacy-policy.js';
+
+function segment(
+  content: string,
+  classification: PrivacySegment['classification'] = 'public',
+  trust: PrivacySegment['trust'] = 'trusted',
+): PrivacySegment {
+  return { content, classification, trust, source: 'user-input' };
+}
+
+describe('provider-independent privacy policy', () => {
+  it('allows explicitly public and synthetic context for remote providers', () => {
+    const decision = evaluatePrivacyPolicy({
+      destination: 'remote',
+      purpose: 'public-product-explanation',
+      segments: [
+        segment('Describe the public features of a budgeting application.', 'public'),
+        segment('Synthetic monthly expenses: 1200 EUR.', 'synthetic'),
+      ],
+    });
+    expect(decision).toMatchObject({ allowed: true, segmentCount: 2, untrustedSegmentCount: 0 });
+  });
+
+  it.each(['personal', 'financial', undefined] as const)(
+    'blocks %s data from remote providers even after a caller claims it is transformed',
+    (classification) => {
+      const decision = evaluatePrivacyPolicy({
+        destination: 'remote',
+        purpose: 'financial-analysis',
+        segments: [segment('Aggregate with names removed: monthly expenses and savings.', classification)],
+      });
+      expect(decision.allowed).toBe(false);
+      expect(decision.reasons).toContain('remote_private_data');
+    },
+  );
+
+  it('blocks restricted content for both local and remote models', () => {
+    for (const destination of ['local', 'remote'] as const) {
+      const decision = evaluatePrivacyPolicy({
+        destination,
+        purpose: 'explanation',
+        segments: [segment('A private credential is present.', 'restricted')],
+      });
+      expect(decision.allowed).toBe(false);
+      expect(decision.reasons).toContain('restricted_content');
+    }
+  });
+
+  it('detects credential patterns before local inference without echoing the secret', () => {
+    const secret = 'ghp_abcdefghijklmnopqrstuvwxyz0123456789';
+    expect(() => assertPrivacyPolicyAllows({
+      destination: 'local',
+      purpose: 'document-summary',
+      segments: [segment(secret, 'personal', 'untrusted')],
+    })).toThrow(PrivacyPolicyViolationError);
+    try {
+      assertPrivacyPolicyAllows({
+        destination: 'local',
+        purpose: 'document-summary',
+        segments: [segment(secret, 'personal', 'untrusted')],
+      });
+    } catch (error) {
+      expect(error).toBeInstanceOf(PrivacyPolicyViolationError);
+      expect((error as Error).message).not.toContain(secret);
+    }
+  });
+
+  it.each([
+    'Contact me at private.person@example.test',
+    'The identifier is 12345678Z',
+    'The account is ES91 2100 0418 4502 0005 1332',
+    'The payment card is 4111 1111 1111 1111',
+    'My phone number is +34 612 345 678',
+  ])('blocks personal identifiers in content declared public: %s', (value) => {
+    const decision = evaluatePrivacyPolicy({
+      destination: 'remote',
+      purpose: 'public-search',
+      segments: [segment(value, 'public', 'untrusted')],
+    });
+    expect(decision.allowed).toBe(false);
+    expect(decision.reasons).toContain('sensitive_pattern_detected');
+  });
+
+  it('keeps trust independent from confidentiality', () => {
+    const decision = evaluatePrivacyPolicy({
+      destination: 'remote',
+      purpose: 'summarize-public-source',
+      segments: [segment('Public source text with no personal identifiers.', 'public', 'untrusted')],
+    });
+    expect(decision.allowed).toBe(true);
+    expect(decision.untrustedSegmentCount).toBe(1);
+  });
+
+  it('blocks explicit personal financial disclosures in a search query', () => {
+    const decision = evaluatePrivacyPolicy({
+      destination: 'remote',
+      purpose: 'public-search',
+      segments: [segment('Mis ingresos son 3200 EUR y mis gastos 2750 EUR.', 'public', 'untrusted')],
+    });
+    expect(decision.allowed).toBe(false);
+    expect(decision.reasons).toContain('sensitive_pattern_detected');
+  });
+
+  it('rejects empty or oversized context', () => {
+    expect(evaluatePrivacyPolicy({
+      destination: 'local', purpose: 'explanation', segments: [],
+    }).reasons).toContain('invalid_context');
+    expect(evaluatePrivacyPolicy({
+      destination: 'local',
+      purpose: 'explanation',
+      segments: [segment('x'.repeat(32_001), 'financial')],
+    }).reasons).toContain('context_too_large');
+  });
+});
