@@ -431,7 +431,7 @@ Los siguientes esquemas expresan jerarquía y contenido, no colores, estética d
 | Onboarding dentro de la aplicación | No hay un recorrido inicial de producto completo descrito en la documentación funcional. | Diseñar e implementar mediante #220. |
 | Centro único de calidad/cobertura | La información existe dispersa y ciertos límites están documentados; no hay una vista unificada que cubra todas las dimensiones propuestas. | Definir datos acreditables y brechas en #220. |
 | Inicio orientado a las cinco preguntas | El dashboard ya reúne algunas señales pero no la arquitectura de experiencia completa. | Rediseñar mediante #221. |
-| Agrupación y coste acumulado de microgastos | Existe una regla v1 de cargos pequeños repetidos por comercio, con operaciones origen y límites explícitos; no equivale a un análisis completo de recurrencias ni a una anualización. | Mantener el detector determinista y completar el análisis de pequeños gastos dentro del alcance de #222. |
+| Agrupación y coste acumulado de microgastos | Integrado en PR #222: análisis determinista de cargos pequeños por beneficiario, cuenta, categoría y divisa nativa; evolución semanal, mensual y anual, reembolsos, recurrencias candidatas y panel en Inicio. | Mantener separados importes observados y estimaciones; solo anualizar con historial suficiente, cadencia estable y variación acotada; no mezclar divisas incompatibles ni confirmar suscripciones automáticamente. |
 | Revisión de movimientos desconocidos | #223 incorpora comercios nuevos, importes atípicos, cargos pequeños repetidos y duplicados, con contexto de operaciones y clasificación local reversible. | Mantener explicaciones y límites visibles; no etiquetar fraude confirmado ni actuar sobre el libro. |
 | Plataforma de IA multiproveedor | El asistente integrado utiliza Ollama; no existe una capa multiproveedor de producto descrita como integrada. | Diseñar/implementar por #224, con privacidad explícita. |
 | Conexión guiada de clientes MCP | Servidor MCP existente; la conexión de clientes concretos sigue necesitando configuración manual. | #225. |
@@ -488,7 +488,7 @@ Las cuestiones anteriores no deben resolverse mediante supuestos escondidos en l
 |---|---|---|
 | #220 | Onboarding, selección de ámbito/divisa y transparencia sobre cobertura y límites. | Esta especificación; comprobar qué datos pueden acreditarse con fuentes reales. |
 | #221 | Inicio organizado en torno a las cinco preguntas, con pocos asuntos prioritarios. | Modelo de experiencia y decisiones de #220. |
-| #222 | Análisis de pequeños gastos, recurrencias y coste acumulado. | Reglas financieras, tratamiento de divisas y evidencia definidos; presentación coordinada con #221. |
+| #222 | Análisis determinista de pequeños gastos, recurrencias y coste acumulado; integrado mediante PR #222 y panel en Inicio. | Mantener evidencia de origen, separación observado/estimado y límites; coordinación visual restante dentro de #221. |
 | #223 | Revisión comprensible de movimientos desconocidos y señales sospechosas. | Separación entre desconocido, candidato y fraude no demostrado; coordinar con #222. |
 | #224 | Plataforma de IA multiproveedor, selección por tarea y control de datos transmitidos. | Contratos y consentimiento; no habilitar transmisión financiera remota por defecto. |
 | #225 | Conexión guiada de clientes MCP al servidor local existente. | Catálogo de herramientas, permisos exactos, revocación y frontera de confianza. |
