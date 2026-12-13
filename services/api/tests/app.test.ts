@@ -11,6 +11,7 @@ import type { BudgetMonthRecord, ImportRecord, ImportResult } from '@personal-bu
 import type { AppConfig } from '../src/config.js';
 import { SearXNGSearchProvider } from '../src/web-search.js';
 import { AiProviderRegistry } from '../src/ai-provider-registry.js';
+import { AiProviderUnavailableError } from '../src/ai-provider.js';
 import type { AiProviderAdapter, ProviderGenerationRequest } from '../src/ai-provider.js';
 
 import { accounts, categories, transactions, config, createRepository, createOllamaFixture, createTestApp, cleanupTestApps, openApps, temporaryDirectories } from './app-test-fixtures.js';
@@ -186,6 +187,42 @@ describe('local API', () => {
     const [firstResponse, secondResponse] = await Promise.all([first, second]);
     expect(firstResponse.statusCode).toBe(200);
     expect(secondResponse.statusCode).toBe(200);
+  });
+
+  it('releases OpenAI admission capacity after a provider failure', async () => {
+    let fail = true;
+    const openAi: AiProviderAdapter = {
+      id: 'openai',
+      label: 'OpenAI API',
+      capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
+      status: vi.fn(async () => ({
+        id: 'openai' as const, label: 'OpenAI API', status: 'configured' as const,
+        configured: true, model: 'synthetic-openai-model', models: ['synthetic-openai-model'],
+        capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
+      })),
+      generateText: vi.fn(async () => {
+        if (fail) throw new AiProviderUnavailableError();
+        return { provider: 'openai' as const, model: 'synthetic-openai-model', text: 'Respuesta pública.' };
+      }),
+    };
+    const app = await createTestApp(createRepository(), {
+      ...config, openAiMaxRequestsPerMinute: 2,
+    }, undefined, new AiProviderRegistry([openAi]));
+    const payload = {
+      provider: 'openai',
+      model: 'synthetic-openai-model',
+      publicDataConfirmed: true,
+      question: 'Explica un concepto público.',
+    };
+
+    const failed = await app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload });
+    fail = false;
+    const recovered = await app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload });
+
+    expect(failed.statusCode).toBe(503);
+    expect(failed.json().error.code).toBe('AI_PROVIDER_UNAVAILABLE');
+    expect(recovered.statusCode).toBe(200);
+    expect(openAi.generateText).toHaveBeenCalledTimes(2);
   });
 
   it('keeps web search disabled by default and requires explicit consent', async () => {
