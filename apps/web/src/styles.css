@@ -766,10 +766,12 @@ textarea::placeholder {
 .settings-service-row small { color: var(--text-secondary); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
 .settings-service-dot { display: block; width: 8px; height: 8px; margin-top: 5px; border-radius: 99px; background: #8a9ab0; }
 .settings-service-dot.ok { background: #4aa982; }
+.settings-service-dot.configured { background: #8a9ab0; }
 .settings-service-dot.warning { background: #d5a84f; }
 .settings-service-dot.error { background: #d96a6a; }
 .settings-service-state { align-self: start; border-radius: 6px; padding: 4px 7px; border: 1px solid var(--border-strong); font-size: var(--text-2xs); white-space: nowrap; }
 .settings-service-state.ok { color: var(--positive, #83d8b0); }
+.settings-service-state.configured { color: var(--text-secondary); }
 .settings-service-state.warning { color: var(--warning, #e5c18d); }
 .settings-service-state.error { color: var(--negative, #ffad9e); }
 .settings-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }

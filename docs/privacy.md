@@ -20,7 +20,7 @@ La aplicación no configura sincronización bancaria automática ni pide credenc
 
 El calendario de amortización puede descargarse en CSV o XLSX mediante una acción explícita en el navegador. El archivo se crea localmente a partir de la simulación visible: no se realiza una nueva llamada a la API, no se modifica Actual ni el almacén local y no se envía el contenido a un proveedor externo. El archivo descargado puede contener nombres de deudas, importes, tipos y proyecciones introducidos por el usuario; una vez guardado, su ubicación, custodia y cualquier uso compartido quedan bajo el control del usuario. Estos archivos exportados no forman parte del backup cifrado de la aplicación.
 
-La aplicación financiera no envía movimientos ni agregados a servicios de búsqueda o a APIs de IA en la nube. Ollama debe permanecer en loopback (127.0.0.1:11434) para mantener la inferencia local. Configurar otro runtime alojado o remoto puede cambiar esa frontera de privacidad.
+La aplicación financiera no envía movimientos ni agregados a servicios de búsqueda o a APIs de IA en la nube. Ollama debe permanecer en loopback (127.0.0.1:11434) para mantener la inferencia local. OpenAI API solo recibe preguntas públicas/sintéticas seleccionadas y confirmadas explícitamente por el usuario, sin contexto financiero ni estado del proyecto.
 
 ### Clasificación y control de salida de IA
 
@@ -33,7 +33,9 @@ El backend dispone de una política de salida compartida en `services/api/src/pr
 - Las señales automáticas de PII y secretos son una defensa adicional. Una detección sin coincidencias no demuestra que el contenido sea anónimo ni que esté libre de información sensible.
 - El contenido de usuario, OCR, documentos y resultados externos mantiene su etiqueta de no confiable; nunca puede convertirse en instrucciones privilegiadas.
 
-La política actual no permite transmitir datos financieros reales a proveedores cloud, aunque se solicite consentimiento. Cambiar esa regla requiere una decisión de privacidad distinta, evaluación de reidentificación y actualización formal de esta documentación.
+La política actual no permite transmitir datos financieros reales a proveedores cloud, aunque se solicite consentimiento. La selección explícita de proveedor/modelo y la confirmación de contenido público no modifican esta prohibición. Los modelos OpenAI aceptados proceden de una allowlist del backend; el navegador no puede añadir modelos ni destinos arbitrarios. Cambiar esa regla requiere una decisión de privacidad distinta, evaluación de reidentificación y actualización formal de esta documentación.
+
+El adaptador OpenAI usa Responses API con `store:false`; esto desactiva el almacenamiento de respuesta que controla ese parámetro, pero no garantiza retención cero ni elimina el tratamiento necesario para prestar el servicio. Revisa las condiciones y opciones de retención vigentes del proveedor antes de configurar la clave.
 
 ### Búsqueda web explícita (#84)
 

@@ -4,7 +4,7 @@ export interface AppPreferences {
   theme: 'system' | 'dark' | 'light';
   locale: 'es-ES' | 'en-GB';
 }
-interface ServiceState { label: string; detail: string; state: 'checking' | 'ok' | 'warning' | 'error' }
+interface ServiceState { label: string; detail: string; state: 'checking' | 'configured' | 'ok' | 'warning' | 'error' }
 interface SettingsCenterProps {
   preferences: AppPreferences;
   onChange: (preferences: AppPreferences) => void;
@@ -28,7 +28,71 @@ async function readStatus(url: string): Promise<Record<string, unknown>> {
   return data;
 }
 function statusIcon(state: ServiceState['state']): string {
-  return state === 'ok' ? 'Disponible' : state === 'warning' ? 'No configurado' : state === 'error' ? 'No disponible' : 'Comprobando…';
+  return state === 'ok' ? 'Disponible' : state === 'configured' ? 'Configurado' : state === 'warning' ? 'No configurado' : state === 'error' ? 'No disponible' : 'Comprobando…';
+}
+
+async function apiServiceState(): Promise<ServiceState> {
+  try {
+    await readStatus('/health');
+    return { label: 'API local', detail: 'El backend responde en el equipo.', state: 'ok' };
+  } catch (error) {
+    return { label: 'API local', detail: error instanceof Error ? error.message : 'No se pudo comprobar la API local.', state: 'error' };
+  }
+}
+
+async function actualServiceState(): Promise<ServiceState> {
+  try {
+    await readStatus('/ready');
+    return { label: 'Actual Budget', detail: 'El adaptador local declara el presupuesto configurado; esto no sustituye una prueba de lectura reciente.', state: 'ok' };
+  } catch {
+    return { label: 'Actual Budget', detail: 'El presupuesto no está configurado o el adaptador no está disponible.', state: 'warning' };
+  }
+}
+
+function localAssistantState(assistant: Record<string, unknown>, ollama?: Record<string, unknown>): ServiceState {
+  const localEnabled = assistant.enabled === true;
+  const localStatus = String(ollama?.status ?? assistant.status ?? 'unknown');
+  const available = localStatus === 'available';
+  return {
+    label: 'Asistente local',
+    detail: !localEnabled ? 'Desactivado. La aplicación financiera funciona sin IA local.' : available ? 'Ollama y el modelo están disponibles en local.' : 'Ollama está activado, pero el modelo local no está disponible.',
+    state: !localEnabled || !available ? 'warning' : 'ok',
+  };
+}
+
+function openAiAssistantState(assistant: Record<string, unknown>, openai?: Record<string, unknown>): ServiceState {
+  const status = String(openai?.status ?? 'not_configured');
+  const limit = String(assistant.openAiRequestLimitPerMinute ?? 10);
+  const detail = status === 'available'
+    ? 'OpenAI ha completado una consulta correctamente. Solo se permiten preguntas públicas/sintéticas; límite local: ' + limit + ' por minuto y 2 simultáneas.'
+    : status === 'configured'
+      ? 'Configurado; se comprueba al seleccionar OpenAI y enviar una consulta. Límite local: ' + limit + ' por minuto y 2 simultáneas.'
+      : status === 'not_configured'
+        ? 'Sin configurar. Añade OPENAI_API_KEY y al menos un modelo en OPENAI_MODEL u OPENAI_MODELS a .env; la clave permanece en backend.'
+        : 'Configurado, pero no se pudo validar la conexión o el modelo.';
+  return { label: 'OpenAI API', detail, state: status === 'available' ? 'ok' : status === 'configured' ? 'configured' : 'warning' };
+}
+
+async function assistantServiceStates(): Promise<ServiceState[]> {
+  try {
+    const assistant = await readStatus('/api/v1/assistant/status');
+    const providers = Array.isArray(assistant.providers) ? assistant.providers as Array<Record<string, unknown>> : [];
+    const ollama = providers.find((item) => item.id === 'ollama');
+    const openai = providers.find((item) => item.id === 'openai');
+    return [localAssistantState(assistant, ollama), openAiAssistantState(assistant, openai)];
+  } catch (error) {
+    return [
+      { label: 'Asistente local', detail: error instanceof Error ? error.message : 'No se pudo consultar el estado del asistente.', state: 'warning' },
+      { label: 'OpenAI API', detail: 'No se pudo consultar el estado del proveedor cloud.', state: 'warning' },
+    ];
+  }
+}
+
+async function collectServiceStates(): Promise<ServiceState[]> {
+  const api = await apiServiceState();
+  const actual = await actualServiceState();
+  const assistants = await assistantServiceStates();
+  return [api, actual, ...assistants];
 }
 
 interface LocalBudgetOption { key: string; name: string; active: boolean }
@@ -116,6 +180,7 @@ export function SettingsCenter(props: SettingsCenterProps) {
     { label: 'API local', detail: 'Comprobando el backend en este equipo.', state: 'checking' },
     { label: 'Actual Budget', detail: 'Comprobando el presupuesto configurado.', state: 'checking' },
     { label: 'Asistente local', detail: 'Comprobando Ollama y el modelo configurado.', state: 'checking' },
+    { label: 'OpenAI API', detail: 'Comprobando la configuración del proveedor cloud.', state: 'checking' },
   ]);
   const [checking, setChecking] = useState(false);
   const [serviceError, setServiceError] = useState('');
@@ -123,31 +188,7 @@ export function SettingsCenter(props: SettingsCenterProps) {
   const refreshServices = useCallback(async () => {
     setChecking(true);
     setServiceError('');
-    const results: ServiceState[] = [];
-    try {
-      await readStatus('/health');
-      results.push({ label: 'API local', detail: 'El backend responde en el equipo.', state: 'ok' });
-    } catch (error) {
-      results.push({ label: 'API local', detail: error instanceof Error ? error.message : 'No se pudo comprobar la API local.', state: 'error' });
-    }
-    try {
-      await readStatus('/ready');
-      results.push({ label: 'Actual Budget', detail: 'El adaptador local declara el presupuesto configurado; esto no sustituye una prueba de lectura reciente.', state: 'ok' });
-    } catch {
-      results.push({ label: 'Actual Budget', detail: 'El presupuesto no está configurado o el adaptador no está disponible.', state: 'warning' });
-    }
-    try {
-      const assistant = await readStatus('/api/v1/assistant/status');
-      const enabled = assistant.enabled === true;
-      const status = String(assistant.status ?? 'unknown');
-      results.push({
-        label: 'Asistente local',
-        detail: !enabled ? 'Desactivado. La aplicación financiera funciona sin el asistente.' : status === 'available' ? 'Ollama y el modelo están disponibles en local.' : 'Activado, pero el modelo local no está disponible en este momento.',
-        state: !enabled ? 'warning' : status === 'available' ? 'ok' : 'warning',
-      });
-    } catch (error) {
-      results.push({ label: 'Asistente local', detail: error instanceof Error ? error.message : 'No se pudo consultar el estado del asistente.', state: 'warning' });
-    }
+    const results = await collectServiceStates();
     setServices(results);
     if (results[0]?.state === 'error') setServiceError('La API local no responde. Comprueba el proceso local y vuelve a intentarlo.');
     setChecking(false);
@@ -163,7 +204,7 @@ export function SettingsCenter(props: SettingsCenterProps) {
       <BudgetSwitcher />
       <div className="settings-grid">
         <article className="panel settings-panel">
-          <p className="eyebrow">ESTADO DEL SERVICIO</p><h3>Conexiones locales</h3>
+          <p className="eyebrow">ESTADO DEL SERVICIO</p><h3>Estado de los servicios</h3>
           {services.map((service) => (
             <div className="settings-service-row" key={service.label}>
               <span className={'settings-service-dot ' + service.state} aria-hidden="true" />
@@ -214,7 +255,7 @@ export function SettingsCenter(props: SettingsCenterProps) {
         <ul className="privacy-list">
           <li>Las preferencias de interfaz, divisa y ámbito de cuentas se guardan como archivos JSON locales en el directorio de datos configurado, con permisos de archivo restrictivos.</li>
           <li>Los movimientos y los presupuestos siguen en el presupuesto de Actual Budget; esta pantalla no crea una copia financiera paralela.</li>
-          <li>No se envían datos a analítica ni a servicios en la nube desde las funciones de esta pantalla. El asistente es opcional y local.</li>
+          <li>Esta pantalla no envía datos a servicios externos. El asistente permite análisis financiero con Ollama local y preguntas públicas/sintéticas con OpenAI solo tras selección y confirmación explícitas.</li>
           <li>Las contraseñas, claves de cifrado, IDs del presupuesto y el contenido de <code>.env</code> no se muestran ni se editan aquí.</li>
         </ul>
         <h4>Copias de seguridad y restauración</h4>

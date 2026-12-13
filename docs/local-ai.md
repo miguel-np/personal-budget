@@ -1,8 +1,8 @@
-# IA local con Ollama
+# Proveedores de IA: Ollama local y OpenAI
 
-La integración de Ollama es opcional y utiliza la API del runtime en loopback. Está desactivada por defecto. Configura en .env: AI_ENABLED=true, OLLAMA_MODEL con el nombre de un modelo instalado, OLLAMA_BASE_URL=http://127.0.0.1:11434, OLLAMA_REQUEST_TIMEOUT_SECONDS=120 y AI_MAX_CONTEXT_CHARS=4000.
+La plataforma no tiene proveedor predeterminado: el usuario elige uno por consulta. Ollama es el proveedor local para análisis financiero; OpenAI es una opción cloud separada y limitada a preguntas públicas/sintéticas. Ningún fallo provoca fallback automático.
 
-La configuración rechaza endpoints remotos de Ollama. El modelo debe estar instalado antes de utilizar el asistente.
+La configuración rechaza endpoints remotos de Ollama. El modelo debe estar instalado antes de utilizar el asistente. Configura en `.env`: `AI_ENABLED=true`, `OLLAMA_MODEL`, `OLLAMA_BASE_URL=http://127.0.0.1:11434`, `OLLAMA_REQUEST_TIMEOUT_SECONDS=120` y `AI_MAX_CONTEXT_CHARS=4000`.
 
 ## Política de privacidad de contexto
 
@@ -10,10 +10,22 @@ Antes de inferir, el backend clasifica cada segmento por confidencialidad, confi
 
 La búsqueda web (#84) aplica el mismo gate a la consulta exacta aprobada antes de remitirla al proveedor externo. No incorpora contexto financiero ni documentos adjuntos.
 
+OpenAI solo recibe el texto de la pregunta cuando el usuario lo selecciona y confirma que contiene exclusivamente información pública o sintética. No se envían agregados financieros, aunque se hayan resumido o seudonimizado. La confirmación del usuario y los detectores automáticos no garantizan que el texto sea anónimo; el usuario no debe introducir datos personales ni financieros.
+
+## Selección y capacidades
+
+- La interfaz exige elegir proveedor y modelo en cada consulta. No hay proveedor predeterminado ni fallback automático.
+- Ollama muestra el único modelo local configurado en `OLLAMA_MODEL`; OpenAI ofrece únicamente los modelos enumerados en `OPENAI_MODEL` y `OPENAI_MODELS` (allowlist de hasta 12 identificadores únicos).
+- El backend rechaza modelos no incluidos en la lista configurada, aunque el navegador los envíe directamente.
+- `GET /api/v1/assistant/status` informa de proveedores, modelos y capacidades sin elegir uno automáticamente. En OpenAI, `configured` significa que el modelo está en la allowlist y hay clave configurada; `available` significa que completó correctamente una petición en el proceso actual, no una garantía de conectividad en tiempo real. El endpoint de estado no sondea OpenAI.
+- Las capacidades se declaran por modelo según lo que el adaptador realmente implementa, no por las capacidades teóricas de la familia del modelo. Ollama y OpenAI implementan generación de texto. Streaming, salida estructurada y tool calling se declaran como no soportados en esta primera versión; no se infiere su disponibilidad solo por el nombre del modelo.
+- El adaptador OpenAI utiliza Responses API, destino HTTPS fijo, `store:false`, límites de respuesta y errores saneados. Su estado es pasivo y solo valida la conexión cuando se envía una consulta.
+- Las claves API se configuran únicamente en `.env` y nunca se devuelven a la web ni se registran.
+- No hay fallback entre proveedores.
+
 ## Asistente financiero
 
-- Estado disponible en GET /api/v1/assistant/status.
-- El chat valida pregunta, periodo y ámbito antes de consultar Actual.
+- Selecciona Ollama para análisis financiero: el chat valida pregunta, periodo y ámbito antes de consultar Actual.
 - El backend calcula los agregados con finance-core y envía a Ollama un contexto compacto; no incluye descripciones, notas ni filas de movimientos.
 - Las cifras se presentan desde el backend. La respuesta del modelo es cualitativa.
 - El chat financiero no tiene tools, no navega, no puede leer ficheros/APIs, no dispone de permisos de escritura ni modifica Actual.

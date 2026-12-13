@@ -135,10 +135,17 @@ export class LocalAiClient {
   }
 
 
-  /**
-   * Extracts only proposed planning fields. All amounts remain major-unit inputs
-   * until the API validates and converts them; this method never calculates or writes.
-   */
+  public get providerGenerationSettings() {
+    return { enabled: this.config.enabled, model: this.config.model, maxContextChars: this.config.maxContextChars };
+  }
+
+  public inferProviderGeneration(
+    prompt: BoundedPrompt, key: string, signal: AbortSignal | undefined, instructions: string, maxOutputTokens: number,
+  ): Promise<string> {
+    return this.infer(prompt, key, signal, instructions, maxOutputTokens, false);
+  }
+
+
   public async extractPlanningIntent(
     question: string,
     context: PlanningExtractionContext,

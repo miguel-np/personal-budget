@@ -31,6 +31,15 @@ describe('loadConfig', () => {
     expect(config.ollamaBaseURL).toBe('http://127.0.0.1:11434');
     expect(config.ollamaTimeoutMs).toBe(120_000);
   });
+  it('configures a bounded OpenAI request ceiling independently from the account spending limit', () => {
+    expect(loadConfig({}).openAiMaxRequestsPerMinute).toBe(10);
+    expect(loadConfig({ OPENAI_MAX_REQUESTS_PER_MINUTE: '1' }).openAiMaxRequestsPerMinute).toBe(1);
+    expect(loadConfig({ OPENAI_MAX_REQUESTS_PER_MINUTE: '120' }).openAiMaxRequestsPerMinute).toBe(120);
+    for (const value of ['0', '-1', '1.5', '121', 'NaN']) {
+      expect(() => loadConfig({ OPENAI_MAX_REQUESTS_PER_MINUTE: value })).toThrow();
+    }
+  });
+
   it('keeps hybrid category classification opt-in and allows disabling payee names', () => {
     expect(loadConfig({})).toMatchObject({
       aiCategoryClassificationEnabled: false,
@@ -46,6 +55,37 @@ describe('loadConfig', () => {
       aiCategoryClassificationIncludePayee: false,
     });
     expect(() => loadConfig({ AI_CATEGORY_CLASSIFICATION_ENABLED: 'yes' })).toThrow();
+  });
+
+  it('keeps OpenAI unconfigured by default and validates optional backend credentials', () => {
+    const defaults = loadConfig({});
+    expect(defaults).not.toHaveProperty('openAiApiKey');
+    expect(defaults).not.toHaveProperty('openAiModel');
+    expect(defaults.openAiModels).toEqual([]);
+    expect(defaults.openAiTimeoutMs).toBe(45_000);
+    expect(loadConfig({
+      OPENAI_API_KEY: '  synthetic-api-key  ',
+      OPENAI_MODEL: '  synthetic-model  ',
+      OPENAI_MODELS: 'synthetic-model-2, synthetic-model-3',
+      OPENAI_REQUEST_TIMEOUT_SECONDS: '60',
+    })).toMatchObject({
+      openAiApiKey: 'synthetic-api-key',
+      openAiModel: 'synthetic-model',
+      openAiModels: ['synthetic-model-2', 'synthetic-model-3', 'synthetic-model'],
+      openAiTimeoutMs: 60_000,
+    });
+    const emptyCredentials = loadConfig({ OPENAI_API_KEY: '', OPENAI_MODEL: '' });
+    expect(emptyCredentials.openAiApiKey).toBeUndefined();
+    expect(emptyCredentials.openAiModel).toBeUndefined();
+    for (const value of ['0', '121', '1.5', 'NaN']) {
+      expect(() => loadConfig({ OPENAI_REQUEST_TIMEOUT_SECONDS: value })).toThrow();
+    }
+    expect(() => loadConfig({ OPENAI_API_KEY: ['synthetic-key', 'header: injected'].join(String.fromCharCode(10)) })).toThrow();
+    expect(() => loadConfig({ OPENAI_MODELS: 'model-a,model-a' })).toThrow();
+    expect(() => loadConfig({ OPENAI_MODELS: Array.from({ length: 13 }, (_, index) => 'model-' + index).join(',') })).toThrow();
+    expect(() => loadConfig({ OPENAI_MODELS: 'model-a,model with spaces' })).toThrow();
+    expect(() => loadConfig({ OPENAI_MODEL: 'model with spaces' })).toThrow();
+    expect(() => loadConfig({ OPENAI_MODEL: 'model' + String.fromCharCode(10) + 'injected' })).toThrow();
   });
 
   it('rejects remote Ollama endpoints and invalid timeout values', () => {

@@ -116,12 +116,11 @@ function containsPersonalIdentifier(value: string): boolean {
 }
 
 function hasPrivateFinanceDisclosure(value: string): boolean {
-  const financeTerm = /\b(?:mi|mis|nuestro|nuestra|nuestros|nuestras|my|our)\s+(?:ingresos?|gastos?|deudas?|saldo|patrimonio|cuentas?|n[oó]mina|presupuesto|income|earnings?|expenses?|debts?|balance|assets?|accounts?|salary|budget|mortgage|loan)\b/i;
-  const firstPersonFinancialStatement = /\b(?:tengo|tenemos|debo|debemos|gano|ganamos|cobro|cobramos|pago|pagamos|me han cobrado|i earn|i make|i owe|i spent|i paid|we earn|we make|we owe|we spent|we paid)\b/i;
+  const financeTerm = /\b(?:mi|mis|nuestro|nuestra|nuestros|nuestras|my|our)\s+(?:ingresos?|sueldos?|salarios?|n[oó]minas?|gastos?|deudas?|pr[eé]stamos?|hipotecas?|cuotas?|saldo|patrimonio|ahorros?|cuentas?|presupuesto|income|earnings?|paychecks?|expenses?|debts?|loans?|mortgages?|instalments?|balance|assets?|savings?|accounts?|salary|budget)\b/i;
+  const firstPersonFinancialStatement = /\b(?:tengo|tenemos|debo|debemos|gano|ganamos|cobro|cobramos|pago|pagamos|me han cobrado|mi banco|mi cuenta|i earn|i make|i owe|i spent|i paid|i have|my bank|my account|we earn|we make|we owe|we spent|we paid|we have)\b/i;
   const numericAmount = /\b\d[\d.,]*\b/;
   const currencyAmount = /(?:\b\d[\d.,]*\s?(?:€|\b(?:eur|usd|gbp)\b)|(?:€|\$|£)\s?\d[\d.,]*)/i;
-  return (financeTerm.test(value) && (currencyAmount.test(value) || numericAmount.test(value))) ||
-    (firstPersonFinancialStatement.test(value) && numericAmount.test(value));
+  return financeTerm.test(value) || (firstPersonFinancialStatement.test(value) && (numericAmount.test(value) || currencyAmount.test(value)));
 }
 
 function detectedSensitivePattern(value: string): boolean {
@@ -134,6 +133,10 @@ const VALID_SOURCES = new Set<string>([
   'document-metadata', 'document-extraction', 'external-result', 'configuration', 'unknown',
 ]);
 const VALID_CLASSIFICATIONS = new Set<string>(['public', 'synthetic', 'personal', 'financial', 'restricted']);
+const REMOTE_RESTRICTED_SOURCES = new Set<string>([
+  'finance-core', 'actual-budget', 'project-state', 'document-metadata',
+  'document-extraction', 'configuration', 'unknown',
+]);
 
 interface ValidatedPrivacyRequest {
   readonly destination: PrivacyDestination;
@@ -176,7 +179,10 @@ function evaluatePrivacySegment(
     reasons.add('restricted_content');
   }
   const classification = effectiveClassification(segment);
-  if (destination === 'remote' && classification !== 'public' && classification !== 'synthetic') {
+  if (destination === 'remote' && (
+    REMOTE_RESTRICTED_SOURCES.has(segment.source) ||
+    (classification !== 'public' && classification !== 'synthetic')
+  )) {
     reasons.add('remote_private_data');
   }
   if (destination === 'remote' && detectedSensitivePattern(segment.content)) {

@@ -31,7 +31,7 @@ Si es la primera vez que instalas el proyecto, sigue estos pasos en orden:
 - Planificar pagos recurrentes candidatos, objetivos de ahorro y compromisos futuros.
 - Revisar alertas, anomalías, tendencias y propuestas presupuestarias.
 - Registrar patrimonio externo y justificantes.
-- Consultar un asistente opcional con Ollama local.
+- Consultar un asistente multiproveedor: Ollama local para contexto financiero y OpenAI seleccionado explícitamente para preguntas públicas/sintéticas, sin un proveedor predeterminado.
 - Investigar información pública mediante una búsqueda web separada, desactivada por defecto y con consentimiento por consulta.
 - Conectar clientes compatibles mediante MCP local de solo lectura (12 herramientas y 5 prompts; ver [MCP](docs/mcp.md) y [Workflows y Skills de IA](docs/ai-workflows.md)).
 
@@ -69,7 +69,8 @@ La aplicación está diseñada para uso local:
 
 - Actual Budget mantiene las cuentas, categorías, movimientos y presupuestos.
 - La API y la interfaz se enlazan a loopback; no están pensadas para exponerse a Internet o a la red local.
-- Ollama es opcional y se configura para inferencia local.
+- Ollama es opcional y se configura para inferencia local; puede analizar contexto financiero mínimo calculado por el backend.
+- OpenAI API es opcional y requiere selección y confirmación explícitas; solo recibe preguntas públicas/sintéticas, nunca contexto financiero ni documentos.
 - La búsqueda web es otro permiso: permanece desactivada por defecto y solo envía la consulta que confirmes. SearXNG y los motores upstream pueden recibir esa consulta.
 - MCP se ejecuta por stdio y sus herramientas financieras son de consulta o simulación no persistente.
 

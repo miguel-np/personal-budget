@@ -32,16 +32,6 @@ describe('local API', () => {
     expect(response.body).not.toContain('127.0.0.1');
   });
 
-  it('reports the assistant disabled without contacting Ollama by default', async () => {
-    const app = await createTestApp();
-    const status = await app.inject({ method: 'GET', url: '/api/v1/assistant/status' });
-    const chat = await app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload: { question: 'Resume octubre', startDate: '2026-10-01', endDate: '2026-10-31' } });
-    expect(status.statusCode).toBe(200);
-    expect(status.json()).toMatchObject({ enabled: false, status: 'disabled' });
-    expect(chat.statusCode).toBe(503);
-    expect(chat.json().error.code).toBe('AI_DISABLED');
-  });
-
   it('keeps web search disabled by default and requires explicit consent', async () => {
     const app = await createTestApp(createRepository(), { ...config, aiEnabled: true });
     const status = await app.inject({ method: 'GET', url: '/api/v1/assistant/web-search/status' });
@@ -305,7 +295,7 @@ describe('local API', () => {
   it('validates assistant period and bounds without fetching finance data', async () => {
     const repository = createRepository();
     const app = await createTestApp(repository);
-    const response = await app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload: { question: 'x', startDate: '2020-01-01', endDate: '2026-01-01' } });
+    const response = await app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload: { provider: 'ollama', model: 'synthetic-model', question: 'x', startDate: '2020-01-01', endDate: '2026-01-01' } });
     expect(response.statusCode).toBe(400);
     expect(response.json().error.code).toBe('INVALID_PERIOD');
     expect(repository.listAccounts).not.toHaveBeenCalled();
@@ -325,7 +315,7 @@ describe('local API', () => {
       const incompleteComparison = await app.inject({
         method: 'POST',
         url: '/api/v1/assistant/chat',
-        payload: { question: 'Compara periodos', startDate: '2026-10-01', endDate: '2026-10-31', previousStartDate: '2026-09-01' },
+        payload: { provider: 'ollama', model: 'synthetic-model', question: 'Compara periodos', startDate: '2026-10-01', endDate: '2026-10-31', previousStartDate: '2026-09-01' },
       });
       expect(incompleteComparison.statusCode).toBe(400);
       expect(incompleteComparison.json().error.code).toBe('INVALID_REQUEST');
@@ -333,7 +323,7 @@ describe('local API', () => {
       const invalidAccount = await app.inject({
         method: 'POST',
         url: '/api/v1/assistant/chat',
-        payload: { question: 'Resume octubre', startDate: '2026-10-01', endDate: '2026-10-31', accountId: 'missing-account' },
+        payload: { provider: 'ollama', model: 'synthetic-model', question: 'Resume octubre', startDate: '2026-10-01', endDate: '2026-10-31', accountId: 'missing-account' },
       });
       expect(invalidAccount.statusCode).toBe(400);
       expect(invalidAccount.json().error.code).toBe('INVALID_ACCOUNT');
@@ -342,6 +332,8 @@ describe('local API', () => {
         method: 'POST',
         url: '/api/v1/assistant/chat',
         payload: {
+          provider: 'ollama',
+          model: 'synthetic-model',
           question: 'Compara octubre con septiembre',
           startDate: '2026-10-01',
           endDate: '2026-10-31',
@@ -375,7 +367,7 @@ describe('local API', () => {
       const response = await app.inject({
         method: 'POST',
         url: '/api/v1/assistant/chat',
-        payload: { question: 'Resume octubre', startDate: '2026-10-01', endDate: '2026-10-31' },
+        payload: { provider: 'ollama', model: 'synthetic-model', question: 'Resume octubre', startDate: '2026-10-01', endDate: '2026-10-31' },
       });
       expect(response.statusCode).toBe(503);
       expect(response.json().error.code).toBe('AI_UNAVAILABLE');
@@ -2177,6 +2169,7 @@ describe('local API', () => {
       const assistant = await app.inject({
         method: 'POST', url: '/api/v1/assistant/chat',
         payload: {
+          provider: 'ollama', model: 'synthetic-model',
           question: 'Resume octubre', startDate: '2026-10-01', endDate: '2026-10-31',
           previousStartDate: '2026-09-01', previousEndDate: '2026-09-30',
         },

@@ -8,6 +8,7 @@ import type { BudgetAccount, BudgetCategory, BudgetRepository, BudgetTransaction
 import { buildApp } from '../src/app.js';
 import type { AppConfig } from '../src/config.js';
 import type { WebSearchProvider } from '../src/web-search.js';
+import type { AiProviderRegistry } from '../src/ai-provider-registry.js';
 
 export const accounts: readonly BudgetAccount[] = [
   { id: 'account-1', name: 'Cuenta corriente', currencyCode: 'EUR', closed: false, offBudget: false, currentBalanceMinor: 200_000 },
@@ -35,7 +36,7 @@ export function createRepository(overrides: Partial<BudgetRepository> = {}): Bud
 export const config: AppConfig = {
   environment: 'test', host: '127.0.0.1', port: 3000, apiMaxInFlightRequests: 96, logLevel: 'silent',
   actualServerURL: 'http://127.0.0.1:5006', actualDataDir: './.local/actual-api',
-  ollamaBaseURL: 'http://127.0.0.1:11434', aiEnabled: false, aiCategoryClassificationEnabled: false, aiCategoryClassificationIncludePayee: true, ollamaTimeoutMs: 120_000, aiMaxContextChars: 4_000,
+  ollamaBaseURL: 'http://127.0.0.1:11434', aiEnabled: false, aiCategoryClassificationEnabled: false, aiCategoryClassificationIncludePayee: true, ollamaTimeoutMs: 120_000, aiMaxContextChars: 4_000, openAiMaxRequestsPerMinute: 10,
   webSearchEnabled: false, webSearchBaseURL: 'http://127.0.0.1:8080', webSearchTimeoutMs: 8_000,
   webSearchMaxResults: 5, webSearchMaxQueryChars: 300, webSearchMaxResponseBytes: 131_072,
   budgetCurrency: 'EUR', allowedOrigins: ['http://127.0.0.1:5173', 'http://localhost:5173'],
@@ -84,6 +85,7 @@ export async function createTestApp(
   repository: BudgetRepository = createRepository(),
   appConfig: AppConfig = config,
   webSearchProvider?: WebSearchProvider,
+  aiProviderRegistry?: AiProviderRegistry,
 ) {
   const usesSharedDefaultStateDirectory = appConfig.actualDataDir === config.actualDataDir;
   const testStateDirectory = usesSharedDefaultStateDirectory
@@ -96,6 +98,7 @@ export async function createTestApp(
   const app = await buildApp({
     repository, config: isolatedConfig, logger: false,
     ...(webSearchProvider ? { webSearchProvider } : {}),
+    ...(aiProviderRegistry ? { aiProviderRegistry } : {}),
   });
   openApps.push(app);
   return app;
