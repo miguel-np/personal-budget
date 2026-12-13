@@ -98,10 +98,7 @@ describe('OpenAI Responses provider', () => {
     const provider = new OpenAiResponsesProvider({
       ...config,
       model: 'synthetic-model',
-      models: [
-        { id: 'synthetic-model', status: 'configured', capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false } },
-        { id: 'synthetic-model-2', status: 'configured', capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false } },
-      ],
+      models: ['synthetic-model', 'synthetic-model-2'],
     }, fetcher);
     await expect(provider.status()).resolves.toMatchObject({
       status: 'configured',
