@@ -604,7 +604,7 @@ const server = createServer(async (req, res) => {
       enabled: false, status: 'disabled', defaultProvider: null, selectionRequired: true,
       providers: [
         { id: 'ollama', label: 'Ollama local', status: 'disabled', configured: false, models: [], capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false } },
-        { id: 'openai', label: 'OpenAI API', status: 'not_configured', configured: false, models: ['synthetic-openai-model'], capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false } },
+        { id: 'openai', label: 'OpenAI API', status: 'not_configured', configured: false, models: [{ id: 'synthetic-openai-model', status: 'configured', capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false } }], capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false } },
       ],
     });
     if (req.method === 'POST' && url.pathname === '/api/v1/assistant/chat') return send(res, 503, { error: { code: 'AI_DISABLED', message: 'El asistente local está desactivado.' } });
