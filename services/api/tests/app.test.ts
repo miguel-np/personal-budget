@@ -72,6 +72,13 @@ describe('local API', () => {
       method: 'POST', url: '/api/v1/assistant/chat',
       payload: { provider: 'openai', model: 'synthetic-openai-model', question: 'Explica el concepto de presupuesto.' },
     });
+    const unapprovedModel = await app.inject({
+      method: 'POST', url: '/api/v1/assistant/chat',
+      payload: {
+        provider: 'openai', model: 'unapproved-model',
+        publicDataConfirmed: true, question: 'Explica un concepto general.',
+      },
+    });
     const response = await app.inject({
       method: 'POST', url: '/api/v1/assistant/chat',
       payload: {
@@ -89,6 +96,8 @@ describe('local API', () => {
     });
     expect(noProvider.statusCode).toBe(400);
     expect(noConfirmation.statusCode).toBe(400);
+    expect(unapprovedModel.statusCode).toBe(400);
+    expect(unapprovedModel.json().error.code).toBe('AI_MODEL_NOT_ALLOWED');
     expect(response.statusCode).toBe(200);
     expect(response.json().data).toMatchObject({
       provider: 'openai',
