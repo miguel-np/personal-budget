@@ -68,8 +68,8 @@ async function jsonResponse<T>(response: Response): Promise<T> {
   if (!response.ok) throw new Error(payload.error?.message || 'El proveedor seleccionado no está disponible.');
   return payload;
 }
-function providerStatusLabel(status: ProviderStatus['status']): string {
-  if (status === 'available') return 'Disponible';
+function providerStatusLabel(status: ProviderStatus['status'], provider?: ProviderId): string {
+  if (status === 'available') return provider === 'openai' ? 'Verificado en esta sesión' : 'Disponible';
   if (status === 'configured') return 'Configurado';
   if (status === 'not_configured') return 'Sin configurar';
   if (status === 'model_missing') return 'Modelo no instalado';
@@ -155,7 +155,7 @@ export function AssistantPanel({ currency }: { currency: string }) {
     <section className="content-section" aria-labelledby="assistant-heading">
       <div className="section-heading">
         <div><p className="eyebrow">IA MULTIPROVEEDOR · SELECCIÓN EXPLÍCITA</p><h2 id="assistant-heading">Asistente financiero</h2></div>
-        <span className="date-badge">{provider ? (selectedProvider ? providerStatusLabel(selectedProvider.status) : 'Consultando proveedor') : 'Sin proveedor seleccionado'}</span>
+        <span className="date-badge">{provider ? (selectedProvider ? providerStatusLabel(selectedProvider.status, provider) : 'Consultando proveedor') : 'Sin proveedor seleccionado'}</span>
       </div>
       <article className="panel assistant-panel">
         <p>Elige el proveedor para cada consulta. No hay proveedor predeterminado ni cambio automático a otro proveedor cuando uno falla.</p>
@@ -176,7 +176,7 @@ export function AssistantPanel({ currency }: { currency: string }) {
             >
               <option value="">Selecciona un proveedor</option>
               {(status?.providers ?? []).map((item) => (
-                <option key={item.id} value={item.id}>{item.label} · {providerStatusLabel(item.status)}</option>
+                <option key={item.id} value={item.id}>{item.label} · {providerStatusLabel(item.status, item.id)}</option>
               ))}
             </select>
           </label>
@@ -191,7 +191,7 @@ export function AssistantPanel({ currency }: { currency: string }) {
                 <option value="">Selecciona un modelo</option>
                 {(selectedProvider?.models ?? []).map((item) => (
                   <option key={item.id} value={item.id}>
-                    {item.id} · {providerStatusLabel(item.status)}
+                    {item.id} · {providerStatusLabel(item.status, selectedProvider?.id)}
                   </option>
                 ))}
               </select>
