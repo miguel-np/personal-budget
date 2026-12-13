@@ -204,14 +204,4 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
     };
   }
 
-  private waitForCaller<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
-    if (!signal) return promise;
-    if (signal.aborted) return Promise.reject(new AiProviderCancelledError());
-    return new Promise<T>((resolve, reject) => {
-      const cleanup = () => signal.removeEventListener('abort', onAbort);
-      const onAbort = () => { cleanup(); reject(new AiProviderCancelledError()); };
-      signal.addEventListener('abort', onAbort, { once: true });
-      promise.then((value) => { cleanup(); resolve(value); }, (error: unknown) => { cleanup(); reject(error); });
-    });
-  }
 }
