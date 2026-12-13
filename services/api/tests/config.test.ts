@@ -61,15 +61,18 @@ describe('loadConfig', () => {
     expect(loadConfig({})).toMatchObject({
       openAiApiKey: undefined,
       openAiModel: undefined,
+      openAiModels: [],
       openAiTimeoutMs: 45_000,
     });
     expect(loadConfig({
       OPENAI_API_KEY: '  synthetic-api-key  ',
       OPENAI_MODEL: '  synthetic-model  ',
+      OPENAI_MODELS: 'synthetic-model-2, synthetic-model-3',
       OPENAI_REQUEST_TIMEOUT_SECONDS: '60',
     })).toMatchObject({
       openAiApiKey: 'synthetic-api-key',
       openAiModel: 'synthetic-model',
+      openAiModels: ['synthetic-model-2', 'synthetic-model-3', 'synthetic-model'],
       openAiTimeoutMs: 60_000,
     });
     expect(loadConfig({ OPENAI_API_KEY: '', OPENAI_MODEL: '' })).toMatchObject({
@@ -79,6 +82,9 @@ describe('loadConfig', () => {
       expect(() => loadConfig({ OPENAI_REQUEST_TIMEOUT_SECONDS: value })).toThrow();
     }
     expect(() => loadConfig({ OPENAI_API_KEY: ['synthetic-key', 'header: injected'].join(String.fromCharCode(10)) })).toThrow();
+    expect(() => loadConfig({ OPENAI_MODELS: 'model-a,model-a' })).toThrow();
+    expect(() => loadConfig({ OPENAI_MODELS: Array.from({ length: 13 }, (_, index) => 'model-' + index).join(',') })).toThrow();
+    expect(() => loadConfig({ OPENAI_MODELS: 'model-a,model with spaces' })).toThrow();
   });
 
   it('rejects remote Ollama endpoints and invalid timeout values', () => {
