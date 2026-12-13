@@ -21,7 +21,7 @@ export interface AiProviderStatus {
   readonly label: string;
   readonly status: AiProviderAvailability;
   readonly configured: boolean;
-  readonly model?: string;
+  readonly model: string;
   readonly models: readonly AiProviderModelStatus[];
   readonly capabilities: AiProviderCapabilities;
 }
