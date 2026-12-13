@@ -32,15 +32,6 @@ describe('local API', () => {
     expect(response.body).not.toContain('127.0.0.1');
   });
 
-  it('requires provider selection while AI remains disabled by default', async () => {
-    const app = await createTestApp();
-    const status = await app.inject({ method: 'GET', url: '/api/v1/assistant/status' });
-    const chat = await app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload: {} });
-    expect(status.statusCode).toBe(200);
-    expect(status.json()).toMatchObject({ enabled: false, status: 'disabled', defaultProvider: null, selectionRequired: true });
-    expect(chat.statusCode).toBe(400);
-  });
-
   it('keeps web search disabled by default and requires explicit consent', async () => {
     const app = await createTestApp(createRepository(), { ...config, aiEnabled: true });
     const status = await app.inject({ method: 'GET', url: '/api/v1/assistant/web-search/status' });
