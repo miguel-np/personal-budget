@@ -131,8 +131,8 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
     request: ProviderGenerationRequest,
     callerSignal?: AbortSignal,
   ): Promise<ProviderGenerationResult> {
-    const model = request.model ?? (this.configuredModels.length === 1 ? this.configuredModels[0] : undefined);
-    if (!this.config.apiKey || !model || !this.configuredModels.includes(model)) throw new AiProviderUnavailableError();
+    const model = request.model;
+    if (!this.config.apiKey || !this.configuredModels.includes(model)) throw new AiProviderUnavailableError();
     if (callerSignal?.aborted) throw new AiProviderCancelledError();
     if (request.instructions.trim().length === 0 || request.instructions.length > 4_000 ||
         request.purpose.trim().length === 0 || request.purpose.length > 120 ||
