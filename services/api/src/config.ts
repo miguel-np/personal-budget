@@ -76,6 +76,18 @@ function isAllowedWebSearchURL(value: string): boolean {
   }
 }
 
+function parseModelNames(value: string, context: z.RefinementCtx): string[] {
+  const models = value.split(',').map((model) => model.trim()).filter(Boolean);
+  const valid = models.length <= 12 &&
+    new Set(models).size === models.length &&
+    models.every((model) => /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/.test(model));
+  if (!valid) {
+    context.addIssue({ code: 'custom', message: 'OPENAI_MODELS must contain at most 12 unique model identifiers.' });
+    return z.NEVER;
+  }
+  return models;
+}
+
 function parseAllowedOrigins(value: string): readonly string[] {
   const origins = value.split(',').map((origin) => origin.trim()).filter(Boolean);
   if (origins.length === 0) throw new Error('APP_ALLOWED_ORIGINS must contain at least one localhost origin.');
@@ -107,6 +119,7 @@ const EnvironmentSchema = z.object({
   OLLAMA_REQUEST_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(180).default(120),
   OPENAI_API_KEY: z.preprocess((value) => typeof value === 'string' && value.trim() === '' ? undefined : value, z.string().trim().min(1).max(4_096).refine((value) => !hasControlCharacters(value), 'OPENAI_API_KEY must not contain control characters.').optional()),
   OPENAI_MODEL: z.preprocess((value) => typeof value === 'string' && value.trim() === '' ? undefined : value, z.string().trim().min(1).max(128).optional()),
+  OPENAI_MODELS: z.string().max(2_048).default('').transform(parseModelNames),
   OPENAI_REQUEST_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(120).default(45),
   OPENAI_MAX_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).max(120).default(10),
   AI_MAX_CONTEXT_CHARS: z.coerce.number().int().min(512).max(8_000).default(4_000),
@@ -155,6 +168,7 @@ export interface AppConfig {
   readonly ollamaTimeoutMs: number;
   readonly openAiApiKey?: string;
   readonly openAiModel?: string;
+  readonly openAiModels?: readonly string[];
   readonly openAiTimeoutMs?: number;
   readonly openAiMaxRequestsPerMinute?: number;
   readonly aiMaxContextChars: number;
@@ -199,6 +213,7 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     ollamaTimeoutMs: parsed.OLLAMA_REQUEST_TIMEOUT_SECONDS * 1_000,
     ...(normalizedOpenAiApiKey ? { openAiApiKey: normalizedOpenAiApiKey } : {}),
     ...(normalizedOpenAiModel ? { openAiModel: normalizedOpenAiModel } : {}),
+    openAiModels: [...new Set([...(parsed.OPENAI_MODELS ?? []), ...(normalizedOpenAiModel ? [normalizedOpenAiModel] : [])])],
     openAiTimeoutMs: parsed.OPENAI_REQUEST_TIMEOUT_SECONDS * 1_000,
     openAiMaxRequestsPerMinute: parsed.OPENAI_MAX_REQUESTS_PER_MINUTE,
     aiMaxContextChars: parsed.AI_MAX_CONTEXT_CHARS,
