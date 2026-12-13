@@ -40,6 +40,43 @@ export interface ProviderGenerationRequest {
   readonly maxOutputTokens: number;
 }
 
+export interface ProviderStructuredGenerationRequest extends ProviderGenerationRequest {
+  readonly schemaName: string;
+  readonly jsonSchema: Readonly<Record<string, unknown>>;
+}
+
+export interface ProviderStructuredGenerationResult extends ProviderGenerationResult {
+  readonly structured: unknown;
+}
+
+export interface ProviderToolDefinition {
+  readonly name: string;
+  readonly description: string;
+  readonly parameters: Readonly<Record<string, unknown>>;
+}
+
+export interface ProviderToolCall {
+  readonly callId: string;
+  readonly name: string;
+  /** Untrusted JSON-like arguments; the backend validates them before execution. */
+  readonly arguments: unknown;
+}
+
+export interface ProviderToolRequest extends ProviderGenerationRequest {
+  readonly tools: readonly ProviderToolDefinition[];
+  readonly toolChoice: 'auto' | 'none' | 'required';
+}
+
+export interface ProviderToolCallResult {
+  readonly provider: AiProviderId;
+  readonly model: string;
+  readonly calls: readonly ProviderToolCall[];
+}
+
+export type ProviderStreamEvent =
+  | { readonly type: 'text_delta'; readonly delta: string }
+  | { readonly type: 'completed' };
+
 export interface ProviderUsage {
   readonly inputTokens: number;
   readonly outputTokens: number;
@@ -59,6 +96,25 @@ export interface AiProviderAdapter {
   readonly capabilities: AiProviderCapabilities;
   status(signal?: AbortSignal): Promise<AiProviderStatus>;
   generateText(request: ProviderGenerationRequest, signal?: AbortSignal): Promise<ProviderGenerationResult>;
+  generateStructured?(
+    request: ProviderStructuredGenerationRequest,
+    signal?: AbortSignal,
+  ): Promise<ProviderStructuredGenerationResult>;
+  streamText?(
+    request: ProviderGenerationRequest,
+    signal?: AbortSignal,
+  ): AsyncIterable<ProviderStreamEvent>;
+  requestToolCalls?(
+    request: ProviderToolRequest,
+    signal?: AbortSignal,
+  ): Promise<ProviderToolCallResult>;
+}
+
+export class AiProviderCapabilityUnavailableError extends Error {
+  public constructor(capability: 'streaming' | 'structuredOutput' | 'toolCalling') {
+    super('The selected AI model does not support the requested capability: ' + capability + '.');
+    this.name = 'AiProviderCapabilityUnavailableError';
+  }
 }
 
 export class AiProviderUnavailableError extends Error {

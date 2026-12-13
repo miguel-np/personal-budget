@@ -1,5 +1,5 @@
 import type { AiProviderAdapter, AiProviderCapabilities, AiProviderId, AiProviderStatus, ProviderGenerationRequest, ProviderGenerationResult } from './ai-provider.js';
-import { AiProviderCancelledError, AiProviderUnavailableError } from './ai-provider.js';
+import { AiProviderCancelledError, AiProviderCapabilityUnavailableError, AiProviderUnavailableError } from './ai-provider.js';
 import type { LocalAiClient } from './local-ai.js';
 import { generateLocalProviderText } from './local-ai-provider.js';
 
@@ -83,6 +83,25 @@ export class AiProviderRegistry {
   public getForTask(task: AiTaskId, provider: AiProviderId): AiProviderAdapter {
     if (!TASK_PROVIDER_ALLOWLIST[task].includes(provider)) throw new AiProviderUnavailableError();
     return this.get(provider);
+  }
+
+  public async requireCapability(
+    task: AiTaskId,
+    provider: AiProviderId,
+    model: string,
+    capability: 'streaming' | 'structuredOutput' | 'toolCalling',
+    signal?: AbortSignal,
+  ): Promise<AiProviderAdapter> {
+    const adapter = this.getForTask(task, provider);
+    const status = await adapter.status(signal);
+    const modelStatus = status.models.find((candidate) => candidate.id === model);
+    const method = capability === 'streaming' ? adapter.streamText
+      : capability === 'structuredOutput' ? adapter.generateStructured
+        : adapter.requestToolCalls;
+    if (!modelStatus || !modelStatus.capabilities[capability] || !method) {
+      throw new AiProviderCapabilityUnavailableError(capability);
+    }
+    return adapter;
   }
 
   public async status(signal?: AbortSignal): Promise<AiProviderRegistryStatus> {

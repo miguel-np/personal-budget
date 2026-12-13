@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AiProviderRegistry } from '../src/ai-provider-registry.js';
-import { AiProviderCancelledError, AiProviderUnavailableError } from '../src/ai-provider.js';
+import { AiProviderCancelledError, AiProviderCapabilityUnavailableError, AiProviderUnavailableError } from '../src/ai-provider.js';
 import type { AiProviderAdapter, AiProviderStatus } from '../src/ai-provider.js';
 
 const capabilities = {
@@ -56,6 +56,17 @@ describe('AI provider registry', () => {
     expect(() => registry.getForTask('savings-planning', 'openai')).toThrow(AiProviderUnavailableError);
     expect(() => registry.getForTask('category-classification', 'openai')).toThrow(AiProviderUnavailableError);
     expect(() => registry.getForTask('web-research', 'openai')).toThrow(AiProviderUnavailableError);
+  });
+
+  it('does not infer streaming, structured output or tool calling from provider identity', async () => {
+    const local = adapter('ollama');
+    const registry = new AiProviderRegistry([local]);
+    await expect(registry.requireCapability('web-research', 'ollama', 'local-model', 'toolCalling'))
+      .rejects.toBeInstanceOf(AiProviderCapabilityUnavailableError);
+    await expect(registry.requireCapability('public-assistant', 'ollama', 'local-model', 'streaming'))
+      .rejects.toBeInstanceOf(AiProviderCapabilityUnavailableError);
+    await expect(registry.requireCapability('financial-assistant', 'ollama', 'unknown-model', 'structuredOutput'))
+      .rejects.toBeInstanceOf(AiProviderCapabilityUnavailableError);
   });
 
   it('rejects duplicate provider identifiers', () => {
