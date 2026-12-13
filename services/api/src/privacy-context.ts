@@ -22,7 +22,7 @@ export function createPrivacySegment(input: PrivacySegmentInput): PrivacySegment
   }
   const knownSources: readonly string[] = [
     'user-input', 'finance-core', 'actual-budget', 'project-state', 'document-metadata',
-    'document-extraction', 'ocr-extraction', 'external-result', 'configuration', 'backend-derived', 'unknown',
+    'document-extraction', 'ocr-extraction', 'external-result', 'configuration', 'backend-derived', 'backend-instructions', 'unknown',
   ];
   const knownClassifications: readonly string[] = ['public', 'synthetic', 'personal', 'financial', 'restricted'];
   if (!knownSources.includes(input.source) ||
@@ -80,7 +80,7 @@ export function freezePrivacySegments(segments: readonly PrivacySegment[]): read
   }
   const sources = new Set<string>([
     'user-input', 'finance-core', 'actual-budget', 'project-state', 'document-metadata',
-    'document-extraction', 'ocr-extraction', 'external-result', 'configuration', 'backend-derived', 'unknown',
+    'document-extraction', 'ocr-extraction', 'external-result', 'configuration', 'backend-derived', 'backend-instructions', 'unknown',
   ]);
   const classifications = new Set<string>(['public', 'synthetic', 'personal', 'financial', 'restricted']);
   return Object.freeze(segments.map((segment) => {

@@ -12,6 +12,7 @@ export type PrivacySource =
   | 'external-result'
   | 'configuration'
   | 'backend-derived'
+  | 'backend-instructions'
   | 'unknown';
 
 export interface PrivacySegment {
@@ -136,7 +137,7 @@ function detectedSensitivePattern(value: string): boolean {
 const VALID_SOURCES = new Set<string>([
   'user-input', 'finance-core', 'actual-budget', 'project-state',
   'document-metadata', 'document-extraction', 'ocr-extraction', 'external-result',
-  'configuration', 'backend-derived', 'unknown',
+  'configuration', 'backend-derived', 'backend-instructions', 'unknown',
 ]);
 const VALID_CLASSIFICATIONS = new Set<string>(['public', 'synthetic', 'personal', 'financial', 'restricted']);
 const REMOTE_RESTRICTED_SOURCES = new Set<string>([

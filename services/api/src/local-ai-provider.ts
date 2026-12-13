@@ -27,7 +27,20 @@ export async function generateLocalProviderText(
       !Number.isSafeInteger(request.maxOutputTokens) || request.maxOutputTokens < 1 || request.maxOutputTokens > 1_024) {
     throw new LocalAiContextBudgetError();
   }
-  privacyGateway.authorize({ destination: 'local', purpose: request.purpose, segments: request.segments });
+  privacyGateway.authorize({
+    destination: 'local',
+    purpose: request.purpose,
+    segments: [
+      ...request.segments,
+      {
+        content: request.instructions,
+        classification: 'public',
+        trust: 'trusted',
+        source: 'backend-instructions',
+        purpose: request.purpose,
+      },
+    ],
+  });
   const contextJSON = JSON.stringify(request.segments.map((segment) => ({
     content: cleanBoundedText(segment.content, settings.maxContextChars),
     trust: segment.trust,

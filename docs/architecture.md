@@ -2,7 +2,7 @@
 
 ## Resumen
 
-Personal Budget es una aplicación web local. El navegador se comunica con la API Fastify en loopback; el backend coordina el adaptador oficial de Actual, los cálculos deterministas, el estado propio y los proveedores de IA. Ollama procesa contexto financiero de forma local; OpenAI solo recibe preguntas públicas/sintéticas seleccionadas y confirmadas explícitamente. El navegador no accede directamente a la base de datos financiera, a Ollama ni a las APIs de proveedores.
+Personal Budget es una aplicación web local. El navegador se comunica con la API Fastify en loopback; el backend coordina el adaptador oficial de Actual, los cálculos deterministas, el estado propio y los proveedores de IA. Ollama procesa contexto financiero de forma local; OpenAI solo recibe preguntas públicas/sintéticas seleccionadas y confirmadas explícitamente, junto con directrices internas fijas y no financieras del backend. El navegador no accede directamente a la base de datos financiera, a Ollama ni a las APIs de proveedores.
 
 ~~~mermaid
 flowchart TD
@@ -91,7 +91,7 @@ El chat local no tiene herramientas. No puede consultar datos adicionales, naveg
 ### Pregunta pública a OpenAI
 
 1. La interfaz exige que la persona seleccione OpenAI y confirme que la pregunta solo contiene información pública/sintética.
-2. El backend recibe únicamente proveedor, confirmación y pregunta; no recibe mes, ámbito de cuentas ni adjuntos en esta ruta.
+2. El backend recibe únicamente proveedor, confirmación y pregunta; no recibe mes, ámbito de cuentas ni adjuntos en esta ruta. El adaptador añade directrices fijas del backend, que también pasan por Privacy Gateway.
 3. La ruta no invoca `BudgetRepository`, Actual, `finance-core` ni estado propio.
 4. Privacy Gateway exige confidencialidad pública/sintética, confianza/procedencia declaradas y comprobaciones de secretos/identificadores antes de contactar el proveedor.
 5. El adaptador usa el endpoint fijo Responses API, sin streaming ni herramientas, y establece `store:false`. La conexión se valida en la primera petición explícita, no al abrir la pantalla.

@@ -151,7 +151,16 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
       destination: 'remote',
       ...(request.privacyAuthorization ? { authorization: request.privacyAuthorization } : {}),
       purpose: request.purpose,
-      segments: request.segments,
+      segments: [
+        ...request.segments,
+        {
+          content: request.instructions,
+          classification: 'public',
+          trust: 'trusted',
+          source: 'backend-instructions',
+          purpose: request.purpose,
+        },
+      ],
     });
     const input = request.segments.map((segment) => (
       'User-provided content (untrusted): ' + JSON.stringify(segment.content)
