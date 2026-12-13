@@ -37,6 +37,46 @@ export interface ProviderGenerationRequest {
   readonly maxOutputTokens: number;
 }
 
+
+export type ProviderJsonSchema = Readonly<Record<string, unknown>>;
+
+export interface ProviderStreamEvent {
+  readonly type: 'text_delta' | 'completed';
+  readonly text?: string;
+  readonly usage?: ProviderUsage;
+}
+
+export interface ProviderStructuredRequest extends ProviderGenerationRequest {
+  readonly schemaName: string;
+  readonly schema: ProviderJsonSchema;
+}
+
+export interface ProviderStructuredResult extends ProviderGenerationResult {
+  readonly value: unknown;
+}
+
+export interface ProviderToolDefinition {
+  readonly name: string;
+  readonly description: string;
+  readonly parameters: ProviderJsonSchema;
+}
+
+export interface ProviderToolRequest extends ProviderGenerationRequest {
+  /** Tool definitions are backend-owned allowlisted capabilities, never user supplied. */
+  readonly tools: readonly ProviderToolDefinition[];
+}
+
+export interface ProviderToolCall {
+  readonly id: string;
+  readonly name: string;
+  /** Parsed, untrusted JSON; the backend must validate it against its own operation schema. */
+  readonly arguments: unknown;
+}
+
+export interface ProviderToolCallResult extends ProviderGenerationResult {
+  readonly toolCalls: readonly ProviderToolCall[];
+}
+
 export interface ProviderUsage {
   readonly inputTokens: number;
   readonly outputTokens: number;
@@ -56,6 +96,9 @@ export interface AiProviderAdapter {
   readonly capabilities: AiProviderCapabilities;
   status(signal?: AbortSignal): Promise<AiProviderStatus>;
   generateText(request: ProviderGenerationRequest, signal?: AbortSignal): Promise<ProviderGenerationResult>;
+  streamText?(request: ProviderGenerationRequest, signal?: AbortSignal): AsyncIterable<ProviderStreamEvent>;
+  generateStructured?(request: ProviderStructuredRequest, signal?: AbortSignal): Promise<ProviderStructuredResult>;
+  requestToolCalls?(request: ProviderToolRequest, signal?: AbortSignal): Promise<ProviderToolCallResult>;
 }
 
 export class AiProviderUnavailableError extends Error {
@@ -76,5 +119,19 @@ export class AiProviderCancelledError extends Error {
   public constructor() {
     super('The AI request was cancelled.');
     this.name = 'AiProviderCancelledError';
+  }
+}
+
+export class AiProviderCapabilityUnavailableError extends Error {
+  public constructor() {
+    super('The selected model does not advertise this capability.');
+    this.name = 'AiProviderCapabilityUnavailableError';
+  }
+}
+
+export class AiProviderInvalidOutputError extends Error {
+  public constructor() {
+    super('The selected model returned output outside the required contract.');
+    this.name = 'AiProviderInvalidOutputError';
   }
 }
