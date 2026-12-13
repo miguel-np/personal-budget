@@ -327,7 +327,7 @@ function FinancialSummary({ summary, comparison, currency }: {
   );
 }
 
-function AssistantAnswer({ answer, currency }: { answer: NonNullable<AssistantResponse['data']>; currency: string }) {
+function AssistantAnswer({ answer }: { answer: NonNullable<AssistantResponse['data']> }) {
   return (
     <article className="panel">
       <h3>{answer.provider === 'openai' ? 'Respuesta de OpenAI' : 'Explicación local'}</h3>
@@ -364,7 +364,7 @@ function AssistantResults({ answer, currency }: { answer: AssistantResponse['dat
   return (
     <>
       {summary ? <FinancialSummary summary={summary} comparison={answer?.comparison} currency={currency} /> : null}
-      {answer ? <AssistantAnswer answer={answer} currency={currency} /> : null}
+      {answer ? <AssistantAnswer answer={answer} /> : null}
       {summary ? <CategoryBreakdown summary={summary} currency={currency} /> : null}
     </>
   );
