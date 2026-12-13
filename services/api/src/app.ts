@@ -6,9 +6,7 @@ import { z } from 'zod';
 import type { AppConfig } from './config.js';
 import { apiContentSecurityPolicy } from './request-boundary.js';
 import { LocalAiClient } from './local-ai.js';
-import { AiProviderRegistry, OllamaProviderAdapter } from './ai-provider-registry.js';
-import type { AiProviderRegistry as AiProviderRegistryType } from './ai-provider-registry.js';
-import { OpenAiResponsesProvider } from './openai-provider.js';
+import { createAiProviderRuntime } from './ai-provider-runtime.js';
 import { SearXNGSearchProvider } from './web-search.js';
 import type { WebSearchProvider } from './web-search.js';
 import { readCurrencyPreferences } from './currency-preferences.js';
@@ -51,7 +49,7 @@ export interface AppDependencies {
   /** Test seam; production defaults to the configured SearXNG provider. */
   readonly webSearchProvider?: WebSearchProvider;
   /** Test seam for provider contracts; production uses the configured local/cloud adapters. */
-  readonly aiProviderRegistry?: AiProviderRegistryType;
+  readonly aiProviderRegistry?: import('./ai-provider-registry.js').AiProviderRegistry;
   readonly activeBudgetMetadata?: () => Promise<ActiveBudgetMetadata>;
   readonly budgetContext?: BudgetContextManager;
 }
@@ -127,16 +125,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
   }, fetch, (metric) => {
     app.log.info({ component: 'local-ai', ...metric }, 'Local AI request metrics.');
   });
-  const aiProviderRegistry = dependencies.aiProviderRegistry ?? new AiProviderRegistry([
-    new OllamaProviderAdapter(localAi),
-    new OpenAiResponsesProvider({
-      ...(config.openAiApiKey ? { apiKey: config.openAiApiKey } : {}),
-      ...(config.openAiModel ? { model: config.openAiModel } : {}),
-      ...(config.openAiModels ? { models: config.openAiModels } : {}),
-      timeoutMs: config.openAiTimeoutMs ?? 45_000,
-      maxContextChars: config.aiMaxContextChars,
-    }),
-  ]);
+  const { aiProviderRegistry, reserveOpenAiRequest } = createAiProviderRuntime(config, localAi, dependencies.aiProviderRegistry);
 
   const webSearchProvider = dependencies.webSearchProvider ?? new SearXNGSearchProvider({
     baseURL: config.webSearchBaseURL,
@@ -154,30 +143,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     return true;
   };
 
-  const openAiRequestTimes: number[] = [];
-  let openAiRequestsInFlight = 0;
-  const reserveOpenAiRequest = (): { allowed: false; retryAfterSeconds: number } | { allowed: true; release: () => void } => {
-    const now = Date.now();
-    while (openAiRequestTimes.length > 0 && openAiRequestTimes[0]! <= now - 60_000) openAiRequestTimes.shift();
-    if (openAiRequestsInFlight >= 2) return { allowed: false, retryAfterSeconds: 1 };
-    if (openAiRequestTimes.length >= (config.openAiMaxRequestsPerMinute ?? 10)) {
-      return {
-        allowed: false,
-        retryAfterSeconds: Math.max(1, Math.ceil((openAiRequestTimes[0]! + 60_000 - now) / 1_000)),
-      };
-    }
-    openAiRequestTimes.push(now);
-    openAiRequestsInFlight += 1;
-    let released = false;
-    return {
-      allowed: true,
-      release: () => {
-        if (released) return;
-        released = true;
-        openAiRequestsInFlight = Math.max(0, openAiRequestsInFlight - 1);
-      },
-    };
-  };
+
 
   await app.register(helmet, {
     contentSecurityPolicy: apiContentSecurityPolicy,
