@@ -157,7 +157,7 @@ export function SettingsCenter(props: SettingsCenterProps) {
           : openAiStatus === 'configured'
             ? 'Configurado; se comprueba al seleccionar OpenAI y enviar una consulta. Límite local: ' + String(assistant.openAiRequestLimitPerMinute ?? 10) + ' por minuto y 2 simultáneas.'
             : openAiStatus === 'not_configured'
-            ? 'Sin configurar. Añade OPENAI_API_KEY y OPENAI_MODEL a .env; la clave permanece en backend.'
+            ? 'Sin configurar. Añade OPENAI_API_KEY y al menos un modelo en OPENAI_MODEL u OPENAI_MODELS a .env; la clave permanece en backend.'
             : 'Configurado, pero no se pudo validar la conexión o el modelo.',
         state: openAiStatus === 'available' ? 'ok' : openAiStatus === 'configured' ? 'configured' : 'warning',
       });
@@ -180,7 +180,7 @@ export function SettingsCenter(props: SettingsCenterProps) {
       <BudgetSwitcher />
       <div className="settings-grid">
         <article className="panel settings-panel">
-          <p className="eyebrow">ESTADO DEL SERVICIO</p><h3>Conexiones locales</h3>
+          <p className="eyebrow">ESTADO DEL SERVICIO</p><h3>Estado de los servicios</h3>
           {services.map((service) => (
             <div className="settings-service-row" key={service.label}>
               <span className={'settings-service-dot ' + service.state} aria-hidden="true" />
