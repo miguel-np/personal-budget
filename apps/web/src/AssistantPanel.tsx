@@ -197,6 +197,11 @@ export function AssistantPanel({ currency }: { currency: string }) {
               </select>
             </label>
           ) : null}
+          {selectedModel ? (
+            <p className="section-footnote" aria-live="polite">
+              Capacidades del modelo: texto {selectedModel.capabilities.textGeneration ? 'disponible' : 'no soportado'}; streaming {selectedModel.capabilities.streaming ? 'disponible' : 'no soportado'}; salida estructurada {selectedModel.capabilities.structuredOutput ? 'disponible' : 'no soportada'}; herramientas {selectedModel.capabilities.toolCalling ? 'disponibles' : 'no soportadas'}.
+            </p>
+          ) : null}
           {provider === 'ollama' ? (
             <>
               <p className="setting-hint">
@@ -235,7 +240,7 @@ export function AssistantPanel({ currency }: { currency: string }) {
             <p className="form-alert" role="status">
               {selectedProvider?.status === 'not_configured'
                 ? provider === 'openai'
-                  ? 'OpenAI no está configurado. Añade OPENAI_API_KEY y OPENAI_MODEL en .env; nunca compartas la clave.'
+                  ? 'OpenAI no está configurado. Añade OPENAI_API_KEY y OPENAI_MODEL o OPENAI_MODELS en .env; nunca compartas la clave.'
                   : 'Activa AI_ENABLED, configura OLLAMA_MODEL y arranca Ollama en el mismo entorno local.'
                 : selectedModel?.status === 'model_missing'
                   ? 'El modelo configurado no está instalado en Ollama. Descárgalo localmente o configura otro modelo.'
