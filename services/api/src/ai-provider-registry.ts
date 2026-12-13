@@ -24,7 +24,13 @@ export class OllamaProviderAdapter implements AiProviderAdapter {
       status: status.status,
       configured: status.enabled && status.status !== 'not_configured',
       ...(status.model ? { model: status.model } : {}),
-      models: status.model ? [status.model] : [],
+      models: status.model ? [{
+        id: status.model,
+        status: status.status === 'model_missing' || status.status === 'unavailable'
+          ? status.status
+          : status.status === 'available' ? 'available' : 'configured',
+        capabilities: this.capabilities,
+      }] : [],
       capabilities: this.capabilities,
     };
   }
