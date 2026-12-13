@@ -32,14 +32,13 @@ describe('local API', () => {
     expect(response.body).not.toContain('127.0.0.1');
   });
 
-  it('reports the assistant disabled without contacting Ollama by default', async () => {
+  it('requires provider selection while AI remains disabled by default', async () => {
     const app = await createTestApp();
     const status = await app.inject({ method: 'GET', url: '/api/v1/assistant/status' });
-    const chat = await app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload: { provider: 'ollama', model: 'synthetic-model', question: 'Resume octubre', startDate: '2026-10-01', endDate: '2026-10-31' } });
+    const chat = await app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload: {} });
     expect(status.statusCode).toBe(200);
-    expect(status.json()).toMatchObject({ enabled: false, status: 'disabled' });
-    expect(chat.statusCode).toBe(503);
-    expect(chat.json().error.code).toBe('AI_DISABLED');
+    expect(status.json()).toMatchObject({ enabled: false, status: 'disabled', defaultProvider: null, selectionRequired: true });
+    expect(chat.statusCode).toBe(400);
   });
 
   it('keeps web search disabled by default and requires explicit consent', async () => {
