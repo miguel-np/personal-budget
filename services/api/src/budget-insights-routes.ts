@@ -6,7 +6,7 @@ import { resolveAccountScope } from './account-scope.js';
 import type { AccountScopeMetadata, AccountScopePreference } from './account-scope.js';
 import type { AppConfig } from './config.js';
 import type { CurrencyPreferences } from './currency-preferences.js';
-import type { LocalAiClient } from './local-ai.js';
+import type { AiProviderRegistry } from './ai-provider-registry.js';
 import { buildBudgetCategoryRows } from './budget-category-presentation.js';
 import { buildCategorySuggestions } from './category-suggestions.js';
 
@@ -75,7 +75,7 @@ export interface BudgetInsightsRoutesDependencies {
     preferences: CurrencyPreferences,
   ) => { readonly transactions: readonly BudgetTransaction[]; readonly warnings: readonly string[] };
   readonly openAccountTransactions: OpenAccountTransactions;
-  readonly localAi: Pick<LocalAiClient, 'classifyCategories'>;
+  readonly aiProviderRegistry: AiProviderRegistry;
   readonly assertPeriod: (startDate: string, endDate: string) => void;
   readonly sanitizedErrorResponse: (error: unknown) => SanitizedErrorResponse;
 }
@@ -92,7 +92,7 @@ export async function registerBudgetInsightsRoutes(
     transactionsForAccounts,
     convertTransactionsForAnalysis,
     openAccountTransactions,
-    localAi,
+    aiProviderRegistry,
     assertPeriod,
     sanitizedErrorResponse,
   } = dependencies;
@@ -309,7 +309,7 @@ function monthsBefore(date: string, months: number): string {
       const result = await buildCategorySuggestions(converted.transactions, categories, {
         startDate: query.startDate, endDate: query.endDate,
       }, {
-        localAi,
+        aiProviderRegistry,
         aiEnabled: config.aiEnabled,
         aiCategoryClassificationEnabled: config.aiCategoryClassificationEnabled,
         includePayee: config.aiCategoryClassificationIncludePayee,

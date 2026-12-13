@@ -74,6 +74,30 @@ describe('AI provider registry', () => {
       .rejects.toBeInstanceOf(AiProviderCapabilityUnavailableError);
   });
 
+  it('routes local task operations only through the task-allowed adapter', async () => {
+    const executeTask = vi.fn(async () => ({
+      task: 'financial-assistant' as const,
+      text: 'synthetic local response',
+    }));
+    const local = adapter('ollama', { executeTask });
+    const remote = adapter('openai');
+    const registry = new AiProviderRegistry([local, remote]);
+    const context = {
+      question: 'Synthetic question',
+      summary: {
+        currency: 'EUR', startDate: '2026-01-01', endDate: '2026-01-31',
+        incomeMinor: 0, expenseMinor: 0, savingsMinor: 0, savingsRatePercent: null,
+        transactionCount: 0, excludedTransferCount: 0, unconvertedTransactionCount: 0, warnings: [],
+      },
+      expensesByCategory: [],
+    };
+    const result = await registry.runTask('ollama', { task: 'financial-assistant', context });
+    expect(result).toMatchObject({ task: 'financial-assistant', text: 'synthetic local response' });
+    expect(executeTask).toHaveBeenCalledTimes(1);
+    await expect(registry.runTask('openai', { task: 'financial-assistant', context }))
+      .rejects.toBeInstanceOf(AiProviderUnavailableError);
+  });
+
   it('rejects duplicate provider identifiers', () => {
     expect(() => new AiProviderRegistry([adapter('openai'), adapter('openai')]))
       .toThrow('Duplicate AI provider adapter.');

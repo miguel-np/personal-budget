@@ -17,7 +17,7 @@ interface ProviderStatus {
   status: 'available' | 'configured' | 'disabled' | 'not_configured' | 'model_missing' | 'unavailable';
   configured: boolean;
   model?: string;
-  models: readonly { id: string; status: 'available' | 'configured' | 'model_missing' | 'unavailable'; capabilities: { textGeneration: boolean; streaming: boolean; structuredOutput: boolean; toolCalling: boolean } }[];
+  models: readonly { id: string; status: 'available' | 'configured' | 'model_missing' | 'unavailable'; capabilities: { textGeneration: boolean; streaming: boolean; structuredOutput: boolean; toolCalling: boolean }; capabilitySupport: { streaming: 'supported' | 'unsupported' | 'unverified'; structuredOutput: 'supported' | 'unsupported' | 'unverified'; toolCalling: 'supported' | 'unsupported' | 'unverified' } }[];
   capabilities: {
     textGeneration: boolean;
     streaming: boolean;
@@ -173,10 +173,19 @@ function ModelSelector({
   );
 }
 
+function capabilityLabel(
+  support: 'supported' | 'unsupported' | 'unverified',
+  implemented: boolean,
+): string {
+  if (support === 'supported' && implemented) return 'disponible y verificada';
+  if (support === 'unsupported' || !implemented) return 'no disponible en el adaptador';
+  return 'sin verificar para este modelo';
+}
+
 function ModelCapabilities({ model }: { model: ProviderModel }) {
   return (
     <p className="section-footnote" aria-live="polite">
-      Capacidades del modelo: texto {model.capabilities.textGeneration ? 'disponible' : 'no soportado'}; streaming {model.capabilities.streaming ? 'disponible' : 'no soportado'}; salida estructurada {model.capabilities.structuredOutput ? 'disponible' : 'no soportada'}; herramientas {model.capabilities.toolCalling ? 'disponibles' : 'no soportadas'}.
+      Capacidades del modelo: texto {model.capabilities.textGeneration ? 'disponible' : 'no soportado'}; streaming {capabilityLabel(model.capabilitySupport.streaming, model.capabilities.streaming)}; salida estructurada {capabilityLabel(model.capabilitySupport.structuredOutput, model.capabilities.structuredOutput)}; herramientas {capabilityLabel(model.capabilitySupport.toolCalling, model.capabilities.toolCalling)}.
     </p>
   );
 }

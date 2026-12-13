@@ -1,5 +1,6 @@
 import type { PrivacySegment } from './privacy-policy.js';
 import type { PrivacyAuthorization } from './privacy-gateway.js';
+import type { AiProviderTaskRequest, AiProviderTaskResult } from './ai-provider-tasks.js';
 
 export type AiProviderId = 'ollama' | 'openai';
 export type AiProviderAvailability = 'available' | 'configured' | 'disabled' | 'not_configured' | 'model_missing' | 'unavailable';
@@ -106,6 +107,8 @@ export interface AiProviderAdapter {
   readonly capabilities: AiProviderCapabilities;
   status(signal?: AbortSignal): Promise<AiProviderStatus>;
   generateText(request: ProviderGenerationRequest, signal?: AbortSignal): Promise<ProviderGenerationResult>;
+  /** Typed backend task port; adapters must not expose arbitrary tools or ambient access. */
+  executeTask?(request: AiProviderTaskRequest, signal?: AbortSignal): Promise<AiProviderTaskResult>;
   generateStructured?(
     request: ProviderStructuredGenerationRequest,
     signal?: AbortSignal,
@@ -124,6 +127,13 @@ export class AiProviderCapabilityUnavailableError extends Error {
   public constructor(capability: 'streaming' | 'structuredOutput' | 'toolCalling') {
     super('The selected AI model does not support the requested capability: ' + capability + '.');
     this.name = 'AiProviderCapabilityUnavailableError';
+  }
+}
+
+export class AiProviderTaskUnavailableError extends Error {
+  public constructor() {
+    super('The selected AI provider does not implement this task.');
+    this.name = 'AiProviderTaskUnavailableError';
   }
 }
 

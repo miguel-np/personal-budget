@@ -1,5 +1,6 @@
 import type { AiProviderAdapter, AiProviderCapabilities, AiProviderId, AiProviderStatus, ProviderGenerationRequest, ProviderGenerationResult } from './ai-provider.js';
-import { AiProviderCancelledError, AiProviderCapabilityUnavailableError, AiProviderUnavailableError } from './ai-provider.js';
+import { AiProviderCancelledError, AiProviderCapabilityUnavailableError, AiProviderTaskUnavailableError, AiProviderUnavailableError } from './ai-provider.js';
+import type { AiProviderTaskRequest, AiProviderTaskResult } from './ai-provider-tasks.js';
 import type { LocalAiClient } from './local-ai.js';
 import { generateLocalProviderText } from './local-ai-provider.js';
 
@@ -17,6 +18,8 @@ const TASK_PROVIDER_ALLOWLIST: Readonly<Record<AiTaskId, readonly AiProviderId[]
   'category-classification': ['ollama'],
   'web-research': ['ollama'],
 });
+
+const LOCAL_CAPABILITY_SUPPORT = Object.freeze({ streaming: 'unverified' as const, structuredOutput: 'unverified' as const, toolCalling: 'unverified' as const });
 
 const LOCAL_CAPABILITIES: AiProviderCapabilities = {
   textGeneration: true,
@@ -46,6 +49,7 @@ export class OllamaProviderAdapter implements AiProviderAdapter {
           ? status.status
           : status.status === 'available' ? 'available' : 'configured',
         capabilities: this.capabilities,
+        capabilitySupport: LOCAL_CAPABILITY_SUPPORT,
       }] : [],
       capabilities: this.capabilities,
     };
@@ -53,6 +57,19 @@ export class OllamaProviderAdapter implements AiProviderAdapter {
 
   public generateText(request: ProviderGenerationRequest, signal?: AbortSignal): Promise<ProviderGenerationResult> {
     return generateLocalProviderText(this.client, request, signal);
+  }
+
+  public async executeTask(request: AiProviderTaskRequest, signal?: AbortSignal): Promise<AiProviderTaskResult> {
+    switch (request.task) {
+      case 'financial-assistant': return { task: request.task, text: await this.client.explain(request.context, signal) };
+      case 'savings-planning': return { task: request.task, draft: await this.client.extractPlanningIntent(request.question, request.context, signal) };
+      case 'category-classification': return { task: request.task, raw: await this.client.classifyCategories(request.context, signal) };
+      case 'web-research': return {
+        task: request.task,
+        result: await this.client.researchWithWebSearch(request.request, request.searchProvider, request.domains, signal),
+      };
+      default: throw new AiProviderTaskUnavailableError();
+    }
   }
 }
 
@@ -85,6 +102,19 @@ export class AiProviderRegistry {
     return this.get(provider);
   }
 
+  public async runTask<T extends AiProviderTaskRequest>(
+    provider: AiProviderId,
+    request: T,
+    signal?: AbortSignal,
+  ): Promise<Extract<AiProviderTaskResult, { task: T['task'] }>> {
+    const adapter = this.getForTask(request.task, provider);
+    if (!adapter.executeTask) throw new AiProviderTaskUnavailableError();
+    if (signal?.aborted) throw new AiProviderCancelledError();
+    const result = await adapter.executeTask(request, signal);
+    if (result.task !== request.task) throw new AiProviderUnavailableError();
+    return result as Extract<AiProviderTaskResult, { task: T['task'] }>;
+  }
+
   public async requireCapability(
     task: AiTaskId,
     provider: AiProviderId,
@@ -98,7 +128,7 @@ export class AiProviderRegistry {
     const method = capability === 'streaming' ? adapter.streamText
       : capability === 'structuredOutput' ? adapter.generateStructured
         : adapter.requestToolCalls;
-    if (!modelStatus || !modelStatus.capabilities[capability] || !method) {
+    if (!modelStatus || modelStatus.capabilitySupport[capability] !== 'supported' || !modelStatus.capabilities[capability] || !method) {
       throw new AiProviderCapabilityUnavailableError(capability);
     }
     return adapter;

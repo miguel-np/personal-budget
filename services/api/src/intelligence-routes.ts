@@ -5,7 +5,8 @@ import { z } from 'zod';
 import type { AccountScopePreference } from './account-scope.js';
 import type { AppConfig } from './config.js';
 import type { CurrencyPreferences } from './currency-preferences.js';
-import type { AssistantContext, LocalAiClient } from './local-ai.js';
+import type { AssistantContext } from './local-ai-types.js';
+import type { AiProviderRegistry } from './ai-provider-registry.js';
 import {
   LocalAiBusyError,
   LocalAiCancelledError,
@@ -120,7 +121,7 @@ export interface IntelligenceRoutesDependencies {
   ) => Promise<readonly BudgetTransaction[]>;
   readonly assertPeriod: (startDate: string, endDate: string) => void;
   readonly generateIntelligenceData: GenerateIntelligenceData;
-  readonly localAi: Pick<LocalAiClient, 'explain'>;
+  readonly aiProviderRegistry: AiProviderRegistry;
   readonly civilDateInTimeZone: (timeZone: string) => string;
   readonly sanitizedErrorResponse: (error: unknown) => SanitizedErrorResponse;
 }
@@ -143,7 +144,7 @@ export async function registerIntelligenceRoutes(
     transactionsForAccounts,
     assertPeriod,
     generateIntelligenceData: intelligenceData,
-    localAi,
+    aiProviderRegistry,
     civilDateInTimeZone,
     sanitizedErrorResponse,
   } = dependencies;
@@ -278,7 +279,8 @@ export async function registerIntelligenceRoutes(
         },
         expensesByCategory: [],
       };
-      const explanation = await localAi.explain(context, requestAbort.signal);
+      const execution = await aiProviderRegistry.runTask('ollama', { task: 'financial-assistant', context }, requestAbort.signal);
+      const explanation = execution.text;
       return { data: { findingId: finding.id, explanation, kind: 'qualitative_explanation', source: 'local' } };
     } catch (error) {
       if (error instanceof LocalAiCancelledError) {

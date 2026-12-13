@@ -23,7 +23,7 @@ describe('AI provider routes', () => {
       capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
       status: vi.fn(async () => ({
         id: 'openai' as const, label: 'OpenAI API', status: 'available' as const,
-        configured: true, model: 'synthetic-openai-model', models: [{ id: 'synthetic-openai-model', status: 'available' as const, capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false } }],
+        configured: true, model: 'synthetic-openai-model', models: [{ id: 'synthetic-openai-model', status: 'available' as const, capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false }, capabilitySupport: { streaming: 'unverified' as const, structuredOutput: 'unverified' as const, toolCalling: 'unverified' as const } }],
         capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
       })),
       generateText: vi.fn(async (request: ProviderGenerationRequest) => {
