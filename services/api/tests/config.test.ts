@@ -85,6 +85,8 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ OPENAI_MODELS: 'model-a,model-a' })).toThrow();
     expect(() => loadConfig({ OPENAI_MODELS: Array.from({ length: 13 }, (_, index) => 'model-' + index).join(',') })).toThrow();
     expect(() => loadConfig({ OPENAI_MODELS: 'model-a,model with spaces' })).toThrow();
+    expect(() => loadConfig({ OPENAI_MODEL: 'model with spaces' })).toThrow();
+    expect(() => loadConfig({ OPENAI_MODEL: 'model' + String.fromCharCode(10) + 'injected' })).toThrow();
   });
 
   it('rejects remote Ollama endpoints and invalid timeout values', () => {
