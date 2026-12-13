@@ -126,6 +126,25 @@ describe('OpenAI Responses provider', () => {
     expect(fetcher).toHaveBeenCalledTimes(before);
   });
 
+  it('clears stale per-model verification after an unsuccessful provider response', async () => {
+    let fail = false;
+    const fetcher = vi.fn<typeof fetch>(async () => fail
+      ? new Response(JSON.stringify({ status: 'incomplete', output: [] }), { status: 200 })
+      : modelResponse());
+    const provider = new OpenAiResponsesProvider(config, fetcher);
+    await provider.generateText(publicRequest);
+    await expect(provider.status()).resolves.toMatchObject({
+      models: [{ id: 'synthetic-model', status: 'available' }],
+    });
+
+    fail = true;
+    await expect(provider.generateText(publicRequest)).rejects.toBeInstanceOf(AiProviderUnavailableError);
+    await expect(provider.status()).resolves.toMatchObject({
+      status: 'configured',
+      models: [{ id: 'synthetic-model', status: 'configured' }],
+    });
+  });
+
   it('does not contact OpenAI when a private source is relabeled public', async () => {
     const fetcher = vi.fn<typeof fetch>();
     const provider = new OpenAiResponsesProvider(config, fetcher);
