@@ -394,7 +394,7 @@ export function AssistantPanel({ currency }: { currency: string }) {
     return () => controller.abort();
   }, []);
 
-  const selectedProvider = useMemo(() => status?.providers.find((item) => item.id === provider), [provider, status]);
+  const selectedProvider = useMemo(() => status?.providers?.find((item) => item.id === provider), [provider, status]);
   const selectedModel = selectedProvider?.models.find((item) => item.id === model);
   const ready = providerIsReady(provider, selectedProvider, selectedModel);
 
