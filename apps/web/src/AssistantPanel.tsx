@@ -111,8 +111,10 @@ export function AssistantPanel({ currency }: { currency: string }) {
   );
   const selectedModel = selectedProvider?.models.find((item) => item.id === model);
   const selectedProviderReady = provider === 'ollama'
-    ? selectedModel?.status === 'available'
-    : selectedModel?.status === 'configured' || selectedModel?.status === 'available';
+    ? selectedProvider?.status === 'available' && selectedModel?.status === 'available'
+    : (selectedProvider?.configured === true &&
+      (selectedProvider.status === 'configured' || selectedProvider.status === 'available') &&
+      (selectedModel?.status === 'configured' || selectedModel?.status === 'available'));
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
