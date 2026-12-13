@@ -1,5 +1,5 @@
 import { assertPrivacyPolicyAllows } from './privacy-policy.js';
-import type { AiProviderAdapter, AiProviderCapabilities, AiProviderStatus, ProviderGenerationRequest, ProviderGenerationResult } from './ai-provider.js';
+import type { AiProviderAdapter, AiProviderCapabilities, AiProviderModelStatus, AiProviderStatus, ProviderGenerationRequest, ProviderGenerationResult } from './ai-provider.js';
 import { AiProviderBusyError, AiProviderCancelledError, AiProviderUnavailableError } from './ai-provider.js';
 
 interface OpenAiResponsesPayload {
@@ -111,13 +111,18 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
     }
     // Status checks never contact OpenAI. A remote request is made only after
     // the user selects this provider/model and submits an explicitly public question.
+    const modelStatuses: AiProviderModelStatus[] = models.map((id) => ({
+      id,
+      status: this.validatedModels.has(id) ? 'available' : 'configured',
+      capabilities: this.capabilities,
+    }));
     return {
       id: this.id,
       label: this.label,
-      status: this.validatedModels.size > 0 ? 'available' : 'configured',
+      status: modelStatuses.every((model) => model.status === 'available') ? 'available' : 'configured',
       configured: true,
       ...(models.length === 1 ? { model: models[0] } : {}),
-      models,
+      models: modelStatuses,
       capabilities: this.capabilities,
     };
   }
