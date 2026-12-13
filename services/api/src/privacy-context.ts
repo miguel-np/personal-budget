@@ -78,12 +78,10 @@ export function freezePrivacySegments(segments: readonly PrivacySegment[]): read
   if (segments.length === 0 || segments.length > 64) {
     throw new TypeError('Privacy context must contain between 1 and 64 segments.');
   }
-  return Object.freeze(segments.map((segment) => createPrivacySegment({
-    content: segment.content,
-    classification: segment.classification,
-    trust: segment.trust,
-    source: segment.source,
-    purpose: segment.purpose ?? 'unspecified-task',
-    derivedFrom: segment.derivedFrom,
+  return Object.freeze(segments.map((segment) => Object.freeze({
+    ...segment,
+    ...(segment.derivedFrom?.length
+      ? { derivedFrom: Object.freeze([...new Set(segment.derivedFrom)]) }
+      : {}),
   })));
 }

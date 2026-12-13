@@ -29,6 +29,7 @@ describe('privacy context lineage', () => {
     const frozen = freezePrivacySegments([source]);
     expect(Object.isFrozen(frozen)).toBe(true);
     expect(Object.isFrozen(frozen[0])).toBe(true);
+    expect(frozen[0]?.purpose).toBeUndefined();
     expect(() => freezePrivacySegments([])).toThrow();
   });
 });
