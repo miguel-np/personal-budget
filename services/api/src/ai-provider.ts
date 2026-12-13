@@ -10,13 +10,19 @@ export interface AiProviderCapabilities {
   readonly toolCalling: boolean;
 }
 
+export interface AiProviderModelStatus {
+  readonly id: string;
+  readonly status: 'available' | 'configured' | 'model_missing' | 'unavailable';
+  readonly capabilities: AiProviderCapabilities;
+}
+
 export interface AiProviderStatus {
   readonly id: AiProviderId;
   readonly label: string;
   readonly status: AiProviderAvailability;
   readonly configured: boolean;
   readonly model?: string;
-  readonly models: readonly string[];
+  readonly models: readonly AiProviderModelStatus[];
   readonly capabilities: AiProviderCapabilities;
 }
 
