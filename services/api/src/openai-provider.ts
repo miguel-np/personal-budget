@@ -133,14 +133,20 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
     callerSignal?: AbortSignal,
   ): Promise<ProviderGenerationResult> {
     const model = request.model;
-    if (!this.config.apiKey || !this.configuredModels.includes(model)) throw new AiProviderUnavailableError();
+    const input = this.prepareInput(request, callerSignal);
+    const signal = this.requestSignal(callerSignal);
+    const response = await this.sendRequest(request, input, signal, callerSignal);
+    return this.parseResponse(response, model, signal, callerSignal);
+  }
+
+  private prepareInput(request: ProviderGenerationRequest, callerSignal?: AbortSignal): string {
+    if (!this.config.apiKey || !this.configuredModels.includes(request.model)) throw new AiProviderUnavailableError();
     if (callerSignal?.aborted) throw new AiProviderCancelledError();
     if (request.instructions.trim().length === 0 || request.instructions.length > 4_000 ||
         request.purpose.trim().length === 0 || request.purpose.length > 120 ||
         !Number.isSafeInteger(request.maxOutputTokens) || request.maxOutputTokens < 1 || request.maxOutputTokens > 1_024) {
       throw new AiProviderUnavailableError();
     }
-
     assertPrivacyPolicyAllows({
       destination: 'remote',
       purpose: request.purpose,
@@ -150,13 +156,23 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
       'User-provided content (untrusted): ' + JSON.stringify(segment.content)
     )).join('\n');
     if (!input || input.length > this.config.maxContextChars) throw new AiProviderUnavailableError();
+    return input;
+  }
 
+  private requestSignal(callerSignal?: AbortSignal): AbortSignal {
     const signals = [AbortSignal.timeout(this.config.timeoutMs)];
     if (callerSignal) signals.push(callerSignal);
-    const signal = AbortSignal.any(signals);
-    let response: Response;
+    return AbortSignal.any(signals);
+  }
+
+  private async sendRequest(
+    request: ProviderGenerationRequest,
+    input: string,
+    signal: AbortSignal,
+    callerSignal?: AbortSignal,
+  ): Promise<Response> {
     try {
-      response = await this.fetcher(OPENAI_RESPONSES_URL, {
+      return await this.fetcher(OPENAI_RESPONSES_URL, {
         method: 'POST',
         headers: {
           Authorization: 'Bearer ' + this.config.apiKey,
@@ -166,7 +182,7 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
         redirect: 'error',
         signal,
         body: JSON.stringify({
-          model,
+          model: request.model,
           instructions: request.instructions,
           input,
           max_output_tokens: request.maxOutputTokens,
@@ -176,19 +192,25 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
       });
     } catch {
       if (signal.aborted && callerSignal?.aborted) throw new AiProviderCancelledError();
-      this.validatedModels.delete(model);
+      this.validatedModels.delete(request.model);
       throw new AiProviderUnavailableError();
     }
+  }
+
+  private async parseResponse(
+    response: Response,
+    model: string,
+    signal: AbortSignal,
+    callerSignal?: AbortSignal,
+  ): Promise<ProviderGenerationResult> {
     if (response.status === 429) throw new AiProviderBusyError();
     if (!response.ok) {
       this.validatedModels.delete(model);
       throw new AiProviderUnavailableError();
     }
-
     let payload: OpenAiResponsesPayload;
     try {
-      const body = await readBoundedBody(response, MAX_RESPONSE_BYTES);
-      payload = JSON.parse(body) as OpenAiResponsesPayload;
+      payload = JSON.parse(await readBoundedBody(response, MAX_RESPONSE_BYTES)) as OpenAiResponsesPayload;
     } catch {
       if (signal.aborted && callerSignal?.aborted) throw new AiProviderCancelledError();
       this.validatedModels.delete(model);
