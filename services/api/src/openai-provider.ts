@@ -106,7 +106,8 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
     if (!this.config.apiKey || models.length === 0) {
       return {
         id: this.id, label: this.label, status: 'not_configured', configured: false,
-        models, capabilities: this.capabilities,
+        models: models.map((id) => ({ id, status: 'configured' as const, capabilities: this.capabilities })),
+        capabilities: this.capabilities,
       };
     }
     // Status checks never contact OpenAI. A remote request is made only after
