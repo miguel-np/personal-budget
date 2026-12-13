@@ -23,6 +23,25 @@ describe('privacy context lineage', () => {
     expect(derivePrivacySegment({ content: 'Derived', sources: [source], purpose: 'summary' }).classification).toBe('personal');
   });
 
+  it('fails closed for malformed source trust and immutable context metadata', () => {
+    expect(() => derivePrivacySegment({
+      content: 'Derived',
+      sources: [{ content: 'Untrusted', classification: 'public', trust: 'invalid' as 'trusted', source: 'user-input' }],
+      purpose: 'summary',
+    })).not.toThrow();
+    expect(derivePrivacySegment({
+      content: 'Derived',
+      sources: [{ content: 'Untrusted', classification: 'public', trust: 'invalid' as 'trusted', source: 'user-input' }],
+      purpose: 'summary',
+    }).trust).toBe('untrusted');
+    expect(() => freezePrivacySegments([{
+      content: 'Invalid source',
+      classification: 'public',
+      trust: 'trusted',
+      source: 'not-a-source' as 'user-input',
+    }])).toThrow();
+  });
+
   it('rejects derived content without source lineage and freezes copied context', () => {
     expect(() => derivePrivacySegment({ content: 'Derived', sources: [], purpose: 'summary' })).toThrow();
     const source = createPrivacySegment({ content: 'Synthetic', classification: 'synthetic', trust: 'untrusted', source: 'user-input', purpose: 'test' });

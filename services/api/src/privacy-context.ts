@@ -61,8 +61,8 @@ export function derivePrivacySegment(input: {
       : 'personal';
     if (CLASSIFICATION_RANK[inherited] > CLASSIFICATION_RANK[classification]) classification = inherited;
   }
-  const trust: ContentTrust = input.sources.some((segment) => segment.trust === 'untrusted')
-    ? 'untrusted' : 'trusted';
+  const trust: ContentTrust = input.sources.every((segment) => segment.trust === 'trusted')
+    ? 'trusted' : 'untrusted';
   const derivedFrom = input.sources.flatMap((segment) => [segment.source, ...(segment.derivedFrom ?? [])]);
   return createPrivacySegment({
     content: input.content,
@@ -78,10 +78,28 @@ export function freezePrivacySegments(segments: readonly PrivacySegment[]): read
   if (segments.length === 0 || segments.length > 64) {
     throw new TypeError('Privacy context must contain between 1 and 64 segments.');
   }
-  return Object.freeze(segments.map((segment) => Object.freeze({
-    ...segment,
-    ...(segment.derivedFrom?.length
-      ? { derivedFrom: Object.freeze([...new Set(segment.derivedFrom)]) }
-      : {}),
-  })));
+  const sources = new Set<string>([
+    'user-input', 'finance-core', 'actual-budget', 'project-state', 'document-metadata',
+    'document-extraction', 'ocr-extraction', 'external-result', 'configuration', 'backend-derived', 'unknown',
+  ]);
+  const classifications = new Set<string>(['public', 'synthetic', 'personal', 'financial', 'restricted']);
+  return Object.freeze(segments.map((segment) => {
+    if (!segment || typeof segment.content !== 'string' || segment.content.length > 32_000 ||
+        !sources.has(segment.source) ||
+        (segment.classification !== undefined && !classifications.has(segment.classification)) ||
+        (segment.trust !== 'trusted' && segment.trust !== 'untrusted') ||
+        (segment.purpose !== undefined && (!segment.purpose.trim() || segment.purpose.length > 120)) ||
+        (segment.derivedFrom !== undefined && (
+          segment.derivedFrom.length > 64 || segment.derivedFrom.some((source) => !sources.has(source))
+        )) ||
+        (segment.source === 'backend-derived' && (!segment.derivedFrom || segment.derivedFrom.length === 0))) {
+      throw new TypeError('Privacy segment metadata is invalid.');
+    }
+    return Object.freeze({
+      ...segment,
+      ...(segment.derivedFrom?.length
+        ? { derivedFrom: Object.freeze([...new Set(segment.derivedFrom)]) }
+        : {}),
+    });
+  }));
 }
