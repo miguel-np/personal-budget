@@ -17,6 +17,7 @@ interface ProviderStatus {
   status: 'available' | 'configured' | 'disabled' | 'not_configured' | 'unavailable';
   configured: boolean;
   model?: string;
+  models: readonly string[];
   capabilities: {
     textGeneration: boolean;
     streaming: boolean;
@@ -78,6 +79,7 @@ export function AssistantPanel({ currency }: { currency: string }) {
   const [month, setMonth] = useState(currentMonth);
   const [question, setQuestion] = useState('');
   const [provider, setProvider] = useState<ProviderId | ''>('');
+  const [model, setModel] = useState('');
   const [publicDataConfirmed, setPublicDataConfirmed] = useState(false);
   const [status, setStatus] = useState<AssistantStatus | null>(null);
   const [answer, setAnswer] = useState<AssistantResponse['data'] | null>(null);
@@ -110,18 +112,19 @@ export function AssistantPanel({ currency }: { currency: string }) {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !selectedProviderReady || question.trim().length === 0 || !provider) return;
+    if (busy || !selectedProviderReady || question.trim().length === 0 || !provider || !model) return;
     if (provider === 'openai' && !publicDataConfirmed) return;
 
     setBusy(true); setError(''); setAnswer(null);
     try {
       const body = provider === 'openai'
-        ? { provider, publicDataConfirmed: true, question: question.trim() }
+        ? { provider, model, publicDataConfirmed: true, question: question.trim() }
         : (() => {
           const current = periodForMonth(month);
           const previous = periodForMonth(previousMonth(month));
           return {
             provider,
+            model,
             question: question.trim(),
             startDate: current.startDate,
             endDate: current.endDate,
@@ -157,6 +160,7 @@ export function AssistantPanel({ currency }: { currency: string }) {
               onChange={(event) => {
                 const value = event.currentTarget.value;
                 setProvider(value === 'ollama' || value === 'openai' ? value : '');
+                setModel('');
                 setPublicDataConfirmed(false);
                 setAnswer(null);
                 setError('');
@@ -170,12 +174,25 @@ export function AssistantPanel({ currency }: { currency: string }) {
               ))}
             </select>
           </label>
+          {provider ? (
+            <label className="field-label">Modelo
+              <select
+                value={model}
+                onChange={(event) => { setModel(event.currentTarget.value); setAnswer(null); setError(''); }}
+                disabled={busy || !selectedProvider || selectedProvider.models.length === 0}
+                required
+              >
+                <option value="">Selecciona un modelo</option>
+                {(selectedProvider?.models ?? []).map((item) => <option key={item} value={item}>{item}</option>)}
+              </select>
+            </label>
+          ) : null}
           {provider === 'ollama' ? (
             <>
               <p className="setting-hint">
                 Ollama procesa localmente los datos financieros mínimos calculados por el backend. No se envían a proveedores cloud.
               </p>
-              {selectedProvider?.model ? <p className="section-footnote">Modelo local: {selectedProvider.model}</p> : null}
+              <p className="section-footnote">El modelo local seleccionado no transmite contexto financiero a servicios cloud.</p>
               <label className="field-label">Mes a analizar
                 <input type="month" value={month} onChange={(event) => setMonth(event.currentTarget.value)} required />
               </label>
@@ -186,7 +203,7 @@ export function AssistantPanel({ currency }: { currency: string }) {
               <p className="setting-hint">
                 OpenAI solo recibe el texto de tu pregunta. Esta ruta no consulta Actual, movimientos, cuentas, informes, documentos ni estado del proyecto.
               </p>
-              {selectedProvider?.model ? <p className="section-footnote">Modelo cloud: {selectedProvider.model}</p> : null}
+              <p className="section-footnote">Modelo cloud seleccionado: {model || 'pendiente'}.</p>
               <label className="field-label">
                 <input
                   type="checkbox"
@@ -218,7 +235,7 @@ export function AssistantPanel({ currency }: { currency: string }) {
           <button
             className="button primary"
             type="submit"
-            disabled={busy || !provider || !selectedProviderReady || question.trim().length === 0 || (provider === 'openai' && !publicDataConfirmed)}
+            disabled={busy || !provider || !model || !selectedProviderReady || question.trim().length === 0 || (provider === 'openai' && !publicDataConfirmed)}
           >
             {busy ? 'Consultando proveedor seleccionado…' : 'Consultar'}
           </button>
