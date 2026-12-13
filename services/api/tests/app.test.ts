@@ -53,7 +53,7 @@ describe('local API', () => {
       capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
       status: vi.fn(async () => ({
         id: 'openai' as const, label: 'OpenAI API', status: 'available' as const,
-        configured: true, model: 'synthetic-openai-model', models: [{ id: 'synthetic-openai-model', status: 'configured', capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false } }],
+        configured: true, model: 'synthetic-openai-model', models: [{ id: 'synthetic-openai-model', status: 'available', capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false } }],
         capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
       })),
       generateText: vi.fn(async (request: ProviderGenerationRequest) => {
@@ -93,7 +93,7 @@ describe('local API', () => {
     expect(status.json()).toMatchObject({
       defaultProvider: null,
       selectionRequired: true,
-      providers: [{ id: 'openai', status: 'available', model: 'synthetic-openai-model', models: ['synthetic-openai-model'] }],
+      providers: [{ id: 'openai', status: 'available', model: 'synthetic-openai-model', models: [{ id: 'synthetic-openai-model', status: 'available', capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false } }] }],
     });
     expect(noProvider.statusCode).toBe(400);
     expect(noConfirmation.statusCode).toBe(400);
@@ -124,7 +124,7 @@ describe('local API', () => {
       capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
       status: vi.fn(async () => ({
         id: 'openai' as const, label: 'OpenAI API', status: 'available' as const,
-        configured: true, model: 'synthetic-openai-model', models: [{ id: 'synthetic-openai-model', status: 'configured', capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false } }],
+        configured: true, model: 'synthetic-openai-model', models: [{ id: 'synthetic-openai-model', status: 'available', capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false } }],
         capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
       })),
       generateText: vi.fn(async () => ({
@@ -165,7 +165,7 @@ describe('local API', () => {
       capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
       status: vi.fn(async () => ({
         id: 'openai' as const, label: 'OpenAI API', status: 'available' as const,
-        configured: true, model: 'synthetic-openai-model', models: [{ id: 'synthetic-openai-model', status: 'configured', capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false } }],
+        configured: true, model: 'synthetic-openai-model', models: [{ id: 'synthetic-openai-model', status: 'available', capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false } }],
         capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
       })),
       generateText: vi.fn(async () => {
@@ -197,7 +197,7 @@ describe('local API', () => {
       capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
       status: vi.fn(async () => ({
         id: 'openai' as const, label: 'OpenAI API', status: 'configured' as const,
-        configured: true, model: 'synthetic-openai-model', models: [{ id: 'synthetic-openai-model', status: 'configured', capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false } }],
+        configured: true, model: 'synthetic-openai-model', models: [{ id: 'synthetic-openai-model', status: 'available', capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false } }],
         capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
       })),
       generateText: vi.fn(async () => {
