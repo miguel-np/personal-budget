@@ -6,6 +6,15 @@ import { config, createRepository, createTestApp, cleanupTestApps } from './app-
 afterEach(cleanupTestApps);
 
 describe('AI provider routes', () => {
+  it('requires provider selection while AI remains disabled by default', async () => {
+    const app = await createTestApp();
+    const status = await app.inject({ method: 'GET', url: '/api/v1/assistant/status' });
+    const chat = await app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload: {} });
+    expect(status.statusCode).toBe(200);
+    expect(status.json()).toMatchObject({ enabled: false, status: 'disabled', defaultProvider: null, selectionRequired: true });
+    expect(chat.statusCode).toBe(400);
+  });
+
   it('requires an explicit provider and keeps OpenAI requests isolated from financial repositories', async () => {
     let capturedRequest: ProviderGenerationRequest | undefined;
     const openAi: AiProviderAdapter = {
