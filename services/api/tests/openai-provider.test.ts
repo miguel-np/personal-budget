@@ -110,6 +110,12 @@ describe('OpenAI Responses provider', () => {
     const result = await provider.generateText({ ...publicRequest, model: 'synthetic-model-2' });
     expect(result.model).toBe('synthetic-model-2');
     expect(requestBody?.model).toBe('synthetic-model-2');
+    await expect(provider.status()).resolves.toMatchObject({
+      models: [
+        { id: 'synthetic-model', status: 'configured' },
+        { id: 'synthetic-model-2', status: 'available' },
+      ],
+    });
 
     const before = fetcher.mock.calls.length;
     await expect(provider.generateText({ ...publicRequest, model: 'unapproved-model' }))
