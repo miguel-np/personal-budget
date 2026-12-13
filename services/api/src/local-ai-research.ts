@@ -7,6 +7,7 @@ import {
 } from './local-ai-types.js';
 import type { WebSearchProvider, WebSearchResponse } from './web-search.js';
 import { privacyGateway } from './privacy-gateway.js';
+import { derivePrivacySegment } from './privacy-context.js';
 import { errorForAbort, cleanBoundedText, sanitizeWebNarrative, urlWithPath } from './local-ai-utils.js';
 import { MODEL_CONTEXT_TOKENS } from './local-ai-prompts.js';
 
@@ -335,7 +336,11 @@ export async function executeWebResearch(
     segments: [
       { content: userMessage, classification: 'personal', trust: 'untrusted', source: 'user-input' },
       { content: firstPayload.message?.content ?? '', classification: 'personal', trust: 'untrusted', source: 'external-result' },
-      { content: safeToolResult, trust: 'untrusted', source: 'external-result' },
+      derivePrivacySegment({
+        content: safeToolResult,
+        purpose: 'web-research-synthesis',
+        sources: [{ content: safeToolResult, trust: 'untrusted', source: 'external-result' }],
+      }),
     ],
   });
 

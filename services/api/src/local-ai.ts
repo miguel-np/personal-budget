@@ -20,6 +20,7 @@ export {
 
 import { createHash } from 'node:crypto';
 import { privacyGateway } from './privacy-gateway.js';
+import { authorizeDerivedLocalContext } from './local-ai-privacy.js';
 import { checkLocalAiStatus } from './local-ai-status.js';
 import type {
   AssistantContext,
@@ -169,13 +170,10 @@ export class LocalAiClient {
       'Para una ambigüedad material, rellena clarificationQuestion y usa null en los campos inciertos.',
     ].join('\n');
     if (userMessage.length > this.config.maxContextChars) throw new LocalAiContextBudgetError();
-    privacyGateway.authorize({
-      destination: 'local', purpose: 'savings-planning-intent',
-      segments: [
-        { content: safeQuestion, classification: 'personal', trust: 'untrusted', source: 'user-input' },
-        { content: compactContext, classification: 'financial', trust: 'trusted', source: 'project-state' },
-      ],
-    });
+    authorizeDerivedLocalContext('savings-planning-intent', userMessage, [
+      { content: safeQuestion, classification: 'personal', trust: 'untrusted', source: 'user-input' },
+      { content: compactContext, classification: 'financial', trust: 'trusted', source: 'project-state' },
+    ]);
 
     const status = await this.status(callerSignal);
     if (status.status !== 'available') throw new LocalAiUnavailableError();
@@ -264,13 +262,10 @@ export class LocalAiClient {
     if (!this.config.enabled || !this.config.model) throw new LocalAiUnavailableError();
     if (callerSignal?.aborted) throw new LocalAiCancelledError();
     const prompt = createBoundedPrompt(context, this.config.maxContextChars);
-    privacyGateway.authorize({
-      destination: 'local', purpose: 'financial-explanation',
-      segments: [
-        { content: prompt.question, classification: 'personal', trust: 'untrusted', source: 'user-input' },
-        { content: prompt.contextJSON, classification: 'financial', trust: 'trusted', source: 'finance-core' },
-      ],
-    });
+    authorizeDerivedLocalContext('financial-explanation', prompt.userMessage, [
+      { content: prompt.question, classification: 'personal', trust: 'untrusted', source: 'user-input' },
+      { content: prompt.contextJSON, classification: 'financial', trust: 'trusted', source: 'finance-core' },
+    ]);
     const key = fingerprint(this.config.model, context, prompt);
     return this.infer(prompt, key, callerSignal, SYSTEM_PROMPT, MAX_OUTPUT_TOKENS, false);
   }
@@ -334,10 +329,9 @@ export class LocalAiClient {
       })),
     };
     const contextJSON = JSON.stringify(boundedContext);
-    privacyGateway.authorize({
-      destination: 'local', purpose: 'hybrid-category-classification',
-      segments: [{ content: contextJSON, classification: 'financial', trust: 'untrusted', source: 'actual-budget' }],
-    });
+    authorizeDerivedLocalContext('hybrid-category-classification', contextJSON, [
+      { content: contextJSON, classification: 'financial', trust: 'untrusted', source: 'actual-budget' },
+    ]);
     const userMessage = 'Clasifica cada referencia en una categoría del catálogo o abstente. Devuelve exactamente JSON con la forma {"suggestions":[{"reference":"c1","categoryId":"ID permitido o null","rationale":"motivo breve basado solo en la etiqueta suministrada","uncertainty":"low|medium|high"}]}. Debe existir una entrada por referencia, sin duplicados. No añadas texto fuera del JSON. Datos permitidos: ' + contextJSON;
     const estimatedInputTokens = Math.ceil((CATEGORY_CLASSIFICATION_SYSTEM_PROMPT.length + userMessage.length) / ESTIMATED_CHARS_PER_TOKEN);
     if (contextJSON.length > this.config.maxContextChars || estimatedInputTokens > MAX_ESTIMATED_INPUT_TOKENS) {
