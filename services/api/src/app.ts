@@ -132,6 +132,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     new OpenAiResponsesProvider({
       ...(config.openAiApiKey ? { apiKey: config.openAiApiKey } : {}),
       ...(config.openAiModel ? { model: config.openAiModel } : {}),
+      ...(config.openAiModels ? { models: config.openAiModels } : {}),
       timeoutMs: config.openAiTimeoutMs ?? 45_000,
       maxContextChars: config.aiMaxContextChars,
     }),
