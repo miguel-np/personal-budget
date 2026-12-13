@@ -8,8 +8,11 @@ export type PrivacySource =
   | 'project-state'
   | 'document-metadata'
   | 'document-extraction'
+  | 'ocr-extraction'
   | 'external-result'
   | 'configuration'
+  | 'backend-derived'
+  | 'backend-instructions'
   | 'unknown';
 
 export interface PrivacySegment {
@@ -19,6 +22,8 @@ export interface PrivacySegment {
   /** Trust is independent from confidentiality and must survive transformations. */
   readonly trust: ContentTrust;
   readonly source: PrivacySource;
+  readonly purpose?: string;
+  readonly derivedFrom?: readonly PrivacySource[];
 }
 
 export interface PrivacyPolicyRequest {
@@ -32,7 +37,8 @@ export type PrivacyBlockReason =
   | 'context_too_large'
   | 'restricted_content'
   | 'remote_private_data'
-  | 'sensitive_pattern_detected';
+  | 'sensitive_pattern_detected'
+  | 'explicit_authorization_required';
 
 export interface PrivacyPolicyDecision {
   readonly allowed: boolean;
@@ -130,17 +136,35 @@ function detectedSensitivePattern(value: string): boolean {
 
 const VALID_SOURCES = new Set<string>([
   'user-input', 'finance-core', 'actual-budget', 'project-state',
-  'document-metadata', 'document-extraction', 'external-result', 'configuration', 'unknown',
+  'document-metadata', 'document-extraction', 'ocr-extraction', 'external-result',
+  'configuration', 'backend-derived', 'backend-instructions', 'unknown',
 ]);
 const VALID_CLASSIFICATIONS = new Set<string>(['public', 'synthetic', 'personal', 'financial', 'restricted']);
 const REMOTE_RESTRICTED_SOURCES = new Set<string>([
   'finance-core', 'actual-budget', 'project-state', 'document-metadata',
-  'document-extraction', 'configuration', 'unknown',
+  'document-extraction', 'ocr-extraction', 'external-result', 'configuration', 'unknown',
 ]);
 
 interface ValidatedPrivacyRequest {
   readonly destination: PrivacyDestination;
   readonly segments: readonly PrivacySegment[];
+}
+
+function isValidOptionalPurpose(value: unknown): boolean {
+  return value === undefined ||
+    (typeof value === 'string' && value.trim().length > 0 && value.length <= 120);
+}
+
+function isValidOptionalLineage(value: unknown): boolean {
+  return value === undefined || (
+    Array.isArray(value) &&
+    value.length <= MAX_SEGMENTS &&
+    value.every((source) => typeof source === 'string' && VALID_SOURCES.has(source))
+  );
+}
+
+function hasRequiredLineage(source: unknown, lineage: unknown): boolean {
+  return source !== 'backend-derived' || (Array.isArray(lineage) && lineage.length > 0);
 }
 
 function isPrivacySegment(value: unknown): value is PrivacySegment {
@@ -149,7 +173,10 @@ function isPrivacySegment(value: unknown): value is PrivacySegment {
   return typeof segment.content === 'string' &&
     (segment.classification === undefined || typeof segment.classification === 'string') &&
     (segment.trust === 'trusted' || segment.trust === 'untrusted') &&
-    typeof segment.source === 'string' && VALID_SOURCES.has(segment.source);
+    typeof segment.source === 'string' && VALID_SOURCES.has(segment.source) &&
+    isValidOptionalPurpose(segment.purpose) &&
+    isValidOptionalLineage(segment.derivedFrom) &&
+    hasRequiredLineage(segment.source, segment.derivedFrom);
 }
 
 function validatePrivacyRequest(candidate: unknown): ValidatedPrivacyRequest | undefined {
@@ -161,6 +188,10 @@ function validatePrivacyRequest(candidate: unknown): ValidatedPrivacyRequest | u
     return undefined;
   }
   if (!input.segments.every(isPrivacySegment)) return undefined;
+  if (input.segments.some((segment) => {
+    const purpose = (segment as unknown as Record<string, unknown>).purpose;
+    return purpose !== undefined && purpose !== input.purpose;
+  })) return undefined;
   return { destination: input.destination, segments: input.segments };
 }
 
@@ -181,6 +212,7 @@ function evaluatePrivacySegment(
   const classification = effectiveClassification(segment);
   if (destination === 'remote' && (
     REMOTE_RESTRICTED_SOURCES.has(segment.source) ||
+    (segment.derivedFrom ?? []).some((source) => REMOTE_RESTRICTED_SOURCES.has(source)) ||
     (classification !== 'public' && classification !== 'synthetic')
   )) {
     reasons.add('remote_private_data');

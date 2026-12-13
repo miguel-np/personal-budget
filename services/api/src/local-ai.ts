@@ -19,7 +19,9 @@ export {
 } from './local-ai-types.js';
 
 import { createHash } from 'node:crypto';
-import { assertPrivacyPolicyAllows } from './privacy-policy.js';
+import { privacyGateway } from './privacy-gateway.js';
+import { authorizeDerivedLocalContext } from './local-ai-privacy.js';
+import { checkLocalAiStatus } from './local-ai-status.js';
 import type {
   AssistantContext,
   LocalAiConfig,
@@ -78,9 +80,6 @@ interface SharedInference {
   readonly estimatedInputTokens: number;
   readonly submittedAt: number;
 }
-interface OllamaTagsPayload {
-  readonly models?: readonly { readonly name?: string; readonly model?: string }[];
-}
 interface OllamaChatPayload {
   readonly message?: {
     readonly content?: string;
@@ -121,7 +120,7 @@ export class LocalAiClient {
     if (this.statusInFlight) return this.waitForCaller(this.statusInFlight, callerSignal);
 
     const generation = this.statusGeneration;
-    const pending = this.checkStatus().then((value) => {
+    const pending = checkLocalAiStatus(this.config, this.baseURL, this.fetcher).then((value) => {
       if (generation === this.statusGeneration) {
         this.cachedStatus = { value, expiresAt: Date.now() + STATUS_CACHE_TTL_MS };
       }
@@ -171,13 +170,10 @@ export class LocalAiClient {
       'Para una ambigüedad material, rellena clarificationQuestion y usa null en los campos inciertos.',
     ].join('\n');
     if (userMessage.length > this.config.maxContextChars) throw new LocalAiContextBudgetError();
-    assertPrivacyPolicyAllows({
-      destination: 'local', purpose: 'savings-planning-intent',
-      segments: [
-        { content: safeQuestion, classification: 'personal', trust: 'untrusted', source: 'user-input' },
-        { content: compactContext, classification: 'financial', trust: 'trusted', source: 'project-state' },
-      ],
-    });
+    authorizeDerivedLocalContext('savings-planning-intent', userMessage, [
+      { content: safeQuestion, classification: 'personal', trust: 'untrusted', source: 'user-input' },
+      { content: compactContext, classification: 'financial', trust: 'trusted', source: 'project-state' },
+    ]);
 
     const status = await this.status(callerSignal);
     if (status.status !== 'available') throw new LocalAiUnavailableError();
@@ -266,13 +262,10 @@ export class LocalAiClient {
     if (!this.config.enabled || !this.config.model) throw new LocalAiUnavailableError();
     if (callerSignal?.aborted) throw new LocalAiCancelledError();
     const prompt = createBoundedPrompt(context, this.config.maxContextChars);
-    assertPrivacyPolicyAllows({
-      destination: 'local', purpose: 'financial-explanation',
-      segments: [
-        { content: prompt.question, classification: 'personal', trust: 'untrusted', source: 'user-input' },
-        { content: prompt.contextJSON, classification: 'financial', trust: 'trusted', source: 'finance-core' },
-      ],
-    });
+    authorizeDerivedLocalContext('financial-explanation', prompt.userMessage, [
+      { content: prompt.question, classification: 'personal', trust: 'untrusted', source: 'user-input' },
+      { content: prompt.contextJSON, classification: 'financial', trust: 'trusted', source: 'finance-core' },
+    ]);
     const key = fingerprint(this.config.model, context, prompt);
     return this.infer(prompt, key, callerSignal, SYSTEM_PROMPT, MAX_OUTPUT_TOKENS, false);
   }
@@ -288,9 +281,17 @@ export class LocalAiClient {
     domains: readonly string[],
     callerSignal?: AbortSignal,
   ): Promise<{ readonly answer: string; readonly evidenceAnswer: string; readonly search: WebSearchResponse }> {
-    assertPrivacyPolicyAllows({
-      destination: 'remote', purpose: 'explicit-web-search',
-      segments: [{ content: request.query, classification: 'public', trust: 'untrusted', source: 'user-input' }],
+    privacyGateway.authorize({
+      destination: 'remote',
+      authorization: 'explicit-web-query',
+      purpose: 'explicit-web-search',
+      segments: [{
+        content: request.query,
+        classification: 'public',
+        trust: 'untrusted',
+        source: 'user-input',
+        purpose: 'explicit-web-search',
+      }],
     });
     return executeWebResearch(request, provider, domains, callerSignal, {
       config: this.config,
@@ -328,10 +329,9 @@ export class LocalAiClient {
       })),
     };
     const contextJSON = JSON.stringify(boundedContext);
-    assertPrivacyPolicyAllows({
-      destination: 'local', purpose: 'hybrid-category-classification',
-      segments: [{ content: contextJSON, classification: 'financial', trust: 'untrusted', source: 'actual-budget' }],
-    });
+    authorizeDerivedLocalContext('hybrid-category-classification', contextJSON, [
+      { content: contextJSON, classification: 'financial', trust: 'untrusted', source: 'actual-budget' },
+    ]);
     const userMessage = 'Clasifica cada referencia en una categoría del catálogo o abstente. Devuelve exactamente JSON con la forma {"suggestions":[{"reference":"c1","categoryId":"ID permitido o null","rationale":"motivo breve basado solo en la etiqueta suministrada","uncertainty":"low|medium|high"}]}. Debe existir una entrada por referencia, sin duplicados. No añadas texto fuera del JSON. Datos permitidos: ' + contextJSON;
     const estimatedInputTokens = Math.ceil((CATEGORY_CLASSIFICATION_SYSTEM_PROMPT.length + userMessage.length) / ESTIMATED_CHARS_PER_TOKEN);
     if (contextJSON.length > this.config.maxContextChars || estimatedInputTokens > MAX_ESTIMATED_INPUT_TOKENS) {
@@ -421,21 +421,6 @@ export class LocalAiClient {
       if (this.inFlight.get(key) === entry) this.inFlight.delete(key);
     });
     return this.subscribe(entry, callerSignal);
-  }
-
-  private async checkStatus(): Promise<LocalAiStatus> {
-    const model = this.config.model;
-    if (!model) return { enabled: true, status: 'not_configured' };
-    try {
-      const response = await this.fetcher(urlWithPath(this.baseURL, 'api/tags'), {
-        method: 'GET', headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(this.config.timeoutMs),
-      });
-      if (!response.ok) return { enabled: true, status: 'unavailable', model };
-      const payload = await response.json() as OllamaTagsPayload;
-      const found = (payload.models ?? []).some((item) => item.name === model || item.model === model);
-      return { enabled: true, status: found ? 'available' : 'model_missing', model };
-    } catch { return { enabled: true, status: 'unavailable', model }; }
   }
 
   private async callModel(prompt: BoundedPrompt, signal: AbortSignal, systemPrompt = SYSTEM_PROMPT, maxOutputTokens = MAX_OUTPUT_TOKENS, jsonMode = false): Promise<string> {

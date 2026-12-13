@@ -4,6 +4,7 @@ import { request as httpRequest, type RequestOptions } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { OFFICIAL_SOURCE_DOMAINS, isOfficialSourceHost, retrieveOfficialDocument } from './official-evidence.js';
 import { isPublicNetworkAddress } from './network-address.js';
+import { privacyGateway } from './privacy-gateway.js';
 import type { OfficialDocumentEvidence } from './official-evidence.js';
 
 export { OFFICIAL_SOURCE_DOMAINS, OFFICIAL_SOURCE_HOSTS } from './official-evidence.js';
@@ -185,6 +186,18 @@ export class SearXNGSearchProvider implements WebSearchProvider {
     eventDate?: string,
   ): Promise<WebSearchResponse> {
     if (callerSignal?.aborted) throw new WebSearchUnavailableError();
+    privacyGateway.authorize({
+      destination: 'remote',
+      authorization: 'explicit-web-query',
+      purpose: 'official-document-retrieval',
+      segments: [{
+        content: query,
+        classification: 'public',
+        trust: 'untrusted',
+        source: 'user-input',
+        purpose: 'official-document-retrieval',
+      }],
+    });
     const candidates = search.sources.filter((source) => source.sourceAuthority !== 'external').slice(0, 3);
     const evidence = await Promise.all(candidates.map(async (source) => ({
       id: source.id,
@@ -208,6 +221,18 @@ export class SearXNGSearchProvider implements WebSearchProvider {
       throw new WebSearchUnavailableError();
     }
     if (callerSignal?.aborted) throw new WebSearchUnavailableError();
+    privacyGateway.authorize({
+      destination: 'remote',
+      authorization: 'explicit-web-query',
+      purpose: 'explicit-web-search',
+      segments: [{
+        content: safeQuery,
+        classification: 'public',
+        trust: 'untrusted',
+        source: 'user-input',
+        purpose: 'explicit-web-search',
+      }],
+    });
 
     const hostname = hostWithoutBrackets(this.baseURL.hostname);
     let addresses: Array<{ readonly address: string; readonly family: number }> = [];

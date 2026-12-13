@@ -10,7 +10,7 @@ Antes de inferir, el backend clasifica cada segmento por confidencialidad, confi
 
 La búsqueda web (#84) aplica el mismo gate a la consulta exacta aprobada antes de remitirla al proveedor externo. No incorpora contexto financiero ni documentos adjuntos.
 
-OpenAI solo recibe el texto de la pregunta cuando el usuario lo selecciona y confirma que contiene exclusivamente información pública o sintética. No se envían agregados financieros, aunque se hayan resumido o seudonimizado. La confirmación del usuario y los detectores automáticos no garantizan que el texto sea anónimo; el usuario no debe introducir datos personales ni financieros.
+OpenAI recibe la pregunta confirmada como pública/sintética junto con directrices internas fijas y no financieras del backend; ambos segmentos pasan por Privacy Gateway. No se envían agregados financieros, aunque se hayan resumido o seudonimizado. La confirmación del usuario y los detectores automáticos no garantizan que el texto sea anónimo; el usuario no debe introducir datos personales ni financieros.
 
 ## Selección y capacidades
 

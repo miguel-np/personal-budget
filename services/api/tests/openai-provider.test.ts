@@ -22,6 +22,7 @@ const publicRequest: ProviderGenerationRequest = {
     trust: 'untrusted',
     source: 'user-input',
   }],
+  privacyAuthorization: 'user-confirmed-public',
   maxOutputTokens: 256,
 };
 
@@ -179,6 +180,16 @@ describe('OpenAI Responses provider', () => {
     };
     await expect(provider.generateText({ ...publicRequest, segments: [segment] }))
       .rejects.toBeInstanceOf(PrivacyPolicyViolationError);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('blocks sensitive backend instructions before contacting OpenAI', async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    const provider = new OpenAiResponsesProvider(config, fetcher);
+    await expect(provider.generateText({
+      ...publicRequest,
+      instructions: 'Authorization: Bearer synthetic-secret-token-value',
+    })).rejects.toBeInstanceOf(PrivacyPolicyViolationError);
     expect(fetcher).not.toHaveBeenCalled();
   });
 

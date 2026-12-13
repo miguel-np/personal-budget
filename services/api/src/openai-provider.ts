@@ -1,4 +1,4 @@
-import { assertPrivacyPolicyAllows } from './privacy-policy.js';
+import { privacyGateway } from './privacy-gateway.js';
 import type { AiProviderAdapter, AiProviderCapabilities, AiProviderModelStatus, AiProviderStatus, ProviderGenerationRequest, ProviderGenerationResult } from './ai-provider.js';
 import { AiProviderBusyError, AiProviderCancelledError, AiProviderUnavailableError } from './ai-provider.js';
 
@@ -147,10 +147,20 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
         !Number.isSafeInteger(request.maxOutputTokens) || request.maxOutputTokens < 1 || request.maxOutputTokens > 1_024) {
       throw new AiProviderUnavailableError();
     }
-    assertPrivacyPolicyAllows({
+    privacyGateway.authorize({
       destination: 'remote',
+      ...(request.privacyAuthorization ? { authorization: request.privacyAuthorization } : {}),
       purpose: request.purpose,
-      segments: request.segments,
+      segments: [
+        ...request.segments,
+        {
+          content: request.instructions,
+          classification: 'public',
+          trust: 'trusted',
+          source: 'backend-instructions',
+          purpose: request.purpose,
+        },
+      ],
     });
     const input = request.segments.map((segment) => (
       'User-provided content (untrusted): ' + JSON.stringify(segment.content)

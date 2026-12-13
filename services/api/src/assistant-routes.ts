@@ -118,7 +118,7 @@ async function handleOpenAiAssistant(
       source: 'user-input',
     }],
   });
-  const provider = dependencies.aiProviderRegistry.get('openai');
+  const provider = dependencies.aiProviderRegistry.getForTask('public-assistant', 'openai');
   const status = await provider.status(signal);
   if (!status.configured || status.status === 'unavailable' || status.status === 'not_configured') {
     return reply.code(503).send({
@@ -143,6 +143,7 @@ async function handleOpenAiAssistant(
   try {
     const result = await provider.generateText({
       purpose: 'public-general-assistant',
+      privacyAuthorization: 'user-confirmed-public',
       model: query.model,
       instructions: [
         'Responde en español y utiliza exclusivamente el texto público o sintético incluido en la petición.',
@@ -232,7 +233,8 @@ async function handleLocalAssistant(
   if (!dependencies.config.aiEnabled) {
     return reply.code(503).send({ error: { code: 'AI_DISABLED', message: 'Ollama local está desactivado. La aplicación financiera sigue disponible.' } });
   }
-  const status = await dependencies.localAi.status(signal);
+  const localProvider = dependencies.aiProviderRegistry.getForTask('financial-assistant', 'ollama');
+  const status = await localProvider.status(signal);
   if (status.status !== 'available') {
     return reply.code(503).send({ error: { code: 'AI_UNAVAILABLE', message: 'Ollama o el modelo configurado no están disponibles en local.' } });
   }
@@ -339,6 +341,7 @@ export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependenci
   app.post('/api/v1/assistant/web-search', async (request, reply) => {
     try {
       const query = WebResearchRequestSchema.parse(request.body);
+      dependencies.aiProviderRegistry.getForTask('web-research', 'ollama');
       return await handleAssistantWebSearch(query, request, reply, {
         config, localAi, webSearchProvider, allowWebSearchRequest, sanitizedErrorResponse,
       });

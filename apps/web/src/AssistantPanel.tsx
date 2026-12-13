@@ -203,7 +203,8 @@ function OpenAiGuidance({
 }) {
   return (
     <>
-      <p className="setting-hint">OpenAI solo recibe el texto de tu pregunta. Esta ruta no consulta Actual, movimientos, cuentas, informes, documentos ni estado del proyecto.</p>
+      <p className="setting-hint">OpenAI recibe tu pregunta y directrices internas fijas del asistente. Esta ruta no consulta Actual, movimientos, cuentas, informes, documentos ni estado del proyecto.</p>
+      <p className="section-footnote">Destino: OpenAI (servicio cloud). Finalidad: explicación general. Contenido dinámico transmitido: el texto completo de la pregunta; también se envían instrucciones internas no financieras del backend. Clasificación de la pregunta: pública o sintética; confianza: entrada no confiable. No se adjunta contexto financiero.</p>
       <p className="section-footnote">Modelo cloud seleccionado: {model || 'pendiente'}.</p>
       <label className="field-label">
         <input type="checkbox" checked={confirmed} onChange={(event) => onConfirm(event.currentTarget.checked)} />
@@ -334,7 +335,7 @@ function AssistantAnswer({ answer }: { answer: NonNullable<AssistantResponse['da
       <p>{answer.answer}</p>
       <p className="section-footnote">
         {answer.provider === 'openai'
-          ? 'La pregunta pública confirmada se envió a OpenAI; no se adjuntó contexto financiero ni documentos.'
+          ? 'La pregunta pública confirmada y las instrucciones internas del asistente se enviaron a OpenAI; no se adjuntó contexto financiero ni documentos.'
           : 'Las cifras proceden de finance-core. La respuesta local es cualitativa y se muestra separada de los importes calculados.'}
       </p>
       {answer.usage ? <p className="section-footnote">Uso informado por el proveedor: {answer.usage.inputTokens} tokens de entrada y {answer.usage.outputTokens} de salida. No es una estimación de coste.</p> : null}
