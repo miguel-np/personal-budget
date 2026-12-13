@@ -31,6 +31,21 @@ describe('Privacy Gateway egress authorization', () => {
     expect(operation).not.toHaveBeenCalled();
   });
 
+  it('rejects a segment assigned to a different task', () => {
+    expect(() => privacyGateway.authorize({
+      destination: 'remote',
+      authorization: 'user-confirmed-public',
+      purpose: 'public-general-assistant',
+      segments: [{
+        content: 'Public product question.',
+        classification: 'public',
+        trust: 'untrusted',
+        source: 'user-input',
+        purpose: 'unrelated-task',
+      }],
+    })).toThrow(PrivacyPolicyViolationError);
+  });
+
   it('continues to block credentials for local providers', () => {
     expect(() => privacyGateway.authorize({
       destination: 'local',

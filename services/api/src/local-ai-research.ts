@@ -329,7 +329,7 @@ export async function executeWebResearch(
   const toolCalls = assertApprovedWebSearchCall(firstPayload, query);
   const search = await retrieveResearchSources(request, query, provider, domains, signal);
   const safeToolResult = createUntrustedToolResult(search, dependencies.config.maxContextChars);
-  assertPrivacyPolicyAllows({
+  privacyGateway.authorize({
     destination: 'local',
     purpose: 'web-research-synthesis',
     segments: [

@@ -20,6 +20,18 @@ export function createPrivacySegment(input: PrivacySegmentInput): PrivacySegment
   if (!input.purpose.trim() || input.purpose.length > 120) {
     throw new TypeError('Privacy segment purpose is invalid.');
   }
+  const knownSources: readonly string[] = [
+    'user-input', 'finance-core', 'actual-budget', 'project-state', 'document-metadata',
+    'document-extraction', 'ocr-extraction', 'external-result', 'configuration', 'backend-derived', 'unknown',
+  ];
+  const knownClassifications: readonly string[] = ['public', 'synthetic', 'personal', 'financial', 'restricted'];
+  if (!knownSources.includes(input.source) ||
+      (input.classification !== undefined && !knownClassifications.includes(input.classification)) ||
+      (input.trust !== 'trusted' && input.trust !== 'untrusted') ||
+      (input.source === 'backend-derived' && (!input.derivedFrom || input.derivedFrom.length === 0)) ||
+      (input.derivedFrom ?? []).some((source) => !knownSources.includes(source))) {
+    throw new TypeError('Privacy segment metadata is invalid.');
+  }
   return Object.freeze({
     content: input.content,
     classification: input.classification ?? 'personal',
@@ -44,7 +56,9 @@ export function derivePrivacySegment(input: {
   }
   let classification: DataClassification = 'public';
   for (const segment of input.sources) {
-    const inherited = segment.classification ?? 'personal';
+    const inherited = segment.classification && Object.hasOwn(CLASSIFICATION_RANK, segment.classification)
+      ? segment.classification
+      : 'personal';
     if (CLASSIFICATION_RANK[inherited] > CLASSIFICATION_RANK[classification]) classification = inherited;
   }
   const trust: ContentTrust = input.sources.some((segment) => segment.trust === 'untrusted')

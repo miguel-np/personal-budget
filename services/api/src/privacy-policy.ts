@@ -161,7 +161,8 @@ function isPrivacySegment(value: unknown): value is PrivacySegment {
       Array.isArray(segment.derivedFrom) &&
       segment.derivedFrom.length <= MAX_SEGMENTS &&
       segment.derivedFrom.every((source) => typeof source === 'string' && VALID_SOURCES.has(source))
-    ));
+    )) &&
+    (segment.source !== 'backend-derived' || (Array.isArray(segment.derivedFrom) && segment.derivedFrom.length > 0));
 }
 
 function validatePrivacyRequest(candidate: unknown): ValidatedPrivacyRequest | undefined {
@@ -173,6 +174,10 @@ function validatePrivacyRequest(candidate: unknown): ValidatedPrivacyRequest | u
     return undefined;
   }
   if (!input.segments.every(isPrivacySegment)) return undefined;
+  if (input.segments.some((segment) => {
+    const purpose = (segment as Record<string, unknown>).purpose;
+    return purpose !== undefined && purpose !== input.purpose;
+  })) return undefined;
   return { destination: input.destination, segments: input.segments };
 }
 

@@ -20,6 +20,7 @@ export {
 
 import { createHash } from 'node:crypto';
 import { privacyGateway } from './privacy-gateway.js';
+import { checkLocalAiStatus } from './local-ai-status.js';
 import type {
   AssistantContext,
   LocalAiConfig,
@@ -78,9 +79,6 @@ interface SharedInference {
   readonly estimatedInputTokens: number;
   readonly submittedAt: number;
 }
-interface OllamaTagsPayload {
-  readonly models?: readonly { readonly name?: string; readonly model?: string }[];
-}
 interface OllamaChatPayload {
   readonly message?: {
     readonly content?: string;
@@ -121,7 +119,7 @@ export class LocalAiClient {
     if (this.statusInFlight) return this.waitForCaller(this.statusInFlight, callerSignal);
 
     const generation = this.statusGeneration;
-    const pending = this.checkStatus().then((value) => {
+    const pending = checkLocalAiStatus(this.config, this.baseURL, this.fetcher).then((value) => {
       if (generation === this.statusGeneration) {
         this.cachedStatus = { value, expiresAt: Date.now() + STATUS_CACHE_TTL_MS };
       }
@@ -429,21 +427,6 @@ export class LocalAiClient {
       if (this.inFlight.get(key) === entry) this.inFlight.delete(key);
     });
     return this.subscribe(entry, callerSignal);
-  }
-
-  private async checkStatus(): Promise<LocalAiStatus> {
-    const model = this.config.model;
-    if (!model) return { enabled: true, status: 'not_configured' };
-    try {
-      const response = await this.fetcher(urlWithPath(this.baseURL, 'api/tags'), {
-        method: 'GET', headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(this.config.timeoutMs),
-      });
-      if (!response.ok) return { enabled: true, status: 'unavailable', model };
-      const payload = await response.json() as OllamaTagsPayload;
-      const found = (payload.models ?? []).some((item) => item.name === model || item.model === model);
-      return { enabled: true, status: found ? 'available' : 'model_missing', model };
-    } catch { return { enabled: true, status: 'unavailable', model }; }
   }
 
   private async callModel(prompt: BoundedPrompt, signal: AbortSignal, systemPrompt = SYSTEM_PROMPT, maxOutputTokens = MAX_OUTPUT_TOKENS, jsonMode = false): Promise<string> {

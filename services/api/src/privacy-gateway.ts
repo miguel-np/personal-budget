@@ -11,7 +11,9 @@ export interface PrivacyGatewayRequest extends PrivacyPolicyRequest {
 /** Single backend authorization gate for model and external-service egress. */
 export class PrivacyGateway {
   public authorize(request: PrivacyGatewayRequest): PrivacyPolicyDecision {
-    if (request.destination === 'remote' && !request.authorization) {
+    if (request.destination === 'remote' &&
+        request.authorization !== 'user-confirmed-public' &&
+        request.authorization !== 'explicit-web-query') {
       throw new PrivacyPolicyViolationError(['explicit_authorization_required']);
     }
     return assertPrivacyPolicyAllows(request);
