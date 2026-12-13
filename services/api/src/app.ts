@@ -278,7 +278,6 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
   await app.register(assistantRoutesPlugin, {
     repository,
     config,
-    localAi,
     aiProviderRegistry,
     reserveOpenAiRequest,
     webSearchProvider,
@@ -537,7 +536,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     transactionsForAccounts,
     convertTransactionsForAnalysis,
     openAccountTransactions,
-    localAi,
+    aiProviderRegistry,
     assertPeriod,
     sanitizedErrorResponse,
   });
@@ -568,7 +567,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     transactionsForAccounts,
     assertPeriod,
     generateIntelligenceData: intelligenceData,
-    localAi,
+    aiProviderRegistry,
     civilDateInTimeZone,
     sanitizedErrorResponse,
   });
@@ -582,7 +581,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
   await registerSimulationRoutes(app, {
     config,
     repository,
-    localAi,
+    aiProviderRegistry,
     currencyPreferences,
     accountScopePreference,
     transactionsForAccounts,

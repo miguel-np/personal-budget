@@ -9,6 +9,11 @@ const capabilities = {
   structuredOutput: false,
   toolCalling: false,
 } as const;
+const capabilitySupport = {
+  streaming: 'unverified' as const,
+  structuredOutput: 'unverified' as const,
+  toolCalling: 'unverified' as const,
+};
 
 function adapter(id: 'ollama' | 'openai', overrides: Partial<AiProviderAdapter> = {}): AiProviderAdapter {
   const status: AiProviderStatus = {
@@ -16,7 +21,7 @@ function adapter(id: 'ollama' | 'openai', overrides: Partial<AiProviderAdapter> 
     label: id === 'ollama' ? 'Ollama local' : 'OpenAI API',
     status: 'configured',
     configured: true,
-    models: [{ id: id === 'ollama' ? 'local-model' : 'remote-model', status: 'configured', capabilities }],
+    models: [{ id: id === 'ollama' ? 'local-model' : 'remote-model', status: 'configured', capabilities, capabilitySupport }],
     capabilities,
   };
   return {
@@ -40,7 +45,7 @@ describe('AI provider registry', () => {
     await expect(registry.status()).resolves.toMatchObject({
       defaultProvider: null,
       selectionRequired: true,
-      providers: [{ id: 'openai', models: [{ id: 'remote-model', status: 'configured', capabilities }], status: 'configured' }],
+      providers: [{ id: 'openai', models: [{ id: 'remote-model', status: 'configured', capabilities, capabilitySupport }], status: 'configured' }],
     });
     expect(() => registry.get('ollama')).toThrow(AiProviderUnavailableError);
   });
@@ -67,6 +72,30 @@ describe('AI provider registry', () => {
       .rejects.toBeInstanceOf(AiProviderCapabilityUnavailableError);
     await expect(registry.requireCapability('financial-assistant', 'ollama', 'unknown-model', 'structuredOutput'))
       .rejects.toBeInstanceOf(AiProviderCapabilityUnavailableError);
+  });
+
+  it('routes local task operations only through the task-allowed adapter', async () => {
+    const executeTask = vi.fn(async () => ({
+      task: 'financial-assistant' as const,
+      text: 'synthetic local response',
+    }));
+    const local = adapter('ollama', { executeTask });
+    const remote = adapter('openai');
+    const registry = new AiProviderRegistry([local, remote]);
+    const context = {
+      question: 'Synthetic question',
+      summary: {
+        currency: 'EUR', startDate: '2026-01-01', endDate: '2026-01-31',
+        incomeMinor: 0, expenseMinor: 0, savingsMinor: 0, savingsRatePercent: null,
+        transactionCount: 0, excludedTransferCount: 0, unconvertedTransactionCount: 0, warnings: [],
+      },
+      expensesByCategory: [],
+    };
+    const result = await registry.runTask('ollama', { task: 'financial-assistant', context });
+    expect(result).toMatchObject({ task: 'financial-assistant', text: 'synthetic local response' });
+    expect(executeTask).toHaveBeenCalledTimes(1);
+    await expect(registry.runTask('openai', { task: 'financial-assistant', context }))
+      .rejects.toBeInstanceOf(AiProviderUnavailableError);
   });
 
   it('rejects duplicate provider identifiers', () => {

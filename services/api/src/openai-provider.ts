@@ -12,6 +12,7 @@ interface OpenAiResponsesPayload {
 }
 
 const MAX_RESPONSE_BYTES = 256 * 1024;
+const UNVERIFIED_CAPABILITY_SUPPORT = Object.freeze({ streaming: 'unverified' as const, structuredOutput: 'unverified' as const, toolCalling: 'unverified' as const });
 const OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses';
 
 async function readBoundedBody(response: Response, maxBytes: number): Promise<string> {
@@ -106,7 +107,7 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
     if (!this.config.apiKey || models.length === 0) {
       return {
         id: this.id, label: this.label, status: 'not_configured', configured: false,
-        models: models.map((id) => ({ id, status: 'configured' as const, capabilities: this.capabilities })),
+        models: models.map((id) => ({ id, status: 'configured' as const, capabilities: this.capabilities, capabilitySupport: UNVERIFIED_CAPABILITY_SUPPORT })),
         capabilities: this.capabilities,
       };
     }
@@ -116,6 +117,7 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
       id,
       status: this.validatedModels.has(id) ? 'available' : 'configured',
       capabilities: this.capabilities,
+      capabilitySupport: UNVERIFIED_CAPABILITY_SUPPORT,
     }));
     return {
       id: this.id,

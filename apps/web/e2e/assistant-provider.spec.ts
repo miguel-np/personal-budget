@@ -12,7 +12,7 @@ test('provider selection exposes model capabilities and requires cloud confirmat
       enabled: false, status: 'disabled', defaultProvider: null, selectionRequired: true,
       providers: [
         { id: 'ollama', label: 'Ollama local', status: 'disabled', configured: false, models: [], capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false } },
-        { id: 'openai', label: 'OpenAI API', status: 'not_configured', configured: false, models: [{ id: 'synthetic-openai-model', status: 'configured', capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false } }], capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false } },
+        { id: 'openai', label: 'OpenAI API', status: 'not_configured', configured: false, models: [{ id: 'synthetic-openai-model', status: 'configured', capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false }, capabilitySupport: { streaming: 'unverified', structuredOutput: 'unverified', toolCalling: 'unverified' } }], capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false } },
       ],
     }),
   }));
@@ -22,7 +22,7 @@ test('provider selection exposes model capabilities and requires cloud confirmat
   await page.getByLabel('Proveedor de IA').selectOption('openai');
   await expect(page.getByLabel('Modelo')).toHaveValue('');
   await page.getByLabel('Modelo').selectOption('synthetic-openai-model');
-  await expect(page.getByText('Capacidades del modelo: texto disponible; streaming no soportado; salida estructurada no soportada; herramientas no soportadas.')).toBeVisible();
+  await expect(page.getByText('Capacidades del modelo: texto disponible; streaming no disponible en el adaptador; salida estructurada no disponible en el adaptador; herramientas no disponible en el adaptador.')).toBeVisible();
   await expect(page.getByLabel(/Confirmo que la pregunta contiene únicamente información pública/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Consultar' })).toBeDisabled();
 });

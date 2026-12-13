@@ -1,4 +1,6 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import type { AiProviderRegistry } from './ai-provider-registry.js';
+import type { AiWebResearchResult } from './ai-provider-tasks.js';
 import {
   LocalAiBusyError,
   LocalAiCancelledError,
@@ -7,7 +9,7 @@ import {
   LocalAiUnavailableError,
   PrivacyPolicyViolationError,
 } from './local-ai.js';
-import type { LocalAiClient, WebResearchRequest } from './local-ai.js';
+import type { WebResearchRequest } from './local-ai-types.js';
 import {
   WebSearchResponseTooLargeError,
   WebSearchUnavailableError,
@@ -42,7 +44,7 @@ type SanitizedError = {
 
 export interface AssistantWebSearchDependencies {
   readonly config: AppConfig;
-  readonly localAi: LocalAiClient;
+  readonly aiProviderRegistry: AiProviderRegistry;
   readonly webSearchProvider: WebSearchProvider;
   readonly allowWebSearchRequest: () => boolean;
   readonly sanitizedErrorResponse: (error: unknown) => SanitizedError;
@@ -104,7 +106,7 @@ function buildModelRequest(query: ParsedWebResearchRequest): WebResearchRequest 
   };
 }
 
-function buildSearchResponse(query: ParsedWebResearchRequest, researched: Awaited<ReturnType<LocalAiClient['researchWithWebSearch']>>) {
+function buildSearchResponse(query: ParsedWebResearchRequest, researched: AiWebResearchResult) {
   const claimEvidence = buildClaimEvidence(
     researched.evidenceAnswer,
     researched.search.sources,
@@ -207,10 +209,13 @@ export async function handleAssistantWebSearch(
     const domains: readonly string[] = query.mode === 'tax'
       ? (query.domains.length > 0 ? query.domains : OFFICIAL_SOURCE_DOMAINS)
       : query.domains;
-    const researched = await dependencies.localAi.researchWithWebSearch(
-      buildModelRequest(query), dependencies.webSearchProvider, domains, requestAbort.signal,
-    );
-    return buildSearchResponse(query, researched);
+    const researched = await dependencies.aiProviderRegistry.runTask('ollama', {
+      task: 'web-research',
+      request: buildModelRequest(query),
+      searchProvider: dependencies.webSearchProvider,
+      domains,
+    }, requestAbort.signal);
+    return buildSearchResponse(query, researched.result);
   } catch (error) {
     return sendSearchError(error, request, reply, dependencies.sanitizedErrorResponse);
   } finally {

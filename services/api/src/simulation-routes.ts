@@ -51,7 +51,7 @@ export async function registerSimulationRoutes(
   const {
     config,
     repository,
-    localAi,
+    aiProviderRegistry,
     currencyPreferences,
     accountScopePreference,
     transactionsForAccounts,
@@ -97,7 +97,7 @@ export async function registerSimulationRoutes(
 
   app.post('/api/v1/planning/conversation/preview', async (request, reply) => {
     return handlePlanningConversationPreview(request, reply, {
-      config, repository, localAi, currencyPreferences, accountScopePreference,
+      config, repository, aiProviderRegistry, currencyPreferences, accountScopePreference,
       transactionsForAccounts, convertTransactionsForAnalysis,
       planningScopeMatches, toPlanningCommitment, majorToMinor,
       currencyFractionDigits, shiftPlanningMonth, validateGoalWindow,

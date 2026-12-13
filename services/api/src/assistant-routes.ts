@@ -16,7 +16,7 @@ import {
   LocalAiUnavailableError,
   PrivacyPolicyViolationError,
 } from './local-ai.js';
-import type { AssistantContext, LocalAiClient } from './local-ai.js';
+import type { AssistantContext } from './local-ai-types.js';
 import { OFFICIAL_SOURCE_DOMAINS } from './web-search.js';
 import type { WebSearchProvider } from './web-search.js';
 import { handleAssistantWebSearch } from './assistant-web-search.js';
@@ -34,7 +34,6 @@ export interface AssistantErrorResponse {
 export interface AssistantRoutesDependencies {
   readonly repository: Pick<BudgetRepository, 'listAccounts' | 'listCategories'>;
   readonly config: AppConfig;
-  readonly localAi: LocalAiClient;
   readonly aiProviderRegistry: AiProviderRegistry;
   readonly webSearchProvider: WebSearchProvider;
   readonly currencyPreferences: () => Promise<CurrencyPreferences>;
@@ -242,7 +241,8 @@ async function handleLocalAssistant(
     return reply.code(400).send({ error: { code: 'AI_MODEL_NOT_ALLOWED', message: 'El modelo local seleccionado no coincide con el modelo configurado.' } });
   }
   const { context, summary, comparison, accountScope } = await buildLocalAssistantContext(query, dependencies);
-  const answer = await dependencies.localAi.explain(context, signal);
+  const execution = await dependencies.aiProviderRegistry.runTask('ollama', { task: 'financial-assistant', context }, signal);
+  const answer = execution.text;
   return {
     data: {
       provider: 'ollama',
@@ -290,7 +290,6 @@ function handleAssistantError(
 export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependencies> = async (app, dependencies) => {
   const {
     config,
-    localAi,
     aiProviderRegistry,
     webSearchProvider,
     allowWebSearchRequest,
@@ -298,17 +297,15 @@ export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependenci
   } = dependencies;
 
   app.get('/api/v1/assistant/status', async () => {
-    const [providers, local] = await Promise.all([
-      aiProviderRegistry.status(),
-      localAi.status(),
-    ]);
+    const providers = await aiProviderRegistry.status();
+    const local = providers.providers.find((provider) => provider.id === 'ollama');
     return {
       ...providers,
       openAiRequestLimitPerMinute: config.openAiMaxRequestsPerMinute,
       openAiMaxConcurrentRequests: 2,
-      enabled: local.enabled,
-      status: local.status,
-      ...(local.model ? { model: local.model } : {}),
+      enabled: local?.configured ?? false,
+      status: local?.status ?? 'unavailable',
+      ...(local?.model ? { model: local.model } : {}),
     };
   });
   app.get('/api/v1/assistant/web-search/status', async () => ({
@@ -343,7 +340,7 @@ export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependenci
       const query = WebResearchRequestSchema.parse(request.body);
       dependencies.aiProviderRegistry.getForTask('web-research', 'ollama');
       return await handleAssistantWebSearch(query, request, reply, {
-        config, localAi, webSearchProvider, allowWebSearchRequest, sanitizedErrorResponse,
+        config, aiProviderRegistry, webSearchProvider, allowWebSearchRequest, sanitizedErrorResponse,
       });
     } catch (error) {
       const normalized = sanitizedErrorResponse(error);

@@ -15,7 +15,7 @@ import {
   LocalAiUnavailableError,
   PrivacyPolicyViolationError,
 } from './local-ai.js';
-import type { LocalAiClient } from './local-ai.js';
+import type { AiProviderRegistry } from './ai-provider-registry.js';
 
 const CategoryClassificationPayloadSchema = z.object({
   suggestions: z.array(z.object({
@@ -51,7 +51,7 @@ interface ClassificationDiagnostics {
 }
 
 interface ClassificationDependencies {
-  readonly localAi: Pick<LocalAiClient, 'classifyCategories'>;
+  readonly aiProviderRegistry: AiProviderRegistry;
   readonly aiEnabled: boolean;
   readonly aiCategoryClassificationEnabled: boolean;
   readonly includePayee: boolean;
@@ -216,13 +216,17 @@ async function runAiFallback(
 ): Promise<ClassificationDiagnostics> {
   const startedAt = Date.now();
   try {
-    const raw = await dependencies.localAi.classifyCategories({
-      categories: categories.map((category) => ({ id: category.id, name: category.name })),
-      transactions: batch.entries.map((entry, index) => ({
-        reference: 'c' + (index + 1),
-        payee: entry.payeeLabel ?? '',
-      })),
+    const execution = await dependencies.aiProviderRegistry.runTask('ollama', {
+      task: 'category-classification',
+      context: {
+        categories: categories.map((category) => ({ id: category.id, name: category.name })),
+        transactions: batch.entries.map((entry, index) => ({
+          reference: 'c' + (index + 1),
+          payee: entry.payeeLabel ?? '',
+        })),
+      },
     });
+    const raw = execution.raw;
     const byReference = validateClassificationPayload(raw, batch, new Map(categories.map((category) => [category.id, category])));
     for (const entry of batch.entries) {
       removeWeakRuleSuggestion(entry.id, rulesById, suggestions);

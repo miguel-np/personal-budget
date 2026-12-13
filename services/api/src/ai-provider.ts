@@ -1,5 +1,6 @@
 import type { PrivacySegment } from './privacy-policy.js';
 import type { PrivacyAuthorization } from './privacy-gateway.js';
+import type { AiProviderTaskRequest, AiProviderTaskResult } from './ai-provider-tasks.js';
 
 export type AiProviderId = 'ollama' | 'openai';
 export type AiProviderAvailability = 'available' | 'configured' | 'disabled' | 'not_configured' | 'model_missing' | 'unavailable';
@@ -11,10 +12,20 @@ export interface AiProviderCapabilities {
   readonly toolCalling: boolean;
 }
 
+export type AiCapabilitySupport = 'supported' | 'unsupported' | 'unverified';
+export type AiAdvancedCapability = 'streaming' | 'structuredOutput' | 'toolCalling';
+export interface AiCapabilityVerification {
+  readonly streaming: AiCapabilitySupport;
+  readonly structuredOutput: AiCapabilitySupport;
+  readonly toolCalling: AiCapabilitySupport;
+}
+
 export interface AiProviderModelStatus {
   readonly id: string;
   readonly status: 'available' | 'configured' | 'model_missing' | 'unavailable';
+  /** True only after a capability has been verified for this model. */
   readonly capabilities: AiProviderCapabilities;
+  readonly capabilitySupport: AiCapabilityVerification;
 }
 
 export interface AiProviderStatus {
@@ -96,6 +107,8 @@ export interface AiProviderAdapter {
   readonly capabilities: AiProviderCapabilities;
   status(signal?: AbortSignal): Promise<AiProviderStatus>;
   generateText(request: ProviderGenerationRequest, signal?: AbortSignal): Promise<ProviderGenerationResult>;
+  /** Typed backend task port; adapters must not expose arbitrary tools or ambient access. */
+  executeTask?(request: AiProviderTaskRequest, signal?: AbortSignal): Promise<AiProviderTaskResult>;
   generateStructured?(
     request: ProviderStructuredGenerationRequest,
     signal?: AbortSignal,
@@ -114,6 +127,13 @@ export class AiProviderCapabilityUnavailableError extends Error {
   public constructor(capability: 'streaming' | 'structuredOutput' | 'toolCalling') {
     super('The selected AI model does not support the requested capability: ' + capability + '.');
     this.name = 'AiProviderCapabilityUnavailableError';
+  }
+}
+
+export class AiProviderTaskUnavailableError extends Error {
+  public constructor() {
+    super('The selected AI provider does not implement this task.');
+    this.name = 'AiProviderTaskUnavailableError';
   }
 }
 

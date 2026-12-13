@@ -23,7 +23,7 @@ import {
   LocalAiUnavailableError,
   PrivacyPolicyViolationError,
 } from './local-ai.js';
-import type { LocalAiClient } from './local-ai.js';
+import type { AiProviderRegistry } from './ai-provider-registry.js';
 
 export const PlanningConversationRequestSchema = z.object({
   message: z.string().trim().min(1).max(1_600),
@@ -55,7 +55,7 @@ type SanitizedError = {
 interface Dependencies {
   readonly config: Pick<AppConfig, 'aiEnabled' | 'actualDataDir'>;
   readonly repository: BudgetRepository;
-  readonly localAi: Pick<LocalAiClient, 'extractPlanningIntent'>;
+  readonly aiProviderRegistry: AiProviderRegistry;
   readonly currencyPreferences: () => Promise<CurrencyPreferences>;
   readonly accountScopePreference: () => Promise<AccountScopePreference>;
   readonly transactionsForAccounts: (
@@ -451,14 +451,20 @@ export async function handlePlanningConversationPreview(
       dependencies.accountScopePreference(),
     ]);
     const asOfDate = new Date().toISOString().slice(0, 10);
-    const draftUnknown = await dependencies.localAi.extractPlanningIntent(body.message, {
+    const extractionContext = {
       asOfDate,
       currency: preferences.displayCurrency,
       goals: stored.goals.filter((goal) =>
         goal.status === 'active' && goal.currency === preferences.displayCurrency &&
         dependencies.planningScopeMatches(goal.scope, preference) && goal.targetDate > asOfDate,
       ).map((goal) => ({ id: goal.id, name: goal.name })),
+    };
+    const extraction = await dependencies.aiProviderRegistry.runTask('ollama', {
+      task: 'savings-planning',
+      question: body.message,
+      context: extractionContext,
     }, abort.signal);
+    const draftUnknown = extraction.draft;
     const parsedDraft = PlanningIntentDraftSchema.safeParse(draftUnknown);
     if (!parsedDraft.success) {
       return reply.code(422).send({ error: {
