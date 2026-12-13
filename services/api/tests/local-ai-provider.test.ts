@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import { LocalAiClient, LocalAiContextBudgetError, LocalAiUnavailableError } from '../src/local-ai.js';
+import { LocalAiClient } from '../src/local-ai.js';
+import { generateLocalProviderText } from '../src/local-ai-provider.js';
+import { LocalAiContextBudgetError, LocalAiUnavailableError } from '../src/local-ai-types.js';
 
 const config = { enabled: true, baseURL: 'http://127.0.0.1:11434', model: 'synthetic-model', timeoutMs: 1_000, maxContextChars: 2_000 };
 
@@ -19,10 +21,10 @@ describe('Ollama provider adapter contract', () => {
       }],
       maxOutputTokens: 128,
     };
-    await expect(client.generateText(request)).rejects.toBeInstanceOf(LocalAiUnavailableError);
+    await expect(generateLocalProviderText(client, request)).rejects.toBeInstanceOf(LocalAiUnavailableError);
     expect(fetcher).not.toHaveBeenCalled();
 
-    await expect(client.generateText({
+    await expect(generateLocalProviderText(client, {
       ...request,
       model: config.model,
       segments: [{ ...request.segments[0]!, content: 'x'.repeat(config.maxContextChars + 1) }],
