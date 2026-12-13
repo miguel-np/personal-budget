@@ -651,7 +651,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
         <header className="page-header">
           <div>
             <h1 tabIndex={-1}>{route === '/' ? 'Resumen financiero' : route === '/movements' ? 'Movimientos' : route === '/reports' ? 'Informes' : route === '/assistant' ? 'Asistente' : route === '/settings' ? 'Configuración' : pageTitle}</h1>
-            <p className="page-subtitle">Tus finanzas, con cálculos verificables y privacidad explícita para cada proveedor.</p>
+            <p className="page-subtitle">Tus finanzas, con cálculos verificables y privacidad por consulta.</p>
           </div>
           <div className="header-status" role="status"><span className={'status-dot ' + connection} />
             {connection === 'connected' ? 'Actual Budget' : connection === 'checking' ? 'Conectando…' : connection === 'unconfigured' ? 'Configura tu presupuesto' : 'API no disponible'}
