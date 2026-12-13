@@ -14,7 +14,7 @@ type ProviderId = 'ollama' | 'openai';
 interface ProviderStatus {
   id: ProviderId;
   label: string;
-  status: 'available' | 'configured' | 'disabled' | 'not_configured' | 'unavailable';
+  status: 'available' | 'configured' | 'disabled' | 'not_configured' | 'model_missing' | 'unavailable';
   configured: boolean;
   model?: string;
   models: readonly string[];
@@ -72,6 +72,7 @@ function providerStatusLabel(status: ProviderStatus['status']): string {
   if (status === 'available') return 'Disponible';
   if (status === 'configured') return 'Configurado';
   if (status === 'not_configured') return 'Sin configurar';
+  if (status === 'model_missing') return 'Modelo no instalado';
   if (status === 'disabled') return 'Desactivado';
   return 'No disponible';
 }
@@ -227,9 +228,11 @@ export function AssistantPanel({ currency }: { currency: string }) {
                 ? provider === 'openai'
                   ? 'OpenAI no está configurado. Añade OPENAI_API_KEY y OPENAI_MODEL en .env; nunca compartas la clave.'
                   : 'Activa AI_ENABLED, configura OLLAMA_MODEL y arranca Ollama en el mismo entorno local.'
-                : selectedProvider?.status === 'configured'
-                  ? 'Configurado. La conexión se comprobará al enviar esta consulta; no se realiza ninguna llamada automática al abrir esta pantalla.'
-                  : 'El proveedor no está disponible. Comprueba su configuración y vuelve a intentarlo.'}
+                : selectedProvider?.status === 'model_missing'
+                  ? 'El modelo configurado no está instalado en Ollama. Descárgalo localmente o configura otro modelo.'
+                  : selectedProvider?.status === 'configured'
+                    ? 'Configurado. La conexión se comprobará al enviar esta consulta; no se realiza ninguna llamada automática al abrir esta pantalla.'
+                    : 'El proveedor no está disponible. Comprueba su configuración y vuelve a intentarlo.'}
             </p>
           ) : null}
           <button
