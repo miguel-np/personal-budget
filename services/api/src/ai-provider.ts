@@ -21,7 +21,7 @@ export interface AiProviderStatus {
   readonly label: string;
   readonly status: AiProviderAvailability;
   readonly configured: boolean;
-  readonly model: string;
+  readonly model?: string;
   readonly models: readonly AiProviderModelStatus[];
   readonly capabilities: AiProviderCapabilities;
 }
@@ -30,7 +30,7 @@ export interface ProviderGenerationRequest {
   /** Stable internal purpose identifier, not arbitrary instructions from the user. */
   readonly purpose: string;
   /** Explicitly selected model from the provider's configured allowlist. */
-  readonly model?: string;
+  readonly model: string;
   /** Backend-owned instructions. User text must only appear inside segments. */
   readonly instructions: string;
   readonly segments: readonly PrivacySegment[];
