@@ -8,8 +8,10 @@ export type PrivacySource =
   | 'project-state'
   | 'document-metadata'
   | 'document-extraction'
+  | 'ocr-extraction'
   | 'external-result'
   | 'configuration'
+  | 'backend-derived'
   | 'unknown';
 
 export interface PrivacySegment {
@@ -19,6 +21,8 @@ export interface PrivacySegment {
   /** Trust is independent from confidentiality and must survive transformations. */
   readonly trust: ContentTrust;
   readonly source: PrivacySource;
+  readonly purpose?: string;
+  readonly derivedFrom?: readonly PrivacySource[];
 }
 
 export interface PrivacyPolicyRequest {
@@ -32,7 +36,8 @@ export type PrivacyBlockReason =
   | 'context_too_large'
   | 'restricted_content'
   | 'remote_private_data'
-  | 'sensitive_pattern_detected';
+  | 'sensitive_pattern_detected'
+  | 'explicit_authorization_required';
 
 export interface PrivacyPolicyDecision {
   readonly allowed: boolean;
@@ -130,12 +135,13 @@ function detectedSensitivePattern(value: string): boolean {
 
 const VALID_SOURCES = new Set<string>([
   'user-input', 'finance-core', 'actual-budget', 'project-state',
-  'document-metadata', 'document-extraction', 'external-result', 'configuration', 'unknown',
+  'document-metadata', 'document-extraction', 'ocr-extraction', 'external-result',
+  'configuration', 'backend-derived', 'unknown',
 ]);
 const VALID_CLASSIFICATIONS = new Set<string>(['public', 'synthetic', 'personal', 'financial', 'restricted']);
 const REMOTE_RESTRICTED_SOURCES = new Set<string>([
   'finance-core', 'actual-budget', 'project-state', 'document-metadata',
-  'document-extraction', 'configuration', 'unknown',
+  'document-extraction', 'ocr-extraction', 'external-result', 'configuration', 'unknown',
 ]);
 
 interface ValidatedPrivacyRequest {
@@ -149,7 +155,13 @@ function isPrivacySegment(value: unknown): value is PrivacySegment {
   return typeof segment.content === 'string' &&
     (segment.classification === undefined || typeof segment.classification === 'string') &&
     (segment.trust === 'trusted' || segment.trust === 'untrusted') &&
-    typeof segment.source === 'string' && VALID_SOURCES.has(segment.source);
+    typeof segment.source === 'string' && VALID_SOURCES.has(segment.source) &&
+    (segment.purpose === undefined || (typeof segment.purpose === 'string' && segment.purpose.trim().length > 0 && segment.purpose.length <= 120)) &&
+    (segment.derivedFrom === undefined || (
+      Array.isArray(segment.derivedFrom) &&
+      segment.derivedFrom.length <= MAX_SEGMENTS &&
+      segment.derivedFrom.every((source) => typeof source === 'string' && VALID_SOURCES.has(source))
+    ));
 }
 
 function validatePrivacyRequest(candidate: unknown): ValidatedPrivacyRequest | undefined {
@@ -181,6 +193,7 @@ function evaluatePrivacySegment(
   const classification = effectiveClassification(segment);
   if (destination === 'remote' && (
     REMOTE_RESTRICTED_SOURCES.has(segment.source) ||
+    (segment.derivedFrom ?? []).some((source) => REMOTE_RESTRICTED_SOURCES.has(source)) ||
     (classification !== 'public' && classification !== 'synthetic')
   )) {
     reasons.add('remote_private_data');

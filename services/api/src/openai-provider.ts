@@ -1,4 +1,4 @@
-import { assertPrivacyPolicyAllows } from './privacy-policy.js';
+import { privacyGateway } from './privacy-gateway.js';
 import type { AiProviderAdapter, AiProviderCapabilities, AiProviderModelStatus, AiProviderStatus, ProviderGenerationRequest, ProviderGenerationResult } from './ai-provider.js';
 import { AiProviderBusyError, AiProviderCancelledError, AiProviderUnavailableError } from './ai-provider.js';
 
@@ -147,8 +147,9 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
         !Number.isSafeInteger(request.maxOutputTokens) || request.maxOutputTokens < 1 || request.maxOutputTokens > 1_024) {
       throw new AiProviderUnavailableError();
     }
-    assertPrivacyPolicyAllows({
+    privacyGateway.authorize({
       destination: 'remote',
+      authorization: request.privacyAuthorization,
       purpose: request.purpose,
       segments: request.segments,
     });

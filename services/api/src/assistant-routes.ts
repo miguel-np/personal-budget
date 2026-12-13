@@ -143,6 +143,7 @@ async function handleOpenAiAssistant(
   try {
     const result = await provider.generateText({
       purpose: 'public-general-assistant',
+      privacyAuthorization: 'user-confirmed-public',
       model: query.model,
       instructions: [
         'Responde en español y utiliza exclusivamente el texto público o sintético incluido en la petición.',

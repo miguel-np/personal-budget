@@ -1,4 +1,5 @@
 import type { PrivacySegment } from './privacy-policy.js';
+import type { PrivacyAuthorization } from './privacy-gateway.js';
 
 export type AiProviderId = 'ollama' | 'openai';
 export type AiProviderAvailability = 'available' | 'configured' | 'disabled' | 'not_configured' | 'model_missing' | 'unavailable';
@@ -34,6 +35,8 @@ export interface ProviderGenerationRequest {
   /** Backend-owned instructions. User text must only appear inside segments. */
   readonly instructions: string;
   readonly segments: readonly PrivacySegment[];
+  /** Required by Privacy Gateway for every remote provider request. */
+  readonly privacyAuthorization?: PrivacyAuthorization;
   readonly maxOutputTokens: number;
 }
 

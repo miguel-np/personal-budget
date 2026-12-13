@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { assertPrivacyPolicyAllows } from './privacy-policy.js';
+import { privacyGateway } from './privacy-gateway.js';
 import type { ProviderGenerationRequest, ProviderGenerationResult } from './ai-provider.js';
 import { LocalAiCancelledError, LocalAiContextBudgetError, LocalAiUnavailableError } from './local-ai-types.js';
 import type { LocalAiClient } from './local-ai.js';
@@ -27,7 +27,7 @@ export async function generateLocalProviderText(
       !Number.isSafeInteger(request.maxOutputTokens) || request.maxOutputTokens < 1 || request.maxOutputTokens > 1_024) {
     throw new LocalAiContextBudgetError();
   }
-  assertPrivacyPolicyAllows({ destination: 'local', purpose: request.purpose, segments: request.segments });
+  privacyGateway.authorize({ destination: 'local', purpose: request.purpose, segments: request.segments });
   const contextJSON = JSON.stringify(request.segments.map((segment) => ({
     content: cleanBoundedText(segment.content, settings.maxContextChars),
     trust: segment.trust,

@@ -6,7 +6,7 @@ import {
   LocalAiUnavailableError,
 } from './local-ai-types.js';
 import type { WebSearchProvider, WebSearchResponse } from './web-search.js';
-import { assertPrivacyPolicyAllows } from './privacy-policy.js';
+import { privacyGateway } from './privacy-gateway.js';
 import { errorForAbort, cleanBoundedText, sanitizeWebNarrative, urlWithPath } from './local-ai-utils.js';
 import { MODEL_CONTEXT_TOKENS } from './local-ai-prompts.js';
 
@@ -296,10 +296,16 @@ export async function executeWebResearch(
 
   const query = request.query;
   const userMessage = createResearchUserMessage(request, domains, dependencies.config.maxContextChars);
-  assertPrivacyPolicyAllows({
+  privacyGateway.authorize({
     destination: 'local',
     purpose: 'web-research-request',
-    segments: [{ content: userMessage, classification: 'personal', trust: 'untrusted', source: 'user-input' }],
+    segments: [{
+      content: userMessage,
+      classification: 'personal',
+      trust: 'untrusted',
+      source: 'user-input',
+      purpose: 'web-research-request',
+    }],
   });
   const status = await dependencies.status(callerSignal);
   if (status.status !== 'available') throw new LocalAiUnavailableError();

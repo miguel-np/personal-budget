@@ -1,0 +1,75 @@
+import type { ContentTrust, DataClassification, PrivacySegment, PrivacySource } from './privacy-policy.js';
+
+const CLASSIFICATION_RANK: Readonly<Record<DataClassification, number>> = Object.freeze({
+  public: 0, synthetic: 1, personal: 2, financial: 3, restricted: 4,
+});
+
+export interface PrivacySegmentInput {
+  readonly content: string;
+  readonly classification?: DataClassification;
+  readonly trust: ContentTrust;
+  readonly source: PrivacySource;
+  readonly purpose: string;
+  readonly derivedFrom?: readonly PrivacySource[];
+}
+
+export function createPrivacySegment(input: PrivacySegmentInput): PrivacySegment {
+  if (typeof input.content !== 'string' || input.content.length > 32_000) {
+    throw new TypeError('Privacy segment content is invalid or too large.');
+  }
+  if (!input.purpose.trim() || input.purpose.length > 120) {
+    throw new TypeError('Privacy segment purpose is invalid.');
+  }
+  return Object.freeze({
+    content: input.content,
+    classification: input.classification ?? 'personal',
+    trust: input.trust,
+    source: input.source,
+    purpose: input.purpose,
+    ...(input.derivedFrom?.length
+      ? { derivedFrom: Object.freeze([...new Set(input.derivedFrom)]) }
+      : {}),
+  });
+}
+
+/** Inherits the highest sensitivity and lowest trust of every source segment. */
+export function derivePrivacySegment(input: {
+  readonly content: string;
+  readonly sources: readonly PrivacySegment[];
+  readonly source?: PrivacySource;
+  readonly purpose: string;
+}): PrivacySegment {
+  if (input.sources.length === 0 || input.sources.length > 64) {
+    throw new TypeError('Derived privacy segments require between 1 and 64 source segments.');
+  }
+  let classification: DataClassification = 'public';
+  for (const segment of input.sources) {
+    const inherited = segment.classification ?? 'personal';
+    if (CLASSIFICATION_RANK[inherited] > CLASSIFICATION_RANK[classification]) classification = inherited;
+  }
+  const trust: ContentTrust = input.sources.some((segment) => segment.trust === 'untrusted')
+    ? 'untrusted' : 'trusted';
+  const derivedFrom = input.sources.flatMap((segment) => [segment.source, ...(segment.derivedFrom ?? [])]);
+  return createPrivacySegment({
+    content: input.content,
+    classification,
+    trust,
+    source: input.source ?? 'backend-derived',
+    purpose: input.purpose,
+    derivedFrom,
+  });
+}
+
+export function freezePrivacySegments(segments: readonly PrivacySegment[]): readonly PrivacySegment[] {
+  if (segments.length === 0 || segments.length > 64) {
+    throw new TypeError('Privacy context must contain between 1 and 64 segments.');
+  }
+  return Object.freeze(segments.map((segment) => createPrivacySegment({
+    content: segment.content,
+    classification: segment.classification,
+    trust: segment.trust,
+    source: segment.source,
+    purpose: segment.purpose ?? 'unspecified-task',
+    derivedFrom: segment.derivedFrom,
+  })));
+}

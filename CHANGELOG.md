@@ -5,6 +5,8 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Added
+- Constructor de contexto de privacidad con herencia de confidencialidad, conservación de confianza y linaje de procedencia; Privacy Gateway con autorización explícita de egress remoto y pruebas sintéticas.
+
 - Privacy Gateway en `services/api`: clasificación de confidencialidad/confianza/procedencia, bloqueo de secretos y control previo a inferencias locales y salidas remotas. No anonimiza ni habilita datos financieros en cloud.
 - Contrato común de proveedores de IA, registro sin proveedor predeterminado, selección explícita de modelo desde una allowlist backend y adaptador OpenAI Responses API para preguntas públicas/sintéticas confirmadas; Ollama conserva el análisis financiero local. Solo se habilita generación de texto; streaming, salida estructurada y tool calling siguen desactivados.
 - Planificador determinista de deudas (#239): registro manual local, comparación de bola de nieve, avalancha e híbrida, calendario con intereses y principal, divisas separadas y simulaciones sin escrituras en Actual.

@@ -19,7 +19,7 @@ export {
 } from './local-ai-types.js';
 
 import { createHash } from 'node:crypto';
-import { assertPrivacyPolicyAllows } from './privacy-policy.js';
+import { privacyGateway } from './privacy-gateway.js';
 import type {
   AssistantContext,
   LocalAiConfig,
@@ -171,7 +171,7 @@ export class LocalAiClient {
       'Para una ambigüedad material, rellena clarificationQuestion y usa null en los campos inciertos.',
     ].join('\n');
     if (userMessage.length > this.config.maxContextChars) throw new LocalAiContextBudgetError();
-    assertPrivacyPolicyAllows({
+    privacyGateway.authorize({
       destination: 'local', purpose: 'savings-planning-intent',
       segments: [
         { content: safeQuestion, classification: 'personal', trust: 'untrusted', source: 'user-input' },
@@ -266,7 +266,7 @@ export class LocalAiClient {
     if (!this.config.enabled || !this.config.model) throw new LocalAiUnavailableError();
     if (callerSignal?.aborted) throw new LocalAiCancelledError();
     const prompt = createBoundedPrompt(context, this.config.maxContextChars);
-    assertPrivacyPolicyAllows({
+    privacyGateway.authorize({
       destination: 'local', purpose: 'financial-explanation',
       segments: [
         { content: prompt.question, classification: 'personal', trust: 'untrusted', source: 'user-input' },
@@ -288,9 +288,17 @@ export class LocalAiClient {
     domains: readonly string[],
     callerSignal?: AbortSignal,
   ): Promise<{ readonly answer: string; readonly evidenceAnswer: string; readonly search: WebSearchResponse }> {
-    assertPrivacyPolicyAllows({
-      destination: 'remote', purpose: 'explicit-web-search',
-      segments: [{ content: request.query, classification: 'public', trust: 'untrusted', source: 'user-input' }],
+    privacyGateway.authorize({
+      destination: 'remote',
+      authorization: 'explicit-web-query',
+      purpose: 'explicit-web-search',
+      segments: [{
+        content: request.query,
+        classification: 'public',
+        trust: 'untrusted',
+        source: 'user-input',
+        purpose: 'explicit-web-search',
+      }],
     });
     return executeWebResearch(request, provider, domains, callerSignal, {
       config: this.config,
@@ -328,7 +336,7 @@ export class LocalAiClient {
       })),
     };
     const contextJSON = JSON.stringify(boundedContext);
-    assertPrivacyPolicyAllows({
+    privacyGateway.authorize({
       destination: 'local', purpose: 'hybrid-category-classification',
       segments: [{ content: contextJSON, classification: 'financial', trust: 'untrusted', source: 'actual-budget' }],
     });

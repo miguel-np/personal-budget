@@ -22,6 +22,7 @@ const publicRequest: ProviderGenerationRequest = {
     trust: 'untrusted',
     source: 'user-input',
   }],
+  privacyAuthorization: 'user-confirmed-public',
   maxOutputTokens: 256,
 };
 
