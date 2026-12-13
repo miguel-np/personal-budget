@@ -287,16 +287,10 @@ function handleAssistantError(
 
 export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependencies> = async (app, dependencies) => {
   const {
-    repository,
     config,
     localAi,
     aiProviderRegistry,
-    reserveOpenAiRequest,
     webSearchProvider,
-    currencyPreferences,
-    accountScopePreference,
-    transactionsForAccounts,
-    assertPeriod,
     allowWebSearchRequest,
     sanitizedErrorResponse,
   } = dependencies;
