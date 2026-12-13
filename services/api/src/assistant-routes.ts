@@ -158,12 +158,16 @@ export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependenci
         });
         const provider = aiProviderRegistry.get('openai');
         const status = await provider.status(requestAbort.signal);
+        if (!status.configured || status.status === 'unavailable' || status.status === 'not_configured') {
+          return reply.code(503).send({
+            error: { code: 'AI_PROVIDER_UNAVAILABLE', message: 'OpenAI no está configurado o no se encuentra disponible. Comprueba el proveedor y el modelo en la configuración local.' },
+          });
+        }
         const selectedModel = status.models.find((model) => model.id === query.model);
         if (!selectedModel) {
           return reply.code(400).send({ error: { code: 'AI_MODEL_NOT_ALLOWED', message: 'El modelo seleccionado no está configurado para este proveedor.' } });
         }
-        if (selectedModel.status === 'unavailable' ||
-            (status.status !== 'available' && status.status !== 'configured' && status.status !== 'not_configured')) {
+        if (selectedModel.status === 'unavailable' || selectedModel.status === 'model_missing') {
           return reply.code(503).send({
             error: { code: 'AI_PROVIDER_UNAVAILABLE', message: 'OpenAI no está configurado o no se encuentra disponible. Comprueba el proveedor y el modelo en la configuración local.' },
           });
