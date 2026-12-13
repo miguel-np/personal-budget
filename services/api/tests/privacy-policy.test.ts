@@ -136,6 +136,9 @@ describe('provider-independent privacy policy', () => {
         segment('My income is $3,200 and my expenses are $2,750.', 'public', 'untrusted'),
         { content: 'Tengo una deuda de 12.000 y debo 350 al mes.', classification: 'public', trust: 'untrusted', source: 'user-input' },
         { content: 'I owe 20000 and pay 500 monthly.', classification: 'public', trust: 'untrusted', source: 'user-input' },
+        { content: 'Mi cuenta bancaria está en Santander.', classification: 'public', trust: 'untrusted', source: 'user-input' },
+        { content: 'My mortgage provider is my bank.', classification: 'public', trust: 'untrusted', source: 'user-input' },
+        { content: 'Quiero revisar mi presupuesto personal.', classification: 'public', trust: 'untrusted', source: 'user-input' },
       ],
     });
     expect(decision.allowed).toBe(false);
