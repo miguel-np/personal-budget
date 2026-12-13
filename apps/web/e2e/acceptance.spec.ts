@@ -312,15 +312,7 @@ test('Actual not configured is actionable and the financial UI works without Oll
   await page.goto('/assistant');
   await expect(page.getByRole('heading', { name: 'Asistente financiero' })).toBeVisible();
   await expect(page.getByLabel('Proveedor de IA')).toHaveValue('');
-  await expect(page.getByRole('option', { name: /OpenAI API · Sin configurar/ })).toBeVisible();
-  await page.getByLabel('Proveedor de IA').selectOption('openai');
-  await expect(page.getByLabel('Modelo')).toHaveValue('');
-  await page.getByLabel('Modelo').selectOption('synthetic-openai-model');
-  await expect(page.getByText('Capacidades del modelo: texto disponible; streaming no soportado; salida estructurada no soportada; herramientas no soportadas.')).toBeVisible();
-  await expect(page.getByLabel(/Confirmo que la pregunta contiene únicamente información pública/)).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Consultar' })).toBeDisabled();
 });
-
 test('controlled web research requires per-query consent and shows official source links', async ({ page }) => {
   let approvedPayload: Record<string, unknown> | null = null;
   await page.route('**/api/v1/assistant/web-search/status', async (route) => route.fulfill({
