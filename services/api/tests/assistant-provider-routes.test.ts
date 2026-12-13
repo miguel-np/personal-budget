@@ -138,8 +138,8 @@ describe('AI provider routes', () => {
     const payload = { provider: 'openai', model: 'synthetic-openai-model', publicDataConfirmed: true, question: 'Explica un concepto público.' };
     const first = app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload });
     const second = app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload });
-    const third = app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload });
-    const thirdResponse = await third;
+    await vi.waitFor(() => expect(openAi.generateText).toHaveBeenCalledTimes(2));
+    const thirdResponse = await app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload });
 
     expect(thirdResponse.statusCode).toBe(429);
     expect(thirdResponse.headers['retry-after']).toBe('1');
