@@ -313,6 +313,11 @@ test('Actual not configured is actionable and the financial UI works without Oll
   await expect(page.getByRole('heading', { name: 'Asistente financiero' })).toBeVisible();
   await expect(page.getByLabel('Proveedor de IA')).toHaveValue('');
   await expect(page.getByRole('option', { name: /OpenAI API · Sin configurar/ })).toBeVisible();
+  await page.getByLabel('Proveedor de IA').selectOption('openai');
+  await expect(page.getByLabel('Modelo')).toHaveValue('');
+  await page.getByLabel('Modelo').selectOption('synthetic-openai-model');
+  await expect(page.getByLabel(/Confirmo que la pregunta contiene únicamente información pública/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Consultar' })).toBeDisabled();
 });
 
 test('controlled web research requires per-query consent and shows official source links', async ({ page }) => {
