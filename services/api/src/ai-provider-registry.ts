@@ -1,5 +1,5 @@
 import type { AiProviderAdapter, AiProviderCapabilities, AiProviderId, AiProviderStatus, ProviderGenerationRequest, ProviderGenerationResult } from './ai-provider.js';
-import { AiProviderUnavailableError } from './ai-provider.js';
+import { AiProviderCancelledError, AiProviderUnavailableError } from './ai-provider.js';
 import type { LocalAiClient } from './local-ai.js';
 
 const LOCAL_CAPABILITIES: AiProviderCapabilities = {
@@ -69,6 +69,7 @@ export class AiProviderRegistry {
       try {
         return await provider.status(signal);
       } catch {
+        if (signal?.aborted) throw new AiProviderCancelledError();
         return {
           id: provider.id,
           label: provider.label,
