@@ -37,7 +37,7 @@ describe('local API', () => {
   it('reports the assistant disabled without contacting Ollama by default', async () => {
     const app = await createTestApp();
     const status = await app.inject({ method: 'GET', url: '/api/v1/assistant/status' });
-    const chat = await app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload: { provider: 'ollama', question: 'Resume octubre', startDate: '2026-10-01', endDate: '2026-10-31' } });
+    const chat = await app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload: { provider: 'ollama', model: 'synthetic-model', question: 'Resume octubre', startDate: '2026-10-01', endDate: '2026-10-31' } });
     expect(status.statusCode).toBe(200);
     expect(status.json()).toMatchObject({ enabled: false, status: 'disabled' });
     expect(chat.statusCode).toBe(503);
@@ -52,7 +52,7 @@ describe('local API', () => {
       capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
       status: vi.fn(async () => ({
         id: 'openai' as const, label: 'OpenAI API', status: 'available' as const,
-        configured: true, model: 'synthetic-openai-model',
+        configured: true, model: 'synthetic-openai-model', models: ['synthetic-openai-model'],
         capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
       })),
       generateText: vi.fn(async (request: ProviderGenerationRequest) => {
@@ -70,12 +70,13 @@ describe('local API', () => {
     });
     const noConfirmation = await app.inject({
       method: 'POST', url: '/api/v1/assistant/chat',
-      payload: { provider: 'openai', question: 'Explica el concepto de presupuesto.' },
+      payload: { provider: 'openai', model: 'synthetic-openai-model', question: 'Explica el concepto de presupuesto.' },
     });
     const response = await app.inject({
       method: 'POST', url: '/api/v1/assistant/chat',
       payload: {
         provider: 'openai',
+        model: 'synthetic-openai-model',
         publicDataConfirmed: true,
         question: 'Explica públicamente la diferencia entre presupuesto y gasto.',
       },
@@ -84,7 +85,7 @@ describe('local API', () => {
     expect(status.json()).toMatchObject({
       defaultProvider: null,
       selectionRequired: true,
-      providers: [{ id: 'openai', status: 'available', model: 'synthetic-openai-model' }],
+      providers: [{ id: 'openai', status: 'available', model: 'synthetic-openai-model', models: ['synthetic-openai-model'] }],
     });
     expect(noProvider.statusCode).toBe(400);
     expect(noConfirmation.statusCode).toBe(400);
@@ -113,7 +114,7 @@ describe('local API', () => {
       capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
       status: vi.fn(async () => ({
         id: 'openai' as const, label: 'OpenAI API', status: 'available' as const,
-        configured: true, model: 'synthetic-openai-model',
+        configured: true, model: 'synthetic-openai-model', models: ['synthetic-openai-model'],
         capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
       })),
       generateText: vi.fn(async () => ({
@@ -126,6 +127,7 @@ describe('local API', () => {
     }, undefined, registry);
     const payload = {
       provider: 'openai',
+      model: 'synthetic-openai-model',
       publicDataConfirmed: true,
       question: 'Explica un concepto público.',
     };
@@ -153,7 +155,7 @@ describe('local API', () => {
       capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
       status: vi.fn(async () => ({
         id: 'openai' as const, label: 'OpenAI API', status: 'available' as const,
-        configured: true, model: 'synthetic-openai-model',
+        configured: true, model: 'synthetic-openai-model', models: ['synthetic-openai-model'],
         capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
       })),
       generateText: vi.fn(async () => {
@@ -162,7 +164,7 @@ describe('local API', () => {
       }),
     };
     const app = await createTestApp(createRepository(), config, undefined, new AiProviderRegistry([openAi]));
-    const payload = { provider: 'openai', publicDataConfirmed: true, question: 'Explica un concepto público.' };
+    const payload = { provider: 'openai', model: 'synthetic-openai-model', publicDataConfirmed: true, question: 'Explica un concepto público.' };
     const first = app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload });
     const second = app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload });
     const third = app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload });
