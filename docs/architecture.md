@@ -75,7 +75,7 @@ El módulo `services/api/src/privacy-policy.ts` aplica una política de salida a
 
 ### Selección de proveedor y modelo
 
-No existe proveedor ni modelo predeterminado en la interfaz. `GET /api/v1/assistant/status` enumera proveedores, modelos configurados y capacidades sin realizar llamadas de diagnóstico a OpenAI. La ruta de chat exige `provider` y `model` explícitos; el backend comprueba el modelo contra la allowlist de configuración y no hay fallback. Ollama procesa análisis financiero local con su modelo configurado. OpenAI solo acepta una pregunta pública confirmada y su ruta no consulta repositorios, Actual ni `finance-core`. En esta versión ambos adaptadores declaran generación de texto solamente; streaming, salida estructurada y tool calling permanecen desactivados hasta implementarse y probarse en cada adaptador.
+No existe proveedor ni modelo predeterminado en la interfaz. `GET /api/v1/assistant/status` enumera proveedores, modelos configurados y capacidades por modelo sin realizar llamadas de diagnóstico a OpenAI. `configured` indica modelo permitido y clave disponible; `available` indica una respuesta completada con éxito durante el proceso actual, no una prueba de conectividad en tiempo real. La ruta de chat exige `provider` y `model` explícitos; el backend comprueba el modelo contra la allowlist de configuración y no hay fallback. Ollama procesa análisis financiero local con su modelo configurado. OpenAI solo acepta una pregunta pública confirmada y su ruta no consulta repositorios, Actual ni `finance-core`. En esta versión ambos adaptadores declaran generación de texto solamente; streaming, salida estructurada y tool calling permanecen desactivados hasta implementarse y probarse en cada adaptador.
 
 ### Chat financiero
 
