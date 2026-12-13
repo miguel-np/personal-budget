@@ -149,6 +149,23 @@ interface ValidatedPrivacyRequest {
   readonly segments: readonly PrivacySegment[];
 }
 
+function isValidOptionalPurpose(value: unknown): boolean {
+  return value === undefined ||
+    (typeof value === 'string' && value.trim().length > 0 && value.length <= 120);
+}
+
+function isValidOptionalLineage(value: unknown): boolean {
+  return value === undefined || (
+    Array.isArray(value) &&
+    value.length <= MAX_SEGMENTS &&
+    value.every((source) => typeof source === 'string' && VALID_SOURCES.has(source))
+  );
+}
+
+function hasRequiredLineage(source: unknown, lineage: unknown): boolean {
+  return source !== 'backend-derived' || (Array.isArray(lineage) && lineage.length > 0);
+}
+
 function isPrivacySegment(value: unknown): value is PrivacySegment {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const segment = value as Record<string, unknown>;
@@ -156,13 +173,9 @@ function isPrivacySegment(value: unknown): value is PrivacySegment {
     (segment.classification === undefined || typeof segment.classification === 'string') &&
     (segment.trust === 'trusted' || segment.trust === 'untrusted') &&
     typeof segment.source === 'string' && VALID_SOURCES.has(segment.source) &&
-    (segment.purpose === undefined || (typeof segment.purpose === 'string' && segment.purpose.trim().length > 0 && segment.purpose.length <= 120)) &&
-    (segment.derivedFrom === undefined || (
-      Array.isArray(segment.derivedFrom) &&
-      segment.derivedFrom.length <= MAX_SEGMENTS &&
-      segment.derivedFrom.every((source) => typeof source === 'string' && VALID_SOURCES.has(source))
-    )) &&
-    (segment.source !== 'backend-derived' || (Array.isArray(segment.derivedFrom) && segment.derivedFrom.length > 0));
+    isValidOptionalPurpose(segment.purpose) &&
+    isValidOptionalLineage(segment.derivedFrom) &&
+    hasRequiredLineage(segment.source, segment.derivedFrom);
 }
 
 function validatePrivacyRequest(candidate: unknown): ValidatedPrivacyRequest | undefined {
