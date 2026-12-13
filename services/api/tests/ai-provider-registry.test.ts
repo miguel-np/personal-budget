@@ -26,7 +26,7 @@ function adapter(id: 'ollama' | 'openai', overrides: Partial<AiProviderAdapter> 
     status: vi.fn(async () => status),
     generateText: vi.fn(async () => ({
       provider: id,
-      model: status.models[0]!,
+      model: status.models[0]!.id,
       text: 'Respuesta sintética.',
     })),
     ...overrides,
