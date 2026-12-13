@@ -175,6 +175,7 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
       });
     } catch {
       if (signal.aborted && callerSignal?.aborted) throw new AiProviderCancelledError();
+      this.validatedModels.delete(model);
       throw new AiProviderUnavailableError();
     }
     if (response.status === 429) throw new AiProviderBusyError();
@@ -189,11 +190,18 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
       payload = JSON.parse(body) as OpenAiResponsesPayload;
     } catch {
       if (signal.aborted && callerSignal?.aborted) throw new AiProviderCancelledError();
+      this.validatedModels.delete(model);
       throw new AiProviderUnavailableError();
     }
-    if (payload.status !== 'completed') throw new AiProviderUnavailableError();
+    if (payload.status !== 'completed') {
+      this.validatedModels.delete(model);
+      throw new AiProviderUnavailableError();
+    }
     const text = outputText(payload);
-    if (!text || text.length > 32_000) throw new AiProviderUnavailableError();
+    if (!text || text.length > 32_000) {
+      this.validatedModels.delete(model);
+      throw new AiProviderUnavailableError();
+    }
     const usage = safeUsage(payload);
     this.validatedModels.add(model);
     return {
