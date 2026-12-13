@@ -183,6 +183,29 @@ describe('OpenAI Responses provider', () => {
     await expect(incomplete.generateText(publicRequest)).rejects.toBeInstanceOf(AiProviderUnavailableError);
   });
 
+  it('aborts an in-flight HTTP request when the caller cancels', async () => {
+    let abortReceived = false;
+    const fetcher = vi.fn<typeof fetch>(async (_input, init) => new Promise<Response>((_resolve, reject) => {
+      const signal = init?.signal;
+      if (!signal) throw new Error('Expected an abort signal.');
+      signal.addEventListener('abort', () => {
+        abortReceived = true;
+        reject(new DOMException('Aborted', 'AbortError'));
+      }, { once: true });
+    }));
+    const provider = new OpenAiResponsesProvider(config, fetcher);
+    const controller = new AbortController();
+    const pending = provider.generateText(publicRequest, controller.signal);
+    await Promise.resolve();
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({
+      name: 'AiProviderCancelledError',
+      message: 'The AI request was cancelled.',
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(abortReceived).toBe(true);
+  });
+
   it('rejects oversized upstream responses before parsing their body', async () => {
     const fetcher = vi.fn<typeof fetch>(async () =>
       new Response('ignored', { status: 200, headers: { 'content-length': String(300 * 1024) } }));
