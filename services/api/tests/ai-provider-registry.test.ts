@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { AiProviderRegistry, OllamaProviderAdapter } from '../src/ai-provider-registry.js';
+import { AiProviderRegistry } from '../src/ai-provider-registry.js';
 import { AiProviderCancelledError, AiProviderUnavailableError } from '../src/ai-provider.js';
 import type { AiProviderAdapter, AiProviderStatus } from '../src/ai-provider.js';
 
