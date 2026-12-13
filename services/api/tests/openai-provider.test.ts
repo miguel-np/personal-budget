@@ -14,6 +14,7 @@ const config: OpenAiProviderConfig = {
 
 const publicRequest: ProviderGenerationRequest = {
   purpose: 'public-product-explanation',
+  model: 'synthetic-model',
   instructions: 'Explica el contenido público de forma neutral.',
   segments: [{
     content: 'Explica la diferencia general entre presupuesto y gasto.',
