@@ -17,7 +17,7 @@ interface ProviderStatus {
   status: 'available' | 'configured' | 'disabled' | 'not_configured' | 'model_missing' | 'unavailable';
   configured: boolean;
   model?: string;
-  models: readonly string[];
+  models: readonly { id: string; status: 'available' | 'configured' | 'model_missing' | 'unavailable'; capabilities: { textGeneration: boolean; streaming: boolean; structuredOutput: boolean; toolCalling: boolean } }[];
   capabilities: {
     textGeneration: boolean;
     streaming: boolean;
@@ -109,7 +109,10 @@ export function AssistantPanel({ currency }: { currency: string }) {
     () => status?.providers.find((item) => item.id === provider),
     [provider, status],
   );
-  const selectedProviderReady = selectedProvider?.status === 'available' || (provider === 'openai' && selectedProvider?.status === 'configured');
+  const selectedModel = selectedProvider?.models.find((item) => item.id === model);
+  const selectedProviderReady = provider === 'ollama'
+    ? selectedModel?.status === 'available'
+    : selectedModel?.status === 'configured' || selectedModel?.status === 'available';
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -184,7 +187,11 @@ export function AssistantPanel({ currency }: { currency: string }) {
                 required
               >
                 <option value="">Selecciona un modelo</option>
-                {(selectedProvider?.models ?? []).map((item) => <option key={item} value={item}>{item}</option>)}
+                {(selectedProvider?.models ?? []).map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.id} · {providerStatusLabel(item.status)}
+                  </option>
+                ))}
               </select>
             </label>
           ) : null}
@@ -228,9 +235,9 @@ export function AssistantPanel({ currency }: { currency: string }) {
                 ? provider === 'openai'
                   ? 'OpenAI no está configurado. Añade OPENAI_API_KEY y OPENAI_MODEL en .env; nunca compartas la clave.'
                   : 'Activa AI_ENABLED, configura OLLAMA_MODEL y arranca Ollama en el mismo entorno local.'
-                : selectedProvider?.status === 'model_missing'
+                : selectedModel?.status === 'model_missing'
                   ? 'El modelo configurado no está instalado en Ollama. Descárgalo localmente o configura otro modelo.'
-                  : selectedProvider?.status === 'configured'
+                  : selectedModel?.status === 'configured'
                     ? 'Configurado. La conexión se comprobará al enviar esta consulta; no se realiza ninguna llamada automática al abrir esta pantalla.'
                     : 'El proveedor no está disponible. Comprueba su configuración y vuelve a intentarlo.'}
             </p>
