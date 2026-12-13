@@ -11,10 +11,20 @@ export interface AiProviderCapabilities {
   readonly toolCalling: boolean;
 }
 
+export type AiCapabilitySupport = 'supported' | 'unsupported' | 'unverified';
+export type AiAdvancedCapability = 'streaming' | 'structuredOutput' | 'toolCalling';
+export interface AiCapabilityVerification {
+  readonly streaming: AiCapabilitySupport;
+  readonly structuredOutput: AiCapabilitySupport;
+  readonly toolCalling: AiCapabilitySupport;
+}
+
 export interface AiProviderModelStatus {
   readonly id: string;
   readonly status: 'available' | 'configured' | 'model_missing' | 'unavailable';
+  /** True only after a capability has been verified for this model. */
   readonly capabilities: AiProviderCapabilities;
+  readonly capabilitySupport: AiCapabilityVerification;
 }
 
 export interface AiProviderStatus {

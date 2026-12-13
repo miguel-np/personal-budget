@@ -9,6 +9,11 @@ const capabilities = {
   structuredOutput: false,
   toolCalling: false,
 } as const;
+const capabilitySupport = {
+  streaming: 'unverified' as const,
+  structuredOutput: 'unverified' as const,
+  toolCalling: 'unverified' as const,
+};
 
 function adapter(id: 'ollama' | 'openai', overrides: Partial<AiProviderAdapter> = {}): AiProviderAdapter {
   const status: AiProviderStatus = {
@@ -16,7 +21,7 @@ function adapter(id: 'ollama' | 'openai', overrides: Partial<AiProviderAdapter> 
     label: id === 'ollama' ? 'Ollama local' : 'OpenAI API',
     status: 'configured',
     configured: true,
-    models: [{ id: id === 'ollama' ? 'local-model' : 'remote-model', status: 'configured', capabilities }],
+    models: [{ id: id === 'ollama' ? 'local-model' : 'remote-model', status: 'configured', capabilities, capabilitySupport }],
     capabilities,
   };
   return {
@@ -40,7 +45,7 @@ describe('AI provider registry', () => {
     await expect(registry.status()).resolves.toMatchObject({
       defaultProvider: null,
       selectionRequired: true,
-      providers: [{ id: 'openai', models: [{ id: 'remote-model', status: 'configured', capabilities }], status: 'configured' }],
+      providers: [{ id: 'openai', models: [{ id: 'remote-model', status: 'configured', capabilities, capabilitySupport }], status: 'configured' }],
     });
     expect(() => registry.get('ollama')).toThrow(AiProviderUnavailableError);
   });
