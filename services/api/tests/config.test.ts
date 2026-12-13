@@ -58,12 +58,11 @@ describe('loadConfig', () => {
   });
 
   it('keeps OpenAI unconfigured by default and validates optional backend credentials', () => {
-    expect(loadConfig({})).toMatchObject({
-      openAiApiKey: undefined,
-      openAiModel: undefined,
-      openAiModels: [],
-      openAiTimeoutMs: 45_000,
-    });
+    const defaults = loadConfig({});
+    expect(defaults).not.toHaveProperty('openAiApiKey');
+    expect(defaults).not.toHaveProperty('openAiModel');
+    expect(defaults.openAiModels).toEqual([]);
+    expect(defaults.openAiTimeoutMs).toBe(45_000);
     expect(loadConfig({
       OPENAI_API_KEY: '  synthetic-api-key  ',
       OPENAI_MODEL: '  synthetic-model  ',
@@ -75,9 +74,9 @@ describe('loadConfig', () => {
       openAiModels: ['synthetic-model-2', 'synthetic-model-3', 'synthetic-model'],
       openAiTimeoutMs: 60_000,
     });
-    expect(loadConfig({ OPENAI_API_KEY: '', OPENAI_MODEL: '' })).toMatchObject({
-      openAiApiKey: undefined, openAiModel: undefined,
-    });
+    const emptyCredentials = loadConfig({ OPENAI_API_KEY: '', OPENAI_MODEL: '' });
+    expect(emptyCredentials.openAiApiKey).toBeUndefined();
+    expect(emptyCredentials.openAiModel).toBeUndefined();
     for (const value of ['0', '121', '1.5', 'NaN']) {
       expect(() => loadConfig({ OPENAI_REQUEST_TIMEOUT_SECONDS: value })).toThrow();
     }
