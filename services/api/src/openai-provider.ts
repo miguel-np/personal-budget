@@ -68,6 +68,7 @@ function safeUsage(payload: OpenAiResponsesPayload): { inputTokens: number; outp
 export interface OpenAiProviderConfig {
   readonly apiKey?: string;
   readonly model?: string;
+  readonly models?: readonly string[];
   readonly timeoutMs: number;
   readonly maxContextChars: number;
 }
@@ -83,7 +84,11 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
   };
 
   private readonly fetcher: typeof fetch;
-  private validated = false;
+  private readonly validatedModels = new Set<string>();
+
+  private get configuredModels(): readonly string[] {
+    return [...new Set([...(this.config.models ?? []), ...(this.config.model ? [this.config.model] : [])])];
+  }
 
   public constructor(private readonly config: OpenAiProviderConfig, fetcher: typeof fetch = fetch) {
     this.fetcher = fetcher;
@@ -97,17 +102,22 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
 
   public async status(callerSignal?: AbortSignal): Promise<AiProviderStatus> {
     if (callerSignal?.aborted) throw new AiProviderCancelledError();
-    if (!this.config.apiKey || !this.config.model) {
-      return { id: this.id, label: this.label, status: 'not_configured', configured: false, capabilities: this.capabilities };
+    const models = this.configuredModels;
+    if (!this.config.apiKey || models.length === 0) {
+      return {
+        id: this.id, label: this.label, status: 'not_configured', configured: false,
+        models, capabilities: this.capabilities,
+      };
     }
     // Status checks never contact OpenAI. A remote request is made only after
-    // the user selects this provider and submits an explicitly public question.
+    // the user selects this provider/model and submits an explicitly public question.
     return {
       id: this.id,
       label: this.label,
-      status: this.validated ? 'available' : 'configured',
+      status: this.validatedModels.size > 0 ? 'available' : 'configured',
       configured: true,
-      model: this.config.model,
+      ...(models.length === 1 ? { model: models[0] } : {}),
+      models,
       capabilities: this.capabilities,
     };
   }
@@ -116,7 +126,8 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
     request: ProviderGenerationRequest,
     callerSignal?: AbortSignal,
   ): Promise<ProviderGenerationResult> {
-    if (!this.config.apiKey || !this.config.model) throw new AiProviderUnavailableError();
+    const model = request.model ?? (this.configuredModels.length === 1 ? this.configuredModels[0] : undefined);
+    if (!this.config.apiKey || !model || !this.configuredModels.includes(model)) throw new AiProviderUnavailableError();
     if (callerSignal?.aborted) throw new AiProviderCancelledError();
     if (request.instructions.trim().length === 0 || request.instructions.length > 4_000 ||
         request.purpose.trim().length === 0 || request.purpose.length > 120 ||
@@ -149,7 +160,7 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
         redirect: 'error',
         signal,
         body: JSON.stringify({
-          model: this.config.model,
+          model,
           instructions: request.instructions,
           input,
           max_output_tokens: request.maxOutputTokens,
@@ -163,7 +174,7 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
     }
     if (response.status === 429) throw new AiProviderBusyError();
     if (!response.ok) {
-      this.validated = false;
+      this.validatedModels.delete(model);
       throw new AiProviderUnavailableError();
     }
 
@@ -179,10 +190,10 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
     const text = outputText(payload);
     if (!text || text.length > 32_000) throw new AiProviderUnavailableError();
     const usage = safeUsage(payload);
-    this.validated = true;
+    this.validatedModels.add(model);
     return {
       provider: this.id,
-      model: this.config.model,
+      model,
       text,
       ...(usage ? { usage } : {}),
     };
