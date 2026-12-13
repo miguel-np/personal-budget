@@ -204,6 +204,7 @@ function OpenAiGuidance({
   return (
     <>
       <p className="setting-hint">OpenAI solo recibe el texto de tu pregunta. Esta ruta no consulta Actual, movimientos, cuentas, informes, documentos ni estado del proyecto.</p>
+      <p className="section-footnote">Destino: OpenAI (servicio cloud). Finalidad: explicación general. Contenido transmitido: el texto completo de la pregunta que envíes. Clasificación declarada: pública o sintética; confianza: entrada no confiable. No se adjunta contexto financiero.</p>
       <p className="section-footnote">Modelo cloud seleccionado: {model || 'pendiente'}.</p>
       <label className="field-label">
         <input type="checkbox" checked={confirmed} onChange={(event) => onConfirm(event.currentTarget.checked)} />

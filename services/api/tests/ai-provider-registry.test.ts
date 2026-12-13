@@ -45,6 +45,19 @@ describe('AI provider registry', () => {
     expect(() => registry.get('ollama')).toThrow(AiProviderUnavailableError);
   });
 
+  it('enforces task-specific provider allowlists without cloud fallback for financial tasks', () => {
+    const local = adapter('ollama');
+    const remote = adapter('openai');
+    const registry = new AiProviderRegistry([local, remote]);
+
+    expect(registry.getForTask('public-assistant', 'openai')).toBe(remote);
+    expect(registry.getForTask('financial-assistant', 'ollama')).toBe(local);
+    expect(() => registry.getForTask('financial-assistant', 'openai')).toThrow(AiProviderUnavailableError);
+    expect(() => registry.getForTask('savings-planning', 'openai')).toThrow(AiProviderUnavailableError);
+    expect(() => registry.getForTask('category-classification', 'openai')).toThrow(AiProviderUnavailableError);
+    expect(() => registry.getForTask('web-research', 'openai')).toThrow(AiProviderUnavailableError);
+  });
+
   it('rejects duplicate provider identifiers', () => {
     expect(() => new AiProviderRegistry([adapter('openai'), adapter('openai')]))
       .toThrow('Duplicate AI provider adapter.');

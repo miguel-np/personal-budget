@@ -3,6 +3,21 @@ import { AiProviderCancelledError, AiProviderUnavailableError } from './ai-provi
 import type { LocalAiClient } from './local-ai.js';
 import { generateLocalProviderText } from './local-ai-provider.js';
 
+export type AiTaskId =
+  | 'public-assistant'
+  | 'financial-assistant'
+  | 'savings-planning'
+  | 'category-classification'
+  | 'web-research';
+
+const TASK_PROVIDER_ALLOWLIST: Readonly<Record<AiTaskId, readonly AiProviderId[]>> = Object.freeze({
+  'public-assistant': ['ollama', 'openai'],
+  'financial-assistant': ['ollama'],
+  'savings-planning': ['ollama'],
+  'category-classification': ['ollama'],
+  'web-research': ['ollama'],
+});
+
 const LOCAL_CAPABILITIES: AiProviderCapabilities = {
   textGeneration: true,
   streaming: false,
@@ -63,6 +78,11 @@ export class AiProviderRegistry {
     const adapter = this.providers.get(provider);
     if (!adapter) throw new AiProviderUnavailableError();
     return adapter;
+  }
+
+  public getForTask(task: AiTaskId, provider: AiProviderId): AiProviderAdapter {
+    if (!TASK_PROVIDER_ALLOWLIST[task].includes(provider)) throw new AiProviderUnavailableError();
+    return this.get(provider);
   }
 
   public async status(signal?: AbortSignal): Promise<AiProviderRegistryStatus> {
