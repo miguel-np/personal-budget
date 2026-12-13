@@ -57,7 +57,8 @@ OpenAI no se selecciona automáticamente. Para habilitarlo, añade a `.env`:
 | Variable | Para qué sirve | Valor inicial |
 |---|---|---|
 | `OPENAI_API_KEY` | Clave de API gestionada solo por el backend | Vacío |
-| `OPENAI_MODEL` | Modelo OpenAI que queda incluido automáticamente en la allowlist | Vacío |\n| `OPENAI_MODELS` | Lista separada por comas de hasta 12 modelos OpenAI permitidos para selección explícita | Vacío; se combina con `OPENAI_MODEL` |
+| `OPENAI_MODEL` | Modelo OpenAI que queda incluido automáticamente en la allowlist | Vacío |
+| `OPENAI_MODELS` | Lista separada por comas de hasta 12 modelos OpenAI permitidos para selección explícita | Vacío; se combina con `OPENAI_MODEL` |
 | `OPENAI_REQUEST_TIMEOUT_SECONDS` | Timeout de la petición | `45` (entre `1` y `120`) |
 | `OPENAI_MAX_REQUESTS_PER_MINUTE` | Límite local de solicitudes OpenAI por proceso | `10` (entre `1` y `120`); máximo de dos simultáneas |
 
