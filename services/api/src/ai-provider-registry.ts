@@ -1,6 +1,7 @@
 import type { AiProviderAdapter, AiProviderCapabilities, AiProviderId, AiProviderStatus, ProviderGenerationRequest, ProviderGenerationResult } from './ai-provider.js';
 import { AiProviderCancelledError, AiProviderUnavailableError } from './ai-provider.js';
 import type { LocalAiClient } from './local-ai.js';
+import { generateLocalProviderText } from './local-ai-provider.js';
 
 const LOCAL_CAPABILITIES: AiProviderCapabilities = {
   textGeneration: true,
@@ -36,7 +37,7 @@ export class OllamaProviderAdapter implements AiProviderAdapter {
   }
 
   public generateText(request: ProviderGenerationRequest, signal?: AbortSignal): Promise<ProviderGenerationResult> {
-    return this.client.generateText(request, signal);
+    return generateLocalProviderText(this.client, request, signal);
   }
 }
 
