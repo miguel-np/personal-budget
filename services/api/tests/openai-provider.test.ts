@@ -89,6 +89,31 @@ describe('OpenAI Responses provider', () => {
     expect(JSON.stringify(result)).not.toContain(config.apiKey);
   });
 
+  it('uses only an explicitly selected model from the configured allowlist', async () => {
+    let requestBody: Record<string, unknown> | undefined;
+    const fetcher = vi.fn<typeof fetch>(async (_input, init) => {
+      requestBody = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      return modelResponse();
+    });
+    const provider = new OpenAiResponsesProvider({
+      ...config,
+      model: 'synthetic-model',
+      models: ['synthetic-model', 'synthetic-model-2'],
+    }, fetcher);
+    await expect(provider.status()).resolves.toMatchObject({
+      status: 'configured',
+      models: ['synthetic-model', 'synthetic-model-2'],
+    });
+    const result = await provider.generateText({ ...publicRequest, model: 'synthetic-model-2' });
+    expect(result.model).toBe('synthetic-model-2');
+    expect(requestBody?.model).toBe('synthetic-model-2');
+
+    const before = fetcher.mock.calls.length;
+    await expect(provider.generateText({ ...publicRequest, model: 'unapproved-model' }))
+      .rejects.toBeInstanceOf(AiProviderUnavailableError);
+    expect(fetcher).toHaveBeenCalledTimes(before);
+  });
+
   it('does not contact OpenAI when a private source is relabeled public', async () => {
     const fetcher = vi.fn<typeof fetch>();
     const provider = new OpenAiResponsesProvider(config, fetcher);
