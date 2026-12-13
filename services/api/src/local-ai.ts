@@ -146,6 +146,7 @@ export class LocalAiClient {
   ): Promise<ProviderGenerationResult> {
     if (!this.config.enabled || !this.config.model) throw new LocalAiUnavailableError();
     if (callerSignal?.aborted) throw new LocalAiCancelledError();
+    if (request.model !== this.config.model) throw new LocalAiUnavailableError();
     if (request.instructions.trim().length === 0 || request.instructions.length > 4_000 ||
         request.purpose.trim().length === 0 || request.purpose.length > 120 ||
         !Number.isSafeInteger(request.maxOutputTokens) || request.maxOutputTokens < 1 || request.maxOutputTokens > 1_024 ||
