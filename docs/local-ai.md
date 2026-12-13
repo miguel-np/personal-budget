@@ -14,8 +14,11 @@ OpenAI solo recibe el texto de la pregunta cuando el usuario lo selecciona y con
 
 ## Selección y capacidades
 
-- `GET /api/v1/assistant/status` informa de proveedores, capacidades y configuración sin elegir uno automáticamente.
-- Ollama y OpenAI implementan texto; esta versión no declara streaming, salida estructurada ni tool calling en el contrato de proveedor común.
+- La interfaz exige elegir proveedor y modelo en cada consulta. No hay proveedor predeterminado ni fallback automático.
+- Ollama muestra el único modelo local configurado en `OLLAMA_MODEL`; OpenAI ofrece únicamente los modelos enumerados en `OPENAI_MODEL` y `OPENAI_MODELS` (allowlist de hasta 12 identificadores únicos).
+- El backend rechaza modelos no incluidos en la lista configurada, aunque el navegador los envíe directamente.
+- `GET /api/v1/assistant/status` informa de proveedores, modelos y capacidades sin elegir uno automáticamente.
+- Ollama y OpenAI implementan generación de texto. Streaming, salida estructurada y tool calling se declaran como no soportados en esta primera versión; no se infiere su disponibilidad solo por el nombre del modelo.
 - El adaptador OpenAI utiliza Responses API, destino HTTPS fijo, `store:false`, límites de respuesta y errores saneados. Su estado es pasivo y solo valida la conexión cuando se envía una consulta.
 - Las claves API se configuran únicamente en `.env` y nunca se devuelven a la web ni se registran.
 - No hay fallback entre proveedores.
