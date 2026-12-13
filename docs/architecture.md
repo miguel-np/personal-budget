@@ -73,9 +73,9 @@ Cada segmento transporta dos ejes independientes: confidencialidad (`public`, `s
 
 El módulo `services/api/src/privacy-policy.ts` aplica una política de salida antes de las inferencias locales y las salidas remotas. Los secretos se bloquean para cualquier modelo. Las fuentes internas financieras/documentales/configuración no pueden reclasificarse como públicas. Cloud solo puede recibir segmentos de entrada de usuario explícitamente declarados públicos o sintéticos que superen comprobaciones adicionales de identificadores/secretos. Esta capa es un gate, no un servicio de anonimización; no promete detección completa.
 
-### Selección de proveedor
+### Selección de proveedor y modelo
 
-No existe proveedor predeterminado. `GET /api/v1/assistant/status` enumera proveedores y capacidades sin realizar llamadas de diagnóstico a OpenAI. La ruta de chat exige `provider` explícito; no hay fallback. Ollama procesa análisis financiero local. OpenAI solo acepta una pregunta pública confirmada y su ruta no consulta repositorios, Actual ni `finance-core`.
+No existe proveedor ni modelo predeterminado en la interfaz. `GET /api/v1/assistant/status` enumera proveedores, modelos configurados y capacidades sin realizar llamadas de diagnóstico a OpenAI. La ruta de chat exige `provider` y `model` explícitos; el backend comprueba el modelo contra la allowlist de configuración y no hay fallback. Ollama procesa análisis financiero local con su modelo configurado. OpenAI solo acepta una pregunta pública confirmada y su ruta no consulta repositorios, Actual ni `finance-core`. En esta versión ambos adaptadores declaran generación de texto solamente; streaming, salida estructurada y tool calling permanecen desactivados hasta implementarse y probarse en cada adaptador.
 
 ### Chat financiero
 
