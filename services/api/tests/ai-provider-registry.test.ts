@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AiProviderRegistry, OllamaProviderAdapter } from '../src/ai-provider-registry.js';
-import { AiProviderUnavailableError } from '../src/ai-provider.js';
+import { AiProviderCancelledError, AiProviderUnavailableError } from '../src/ai-provider.js';
 import type { AiProviderAdapter, AiProviderStatus } from '../src/ai-provider.js';
 
 const capabilities = {
@@ -48,6 +48,19 @@ describe('AI provider registry', () => {
   it('rejects duplicate provider identifiers', () => {
     expect(() => new AiProviderRegistry([adapter('openai'), adapter('openai')]))
       .toThrow('Duplicate AI provider adapter.');
+  });
+
+  it('preserves caller cancellation rather than converting it to unavailable', async () => {
+    const controller = new AbortController();
+    const pendingAdapter = adapter('openai', {
+      status: vi.fn(async (signal?: AbortSignal) => new Promise<AiProviderStatus>((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(new AiProviderCancelledError()), { once: true });
+      })),
+    });
+    const registry = new AiProviderRegistry([pendingAdapter]);
+    const pending = registry.status(controller.signal);
+    controller.abort();
+    await expect(pending).rejects.toBeInstanceOf(AiProviderCancelledError);
   });
 
   it('reports provider status failures without leaking exception messages', async () => {
