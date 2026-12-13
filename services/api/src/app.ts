@@ -6,6 +6,7 @@ import { z } from 'zod';
 import type { AppConfig } from './config.js';
 import { apiContentSecurityPolicy } from './request-boundary.js';
 import { LocalAiClient } from './local-ai.js';
+import type { AiProviderRegistry as AiProviderRegistryType } from './ai-provider-registry.js';
 import { createAiProviderRuntime } from './ai-provider-runtime.js';
 import { SearXNGSearchProvider } from './web-search.js';
 import type { WebSearchProvider } from './web-search.js';
@@ -49,7 +50,7 @@ export interface AppDependencies {
   /** Test seam; production defaults to the configured SearXNG provider. */
   readonly webSearchProvider?: WebSearchProvider;
   /** Test seam for provider contracts; production uses the configured local/cloud adapters. */
-  readonly aiProviderRegistry?: import('./ai-provider-registry.js').AiProviderRegistry;
+  readonly aiProviderRegistry?: AiProviderRegistryType;
   readonly activeBudgetMetadata?: () => Promise<ActiveBudgetMetadata>;
   readonly budgetContext?: BudgetContextManager;
 }
