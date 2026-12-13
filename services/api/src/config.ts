@@ -120,6 +120,10 @@ const EnvironmentSchema = z.object({
   OPENAI_API_KEY: z.preprocess((value) => typeof value === 'string' && value.trim() === '' ? undefined : value, z.string().trim().min(1).max(4_096).refine((value) => !hasControlCharacters(value), 'OPENAI_API_KEY must not contain control characters.').optional()),
   OPENAI_MODEL: z.preprocess((value) => typeof value === 'string' && value.trim() === '' ? undefined : value, z.string().trim().min(1).max(128).regex(/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/).optional()),
   OPENAI_MODELS: z.string().max(2_048).default('').transform(parseModelNames),
+  OPENAI_STREAMING_MODELS: z.string().max(2_048).default('').transform(parseModelNames),
+  OPENAI_STRUCTURED_OUTPUT_MODELS: z.string().max(2_048).default('').transform(parseModelNames),
+  OPENAI_TOOL_CALLING_MODELS: z.string().max(2_048).default('').transform(parseModelNames),
+  OLLAMA_STRUCTURED_OUTPUT_MODELS: z.string().max(2_048).default('').transform(parseModelNames),
   OPENAI_REQUEST_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(120).default(45),
   OPENAI_MAX_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).max(120).default(10),
   AI_MAX_CONTEXT_CHARS: z.coerce.number().int().min(512).max(8_000).default(4_000),
@@ -150,6 +154,34 @@ const EnvironmentSchema = z.object({
   BUDGET_CURRENCY: z.string().regex(/^[A-Z]{3}$/).default('EUR'),
   APP_ALLOWED_ORIGINS: z.string().default(DEFAULT_ALLOWED_ORIGINS.join(',')),
   APP_MAGICDNS_ORIGIN: z.string().optional(),
+}).superRefine((value, context) => {
+  const configuredOpenAiModels = new Set([
+    ...value.OPENAI_MODELS,
+    ...(value.OPENAI_MODEL ? [value.OPENAI_MODEL] : []),
+  ]);
+  const openAiCapabilityLists = [
+    value.OPENAI_STREAMING_MODELS,
+    value.OPENAI_STRUCTURED_OUTPUT_MODELS,
+    value.OPENAI_TOOL_CALLING_MODELS,
+  ];
+  for (const models of openAiCapabilityLists) {
+    for (const model of models) {
+      if (!configuredOpenAiModels.has(model)) {
+        context.addIssue({
+          code: 'custom',
+          message: 'OpenAI capability models must be included in OPENAI_MODEL or OPENAI_MODELS.',
+        });
+      }
+    }
+  }
+  for (const model of value.OLLAMA_STRUCTURED_OUTPUT_MODELS) {
+    if (model !== value.OLLAMA_MODEL) {
+      context.addIssue({
+        code: 'custom',
+        message: 'OLLAMA_STRUCTURED_OUTPUT_MODELS must contain only the configured OLLAMA_MODEL.',
+      });
+    }
+  }
 });
 
 export interface AppConfig {
@@ -166,9 +198,13 @@ export interface AppConfig {
   readonly aiCategoryClassificationEnabled: boolean;
   readonly aiCategoryClassificationIncludePayee: boolean;
   readonly ollamaTimeoutMs: number;
+  readonly ollamaStructuredOutputModels: readonly string[];
   readonly openAiApiKey?: string;
   readonly openAiModel?: string;
   readonly openAiModels?: readonly string[];
+  readonly openAiStreamingModels: readonly string[];
+  readonly openAiStructuredOutputModels: readonly string[];
+  readonly openAiToolCallingModels: readonly string[];
   readonly openAiTimeoutMs?: number;
   readonly openAiMaxRequestsPerMinute?: number;
   readonly aiMaxContextChars: number;
@@ -211,9 +247,13 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     aiCategoryClassificationEnabled: parsed.AI_CATEGORY_CLASSIFICATION_ENABLED,
     aiCategoryClassificationIncludePayee: parsed.AI_CATEGORY_CLASSIFICATION_INCLUDE_PAYEE,
     ollamaTimeoutMs: parsed.OLLAMA_REQUEST_TIMEOUT_SECONDS * 1_000,
+    ollamaStructuredOutputModels: parsed.OLLAMA_STRUCTURED_OUTPUT_MODELS,
     ...(normalizedOpenAiApiKey ? { openAiApiKey: normalizedOpenAiApiKey } : {}),
     ...(normalizedOpenAiModel ? { openAiModel: normalizedOpenAiModel } : {}),
     openAiModels: [...new Set([...(parsed.OPENAI_MODELS ?? []), ...(normalizedOpenAiModel ? [normalizedOpenAiModel] : [])])],
+    openAiStreamingModels: parsed.OPENAI_STREAMING_MODELS,
+    openAiStructuredOutputModels: parsed.OPENAI_STRUCTURED_OUTPUT_MODELS,
+    openAiToolCallingModels: parsed.OPENAI_TOOL_CALLING_MODELS,
     openAiTimeoutMs: parsed.OPENAI_REQUEST_TIMEOUT_SECONDS * 1_000,
     openAiMaxRequestsPerMinute: parsed.OPENAI_MAX_REQUESTS_PER_MINUTE,
     aiMaxContextChars: parsed.AI_MAX_CONTEXT_CHARS,
