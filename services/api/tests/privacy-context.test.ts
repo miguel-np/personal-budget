@@ -26,12 +26,12 @@ describe('privacy context lineage', () => {
   it('fails closed for malformed source trust and immutable context metadata', () => {
     expect(() => derivePrivacySegment({
       content: 'Derived',
-      sources: [{ content: 'Untrusted', classification: 'public', trust: 'invalid' as 'trusted', source: 'user-input' }],
+      sources: [{ content: 'Untrusted', classification: 'public', trust: 'invalid' as unknown as 'trusted', source: 'user-input' }],
       purpose: 'summary',
     })).not.toThrow();
     expect(derivePrivacySegment({
       content: 'Derived',
-      sources: [{ content: 'Untrusted', classification: 'public', trust: 'invalid' as 'trusted', source: 'user-input' }],
+      sources: [{ content: 'Untrusted', classification: 'public', trust: 'invalid' as unknown as 'trusted', source: 'user-input' }],
       purpose: 'summary',
     }).trust).toBe('untrusted');
     expect(() => freezePrivacySegments([{
