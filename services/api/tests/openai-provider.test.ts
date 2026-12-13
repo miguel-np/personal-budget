@@ -66,7 +66,9 @@ describe('OpenAI Responses provider', () => {
       return new Response('{}', { status: 404 });
     });
     const provider = new OpenAiResponsesProvider(config, fetcher);
-    await expect(provider.status()).resolves.toMatchObject({ status: 'configured', configured: true });
+    const status = await provider.status();
+    expect(status).toMatchObject({ status: 'configured', configured: true });
+    expect(JSON.stringify(status)).not.toContain(config.apiKey);
     expect(fetcher).not.toHaveBeenCalled();
     const result = await provider.generateText(publicRequest);
 
