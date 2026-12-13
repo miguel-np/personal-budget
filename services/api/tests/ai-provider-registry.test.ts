@@ -1,0 +1,67 @@
+import { describe, expect, it, vi } from 'vitest';
+import { AiProviderRegistry, OllamaProviderAdapter } from '../src/ai-provider-registry.js';
+import { AiProviderUnavailableError } from '../src/ai-provider.js';
+import type { AiProviderAdapter, AiProviderStatus } from '../src/ai-provider.js';
+
+const capabilities = {
+  textGeneration: true,
+  streaming: false,
+  structuredOutput: false,
+  toolCalling: false,
+} as const;
+
+function adapter(id: 'ollama' | 'openai', overrides: Partial<AiProviderAdapter> = {}): AiProviderAdapter {
+  const status: AiProviderStatus = {
+    id,
+    label: id === 'ollama' ? 'Ollama local' : 'OpenAI API',
+    status: 'configured',
+    configured: true,
+    models: [id === 'ollama' ? 'local-model' : 'remote-model'],
+    capabilities,
+  };
+  return {
+    id,
+    label: status.label,
+    capabilities,
+    status: vi.fn(async () => status),
+    generateText: vi.fn(async () => ({
+      provider: id,
+      model: status.models[0]!,
+      text: 'Respuesta sintética.',
+    })),
+    ...overrides,
+  };
+}
+
+describe('AI provider registry', () => {
+  it('requires explicit provider selection and exposes no default', async () => {
+    const openai = adapter('openai');
+    const registry = new AiProviderRegistry([openai]);
+    await expect(registry.status()).resolves.toMatchObject({
+      defaultProvider: null,
+      selectionRequired: true,
+      providers: [{ id: 'openai', models: ['remote-model'], status: 'configured' }],
+    });
+    expect(() => registry.get('ollama')).toThrow(AiProviderUnavailableError);
+  });
+
+  it('rejects duplicate provider identifiers', () => {
+    expect(() => new AiProviderRegistry([adapter('openai'), adapter('openai')]))
+      .toThrow('Duplicate AI provider adapter.');
+  });
+
+  it('reports provider status failures without leaking exception messages', async () => {
+    const broken = adapter('openai', {
+      status: vi.fn(async () => { throw new Error('synthetic-secret-provider-detail'); }),
+    });
+    const registry = new AiProviderRegistry([broken]);
+    const status = await registry.status();
+    expect(status.providers[0]).toMatchObject({
+      id: 'openai',
+      status: 'unavailable',
+      configured: false,
+      models: [],
+    });
+    expect(JSON.stringify(status)).not.toContain('synthetic-secret-provider-detail');
+  });
+});
