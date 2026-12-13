@@ -175,7 +175,7 @@ function validatePrivacyRequest(candidate: unknown): ValidatedPrivacyRequest | u
   }
   if (!input.segments.every(isPrivacySegment)) return undefined;
   if (input.segments.some((segment) => {
-    const purpose = (segment as Record<string, unknown>).purpose;
+    const purpose = (segment as unknown as Record<string, unknown>).purpose;
     return purpose !== undefined && purpose !== input.purpose;
   })) return undefined;
   return { destination: input.destination, segments: input.segments };

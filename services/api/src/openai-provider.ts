@@ -149,7 +149,7 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
     }
     privacyGateway.authorize({
       destination: 'remote',
-      authorization: request.privacyAuthorization,
+      ...(request.privacyAuthorization ? { authorization: request.privacyAuthorization } : {}),
       purpose: request.purpose,
       segments: request.segments,
     });
