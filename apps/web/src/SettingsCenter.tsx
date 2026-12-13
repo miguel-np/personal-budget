@@ -31,6 +31,70 @@ function statusIcon(state: ServiceState['state']): string {
   return state === 'ok' ? 'Disponible' : state === 'configured' ? 'Configurado' : state === 'warning' ? 'No configurado' : state === 'error' ? 'No disponible' : 'Comprobando…';
 }
 
+async function apiServiceState(): Promise<ServiceState> {
+  try {
+    await readStatus('/health');
+    return { label: 'API local', detail: 'El backend responde en el equipo.', state: 'ok' };
+  } catch (error) {
+    return { label: 'API local', detail: error instanceof Error ? error.message : 'No se pudo comprobar la API local.', state: 'error' };
+  }
+}
+
+async function actualServiceState(): Promise<ServiceState> {
+  try {
+    await readStatus('/ready');
+    return { label: 'Actual Budget', detail: 'El adaptador local declara el presupuesto configurado; esto no sustituye una prueba de lectura reciente.', state: 'ok' };
+  } catch {
+    return { label: 'Actual Budget', detail: 'El presupuesto no está configurado o el adaptador no está disponible.', state: 'warning' };
+  }
+}
+
+function localAssistantState(assistant: Record<string, unknown>, ollama?: Record<string, unknown>): ServiceState {
+  const localEnabled = assistant.enabled === true;
+  const localStatus = String(ollama?.status ?? assistant.status ?? 'unknown');
+  const available = localStatus === 'available';
+  return {
+    label: 'Asistente local',
+    detail: !localEnabled ? 'Desactivado. La aplicación financiera funciona sin IA local.' : available ? 'Ollama y el modelo están disponibles en local.' : 'Ollama está activado, pero el modelo local no está disponible.',
+    state: !localEnabled || !available ? 'warning' : 'ok',
+  };
+}
+
+function openAiAssistantState(assistant: Record<string, unknown>, openai?: Record<string, unknown>): ServiceState {
+  const status = String(openai?.status ?? 'not_configured');
+  const limit = String(assistant.openAiRequestLimitPerMinute ?? 10);
+  const detail = status === 'available'
+    ? 'OpenAI ha completado una consulta correctamente. Solo se permiten preguntas públicas/sintéticas; límite local: ' + limit + ' por minuto y 2 simultáneas.'
+    : status === 'configured'
+      ? 'Configurado; se comprueba al seleccionar OpenAI y enviar una consulta. Límite local: ' + limit + ' por minuto y 2 simultáneas.'
+      : status === 'not_configured'
+        ? 'Sin configurar. Añade OPENAI_API_KEY y al menos un modelo en OPENAI_MODEL u OPENAI_MODELS a .env; la clave permanece en backend.'
+        : 'Configurado, pero no se pudo validar la conexión o el modelo.';
+  return { label: 'OpenAI API', detail, state: status === 'available' ? 'ok' : status === 'configured' ? 'configured' : 'warning' };
+}
+
+async function assistantServiceStates(): Promise<ServiceState[]> {
+  try {
+    const assistant = await readStatus('/api/v1/assistant/status');
+    const providers = Array.isArray(assistant.providers) ? assistant.providers as Array<Record<string, unknown>> : [];
+    const ollama = providers.find((item) => item.id === 'ollama');
+    const openai = providers.find((item) => item.id === 'openai');
+    return [localAssistantState(assistant, ollama), openAiAssistantState(assistant, openai)];
+  } catch (error) {
+    return [
+      { label: 'Asistente local', detail: error instanceof Error ? error.message : 'No se pudo consultar el estado del asistente.', state: 'warning' },
+      { label: 'OpenAI API', detail: 'No se pudo consultar el estado del proveedor cloud.', state: 'warning' },
+    ];
+  }
+}
+
+async function collectServiceStates(): Promise<ServiceState[]> {
+  const api = await apiServiceState();
+  const actual = await actualServiceState();
+  const assistants = await assistantServiceStates();
+  return [api, actual, ...assistants];
+}
+
 interface LocalBudgetOption { key: string; name: string; active: boolean }
 function BudgetSwitcher() {
   const [budgets, setBudgets] = useState<LocalBudgetOption[]>([]);
@@ -124,47 +188,7 @@ export function SettingsCenter(props: SettingsCenterProps) {
   const refreshServices = useCallback(async () => {
     setChecking(true);
     setServiceError('');
-    const results: ServiceState[] = [];
-    try {
-      await readStatus('/health');
-      results.push({ label: 'API local', detail: 'El backend responde en el equipo.', state: 'ok' });
-    } catch (error) {
-      results.push({ label: 'API local', detail: error instanceof Error ? error.message : 'No se pudo comprobar la API local.', state: 'error' });
-    }
-    try {
-      await readStatus('/ready');
-      results.push({ label: 'Actual Budget', detail: 'El adaptador local declara el presupuesto configurado; esto no sustituye una prueba de lectura reciente.', state: 'ok' });
-    } catch {
-      results.push({ label: 'Actual Budget', detail: 'El presupuesto no está configurado o el adaptador no está disponible.', state: 'warning' });
-    }
-    try {
-      const assistant = await readStatus('/api/v1/assistant/status');
-      const providers = Array.isArray(assistant.providers) ? assistant.providers as Array<Record<string, unknown>> : [];
-      const ollama = providers.find((item) => item.id === 'ollama');
-      const openai = providers.find((item) => item.id === 'openai');
-      const localEnabled = assistant.enabled === true;
-      const localStatus = String(ollama?.status ?? assistant.status ?? 'unknown');
-      results.push({
-        label: 'Asistente local',
-        detail: !localEnabled ? 'Desactivado. La aplicación financiera funciona sin IA local.' : localStatus === 'available' ? 'Ollama y el modelo están disponibles en local.' : 'Ollama está activado, pero el modelo local no está disponible.',
-        state: !localEnabled ? 'warning' : localStatus === 'available' ? 'ok' : 'warning',
-      });
-      const openAiStatus = String(openai?.status ?? 'not_configured');
-      results.push({
-        label: 'OpenAI API',
-        detail: openAiStatus === 'available'
-          ? 'OpenAI ha completado una consulta correctamente. Solo se permiten preguntas públicas/sintéticas; límite local: ' + String(assistant.openAiRequestLimitPerMinute ?? 10) + ' por minuto y 2 simultáneas.'
-          : openAiStatus === 'configured'
-            ? 'Configurado; se comprueba al seleccionar OpenAI y enviar una consulta. Límite local: ' + String(assistant.openAiRequestLimitPerMinute ?? 10) + ' por minuto y 2 simultáneas.'
-            : openAiStatus === 'not_configured'
-            ? 'Sin configurar. Añade OPENAI_API_KEY y al menos un modelo en OPENAI_MODEL u OPENAI_MODELS a .env; la clave permanece en backend.'
-            : 'Configurado, pero no se pudo validar la conexión o el modelo.',
-        state: openAiStatus === 'available' ? 'ok' : openAiStatus === 'configured' ? 'configured' : 'warning',
-      });
-    } catch (error) {
-      results.push({ label: 'Asistente local', detail: error instanceof Error ? error.message : 'No se pudo consultar el estado del asistente.', state: 'warning' });
-      results.push({ label: 'OpenAI API', detail: 'No se pudo consultar el estado del proveedor cloud.', state: 'warning' });
-    }
+    const results = await collectServiceStates();
     setServices(results);
     if (results[0]?.state === 'error') setServiceError('La API local no responde. Comprueba el proceso local y vuelve a intentarlo.');
     setChecking(false);
