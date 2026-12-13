@@ -201,7 +201,7 @@ describe('local API', () => {
         capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
       })),
       generateText: vi.fn(async () => {
-        if (fail) throw new AiProviderUnavailableError();
+        if (fail) throw new Error('synthetic-openai-upstream-secret-detail');
         return { provider: 'openai' as const, model: 'synthetic-openai-model', text: 'Respuesta pública.' };
       }),
     };
@@ -219,8 +219,9 @@ describe('local API', () => {
     fail = false;
     const recovered = await app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload });
 
-    expect(failed.statusCode).toBe(503);
-    expect(failed.json().error.code).toBe('AI_PROVIDER_UNAVAILABLE');
+    expect(failed.statusCode).toBe(502);
+    expect(failed.json().error.code).toBe('UPSTREAM_FAILURE');
+    expect(failed.body).not.toContain('synthetic-openai-upstream-secret-detail');
     expect(recovered.statusCode).toBe(200);
     expect(openAi.generateText).toHaveBeenCalledTimes(2);
   });
