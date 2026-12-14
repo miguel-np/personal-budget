@@ -69,3 +69,7 @@ El Resumen usa una paleta marfil, petróleo y menta sin cambiar el tema del rest
 Movimientos presenta primero el registro y la importación. Distingue el filtro de la lista del ámbito global de cuentas y ofrece acceso al ámbito en la propia sección. Los importes se alinean en una columna; en pantallas estrechas se desplaza la tabla dentro de su región, no toda la página.
 
 Planificación abre con el flujo de caja y ofrece accesos a deudas y sugerencias. El saldo mínimo, la reserva y sus avisos se leen junto al resultado. Los escenarios se identifican como simulaciones que no guardan movimientos; el detalle y la procedencia siguen disponibles.
+
+## Presupuestos
+
+El balance del mes separa lo asignado, lo gastado y lo que queda por asignar. La tabla prioriza el disponible por categoría, permite buscar o mostrar solo saldos negativos y explica que el disponible de Actual puede incluir arrastres. La edición identifica categoría y periodo antes de guardar en Actual; un error conserva el borrador. La ayuda de las alertas distingue añadir una regla al formulario de guardarla en la aplicación.

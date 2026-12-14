@@ -27,7 +27,7 @@ function dateAfter(days: number): string {
   const date = new Date(); date.setDate(date.getDate() + days);
   return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
 }
-export function BudgetAlertsPanel({ month, currency }: { month: string; currency: string }) {
+export function BudgetAlertsPanel({ month, currency, onCategoryLink }: { month: string; currency: string; onCategoryLink?: (id: string) => void }) {
   const [data, setData] = useState<AlertsData | null>(null);
   const [rules, setRules] = useState<readonly Rule[]>([]);
   const [categoryId, setCategoryId] = useState('');
@@ -112,9 +112,9 @@ export function BudgetAlertsPanel({ month, currency }: { month: string; currency
 
   return (
     <article className="panel planning-panel">
-      <div className="panel-heading"><div><p className="eyebrow">SEGUIMIENTO · #74</p><h3>Alertas presupuestarias locales</h3></div><span className="date-badge">{month}</span></div>
-      <p className="section-footnote">Avisos informativos dentro de la aplicación. No modifican asignaciones ni generan notificaciones externas o procesos residentes.</p>
-      <p className="section-footnote">El presupuesto de Actual está agregado por categoría y no se desglosa por cuenta; las alertas siguen el mismo ámbito global de la pantalla de Presupuestos.</p>
+      <div className="panel-heading"><div><h3>Alertas presupuestarias locales</h3></div><span className="date-badge">{month}</span></div>
+      <p className="section-footnote">Los avisos aparecen aquí al consultar el mes. No modifican asignaciones ni envían notificaciones externas.</p>
+      <details className="budget-alert-help"><summary>¿Cómo se guarda una regla?</summary><p>Elige una categoría, la medida y el umbral. Añade la regla y después pulsa «Guardar reglas» para aplicarla. Las reglas se guardan en esta aplicación, no en Actual Budget.</p></details>
       {data ? <p className="section-footnote">Última evaluación: {new Date(data.evaluatedAt).toLocaleString('es-ES')} · periodo {data.month} · divisa {data.currency}.</p> : null}
       {data ? (
         <>
@@ -172,7 +172,7 @@ export function BudgetAlertsPanel({ month, currency }: { month: string; currency
               <div className="comparison-row" key={alert.eventId}>
                 <div><strong>{alert.categoryName}</strong><span>{alert.message}</span>
                   <span>Asignado: {displayBudgetValue(category?.budgetedMinor)} · Gastado: {displayBudgetValue(category?.spentMinor)} · Disponible: {displayBudgetValue(category?.availableMinor)}</span>
-                  <a href={'#budget-category-' + encodeURIComponent(alert.categoryId)}>Ver detalle en Presupuestos</a>
+                  <a href={'#budget-category-' + encodeURIComponent(alert.categoryId)} onClick={() => onCategoryLink?.(alert.categoryId)}>Ver detalle en Presupuestos</a>
                 </div>
                 <div className="comparison-meta">
                   <span>Observado: {displayObserved(alert)} · Umbral: {thresholdLabel({ id: alert.ruleId, categoryId: alert.categoryId, metric: alert.metric, threshold: alert.threshold, enabled: true }, alert.currency)}</span>

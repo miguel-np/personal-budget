@@ -277,6 +277,10 @@ function StatCard({ label, value, detail, tone = 'default' }: { label: string; v
 
 const APP_SHELL_CLASSES = new Map([['/', 'app-shell summary-shell'], ['/movements', 'app-shell movements-shell']]);
 
+function showEarlyScope(route: string, prioritizeContent: boolean, hasWarning: boolean): boolean {
+  return route !== '/budgets' && (!prioritizeContent || hasWarning);
+}
+
 export function App({ confirm }: { confirm: ConfirmFunction }) {
   const [connection, setConnection] = useState<ConnectionState>('checking');
   const [accounts, setAccounts] = useState<Account[]>([]);
@@ -682,7 +686,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
         {connection === 'connected' && bootLoaded ? (
           <>
 
-            {(!prioritizeContent || accountScope?.warning) ? accountScopeControl : null}
+            {showEarlyScope(route, prioritizeContent, Boolean(accountScope?.warning)) ? accountScopeControl : null}
             {route === '/movements' && movementOperationNotice ? <p className="form-alert success" role="status">{movementOperationNotice}</p> : null}
             {(route === '/' || route === '/reports' || route === '/movements') && (
               <PeriodPanel compact={prioritizeContent} locale={appPreferences.locale} mode={mode} anchor={anchor} customStart={customStart} customEnd={customEnd} period={period}
@@ -836,12 +840,9 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
             )}
 
             {route === '/budgets' && (
-              <>
-                <p className="setting-hint">Los presupuestos y asignaciones de Actual pertenecen al presupuesto completo; el ámbito de cuentas limita el análisis de movimientos, no convierte un presupuesto global en presupuestos por cuenta.</p>
-                <Suspense fallback={<LoadingState />}>
-                  <BudgetPanel currency={currencyPreferences.budgetCurrency ?? 'EUR'} onBudgetUpdated={() => { setRefreshKey((value) => value + 1); }} />
-                </Suspense>
-              </>
+              <Suspense fallback={<LoadingState />}>
+                <BudgetPanel currency={currencyPreferences.budgetCurrency ?? 'EUR'} onBudgetUpdated={() => { setRefreshKey((value) => value + 1); }} />
+              </Suspense>
             )}
 
             {route === '/assistant' && <Suspense fallback={<LoadingState />}><AssistantPanel currency={currency} /></Suspense>}
