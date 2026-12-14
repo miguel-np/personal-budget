@@ -12,7 +12,7 @@ const effective: NodeJS.ProcessEnv = { ...fileValues, ...process.env };
 const checks: Check[] = [];
 const add = (name: string, severity: Severity, detail: string) => checks.push({ name, severity, detail });
 const nodeVersion = process.versions.node;
-add('Node.js', supportsNodeVersion(nodeVersion) ? 'OK' : 'ERROR', supportsNodeVersion(nodeVersion) ? 'versión compatible con la baseline 26.14.0' : 'se requiere Node.js 26.14.0 o superior de la serie 26.x');
+add('Node.js', supportsNodeVersion(nodeVersion) ? 'OK' : 'ERROR', supportsNodeVersion(nodeVersion) ? 'versión compatible con la baseline 26.15.0' : 'se requiere Node.js 26.15.0 o superior de la serie 26.x');
 const npmResult = spawnSync('npm', ['--version'], { encoding: 'utf8', timeout: 5_000, windowsHide: true });
 const npmVersion = npmResult.status === 0 ? npmResult.stdout.trim() : '';
 add('npm', npmVersion && supportsNpmVersion(npmVersion) ? 'OK' : 'ERROR', npmVersion && supportsNpmVersion(npmVersion) ? 'versión compatible' : 'se requiere npm 12.2.3 o superior de la serie 12.x');
