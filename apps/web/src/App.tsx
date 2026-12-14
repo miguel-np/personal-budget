@@ -631,7 +631,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     }));
   }
 
-  const lead = ['/', '/movements', '/planning', '/accounts', '/reports', '/patrimony'].includes(route);
+  const lead = ['/', '/movements', '/planning', '/accounts', '/reports', '/patrimony', '/intelligence'].includes(route);
   const accountScopeControl = <AccountScopePanel accounts={accounts} accountScope={accountScope}
     accountScopeDraft={accountScopeDraft} setAccountScopeDraft={setAccountScopeDraft} accountScopeSaving={accountScopeSaving}
     accountScopeSaveError={accountScopeSaveError} accountScopeSaveNotice={accountScopeSaveNotice} saveAccountScope={saveAccountScope} />;
@@ -682,7 +682,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
         {connection === 'connected' && bootLoaded ? (
           <>
 
-            {showEarlyScope(route, lead, Boolean(accountScope?.warning)) ? accountScopeControl : null}
+            {showEarlyScope(route, lead, !!accountScope?.warning) ? accountScopeControl : null}
             {route === '/movements' && movementOperationNotice ? <p className="form-alert success" role="status">{movementOperationNotice}</p> : null}
             {(route === '/' || route === '/reports' || route === '/movements') && (
               <PeriodPanel compact={lead} locale={appPreferences.locale} mode={mode} anchor={anchor} customStart={customStart} customEnd={customEnd} period={period}
@@ -799,7 +799,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                         onUpdated={(notice, refresh = true) => { setMovementNotice(notice); if (refresh) setRefreshKey((value) => value + 1); }} confirm={confirm}
                       />
                     </Suspense>
-                                        <div className="table-footer"><span>Página {currentPage} de {pageCount} · {transactionTotal} movimientos</span><div className="pagination"><button className="button secondary" type="button" disabled={currentPage <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Anterior</button><button className="button secondary" type="button" disabled={currentPage >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))}>Siguiente</button></div></div>
+                    <div className="table-footer"><span>Página {currentPage} de {pageCount} · {transactionTotal} movimientos</span><div className="pagination"><button className="button secondary" type="button" disabled={currentPage <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Anterior</button><button className="button secondary" type="button" disabled={currentPage >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))}>Siguiente</button></div></div>
                     <p className="section-footnote">La API limita los periodos de consulta a cinco años. Los importes conservan el signo de Actual; los traspasos se muestran en el registro, pero se excluyen de los totales consolidados.</p>
                   </>
                 )}

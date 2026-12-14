@@ -8,10 +8,16 @@ test('financial intelligence exposes evidence and persists review state without 
   await expect(page.getByRole('heading', { name: 'Centro de inteligencia financiera' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Sección no encontrada' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Hay movimientos pendientes de clasificar' })).toBeVisible();
-  await expect(page.getByText(/Fuente: finance-core\.normalizeTransactions/)).toBeVisible();
+  const finding = page.locator('.intelligence-card').filter({ hasText: 'Hay movimientos pendientes de clasificar' });
+  await expect(finding.getByText(/Fuente: finance-core\.normalizeTransactions/)).toBeHidden();
+  const evidence = finding.getByText('Ver evidencia y criterio');
+  await evidence.focus();
+  await evidence.press('Enter');
+  await expect(finding.getByText(/Fuente: finance-core\.normalizeTransactions/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Explicar con IA local' })).toHaveCount(0);
   await page.locator('.intelligence-card').filter({ hasText: 'Hay movimientos pendientes de clasificar' }).getByRole('button', { name: 'Marcar útil' }).click();
   await expect(page.locator('.form-alert.success')).toContainText('Hallazgo marcado como útil.');
+  await expect(page.getByRole('heading', { name: 'Hallazgos', exact: true })).toBeFocused();
   await page.getByLabel('Estado de revisión').selectOption('reviewed');
   await expect(page.getByRole('heading', { name: 'Hay movimientos pendientes de clasificar' })).toBeVisible();
   await expect(page.getByText('Útil confirmado', { exact: true })).toBeVisible();

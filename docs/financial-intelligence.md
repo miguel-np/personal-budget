@@ -16,7 +16,7 @@ Las prioridades consideran impacto, persistencia cuando se puede medir y proximi
 
 ## Periodo y filtros
 
-La interfaz permite cambiar explícitamente las fechas desde/hasta para analizar una ventana, además de filtrar por tipo y estado de revisión. Cambiar las fechas recalcula el intervalo elegido y no altera el periodo predeterminado del resto del dashboard.
+La interfaz muestra el periodo analizado, las cuentas incluidas y la divisa. Puedes cambiar las fechas y filtrar por tipo y estado. Cambiar las fechas recalcula el intervalo sin alterar el periodo del resto de la aplicación. «Mostrar todos los hallazgos» restablece los filtros de tipo y estado sin cambiar las fechas. Abre «Ver evidencia y criterio» en un hallazgo para consultar sus fuentes.
 
 La API pagina los hallazgos con `offset` y `limit` (máximo 100) y admite `reviewStatus` y `findingType`; los filtros se aplican antes de paginar. El centro permite recorrer todas las páginas y conserva las acciones de revisión para hallazgos fuera de la primera. La revisión periódica sigue limitada a 100 y avisa cuando hay más; el resto se consulta en el centro.
 
@@ -24,13 +24,13 @@ La API pagina los hallazgos con `offset` y `limit` (máximo 100) y admite `revie
 
 El ID permanece estable para la misma regla, sujeto, periodo y ámbito. La huella cambia si cambian materialmente las métricas o las evidencias; una decisión anterior no oculta evidencia nueva. Los hallazgos se deduplican por ID.
 
-Los estados son pendiente, útil confirmado (estado interno reviewed), descartado y aplazado. La opción «Marcar útil» registra una señal positiva explícita del usuario. Los aplazamientos expiran y la API los limita a 90 días; la interfaz permite aplazar durante siete días. Las revisiones se validan y escriben atómicamente en financial-intelligence-state.json, bajo el directorio local de datos de la API, con permisos restrictivos y límites de tamaño. El archivo conserva solo ID, huella y metadatos de revisión, no importes ni detalles de movimientos.
+Los estados son pendiente, útil confirmado, esperado, descartado y aplazado. «Esperado» es distinto de descartar; la decisión anterior deja de aplicarse si cambia materialmente la evidencia. La opción «Marcar útil» registra una señal positiva explícita del usuario. Los aplazamientos expiran y la API los limita a 90 días; la interfaz permite aplazar durante siete días. Las revisiones se validan y escriben atómicamente en financial-intelligence-state.json, bajo el directorio local de datos de la API, con permisos restrictivos y límites de tamaño. El archivo conserva solo ID, huella y metadatos de revisión, no importes ni detalles de movimientos.
 
 El backup cifrado unificado incluye `financial-intelligence-state.json` en la whitelist de estado propio de Personal Budget. Se conserva solo la identidad/huella y los metadatos de revisión; no se duplican importes ni filas de movimientos. La copia permanece local y debe protegerse junto con la clave separada de cifrado.
 
 ## Métricas de utilidad sin telemetría
 
-El panel calcula en local el número de hallazgos marcados útiles/descartados y la tasa de descarte entre hallazgos con feedback explícito. Esta tasa es una señal de utilidad declarada, no la precisión ni la tasa de falsos positivos del detector. El núcleo también expone un evaluador para calcular verdaderos positivos, falsos positivos, falsos negativos, precisión y tasa de falsos positivos sobre un conjunto sintético o curado con etiquetas independientes; si falta denominador, la métrica queda como no disponible. No se transmiten estas métricas ni el feedback a servicios externos.
+El «Resumen de tus revisiones» muestra las decisiones registradas localmente y la tasa de descarte entre hallazgos con respuesta explícita. Esta tasa es una señal de utilidad declarada, no la precisión ni la tasa de falsos positivos del detector. El núcleo también expone un evaluador para calcular verdaderos positivos, falsos positivos, falsos negativos, precisión y tasa de falsos positivos sobre un conjunto sintético o curado con etiquetas independientes; si falta denominador, la métrica queda como no disponible. No se transmiten estas métricas ni el feedback a servicios externos.
 
 ## IA local opcional y privacidad
 
@@ -41,14 +41,16 @@ La lista funciona sin Ollama. Solo cuando la persona pulsa «Explicar con IA loc
 El centro es informativo: no detecta fraude, no ofrece asesoramiento fiscal, de inversión o crédito y no aplica cambios automáticos al presupuesto.
 
 
-## Detección y revisión de anomalías financieras (issues #69 y #223)
+## Detección y revisión de anomalías financieras
 
-La detección se integra con el centro mediante el tipo versionado \`financial-anomaly\`. El motor en \`packages/finance-core/src/anomalies.ts\` es determinista, usa datos locales y no depende de la IA. Cada candidato incluye subtipo, periodo, ámbito, divisa, observaciones, mediana, diferencia absoluta y relativa, umbral aplicado y limitaciones.
+Abre «Ajustar la detección de anomalías» para cambiar la ventana histórica, los umbrales o los tipos de alerta. Esto no modifica las operaciones ni la contabilidad.
+
+La detección se integra con el centro mediante el tipo versionado `financial-anomaly`. El motor en `packages/finance-core/src/anomalies.ts` es determinista, usa datos locales y no depende de la IA. Cada candidato incluye subtipo, periodo, ámbito, divisa, observaciones, mediana, diferencia absoluta y relativa, umbral aplicado y limitaciones.
 
 ### Reglas v1
 
 - **Ventanas:** selección de 3, 6, 12 o 24 periodos históricos de igual duración. Se consultan como máximo los 730 días anteriores para acotar el coste; la API lo indica cuando el horizonte pedido excede ese límite.
-- **Umbrales configurables:** el usuario elige un mínimo absoluto (2.500, 5.000, 10.000 o 25.000 unidades menores de la divisa activa) y un porcentaje (20, 30, 50 o 75 %). Para agregados y operaciones individuales el umbral efectivo es el máximo entre mínimo absoluto, cambio relativo y tres desviaciones absolutas medianas escaladas (\`3 × 1,4826 × MAD\`).
+- **Umbrales configurables:** el usuario elige un mínimo absoluto (2.500, 5.000, 10.000 o 25.000 unidades menores de la divisa activa) y un porcentaje (20, 30, 50 o 75 %). Para agregados y operaciones individuales el umbral efectivo es el máximo entre mínimo absoluto, cambio relativo y tres desviaciones absolutas medianas escaladas (`3 × 1,4826 × MAD`).
 - **Gasto total, categoría y beneficiario:** comparación con medianas de ventanas equivalentes. Los beneficiarios se normalizan por acentos, mayúsculas, puntuación y espacios, pero no se emplean similitudes difusas.
 - **Ingresos y reembolsos:** se agregan aparte según categoría y signo. Los movimientos positivos sin categoría no se suponen ingresos; los reembolsos no se incorporan a ingresos clasificados ni se tratan como gasto negativo.
 - **Frecuencia:** cuenta grupos de movimientos únicos; las líneas de un split comparten identidad de grupo.
@@ -68,7 +70,4 @@ Los cargos pequeños repetidos se detectan con una regla v1 explícita de al men
 
 ### Evaluación de la calidad
 
-\`evaluateFindingQuality\` calcula precisión y tasa de falsos positivos a partir de etiquetas independientes; esos valores describen solo el conjunto etiquetado usado y no se presentan como calidad medida en datos reales. No hay telemetría externa.
-
-
-La revisión contempla cuatro decisiones: **útil**, **esperado**, **descartado** y **aplazado** (7 días desde el panel). «Esperado» es distinto de descartar y permanece aplicado mientras la huella de evidencia siga igual. Si la evidencia cambia materialmente, el estado efectivo vuelve a «pendiente». El almacén persiste solo ID, huella, estado y fecha de actualización; no conserva importes ni filas de movimientos.
+`evaluateFindingQuality` calcula precisión y tasa de falsos positivos a partir de etiquetas independientes; esos valores describen solo el conjunto etiquetado usado y no se presentan como calidad medida en datos reales. No hay telemetría externa.
