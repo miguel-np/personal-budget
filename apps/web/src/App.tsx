@@ -1,3 +1,4 @@
+import { MovementFilters } from './MovementFilters.js';
 import { SummaryNavigation } from './SummaryNavigation.js';
 import { AccountScopePanel } from './AccountScopePanel.js';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
@@ -273,6 +274,8 @@ function ErrorNotice({ title, message, onRetry }: { title: string; message: stri
 function StatCard({ label, value, detail, tone = 'default' }: { label: string; value: string; detail: string; tone?: 'default' | 'positive' | 'negative' }) {
   return <article className={'stat-card ' + tone}><p>{label}</p><strong>{value}</strong><span>{detail}</span></article>;
 }
+
+const APP_SHELL_CLASSES = new Map([['/', 'app-shell summary-shell'], ['/movements', 'app-shell movements-shell']]);
 
 export function App({ confirm }: { confirm: ConfirmFunction }) {
   const [connection, setConnection] = useState<ConnectionState>('checking');
@@ -628,6 +631,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     }));
   }
 
+  const prioritizeContent = ['/', '/movements', '/planning'].includes(route);
   const accountScopeControl = <AccountScopePanel accounts={accounts} accountScope={accountScope}
     accountScopeDraft={accountScopeDraft} setAccountScopeDraft={setAccountScopeDraft} accountScopeSaving={accountScopeSaving}
     accountScopeSaveError={accountScopeSaveError} accountScopeSaveNotice={accountScopeSaveNotice} saveAccountScope={saveAccountScope} />;
@@ -644,7 +648,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
   );
 
   return (
-    <div className={route === '/' ? 'app-shell summary-shell' : 'app-shell'}>
+    <div className={APP_SHELL_CLASSES.get(route) ?? 'app-shell'}>
       <a className="skip-link" href="#main-content">Saltar al contenido principal</a>
       <aside className="sidebar" aria-label="Navegación principal">
         <a className="brand" href="/" onClick={(event) => navigate(event, '/')} aria-label="personal-budget, ir al resumen">
@@ -678,10 +682,10 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
         {connection === 'connected' && bootLoaded ? (
           <>
 
-            {(route !== '/' || accountScope?.warning) ? accountScopeControl : null}
+            {(!prioritizeContent || accountScope?.warning) ? accountScopeControl : null}
             {route === '/movements' && movementOperationNotice ? <p className="form-alert success" role="status">{movementOperationNotice}</p> : null}
             {(route === '/' || route === '/reports' || route === '/movements') && (
-              <PeriodPanel compact={route === '/'} locale={appPreferences.locale} mode={mode} anchor={anchor} customStart={customStart} customEnd={customEnd} period={period}
+              <PeriodPanel compact={prioritizeContent} locale={appPreferences.locale} mode={mode} anchor={anchor} customStart={customStart} customEnd={customEnd} period={period}
                 updateMode={updateMode} setAnchor={setAnchor} setCustomStart={setCustomStart} setCustomEnd={setCustomEnd} setPage={setPage} />
             )}
 
@@ -742,8 +746,6 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
               </section>
             )}
 
-            {route === '/' && !accountScope?.warning ? accountScopeControl : null}
-
             {!dataLoading && !dataError && !invalidPeriod && route === '/accounts' && (
               <Suspense fallback={<LoadingState />}>
                 <AccountsPanel
@@ -757,7 +759,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
 
             {!dataLoading && !dataError && !invalidPeriod && route === '/movements' && (
               <section className="content-section" aria-labelledby="movements-heading">
-                <div className="section-heading"><div><p className="eyebrow">LIBRO DE MOVIMIENTOS</p><h2 id="movements-heading">Transacciones</h2></div><span className="date-badge">{transactionTotal} resultados</span></div>
+                <div className="section-heading"><h2 id="movements-heading">Transacciones</h2><span className="date-badge">{transactionTotal} resultados</span></div>
                 {findingTransactionIds.length ? (
                   <div className="finding-transaction-filter" role="status">
                     <p>Mostrando {transactionTotal} {transactionTotal === 1 ? 'operación concreta vinculada' : 'operaciones concretas vinculadas'} a la señal. El libro no se modifica.</p>
@@ -766,22 +768,15 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                 ) : null}
                 <Suspense fallback={<LoadingState />}>
                   <MovementTools
-                    accounts={movementAccounts}
-                    categories={categories}
-                    currency={currency}
-                    quickRequest={manualQuickRequest}
-
+                    accounts={movementAccounts} categories={categories} currency={currency} quickRequest={manualQuickRequest}
                     onImported={(notice) => { if (notice) { setMovementOperationNotice(notice); setMovementNotice(notice); } setPage(1); setRefreshKey((value) => value + 1); }}
                   />
                 </Suspense>
                 {accounts.filter((item) => !item.closed).length === 0 ? <EmptyState title="No hay cuentas disponibles" body="Crea o abre una cuenta en Actual Budget y vuelve a cargar los datos." /> : (
                   <>
-                    <div className="filters-panel">
-                      <label className="field-label search-field">Buscar<input type="search" placeholder="Concepto, cuenta o categoría" value={searchText} onChange={(event) => { setSearchText(event.currentTarget.value); setPage(1); }} /></label>
-                      <label className="field-label">Cuenta<select value={accountFilter} onChange={(event) => { setAccountFilter(event.currentTarget.value); setPage(1); }}><option value="all">Todas las cuentas del ámbito</option>{movementAccounts.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
-                      <label className="field-label">Categoría<select value={categoryFilter} onChange={(event) => { setCategoryFilter(event.currentTarget.value); setUncategorizedOnly(false); setPage(1); }}><option value="all">Todas las categorías</option>{categories.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}</select></label>
-                      <label className="check-field"><input type="checkbox" checked={uncategorizedOnly} onChange={(event) => { setUncategorizedOnly(event.currentTarget.checked); setCategoryFilter('all'); setPage(1); }} /> Sin categoría</label>
-                    </div>
+                    <MovementFilters accounts={movementAccounts} categories={categories} searchText={searchText} accountFilter={accountFilter}
+                      categoryFilter={categoryFilter} uncategorizedOnly={uncategorizedOnly} setSearchText={setSearchText} setAccountFilter={setAccountFilter}
+                      setCategoryFilter={setCategoryFilter} setUncategorizedOnly={setUncategorizedOnly} setPage={setPage} />
                     <Suspense fallback={<LoadingState />}>
                       <MovementManager
                         transactions={visibleTransactions}
@@ -850,11 +845,16 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
             )}
 
             {route === '/assistant' && <Suspense fallback={<LoadingState />}><AssistantPanel currency={currency} /></Suspense>}
-            {route === '/planning' && <Suspense fallback={<LoadingState />}><PlanningPanel currency={currency} /></Suspense>}
+            {route === '/planning' && <>
+              <a className="button secondary planning-scope-link" href="#account-scope-heading">Cambiar cuentas del análisis</a>
+              <Suspense fallback={<LoadingState />}><PlanningPanel currency={currency} /></Suspense>
+            </>}
             {route === '/intelligence' && <Suspense fallback={<LoadingState />}><FinancialIntelligencePanel key={period.startDate + ':' + period.endDate} startDate={period.startDate} endDate={period.endDate} refreshKey={refreshKey} onNavigate={openFindingSource} /></Suspense>}
             {route === '/review' && <Suspense fallback={<LoadingState />}><PeriodicReviewPanel onNavigate={(target) => navigateTo(target)} /></Suspense>}
             {route === '/goals' && <Suspense fallback={<LoadingState />}><GoalsPanel currency={currency} confirm={confirm} /></Suspense>}
             {route === '/patrimony' && <Suspense fallback={<LoadingState />}><WealthDocumentsPanel accounts={accounts} currency={currency} /></Suspense>}
+
+            {prioritizeContent && !accountScope?.warning ? accountScopeControl : null}
 
             {route === '/settings' && (
               <section className="content-section">

@@ -43,6 +43,27 @@ function parseMajor(value: string, currency: string): number | null {
 function amount(value: number | null, currency: string): string {
   return value === null ? 'Desconocido' : formatMoney(value, currency);
 }
+function CashFlowSnapshot({ result, currency }: { result: CashFlowResponse; currency: string }) {
+  const projection = result.projection;
+  const mode = result.scenarioEvents.length ? 'Escenario de gasto o ingreso'
+    : (projection.sourceTotals.recurring_candidate?.eventCount ?? 0) > 0 ? 'Con recurrencias hipotéticas'
+    : 'Proyección con datos registrados';
+  return (
+    <>
+      <div className="cash-flow-result-header"><strong>{mode}</strong><span>{result.asOfDate} a {result.endDate} · {result.currency} · {result.accountScope?.label ?? 'Ámbito configurado'}</span></div>
+      <div className="stats-grid">
+        <article className={'stat-card ' + (projection.minimumProjectedBalanceMinor !== null && projection.minimumProjectedBalanceMinor < 0 ? 'negative' : '')}><p>Mínimo proyectado</p><strong>{amount(projection.minimumProjectedBalanceMinor, currency)}</strong><span>{projection.minimumBalanceDate ?? 'No calculable'}</span></article>
+        <article className="stat-card"><p>Saldo inicial estimado</p><strong>{amount(projection.openingBalanceMinor, currency)}</strong><span>Saldo actual de Actual convertido al corte</span></article>
+        <article className="stat-card"><p>Saldo final proyectado</p><strong>{amount(projection.endingBalanceMinor, currency)}</strong><span>Entradas menos salidas conocidas</span></article>
+      </div>
+      <p className="cash-flow-reserve"><strong>Reserva mínima:</strong> {projection.reserveMinor === null ? 'No configurada' : amount(projection.reserveMinor, currency)}.
+        {projection.reserveMinor !== null && projection.minimumProjectedBalanceMinor === null ? ' No puede evaluarse sin conocer el saldo inicial.'
+          : projection.reserveMinor !== null && !projection.firstReserveBreachDate ? ' El saldo proyectado no cae por debajo de la reserva en este periodo.' : ''}
+      </p>
+      {projection.firstReserveBreachDate ? <p className="cash-flow-reserve-warning" role="status"><strong>Por debajo de la reserva</strong><span>El saldo caería por debajo de la reserva el {projection.firstReserveBreachDate}.</span></p> : null}
+    </>
+  );
+}
 export function CashFlowPanel({ currency }: { currency: string }) {
   const [horizonDays, setHorizonDays] = useState<7 | 30 | 90>(30);
   const [reserve, setReserve] = useState('');
@@ -52,6 +73,7 @@ export function CashFlowPanel({ currency }: { currency: string }) {
   const [scenarioLabel, setScenarioLabel] = useState('Pago hipotético');
   const [selectedRecurringCandidateIds, setSelectedRecurringCandidateIds] = useState<readonly string[]>([]);
   const [result, setResult] = useState<CashFlowResponse | null>(null);
+  const [projectedRecurringIds, setProjectedRecurringIds] = useState<readonly string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -85,6 +107,7 @@ export function CashFlowPanel({ currency }: { currency: string }) {
         throw new Error(payload.error?.message ?? 'No se pudo calcular el flujo de caja.');
       }
       setResult(payload.data);
+      setProjectedRecurringIds(selectedRecurringCandidateIds);
       setNotice(includeScenario || selectedRecurringCandidateIds.length > 0
         ? 'Escenario calculado en memoria con hipótesis seleccionadas. No se ha guardado ni modificado Actual Budget.'
         : 'Proyección actualizada con los datos locales disponibles.');
@@ -95,13 +118,13 @@ export function CashFlowPanel({ currency }: { currency: string }) {
 
   const projection = result?.projection;
   return (
-    <article className="panel planning-panel">
+    <article className="panel planning-panel cash-flow-lead" id="planning-cash-flow" tabIndex={-1}>
       <div className="panel-heading">
-        <div><p className="eyebrow">LIQUIDEZ · #73</p><h3>Saldo estimado y flujo de caja</h3></div>
-        <span className="date-badge">Proyección determinista</span>
+        <div><h3>Saldo estimado y flujo de caja</h3></div>
+        <span className="date-badge">Estimación local</span>
       </div>
       <p className="section-footnote">Combina saldos conocidos, movimientos futuros registrados y compromisos manuales compatibles. No equivale al saldo bancario disponible ni es una garantía.</p>
-      <form onSubmit={(event) => { void calculate(event); }}>
+      <form className="cash-flow-controls" onSubmit={(event) => { void calculate(event); }}>
         <div className="form-grid">
           <label className="field-label">Horizonte
             <select value={horizonDays} onChange={(event) => setHorizonDays(Number(event.currentTarget.value) as 7 | 30 | 90)}>
@@ -118,20 +141,25 @@ export function CashFlowPanel({ currency }: { currency: string }) {
       {notice ? <FeedbackMessage tone="success">{notice}</FeedbackMessage> : null}
       {projection ? (
         <div className="forecast-result">
-          <p className="eyebrow">CORTE {result?.asOfDate} · {result?.currency} · {result?.endDate} · {result?.accountScope?.label ?? 'Ámbito configurado'}</p>
-          <div className="stats-grid">
-            <article className="stat-card"><p>Saldo inicial estimado</p><strong>{amount(projection.openingBalanceMinor, currency)}</strong><span>Saldo actual de Actual convertido al corte</span></article>
-            <article className="stat-card"><p>Saldo final proyectado</p><strong>{amount(projection.endingBalanceMinor, currency)}</strong><span>Entradas menos salidas conocidas</span></article>
-            <article className={'stat-card ' + (projection.minimumProjectedBalanceMinor !== null && projection.minimumProjectedBalanceMinor < 0 ? 'negative' : '')}><p>Mínimo proyectado</p><strong>{amount(projection.minimumProjectedBalanceMinor, currency)}</strong><span>{projection.minimumBalanceDate ?? 'No calculable'}</span></article>
-          </div>
+          {result ? <CashFlowSnapshot result={result} currency={currency} /> : null}
+          <section className="cash-flow-scenario" aria-labelledby="cash-flow-scenario-heading">
+            <h4 id="cash-flow-scenario-heading">¿Qué pasa si añado un gasto?</h4>
+            <p className="section-footnote">El escenario se añade solo a esta simulación; no crea un movimiento ni un compromiso.</p>
+            <div className="form-grid">
+              <label className="field-label">Fecha<input type="date" value={scenarioDate} onChange={(event) => setScenarioDate(event.currentTarget.value)} min={result?.asOfDate} max={result?.endDate} /></label>
+              <label className="field-label">Tipo<select value={scenarioDirection} onChange={(event) => setScenarioDirection(event.currentTarget.value as 'expense' | 'income')}><option value="expense">Gasto</option><option value="income">Ingreso</option></select></label>
+              <label className="field-label">Importe ({currency})<input type="number" min="0.01" step="0.01" value={scenarioAmount} onChange={(event) => setScenarioAmount(event.currentTarget.value)} /></label>
+              <label className="field-label">Descripción<input value={scenarioLabel} onChange={(event) => setScenarioLabel(event.currentTarget.value)} maxLength={100} /></label>
+            </div>
+            <button className="button secondary" type="button" disabled={busy} onClick={() => { void calculate(undefined, true); }}>Simular sin guardar</button>
+          </section>
           <div className="stats-grid">
             <article className="panel"><p className="eyebrow">Entradas externas</p><strong>{amount(projection.totalInflowMinor, currency)}</strong></article>
             <article className="panel"><p className="eyebrow">Salidas externas</p><strong>{amount(projection.totalOutflowMinor, currency)}</strong></article>
             <article className="panel"><p className="eyebrow">Variación neta</p><strong>{amount(projection.netChangeMinor, currency)}</strong></article>
-            <article className="panel"><p className="eyebrow">Transferencias entrantes / salientes</p><strong>{amount(projection.totalTransferInflowMinor ?? 0, currency)} / {amount(projection.totalTransferOutflowMinor ?? 0, currency)}</strong><span>No son ingresos ni gastos externos; solo cambian el saldo si una pata queda fuera del ámbito.</span></article>
+            <article className="panel cash-flow-transfers"><p className="eyebrow">Transferencias entrantes / salientes</p><strong>{amount(projection.totalTransferInflowMinor ?? 0, currency)} / {amount(projection.totalTransferOutflowMinor ?? 0, currency)}</strong><span>No son ingresos ni gastos externos; solo cambian el saldo si una pata queda fuera del ámbito.</span></article>
           </div>
           {projection.firstDeficitDate ? <FeedbackMessage tone="error">El saldo proyectado sería negativo por primera vez el {projection.firstDeficitDate}.</FeedbackMessage> : null}
-          {projection.firstReserveBreachDate ? <FeedbackMessage tone="warning">El saldo caería por debajo de la reserva el {projection.firstReserveBreachDate}.</FeedbackMessage> : null}
           {projection.warnings.map((warning) => <FeedbackMessage key={warning} tone="warning">{warning}</FeedbackMessage>)}
           {result?.possibleDuplicateCommitments.length ? <FeedbackMessage tone="warning">Posibles duplicados conservados en el cálculo: {result.possibleDuplicateCommitments.join(', ')}. Revisa estos elementos antes de interpretar el saldo.</FeedbackMessage> : null}
           {result?.duplicateCommitmentIds.length ? <p className="section-footnote">{result.duplicateCommitmentIds.length} compromiso(s) con coincidencia exacta se han contado una sola vez, usando el movimiento real de Actual.</p> : null}
@@ -184,22 +212,11 @@ export function CashFlowPanel({ currency }: { currency: string }) {
               <thead><tr><th scope="col">Fecha</th><th scope="col">Origen</th><th scope="col">Descripción</th><th scope="col">Importe</th><th scope="col">Conciliación</th></tr></thead>
               <tbody>{[
                 ...(result?.actualEvents ?? []), ...(result?.manualEvents ?? []), ...(result?.confirmedRecurringEvents ?? []),
-                ...(result?.recurringCandidateEvents ?? []).filter((event) => selectedRecurringCandidateIds.includes(event.candidateId)), ...(result?.scenarioEvents ?? []),
+                ...(result?.recurringCandidateEvents ?? []).filter((event) => projectedRecurringIds.includes(event.candidateId)), ...(result?.scenarioEvents ?? []),
               ].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)).map((event) => (
                 <tr key={event.id}><td>{event.date}</td><td>{event.isTransfer ? 'Transferencia entre cuentas' : event.source === 'actual_transaction' ? 'Movimiento Actual' : event.source === 'manual_commitment' ? 'Compromiso puntual' : event.source === 'confirmed_recurring' ? 'Recurrente confirmado' : event.source === 'recurring_candidate' ? 'Candidato hipotético' : 'Escenario'}</td><td>{event.label}</td><td>{formatMoney(event.amountMinor, currency)}</td><td>{event.clearedStatus === 'cleared' ? 'Confirmado' : event.clearedStatus === 'pending' ? 'Pendiente' : event.source === 'actual_transaction' ? 'Desconocido' : '—'}</td></tr>
               ))}</tbody>
             </table></div>
-          </div>
-          <div className="panel">
-            <h4>Probar un pago o ingreso hipotético</h4>
-            <p className="section-footnote">El escenario se añade solo a esta simulación; no crea un movimiento ni un compromiso.</p>
-            <div className="form-grid">
-              <label className="field-label">Fecha<input type="date" value={scenarioDate} onChange={(event) => setScenarioDate(event.currentTarget.value)} min={result?.asOfDate} max={result?.endDate} /></label>
-              <label className="field-label">Tipo<select value={scenarioDirection} onChange={(event) => setScenarioDirection(event.currentTarget.value as 'expense' | 'income')}><option value="expense">Gasto</option><option value="income">Ingreso</option></select></label>
-              <label className="field-label">Importe ({currency})<input type="number" min="0.01" step="0.01" value={scenarioAmount} onChange={(event) => setScenarioAmount(event.currentTarget.value)} /></label>
-              <label className="field-label">Descripción<input value={scenarioLabel} onChange={(event) => setScenarioLabel(event.currentTarget.value)} maxLength={100} /></label>
-            </div>
-            <button className="button secondary" type="button" disabled={busy} onClick={() => { void calculate(undefined, true); }}>Simular sin guardar</button>
           </div>
           <p className="section-footnote">{projection.assumptions.join(' ')}</p>
           {result?.notes.map((note) => <p key={note} className="section-footnote">{note}</p>)}

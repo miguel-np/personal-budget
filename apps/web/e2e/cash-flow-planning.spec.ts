@@ -1,0 +1,138 @@
+import { expect, test } from '@playwright/test';
+
+const fixtureApi = 'http://127.0.0.1:3000';
+
+test.beforeEach(async ({ request }) => { await request.post(fixtureApi + '/__test__/reset'); });
+
+test('distinguishes recorded inputs, projected reserve and a non-persisted scenario on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  let calls = 0;
+  await page.route('**/api/v1/cash-flow/project', async (route) => {
+    const body = route.request().postDataJSON() as { reserveMinor: number; scenario?: { date: string; direction: string; amountMinor: number } };
+    calls += 1;
+    const simulated = Boolean(body.scenario);
+    const minimum = calls === 1 ? null : 8_000;
+    expect(body.reserveMinor).toBe(10_000);
+    if (simulated) expect(body.scenario).toMatchObject({ date: '2027-01-03', direction: 'expense', amountMinor: 5_000 });
+    const dates = { asOfDate: '2027-01-01', startDate: '2027-01-01', endDate: '2027-01-30' };
+    await route.fulfill({ json: { data: {
+      ...dates, currency: 'EUR', unknownOpeningAccounts: [], actualEvents: [], manualEvents: [],
+      duplicateCommitmentIds: [], possibleDuplicateCommitments: [], notes: [],
+      scenarioEvents: simulated ? [{ id: 'scenario', date: '2027-01-03', amountMinor: -5_000, source: 'scenario', label: 'Pago hipotético' }] : [],
+      projection: { ...dates, openingBalanceMinor: minimum === null ? null : 13_000, endingBalanceMinor: minimum,
+        minimumProjectedBalanceMinor: minimum, minimumBalanceDate: minimum === null ? null : '2027-01-03', reserveMinor: 10_000,
+        firstReserveBreachDate: simulated ? '2027-01-03' : null,
+        totalInflowMinor: 0, totalOutflowMinor: simulated ? 5_000 : 0, netChangeMinor: simulated ? -5_000 : 0,
+        warnings: [], assumptions: [], timeline: [], sourceTotals: {} },
+    } } });
+  });
+  await page.goto('/planning');
+  await page.getByLabel('Reserva mínima opcional (EUR)').fill('100');
+  await page.getByLabel('Reserva mínima opcional (EUR)').press('Enter');
+  await expect(page.getByText('No puede evaluarse sin conocer el saldo inicial.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Proyección con datos registrados')).toBeVisible();
+  const scenario = page.getByRole('region', { name: '¿Qué pasa si añado un gasto?' });
+  await scenario.getByLabel('Fecha').fill('2027-01-03');
+  await scenario.getByLabel('Importe (EUR)').fill('50');
+  await scenario.getByRole('button', { name: 'Simular sin guardar' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Escenario de gasto o ingreso')).toBeVisible();
+  await expect(page.getByText('El saldo caería por debajo de la reserva el 2027-01-03.')).toBeVisible();
+  await expect(page.getByText('Pago hipotético', { exact: true })).toBeVisible();
+  const jumps = page.getByRole('navigation', { name: 'En esta página' });
+  await jumps.getByRole('link', { name: 'Deudas' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#planning-debts$/);
+  await jumps.getByRole('link', { name: 'Flujo de caja' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(/#planning-cash-flow$/);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+});
+
+test('cash-flow projection separates actual movements, commitments and unsaved scenarios', async ({ page, request }) => {
+  const submittedBodies: { horizonDays: number; reserveMinor?: number; recurringCandidateIds?: string[]; scenario?: { date: string; amountMinor: number; direction: 'income' | 'expense'; label: string } }[] = [];
+  await page.route('**/api/v1/cash-flow/project', async (route) => {
+    const body = route.request().postDataJSON() as { horizonDays: number; reserveMinor?: number; recurringCandidateIds?: string[]; scenario?: { date: string; amountMinor: number; direction: 'income' | 'expense'; label: string } };
+    submittedBodies.push(body);
+    const hasScenario = Boolean(body.scenario);
+    const scenarioMinor = hasScenario ? (body.scenario.direction === 'expense' ? -body.scenario.amountMinor : body.scenario.amountMinor) : 0;
+    const selectedRecurring = body.recurringCandidateIds?.includes('rc_aaaaaaaaaaaaaaaaaaaaaaaa') ?? false;
+    const recurringMinor = selectedRecurring ? -2_000 : 0;
+    const projection = {
+      isEstimate: true, asOfDate: '2026-11-01', startDate: '2026-11-01', endDate: '2026-11-30',
+      openingBalanceMinor: 200_000, endingBalanceMinor: 138_000 + scenarioMinor + recurringMinor,
+      minimumProjectedBalanceMinor: 138_000 + scenarioMinor + recurringMinor, minimumBalanceDate: '2026-11-05',
+      firstDeficitDate: null, reserveMinor: body.reserveMinor ?? null, firstReserveBreachDate: null,
+      totalInflowMinor: 0, totalOutflowMinor: 62_000 + Math.abs(scenarioMinor), netChangeMinor: -62_000 + scenarioMinor,
+      timeline: [{
+        date: '2026-11-05', actualNetChangeMinor: -12_000, actualClearedCount: 0, actualPendingCount: 1, actualUnknownCount: 0,
+        commitmentNetChangeMinor: -50_000, confirmedRecurringNetChangeMinor: 0,
+        recurringCandidateNetChangeMinor: recurringMinor, scenarioNetChangeMinor: scenarioMinor,
+        totalInflowMinor: 0, totalOutflowMinor: 62_000 + Math.abs(scenarioMinor) + Math.abs(recurringMinor),
+        netChangeMinor: -62_000 + scenarioMinor + recurringMinor, projectedBalanceMinor: 138_000 + scenarioMinor + recurringMinor,
+        belowReserve: null, eventIds: ['actual:internet', 'manual:rent'],
+      }],
+      sourceTotals: {
+        actual_transaction: { inflowMinor: 0, outflowMinor: 12_000, netChangeMinor: -12_000, eventCount: 1 },
+        manual_commitment: { inflowMinor: 0, outflowMinor: 50_000, netChangeMinor: -50_000, eventCount: 1 },
+        confirmed_recurring: { inflowMinor: 0, outflowMinor: 0, netChangeMinor: 0, eventCount: 0 },
+        recurring_candidate: { inflowMinor: 0, outflowMinor: Math.abs(recurringMinor), netChangeMinor: recurringMinor, eventCount: selectedRecurring ? 1 : 0 },
+        scenario: { inflowMinor: 0, outflowMinor: Math.abs(scenarioMinor), netChangeMinor: scenarioMinor, eventCount: hasScenario ? 1 : 0 },
+      },
+      assumptions: ['Proyección sintética para E2E.'], warnings: [],
+    };
+    return route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({ data: {
+        asOfDate: '2026-11-01', endDate: '2026-11-30', currency: 'EUR', openingBalanceMinor: 200_000,
+        unknownOpeningAccounts: [],
+        actualEvents: [{ id: 'actual:internet', date: '2026-11-05', amountMinor: -12_000, source: 'actual_transaction', label: 'Internet', clearedStatus: 'pending' }],
+        manualEvents: [{ id: 'manual:rent', date: '2026-11-05', amountMinor: -50_000, source: 'manual_commitment', label: 'Alquiler' }],
+        confirmedRecurringEvents: [],
+        recurringCandidates: [{
+          id: 'rc_aaaaaaaaaaaaaaaaaaaaaaaa', payee: 'Suscripción sintética', occurrenceCount: 4,
+          estimatedIntervalDays: 30, estimatedFrequency: 'mensual', meanAbsoluteAmountMinor: 2_000,
+          amountDeviationPercent: 0, nextDate: '2026-11-15', upcomingEventsCount: 1,
+          signals: ['Cuatro cargos mensuales.'], warnings: ['Candidato estadístico, no confirmado.'],
+        }],
+        recurringCandidateEvents: [{ id: 'candidate:subscription', candidateId: 'rc_aaaaaaaaaaaaaaaaaaaaaaaa', date: '2026-11-15', amountMinor: -2_000, source: 'recurring_candidate', label: 'Suscripción sintética' }],
+        scenarioEvents: hasScenario ? [{ id: 'scenario:unsaved', date: body.scenario.date, amountMinor: scenarioMinor, source: 'scenario', label: body.scenario.label }] : [],
+        duplicateCommitmentIds: [], possibleDuplicateCommitments: [],
+        projection,
+        notes: ['Saldo actual comunicado por Actual; no es saldo bancario garantizado.'],
+      } }),
+    });
+  });
+
+  await page.goto('/planning');
+  await expect(page.getByRole('heading', { name: 'Planificación', level: 2 })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Saldo estimado y flujo de caja' })).toBeVisible();
+  await page.getByRole('button', { name: 'Calcular flujo de caja' }).click();
+  await expect(page.getByText('Saldo final proyectado')).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Estado (confirmado / pendiente / desconocido)' })).toBeVisible();
+  await expect(page.getByText('Estimación local', { exact: true })).toBeVisible();
+  await expect(page.getByText('Proyección con datos registrados', { exact: true })).toBeVisible();
+
+  const cashPanel = page.locator('article.planning-panel').filter({ has: page.getByRole('heading', { name: 'Saldo estimado y flujo de caja' }) });
+  await expect(cashPanel.getByText('Suscripción sintética')).toBeVisible();
+  await cashPanel.getByRole('checkbox', { name: 'Incluir Suscripción sintética como hipótesis' }).check();
+  await cashPanel.getByRole('button', { name: 'Recalcular con las recurrencias seleccionadas' }).click();
+  await expect(cashPanel.getByRole('status')).toContainText('hipótesis seleccionadas');
+  await expect(cashPanel.getByText('Con recurrencias hipotéticas', { exact: true })).toBeVisible();
+  await expect(cashPanel.getByRole('cell', { name: 'Candidato hipotético' })).toBeVisible();
+  await cashPanel.getByLabel('Fecha', { exact: true }).fill('2026-11-05');
+  await cashPanel.getByLabel('Importe (EUR)', { exact: true }).fill('12.50');
+  await cashPanel.getByLabel('Descripción', { exact: true }).fill('Compra hipotética');
+  await cashPanel.getByRole('button', { name: 'Simular sin guardar' }).click();
+  await expect(cashPanel.getByRole('status')).toContainText('No se ha guardado ni modificado Actual Budget');
+  await expect(cashPanel.getByText('Escenario de gasto o ingreso', { exact: true })).toBeVisible();
+  expect(submittedBodies).toHaveLength(3);
+  expect(submittedBodies[0]).not.toHaveProperty('scenario');
+  expect(submittedBodies[1].recurringCandidateIds).toEqual(['rc_aaaaaaaaaaaaaaaaaaaaaaaa']);
+  expect(submittedBodies[2].recurringCandidateIds).toEqual(['rc_aaaaaaaaaaaaaaaaaaaaaaaa']);
+  expect(submittedBodies[2].scenario).toMatchObject({ date: '2026-11-05', amountMinor: 1_250, direction: 'expense', label: 'Compra hipotética' });
+
+  const state = await (await request.get(fixtureApi + '/__test__/state')).json();
+  expect(state.transactionWrites).toBe(0);
+  expect(state.commitCount).toBe(0);
+});

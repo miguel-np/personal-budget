@@ -63,3 +63,9 @@ La referencia viva es la propia aplicación; las capturas no sustituyen componen
 ## Piloto editorial del Resumen
 
 El Resumen usa una paleta marfil, petróleo y menta sin cambiar el tema del resto de la aplicación. La cifra principal se refiere al periodo seleccionado; la agenda de próximos cargos e ingresos conserva su propio horizonte. La barra de gasto y ahorro solo aparece cuando los importes permiten representar un reparto completo de ingresos. Las señales dan prioridad al título y a la acción, con periodo, ámbito y criterio disponibles al abrir su evidencia.
+
+## Movimientos y flujo de caja
+
+Movimientos presenta primero el registro y la importación. Distingue el filtro de la lista del ámbito global de cuentas y ofrece acceso al ámbito en la propia sección. Los importes se alinean en una columna; en pantallas estrechas se desplaza la tabla dentro de su región, no toda la página.
+
+Planificación abre con el flujo de caja y ofrece accesos a deudas y sugerencias. El saldo mínimo, la reserva y sus avisos se leen junto al resultado. Los escenarios se identifican como simulaciones que no guardan movimientos; el detalle y la procedencia siguen disponibles.

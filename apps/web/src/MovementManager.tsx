@@ -781,10 +781,10 @@ export function MovementManager(props: MovementManagerProps) {
     <section className="movement-manager" aria-label="Gestión de movimientos">
       <div className="movement-actions-toolbar panel">
         <div className="movement-actions-heading">
-          <div><p className="eyebrow">ACCIONES SEGURAS</p><h3 tabIndex={-1} data-movement-manager-heading>Selección y exportación</h3></div>
+          <h3 tabIndex={-1} data-movement-manager-heading>Selección y exportación</h3>
           <span className="date-badge">{total} resultados · {selectedIds.length} seleccionados</span>
         </div>
-        <p className="setting-hint">La selección se limita a la página visible. La categorización por lote solo incluye gastos ordinarios; las transferencias, ingresos y movimientos divididos se protegen de acciones en lote.</p>
+        <p className="setting-hint">Solo se selecciona esta página. Puedes categorizar gastos ordinarios en lote, pero no ingresos, traspasos ni movimientos divididos.</p>
         <div className="movement-actions-controls">
           <label className="field-label">Categoría de gasto para el lote
             <select value={batchCategoryId} onChange={(event) => { setBatchCategoryId(event.currentTarget.value); setBatchPreview(false); setBatchExpectedCategories({}); setBatchNotice(''); setBatchError(''); }}>
@@ -826,9 +826,9 @@ export function MovementManager(props: MovementManagerProps) {
         ) : null}
       </div>
       {editNotice ? <FormAlert>{editNotice}</FormAlert> : null}
-      {transactions.length === 0 ? <EmptyState title="No se han encontrado movimientos" body="Cambia el periodo o los filtros. Esta vista no inventa datos cuando Actual no devuelve resultados." /> : (
+      {transactions.length === 0 ? <EmptyState title="No se han encontrado movimientos" body="Prueba con otro periodo o ajusta los filtros." /> : (
         <div className="table-wrap" role="region" aria-label="Movimientos paginados; desplázate horizontalmente para ver todas las columnas" tabIndex={0}>
-          <table className="transactions-table">
+          <table className="transactions-table"><caption className="sr-only">Movimientos de la página actual</caption>
             <thead><tr>
               <th scope="col"><input type="checkbox" aria-label="Seleccionar todos los gastos ordinarios de esta página" checked={allSelectableSelected} onChange={(event) => { const checked = event.currentTarget.checked; setSelectedIds(checked ? selectableTransactions.map((item) => item.id) : []); setBatchPreview(false); setBatchExpectedCategories({}); setBatchNotice(''); }} /></th>
               <th scope="col" aria-sort={sortKey === 'date' ? (sortAscending ? 'ascending' : 'descending') : undefined}>
@@ -842,7 +842,7 @@ export function MovementManager(props: MovementManagerProps) {
                 </button>
               </th>
               <th scope="col">Cuenta</th><th scope="col">Categoría</th>
-              <th scope="col" aria-sort={sortKey === 'amount' ? (sortAscending ? 'ascending' : 'descending') : undefined}>
+              <th className="ledger-amount-heading" scope="col" aria-sort={sortKey === 'amount' ? (sortAscending ? 'ascending' : 'descending') : undefined}>
                 <button type="button" className="sort-button" onClick={() => onSort('amount')}>
                   Importe{sortKey === 'amount' ? <SortDirectionIcon ascending={sortAscending} /> : null}
                 </button>

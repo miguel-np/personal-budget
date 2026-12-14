@@ -1,3 +1,4 @@
+import './planning-cash-flow.css';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { FeedbackMessage } from './AsyncStates.js';
 import { formatMoney as sharedFormatMoney } from './finance-format.js';
@@ -236,18 +237,23 @@ export function PlanningPanel({ currency }: { currency: string }) {
   }
 
   return (
-    <section className="content-section" aria-labelledby="planning-heading">
+    <section className="content-section planning-cash-flow-page" aria-labelledby="planning-heading">
       <div className="section-heading">
-        <div><p className="eyebrow">P3 · ESTIMACIONES Y SUGERENCIAS</p><h2 id="planning-heading">Planificación</h2></div>
+        <div><h2 id="planning-heading">Planificación</h2><p>Anticipa qué puede pasar con tu saldo y revisa tus próximos compromisos.</p></div>
         <span className="date-badge">Todo el procesamiento permanece local</span>
       </div>
+      <nav className="planning-section-links" aria-label="En esta página">
+        <a href="#planning-cash-flow">Flujo de caja</a>
+        <a href="#planning-debts">Deudas</a>
+        <a href="#planning-suggestions">Sugerencias</a>
+      </nav>
+      <CashFlowPanel currency={currency} />
       {loadError ? <FeedbackMessage tone="error" title="Sugerencias no disponibles">{loadError}</FeedbackMessage> : null}
       <PlanningConversationPanel currency={currency} />
-      <CashFlowPanel currency={currency} />
       <BudgetImprovementPanel currency={currency} />
-      <DebtPlannerPanel currency={currency} />
+      <div id="planning-debts" tabIndex={-1}><DebtPlannerPanel currency={currency} /></div>
 
-      <article className="panel planning-panel">
+      <article className="panel planning-panel" id="planning-suggestions" tabIndex={-1}>
         <div className="panel-heading"><div><p className="eyebrow">SUGERENCIAS</p><h3>Pagos recurrentes y categorías para revisar</h3></div></div>
         {candidates.length === 0 && visibleSuggestions.length === 0
           ? <p className="muted-copy">No hay candidatos recurrentes ni movimientos sin categoría con evidencia histórica en el periodo analizado.</p> : null}
