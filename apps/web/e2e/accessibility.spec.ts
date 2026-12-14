@@ -81,7 +81,16 @@ test('keyboard traversal never traps focus or hides it at the 400% zoom equivale
       let escaped = false;
       for (let step = 0; step < 150; step += 1) {
         await page.keyboard.press('Tab');
-        await page.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished.catch(() => undefined))));
+        await page.evaluate(async () => {
+          // Loading indicators can animate indefinitely and do not determine focus visibility.
+          const transitions = document.getAnimations().filter(
+            (animation) => animation.effect?.getComputedTiming().endTime !== Infinity,
+          );
+          // Wait for observed completion, not a finished promise that can outlive a CSS transition.
+          while (transitions.some((animation) => animation.playState === 'running')) {
+            await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+          }
+        });
         const state = await page.evaluate(() => {
           const element = document.activeElement as HTMLElement | null;
           if (!element || element === document.body) return { id: 'body', hidden: false };
