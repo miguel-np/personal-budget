@@ -60,3 +60,46 @@ test('the filters, evidence and review fit at 320 pixels in both themes', async 
     await expect(finding.getByRole('button', { name: 'Marcar útil' })).toBeVisible();
   }
 });
+
+test('financial intelligence distinguishes empty filters, an empty period and a recoverable API error', async ({ page }) => {
+  let mode: 'empty' | 'error' = 'empty';
+  await page.route('**/api/v1/intelligence/findings*', async (route) => {
+    if (mode === 'empty') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          data: {
+            schemaVersion: 1, findings: [], warnings: [], period: { startDate: '2026-10-01', endDate: '2026-10-29' },
+            accountScope: { label: 'Todas las cuentas abiertas' }, currency: 'EUR',
+            calculatedAt: new Date().toISOString(), aiEnabled: false,
+            qualityMetrics: { feedbackCount: 0, usefulCount: 0, expectedCount: 0, dismissedCount: 0, dismissalRatePercent: null, note: 'Métrica sintética.' },
+          },
+        }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 502,
+      contentType: 'application/json',
+      body: JSON.stringify({ error: { code: 'UPSTREAM_ERROR', message: 'Error sintético de API' } }),
+    });
+  });
+  await page.goto('/intelligence');
+  await expect(page.getByRole('heading', { name: 'No hay hallazgos con estos filtros' })).toBeVisible();
+  await page.getByRole('button', { name: 'Mostrar todos los hallazgos' }).click();
+  await expect(page.getByRole('heading', { name: 'Sin hallazgos para este periodo' })).toBeVisible();
+  await page.getByLabel('Desde').fill('2026-09-01');
+  await page.getByLabel('Hasta').fill('2026-09-30');
+  await expect(page.getByLabel('Desde')).toHaveValue('2026-09-01');
+  await expect(page.getByLabel('Hasta')).toHaveValue('2026-09-30');
+  mode = 'error';
+  await page.goto('/intelligence');
+  await expect(page.getByText('No se ha podido cargar la inteligencia financiera')).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Error sintético de API');
+  await expect(page.getByRole('button', { name: 'Reintentar' })).toBeVisible();
+  mode = 'empty';
+  await page.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(page.getByRole('heading', { name: 'No hay hallazgos con estos filtros' })).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
