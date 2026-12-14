@@ -73,3 +73,7 @@ Planificación abre con el flujo de caja y ofrece accesos a deudas y sugerencias
 ## Presupuestos
 
 El balance del mes separa lo asignado, lo gastado y lo que queda por asignar. La tabla prioriza el disponible por categoría, permite buscar o mostrar solo saldos negativos y explica que el disponible de Actual puede incluir arrastres. La edición identifica categoría y periodo antes de guardar en Actual; un error conserva el borrador. La ayuda de las alertas distingue añadir una regla al formulario de guardarla en la aplicación.
+
+## Cuentas
+
+El listado abre con los saldos actuales y el acceso a los movimientos de cada cuenta. El filtro cambia qué cuentas se ven, no cuáles entran en el análisis. Si no hay conversión, el saldo conserva su moneda y explica por qué no se presenta un equivalente. La procedencia y la aportación al patrimonio se pueden consultar en cada fila; el patrimonio neto se muestra por separado y solo con datos suficientes.
