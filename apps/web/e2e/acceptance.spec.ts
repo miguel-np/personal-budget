@@ -1376,19 +1376,22 @@ test('cash-flow projection separates actual movements, commitments and unsaved s
   await page.getByRole('button', { name: 'Calcular flujo de caja' }).click();
   await expect(page.getByText('Saldo final proyectado')).toBeVisible();
   await expect(page.getByRole('columnheader', { name: 'Estado (confirmado / pendiente / desconocido)' })).toBeVisible();
-  await expect(page.getByText('Proyección determinista')).toBeVisible();
+  await expect(page.getByText('Estimación local', { exact: true })).toBeVisible();
+  await expect(page.getByText('Proyección con datos registrados', { exact: true })).toBeVisible();
 
   const cashPanel = page.locator('article.planning-panel').filter({ has: page.getByRole('heading', { name: 'Saldo estimado y flujo de caja' }) });
   await expect(cashPanel.getByText('Suscripción sintética')).toBeVisible();
   await cashPanel.getByRole('checkbox', { name: 'Incluir Suscripción sintética como hipótesis' }).check();
   await cashPanel.getByRole('button', { name: 'Recalcular con las recurrencias seleccionadas' }).click();
   await expect(cashPanel.getByRole('status')).toContainText('hipótesis seleccionadas');
+  await expect(cashPanel.getByText('Con recurrencias hipotéticas', { exact: true })).toBeVisible();
   await expect(cashPanel.getByRole('cell', { name: 'Candidato hipotético' })).toBeVisible();
   await cashPanel.getByLabel('Fecha', { exact: true }).fill('2026-11-05');
   await cashPanel.getByLabel('Importe (EUR)', { exact: true }).fill('12.50');
   await cashPanel.getByLabel('Descripción', { exact: true }).fill('Compra hipotética');
   await cashPanel.getByRole('button', { name: 'Simular sin guardar' }).click();
   await expect(cashPanel.getByRole('status')).toContainText('No se ha guardado ni modificado Actual Budget');
+  await expect(cashPanel.getByText('Escenario de gasto o ingreso', { exact: true })).toBeVisible();
   expect(submittedBodies).toHaveLength(3);
   expect(submittedBodies[0]).not.toHaveProperty('scenario');
   expect(submittedBodies[1].recurringCandidateIds).toEqual(['rc_aaaaaaaaaaaaaaaaaaaaaaaa']);
