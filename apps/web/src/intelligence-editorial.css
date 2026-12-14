@@ -1,0 +1,144 @@
+.intelligence-page {
+  --signal-paper: #183032;
+  --signal-tint: #142628;
+  --signal-ink: #e7f2eb;
+  --signal-muted: #b6ccc3;
+  --signal-border: #42605d;
+  --signal-priority: #f4d18c;
+  display: grid;
+  gap: .85rem;
+  color: var(--signal-ink);
+  overflow-wrap: anywhere;
+}
+:root[data-theme="light"] .intelligence-page {
+  --signal-paper: #fbfcf6;
+  --signal-tint: #f0f3e9;
+  --signal-ink: #173231;
+  --signal-muted: #425e56;
+  --signal-border: #becfc3;
+  --signal-priority: #714206;
+}
+.intelligence-page > .section-heading { margin: 0; }
+.intelligence-page > .section-heading h2,
+:root[data-theme="light"] .intelligence-page > .section-heading h2 {
+  color: var(--signal-ink);
+  font: 500 1.9rem/1.12 Georgia, "Times New Roman", serif;
+}
+.intelligence-page :is(.page-subtitle, .section-footnote),
+:root[data-theme="light"] .intelligence-page :is(.page-subtitle, .section-footnote) { max-width: 67ch; color: var(--signal-muted); }
+.intelligence-page .filters-panel,
+:root[data-theme="light"] .intelligence-page .filters-panel {
+  background: var(--signal-paper);
+  border-color: var(--signal-border);
+  box-shadow: none;
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  align-items: end;
+}
+.intelligence-page .filters-panel :is(label, select, input) { min-width: 0; }
+.intelligence-range-error { grid-column: 1 / -1; margin: 0; }
+.intelligence-scope,
+.intelligence-quality {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: .65rem 1rem;
+  margin: 0;
+  padding: .8rem 1rem;
+  border: 1px solid var(--signal-border);
+  border-radius: .7rem;
+  background: var(--signal-tint);
+}
+.intelligence-scope dt, .intelligence-quality dt { color: var(--signal-muted); font-size: .82rem; }
+.intelligence-scope dd, .intelligence-quality dd { margin: .25rem 0 0; font-size: .9rem; font-weight: 650; }
+.intelligence-scope a { display: inline-flex; min-height: var(--target-size); align-items: center; color: var(--signal-ink); text-underline-offset: .2em; }
+.intelligence-scope-note { margin: 0; color: var(--signal-muted); font-size: .875rem; }
+.intelligence-controls { display: grid; gap: .15rem; }
+.intelligence-method-note { border-block-end: 1px solid var(--signal-border); }
+.intelligence-method-note p { max-width: 67ch; margin: 0 0 .75rem; color: var(--signal-muted); font-size: .875rem; line-height: 1.55; }
+.intelligence-method-note .intelligence-quality { margin-block-end: .6rem; }
+.intelligence-method-note .intelligence-anomaly-settings { margin-block-end: .65rem; }
+.intelligence-anomaly-types {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: .4rem .8rem;
+}
+.intelligence-anomaly-types > strong { grid-column: 1 / -1; font-size: .875rem; }
+.intelligence-anomaly-types .field-label { display: flex; align-items: center; gap: .5rem; min-height: var(--target-size); }
+.intelligence-anomaly-types input[type="checkbox"] { flex: 0 0 18px; width: 18px; height: 18px; min-height: 18px; padding: 0; margin: 0; accent-color: var(--accent); }
+.intelligence-results-title { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.intelligence-results-title h3 { margin: 0; scroll-margin-block-start: 1rem; }
+.intelligence-list { display: grid; gap: .85rem; }
+.intelligence-list:empty { display: none; }
+.intelligence-page .intelligence-card,
+:root[data-theme="light"] .intelligence-page .intelligence-card {
+  min-width: 0;
+  background: var(--signal-paper);
+  color: var(--signal-ink);
+  border-color: var(--signal-border);
+  box-shadow: none;
+  padding: 1.1rem;
+}
+.intelligence-card-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .5rem 1rem; }
+.intelligence-card-heading h4 { margin: 0 0 .55rem; font-size: 1.12rem; line-height: 1.35; }
+.intelligence-badges { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.intelligence-badges span, .intelligence-review-state {
+  color: var(--signal-muted);
+  font-size: .78rem;
+  line-height: 1.4;
+  font-weight: 650;
+}
+.intelligence-badges .intelligence-priority, .intelligence-review-state { border: 1px solid var(--signal-border); border-radius: 999px; padding: .19rem .55rem; }
+.intelligence-badges .intelligence-priority.high { color: var(--signal-priority); }
+.intelligence-confidence, .intelligence-type { padding-inline: .2rem; }
+.intelligence-card-period { margin: .55rem 0 0; color: var(--signal-muted); font-size: .82rem; }
+.intelligence-explanation { max-width: 67ch; margin: .85rem 0; font-size: .9rem; line-height: 1.55; }
+.intelligence-impact { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .25rem 1rem; padding: .6rem .75rem; border-radius: .55rem; background: var(--signal-tint); }
+.intelligence-impact span { color: var(--signal-muted); font-size: .82rem; }
+.intelligence-impact strong, .intelligence-evidence dd, .intelligence-related-transactions li strong { font-variant-numeric: tabular-nums; }
+.intelligence-page details > summary {
+  display: list-item;
+  cursor: pointer;
+  align-content: center;
+  min-height: var(--target-size);
+  width: fit-content;
+  max-width: 100%;
+  color: var(--signal-ink);
+  font-size: .875rem;
+  font-weight: 650;
+}
+.intelligence-page details > summary:hover { text-decoration: underline; text-underline-offset: .2em; }
+.intelligence-evidence, .intelligence-limitations, .intelligence-related-transactions {
+  border-block-start: 1px solid var(--signal-border);
+  margin-block-start: .45rem;
+}
+.intelligence-evidence dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); gap: .75rem; margin: 0; }
+.intelligence-evidence dl > div { background: var(--signal-tint); padding: .6rem; border-radius: .55rem; }
+.intelligence-evidence dd { margin: .25rem 0; font-weight: 650; }
+.intelligence-evidence :is(dt, small), .intelligence-card small, .intelligence-priority-reason,
+.intelligence-page details li, .intelligence-merchant-review p { color: var(--signal-muted); font-size: .83rem; line-height: 1.55; }
+.intelligence-warnings, .intelligence-ai-note, .intelligence-merchant-review { border: 1px solid var(--signal-border); border-radius: .65rem; background: var(--signal-tint); padding: .45rem .75rem; }
+.intelligence-card :is(.intelligence-ai-note, .intelligence-merchant-review) { margin-block-start: .75rem; }
+.intelligence-merchant-review p, .intelligence-ai-note p { max-width: 67ch; margin: .35rem 0; }
+.intelligence-related-transactions ul { list-style: none; margin: 0; padding: 0; }
+.intelligence-related-transactions li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .15rem .75rem; padding: .45rem 0; border-block-end: 1px solid var(--signal-border); }
+.intelligence-related-transactions li > span { display: grid; gap: .15rem; }
+.intelligence-related-transactions li strong { color: var(--signal-ink); }
+.intelligence-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-block-start: .75rem; }
+.intelligence-page .button { min-height: var(--target-size); white-space: normal; max-width: 100%; }
+.intelligence-page .intelligence-actions .text-button,
+:root[data-theme="light"] .intelligence-page .intelligence-actions .text-button { color: var(--signal-muted); text-decoration: underline; text-underline-offset: .2em; }
+@media (max-width: 620px) {
+  .intelligence-page > .section-heading h2,
+  :root[data-theme="light"] .intelligence-page > .section-heading h2 { font-size: 1.6rem; }
+  .intelligence-page .intelligence-card,
+  :root[data-theme="light"] .intelligence-page .intelligence-card { padding: .85rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .intelligence-evidence[open] { animation: intelligence-reveal 160ms ease-out; }
+  @keyframes intelligence-reveal {
+    from { border-color: var(--signal-muted); }
+    to { border-color: var(--signal-border); }
+  }
+}

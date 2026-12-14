@@ -85,3 +85,7 @@ La comparativa identifica los dos periodos, el ámbito de cuentas y la divisa an
 ## Patrimonio y documentos
 
 El resumen distingue patrimonio, liquidez y valoraciones fechadas. Los elementos y justificantes archivados se muestran con filtros independientes. La valoración se redacta dentro de su propio elemento; un fallo al consultar el inventario no oculta los justificantes que sí se han cargado. La exportación distingue metadatos de archivos: incluir el contenido de los justificantes es una decisión explícita que se vuelve a pedir si se desmarca el conjunto.
+
+## Inteligencia financiera
+
+Los filtros identifican periodo, cuentas y divisa antes de los resultados. Cada hallazgo distingue la prioridad de su grado de certeza y conserva la regla, la fuente y las limitaciones en el propio detalle. Cambiar el estado de revisión o clasificar un comercio no modifica movimientos ni presupuestos en Actual. Los ajustes de detección y la explicación de los criterios se abren cuando hacen falta; la revisión no depende de la IA local.

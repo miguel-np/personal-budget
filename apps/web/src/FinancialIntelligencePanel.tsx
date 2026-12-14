@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatCivilDate, formatMoney as sharedFormatMoney } from './finance-format.js';
+import { ANOMALY_KIND_DEFAULTS, AnomalySettings, type AnomalyKind } from './AnomalySettings.js';
+import './intelligence-editorial.css';
 
 type FindingType =
   | 'expense-change' | 'income-change' | 'budget-overspend' | 'pending-categorization'
   | 'commitment-upcoming' | 'recurring-candidate-upcoming' | 'goal-at-risk' | 'goal-progress' | 'financial-anomaly';
-type AnomalyKind = 'transaction-outlier' | 'total-expense-change' | 'category-change' | 'payee-change' | 'possible-duplicate' | 'income-change' | 'refund-change' | 'frequency-change' | 'new-payee' | 'repeated-small-charges';
 type ReviewStatus = 'new' | 'reviewed' | 'expected' | 'dismissed' | 'snoozed';
 type MerchantReviewStatus = 'recognized' | 'unknown' | 'pending';
 type Confidence = 'observed' | 'estimated' | 'candidate' | 'suggestion';
@@ -81,18 +82,10 @@ const TYPE_LABELS: Record<FindingType, string> = {
   'goal-progress': 'Progreso de objetivo',
   'financial-anomaly': 'Anomalía financiera',
 };
-const ANOMALY_KIND_LABELS: Record<AnomalyKind, string> = {
-  'transaction-outlier': 'Importe individual inusual', 'total-expense-change': 'Cambio en gasto total',
-  'category-change': 'Cambio por categoría', 'payee-change': 'Cambio por beneficiario',
-  'possible-duplicate': 'Posibles duplicados', 'income-change': 'Cambio en ingresos',
-  'refund-change': 'Cambio en reembolsos', 'frequency-change': 'Cambio en frecuencia',
-  'new-payee': 'Comercio nuevo', 'repeated-small-charges': 'Cargos pequeños repetidos',
-};
-const ANOMALY_KIND_DEFAULTS = Object.keys(ANOMALY_KIND_LABELS) as AnomalyKind[];
 const CONFIDENCE_LABELS: Record<Confidence, string> = {
   observed: 'Hecho observado',
   estimated: 'Estimación',
-  candidate: 'Candidato estadístico',
+  candidate: 'Posible patrón',
   suggestion: 'Sugerencia',
 };
 const PRIORITY_LABELS = { high: 'Alta', medium: 'Media', low: 'Baja' } as const;
@@ -170,32 +163,37 @@ function FindingsPagination({ pagination, offset, loading, onChange }: {
   );
 }
 
-function FindingsState({ notice, actionError, loading, error, findingsCount, payload, onRetry }: {
+function FindingsState({ notice, actionError, loading, error, findingsCount, payload, invalidRange, filtered, onReset, onRetry }: {
   notice: string;
   actionError: string;
   loading: boolean;
   error: string;
   findingsCount: number;
   payload: FindingsPayload | null;
+  invalidRange: boolean;
+  filtered: boolean;
+  onReset: () => void;
   onRetry: () => void;
 }) {
   return <>
     {notice ? <p className="form-alert success" role="status">{notice}</p> : null}
     {actionError ? <p className="form-alert error" role="alert">{actionError}</p> : null}
     {loading ? <div className="loading-state" role="status"><span className="spinner" aria-hidden="true" /> Calculando hallazgos locales…</div> : null}
-    {!loading && error ? (
+    {!loading && error && !invalidRange ? (
       <div className="notice notice-error" role="alert">
         <div><strong>No se ha podido cargar la inteligencia financiera</strong><p>{error}</p></div>
         <button className="button secondary" type="button" onClick={onRetry}>Reintentar</button>
       </div>
     ) : null}
-    {!loading && !error && findingsCount === 0 ? (
+    {!loading && !error && !invalidRange && findingsCount === 0 ? (
       <div className="empty-state">
         <span className="empty-symbol" aria-hidden="true" />
-        <h3>{(payload?.findings.length ?? 0) === 0 ? 'Sin hallazgos para este periodo' : 'No hay hallazgos con estos filtros'}</h3>
+        <h3>{filtered ? 'No hay hallazgos con estos filtros' : 'Sin hallazgos para este periodo'}</h3>
         <p>{(payload?.warnings.length ?? 0) > 0
           ? 'No se ha detectado evidencia suficiente para generar hallazgos activos. Consulta las limitaciones del análisis.'
-          : 'No se han activado las reglas deterministas disponibles. Esto no significa que no exista ningún riesgo financiero.'}</p>
+          : filtered ? 'Puedes consultar otros tipos o estados de revisión en el mismo periodo.'
+            : 'No se ha activado ninguna regla. Esto no descarta que haya cambios que merezca la pena revisar.'}</p>
+        {filtered ? <button className="button secondary" type="button" onClick={onReset}>Mostrar todos los hallazgos</button> : null}
       </div>
     ) : null}
     {payload?.warnings.length ? (
@@ -205,6 +203,87 @@ function FindingsState({ notice, actionError, loading, error, findingsCount, pay
       </details>
     ) : null}
   </>;
+}
+
+function ResultsCount({ count }: { count: number }) {
+  return <span className="date-badge" role="status">{count} {count === 1 ? 'resultado' : 'resultados'}</span>;
+}
+
+function AnalysisScope({ payload, loading }: { payload: FindingsPayload | null; loading: boolean }) {
+  if (loading) return <p className="intelligence-scope-note">Confirmando el ámbito del análisis…</p>;
+  if (!payload) return null;
+  return <dl className="intelligence-scope">
+    <div><dt>Periodo analizado</dt><dd>{dateRange(payload.period)}</dd></div>
+    <div><dt>Ámbito de cuentas</dt><dd>{payload.accountScope.label}</dd>
+      <dd><a href="#account-scope-heading" onClick={() => document.getElementById('account-scope-heading')?.focus()}>Cambiar cuentas del análisis</a></dd>
+    </div>
+    <div><dt>Divisa del análisis</dt><dd>{payload.currency}</dd></div>
+  </dl>;
+}
+
+function FindingsMethod({ payload }: { payload: FindingsPayload | null }) {
+  return <details className="intelligence-method-note">
+    <summary>Cómo interpretar un hallazgo</summary>
+    <p>Un hecho observado describe los datos disponibles. Una estimación o un posible patrón necesita contexto. La prioridad indica qué revisar primero: no mide la certeza de la señal.</p>
+    <p>Cada ficha muestra su periodo, sus cuentas, la regla y la fuente. Marcar un hallazgo cambia solo su estado en esta sección.</p>
+    {!payload?.aiEnabled ? <p>La explicación con IA local no está activada. Los cálculos y la revisión funcionan sin ella.</p> : null}
+  </details>;
+}
+
+function ReviewSummary({ metrics }: { metrics: FindingsPayload['qualityMetrics'] }) {
+  return <details className="intelligence-method-note">
+    <summary>Resumen de tus revisiones</summary>
+    <dl className="intelligence-quality">
+      <div><dt>Marcados útiles</dt><dd>{metrics.usefulCount}</dd></div>
+      <div><dt>Marcados esperados</dt><dd>{metrics.expectedCount}</dd></div>
+      <div><dt>Descartados</dt><dd>{metrics.dismissedCount}</dd></div>
+      <div><dt>Tasa de descarte</dt><dd>{metrics.dismissalRatePercent === null ? 'Sin datos' : new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(metrics.dismissalRatePercent) + ' %'}</dd></div>
+    </dl>
+    <p>La tasa de descarte refleja tus decisiones de revisión, no la precisión de las reglas.</p>
+  </details>;
+}
+
+function FindingFilters({
+  rangeStart, rangeEnd, typeFilter, statusFilter, invalidRange, setRangeStart, setRangeEnd, setTypeFilter, setStatusFilter,
+}: {
+  rangeStart: string;
+  rangeEnd: string;
+  typeFilter: 'all' | FindingType;
+  statusFilter: 'all' | ReviewStatus;
+  invalidRange: boolean;
+  setRangeStart: (value: string) => void;
+  setRangeEnd: (value: string) => void;
+  setTypeFilter: (value: 'all' | FindingType) => void;
+  setStatusFilter: (value: 'all' | ReviewStatus) => void;
+}) {
+  const hint = invalidRange ? 'intelligence-range-error' : undefined;
+  return (
+    <div className="filters-panel intelligence-filters" role="group" aria-label="Filtrar hallazgos">
+      <label className="field-label">Desde
+        <input type="date" aria-label="Desde" aria-invalid={invalidRange} aria-describedby={hint} value={rangeStart} onChange={(event) => setRangeStart(event.currentTarget.value)} />
+      </label>
+      <label className="field-label">Hasta
+        <input type="date" aria-label="Hasta" aria-invalid={invalidRange} aria-describedby={hint} value={rangeEnd} onChange={(event) => setRangeEnd(event.currentTarget.value)} />
+      </label>
+      <label className="field-label">Tipo de hallazgo
+        <select value={typeFilter} onChange={(event) => setTypeFilter(event.currentTarget.value as 'all' | FindingType)}>
+          <option value="all">Todos los tipos</option>
+          {Object.entries(TYPE_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+      </label>
+      <label className="field-label">Estado de revisión
+        <select value={statusFilter} onChange={(event) => setStatusFilter(event.currentTarget.value as ReviewStatus | 'all')}>
+          <option value="new">Pendientes</option>
+          <option value="all">Todos los estados</option>
+          <option value="reviewed">Útiles confirmados</option>
+          <option value="expected">Esperados</option>
+          <option value="dismissed">Descartados</option>
+          <option value="snoozed">Aplazados</option>
+        </select>
+      </label>
+      {invalidRange ? <p className="form-alert error intelligence-range-error" id="intelligence-range-error" role="alert">Indica las dos fechas. La fecha inicial no puede ser posterior a la final.</p> : null}
+    </div>
+  );
 }
 
 export function FinancialIntelligencePanel({
@@ -227,6 +306,8 @@ export function FinancialIntelligencePanel({
   const [typeFilter, setTypeFilter] = useState<'all' | FindingType>('all');
   const [statusFilter, setStatusFilter] = useState<'new' | 'all' | 'reviewed' | 'expected' | 'dismissed' | 'snoozed'>('new');
   const [offset, setOffset] = useState(0);
+  const resultsHeading = useRef<HTMLHeadingElement>(null);
+  const invalidRange = !rangeStart || !rangeEnd || rangeStart > rangeEnd;
   const [busyFinding, setBusyFinding] = useState('');
   const [busyMerchant, setBusyMerchant] = useState('');
   const [actionError, setActionError] = useState('');
@@ -240,9 +321,8 @@ export function FinancialIntelligencePanel({
     const controller = new AbortController();
     setLoading(true);
     setError('');
-    if (!rangeStart || !rangeEnd || rangeStart > rangeEnd) {
+    if (invalidRange) {
       setPayload(null);
-      setError('El intervalo no es válido: la fecha inicial debe ser igual o anterior a la fecha final.');
       setLoading(false);
       return () => controller.abort();
     }
@@ -267,7 +347,7 @@ export function FinancialIntelligencePanel({
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [rangeStart, rangeEnd, refreshKey, reloadKey, referenceWindows, minimumAbsoluteChangeMinor, minimumRelativeChangePercent, enabledAnomalyKinds, offset, statusFilter, typeFilter]);
+  }, [rangeStart, rangeEnd, refreshKey, reloadKey, referenceWindows, minimumAbsoluteChangeMinor, minimumRelativeChangePercent, enabledAnomalyKinds, offset, statusFilter, typeFilter, invalidRange]);
 
   useEffect(() => { setOffset(0); }, [rangeStart, rangeEnd, referenceWindows, minimumAbsoluteChangeMinor, minimumRelativeChangePercent, enabledAnomalyKinds, statusFilter, typeFilter]);
   useEffect(() => {
@@ -281,11 +361,19 @@ export function FinancialIntelligencePanel({
     if (statusFilter !== 'all' && finding.reviewStatus !== statusFilter) return false;
     return true;
   }), [payload, typeFilter, statusFilter]);
-  const pendingCount = statusFilter === 'new' && payload?.pagination
-    ? payload.pagination.total
-    : (payload?.findings ?? []).filter((finding) => finding.reviewStatus === 'new').length;
+  const filtered = statusFilter !== 'all' || typeFilter !== 'all';
+  const visibleTotal = payload?.pagination?.total ?? findings.length;
+  const showResultsCount = !loading && payload !== null;
+  const hasAi = payload?.aiEnabled === true;
+
+  function resetFilters(): void {
+    setStatusFilter('all');
+    setTypeFilter('all');
+    resultsHeading.current?.focus();
+  }
 
   async function updateReview(finding: Finding, status: 'reviewed' | 'expected' | 'dismissed' | 'snoozed'): Promise<void> {
+    resultsHeading.current?.focus();
     setBusyFinding(finding.id);
     setActionError('');
     setNotice('');
@@ -326,11 +414,12 @@ export function FinancialIntelligencePanel({
           referenceWindows, minimumAbsoluteChangeMinor, minimumRelativeChangePercent, enabledAnomalyKinds,
         }),
       });
-      const result = await request.json() as ApiPayload<{ merchantReview: { status: MerchantReviewStatus } }>;
+      const result = await request.json() as ApiPayload<{ merchantReview: NonNullable<Finding['merchantReview']> }>;
       if (!request.ok || !result.data) throw new Error(result.error?.message ?? 'No se pudo guardar la clasificación local del comercio.');
       setNotice(action === 'undo' ? 'Se deshizo la última clasificación del comercio.' : action === 'redo'
         ? 'Se rehízo la clasificación del comercio.' : 'Clasificación local actualizada: ' + MERCHANT_REVIEW_LABELS[result.data.merchantReview.status] + '.');
-      setReloadKey((value) => value + 1);
+      const merchantReview = result.data.merchantReview;
+      setPayload((previous) => previous && { ...previous, findings: previous.findings.map((item) => item.id === finding.id ? { ...item, merchantReview } : item) });
     } catch (cause) {
       setActionError(cause instanceof Error ? cause.message : 'No se pudo guardar la clasificación local del comercio.');
     } finally {
@@ -363,110 +452,50 @@ export function FinancialIntelligencePanel({
     <section className="content-section intelligence-page" aria-labelledby="intelligence-heading">
       <div className="section-heading">
         <div>
-          <p className="eyebrow">EVIDENCIA LOCAL / REGLAS EXPLÍCITAS</p>
           <h2 id="intelligence-heading">Centro de inteligencia financiera</h2>
-          <p className="page-subtitle">Qué ha cambiado, por qué importa y qué conviene revisar. Los hallazgos no modifican Actual Budget.</p>
-        </div>
-        <span className="date-badge">{pendingCount} pendientes</span>
-      </div>
-
-      {payload ? (
-        <div className="intelligence-quality" aria-label="Métricas locales de utilidad">
-          <div><span>Feedback explícito</span><strong>{payload.qualityMetrics.feedbackCount}</strong></div>
-          <div><span>Marcados útiles</span><strong>{payload.qualityMetrics.usefulCount}</strong></div>
-          <div><span>Esperados</span><strong>{payload.qualityMetrics.expectedCount}</strong></div>
-          <div><span>Descartados</span><strong>{payload.qualityMetrics.dismissedCount}</strong></div>
-          <div><span>Tasa de descarte</span><strong>{payload.qualityMetrics.dismissalRatePercent === null ? 'Sin datos' : new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(payload.qualityMetrics.dismissalRatePercent) + ' %'}</strong></div>
-          <p>{payload.qualityMetrics.note} La precisión y la tasa de falsos positivos solo se calculan con casos etiquetados de forma independiente; las pruebas del proyecto usan fixtures sintéticos, sin telemetría externa.</p>
-        </div>
-      ) : null}
-
-      <div className="intelligence-method-note">
-        <strong>Cómo se calculan las prioridades</strong>
-        <p>Las variaciones entre periodos requieren al menos 5.000 unidades menores y un 20 % respecto a una ventana equivalente. Las anomalías usan medianas, desviación absoluta mediana y umbrales configurables. La prioridad no es una medida de certeza.</p>
-      </div>
-
-      <div className="filters-panel intelligence-filters">
-        <label className="field-label">Desde
-          <input type="date" aria-label="Desde" value={rangeStart} onChange={(event) => setRangeStart(event.currentTarget.value)} />
-        </label>
-        <label className="field-label">Hasta
-          <input type="date" aria-label="Hasta" value={rangeEnd} onChange={(event) => setRangeEnd(event.currentTarget.value)} />
-        </label>
-        <label className="field-label">Tipo de hallazgo
-          <select value={typeFilter} onChange={(event) => setTypeFilter(event.currentTarget.value as 'all' | FindingType)}>
-            <option value="all">Todos los tipos</option>
-            {Object.entries(TYPE_LABELS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select>
-        </label>
-        <label className="field-label">Estado de revisión
-          <select value={statusFilter} onChange={(event) => setStatusFilter(event.currentTarget.value as typeof statusFilter)}>
-            <option value="new">Pendientes</option>
-            <option value="all">Todos los estados</option>
-            <option value="reviewed">Útiles confirmados</option>
-            <option value="expected">Esperados</option>
-            <option value="dismissed">Descartados</option>
-            <option value="snoozed">Aplazados</option>
-          </select>
-        </label>
-        <div className="intelligence-period">
-          <span>Periodo de análisis</span>
-          <strong>{dateRange({ startDate: rangeStart, endDate: rangeEnd })}</strong>
-          <small>{payload?.accountScope.label ?? 'Cargando ámbito de cuentas'}</small>
+          <p className="page-subtitle">Revisa cambios en tus cuentas y comprueba qué datos explican cada señal. La revisión no modifica tus movimientos ni presupuestos en Actual.</p>
         </div>
       </div>
 
-      <div className="filters-panel intelligence-anomaly-settings" aria-label="Configuración de detección de anomalías">
-        <div className="intelligence-period"><strong>Detección de anomalías</strong><small>Los ajustes solo cambian las reglas de detección; no modifican movimientos ni contabilidad.</small></div>
-        <label className="field-label">Ventanas de referencia
-          <select aria-label="Ventanas históricas de referencia" value={referenceWindows} onChange={(event) => setReferenceWindows(Number(event.currentTarget.value))}>
-            <option value={3}>3 ventanas</option><option value={6}>6 ventanas</option><option value={12}>12 ventanas</option><option value={24}>24 ventanas (hasta 2 años)</option>
-          </select>
-        </label>
-        <label className="field-label">Cambio absoluto mínimo
-          <select aria-label="Cambio absoluto mínimo" value={minimumAbsoluteChangeMinor} onChange={(event) => setMinimumAbsoluteChangeMinor(Number(event.currentTarget.value))}>
-            {[2_500, 5_000, 10_000, 25_000].map((value) => <option key={value} value={value}>{payload?.currency ? money(value, payload.currency) : value.toLocaleString('es-ES') + ' unidades menores'}</option>)}
-          </select>
-        </label>
-        <label className="field-label">Cambio relativo mínimo
-          <select aria-label="Cambio relativo mínimo" value={minimumRelativeChangePercent} onChange={(event) => setMinimumRelativeChangePercent(Number(event.currentTarget.value))}>
-            {[20, 30, 50, 75].map((value) => <option key={value} value={value}>{value} %</option>)}
-          </select>
-        </label>
-        <div className="intelligence-anomaly-types" role="group" aria-label="Tipos de anomalía activados"><strong>Tipos de alerta</strong>
-          {Object.entries(ANOMALY_KIND_LABELS).map(([kind, label]) => <label key={kind} className="field-label">
-            <input type="checkbox" checked={enabledAnomalyKinds.includes(kind as AnomalyKind)} onChange={(event) => {
-              const checked = event.currentTarget.checked;
-              setEnabledAnomalyKinds((current) => checked
-                ? current.includes(kind as AnomalyKind) ? current : [...current, kind as AnomalyKind]
-                : current.length > 1 ? current.filter((item) => item !== kind) : current);
-            }} />{label}
-          </label>)}
-        </div>
+      <FindingFilters rangeStart={rangeStart} rangeEnd={rangeEnd} typeFilter={typeFilter} statusFilter={statusFilter}
+        invalidRange={invalidRange} setRangeStart={setRangeStart} setRangeEnd={setRangeEnd}
+        setTypeFilter={setTypeFilter} setStatusFilter={setStatusFilter} />
+
+      <AnalysisScope payload={payload} loading={loading} />
+      <div className="intelligence-controls">
+        <FindingsMethod payload={payload} />
+        <AnomalySettings currency={payload?.currency} referenceWindows={referenceWindows}
+          minimumAbsoluteChangeMinor={minimumAbsoluteChangeMinor} minimumRelativeChangePercent={minimumRelativeChangePercent}
+          enabledAnomalyKinds={enabledAnomalyKinds} setReferenceWindows={setReferenceWindows}
+          setMinimumAbsoluteChangeMinor={setMinimumAbsoluteChangeMinor} setMinimumRelativeChangePercent={setMinimumRelativeChangePercent}
+          onToggleKind={(kind, checked) => setEnabledAnomalyKinds((current) => checked ? [...current, kind] : current.filter((item) => item !== kind))} />
       </div>
 
-      <FindingsState notice={notice} actionError={actionError} loading={loading} error={error} findingsCount={findings.length} payload={payload} onRetry={() => setReloadKey((value) => value + 1)} />
-      <FindingsPagination pagination={payload?.pagination} offset={offset} loading={loading} onChange={setOffset} />
+      <div className="intelligence-results-title">
+        <h3 ref={resultsHeading} tabIndex={-1}>Hallazgos</h3>
+        {showResultsCount ? <ResultsCount count={visibleTotal} /> : null}
+      </div>
+      <FindingsState notice={notice} actionError={actionError} loading={loading} error={error} invalidRange={invalidRange} filtered={filtered} onReset={resetFilters} findingsCount={findings.length} payload={payload} onRetry={() => setReloadKey((value) => value + 1)} />
 
       <div className="intelligence-list">
-        {!loading && !error ? findings.map((finding) => (
+        {!loading && !error && !invalidRange ? findings.map((finding) => (
           <article className={'panel intelligence-card priority-' + finding.priority} key={finding.id}>
             <div className="intelligence-card-heading">
               <div>
+                <h4>{finding.title}</h4>
                 <div className="intelligence-badges">
                   <span className={'intelligence-priority ' + finding.priority}>Prioridad {PRIORITY_LABELS[finding.priority]}</span>
                   <span className="intelligence-confidence">{CONFIDENCE_LABELS[finding.confidence]}</span>
                   <span className="intelligence-type">{TYPE_LABELS[finding.type]}</span>
                 </div>
-                <h3>{finding.title}</h3>
                 <p className="intelligence-card-period">{dateRange(finding.period)} · {finding.accountScope.label} · {finding.currency}</p>
               </div>
               <span className="intelligence-review-state">{REVIEW_LABELS[finding.reviewStatus]}</span>
             </div>
             <p className="intelligence-explanation">{finding.explanation}</p>
-            {finding.impactMinor !== null ? <div className="intelligence-impact"><span>Impacto asociado</span><strong>{money(finding.impactMinor, finding.currency)}</strong></div> : null}
-            <details className="intelligence-evidence" open>
-              <summary>Evidencia y regla que lo activa</summary>
+            {finding.impactMinor !== null ? <div className="intelligence-impact"><span>Importe asociado a la señal</span><strong>{money(finding.impactMinor, finding.currency)}</strong></div> : null}
+            <details className="intelligence-evidence">
+              <summary>Ver evidencia y criterio</summary>
               <dl>
                 {finding.evidence.map((item, index) => (
                   <div key={item.label + '-' + index}>
@@ -493,7 +522,7 @@ export function FinancialIntelligencePanel({
                         <strong>{transaction.payeeLabel || 'Beneficiario sin nombre'}</strong>
                         <small>{formatCivilDate(transaction.date)} · {transaction.accountName ?? finding.accountScope.label} · {transaction.categoryName ?? 'Sin categoría'}</small>
                       </span>
-                      <strong>{money(Math.abs(transaction.amountMinor), transaction.currencyCode)}</strong>
+                      <strong>{money(transaction.amountMinor, transaction.currencyCode)}</strong>
                     </li>
                   ))}
                 </ul>
@@ -513,13 +542,13 @@ export function FinancialIntelligencePanel({
                 {finding.merchantReview.history.length ? <details><summary>Historial de clasificación ({finding.merchantReview.history.length})</summary><ol>{finding.merchantReview.history.map((revision, index) => <li key={revision.updatedAt + '-' + index}>{MERCHANT_REVIEW_LABELS[revision.status]} · {new Date(revision.updatedAt).toLocaleString('es-ES')} · {index === finding.merchantReview?.currentIndex ? 'Actual' : index > (finding.merchantReview?.currentIndex ?? -1) ? 'Por rehacer' : 'Anterior'}</li>)}</ol></details> : null}
               </section>
             ) : null}
-            {explanations[finding.id] ? <div className="intelligence-ai-note"><strong>Explicación cualitativa de IA local</strong><p>{explanations[finding.id]}</p><small>El cálculo determinista es la fuente de verdad; la explicación no añade evidencias.</small></div> : null}
+            {explanations[finding.id] ? <div className="intelligence-ai-note" role="status"><strong>Explicación cualitativa de IA local</strong><p>{explanations[finding.id]}</p><small>El cálculo determinista es la fuente de verdad; la explicación no añade evidencias.</small></div> : null}
             {explanationErrors[finding.id] ? <p className="form-alert error" role="alert">{explanationErrors[finding.id]}</p> : null}
             <div className="intelligence-actions">
               <button className="button secondary" type="button" onClick={() => onNavigate(
                 finding.navigationTarget, finding.period, finding.relatedTransactions?.map((transaction) => transaction.transactionId),
               )}>{finding.relatedTransactions?.length ? 'Abrir movimientos señalados (' + finding.relatedTransactions.length + ')' : 'Abrir detalle'}</button>
-              {payload?.aiEnabled ? <button className="button secondary" type="button" disabled={Boolean(explanationBusy)} onClick={() => { void explainLocally(finding); }}>{explanationBusy === finding.id ? 'Generando explicación…' : 'Explicar con IA local'}</button> : null}
+              {hasAi ? <button className="button secondary" type="button" disabled={Boolean(explanationBusy)} onClick={() => { void explainLocally(finding); }}>{explanationBusy === finding.id ? 'Generando explicación…' : 'Explicar con IA local'}</button> : null}
               {finding.reviewStatus === 'new' ? (
                 <>
                   <button className="button secondary" type="button" disabled={Boolean(busyFinding)} onClick={() => { void updateReview(finding, 'reviewed'); }}>Marcar útil</button>
@@ -533,7 +562,11 @@ export function FinancialIntelligencePanel({
           </article>
         )) : null}
       </div>
-      {!payload?.aiEnabled && !loading && !error ? <p className="section-footnote">La explicación con IA local no está activada. Los cálculos, reglas, evidencias y revisiones siguen funcionando sin Ollama.</p> : null}
+      <FindingsPagination pagination={payload?.pagination} offset={offset} loading={loading} onChange={(next) => {
+        setOffset(next);
+        resultsHeading.current?.focus();
+      }} />
+      {payload && showResultsCount ? <ReviewSummary metrics={payload.qualityMetrics} /> : null}
       {payload?.calculatedAt ? <p className="section-footnote">Calculado el {formatCivilDate(payload.calculatedAt.slice(0, 10))}. Sin telemetría ni notificaciones externas.</p> : null}
     </section>
   );
