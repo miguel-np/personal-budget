@@ -1,0 +1,28 @@
+.external-send-preview {
+  margin-block: var(--space-4);
+  padding-block: var(--space-3);
+  border-block-start: 1px solid var(--border-subtle);
+}
+.external-send-preview dl {
+  margin-block: var(--space-2);
+  font-size: 0.875rem;
+  line-height: 1.6;
+}
+.external-send-preview dt {
+  margin-block-start: var(--space-2);
+  font-weight: 650;
+}
+.external-send-preview dd {
+  margin-inline-start: 0;
+  overflow-wrap: anywhere;
+}
+.external-send-preview__text {
+  white-space: pre-wrap;
+}
+.external-send-preview .inline-field {
+  min-height: var(--target-size);
+}
+.external-send-preview .inline-field input {
+  flex-shrink: 0;
+  margin-block-start: 0.18em;
+}

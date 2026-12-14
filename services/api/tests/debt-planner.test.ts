@@ -11,7 +11,7 @@ const applications: FastifyInstance[] = [];
 async function createApp(dataDirectory: string): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
   await registerDebtPlannerRoutes(app, {
-    dataDirectory,
+    dataDirectory: () => dataDirectory,
     sanitizedErrorResponse: (error) => ({
       statusCode: error instanceof Error ? 400 : 500,
       body: { error: { code: 'INVALID_REQUEST', message: error instanceof Error ? error.message : 'Request failed.' } },
@@ -90,7 +90,7 @@ describe('debt planner API and versioned local storage', () => {
     });
 
     const stored = JSON.parse(await readFile(join(directory, 'planning-data.json'), 'utf8')) as Record<string, unknown>;
-    expect(stored).toMatchObject({ version: 3 });
+    expect(stored).toMatchObject({ version: 4 });
     expect(stored.goals).toEqual(legacy.goals);
     expect(stored.commitments).toEqual(legacy.commitments);
     expect(stored.debts).toHaveLength(1);
@@ -159,7 +159,7 @@ describe('debt planner API and versioned local storage', () => {
     expect(created.statusCode).toBe(201);
 
     const stored = JSON.parse(await readFile(join(directory, 'planning-data.json'), 'utf8')) as Record<string, unknown>;
-    expect(stored.version).toBe(3);
+    expect(stored.version).toBe(4);
     expect(stored.goals).toEqual(legacy.goals);
     expect(stored.commitments).toEqual(legacy.commitments);
     expect(stored.debts).toEqual(expect.arrayContaining([
@@ -191,6 +191,29 @@ describe('debt planner API and versioned local storage', () => {
     }
     const listed = await app.inject({ method: 'GET', url: '/api/v1/planning/debts' });
     expect(listed.json().data.debts).toEqual([]);
+  });
+
+  it('reads legacy v3 APR and archived status, then preserves stable IDs on v4 writes', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'personal-budget-debt-v3-'));
+    directories.push(directory);
+    const app = await createApp(directory);
+    const id = '00000000-0000-4000-8000-000000000010';
+    const timestamp = '2026-12-01T10:00:00.000Z';
+    const rateChanges = [{ effectiveMonth: '2027-01', annualAprBps: 2_400 }];
+    await writeFile(join(directory, 'planning-data.json'), JSON.stringify({
+      version: 3, goals: [], commitments: [],
+      debts: [{ ...debt({ rateChanges }), id, status: 'archived', createdAt: timestamp, updatedAt: timestamp }],
+    }));
+    const listed = await app.inject({ method: 'GET', url: '/api/v1/planning/debts' });
+    expect(listed.json().data.debts[0]).toMatchObject({ rateChanges, status: 'archived', capitalizedFees: [] });
+    const fee = { id: '00000000-0000-4000-8000-000000000011', effectiveMonth: '2027-01', amountMinor: 500 };
+    const updated = await app.inject({ method: 'PUT', url: '/api/v1/planning/debts/' + id, payload: debt({ rateChanges, capitalizedFees: [fee] }) });
+    expect(updated.statusCode).toBe(200);
+    expect(updated.json().data).toMatchObject({ id, status: 'archived', rateChanges, capitalizedFees: [fee] });
+    const stored = JSON.parse(await readFile(join(directory, 'planning-data.json'), 'utf8'));
+    expect(stored).toMatchObject({ version: 4, debts: [{ id, capitalizedFees: [fee] }] });
+    const duplicate = await app.inject({ method: 'PUT', url: '/api/v1/planning/debts/' + id, payload: debt({ capitalizedFees: [fee, fee] }) });
+    expect(duplicate.statusCode).toBe(400);
   });
 
   it('supports editing and archiving a debt without deleting its record', async () => {

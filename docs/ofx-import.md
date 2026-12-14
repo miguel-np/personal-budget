@@ -38,8 +38,8 @@ Para SGML se respetan CHARSET:1252/WINDOWS-1252 cuando se declara expresamente, 
 
 La previsualización no garantiza que Actual vaya a aceptar una escritura posterior: comprueba la respuesta de confirmación y muestra los resultados reales de `added` y `updated`. Si Actual devuelve errores, la API presenta conteos saneados sin exponer los errores internos del adaptador. Si la respuesta de una confirmación se pierde o es incierta, la interfaz no reenvía automáticamente la operación: obliga a revisar Actual, obtener otra previsualización de solo lectura y autorizar manualmente cualquier envío posterior. Este control no ofrece atomicidad ni rollback.
 
-## Privacidad y pruebas
+## Privacidad
 
-El parser procesa bytes en memoria en el navegador. En la selección manual no se conserva el fichero en el servidor. No se registran los conceptos, los FITID, las rutas locales o el contenido del extracto. Las pruebas automatizadas emplean solo fixtures sintéticos. No añadas ficheros bancarios reales a tests, issues, commits ni logs.
+El parser procesa bytes en memoria en el navegador. En la selección manual no se conserva el fichero en el servidor. No se registran los conceptos, los FITID, las rutas locales o el contenido del extracto. No incluyas ficheros bancarios reales en issues, commits ni logs.
 
 La implementación usa el flujo oficial soportado por Actual Budget: [referencia de la API](https://actualbudget.org/docs/api/reference/) y [guía de importación de movimientos](https://actualbudget.org/docs/transactions/importing/). La compatibilidad descrita aquí es deliberadamente más limitada que el conjunto total de formatos que pueda admitir Actual.

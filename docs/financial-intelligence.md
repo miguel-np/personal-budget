@@ -30,23 +30,13 @@ El backup cifrado unificado incluye `financial-intelligence-state.json` en la wh
 
 ## Métricas de utilidad sin telemetría
 
-El panel calcula en local el número de hallazgos marcados útiles/descartados y la tasa de descarte entre hallazgos con feedback explícito. Esta tasa es una señal de utilidad declarada, no la precisión ni la tasa de falsos positivos del detector. El núcleo también expone un evaluador para calcular verdaderos positivos, falsos positivos, falsos negativos, precisión y tasa de falsos positivos sobre un conjunto sintético o curado con etiquetas independientes; si falta denominador, la métrica queda como no disponible. Las pruebas usan fixtures sintéticos. No se transmiten estas métricas ni el feedback a servicios externos.
+El panel calcula en local el número de hallazgos marcados útiles/descartados y la tasa de descarte entre hallazgos con feedback explícito. Esta tasa es una señal de utilidad declarada, no la precisión ni la tasa de falsos positivos del detector. El núcleo también expone un evaluador para calcular verdaderos positivos, falsos positivos, falsos negativos, precisión y tasa de falsos positivos sobre un conjunto sintético o curado con etiquetas independientes; si falta denominador, la métrica queda como no disponible. No se transmiten estas métricas ni el feedback a servicios externos.
 
 ## IA local opcional y privacidad
 
 La lista funciona sin Ollama. Solo cuando la persona pulsa «Explicar con IA local», la API puede enviar al modelo local configurado una síntesis agregada del periodo, tipo de hallazgo, explicación determinista, reglas y limitaciones. No se envían filas de movimientos, notas, nombres de cuentas ni títulos de objetivos o compromisos. La IA no modifica el hallazgo ni sus métricas. Si Ollama está desactivado o no disponible, el análisis determinista continúa; no se utiliza IA remota ni telemetría para este flujo.
 
-## Validación
-
-Las pruebas unitarias cubren comparaciones, periodos equivalentes, datos escasos, divisas incompatibles, conversiones pendientes, persistencia, identidad y movimientos sin categoría. Las pruebas de API cubren el contrato versionado, la revisión y el modo de IA desactivada. Las pruebas E2E cubren evidencia y revisión desde la interfaz, además de los estados vacíos y de error.
-
-Para validar el repositorio completo:
-
-    npm run typecheck
-    npm run lint
-    npm test
-    npm run build
-    npm run test:e2e
+## Límites
 
 El centro es informativo: no detecta fraude, no ofrece asesoramiento fiscal, de inversión o crédito y no aplica cambios automáticos al presupuesto.
 
@@ -76,9 +66,9 @@ La clasificación local de un comercio nuevo ofrece **reconocido**, **no reconoc
 
 Los cargos pequeños repetidos se detectan con una regla v1 explícita de al menos tres cargos de hasta 1.000 unidades menores por beneficiario normalizado en el periodo elegido. El importe acumulado y cada operación son evidencia revisable; el patrón puede ser legítimo y no se presenta como fraude confirmado. La aplicación no recibe autorizaciones en tiempo real ni contacta con el banco. No se envían movimientos a servicios externos: la explicación opcional solo se solicita mediante acción explícita y usa el modelo local configurado.
 
-### Validación de calidad
+### Evaluación de la calidad
 
-Las pruebas sintéticas cubren cambios puntuales, variación normal, historial corto, normalización de beneficiarios, nombres similares, reembolsos, monedas no comparables, transferencias, splits, duplicados legítimos que son falsos positivos y estacionalidad. \`evaluateFindingQuality\` calcula precisión y tasa de falsos positivos a partir de etiquetas independientes; esos valores describen solo el conjunto etiquetado usado y no se presentan como calidad medida en datos reales. No hay telemetría externa.
+\`evaluateFindingQuality\` calcula precisión y tasa de falsos positivos a partir de etiquetas independientes; esos valores describen solo el conjunto etiquetado usado y no se presentan como calidad medida en datos reales. No hay telemetría externa.
 
 
 La revisión contempla cuatro decisiones: **útil**, **esperado**, **descartado** y **aplazado** (7 días desde el panel). «Esperado» es distinto de descartar y permanece aplicado mientras la huella de evidencia siga igual. Si la evidencia cambia materialmente, el estado efectivo vuelve a «pendiente». El almacén persiste solo ID, huella, estado y fecha de actualización; no conserva importes ni filas de movimientos.

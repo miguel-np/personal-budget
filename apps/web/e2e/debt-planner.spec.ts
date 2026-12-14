@@ -32,6 +32,9 @@ test('registers, compares and exports the selected deterministic debt schedule l
       const body = request.postDataJSON() as { currency: string; startMonth: string; monthlyExtraMinor: number; horizonMonths: number; hybridFirstDebtId: string | null };
       const firstDebt = debts[0] as Record<string, unknown> | undefined;
       const rateChanges = (firstDebt?.rateChanges as Array<{ effectiveMonth: string; annualAprBps: number }> | undefined) ?? [];
+      const fees = (firstDebt?.capitalizedFees as Array<{ id: string; effectiveMonth: string; amountMinor: number; description?: string }> | undefined) ?? [];
+      const appliedFees = fees.map((fee) => ({ ...fee, debtId: String(firstDebt?.id), debtName: String(firstDebt?.name) }));
+      const feesTotal = fees.reduce((sum, fee) => sum + fee.amountMinor, 0);
       const appliedApr = (month: string) => rateChanges.reduce(
         (current, change) => change.effectiveMonth <= month ? change.annualAprBps : current,
         Number(firstDebt?.annualAprBps ?? 1_200),
@@ -48,19 +51,19 @@ test('registers, compares and exports the selected deterministic debt schedule l
         monthlyMinimumBudgetMinor: 1_000, monthlyExtraMinor: body.monthlyExtraMinor,
         monthlyPaymentBudgetMinor: 1_000 + body.monthlyExtraMinor,
         priorityOrder: [body.hybridFirstDebtId ?? String(debts[0]?.id)],
-        totalInterestAccruedMinor: interest, totalPrincipalAmortizedMinor: 10_000,
+        totalCapitalizedFeesMinor: feesTotal, totalInterestAccruedMinor: interest, totalPrincipalAmortizedMinor: 10_000,
         totalPaidMinor: 10_000 + interest, estimatedPayoffDate: '2027-01-31',
         debts: [{
           id: String(debts[0]?.id), name: String(debts[0]?.name), currency: body.currency,
           initialBalanceMinor: 10_000, annualAprBps: Number(firstDebt?.annualAprBps ?? 1_200),
           rateChanges, minimumPaymentMinor: 1_000,
-          finalBalanceMinor: 0, totalInterestAccruedMinor: interest,
+          finalBalanceMinor: 0, totalCapitalizedFeesMinor: feesTotal, totalInterestAccruedMinor: interest,
           totalPrincipalAmortizedMinor: 10_000, totalPaidMinor: 10_000 + interest,
           estimatedPayoffDate: '2027-01-31',
         }],
         monthlySchedule: [
-          { month: body.startMonth, openingBalanceMinor: 10_000, interestAccruedMinor: Math.floor(interest / 2), minimumPaymentsMinor: 1_000, additionalPaymentsMinor: body.monthlyExtraMinor, totalPaidMinor: 1_000 + body.monthlyExtraMinor, principalAmortizedMinor: 1_000 + body.monthlyExtraMinor, closingBalanceMinor: 5_000, appliedAprByDebt: appliedRate(body.startMonth) },
-          { month: '2027-02', openingBalanceMinor: 5_000, interestAccruedMinor: interest - Math.floor(interest / 2), minimumPaymentsMinor: 1_000, additionalPaymentsMinor: 4_000, totalPaidMinor: 5_000, principalAmortizedMinor: 5_000, closingBalanceMinor: 0, appliedAprByDebt: appliedRate('2027-02') },
+          { month: body.startMonth, openingBalanceMinor: 10_000, interestAccruedMinor: Math.floor(interest / 2), minimumPaymentsMinor: 1_000, additionalPaymentsMinor: body.monthlyExtraMinor, totalPaidMinor: 1_000 + body.monthlyExtraMinor, principalAmortizedMinor: 1_000 + body.monthlyExtraMinor, closingBalanceMinor: 5_000, capitalizedFeesMinor: feesTotal, appliedFees, appliedAprByDebt: appliedRate(body.startMonth) },
+          { month: '2027-02', openingBalanceMinor: 5_000, interestAccruedMinor: interest - Math.floor(interest / 2), minimumPaymentsMinor: 1_000, additionalPaymentsMinor: 4_000, totalPaidMinor: 5_000, principalAmortizedMinor: 5_000, closingBalanceMinor: 0, capitalizedFeesMinor: 0, appliedFees: [], appliedAprByDebt: appliedRate('2027-02') },
         ],
         assumptions: ['Interés mensual estimado sobre el saldo inicial.'],
         warnings: [],
@@ -101,6 +104,11 @@ test('registers, compares and exports the selected deterministic debt schedule l
   await page.getByRole('button', { name: 'Añadir cambio de APR' }).click();
   await page.getByLabel('Mes efectivo del cambio APR 1').fill('2027-02');
   await page.getByLabel('APR desde ese mes (%) cambio APR 1').fill('24,00');
+  await page.getByRole('button', { name: 'Añadir cargo', exact: true }).click();
+  const feeGroup = page.getByRole('group', { name: 'Cargo 1', exact: true });
+  await feeGroup.getByLabel('Mes efectivo').fill('2027-01');
+  await feeGroup.getByLabel('Importe', { exact: true }).fill('5,25');
+  await feeGroup.getByLabel('Descripción').fill('Cargo de apertura');
   await page.getByRole('button', { name: 'Añadir deuda' }).click();
 
   await expect(page.getByRole('article', { name: 'Tus deudas' }).getByText('Tarjeta sintética', { exact: true })).toBeVisible();
@@ -112,6 +120,7 @@ test('registers, compares and exports the selected deterministic debt schedule l
   await expect(page.getByRole('button', { name: /Avalancha/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Deudas liquidadas' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Evolución mensual de la deuda' })).toBeVisible();
+  await expect(page.getByText(/Cargo de apertura/)).toBeVisible();
   await expect(page.getByText('Tarjeta sintética: 24.00 %')).toBeVisible();
   await expect(page.getByText('No se han guardado cambios ni ejecutado pagos.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Descargar calendario CSV' })).toBeVisible();
@@ -130,6 +139,7 @@ test('registers, compares and exports the selected deterministic debt schedule l
   expect(csvContent).toContain('"Pagos mínimos (EUR)"');
   expect(csvContent).toContain('"Tarjeta sintética: 12.00 %"');
   expect(csvContent).toContain('"Tarjeta sintética: 24.00 %"');
+  expect(csvContent).toContain('Cargo de apertura');
 
   await page.getByRole('button', { name: /Avalancha/ }).click();
   const xlsxDownloadPromise = page.waitForEvent('download');
@@ -143,6 +153,7 @@ test('registers, compares and exports the selected deterministic debt schedule l
   expect(xlsxContent).toContain('name="Calendario"');
   expect(xlsxContent).toContain('name="Por deuda"');
   expect(xlsxContent).toContain('name="Supuestos"');
+  expect(xlsxContent).toContain('name="Cargos"');
   expect(xlsxContent).toContain('2027-02: 24.00 %');
 
   await page.getByLabel('Importe adicional mensual').fill('6,00');

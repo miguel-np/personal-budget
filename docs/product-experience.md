@@ -480,7 +480,7 @@ No se fijan umbrales de aprobación numéricos arbitrarios en este documento. El
 - Qué datos de actualización/sincronización expone realmente cada fuente.
 - Cómo presentar el proveedor, contexto y coste de cada tarea de IA.
 - Modelo de permisos, registro y revocación de conexiones MCP.
-- Interacción exacta y recuperación de la futura bandeja de extractos.
+- Validación con usuarios de la interacción y recuperación de la [bandeja local de extractos](transactions-and-imports.md).
 
 Las cuestiones anteriores no deben resolverse mediante supuestos escondidos en la implementación. Si afectan a contratos, almacenamiento, privacidad, permisos o escritura en Actual, requieren issue y aprobación propias.
 

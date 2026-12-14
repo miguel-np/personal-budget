@@ -23,7 +23,3 @@ Las transferencias internas siguen excluidas de ingresos y gastos consolidados, 
 ## Presupuestos por categoría
 
 Los presupuestos y las asignaciones nativas de Actual son del presupuesto completo, no se reparten automáticamente entre cuentas. Por ello, la sección Presupuestos mantiene su alcance global y lo explica explícitamente. Un gasto de solo algunas cuentas no debe presentarse como si tuviera una asignación presupuestaria independiente por cuenta.
-
-## Pruebas
-
-Los tests usan cuentas y movimientos sintéticos para verificar el valor inicial «todas», una o varias cuentas, selección vacía, cuentas cerradas/inexistentes, filtro local que intenta ampliar el ámbito, y propagación de la selección al asistente, recurrentes, sugerencias y previsiones. No necesitan presupuesto real, credenciales ni sincronización externa.

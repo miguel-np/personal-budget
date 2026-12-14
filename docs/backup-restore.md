@@ -24,7 +24,7 @@ La whitelist de estado de Personal Budget es:
 | periodic-reviews.json | Historial y estado de revisiones periódicas |
 | wealth-data.json | Clasificaciones patrimoniales de cuentas Actual, activos/pasivos externos, reglas de vigencia y snapshots de valoración |
 | documents-index.json | Metadata versionada, estado de revisión y vínculos de justificantes locales |
-| statement-inbox.json | Metadatos de estado de la futura bandeja de extractos, por presupuesto |
+| statement-inbox.json | Metadatos de la bandeja local de extractos, por presupuesto |
 
 En schema v3, los binarios se guardan dentro de la partición propietaria: `personal-budget-state/budgets/<clave-opaca>/documents/<uuid>.(pdf|jpg|png)`; los documentos heredados se guardan bajo `legacy/documents/`. El nombre es generado por el servidor; el índice, tamaño, firma real y SHA-256 deben coincidir. El backup no sigue rutas suministradas por usuarios.
 
@@ -41,7 +41,7 @@ El contrato de la bandeja usa la raíz estricta `{version: 1, salt, entries}`. `
 - Rutas de carpetas autorizadas y extractos originales de la bandeja: las autorizaciones y la vigilancia solo viven en memoria de la API. No guardar esos datos en el volumen completo de Actual ni en otros almacenes inventariados, que se respaldan por separado.
 - Datos externos a este checkout que no estén en el volumen persistente del servidor Actual.
 
-La exclusión de los ficheros no inventariados evita incorporar accidentalmente credenciales, cachés o datos internos del cliente Actual. Si una nueva funcionalidad añade un almacén persistente de Personal Budget, debe añadirse a APP_STATE_FILE_NAMES, a la validación/fixture de backup y a este inventario antes de considerarla recuperable.
+La exclusión de los ficheros no inventariados evita incorporar accidentalmente credenciales, cachés o datos internos del cliente Actual. Si una nueva funcionalidad añade un almacén persistente de Personal Budget, debe añadirse a APP_STATE_FILE_NAMES, al validador del backup y a este inventario antes de considerarla recuperable.
 
 ## Crear una copia consistente
 
@@ -106,10 +106,6 @@ Los backups v1/v2 mantienen su significado histórico de estado global. La resta
 
 Para evitar una restauración cruzada, el restore v1/v2 falla de forma cerrada si `APP_STATE_DIR/budgets/` ya contiene particiones o si existe un marcador de propietario heredado. En ese caso conserva los archivos sin modificar; primero debe resolverse la pertenencia del estado o utilizarse un backup v3. Los backups v1/v2 no permiten identificar qué presupuesto poseía el estado original.
 
-## Validación automatizada y límites
+## Verificar la recuperación
 
-La aceptación de CI utiliza un servidor Actual fijado a una versión concreta, dos particiones sintéticas, diez almacenes JSON por presupuesto, valoraciones diferenciadas, dos justificantes PDF y un estado legado. Genera el backup cifrado, rechaza una clave incorrecta, restaura selectivamente un presupuesto sin alterar el otro, elimina los datos sintéticos y valida la restauración completa. Después compara el inventario de Actual, ambos conjuntos de almacenes, la revisión de la bandeja y la integridad de los justificantes.
-
-Esta comprobación automatizada no equivale a una restauración manual de un backup personal ni acredita que se haya ejecutado el flujo dentro de una distribución WSL2 concreta. Antes de depender del sistema en el entorno de uso, conserva la clave por separado y ejecuta una restauración de ensayo en una instancia aislada con datos sintéticos.
-
-La prueba npm run test:backup:acceptance -- roundtrip es destructiva para .local/actual-server-data, APP_STATE_DIR y los almacenes heredados inventariados. Solo debe ejecutarse en el runner de CI o en un checkout desechable con un servidor Actual sintético; nunca en el directorio con el presupuesto personal.
+Antes de depender de una copia, conserva la clave por separado y ensaya la restauración en una instancia aislada. No uses el presupuesto personal ni su directorio para ensayos destructivos.

@@ -35,9 +35,3 @@ Los presupuestos por categoría, las asignaciones y el disponible de Actual sigu
 ## Formato regional
 
 El formato regional predeterminado sigue siendo es-ES (coma decimal, separador de miles y fechas legibles de España). La localización de una cifra no determina su moneda. Las fechas de transacciones se manejan como fechas civiles YYYY-MM-DD, no como instantes UTC que deban cambiar de día al renderizarse.
-
-## Pruebas y límites de aceptación
-
-Los tests unitarios y de API usan datos sintéticos y cubren tasas históricas, tasa inversa, signos negativos/positivos, divisa desconocida, falta de tasa, tasas manuales persistidas, conversiones y ausencia de consolidación sin tasa. La CI no usa cuentas reales ni proveedores externos.
-
-La integración con las propiedades de moneda que proporcione cada versión real de la API de Actual debe comprobarse contra una instancia sintética. Si una versión no expone moneda por cuenta/transacción, el usuario debe asignarla explícitamente en Configuración; el adaptador no supone que exista un campo ni lo fabrica.

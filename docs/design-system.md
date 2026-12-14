@@ -37,17 +37,17 @@ Los controles deben tener reposo, hover, foco, activo y desactivado; los mensaje
 - Móvil: prioridad a indicadores y acciones frecuentes, navegación horizontal contenida y tablas desplazables dentro de su región.
 - No se oculta información financiera clave para ajustar el layout.
 
-La referencia viva es la propia aplicación con sus pruebas de navegador sintéticas; las capturas no sustituyen componentes funcionales.
+La referencia viva es la propia aplicación; las capturas no sustituyen componentes funcionales.
 
-## Aplicación de accesibilidad y pruebas de aceptación (#36)
+## Accesibilidad y diseño adaptable
 
 - El primer elemento de la shell es un enlace visible al recibir foco para saltar la navegación; el destino principal es enfocable.
 - Al navegar entre secciones, el foco pasa al título principal actualizado y el título se desplaza a la zona visible incluso cuando la navegación comienza tras recorrer una página larga. No debe usarse `preventScroll` sin un desplazamiento explícito posterior.
 - Las regiones de tablas anchas tienen nombre accesible y pueden recibir foco para desplazamiento horizontal local; la tabla de proyección debe seguir esta misma regla. La página completa no debe desbordarse.
 - Los controles de acción frecuentes usan un objetivo de 44 × 44 CSS px cuando corresponde. Los campos visibles deben tener una etiqueta programática; los placeholders no sustituyen a una etiqueta.
-- El contraste de los textos financieros prioritarios se comprueba en tema claro y oscuro sobre el color de fondo compuesto por sus ancestros, con 4,5:1 para texto normal y 3:1 para texto grande. La comprobación automatizada es una señal de regresión, no una certificación completa.
+- El contraste de los textos financieros prioritarios se comprueba en tema claro y oscuro sobre el color de fondo compuesto por sus ancestros, con 4,5:1 para texto normal y 3:1 para texto grande.
 - `prefers-reduced-motion: reduce` elimina animaciones, transiciones y desplazamientos espaciales no esenciales (incluido el desplazamiento vertical de botones activos), conservando el feedback no espacial y los cambios funcionales. La revisión manual sigue comprobando teclado, foco, zoom, árbol de accesibilidad/lector de pantalla y tareas completas.
-- La regresión responsive recorre las doce secciones en ambos temas y en 320, 375, 390, 768, 1024 y 1440 CSS px. Los datos de las pruebas y capturas de aceptación son sintéticos.
+- Mantén utilizables las doce secciones en ambos temas, desde 320 CSS px hasta escritorio.
 
 
 ## Estados compartidos, formularios y datos accesibles (#204)
@@ -58,4 +58,4 @@ La referencia viva es la propia aplicación con sus pruebas de navegador sintét
 - La distribución de gastos por categoría conserva su representación visual y añade una tabla desplegable con categoría, importe exacto en la divisa del resumen y número de movimientos. La tendencia mensual y la proyección reutilizan sus tablas existentes.
 - La simulación presupuestaria usa métricas sin tarjetas anidadas; se conservan valores base, horizonte, supuestos, advertencias y tabla mensual.
 - `ConfirmDialog` sigue siendo el patrón único para confirmaciones financieras/destructivas. Importar sigue exigiendo previsualización y una acción explícita de confirmación.
-- Los patrones automatizados se comprueban con fixtures sintéticos. La revisión manual con tecnología asistiva y zoom continúa en #196; la aceptación específica de los cambios de confirmación de #195 está registrada en #201.
+- La revisión manual con tecnología asistiva y zoom continúa en #196; la aceptación específica de los cambios de confirmación de #195 está registrada en #201.
