@@ -1,20 +1,8 @@
-import { useMemo, useState } from 'react';
-import { assessNetWorth } from './financial-signals.js';
-import { formatAccountBalance, formatMoney, formatUnconvertedMoney } from './finance-format.js';
-
-interface Account {
-  readonly id: string;
-  readonly name: string;
-  readonly closed: boolean;
-  readonly offBudget: boolean;
-  readonly currentBalanceMinor: number | null;
-  readonly currencyCode?: string | null;
-  readonly nativeCurrencyCode?: string | null;
-  readonly displayBalanceMinor?: number | null;
-  readonly displayCurrency?: string;
-  readonly classification?: 'asset' | 'liability' | null;
-  readonly balanceConversion?: { readonly warning?: string };
-}
+import { useMemo, useRef, useState } from 'react';
+import { EmptyState } from './AsyncStates.js';
+import { assessNetWorth, type NetWorthAssessment } from './financial-signals.js';
+import { AccountLedgerRow, type Account } from './AccountLedgerRow.js';
+import './accounts-editorial.css';
 
 interface AccountsPanelProps {
   readonly accounts: readonly Account[];
@@ -23,134 +11,74 @@ interface AccountsPanelProps {
   readonly onOpenMovements: (accountId: string) => void;
 }
 
+type ListFilter = 'all' | 'open' | 'closed' | 'off-budget';
+
+function matchesFilter(account: Account, query: string, filter: ListFilter) {
+  if (!account.name.toLocaleLowerCase('es').includes(query.trim().toLocaleLowerCase('es'))) return false;
+  return filter === 'all' || (filter === 'open' && !account.closed) ||
+    (filter === 'closed' && account.closed) || (filter === 'off-budget' && account.offBudget);
+}
+
+function NetWorthSummary({ assessment, currency, includeOffBudget, onChange }: {
+  assessment: NetWorthAssessment; currency: string; includeOffBudget: boolean; onChange: (value: boolean) => void;
+}) {
+  const label = assessment.status === 'available' ? 'Completo' : assessment.status === 'incomplete' ? 'Incompleto' : 'No disponible';
+  return (
+    <article className="panel net-worth-panel" aria-labelledby="net-worth-heading">
+      <div className="panel-heading"><h3 id="net-worth-heading" tabIndex={-1}>Patrimonio neto</h3><span className="status-chip">{label}</span></div>
+      {assessment.amountMinor === null ? null : <strong className="net-worth-value">{new Intl.NumberFormat('es-ES', { style: 'currency', currency, maximumFractionDigits: 2 }).format(assessment.amountMinor / 100)}</strong>}
+      {assessment.reasons.length ? <ul className="net-worth-reasons">{assessment.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul> : null}
+      <label className="check-field net-worth-toggle">
+        <input type="checkbox" checked={includeOffBudget} onChange={(event) => onChange(event.currentTarget.checked)} />
+        Incluir cuentas fuera de presupuesto en el patrimonio
+      </label>
+      <p>Solo se calcula con saldos convertidos y una clasificación fiable de activo o pasivo en las cuentas incluidas. No se infiere una deuda a partir de un saldo negativo ni del nombre de la cuenta.</p>
+    </article>
+  );
+}
+
 export function AccountsPanel({ accounts, currency, activeAccountIds, onOpenMovements }: AccountsPanelProps) {
   const [includeOffBudget, setIncludeOffBudget] = useState(true);
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<ListFilter>('all');
+  const search = useRef<HTMLInputElement>(null);
   const activeIds = useMemo(() => new Set(activeAccountIds), [activeAccountIds]);
-  const openAccounts = accounts.filter((account) => !account.closed);
-  const knownBalances = openAccounts.filter((account) => account.currentBalanceMinor !== null);
-  const offBudgetCount = openAccounts.filter((account) => account.offBudget).length;
+  const openCount = accounts.filter((account) => !account.closed).length;
   const assessment = assessNetWorth(accounts, currency, activeAccountIds, includeOffBudget);
+  const shown = accounts.filter((account) => matchesFilter(account, query, filter))
+    .sort((left, right) => Number(left.closed) - Number(right.closed));
+  const clear = () => { setQuery(''); setFilter('all'); search.current?.focus(); };
 
   return (
-    <section className="content-section" aria-labelledby="accounts-heading">
+    <section className="content-section accounts-page" aria-labelledby="accounts-heading">
       <div className="section-heading">
-        <div>
-          <p className="eyebrow">FUENTE DE VERDAD: ACTUAL BUDGET</p>
-          <h2 id="accounts-heading">Cuentas y saldos</h2>
-        </div>
+        <div><h2 id="accounts-heading">Cuentas y saldos</h2><p>Saldos actuales de Actual Budget, no dinero disponible para gastar.</p></div>
         <span className="date-badge">Divisa de análisis: {currency}</span>
       </div>
-      <p className="section-context">Consulta de saldos actuales. No son flujo de caja del periodo ni una medida de dinero disponible para gastar.</p>
 
-      <div className="stats-grid account-stats-grid">
-        <article className="stat-card"><p>Cuentas abiertas</p><strong>{openAccounts.length}</strong><span>Las cerradas se conservan en el listado como referencia.</span></article>
-        <article className="stat-card"><p>Saldos conocidos</p><strong>{knownBalances.length} / {openAccounts.length}</strong><span>Un saldo desconocido no se sustituye por cero.</span></article>
-        <article className="stat-card"><p>Fuera de presupuesto</p><strong>{offBudgetCount}</strong><span>Se identifican explícitamente; no se ocultan ni se confunden con cuentas del presupuesto.</span></article>
-      </div>
+      <section className="panel accounts-ledger" aria-labelledby="accounts-ledger-heading">
+        <div className="panel-heading"><h3 id="accounts-ledger-heading">Listado de cuentas</h3><span>{openCount} abiertas · {accounts.length - openCount} cerradas</span></div>
+        <nav className="accounts-jump-links" aria-label="En esta página">
+          <a href="#account-scope-heading">Cambiar cuentas del análisis</a>
+          <a href="#net-worth-heading">Ir al patrimonio neto</a>
+        </nav>
+        {accounts.length > 0 ? <div className="accounts-filters">
+          <label className="field-label">Buscar cuentas<input ref={search} type="search" value={query} onChange={(event) => setQuery(event.currentTarget.value)} /></label>
+          <label className="field-label">Mostrar<select value={filter} onChange={(event) => setFilter(event.currentTarget.value as ListFilter)}>
+            <option value="all">Todas las cuentas</option><option value="open">Abiertas</option><option value="closed">Cerradas</option><option value="off-budget">Fuera de presupuesto</option>
+          </select></label>
+          <span role="status">{shown.length} de {accounts.length} cuentas</span>
+        </div> : null}
+        {shown.length > 0 ? <div className="accounts-list">
+          {shown.map((account) => <AccountLedgerRow key={account.id} account={account} currency={currency} assessment={assessment}
+            inScope={activeIds.has(account.id)} includeOffBudget={includeOffBudget} onOpenMovements={onOpenMovements} />)}
+        </div> : <EmptyState title={accounts.length ? 'No hay cuentas con estos filtros' : 'No hay cuentas para mostrar'}
+          body={accounts.length ? 'Prueba otro nombre o cambia el filtro de cuentas.' : 'Actual Budget no ha devuelto cuentas para el presupuesto configurado.'}
+          action={accounts.length ? <button className="button secondary" type="button" onClick={clear}>Limpiar filtros</button> : undefined} />}
+      </section>
 
-      <article className="panel net-worth-panel" aria-labelledby="net-worth-heading">
-        <div className="panel-heading">
-          <div>
-            <p className="eyebrow">RESUMEN PATRIMONIAL</p>
-            <h3 id="net-worth-heading">Patrimonio neto</h3>
-          </div>
-          <span className="status-chip">{assessment.status === 'available' ? 'Completo' : assessment.status === 'incomplete' ? 'Incompleto' : 'No disponible'}</span>
-        </div>
-        <div className="net-worth-value">{assessment.amountMinor === null ? 'No disponible' : new Intl.NumberFormat('es-ES', { style: 'currency', currency, maximumFractionDigits: 2 }).format(assessment.amountMinor / 100)}</div>
-        <p>El patrimonio neto solo se calcula cuando cada cuenta incluida tiene una clasificación fiable de activo o pasivo y un saldo disponible convertido a la divisa de análisis. No se infiere una deuda a partir de un saldo negativo ni del nombre de la cuenta.</p>
-        {assessment.reasons.map((reason) => <p className="signal-note" key={reason}>{reason}</p>)}
-        <label className="check-field net-worth-toggle">
-          <input type="checkbox" checked={includeOffBudget} onChange={(event) => setIncludeOffBudget(event.currentTarget.checked)} />
-          Incluir cuentas fuera de presupuesto en el ámbito patrimonial
-        </label>
-        <p className="setting-hint">
-          {includeOffBudget
-            ? 'Las cuentas fuera de presupuesto permanecen dentro del ámbito solicitado, pero no se agregan a un total mientras falte la clasificación y validación de saldos.'
-            : 'Las cuentas fuera de presupuesto quedan excluidas explícitamente del ámbito solicitado. El total sigue sin calcularse porque falta una clasificación fiable de activo/pasivo.'}
-        </p>
-        <p className="muted-copy">Ámbito global activo: {activeAccountIds.length} cuenta(s) abierta(s). El detalle siguiente permite auditar cada saldo y estado.</p>
-      </article>
-
-      <div className="accounts-list" aria-label="Listado de cuentas de Actual Budget">
-        {accounts.length === 0 ? (
-          <article className="panel"><div className="empty-state"><h3>No hay cuentas para mostrar</h3><p>Actual Budget no ha devuelto cuentas. Comprueba el presupuesto configurado antes de sacar conclusiones patrimoniales.</p></div></article>
-        ) : accounts.map((account) => {
-          const isActive = activeIds.has(account.id);
-          const nativeCurrency = account.nativeCurrencyCode ?? account.currencyCode ?? null;
-          const displayCurrency = account.displayCurrency ?? currency;
-          const displayBalance = account.displayBalanceMinor;
-          const hasConvertedBalance = displayBalance !== null && displayBalance !== undefined;
-          const inAssessment = assessment.includedAccountIds.includes(account.id);
-          const contributionMinor = assessment.status === 'available' && inAssessment && hasConvertedBalance
-            ? account.classification === 'liability' ? -Math.abs(displayBalance) : displayBalance
-            : null;
-          const contributionLabel = !inAssessment
-            ? account.closed ? 'Excluida: cuenta cerrada'
-              : !activeIds.has(account.id) ? 'Excluida: fuera del ámbito global'
-                : account.offBudget && !includeOffBudget ? 'Excluida: fuera de presupuesto'
-                  : 'Excluida del ámbito patrimonial'
-            : contributionMinor === null ? 'Pendiente de clasificación o conversión'
-              : formatMoney(contributionMinor, currency);
-          const contributionHint = !inAssessment
-            ? 'No se suma al total con las preferencias y el ámbito actuales.'
-            : assessment.status === 'unavailable'
-              ? 'La cuenta pertenece al ámbito elegido, pero la clasificación activo/pasivo no está disponible.'
-              : assessment.status === 'incomplete'
-                ? 'La cuenta pertenece al ámbito elegido; falta un saldo convertido válido para completar el cálculo.'
-                : account.classification === 'liability'
-                  ? 'Contribución de pasivo: se resta el saldo absoluto.'
-                  : 'Contribución de activo: usa el saldo convertido confirmado.';
-          const statusLabel = account.closed ? 'Cerrada' : 'Abierta';
-          return (
-            <article className="panel account-card" key={account.id}>
-              <div className="account-card-header">
-                <div>
-                  <h3>{account.name}</h3>
-                  <p className="muted-copy">Cuenta gestionada por Actual Budget</p>
-                </div>
-                <div className="account-badges">
-                  <span className={'account-badge' + (account.closed ? ' closed' : ' open')}>{statusLabel}</span>
-                  <span className="account-badge">{account.offBudget ? 'Fuera de presupuesto' : 'Dentro del presupuesto'}</span>
-                </div>
-              </div>
-              <dl className="account-balance-grid">
-                <div>
-                  <dt>Saldo actual</dt>
-                  <dd>{formatAccountBalance(account.currentBalanceMinor, displayBalance, displayCurrency, nativeCurrency)}</dd>
-                  <small>{hasConvertedBalance ? 'Convertido a ' + displayCurrency : 'Se muestra el saldo nativo si se conoce la moneda.'}</small>
-                </div>
-                {nativeCurrency && (nativeCurrency !== displayCurrency || !hasConvertedBalance) ? (
-                  <div>
-                    <dt>Saldo en moneda nativa</dt>
-                    <dd>{account.currentBalanceMinor === null ? 'Saldo desconocido' : formatUnconvertedMoney(account.currentBalanceMinor, nativeCurrency)}</dd>
-                    <small>{nativeCurrency === displayCurrency ? 'Sin conversión adicional.' : account.balanceConversion?.warning ?? 'El equivalente depende de una conversión válida.'}</small>
-                  </div>
-                ) : null}
-                <div>
-                  <dt>Contribución al patrimonio</dt>
-                  <dd>{contributionLabel}</dd>
-                  <small>{contributionHint}</small>
-                </div>
-              </dl>
-              <div className="account-card-footer">
-                <p className="muted-copy">
-                  {account.closed
-                    ? 'Cuenta cerrada: no se habilita el filtro de movimientos en esta vista.'
-                    : isActive
-                      ? 'Incluida en el ámbito global de análisis.'
-                      : 'No está incluida en el ámbito global de cuentas seleccionado.'}
-                </p>
-                <button className="button secondary" type="button" disabled={account.closed || !isActive}
-                  onClick={() => onOpenMovements(account.id)}>
-                  Ver movimientos
-                </button>
-              </div>
-            </article>
-          );
-        })}
-      </div>
-
-      <p className="section-footnote">Actual entrega el saldo actual, no una serie histórica completa con saldo inicial verificable. No se muestra evolución de saldo si no puede reconstruirse con datos fiables. Para ver movimientos, usa el acceso de cada cuenta abierta incluida en el ámbito actual.</p>
+      <NetWorthSummary assessment={assessment} currency={currency} includeOffBudget={includeOffBudget} onChange={setIncludeOffBudget} />
+      <details className="accounts-help"><summary>¿Qué significa el saldo actual?</summary><p>Es el saldo informado por Actual Budget, no un saldo bancario garantizado ni el flujo del periodo. Si falta una conversión, se muestra la cifra en la moneda de la cuenta. No se estima un historial de saldos cuando faltan datos.</p></details>
     </section>
   );
 }

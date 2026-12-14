@@ -1,0 +1,88 @@
+.accounts-page {
+  --accounts-paper: #183032;
+  --accounts-tint: #142628;
+  --accounts-ink: #e7f2eb;
+  --accounts-muted: #b6ccc3;
+  --accounts-border: #42605d;
+}
+:root[data-theme="light"] .accounts-page {
+  --accounts-paper: #fbfcf6;
+  --accounts-tint: #f0f3e9;
+  --accounts-ink: #173231;
+  --accounts-muted: #425e56;
+  --accounts-border: #becfc3;
+}
+.accounts-page > .section-heading { align-items: end; gap: .75rem 1rem; flex-wrap: wrap; }
+.accounts-page > .section-heading h2 {
+  font: 500 1.9rem/1.12 Georgia, "Times New Roman", serif;
+  color: var(--accounts-ink);
+}
+.accounts-page > .section-heading p { max-width: 62ch; margin-block: .4rem 0; color: var(--accounts-muted); }
+.accounts-page .panel:is(.accounts-ledger, .net-worth-panel),
+:root[data-theme="light"] .accounts-page .panel:is(.accounts-ledger, .net-worth-panel) {
+  min-width: 0;
+  background: var(--accounts-paper);
+  color: var(--accounts-ink);
+  border-color: var(--accounts-border);
+  box-shadow: none;
+}
+.accounts-page .panel-heading { gap: .5rem 1rem; flex-wrap: wrap; }
+.accounts-ledger .panel-heading span,
+.accounts-filters > span { color: var(--accounts-muted); font-size: .875rem; }
+.accounts-jump-links { display: flex; flex-wrap: wrap; gap: 0 1rem; }
+.accounts-jump-links a {
+  display: inline-flex; align-items: center; min-height: var(--target-size);
+  color: var(--accounts-ink); font-size: .875rem; text-underline-offset: .22em; padding-inline: .15rem;
+}
+.accounts-filters { display: flex; align-items: end; flex-wrap: wrap; gap: .65rem 1rem; margin-block: .5rem 1rem; }
+.accounts-filters label { flex: 1 1 12rem; min-width: 0; max-width: 20rem; color: var(--accounts-muted); }
+.accounts-filters > span { padding-block: .4rem; }
+.accounts-page .accounts-list { gap: 0; }
+.account-ledger-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .8fr) minmax(0, .85fr);
+  align-items: start;
+  gap: .45rem 1.15rem;
+  padding: .85rem 0 .45rem;
+  border-block-start: 1px solid var(--accounts-border);
+  overflow-wrap: anywhere;
+}
+.account-ledger-row h4 { margin: 0 0 .3rem; font-size: 1rem; }
+.account-ledger-row p, .account-ledger-row small, .account-ledger-row dt { margin: 0; color: var(--accounts-muted); font-size: .875rem; }
+.account-ledger-balance { margin: 0; }
+.account-ledger-balance dd { margin: .2rem 0; font-size: 1.2rem; font-variant-numeric: tabular-nums; font-weight: 650; }
+.account-ledger-balance small { display: block; max-width: 38ch; }
+.account-ledger-actions .button { margin-block-start: .4rem; white-space: normal; }
+.account-ledger-detail { grid-column: 1 / -1; }
+.accounts-page details summary { min-height: var(--target-size); align-content: center; width: fit-content; cursor: pointer; font-size: .875rem; font-weight: 650; }
+.accounts-page details summary:hover { text-decoration: underline; }
+.account-ledger-detail dl {
+  margin: 0 0 .5rem; padding: .75rem;
+  background: var(--accounts-tint);
+  border: 1px solid var(--accounts-border);
+  border-radius: var(--radius-md);
+  display: grid; gap: .6rem;
+}
+.account-ledger-detail dd { margin: .2rem 0 0; font-size: .875rem; }
+.account-ledger-detail .account-ledger-note { color: var(--accounts-muted); }
+.accounts-page .net-worth-panel { margin-block: 1rem .75rem; }
+.accounts-page .net-worth-panel > p,
+.accounts-page .net-worth-reasons,
+.accounts-help p { color: var(--accounts-muted); max-width: 65ch; font-size: .875rem; }
+.accounts-page .net-worth-toggle { color: var(--accounts-ink); }
+.accounts-page #net-worth-heading { scroll-margin-block-start: 1rem; }
+@media (max-width: 620px) {
+  .accounts-page > .section-heading h2 { font-size: 1.6rem; }
+  .account-ledger-row { grid-template-columns: minmax(0, 1fr) minmax(0, .85fr); gap: .5rem .75rem; }
+  .account-ledger-actions { grid-column: 1 / -1; }
+  .account-ledger-row h4 { font-size: .95rem; }
+  .account-ledger-balance dd { font-size: 1rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .account-ledger-detail[open] > dl { animation: accounts-detail 160ms ease-out; }
+  @keyframes accounts-detail { from { border-color: var(--accounts-muted); } to { border-color: var(--accounts-border); } }
+}
+.accounts-page .accounts-jump-links a { color: var(--accounts-ink); }
+@media (max-width: 620px) {
+  .accounts-jump-links { column-gap: .5rem; }
+}
