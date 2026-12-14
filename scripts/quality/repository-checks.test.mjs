@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
-import { buildComplexityLintArgs, evaluateComplexityDiagnostics, evaluateFileBudget, extractNpmCommands, getImportBoundaryViolation, getManifestBoundaryViolations } from './repository-checks.mjs';
+import { buildComplexityLintArgs, evaluateComplexityDiagnostics, evaluateFileBudget, extractNpmCommands, getImportBoundaryViolation, getManifestBoundaryViolations, readPreviousSource } from './repository-checks.mjs';
 import { evaluateVersionConsistency, extractMarkdownAnchors, extractMarkdownLinkTargets, extractMarkdownLinks, slugifyGitHubHeading } from './documentation-checks.mjs';
 
 test('extracts local Markdown links and ignores code examples and external URLs', () => {
@@ -231,4 +235,19 @@ test('maintainability byte budgets normalize Windows CRLF line endings', () => {
   const lf = Buffer.from('const value = 1;\n'.repeat(601));
   const crlf = Buffer.from('const value = 1;\r\n'.repeat(601));
   assert.equal(evaluateFileBudget(lf, crlf, 'windows-line-endings.ts'), undefined);
+});
+
+test('treats a new source as absent but propagates baseline lookup failures', (context) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'quality-baseline-'));
+  context.after(() => rmSync(cwd, { force: true, recursive: true }));
+  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: 'pipe' }).trim();
+  git('init');
+  writeFileSync(join(cwd, 'existing.ts'), 'export const present = true;\n');
+  git('add', 'existing.ts');
+  git('-c', 'user.name=Quality test', '-c', 'user.email=quality@example.invalid', '-c', 'commit.gpgsign=false', 'commit', '-m', 'Baseline');
+  const base = git('rev-parse', 'HEAD');
+  writeFileSync(join(cwd, 'new.ts'), 'export const added = true;\n');
+  assert.equal(readPreviousSource(base, 'new.ts', cwd), null);
+  assert.equal(readPreviousSource(base, 'existing.ts', cwd).toString('utf8'), 'export const present = true;\n');
+  assert.throws(() => readPreviousSource('a'.repeat(40), 'existing.ts', cwd), { status: 128 });
 });
