@@ -643,7 +643,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
         <div className="sidebar-footer">
           <span className={'connection-indicator ' + connection} aria-hidden="true" />
           <span><strong>{connection === 'connected' ? 'Conexión local' : connection === 'checking' ? 'Comprobando' : connection === 'unconfigured' ? 'Sin presupuesto' : 'Sin conexión'}</strong>
-            <small>Presupuesto local · envíos opcionales</small></span>
+            <small>Envíos externos opcionales</small></span>
         </div>
       </aside>
 
