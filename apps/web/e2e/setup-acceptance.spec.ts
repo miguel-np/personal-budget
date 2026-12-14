@@ -40,7 +40,9 @@ test('initial setup requires selecting one confirmed local budget before loading
   await expect(page.getByRole('heading', { name: 'Selecciona un presupuesto local' })).toBeVisible();
   const budgetSelect = page.getByLabel('Presupuesto de Actual');
   await expect(budgetSelect).toBeVisible();
-  await expect(budgetSelect.locator('option')).toHaveCount(2);
+  await expect(budgetSelect).toHaveValue('');
+  await expect(page.getByRole('button', { name: 'Activar presupuesto' })).toBeDisabled();
+  await expect(budgetSelect.locator('option:not(:disabled)')).toHaveCount(2);
   await expect(page.getByRole('heading', { name: 'Prepara tu análisis financiero' })).toHaveCount(0);
 
   await budgetSelect.selectOption(budgetB);
@@ -147,9 +149,19 @@ test('guided setup configures scope, analysis currency and history without chang
   await expect(page.getByRole('heading', { name: 'Prepara tu análisis financiero' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Tu presupuesto de Actual' })).toBeVisible();
   await expect(page.getByText('Presupuesto sintético', { exact: true })).toBeVisible();
+  await expect(page.getByText('Qué se guarda:', { exact: true })).toBeVisible();
+  for (const width of [360, 390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const action = await page.getByRole('button', { name: 'Continuar' }).boundingBox();
+    expect(action?.height).toBeGreaterThanOrEqual(44);
+  }
+  await expect(page.getByRole('heading', { name: 'Tu presupuesto de Actual' })).toBeFocused();
+  await expect(page.locator('[aria-current="step"]')).toHaveText(/Presupuesto/);
   await page.getByRole('button', { name: 'Continuar' }).click();
 
-  await expect(page.getByRole('heading', { name: 'Elige las cuentas que participan' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Elige las cuentas que participan' })).toBeFocused();
+  await expect(page.locator('[aria-current="step"]')).toHaveText(/Cuentas/);
   await page.getByRole('radio', { name: 'Seleccionar cuentas' }).check();
   await page.getByRole('checkbox', { name: /Cuenta sintética secundaria/ }).check();
   await page.getByRole('button', { name: 'Guardar y continuar' }).click();

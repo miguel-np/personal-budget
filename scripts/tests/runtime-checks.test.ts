@@ -5,9 +5,9 @@ describe('local runtime diagnostics', () => {
     expect(parseDotEnv('# note\nAPP_PORT=3000\nOLLAMA_MODEL=""\nACTUAL_SERVER_PASSWORD="do-not-print"\nexport AI_ENABLED=false\n')).toEqual({ APP_PORT:'3000', OLLAMA_MODEL:'', ACTUAL_SERVER_PASSWORD:'do-not-print', AI_ENABLED:'false' });
   });
   it('enforces the documented runtime baseline', () => {
-    expect(supportsNodeVersion('v26.14.0')).toBe(true);
-    expect(supportsNodeVersion('26.14.1')).toBe(true);
-    expect(supportsNodeVersion('26.13.99')).toBe(false);
+    expect(supportsNodeVersion('v26.15.0')).toBe(true);
+    expect(supportsNodeVersion('26.15.1')).toBe(true);
+    expect(supportsNodeVersion('26.14.99')).toBe(false);
     expect(supportsNodeVersion('26.12.9')).toBe(false);
     expect(supportsNodeVersion('24.22.3')).toBe(false);
     expect(supportsNodeVersion('27.0.0')).toBe(false);

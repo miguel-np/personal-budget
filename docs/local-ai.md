@@ -64,6 +64,5 @@ Consulta la guía de búsqueda web (web-search.md) para los límites, configurac
 
 Las variables AI_ENABLED, OLLAMA_BASE_URL, OLLAMA_MODEL, OLLAMA_REQUEST_TIMEOUT_SECONDS y AI_MAX_CONTEXT_CHARS controlan la inferencia local. Las variables WEB_SEARCH_* configuran por separado el proveedor y sus límites.
 
-La CI utiliza respuestas sintéticas y no requiere descargar Ollama ni realizar búsquedas reales. Las pruebas de privacidad verifican bloqueos de secretos, datos remotos privados e identificadores de alta confianza antes de invocar un proveedor. Las pruebas live deben usar prompts sintéticos, un modelo instalado y fuentes no sensibles.
 
 La IA no constituye asesoramiento financiero, fiscal, jurídico ni profesional. Verifica los documentos originales y consulta a un profesional cuando dependa de circunstancias personales o de la vigencia normativa.

@@ -39,6 +39,7 @@ function scenario(overrides: Partial<DebtRepaymentScenario> = {}): DebtRepayment
     monthlyExtraMinor: 200,
     monthlyPaymentBudgetMinor: 1_200,
     priorityOrder: ['synthetic-debt-001'],
+    totalCapitalizedFeesMinor: 0,
     totalInterestAccruedMinor: 246,
     totalPrincipalAmortizedMinor: 12_345,
     totalPaidMinor: 12_591,
@@ -52,6 +53,7 @@ function scenario(overrides: Partial<DebtRepaymentScenario> = {}): DebtRepayment
       rateChanges: [{ effectiveMonth: '2027-02', annualAprBps: 2_400 }],
       minimumPaymentMinor: 1_000,
       finalBalanceMinor: 0,
+      totalCapitalizedFeesMinor: 0,
       totalInterestAccruedMinor: 246,
       totalPrincipalAmortizedMinor: 12_345,
       totalPaidMinor: 12_591,
@@ -66,6 +68,7 @@ function scenario(overrides: Partial<DebtRepaymentScenario> = {}): DebtRepayment
       totalPaidMinor: 1_200,
       principalAmortizedMinor: 1_077,
       closingBalanceMinor: 11_268,
+      capitalizedFeesMinor: 0, appliedFees: [],
       appliedAprByDebt: [{ debtId: 'synthetic-debt-001', debtName: 'Deuda sintética', annualAprBps: 1_200 }],
     }, {
       month: '2027-02',
@@ -76,6 +79,7 @@ function scenario(overrides: Partial<DebtRepaymentScenario> = {}): DebtRepayment
       totalPaidMinor: 11_391,
       principalAmortizedMinor: 11_268,
       closingBalanceMinor: 0,
+      capitalizedFeesMinor: 0, appliedFees: [],
       appliedAprByDebt: [{ debtId: 'synthetic-debt-001', debtName: 'Deuda sintética', annualAprBps: 2_400 }],
     }],
     assumptions: ['Interés nominal mensualizado sobre el saldo inicial.'],
@@ -110,6 +114,7 @@ describe('debt schedule CSV export', () => {
         totalPaidMinor: 100,
         principalAmortizedMinor: 100,
         closingBalanceMinor: 0,
+        capitalizedFeesMinor: 0, appliedFees: [],
         appliedAprByDebt: [],
       }],
     });
@@ -148,6 +153,7 @@ describe('debt schedule CSV export', () => {
       monthlyMinimumBudgetMinor: 100,
       monthlyExtraMinor: 0,
       monthlyPaymentBudgetMinor: 100,
+      totalCapitalizedFeesMinor: 0,
       totalInterestAccruedMinor: 1,
       totalPrincipalAmortizedMinor: 123,
       totalPaidMinor: 124,
@@ -156,6 +162,7 @@ describe('debt schedule CSV export', () => {
         currency: 'JPY',
         initialBalanceMinor: 123,
         minimumPaymentMinor: 100,
+        totalCapitalizedFeesMinor: 0,
         totalInterestAccruedMinor: 1,
         totalPrincipalAmortizedMinor: 123,
         totalPaidMinor: 124,
@@ -169,12 +176,13 @@ describe('debt schedule CSV export', () => {
         totalPaidMinor: 100,
         principalAmortizedMinor: 99,
         closingBalanceMinor: 24,
+        capitalizedFeesMinor: 0, appliedFees: [],
         appliedAprByDebt: [],
       }],
     });
     expect(buildDebtScheduleCsv(jpy, 'snowball')).toContain('"123";"1";"100";"0";"99";"100";"24"');
     expect(buildDebtScheduleWorkbook(jpy, 'snowball')[1]?.rows[1]).toEqual([
-      '2027-01', '', 123, 1, 100, 0, 99, 100, 24,
+      '2027-01', '', 123, 1, 100, 0, 99, 100, 24, 0,
     ]);
   });
 
@@ -202,10 +210,10 @@ describe('debt schedule XLSX export', () => {
     ]);
     expect(workbook[0]?.rows[1]).toEqual(['Estrategia', 'Híbrida']);
     expect(workbook[1]?.rows[1]).toEqual([
-      '2027-01', 'Deuda sintética: 12.00 %', 12.345, 0.123, 1, 0.2, 1.077, 1.2, 11.268,
+      '2027-01', 'Deuda sintética: 12.00 %', 12.345, 0.123, 1, 0.2, 1.077, 1.2, 11.268, 0,
     ]);
     expect(workbook[2]?.rows[1]).toEqual([
-      'Deuda sintética', 'KWD', 12.345, 12, '2027-02: 24.00 %', 1, 0.246, 12.345, 12.591, 0, '2027-02-28',
+      'Deuda sintética', 'KWD', 12.345, 12, '2027-02: 24.00 %', 1, 0.246, 12.345, 12.591, 0, '2027-02-28', 0,
     ]);
     expect(workbook[3]?.rows.slice(1)).toEqual([
       ['Supuesto', 'Interés nominal mensualizado sobre el saldo inicial.'],
@@ -220,7 +228,7 @@ describe('debt schedule XLSX export', () => {
     expect(workbookXml).toContain('name="Supuestos"');
     const calendarXml = files.get('xl/worksheets/sheet2.xml') ?? '';
     expect(calendarXml).toContain('APR aplicado por deuda');
-    expect(calendarXml).toContain('<autoFilter ref="A1:I3"/>');
+    expect(calendarXml).toContain('<autoFilter ref="A1:J3"/>');
     expect(calendarXml).toContain('<v>12.345</v>');
     expect(calendarXml).not.toMatch(/<f(?:\s|>)/i);
   });
@@ -243,4 +251,19 @@ describe('debt schedule export filenames', () => {
     expect(debtScheduleFilename('snowball', 'csv', new Date('2027-03-04T22:30:00.000Z')))
       .toBe('calendario-amortizacion-bola-de-nieve-2027-03-04.csv');
   });
+});
+
+it('includes fee amount and month in CSV and individual amounts in the Excel fee sheet', () => {
+  const base = scenario();
+  const fee = { id: 'later', effectiveMonth: '2027-01', amountMinor: 125, debtId: 'synthetic-debt-001', debtName: 'Deuda sintética', description: 'Alta' };
+  const withFee = scenario({
+    totalCapitalizedFeesMinor: 125,
+    debts: [{ ...base.debts[0]!, totalCapitalizedFeesMinor: 125 }],
+    monthlySchedule: [{ ...base.monthlySchedule[0]!, capitalizedFeesMinor: 125, appliedFees: [fee] }],
+  });
+  const csv = buildDebtScheduleCsv(withFee, 'avalanche');
+  expect(csv).toContain('"Cargos añadidos (KWD)";"Cargos por deuda"');
+  expect(csv).toContain('"0,125";"Deuda sintética (2027-01): 0,125 · Alta"');
+  expect(buildDebtScheduleWorkbook(withFee, 'avalanche').find((sheet) => sheet.name === 'Cargos')?.rows[1])
+    .toEqual(['2027-01', '2027-01', 'Deuda sintética', 0.125, 'Alta']);
 });

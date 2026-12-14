@@ -32,7 +32,7 @@ Cada hallazgo expone tres referencias distintas: `findingId` identifica el halla
 
 La pantalla compara además la última revisión anterior del mismo tipo, divisa y ámbito por `identityKey`: hallazgos nuevos, repetidos, con evidencia cambiada y que ya no aparecen. Una repetición con distinta `evidenceFingerprint` se cuenta como evidencia modificada. La comparación es de metadatos, no de snapshots financieros; no se guardan importes históricos ni movimientos duplicados.
 
-El almacén periodic-reviews.json reside en ACTUAL_DATA_DIR y usa esquema versionado (version: 1), validación estricta, límite de tamaño, escritura atómica, permisos locales restrictivos y serialización de escrituras concurrentes. Guarda únicamente fechas, IDs/tipos/huellas de hallazgos, estado, divisa, etiqueta de ámbito y una huella SHA-256 truncada del conjunto de cuentas. No conserva los IDs ni nombres de las cuentas en el historial. No guarda movimientos, importes transaccionales, descripciones, evidencia completa ni conversaciones. No es una fuente financiera ni permite modificar Actual Budget.
+El almacén periodic-reviews.json reside en la partición del presupuesto activo en `APP_STATE_DIR` y usa esquema versionado (version: 1), validación estricta, límite de tamaño, escritura atómica, permisos locales restrictivos y serialización de escrituras concurrentes. Guarda únicamente fechas, IDs/tipos/huellas de hallazgos, estado, divisa, etiqueta de ámbito y una huella SHA-256 truncada del conjunto de cuentas. No conserva los IDs ni nombres de las cuentas en el historial. No guarda movimientos, importes transaccionales, descripciones, evidencia completa ni conversaciones. No es una fuente financiera ni permite modificar Actual Budget.
 
 ## IA, privacidad y límites
 
@@ -50,16 +50,4 @@ Las rutas validan el esquema de entrada, no devuelven contenido sensible de erro
 
 ## Backup y restauración
 
-periodic-reviews.json se escribe junto al resto del estado propio en ACTUAL_DATA_DIR y está incluido explícitamente en la whitelist del manifiesto versionado v1 del backup unificado. La PR #89, integrada para resolver #64, prueba en CI la copia cifrada de Actual + los seis almacenes propios y su restauración completa con datos sintéticos, incluida la recuperación de este historial. Para crear/restaurar una copia, detén Personal Budget y sigue el procedimiento de [backup y restauración](backup-restore.md). No se incluyen secretos, claves, conversaciones ni transacciones duplicadas; no subas el archivo a Git.
-
-## Validación
-
-Las pruebas deben cubrir persistencia versionada, escrituras concurrentes, esquema corrupto, periodos incompletos, periodo vacío/ingresos cero, varias cuentas, divisas sin tasa, evidencia repetida o modificada, modelo local no disponible y el recorrido E2E de generar, revisar, aplazar, navegar y regenerar. La validación completa se ejecuta con:
-
-\`\`\`sh
-npm run typecheck
-npm run lint
-npm test
-npm run build
-npm run test:e2e
-\`\`\`
+periodic-reviews.json se escribe junto al resto del estado propio de la partición y está incluido en el manifiesto del backup unificado. Para crear/restaurar una copia, detén Personal Budget y sigue el procedimiento de [backup y restauración](backup-restore.md). No se incluyen secretos, claves, conversaciones ni transacciones duplicadas; no subas el archivo a Git.

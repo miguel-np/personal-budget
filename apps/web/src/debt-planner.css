@@ -38,3 +38,6 @@
 .debt-rate-change-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)) auto; align-items: end; gap: 10px; min-width: 0; }
 .debt-apr-applied { display: inline-block; min-width: 180px; white-space: normal; }
 @media (max-width: 560px) { .debt-rate-change-row { grid-template-columns: minmax(0, 1fr); } }
+.debt-fee-row { grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr)); align-items: end; min-width: 0; margin: 0; padding: 10px; border: 1px solid var(--border-subtle); border-radius: 8px; }
+.debt-fee-row > button { justify-self: start; }
+.debt-fee-breakdown { margin: 4px 0 0; padding-inline-start: 16px; max-width: 18rem; white-space: normal; overflow-wrap: anywhere; }

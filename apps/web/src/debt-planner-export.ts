@@ -77,6 +77,8 @@ export function buildDebtScheduleCsv(
     currencyColumn('Principal amortizado', scenario.currency),
     currencyColumn('Pago total', scenario.currency),
     currencyColumn('Saldo final', scenario.currency),
+    currencyColumn('Cargos añadidos', scenario.currency),
+    'Cargos por deuda',
   ];
   const rows = scenario.monthlySchedule.map((row) => [
     STRATEGY_LABELS[strategy],
@@ -91,8 +93,10 @@ export function buildDebtScheduleCsv(
     csvAmount(row.principalAmortizedMinor, scenario.currency),
     csvAmount(row.totalPaidMinor, scenario.currency),
     csvAmount(row.closingBalanceMinor, scenario.currency),
+    csvAmount(row.capitalizedFeesMinor, scenario.currency),
+    row.appliedFees.map((fee) => fee.debtName + ' (' + fee.effectiveMonth + '): ' + csvAmount(fee.amountMinor, scenario.currency) + (fee.description ? ' · ' + fee.description : '')).join(' | '),
   ]);
-  return serializeCsv(headers, rows, [0, 1, 2, 3, 4]);
+  return serializeCsv(headers, rows, [0, 1, 2, 3, 4, 13]);
 }
 
 /** A local workbook with summary, monthly schedule, per-debt results and assumptions. */
@@ -120,6 +124,7 @@ export function buildDebtScheduleWorkbook(
     ['Intereses acumulados', major(scenario.totalInterestAccruedMinor, currency)],
     ['Principal amortizado', major(scenario.totalPrincipalAmortizedMinor, currency)],
     ['Total pagado', major(scenario.totalPaidMinor, currency)],
+    ['Cargos añadidos al saldo', major(scenario.totalCapitalizedFeesMinor, currency)],
   ];
 
   const scheduleHeaders = [
@@ -132,6 +137,7 @@ export function buildDebtScheduleWorkbook(
     currencyColumn('Principal amortizado', currency),
     currencyColumn('Pago total', currency),
     currencyColumn('Saldo final', currency),
+    currencyColumn('Cargos añadidos', currency),
   ];
   const scheduleRows: XlsxCellValue[][] = [
     scheduleHeaders,
@@ -145,6 +151,7 @@ export function buildDebtScheduleWorkbook(
       major(row.principalAmortizedMinor, currency),
       major(row.totalPaidMinor, currency),
       major(row.closingBalanceMinor, currency),
+      major(row.capitalizedFeesMinor, currency),
     ]),
   ];
 
@@ -160,6 +167,7 @@ export function buildDebtScheduleWorkbook(
     currencyColumn('Total pagado', currency),
     currencyColumn('Saldo final', currency),
     'Liquidación estimada',
+    currencyColumn('Cargos añadidos', currency),
   ];
   const debtRows: XlsxCellValue[][] = [
     debtHeaders,
@@ -177,6 +185,7 @@ export function buildDebtScheduleWorkbook(
       major(debt.totalPaidMinor, debt.currency),
       major(debt.finalBalanceMinor, debt.currency),
       debt.estimatedPayoffDate ?? 'No estimada',
+      major(debt.totalCapitalizedFeesMinor, debt.currency),
     ]),
   ];
 
@@ -192,17 +201,26 @@ export function buildDebtScheduleWorkbook(
     {
       name: 'Calendario',
       rows: scheduleRows,
-      widths: [14, 42, 22, 18, 22, 24, 24, 18, 22],
+      widths: [14, 42, 22, 18, 22, 24, 24, 18, 22, 22],
       headerRows: [1],
       filterHeaderRow: 1,
     },
     {
       name: 'Por deuda',
       rows: debtRows,
-      widths: [30, 12, 22, 22, 42, 24, 22, 24, 18, 22, 22],
+      widths: [30, 12, 22, 22, 42, 24, 22, 24, 18, 22, 22, 22],
       headerRows: [1],
       filterHeaderRow: 1,
     },
+    ...(scenario.totalCapitalizedFeesMinor > 0 ? [{
+      name: 'Cargos',
+      rows: [
+        ['Mes aplicado', 'Mes efectivo', 'Deuda', currencyColumn('Importe', currency), 'Descripción'],
+        ...scenario.monthlySchedule.flatMap((row) => row.appliedFees.map((fee) =>
+          [row.month, fee.effectiveMonth, fee.debtName, major(fee.amountMinor, currency), fee.description ?? ''])),
+      ],
+      widths: [18, 18, 35, 18, 45], headerRows: [1], filterHeaderRow: 1,
+    }] : []),
     { name: 'Supuestos', rows: noteRows, widths: [18, 100], headerRows: [1] },
   ];
 }

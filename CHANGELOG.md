@@ -5,7 +5,9 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Added
-- Constructor de contexto de privacidad con herencia de confidencialidad, conservación de confianza y linaje de procedencia; Privacy Gateway con autorización explícita de egress remoto y pruebas sintéticas.
+- Cargos únicos capitalizados en el planificador de deudas, con desglose por mes y deuda y exportación CSV/Excel.
+- Pasarela interna de estadísticas oficiales con series de IPC de INE y trazabilidad. Queda desactivada hasta que un consumidor la habilite.
+- Constructor de contexto de privacidad con herencia de confidencialidad, conservación de confianza y linaje de procedencia; Privacy Gateway con autorización explícita de egress remoto y control antes de la transmisión.
 
 - Privacy Gateway en `services/api`: clasificación de confidencialidad/confianza/procedencia, bloqueo de secretos y control previo a inferencias locales y salidas remotas. No anonimiza ni habilita datos financieros en cloud.
 - Contrato común de proveedores de IA y registro sin proveedor predeterminado; los flujos locales de asistente, planificación, clasificación, inteligencia e investigación se despachan mediante operaciones tipadas del registro con allowlist por tarea. OpenAI sigue limitado a preguntas públicas/sintéticas confirmadas. Las capacidades avanzadas siguen sin verificarse y no se anuncian como disponibles.
@@ -17,12 +19,15 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Se define la experiencia de producto de Personal Budget como acompañante financiero: recorridos de usuario, navegación por objetivos, naturaleza de los datos, certeza y prioridad separadas, estados de cobertura, privacidad de IA/MCP, automatización segura y métricas de comprensión. La especificación diferencia capacidades existentes de trabajo futuro.
 
 ### Changed
-- Se refresca el snapshot de implementación con las versiones, capacidades y evidencias CI/Security del 8-dic-2026; el README describe los seis workspaces y el validador de repositorio comprueba anclas Markdown locales y sincronización de versiones críticas.
+- Puesta en marcha más clara y adaptable, con elección expresa cuando hay varios presupuestos.
+- Las confirmaciones de OpenAI y búsqueda web muestran el texto, el destino y el alcance del envío antes de compartirlo.
+- Se refresca el snapshot de implementación con las versiones, capacidades y evidencias CI/Security del 8-dic-2026; el README describe los siete workspaces y el validador de repositorio comprueba anclas Markdown locales y sincronización de versiones críticas.
 - Se actualiza el runtime de desarrollo y CI a Node.js 26.14.0 LTS con npm CLI 12.2.3; se sincronizan `packageManager`, `engines`, el diagnóstico local, la política `allowScripts`, las pruebas y la documentación de instalación.
 - Actual Budget server y `@actual-app/api` pasan conjuntamente a 26.12.0; la transición 26.11.0 → 26.12.0 supera la aceptación de CI con un presupuesto sintético aislado.
 - Las pruebas de interoperabilidad MCP migran del SDK monolítico v1 al cliente oficial `@modelcontextprotocol/client` 2.4.0; el servidor conserva el protocolo 2024-11-05 y el modo legacy.
 
 ### Fixed
+- El planificador de deudas utiliza el estado del presupuesto activo en cada petición.
 - CSV/OFX: parser CSV con UTF-8 estricto y límites de bytes, filas, columnas y celdas; identidad CSV SHA-256 estable por cuenta/operación; diagnóstico de filas inválidas y duplicados con decisión explícita; rechazo de identidades de origen incompatibles y campos OFX singleton repetidos.
 - Importaciones: preconciliación AQL por cuenta e imported_id, no-op para operaciones ya persistidas, actualización verificada de movimientos existentes y bloqueo ante colisiones; conservar conteos parciales, distinguir fallos rechazados/parciales/inciertos, bloquear reenvíos directos tras escrituras parciales o con respuesta perdida y exigir nueva previsualización más revisión manual. Lecturas asíncronas y previsualizaciones obsoletas quedan invalidadas al cambiar el origen o su configuración.
 - La planificación descuenta los reembolsos categorizados como gasto y mantiene sin clasificar los abonos positivos sin categoría.

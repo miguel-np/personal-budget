@@ -22,7 +22,7 @@ export function supportsNodeVersion(version: string): boolean {
   const parts = versionParts(version);
   if (!parts) return false;
   const [major, minor] = parts;
-  return major === 26 && minor >= 14;
+  return major === 26 && minor >= 15;
 }
 export function supportsNpmVersion(version: string): boolean {
   const parts = versionParts(version);

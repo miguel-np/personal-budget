@@ -82,6 +82,21 @@ const LegacyStoredDebtSchema = LegacyDebtInputSchema.extend({
   updatedAt: z.string().datetime(),
 }).strict();
 
+const DebtCapitalizedFeeSchema = z.object({
+  id: z.string().uuid(),
+  effectiveMonth: DebtRateChangeSchema.shape.effectiveMonth,
+  amountMinor: nonNegativeMinor.refine((value) => value > 0),
+  description: z.string().trim().min(1).max(160).optional(),
+}).strict();
+
+const debtCapitalizedFees = z.array(DebtCapitalizedFeeSchema).max(600).default([]).superRefine((fees, context) => {
+  const ids = new Set<string>();
+  for (const [index, fee] of fees.entries()) {
+    if (ids.has(fee.id)) context.addIssue({ code: 'custom', path: [index, 'id'], message: 'Capitalized fee IDs must be unique.' });
+    ids.add(fee.id);
+  }
+});
+
 export const DebtInputSchema = z.object({
   name: z.string().trim().min(1).max(100),
   currency: currencyCode,
@@ -89,6 +104,7 @@ export const DebtInputSchema = z.object({
   annualAprBps: nonNegativeMinor.refine((value) => value <= 100_000, 'APR must be between 0 and 1000 percent.'),
   minimumPaymentMinor: nonNegativeMinor,
   rateChanges: debtRateChanges,
+  capitalizedFees: debtCapitalizedFees,
 }).strict();
 
 export const StoredDebtSchema = DebtInputSchema.extend({
@@ -108,7 +124,7 @@ const PlanningRecordsShape = {
 };
 
 export const PlanningDataSchema = z.object({
-  version: z.literal(3),
+  version: z.literal(4),
   ...PlanningRecordsShape,
 }).strict().superRefine((data, context) => {
   const goalIds = new Set<string>();
@@ -163,7 +179,7 @@ const MAX_PLANNING_FILE_BYTES = 2 * 1024 * 1024;
 const locks = new Map<string, Promise<void>>();
 
 export function emptyPlanningData(): PlanningData {
-  return { version: 3, goals: [], commitments: [], debts: [] };
+  return { version: 4, goals: [], commitments: [], debts: [] };
 }
 
 function dataPath(dataDirectory: string): string {
@@ -185,16 +201,24 @@ export async function readPlanningData(dataDirectory: string): Promise<PlanningD
   const version = z.object({ version: z.number().int() }).passthrough().parse(payload).version;
   if (version === 1) {
     const legacy = LegacyPlanningDataSchema.parse(payload);
-    return { version: 3, goals: legacy.goals, commitments: legacy.commitments, debts: [] };
+    return { version: 4, goals: legacy.goals, commitments: legacy.commitments, debts: [] };
   }
   if (version === 2) {
     const legacy = LegacyPlanningDataV2Schema.parse(payload);
     return {
-      version: 3,
+      version: 4,
       goals: legacy.goals,
       commitments: legacy.commitments,
-      debts: legacy.debts.map((debt) => ({ ...debt, rateChanges: [] })),
+      debts: legacy.debts.map((debt) => ({ ...debt, rateChanges: [], capitalizedFees: [] })),
     };
+  }
+  if (version === 3) {
+    const legacy = z.object({
+      version: z.literal(3),
+      ...PlanningRecordsShape,
+      debts: z.array(StoredDebtSchema.omit({ capitalizedFees: true })).max(100),
+    }).strict().parse(payload);
+    return PlanningDataSchema.parse({ ...legacy, version: 4 });
   }
   return PlanningDataSchema.parse(payload);
 }

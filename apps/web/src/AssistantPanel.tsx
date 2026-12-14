@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { formatMoney as sharedFormatMoney } from './finance-format.js';
+import { ExternalSendPreview } from './ExternalSendPreview.js';
 import { WebResearchPanel } from './WebResearchPanel.js';
 
 interface Summary {
@@ -203,46 +204,34 @@ function OllamaGuidance({ month, onMonthChange }: { month: string; onMonthChange
 }
 
 function OpenAiGuidance({
-  model, status, confirmed, onConfirm,
+  model, question, status, confirmed, onConfirm,
 }: {
   model: string;
+  question: string;
   status: AssistantStatus | null;
   confirmed: boolean;
   onConfirm: (value: boolean) => void;
 }) {
   return (
     <>
-      <p className="setting-hint">OpenAI recibe tu pregunta y directrices internas fijas del asistente. Esta ruta no consulta Actual, movimientos, cuentas, informes, documentos ni estado del proyecto.</p>
-      <p className="section-footnote">Destino: OpenAI (servicio cloud). Finalidad: explicación general. Contenido dinámico transmitido: el texto completo de la pregunta; también se envían instrucciones internas no financieras del backend. Clasificación de la pregunta: pública o sintética; confianza: entrada no confiable. No se adjunta contexto financiero.</p>
-      <p className="section-footnote">Modelo cloud seleccionado: {model || 'pendiente'}.</p>
-      <label className="field-label">
-        <input type="checkbox" checked={confirmed} onChange={(event) => onConfirm(event.currentTarget.checked)} />
-        Confirmo que la pregunta contiene únicamente información pública o sintética, sin datos personales, financieros, documentos ni información privada del proyecto.
-      </label>
+      <ExternalSendPreview
+        destination="OpenAI"
+        purpose={'Responder una pregunta general con el modelo ' + (model || 'que selecciones') + '.'}
+        text={question}
+        additionalData="El modelo elegido y las instrucciones fijas del asistente. OpenAI es un servicio externo."
+        localOnly="Esta consulta no lee ni adjunta cuentas, movimientos, informes, documentos ni estado del proyecto."
+        caution="Usa solo información pública o sintética. La detección automática puede pasar por alto datos sensibles; no pegues datos personales, financieros ni credenciales."
+      >
+        <label className="field-label inline-field">
+          <input type="checkbox" checked={confirmed} onChange={(event) => onConfirm(event.currentTarget.checked)} />
+          Confirmo que este texto es público o sintético y autorizo su envío a OpenAI.
+        </label>
+      </ExternalSendPreview>
       <p className="section-footnote">
-        La detección automática ayuda a bloquear identificadores y secretos, pero puede no detectar todos los datos sensibles. No pegues ingresos, gastos, deudas, cuentas, movimientos, justificantes ni credenciales.
         Límite local: {status?.openAiRequestLimitPerMinute ?? 10} consultas por minuto y {status?.openAiMaxConcurrentRequests ?? 2} simultáneas. El coste monetario depende de la tarifa del modelo y la cuenta API.
       </p>
     </>
   );
-}
-
-function ProviderGuidance(props: {
-  provider: ProviderId | '';
-  month: string;
-  onMonthChange: (value: string) => void;
-  model: string;
-  status: AssistantStatus | null;
-  confirmed: boolean;
-  onConfirm: (value: boolean) => void;
-}) {
-  if (props.provider === 'ollama') {
-    return <OllamaGuidance month={props.month} onMonthChange={props.onMonthChange} />;
-  }
-  if (props.provider === 'openai') {
-    return <OpenAiGuidance model={props.model} status={props.status} confirmed={props.confirmed} onConfirm={props.onConfirm} />;
-  }
-  return null;
 }
 
 function AvailabilityNotice({
@@ -283,20 +272,20 @@ function AssistantForm(props: {
         <ProviderSelector status={props.status} provider={props.provider} onChange={props.onProviderChange} disabled={props.busy || props.status === null} />
         <ModelSelector provider={props.provider} selectedProvider={props.selectedProvider} model={props.model} onChange={props.onModelChange} busy={props.busy} />
         {props.selectedModel ? <ModelCapabilities model={props.selectedModel} /> : null}
-        <ProviderGuidance
-          provider={props.provider} month={props.month} onMonthChange={props.onMonthChange}
-          model={props.model} status={props.status} confirmed={props.publicDataConfirmed} onConfirm={props.onConfirm}
-        />
+        {props.provider === 'ollama' ? <OllamaGuidance month={props.month} onMonthChange={props.onMonthChange} /> : null}
         <label className="field-label">Pregunta
           <textarea value={props.question} onChange={(event) => props.onQuestionChange(event.currentTarget.value)} maxLength={2_000} rows={3} required />
         </label>
+        {props.provider === 'openai' ? (
+          <OpenAiGuidance model={props.model} question={props.question} status={props.status} confirmed={props.publicDataConfirmed} onConfirm={props.onConfirm} />
+        ) : null}
         <AvailabilityNotice provider={props.provider} ready={props.ready} selectedProvider={props.selectedProvider} selectedModel={props.selectedModel} />
         <button
           className="button primary"
           type="submit"
           disabled={props.busy || !props.provider || !props.model || !props.ready || props.question.trim().length === 0 || (props.provider === 'openai' && !props.publicDataConfirmed)}
         >
-          {props.busy ? 'Consultando proveedor seleccionado…' : 'Consultar'}
+          {props.busy ? 'Consultando proveedor seleccionado…' : props.provider === 'openai' ? 'Enviar consulta a OpenAI' : 'Consultar'}
         </button>
       </form>
       {props.error ? <p className="form-alert error" role="alert">{props.error}</p> : null}
@@ -413,6 +402,7 @@ export function AssistantPanel({ currency }: { currency: string }) {
     if (busy || !ready || question.trim().length === 0 || !provider || !model) return;
     if (provider === 'openai' && !publicDataConfirmed) return;
     setBusy(true);
+    setPublicDataConfirmed(false);
     setError('');
     setAnswer(null);
     try {
@@ -442,6 +432,7 @@ export function AssistantPanel({ currency }: { currency: string }) {
 
   function changeModel(value: string) {
     setModel(value);
+    setPublicDataConfirmed(false);
     setAnswer(null);
     setError('');
   }
@@ -457,7 +448,7 @@ export function AssistantPanel({ currency }: { currency: string }) {
         model={model} month={month} question={question} publicDataConfirmed={publicDataConfirmed}
         busy={busy} ready={ready} error={error} onSubmit={submit}
         onProviderChange={changeProvider} onModelChange={changeModel}
-        onMonthChange={setMonth} onQuestionChange={setQuestion} onConfirm={setPublicDataConfirmed}
+        onMonthChange={setMonth} onQuestionChange={(value) => { setQuestion(value); setPublicDataConfirmed(false); }} onConfirm={setPublicDataConfirmed}
       />
       <AssistantResults answer={answer} currency={currency} />
       <WebResearchPanel />

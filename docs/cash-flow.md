@@ -53,6 +53,6 @@ Los resultados son escenarios estimados. No anticipan movimientos no registrados
 
 Cuerpo estricto: `horizonDays` (7/30/90), `reserveMinor` opcional, `scenario` opcional con fecha/importe/dirección/descripción y `recurringCandidateIds` opcional. Los candidatos se detectan sobre hasta 800 días de historial en divisa nativa y se separan por beneficiario, cuenta, categoría y moneda. Solo los seleccionados se incluyen en la proyección: cada importe se convierte individualmente a la divisa de análisis con una tasa local válida a fecha de corte; si falta conversión, el candidato sigue visible pero no genera eventos proyectados. Todas las hipótesis se etiquetan como tales. La respuesta incluye corte, horizonte, divisa, ámbito, saldos desconocidos, eventos reales, compromisos puntuales, recurrencias confirmadas, candidatos y eventos recurrentes estimados.
 
-## Privacidad y validación
+## Privacidad
 
-El cálculo es local y determinista. No usa Ollama y no escribe en Actual. Las pruebas sintéticas cubren balances desconocidos, entradas/salidas externas, transferencias, reserva, déficit, límites de horizonte, rendimiento y separación entre recurrencias confirmadas/candidatas. Las pruebas API cubren splits, compromiso anual, conversión de compromisos, ausencia de tasa, transferencias con ámbito completo/seleccionado, candidatos recurrentes y escenarios no persistentes.
+El cálculo es local y determinista. No usa Ollama y no escribe en Actual.

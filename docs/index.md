@@ -33,19 +33,18 @@ Elige la ruta que corresponda a lo que quieres hacer. No necesitas leer toda la 
 ## Quiero desarrollar o contribuir
 
 1. [Guía de desarrollo para empezar](development.md)
-2. [Alcance de cobertura automatizada](test-coverage.md)
-3. [Contribuir al repositorio](../CONTRIBUTING.md)
-4. [Arquitectura](architecture.md)
-5. [Contratos financieros y proveedor](provider-contracts.md)
-6. [Mantenibilidad y modularización](maintainability.md)
-7. [Sistema de diseño](design-system.md)
-8. [Pruebas E2E](browser-testing.md)
-9. [Baseline de versiones](version-baseline.md)
+2. [Contribuir al repositorio](../CONTRIBUTING.md)
+3. [Arquitectura](architecture.md)
+4. [Contratos financieros y proveedor](provider-contracts.md)
+5. [Mantenibilidad y modularización](maintainability.md)
+6. [Sistema de diseño](design-system.md)
+7. [Baseline de versiones](version-baseline.md)
 
 ## Funciones financieras y planificación
 
 - [Movimientos, importación y rendimiento de historiales](transactions-and-imports.md)
-- [Objetivos y compromisos futuros](planning-goals.md)\n- [Planificador de amortización de deudas](debt-planner.md)
+- [Objetivos y compromisos futuros](planning-goals.md)
+- [Planificador de amortización de deudas](debt-planner.md)
 - [Pagos recurrentes, sugerencias y previsiones](planning.md)
 - [Centro de inteligencia financiera y anomalías](financial-intelligence.md)
 - [Revisión financiera periódica](periodic-financial-review.md)
@@ -77,6 +76,7 @@ Elige la ruta que corresponda a lo que quieres hacer. No necesitas leer toda la 
 ## Arquitectura, estado y planificación del proyecto
 
 - [Estado de implementación y evidencias](implementation-status.md)
+- [Pasarela de estadísticas oficiales](economic-data-gateway.md)
 - [Roadmap](roadmap.md)
 - [Política de alcance](scope-policy.md)
 - [Criterios y aceptación P2](p2-acceptance.md)

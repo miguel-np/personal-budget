@@ -46,7 +46,8 @@ Después de validar la procedencia, un controlador en memoria admite como máxim
 |---|---|---|
 | Frontend | Dashboard, formularios, gráficos, chat y confirmaciones | No guarda credenciales ni llama directamente a Actual/Ollama/SearXNG. |
 | Backend | Validación, ámbito, permisos, límites, cálculo coordinado y persistencia | Escucha en loopback por defecto. |
-| Privacy Gateway | Evalúa confidencialidad, confianza, procedencia, destino y finalidad antes de cada salida con contenido | Deniega por defecto; no garantiza anonimización ni sustituye la minimización. |\n| AI Provider Registry | Registra adaptadores Ollama/OpenAI, expone capacidades implementadas y exige selección explícita sin proveedor por defecto | No implica fallback ni equivalencia de privacidad/capacidades. |
+| Privacy Gateway | Evalúa confidencialidad, confianza, procedencia, destino y finalidad antes de cada salida con contenido | Deniega por defecto; no garantiza anonimización ni sustituye la minimización. |
+| AI Provider Registry | Registra adaptadores Ollama/OpenAI, expone capacidades implementadas y exige selección explícita sin proveedor por defecto | No implica fallback ni equivalencia de privacidad/capacidades. |
 | packages/app-config | Validación de configuración compartida entre API y herramientas web | No depende de capas de aplicación ni de servicios. |
 | packages/finance-core | Contratos de dominio y cálculos financieros deterministas | No conoce SDK ni transporte del proveedor. |
 | packages/statement-import | Análisis determinista de CSV y OFX compartido por frontend y API | No depende de workspaces de aplicación ni accede al libro. |
@@ -55,7 +56,8 @@ Después de validar la procedencia, un controlador en memoria admite como máxim
 | Estado propio | Preferencias, planificación, revisiones, alertas, patrimonio y metadata documental | No duplica movimientos; cada almacén se inventaría en backup. |
 | Asistente financiero | Explicación cualitativa de agregados calculados por backend | No recibe herramientas, filas de movimientos ni permisos de escritura. |
 | Investigación web | Buscar el texto explícito aprobado por el usuario y devolver fuentes acotadas | Una única herramienta backend; sin contexto financiero, navegación general ni fetch arbitrario de páginas. |
-| Ollama | Generación local y explicación de contexto financiero compacto | Solo loopback; el modelo no recibe herramientas financieras ni acceso directo a red. |\n| OpenAI Responses API | Generación de texto para pregunta pública/sintética confirmada | Endpoint fijo; no recibe contexto financiero, documentos, estado de proyecto ni credenciales distintas de la clave del adaptador. |
+| Ollama | Generación local y explicación de contexto financiero compacto | Solo loopback; el modelo no recibe herramientas financieras ni acceso directo a red. |
+| OpenAI Responses API | Generación de texto para pregunta pública/sintética confirmada | Endpoint fijo; no recibe contexto financiero, documentos, estado de proyecto ni credenciales distintas de la clave del adaptador. |
 | SearXNG | Adaptador de búsqueda configurado por el operador | Local loopback o remoto HTTPS; puede remitir la consulta a motores upstream. |
 | MCP | Herramientas revisadas para clientes locales | Transporte stdio, solo lectura y denegación por defecto; el operador concede nombres exactos de herramientas. El cliente puede reenviar las respuestas a un proveedor externo. |
 
@@ -142,7 +144,7 @@ Con Ollama desactivado o no disponible, las funciones financieras deterministas 
 
 La API mantiene como máximo una sesión del SDK oficial de Actual activa. `GET /api/v1/budgets` enumera las entradas locales confirmadas por `getBudgets()`; las remotas se excluyen. La identidad usa `cloudFileId` para derivar una clave SHA-256 opaca. El Sync ID y el identificador local del SDK no se envían a la interfaz.
 
-`ACTUAL_DATA_DIR` queda reservado a la caché del SDK y `APP_STATE_DIR` almacena el estado propio en `budgets/<clave-opaca>/`. Las rutas resuelven el directorio activo en cada petición; no deben capturarlo al registrar controladores. Los nueve JSON propios y los justificantes locales se particionan juntos; Actual sigue siendo la única fuente de verdad de movimientos, cuentas y categorías.
+`ACTUAL_DATA_DIR` queda reservado a la caché del SDK y `APP_STATE_DIR` almacena el estado propio en `budgets/<clave-opaca>/`. Los controladores deben resolver el directorio activo en cada petición, no al registrarse. Cada partición aloja los almacenes JSON propios y los justificantes locales; Actual sigue siendo la única fuente de verdad de movimientos, cuentas y categorías.
 
 Un cambio de presupuesto adquiere el bloqueo exclusivo del controlador de admisión, impide nuevas operaciones normales y espera a que terminen las ya admitidas. Después cierra la sesión anterior, crea la nueva sesión y verifica que Actual confirma el presupuesto solicitado. La migración heredada se ejecuta solo después de esa verificación. Si la carga falla, se intenta reabrir el contexto anterior; si no puede verificarse, el backend permanece sin presupuesto activo y rechaza las rutas financieras.
 

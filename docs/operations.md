@@ -98,14 +98,14 @@ No utilices `docker compose down -v` como solución rutinaria: puede eliminar vo
 
 ## Backup y restauración
 
-El backup unificado requiere que la API esté parada y cubre el volumen de Actual, los nueve almacenes JSON propios inventariados y documentos binarios incluidos en el manifiesto. Lee [Backup y restauración](backup-restore.md) antes de ejecutar los comandos. Conserva la clave fuera del equipo y prueba restauraciones en un entorno aislado.
+El backup unificado requiere que la API esté parada y cubre el volumen de Actual, los diez almacenes JSON propios inventariados por presupuesto y documentos binarios incluidos en el manifiesto. Lee [Backup y restauración](backup-restore.md) antes de ejecutar los comandos. Conserva la clave fuera del equipo y prueba restauraciones en un entorno aislado.
 
 ## Actualizaciones
 
-Actual Budget se actualiza mediante [Actualizaciones seguras](safe-updates.md). No cambies el tag de Compose ni descargues una imagen nueva manualmente para saltarte el backup, el preflight o las pruebas de recuperación.
+Actual Budget se actualiza mediante [Actualizaciones seguras](safe-updates.md). No cambies el tag de Compose ni descargues una imagen nueva manualmente para saltarte el backup, el preflight o las comprobaciones de recuperación.
 
-Actualiza un componente cada vez. Comprueba la compatibilidad de la versión del servidor y `@actual-app/api`, revisa el backup y ejecuta las pruebas aplicables antes de depender del nuevo runtime.
+Actualiza un componente cada vez. Comprueba la compatibilidad de la versión del servidor y `@actual-app/api`, revisa el backup y confirma la recuperación en un entorno aislado antes de depender del nuevo runtime.
 
 ## Límites de aceptación
 
-La CI usa servicios sintéticos y runners Linux/Windows; no demuestra por sí sola que un nuevo equipo tenga Docker, WSL2, permisos y conectividad configurados correctamente. La aceptación manual de Windows + WSL2 se registró para el entorno de referencia el 1 de noviembre de 2026. Cada instalación nueva debe seguir su propio diagnóstico y comprobar su presupuesto de prueba antes de utilizar datos importantes.
+La aceptación manual de Windows + WSL2 se registró para el entorno de referencia el 1 de noviembre de 2026. Cada instalación nueva debe seguir su propio diagnóstico y comprobar su presupuesto de prueba antes de utilizar datos importantes.
