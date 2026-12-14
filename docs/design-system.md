@@ -77,3 +77,7 @@ El balance del mes separa lo asignado, lo gastado y lo que queda por asignar. La
 ## Cuentas
 
 El listado abre con los saldos actuales y el acceso a los movimientos de cada cuenta. El filtro cambia qué cuentas se ven, no cuáles entran en el análisis. Si no hay conversión, el saldo conserva su moneda y explica por qué no se presenta un equivalente. La procedencia y la aportación al patrimonio se pueden consultar en cada fila; el patrimonio neto se muestra por separado y solo con datos suficientes.
+
+## Informes
+
+La comparativa identifica los dos periodos, el ámbito de cuentas y la divisa antes de mostrar los importes. La variación no se muestra si falta una base comparable. Antes de descargar, la previsualización confirma qué se incluye y distingue el informe agregado del anexo opcional de PDF y Excel. Al cancelar, el foco vuelve al botón que abre la previsualización.

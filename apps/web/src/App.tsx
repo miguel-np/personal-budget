@@ -24,7 +24,7 @@ const MovementManager = lazy(() => import('./MovementManager.js').then((module) 
 const MovementTools = lazy(() => import('./MovementTools.js').then((module) => ({ default: module.MovementTools })));
 const PeriodicReviewPanel = lazy(() => import('./PeriodicReviewPanel.js').then((module) => ({ default: module.PeriodicReviewPanel })));
 const PlanningPanel = lazy(() => import('./PlanningPanel.js').then((module) => ({ default: module.PlanningPanel })));
-const ReportExportPanel = lazy(() => import('./ReportExportPanel.js').then((module) => ({ default: module.ReportExportPanel })));
+const ReportsPanel = lazy(() => import('./ReportsPanel.js').then((module) => ({ default: module.ReportsPanel })));
 const SettingsCenter = lazy(() => import('./SettingsCenter.js').then((module) => ({ default: module.SettingsCenter })));
 const WealthDocumentsPanel = lazy(() => import('./WealthDocumentsPanel.js').then((module) => ({ default: module.WealthDocumentsPanel })));
 
@@ -271,10 +271,6 @@ function ErrorNotice({ title, message, onRetry }: { title: string; message: stri
     </FeedbackMessage>
   );
 }
-function StatCard({ label, value, detail, tone = 'default' }: { label: string; value: string; detail: string; tone?: 'default' | 'positive' | 'negative' }) {
-  return <article className={'stat-card ' + tone}><p>{label}</p><strong>{value}</strong><span>{detail}</span></article>;
-}
-
 const APP_SHELL_CLASSES = new Map([['/', 'app-shell summary-shell'], ['/movements', 'app-shell movements-shell']]);
 
 function showEarlyScope(route: string, contentFirst: boolean, hasWarning: boolean): boolean {
@@ -635,7 +631,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     }));
   }
 
-  const contentFirst = ['/', '/movements', '/planning', '/accounts'].includes(route);
+  const contentFirst = ['/', '/movements', '/planning', '/accounts', '/reports'].includes(route);
   const accountScopeControl = <AccountScopePanel accounts={accounts} accountScope={accountScope}
     accountScopeDraft={accountScopeDraft} setAccountScopeDraft={setAccountScopeDraft} accountScopeSaving={accountScopeSaving}
     accountScopeSaveError={accountScopeSaveError} accountScopeSaveNotice={accountScopeSaveNotice} saveAccountScope={saveAccountScope} />;
@@ -811,32 +807,9 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
             )}
 
             {!dataLoading && !dataError && !invalidPeriod && route === '/reports' && (
-              <section className="content-section" aria-labelledby="reports-heading">
-                <div className="section-heading"><div><p className="eyebrow">ANÁLISIS COMPARATIVO</p><h2 id="reports-heading">Informes del periodo</h2></div></div>
-                {summary && comparison ? (
-                  <>
-                    <div className="stats-grid">
-                      <StatCard label="Ingresos" value={formatMoney(summary.incomeMinor, currency)} detail={'Anterior: ' + formatMoney(comparison.incomeMinor, currency)} tone="positive" />
-                      <StatCard label="Gastos" value={formatMoney(summary.expenseMinor, currency)} detail={'Anterior: ' + formatMoney(comparison.expenseMinor, currency)} tone="negative" />
-                      <StatCard label="Ahorro neto" value={formatMoney(summary.savingsMinor, currency)} detail={'Anterior: ' + formatMoney(comparison.savingsMinor, currency)} tone={summary.savingsMinor >= 0 ? 'positive' : 'negative'} />
-                      <StatCard label="Variación del gasto" value={comparison.expenseMinor === 0 ? 'No aplicable' : new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(((summary.expenseMinor - comparison.expenseMinor) / Math.abs(comparison.expenseMinor)) * 100) + ' %'} detail={'Periodo previo: ' + previous.startDate + ' — ' + previous.endDate} />
-                    </div>
-                    <div className="two-column">
-                      <article className="panel"><div className="panel-heading"><div><p className="eyebrow">DETALLE</p><h3>Gasto por categoría</h3></div></div><CategoryBars totals={summary.expensesByCategory} currency={currency} periodLabel={summary.startDate + ' — ' + summary.endDate} /></article>
-                      <article className="panel"><div className="panel-heading"><div><p className="eyebrow">COMPARATIVA</p><h3>Periodo actual y anterior</h3></div></div>
-                        <div className="comparison-rows"><ComparisonRow label="Ingresos" current={summary.incomeMinor} previous={comparison.incomeMinor} currency={currency} />
-                          <ComparisonRow label="Gastos" current={summary.expenseMinor} previous={comparison.expenseMinor} currency={currency} />
-                          <ComparisonRow label="Ahorro neto" current={summary.savingsMinor} previous={comparison.savingsMinor} currency={currency} /></div>
-                        {summary.warnings.length ? <ul className="warning-list">{summary.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul> : null}
-                      </article>
-                    </div>
-                    <div className="section-footnote">La comparación utiliza el mismo tipo de periodo y cálculos de finance-core. No se consideran transferencias internas como ingresos o gastos consolidados.</div>
-                    <Suspense fallback={<LoadingState />}>
-                      <ReportExportPanel current={summary} previous={comparison} period={period} comparisonPeriod={previous} />
-                    </Suspense>
-                  </>
-                ) : <EmptyState title="No hay datos suficientes" body="El informe necesita un presupuesto configurado y datos devueltos por Actual Budget." />}
-              </section>
+              <Suspense fallback={<LoadingState />}>
+                <ReportsPanel current={summary} previous={comparison} period={period} comparisonPeriod={previous} scopeLabel={accountScope?.label} />
+              </Suspense>
             )}
 
             {route === '/budgets' && (
@@ -1004,9 +977,4 @@ function MonthlyTrendPanel({ points, currency, loading, error }: { points: reado
       <p className="section-footnote">Cada barra tiene su valor exacto en la tabla. Los traspasos internos se excluyen del resumen; no se mezclan importes de divisas distintas.</p>
     </article>
   );
-}
-
-function ComparisonRow({ label, current, previous, currency }: { label: string; current: number; previous: number; currency: string }) {
-  const delta = current - previous;
-  return <div className="comparison-row"><div><span>{label}</span><strong>{formatMoney(current, currency)}</strong></div><div className="comparison-meta"><span>Anterior: {formatMoney(previous, currency)}</span><strong className={delta > 0 ? 'up' : delta < 0 ? 'down' : ''}>{delta > 0 ? '+' : ''}{formatMoney(delta, currency)}</strong></div></div>;
 }

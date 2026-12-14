@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ReportExportControls } from './ReportExportControls.js';
 import { downloadTextFile, downloadXlsxFile, exportDateStamp, escapeHtml, formatMinorAmount, minorUnitsToMajor, printHtmlDocument, serializeCsv, type XlsxCellValue, type XlsxSheet } from './export-utils.js';
 
 interface ReportCategory {
@@ -71,7 +72,7 @@ interface ReportMovementResponse {
   error?: { message?: string };
   pagination?: { total: number; limit: number; offset: number };
 }
-interface ReportExportPanelProps {
+export interface ReportExportPanelProps {
   current: ReportSummary;
   previous: ReportSummary;
   period: Period;
@@ -526,6 +527,7 @@ export function ReportExportPanel({ current, previous, period, comparisonPeriod 
   const scopeLabel = current.accountScope?.label ??
     (current.accountScope?.mode === 'selected' ? 'Cuentas seleccionadas' : 'Todas las cuentas del ámbito');
   const accountNames = current.accountScope?.accountNames.join(', ') || 'No disponibles';
+  const scopeIdentity = JSON.stringify(current.accountScope?.accountIds ?? []);
   const ratesText = ratesDescription(current);
   const warningsText = [...current.warnings, ...(sameCurrency ? [] : [
     'Los periodos usan divisas de análisis distintas; las diferencias monetarias se omiten.',
@@ -538,8 +540,15 @@ export function ReportExportPanel({ current, previous, period, comparisonPeriod 
     setExportMessage('');
     setExportError('');
   }, [period.startDate, period.endDate, comparisonPeriod.startDate, comparisonPeriod.endDate,
-    current.currency, previous.currency, scopeLabel, current.transactionCount, current.expenseMinor,
+    current.currency, previous.currency, scopeLabel, scopeIdentity, current.transactionCount, current.expenseMinor,
     current.incomeMinor, current.savingsMinor]);
+
+  function closePreview(): void {
+    setPreviewOpen(false);
+    setIncludeMovements(false);
+    setExportMessage('');
+    setExportError('');
+  }
 
   function buildRows(): readonly (readonly unknown[])[] {
     const rows: (readonly unknown[])[] = [];
@@ -686,50 +695,10 @@ export function ReportExportPanel({ current, previous, period, comparisonPeriod 
     }
   }
 
-  return (
-    <section className="panel report-export-panel" aria-label="Exportación de informes">
-      <div className="panel-heading">
-        <div>
-          <p className="eyebrow">PORTABILIDAD LOCAL</p>
-          <h3>Exportar informe</h3>
-        </div>
-        <button className="button secondary" type="button" onClick={() => {
-          setPreviewOpen((open) => !open);
-          setExportMessage('');
-          setExportError('');
-        }}>
-          {previewOpen ? 'Ocultar previsualización' : 'Preparar exportación del informe'}
-        </button>
-      </div>
-      <p className="setting-hint">Exporta el resumen comparativo y el gasto por categoría que aparecen en esta pantalla. Los datos se preparan en este navegador; no se envían a servicios externos.</p>
-      {previewOpen ? (
-        <section className="confirmation-panel export-preview" aria-label="Previsualización de exportación del informe">
-          <h4>Previsualización — todavía no se ha creado ningún archivo</h4>
-          <dl className="export-preview-metadata">
-            <div><dt>Periodo actual</dt><dd>{period.startDate} — {period.endDate}</dd></div>
-            <div><dt>Periodo comparado</dt><dd>{comparisonPeriod.startDate} — {comparisonPeriod.endDate}</dd></div>
-            <div><dt>Ámbito de cuentas</dt><dd>{scopeLabel}</dd></div>
-            <div><dt>Cuentas</dt><dd>{accountNames}</dd></div>
-            <div><dt>Divisa de análisis</dt><dd>{current.currency}</dd></div>
-            <div><dt>Divisas nativas por movimiento</dt><dd>No se desglosan en el resumen agregado; exporta los movimientos para consultar la moneda original; este informe agregado expresa los importes en la divisa de análisis.</dd></div>
-            <div><dt>Contenido</dt><dd>9 indicadores, {current.expensesByCategory.length} categorías de gasto y {current.incomeByCategory.length} categorías de ingreso; CSV/JSON mantienen importes en unidades menores y XLSX usa unidades principales según la precisión de cada divisa.</dd></div>
-            <div><dt>Conversión</dt><dd>{ratesText}</dd></div>
-            <div><dt>Advertencias</dt><dd>{warningsText}</dd></div>
-          </dl>
-          {!sameCurrency ? <p className="form-alert error" role="alert">Las divisas de análisis de ambos periodos son distintas; se omiten las variaciones monetarias.</p> : null}
-          <label className="check-field"><input type="checkbox" checked={includeMovements} disabled={exportBusy} onChange={(event) => { setIncludeMovements(event.currentTarget.checked); setExportError(''); setExportMessage(''); }} /> Incluir anexo con movimientos del periodo actual en PDF/XLSX <small>(máximo 1.000 movimientos en PDF o 10.000 en XLSX; respeta el ámbito de cuentas)</small></label>
-          <p className="setting-hint">El PDF usa la impresión local del navegador (elige “Guardar como PDF”). Excel incluye hojas de Resumen, Gastos por categoría e Ingresos por categoría; si seleccionas el anexo añade una hoja de movimientos. Los importes XLSX son celdas numéricas en unidades principales; los importes desconocidos no se convierten a cero. No se envían datos a terceros y el archivo no es un backup.</p>
-          <div className="button-row">
-            <button className="button primary" type="button" disabled={exportBusy} onClick={() => { void download('pdf'); }}>{exportBusy ? 'Preparando…' : 'Imprimir / Guardar como PDF'}</button>
-            <button className="button secondary" type="button" disabled={exportBusy} onClick={() => { void download('xlsx'); }}>{exportBusy ? 'Preparando…' : 'Descargar libro Excel (XLSX)'}</button>
-            <button className="button secondary" type="button" disabled={exportBusy} onClick={() => { void download('csv'); }}>Descargar informe CSV</button>
-            <button className="button secondary" type="button" disabled={exportBusy} onClick={() => { void download('json'); }}>Descargar informe JSON</button>
-            <button className="button secondary" type="button" onClick={() => { setPreviewOpen(false); setExportMessage(''); setExportError(''); }}>Cancelar</button>
-          </div>
-        </section>
-      ) : null}
-      {exportError ? <p className="form-alert error" role="alert">{exportError}</p> : null}
-      {exportMessage ? <p className="form-alert" role="status">{exportMessage}</p> : null}
-    </section>
-  );
+  return <ReportExportControls current={current} period={period} comparisonPeriod={comparisonPeriod}
+    previewOpen={previewOpen} exportBusy={exportBusy} includeMovements={includeMovements}
+    exportMessage={exportMessage} exportError={exportError} sameCurrency={sameCurrency} scopeLabel={scopeLabel}
+    accountNames={accountNames} ratesText={ratesText} warningsText={warningsText}
+    onOpen={() => setPreviewOpen(true)} onClose={closePreview} onDownload={(format) => { void download(format); }}
+    onAnnexChange={(value) => { setIncludeMovements(value); setExportError(''); setExportMessage(''); }} />;
 }
