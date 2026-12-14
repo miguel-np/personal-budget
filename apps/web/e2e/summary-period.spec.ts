@@ -1,0 +1,37 @@
+import { expect, test } from '@playwright/test';
+
+test('changes the summary period with a keyboard on narrow screens', async ({ page, request }) => {
+  await request.post('http://127.0.0.1:3000/__test__/reset');
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/');
+  const disclosure = page.locator('summary').filter({ hasText: 'Cambiar periodo' });
+  const yearMode = page.getByRole('button', { name: 'Año', exact: true });
+  await expect(yearMode).toBeHidden();
+  await disclosure.focus();
+  await page.keyboard.press('Enter');
+  await yearMode.focus();
+  await page.keyboard.press('Enter');
+  await expect(yearMode).toHaveAttribute('aria-pressed', 'true');
+  const year = page.getByRole('spinbutton', { name: 'Selecciona un año' });
+  await year.focus();
+  await page.keyboard.press('ControlOrMeta+a');
+  await year.pressSequentially('2025');
+  await expect(year).toHaveValue('2025');
+  await expect(page.locator('.period-caption')).toContainText('2025');
+  await expect(year).toBeFocused();
+  await disclosure.focus();
+  await page.keyboard.press('Enter');
+  await expect(yearMode).toBeHidden();
+  await page.keyboard.press('Enter');
+  await expect(yearMode).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Balance del periodo' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  const menu = page.getByRole('button', { name: 'Todas las secciones' });
+  await menu.focus();
+  await page.keyboard.press('Enter');
+  await expect(menu.or(page.getByRole('button', { name: 'Cerrar menú' }))).toHaveAttribute('aria-expanded', 'true');
+  const settings = page.getByRole('link', { name: 'Configuración', exact: true });
+  await settings.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Configuración', exact: true })).toBeVisible();
+});

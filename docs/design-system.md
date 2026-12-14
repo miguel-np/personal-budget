@@ -59,3 +59,7 @@ La referencia viva es la propia aplicación; las capturas no sustituyen componen
 - La simulación presupuestaria usa métricas sin tarjetas anidadas; se conservan valores base, horizonte, supuestos, advertencias y tabla mensual.
 - `ConfirmDialog` sigue siendo el patrón único para confirmaciones financieras/destructivas. Importar sigue exigiendo previsualización y una acción explícita de confirmación.
 - La revisión manual con tecnología asistiva y zoom continúa en #196; la aceptación específica de los cambios de confirmación de #195 está registrada en #201.
+
+## Piloto editorial del Resumen
+
+El Resumen usa una paleta marfil, petróleo y menta sin cambiar el tema del resto de la aplicación. La cifra principal se refiere al periodo seleccionado; la agenda de próximos cargos e ingresos conserva su propio horizonte. La barra de gasto y ahorro solo aparece cuando los importes permiten representar un reparto completo de ingresos. Las señales dan prioridad al título y a la acción, con periodo, ámbito y criterio disponibles al abrir su evidencia.
