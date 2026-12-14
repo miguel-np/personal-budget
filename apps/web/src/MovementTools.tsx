@@ -1,3 +1,4 @@
+import './movements-editorial.css';
 import { useEffect, useMemo, useState } from 'react';
 import { ImportPanel } from './ImportPanel.js';
 import { ManualMovementForm, type ManualKind } from './ManualMovementForm.js';
@@ -12,6 +13,12 @@ interface MovementToolsProps {
   currency: string;
   onImported: (notice?: string) => void;
   quickRequest?: { readonly key: number; readonly kind: 'income' | 'expense' | 'transfer' } | null;
+}
+
+function MovementActionIcon({ kind }: { kind: 'add' | 'transfer' | 'import' }) {
+  const shape = { add: 'M12 5v14M5 12h14', transfer: 'M4 8h15m-4-4 4 4-4 4M20 16H5m4-4-4 4 4 4', import: 'M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4' };
+  return <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
+    strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={shape[kind]} /></svg>;
 }
 
 export function MovementTools({ accounts, categories, currency, onImported, quickRequest }: MovementToolsProps) {
@@ -69,11 +76,11 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
   return (
     <section className="movement-tools" aria-label="Registro e importación de movimientos">
       <div className="movement-tools-header">
-        <div><p className="eyebrow">GESTIÓN DE MOVIMIENTOS</p><h3>Nuevo movimiento o importación</h3></div>
+        <h3>Añadir al registro</h3>
         <div className="tool-actions">
-          <button className="button secondary" type="button" onClick={toggleManual}>{manualOpen ? 'Cerrar formulario' : 'Registrar movimiento'}</button>
-          <button className="button secondary" type="button" disabled={openAccounts.length < 2} onClick={toggleTransfer}>{transferOpen ? 'Cerrar transferencia' : 'Registrar transferencia'}</button>
-          <button className="button secondary" type="button" onClick={toggleImport}>{csvOpen ? 'Cerrar importación' : 'Importar CSV / OFX'}</button>
+          <button className="button primary" type="button" aria-expanded={manualOpen} onClick={toggleManual}><MovementActionIcon kind="add" />{manualOpen ? 'Cerrar formulario' : 'Registrar movimiento'}</button>
+          <button className="button secondary" type="button" disabled={openAccounts.length < 2} aria-expanded={transferOpen} onClick={toggleTransfer}><MovementActionIcon kind="transfer" />{transferOpen ? 'Cerrar transferencia' : 'Registrar transferencia'}</button>
+          <button className="button secondary" type="button" aria-expanded={csvOpen} onClick={toggleImport}><MovementActionIcon kind="import" />{csvOpen ? 'Cerrar importación' : 'Importar CSV / OFX'}</button>
         </div>
       </div>
       <ManualMovementForm open={manualOpen} kind={manualKind} openAccounts={openAccounts} categories={categories} command={manualCommand} onImported={onImported} />
