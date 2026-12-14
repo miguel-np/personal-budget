@@ -247,13 +247,14 @@ describe.skipIf(process.platform !== 'linux')('statement inbox', () => {
 
   it('exposes safe actionable scan errors and clears them on a successful scan', async () => {
     const f = await fixture();
-    const bad = join(f.folder, 'bad\\name.csv');
+    const filename = 'private-statement-name-marker\\invalid.csv';
+    const bad = join(f.folder, filename);
     await writeFile(bad, 'test');
     expect((await f.app.inject({ method: 'POST', url: `/api/v1/statement-inbox/folders/${f.folderId}/scan` })).statusCode).toBe(502);
     const response = await f.app.inject({ method: 'GET', url: '/api/v1/statement-inbox/errors' });
     expect(response.json().data.errors).toMatchObject([{ folderId: f.folderId, code: 'INBOX_SCAN_FAILED' }]);
     expect(response.body).not.toContain(f.folder);
-    expect(response.body).not.toContain('bad');
+    expect(response.body).not.toContain('private-statement-name-marker');
     await unlink(bad);
     await f.app.inject({ method: 'POST', url: `/api/v1/statement-inbox/folders/${f.folderId}/scan` });
     expect((await f.app.inject({ method: 'GET', url: '/api/v1/statement-inbox/errors' })).json().data.errors).toEqual([]);
