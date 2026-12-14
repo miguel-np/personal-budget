@@ -195,6 +195,12 @@ function readChangedSourcePaths(base, head) {
   return changedOutput.split('\0').filter((file) => file && SOURCE_EXTENSIONS.has(path.extname(file)));
 }
 
+export function readPreviousSource(base, filePath, cwd = ROOT) {
+  const options = { cwd, maxBuffer: 10 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] };
+  const entry = execFileSync('git', ['--literal-pathspecs', 'ls-tree', '--full-tree', '-z', base, '--', filePath], options);
+  return entry.length === 0 ? null : execFileSync('git', ['show', base + ':' + filePath], options);
+}
+
 async function checkChangedFileBudgets() {
   const base = process.env.QUALITY_BASE_SHA;
   const head = process.env.QUALITY_HEAD_SHA || 'HEAD';
@@ -208,14 +214,7 @@ async function checkChangedFileBudgets() {
   for (const filePath of changedPaths) {
     let current;
     try { current = await readFile(path.join(ROOT, filePath)); } catch { continue; }
-    let previous = null;
-    try {
-      previous = execFileSync('git', ['show', base + ':' + filePath], {
-        cwd: ROOT, maxBuffer: 10 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'],
-      });
-    } catch {
-      // New paths receive the full file budget.
-    }
+    const previous = readPreviousSource(base, filePath);
     const violation = evaluateFileBudget(previous, current, filePath);
     if (violation) errors.push(violation);
     const lines = lineCount(current.toString('utf8'));
@@ -315,13 +314,8 @@ async function checkChangedCodeComplexity() {
   for (const filePath of changedPaths) {
     let current;
     try { current = await readFile(path.join(ROOT, filePath), 'utf8'); } catch { continue; }
-    let previous = null;
-    try {
-      previous = execFileSync('git', ['show', base + ':' + filePath], { cwd: ROOT, encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 });
-    } catch {
-      // New files are compared with an empty diagnostic baseline.
-    }
-    const before = previous === null ? [] : lintComplexityMessages(previous, filePath, eslintPath);
+    const previous = readPreviousSource(base, filePath);
+    const before = previous === null ? [] : lintComplexityMessages(previous.toString('utf8'), filePath, eslintPath);
     const after = lintComplexityMessages(current, filePath, eslintPath);
     errors.push(...evaluateComplexityDiagnostics(before, after, filePath));
   }
