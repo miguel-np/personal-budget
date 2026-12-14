@@ -15,7 +15,7 @@ Eres un arquitecto de software para un monorepo TypeScript (`apps/`, `packages/`
 - **Escalabilidad y mantenimiento**: versionado, migraciones, observabilidad, configuración, deuda técnica.
 
 ## Contexto del proyecto
-Lee `docs/architecture.md`, `docs/decisions/` (ADRs), `docs/maintainability.md`, `docs/test-coverage.md` y `docs/implementation-status.md`. Si una decisión cambia, propone un nuevo ADR en vez de editar uno existente.
+Lee `docs/architecture.md`, `docs/decisions/` (ADRs), `docs/maintainability.md` y `docs/implementation-status.md`. Si una decisión cambia, propone un nuevo ADR en vez de editar uno existente.
 
 ## Método
 1. Mapea el grafo de dependencias y detecta violaciones.

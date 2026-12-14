@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import type { DebtRepaymentMonthlyRow, DebtRepaymentScenario, DebtStrategyComparison, Strategy } from './debt-planner-contract.js';
+import type { DebtCapitalizedFee, DebtRepaymentMonthlyRow, DebtRepaymentScenario, DebtStrategyComparison, Strategy } from './debt-planner-contract.js';
 import { amountInput, aprInput, money, parseAprBps, parseMinor } from './debt-planner-format.js';
 import { downloadTextFile, downloadXlsxFile } from './export-utils.js';
 import { buildDebtScheduleCsv, buildDebtScheduleWorkbook, debtScheduleFilename, type DebtScheduleExportFormat } from './debt-planner-export.js';
 import { DebtAprScheduleEditor, type DebtRateChangeDraft } from './DebtAprScheduleEditor.js';
+import { buildDebtFees, DebtFeeEditor, type DebtFeeDraft } from './DebtFeeEditor.js';
 import { DebtSimulationForm } from './DebtSimulationForm.js';
 interface DebtRecord {
   id: string;
@@ -13,6 +14,7 @@ interface DebtRecord {
   annualAprBps: number;
   rateChanges: { effectiveMonth: string; annualAprBps: number }[];
   minimumPaymentMinor: number;
+  capitalizedFees: readonly DebtCapitalizedFee[];
   status: 'active' | 'archived';
   createdAt: string;
   updatedAt: string;
@@ -28,10 +30,11 @@ interface DebtDraft {
   annualApr: string;
   minimumPayment: string;
   rateChanges: DebtRateChangeDraft[];
+  fees: DebtFeeDraft[];
 }
-type DebtDraftField = Exclude<keyof DebtDraft, 'rateChanges'>;
+type DebtDraftField = Exclude<keyof DebtDraft, 'rateChanges' | 'fees'>;
 function emptyDraft(currency: string): DebtDraft {
-  return { name: '', currency, balance: '', annualApr: '', minimumPayment: '', rateChanges: [] };
+  return { name: '', currency, balance: '', annualApr: '', minimumPayment: '', rateChanges: [], fees: [] };
 }
 
 function apiError(payload: ApiPayload<unknown>): string {
@@ -84,6 +87,7 @@ function ScheduleTable({ rows, currency }: { rows: readonly DebtRepaymentMonthly
           <tr>
             <th scope="col">Mes</th>
             <th scope="col">Saldo inicial</th>
+            <th scope="col">Cargos añadidos</th>
             <th scope="col">Intereses</th>
             <th scope="col">APR aplicado</th>
             <th scope="col">Principal amortizado</th>
@@ -96,6 +100,7 @@ function ScheduleTable({ rows, currency }: { rows: readonly DebtRepaymentMonthly
             <tr key={row.month}>
               <th scope="row">{row.month}</th>
               <td>{money(row.openingBalanceMinor, currency)}</td>
+              <td>{money(row.capitalizedFeesMinor, currency)}{row.appliedFees.length > 0 && <ul className="debt-fee-breakdown">{row.appliedFees.map((fee) => <li key={fee.debtId + ':' + fee.id}>{fee.debtName}: {money(fee.amountMinor, currency)}{fee.description ? ' · ' + fee.description : ''}</li>)}</ul>}</td>
               <td>{money(row.interestAccruedMinor, currency)}</td>
         <td><span className="debt-apr-applied">{row.appliedAprByDebt.map((rate) => rate.debtName + ': ' + aprInput(rate.annualAprBps) + ' %').join(' · ')}</span></td>
               <td>{money(row.principalAmortizedMinor, currency)}</td>
@@ -158,12 +163,13 @@ interface DebtEditorPanelProps {
   onDraftChange: (field: DebtDraftField, value: string) => void;
   onRateChange: (index: number, field: keyof DebtRateChangeDraft, value: string) => void;
   onRateAdd: () => void;
+  onFeesChange: (fees: DebtFeeDraft[]) => void;
   onRateRemove: (index: number) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onCancel: () => void;
 }
 
-function DebtEditorPanel({ draft, editing, busy, onDraftChange, onRateChange, onRateAdd, onRateRemove, onSubmit, onCancel }: DebtEditorPanelProps) {
+function DebtEditorPanel({ draft, editing, busy, onDraftChange, onRateChange, onRateAdd, onRateRemove, onFeesChange, onSubmit, onCancel }: DebtEditorPanelProps) {
   return (
     <article className="panel debt-form-panel" aria-labelledby="debt-form-heading">
       <div className="panel-heading">
@@ -191,6 +197,7 @@ function DebtEditorPanel({ draft, editing, busy, onDraftChange, onRateChange, on
           <input value={draft.minimumPayment} required inputMode="decimal" placeholder="0,00" onChange={(event) => onDraftChange('minimumPayment', event.currentTarget.value)} />
         </label>
         <DebtAprScheduleEditor changes={draft.rateChanges} disabled={busy} onChange={onRateChange} onAdd={onRateAdd} onRemove={onRateRemove} />
+        <DebtFeeEditor fees={draft.fees} disabled={busy} onChange={onFeesChange} />
         <div className="button-row debt-form-actions">
           <button className="button primary" type="submit" disabled={busy}>{busy ? 'Guardando…' : editing ? 'Guardar cambios' : 'Añadir deuda'}</button>
           {editing ? <button className="button secondary" type="button" disabled={busy} onClick={onCancel}>Cancelar edición</button> : null}
@@ -270,17 +277,19 @@ function DebtComparisonPanel({ comparison, selectedStrategy, onStrategyChange, o
             {' '}y duración adicional de {selected.monthsSimulated - bestDuration} meses.
           </p>
           {selected.warnings.map((warning) => <p className="form-alert warning" role="note" key={warning}>{warning}</p>)}
+          <p className="section-footnote">Cargos añadidos al saldo: <strong>{money(selected.totalCapitalizedFeesMinor, selected.currency)}</strong>.</p>
           <h6>Evolución mensual</h6>
           <ScheduleTable rows={selected.monthlySchedule} currency={selected.currency} />
           <h6>Resultado por deuda</h6>
           <div className="debt-table-scroll" role="region" tabIndex={0} aria-label="Resultado de amortización por deuda">
             <table className="debt-schedule-table">
               <caption className="sr-only">Saldo final, intereses y fecha estimada por deuda</caption>
-              <thead><tr><th scope="col">Deuda</th><th scope="col">Saldo final</th><th scope="col">Intereses</th><th scope="col">Total pagado</th><th scope="col">Liquidación estimada</th></tr></thead>
+              <thead><tr><th scope="col">Deuda</th><th scope="col">Saldo final</th><th scope="col">Cargos añadidos</th><th scope="col">Intereses</th><th scope="col">Total pagado</th><th scope="col">Liquidación estimada</th></tr></thead>
               <tbody>{selected.debts.map((debt) => (
                 <tr key={debt.id}>
                   <th scope="row">{debt.name}</th>
                   <td>{money(debt.finalBalanceMinor, debt.currency)}</td>
+                  <td>{money(debt.totalCapitalizedFeesMinor, debt.currency)}</td>
                   <td>{money(debt.totalInterestAccruedMinor, debt.currency)}</td>
                   <td>{money(debt.totalPaidMinor, debt.currency)}</td>
                   <td>{civilDate(debt.estimatedPayoffDate)}</td>
@@ -345,6 +354,7 @@ function buildDebtInput(draft: DebtDraft) {
     annualAprBps: parseAprBps(draft.annualApr),
     minimumPaymentMinor: parseMinor(draft.minimumPayment, currency, 'Pago mínimo mensual'),
     rateChanges,
+    capitalizedFees: buildDebtFees(draft.fees, currency),
   };
 }
 
@@ -452,6 +462,7 @@ export function DebtPlannerPanel({ currency }: { currency: string }) {
       balance: amountInput(debt.balanceMinor, debt.currency),
       annualApr: aprInput(debt.annualAprBps),
       minimumPayment: amountInput(debt.minimumPaymentMinor, debt.currency),
+      fees: (debt.capitalizedFees ?? []).map((fee) => ({ id: fee.id, effectiveMonth: fee.effectiveMonth, amount: amountInput(fee.amountMinor, debt.currency), description: fee.description ?? '' })),
       rateChanges: debt.rateChanges.map((change) => ({
         effectiveMonth: change.effectiveMonth,
         annualApr: aprInput(change.annualAprBps),
@@ -583,6 +594,7 @@ export function DebtPlannerPanel({ currency }: { currency: string }) {
         draft={draft} editing={editingId !== null} busy={busy}
         onDraftChange={updateDraft} onRateChange={updateRateChange}
         onRateAdd={addRateChange} onRateRemove={removeRateChange}
+        onFeesChange={(fees) => setDraft((previous) => ({ ...previous, fees }))}
         onSubmit={(event) => { void saveDebt(event); }} onCancel={resetForm}
       />
       <DebtSimulationForm

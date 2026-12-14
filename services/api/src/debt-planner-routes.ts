@@ -25,7 +25,7 @@ type SanitizedErrorResponse = {
 };
 
 export interface DebtPlannerRoutesDependencies {
-  readonly dataDirectory: string;
+  readonly dataDirectory: () => string;
   readonly sanitizedErrorResponse: (error: unknown) => SanitizedErrorResponse;
 }
 
@@ -37,7 +37,7 @@ export async function registerDebtPlannerRoutes(
 
   app.get('/api/v1/planning/debts', async (_request, reply) => {
     try {
-      const stored = await readPlanningData(dataDirectory);
+      const stored = await readPlanningData(dataDirectory());
       return { data: { debts: stored.debts } };
     } catch (error) {
       const normalized = sanitizedErrorResponse(error);
@@ -52,7 +52,7 @@ export async function registerDebtPlannerRoutes(
       const debt = StoredDebtSchema.parse({
         ...body, id: randomUUID(), status: 'active', createdAt: now, updatedAt: now,
       });
-      const saved = await updatePlanningData(dataDirectory, (current) => {
+      const saved = await updatePlanningData(dataDirectory(), (current) => {
         if (current.debts.length >= 100) throw new RangeError('No se pueden guardar más de 100 deudas.');
         return { data: { ...current, debts: [...current.debts, debt] }, result: debt };
       });
@@ -68,7 +68,7 @@ export async function registerDebtPlannerRoutes(
       const params = DebtIdSchema.parse(request.params);
       const body = DebtInputSchema.parse(request.body);
       const now = new Date().toISOString();
-      const result = await updatePlanningData(dataDirectory, (current) => {
+      const result = await updatePlanningData(dataDirectory(), (current) => {
         const existing = current.debts.find((item) => item.id === params.id);
         if (!existing) return { data: current, result: null };
         const updated = StoredDebtSchema.parse({
@@ -89,7 +89,7 @@ export async function registerDebtPlannerRoutes(
     try {
       const params = DebtIdSchema.parse(request.params);
       const body = DebtStatusSchema.parse(request.body);
-      const result = await updatePlanningData(dataDirectory, (current) => {
+      const result = await updatePlanningData(dataDirectory(), (current) => {
         const existing = current.debts.find((item) => item.id === params.id);
         if (!existing) return { data: current, result: null };
         const updated = StoredDebtSchema.parse({ ...existing, status: body.status, updatedAt: new Date().toISOString() });
@@ -106,13 +106,13 @@ export async function registerDebtPlannerRoutes(
   app.post('/api/v1/planning/debts/simulate', async (request, reply) => {
     try {
       const body = DebtSimulationSchema.parse(request.body);
-      const stored = await readPlanningData(dataDirectory);
+      const stored = await readPlanningData(dataDirectory());
       const debts = stored.debts
         .filter((item) => item.status === 'active' && item.currency === body.currency)
         .map((item) => ({
           id: item.id, name: item.name, currency: item.currency,
           balanceMinor: item.balanceMinor, annualAprBps: item.annualAprBps,
-          minimumPaymentMinor: item.minimumPaymentMinor, rateChanges: item.rateChanges,
+          minimumPaymentMinor: item.minimumPaymentMinor, rateChanges: item.rateChanges, capitalizedFees: item.capitalizedFees,
         }));
       if (debts.length === 0) {
         return reply.code(409).send({

@@ -14,17 +14,20 @@ export function BudgetSetupStep({
     : 'Todavía no hay una sincronización registrada en esta ejecución.';
   return (
     <article className="panel settings-panel">
-      <p className="eyebrow">FUENTE DE VERDAD</p>
-      <h3 ref={headingRef} tabIndex={-1}>Tu presupuesto de Actual</h3>
-      <p>Actual Budget conserva las cuentas, categorías, presupuestos y movimientos. Personal Budget consulta ese libro y guarda aparte las preferencias de análisis; esta guía no cambia movimientos ni presupuestos.</p>
+      <h2 ref={headingRef} tabIndex={-1}>Tu presupuesto de Actual</h2>
+      <p>Personal Budget lee el presupuesto local de Actual Budget para calcular tu resumen.</p>
+      <p className="setup-boundary"><strong>Qué se guarda:</strong> solo las preferencias de análisis. Esta guía no modifica tus movimientos ni tu presupuesto, ni los envía a servicios de IA.</p>
       <div className="settings-metrics">
         <div><span>Presupuesto activo</span><strong>{metadata.activeBudgetName ?? (metadata.budgetNameAvailable ? 'Nombre no disponible' : 'No se pudo identificar')}</strong></div>
         <div><span>Divisa predeterminada de Actual</span><strong>{metadata.actualDefaultCurrencyCode ?? 'Desconocida'}</strong></div>
         <div><span>Versión del servidor</span><strong>{metadata.serverVersion ?? 'No disponible'}</strong></div>
         <div><span>Última sincronización local con Actual</span><strong>{syncTime}</strong></div>
       </div>
-      <p className="setting-hint">La sincronización indicada corresponde a la copia local de Actual con su servidor, ejecutada por Personal Budget. No es una sincronización bancaria ni inicia una descarga de movimientos bancarios. No se permite cambiar aquí el presupuesto activo.</p>
+      <details className="setup-details">
+        <summary>Qué significa la sincronización con Actual</summary>
+        <p className="setting-hint">La sincronización indicada corresponde a la copia local de Actual con su servidor, ejecutada por Personal Budget. No es una sincronización bancaria ni inicia una descarga de movimientos bancarios. No se permite cambiar aquí el presupuesto activo.</p>
       <p className="setting-hint">No hay un registro histórico global de extractos o importaciones en esta aplicación; no se puede certificar qué periodos se importaron desde un banco.</p>
+      </details>
     </article>
   );
 }
@@ -40,8 +43,7 @@ export function AccountSetupStep({
   const openAccounts = accounts.filter((account) => !account.closed);
   return (
     <article className="panel settings-panel">
-      <p className="eyebrow">ÁMBITO DE ANÁLISIS</p>
-      <h3 ref={headingRef} tabIndex={-1}>Elige las cuentas que participan</h3>
+      <h2 ref={headingRef} tabIndex={-1}>Elige las cuentas que participan</h2>
       <p>Esta elección filtra los análisis de Personal Budget. No oculta ni elimina cuentas y no modifica las cuentas de Actual.</p>
       <div className="account-scope-mode" role="radiogroup" aria-label="Ámbito global de cuentas">
         <label className="check-field"><input type="radio" name="setup-account-scope" checked={scope.mode === 'all'} onChange={() => onChange({ mode: 'all', accountIds: [] })} /> Todas las cuentas abiertas ({openAccounts.length})</label>
@@ -81,8 +83,7 @@ export function CurrencySetupStep({
 }) {
   return (
     <article className="panel settings-panel">
-      <p className="eyebrow">PRESENTACIÓN MULTIDIVISA</p>
-      <h3 ref={headingRef} tabIndex={-1}>Elige la divisa del análisis</h3>
+      <h2 ref={headingRef} tabIndex={-1}>Elige la divisa del análisis</h2>
       <label className="field-label">Divisa para el análisis (código ISO de tres letras)
         <input value={displayCurrency} onChange={(event) => onChange(event.currentTarget.value.toUpperCase())} maxLength={3} minLength={3} pattern="[A-Za-z]{3}" required autoComplete="off" />
       </label>
@@ -121,8 +122,7 @@ export function CoverageSetupStep({
   const latest = coverage?.transactions.newestObservedDate ?? null;
   return (
     <article className="panel settings-panel">
-      <p className="eyebrow">HISTORIAL Y COBERTURA OBSERVADA</p>
-      <h3 ref={headingRef} tabIndex={-1}>Define el periodo que quieres analizar</h3>
+      <h2 ref={headingRef} tabIndex={-1}>Define el periodo que quieres analizar</h2>
       <label className="field-label">Historial que quieres analizar
         <select value={historyMonths} onChange={(event) => onChange(Number(event.currentTarget.value) as HistoryMonths)}>
           {([3, 6, 12, 24, 60] as const).map((months) => <option value={months} key={months}>{months} meses</option>)}

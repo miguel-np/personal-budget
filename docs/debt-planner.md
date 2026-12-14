@@ -8,7 +8,15 @@ Cada deuda contiene un nombre, código de divisa de tres letras, saldo pendiente
 
 El pago adicional mensual es un parámetro independiente de la cartera. Su valor inicial es cero y no se deduce del saldo de cuentas, de ingresos estimados ni de movimientos. El usuario debe decidir explícitamente qué importe puede destinar a la amortización.
 
-Los registros se conservan en `planning-data.json`, junto a objetivos y compromisos. El almacén usa versión 3; los ficheros versión 1 se migran añadiendo una colección de deudas vacía, y los ficheros versión 2 conservan todas las deudas existentes añadiendo un calendario APR vacío. La primera escritura posterior conserva objetivos, compromisos y deudas y persiste el esquema actualizado. El fichero continúa incluido en el backup cifrado unificado de Personal Budget.
+Los registros se conservan en `planning-data.json`, junto a objetivos y compromisos. El almacén usa versión 4; los ficheros versión 1 se migran añadiendo una colección de deudas vacía, y los ficheros versión 2 conservan todas las deudas existentes añadiendo un calendario APR vacío. La primera escritura posterior conserva objetivos, compromisos y deudas y persiste el esquema actualizado. El fichero continúa incluido en el backup cifrado unificado de Personal Budget.
+
+## Cargos únicos añadidos al saldo
+
+Registra solo los cargos no incluidos en el saldo pendiente ni pagados aparte. Indica mes efectivo, importe positivo en la divisa de la deuda y, si ayuda a identificarlo, una descripción de hasta 160 caracteres. Se admiten hasta 600 cargos por deuda, con varios en el mismo mes. Editar o quitar un cargo no cambia Actual ni ejecuta pagos.
+
+Los cargos anteriores al inicio se aplican en el primer mes simulado sin reconstruir intereses pasados. A partir de ahí, se aplican solo en su mes efectivo, antes de calcular el interés con el APR vigente. El calendario presenta el saldo inicial sin cargos, los cargos, el interés y el pago por separado. Un cargo posterior dentro del horizonte se sigue modelando aunque antes se haya llegado a saldo cero. No se modelan comisiones pagadas aparte, periódicas ni porcentuales.
+
+El estado local v4 migra registros v1/v2/v3 conservando las condiciones previas; los cargos empiezan vacíos. CSV incluye el importe y el detalle por deuda y mes. Excel incluye cargos por mes, totales por deuda y una pestaña de detalle cuando hay cargos aplicados.
 
 ## Estrategias
 

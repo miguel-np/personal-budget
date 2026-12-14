@@ -12,7 +12,7 @@
 
 ## Principios de ingeniería
 
-- Los cálculos financieros deben tener pruebas deterministas y casos de borde.
+- Los cálculos financieros deben ser deterministas y cubrir los casos de borde en el código.
 - Los importes deben almacenarse y calcularse con precisión decimal o céntimos enteros, nunca con aritmética binaria de coma flotante sin controlar.
 - Los traspasos entre cuentas propias no son gastos ni ingresos consolidados.
 - No conviertas datos ausentes en cero silenciosamente.
@@ -20,9 +20,9 @@
 - Todas las herramientas MCP deben validar entradas, limitar resultados y declarar si son de solo lectura o escritura.
 - Las operaciones de escritura deben requerir confirmación en la interfaz.
 - No registres descripciones completas de movimientos, mensajes privados, importes completos ni secretos en logs.
-- Los cambios en el esquema o en formatos de importación deben incluir pruebas de migración y recuperación.
+- Los cambios de esquema o importación deben proteger la migración y la recuperación.
 - Mantén los límites de paquetes: `finance-core` no depende de transporte, framework ni proveedor; solo `actual-adapter` importa el SDK oficial de Actual.
-- Divide módulos al superar los presupuestos de [mantenibilidad](docs/maintainability.md); no hagas extracciones masivas sin pruebas contractuales.
+- Divide módulos al superar los presupuestos de [mantenibilidad](docs/maintainability.md); mantén los contratos al extraer responsabilidades.
 
 ## Entorno y validación
 
@@ -34,48 +34,14 @@ npm run setup:e2e
 npm run validate
 ~~~
 
-`npm run setup:e2e` instala Chromium una vez por entorno. Durante el desarrollo, `npm run check` ejecuta las pruebas independientes de scripts, lint, typecheck y tests con cobertura. Antes de abrir una PR, `npm run validate` agrupa esos controles, el build, las auditorías y E2E. La preparación del navegador se mantiene explícita para evitar descargas implícitas.
-
-Comandos y alcance:
-
-| Comando | Propósito |
-|---|---|
-| `npm ci` | Instala exactamente el árbol del lockfile. |
-| `npm run dev` | Inicia API y frontend en paralelo desde una sola terminal. |
-| `npm run check` | Ejecuta pruebas Node.js independientes, lint, typecheck y tests Vitest con cobertura. |
-| `npm run validate` | Ejecuta build, auditorías y E2E además de los controles de `check`. |
-| `npm run setup:e2e` | Instala Chromium para Playwright; basta con hacerlo una vez por entorno. |
-| `npm run lint` | ESLint sobre el repositorio. |
-| `npm run typecheck` | Compila los workspaces necesarios, comprueba tipos de API/web y tests. |
-| `npm run test:coverage` | Ejecuta las pruebas unitarias/de integración y aplica umbrales de cobertura. |
-| `npm run test:scripts` | Ejecuta las pruebas independientes de scripts con `node:test`. |
-| `npm run build` | Construye los workspaces de producción. |
-| `npm run audit` | `npm audit --audit-level=moderate` para el árbol completo. |
-| `npm run audit:production` | Auditoría de dependencias de producción. |
-| `npm run test:e2e` | Playwright contra el frontend compilado y API sintética, incluyendo smoke semántico de accesibilidad. |
-| `npm run quality:repo:test` | Pruebas unitarias de los validadores de arquitectura, documentación y mantenibilidad. |
-| `npm run quality:repo` | Comprueba enlaces y comandos documentados, límites entre workspaces y presupuestos de tamaño para los ficheros modificados. |
-
-Para ejecutar E2E en un entorno sin Chromium instalado:
-
-~~~bash
-npm run build
-npm run setup:e2e
-npm run test:e2e
-npm run quality:repo:test
-npm run quality:repo
-~~~
-
-La CI también ejecuta aceptación sintética de Actual, smoke de contenedor, validación de ciclo de vida y escaneo de secretos. No confundas estas pruebas con aceptación manual contra servicios externos o una instalación Windows + WSL2 concreta. Las pruebas live de Ollama, SearXNG y Actual son opt-in y deben usar datos sintéticos o un presupuesto de prueba aislado.
-
-No hagas que la suite ordinaria requiera un banco real, acceso a Internet, una API comercial ni un modelo alojado. No uses una base de datos financiera personal para tests o benchmarks.
+`npm run setup:e2e` prepara Chromium una vez por entorno. Usa `npm run check` durante el desarrollo y `npm run validate` antes de abrir una PR. Valida integraciones externas únicamente en entornos aislados, sin credenciales ni datos financieros reales.
 
 ## Identidad de commits
 
-El repositorio es público. Configura el correo de autor/committer con la dirección noreply que GitHub muestra en **Settings → Emails** y verifica el resultado antes de publicar. La identidad usada por el HEAD de referencia auditado es:
+El repositorio es público. Configura el correo de autor/committer con la dirección noreply que GitHub muestra en **Settings → Emails** y verifica el resultado antes de publicar. Sustituye el valor de ejemplo por el de tu cuenta:
 
 ~~~bash
-git config user.email "106552040+miguel-np@users.noreply.github.com"
+git config --local user.email "<correo-noreply-de-GitHub>"
 git log -1 --format='%an <%ae>'
 git var GIT_AUTHOR_IDENT
 ~~~
@@ -84,7 +50,7 @@ No uses un correo personal ni incluyas direcciones personales en mensajes, fixtu
 
 ## Pull requests
 
-Usa la [plantilla de PR](.github/PULL_REQUEST_TEMPLATE.md). Describe problema, solución, alcance, riesgos de privacidad, migraciones y pruebas realizadas. Enlaza la issue relacionada y declara expresamente toda validación omitida, con motivo. Actualiza la documentación afectada y el [changelog](CHANGELOG.md).
+Usa la [plantilla de PR](.github/PULL_REQUEST_TEMPLATE.md). Describe problema, solución, alcance, riesgos de privacidad, migraciones y pruebas realizadas. Enlaza la issue relacionada y declara expresamente toda validación omitida, con motivo. Actualiza la documentación afectada y el [changelog](CHANGELOG.md) en la misma PR. Las guías describen el producto y sus límites, sin notas personales ni resultados de validación rutinaria. Los benchmarks pueden conservar su metodología y resultados. Integra solo cuando los workflows aplicables estén en verde en el último commit; los cambios a esos controles se revisan en una PR aparte.
 
 No incluyas bases de datos reales, extractos, copias de seguridad, modelos descargados, ficheros `.env`, credenciales, URLs privadas ni logs sensibles. No añadas una nueva workflow de CI salvo justificación y decisión explícita.
 

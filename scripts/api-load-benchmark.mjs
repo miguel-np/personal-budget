@@ -6,7 +6,7 @@ import { performance } from 'node:perf_hooks';
 import { ActualBudgetAdapter } from '../services/actual-adapter/dist/actual-budget-adapter.js';
 import { addDocument } from '../services/api/dist/documents-store.js';
 import { buildApp } from '../services/api/dist/app.js';
-import { writePlanningData } from '../services/api/dist/planning-store.js';
+import { emptyPlanningData, writePlanningData } from '../services/api/dist/planning-store.js';
 
 const repositoryRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const smokeMode = process.argv.includes('--smoke');
@@ -167,7 +167,7 @@ async function createSyntheticPlanningState(directory, today) {
   const now = new Date().toISOString();
   const scope = { mode: 'all', accountIds: [] };
   await writePlanningData(directory, {
-    version: 3,
+    ...emptyPlanningData(),
     goals: [{
       id: '00000000-0000-4000-8000-000000000101',
       name: 'Synthetic emergency fund',
@@ -197,7 +197,6 @@ async function createSyntheticPlanningState(directory, today) {
       createdAt: now,
       updatedAt: now,
     }],
-    debts: [],
   });
 }
 

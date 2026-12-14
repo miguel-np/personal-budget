@@ -103,32 +103,7 @@ Backup, restauración y actualización de Actual tienen efectos sobre datos pers
 
 ## 6. Validación antes de proponer cambios
 
-Desde la raíz del repositorio, prepara las dependencias y el navegador una vez por entorno:
-
-```bash
-npm ci
-npm run setup:e2e
-```
-
-Durante el desarrollo, valida los cambios con:
-
-```bash
-npm run check
-```
-
-`check` ejecuta las pruebas independientes de scripts, ESLint, la comprobación de tipos y Vitest con cobertura. Antes de abrir una PR, ejecuta la validación completa:
-
-```bash
-npm run validate
-```
-
-`validate` vuelve a ejecutar `check` y añade el build de producción, las auditorías de dependencias y Playwright E2E. La repetición es intencionada: proporciona un único control completo y reproducible antes de publicar cambios.
-
-`setup:e2e` instala Chromium explícitamente; no forma parte de `validate` para evitar descargas implícitas o cambios del entorno durante una validación. Si Chromium ya está instalado, no necesitas repetirlo.
-
-La suite ordinaria usa datos sintéticos y no necesita una cuenta bancaria, un presupuesto personal ni un modelo Ollama real. Las pruebas live contra Actual, Ollama o SearXNG son optativas y deben utilizar entornos aislados y datos sintéticos.
-
-El alcance exacto de cobertura de líneas, las exclusiones y la diferencia entre Vitest, `node:test` y Playwright están documentados en [Cobertura de pruebas](test-coverage.md). No interpretes el porcentaje global como cobertura de componentes visuales ni como certificación de seguridad.
+Sigue la [guía de contribución](../CONTRIBUTING.md#entorno-y-validación) desde la raíz del repositorio. Usa un entorno aislado para validar integraciones externas.
 
 ## 7. Cómo abordar un cambio pequeño
 

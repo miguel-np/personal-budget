@@ -37,6 +37,8 @@ El backend mantiene además un constructor de contexto que conserva la clasifica
 
 Los consumidores locales de asistente, planificación, clasificación, inteligencia e investigación entran ahora por el registro de proveedores mediante operaciones tipadas. El registro decide si el proveedor puede ejecutar la tarea antes de llamar al adaptador; la operación local conserva la política de minimización y autorización propia de su flujo. La API y el gateway no conceden al modelo herramientas generales ni acceso arbitrario a datos o servicios.
 
+La vista «Antes de enviar» muestra el texto exacto que se enviará, sin los espacios de los extremos, y lo que se adjunta o queda fuera. En OpenAI, editar la pregunta, cambiar de modelo o volver a enviar requiere confirmar de nuevo. La búsqueda web tiene una vista propia y requiere su propia autorización.
+
 La política actual no permite transmitir datos financieros reales a proveedores cloud, aunque se solicite consentimiento. La selección explícita de proveedor/modelo y la confirmación de contenido público no modifican esta prohibición. Los modelos OpenAI aceptados proceden de una allowlist del backend; el navegador no puede añadir modelos ni destinos arbitrarios. Cambiar esa regla requiere una decisión de privacidad distinta, evaluación de reidentificación y actualización formal de esta documentación.
 
 El adaptador OpenAI usa Responses API con `store:false`; esto desactiva el almacenamiento de respuesta que controla ese parámetro, pero no garantiza retención cero ni elimina el tratamiento necesario para prestar el servicio. Revisa las condiciones y opciones de retención vigentes del proveedor antes de configurar la clave.

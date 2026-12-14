@@ -16,3 +16,4 @@ Eres responsable de la documentación en español del proyecto.
 - Tono claro y conciso, con ejemplos ejecutables.
 - No documentes capacidades no verificadas ni prometas asesoramiento financiero o fiscal.
 - Sin datos personales, secretos ni rutas locales.
+- Describe qué hace el producto y sus límites, sin catálogos ni relatos de pruebas. Conserva metodología y mediciones de benchmarks cuando sean útiles.
