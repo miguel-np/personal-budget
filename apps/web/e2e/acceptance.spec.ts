@@ -64,7 +64,7 @@ test('dashboard loads synthetic finance figures and supports period changes', as
     throw new Error('Dashboard did not reach its loaded state. Visible UI: ' + body + '; browser errors: ' + browserErrors.join(' | '));
   }
   await expect(page.getByRole('heading', { name: 'Gastos por categoría' }).first()).toBeVisible();
-  await expect(page.locator('.stat-card').filter({ hasText: 'Ingresos clasificados en el periodo' }).getByText(/4250,00/)).toBeVisible();
+  await expect(page.locator('.summary-lead-flow > div').filter({ hasText: 'Ingresos' }).getByText(/4250,00/)).toBeVisible();
   await page.getByRole('button', { name: 'Año' }).click();
   await expect(page.locator('input[type="number"]')).toBeVisible();
   await page.getByRole('button', { name: 'Mes' }).click();
@@ -464,7 +464,7 @@ test('global account scope persists and narrows the movements view', async ({ pa
   const chooser = page.getByRole('group', { name: 'Cuentas seleccionadas para análisis' });
   await chooser.getByRole('checkbox', { name: 'Cuenta sintética secundaria' }).check();
   await page.getByRole('button', { name: 'Guardar ámbito' }).click();
-  await expect(page.getByText(/Cuentas seleccionadas: Cuenta sintética secundaria/)).toBeVisible();
+  await expect(page.locator('.account-scope-panel').getByText(/Cuentas seleccionadas: Cuenta sintética secundaria/)).toBeVisible();
   const state = await (await request.get(fixtureApi + '/__test__/state')).json();
   expect(state.accountScope).toEqual({ mode: 'selected', accountIds: ['synthetic-account-2'] });
   await page.getByRole('link', { name: 'Movimientos', exact: true }).click();
@@ -484,7 +484,7 @@ test('analysis currency preference persists and is applied to dashboard display'
   const state = await (await request.get(fixtureApi + '/__test__/state')).json();
   expect(state.currencyPreferences.displayCurrency).toBe('GBP');
   await page.goto('/');
-  await expect(page.locator('.stat-card').filter({ hasText: 'Ingresos clasificados en el periodo' }).getByText(/GBP/)).toBeVisible();
+  await expect(page.locator('.summary-lead-flow > div').filter({ hasText: 'Ingresos' }).getByText(/GBP/)).toBeVisible();
 });
 
 test('desktop, tablet and mobile viewports avoid page-level horizontal overflow', async ({ page }) => {

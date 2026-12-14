@@ -178,7 +178,7 @@ export function FinancialDecisionCenter({
       </div>
       <div className="decision-center-grid">
         <article className="panel decision-priorities" aria-labelledby="decision-priorities-heading">
-          <div className="panel-heading"><div><h3 id="decision-priorities-heading">Asuntos que necesitan atención</h3><p className="panel-description">Mostramos hasta cuatro asuntos prioritarios; el resto está disponible en inteligencia financiera.</p></div><button type="button" className="text-button" onClick={() => onNavigate('/intelligence')}>Ver todo</button></div>
+          <div className="panel-heading"><div><h3 id="decision-priorities-heading">Qué conviene revisar</h3><p className="panel-description">Mostramos hasta cuatro asuntos prioritarios; el resto está disponible en inteligencia financiera.</p></div><button type="button" className="text-button" onClick={() => onNavigate('/intelligence')}>Ver todo</button></div>
           {findingsLoading ? <LoadingState message="Cargando asuntos a revisar…" compact /> : null}
           {findingsError ? <FeedbackMessage tone="error" title="Asuntos a revisar no disponibles">{findingsError} La planificación y el resto de Inicio siguen disponibles.</FeedbackMessage> : null}
           {!findingsLoading && !findingsError && findings ? <>
@@ -187,10 +187,10 @@ export function FinancialDecisionCenter({
                 {pendingFindings.map((finding) => <li className={'decision-item priority-' + finding.priority} key={finding.id}>
                   <div className="decision-item-head"><span className="decision-priority">{PRIORITY_LABEL[finding.priority]}</span><span className="decision-confidence">{CONFIDENCE_LABEL[finding.confidence]}</span></div>
                   <h4>{finding.title}</h4><p>{finding.explanation}</p>
-                  <p className="decision-item-context"><strong>Periodo:</strong> {range(finding.period.startDate, finding.period.endDate)} <span aria-hidden="true">·</span> <strong>Ámbito:</strong> {finding.accountScope.label}</p>
-                  <p className="decision-priority-reason"><strong>Motivo de prioridad:</strong> {finding.priorityReason}</p>
-                  {finding.impactMinor !== null ? <div className="decision-impact"><span>Importe asociado a la señal</span><strong>{money(finding.impactMinor, finding.currency || currency)}</strong></div> : null}
                   <details className="decision-evidence"><summary>Ver evidencia y criterio</summary>
+                    <p className="decision-item-context"><strong>Periodo:</strong> {range(finding.period.startDate, finding.period.endDate)} <span aria-hidden="true">·</span> <strong>Ámbito:</strong> {finding.accountScope.label}</p>
+                    <p className="decision-priority-reason"><strong>Motivo de prioridad:</strong> {finding.priorityReason}</p>
+                    {finding.impactMinor !== null ? <div className="decision-impact"><span>Importe asociado a la señal</span><strong>{money(finding.impactMinor, finding.currency || currency)}</strong></div> : null}
                     <ul>{finding.evidence.map((item, index) => <li key={index}><strong>{item.label}:</strong> {evidenceValue(item.value)}<span>Fuente: {item.source}. {item.rule}</span></li>)}</ul>
                     {finding.limitations.length ? <p>Limitaciones: {finding.limitations.join(' ')}</p> : null}
                   </details>
@@ -205,20 +205,20 @@ export function FinancialDecisionCenter({
         </article>
 
         <article className="panel decision-forecast" aria-labelledby="decision-forecast-heading">
-          <div className="panel-heading"><div><h3 id="decision-forecast-heading">Próximos compromisos y previsión</h3><p className="panel-description">Compromisos, movimientos futuros y patrones candidatos disponibles hasta el final del próximo mes.</p></div><button type="button" className="text-button" onClick={() => onNavigate('/planning')}>Planificar</button></div>
+          <div className="panel-heading"><div><h3 id="decision-forecast-heading">Próximos cargos e ingresos</h3><p className="panel-description">Compromisos, movimientos futuros y patrones candidatos disponibles hasta el final del próximo mes.</p></div><button type="button" className="text-button" onClick={() => onNavigate('/planning')}>Planificar</button></div>
           {planningLoading ? <LoadingState message="Cargando compromisos y estimaciones…" compact /> : null}
           {planningError ? <FeedbackMessage tone="error" title="Planificación no disponible">{planningError} Los hallazgos y el resto de Inicio siguen disponibles.</FeedbackMessage> : null}
           {planning ? <>
-            <div className="forecast-summary">
-              <div><span>Ingreso mensual estimado</span><strong>{money(planning.history.monthlyIncomeMinor, planning.currency || currency)}</strong></div>
-              <div><span>Gasto mensual estimado</span><strong>{money(planning.history.monthlyExpenseMinor, planning.currency || currency)}</strong></div>
-            </div>
-            <p className="decision-forecast-note">Estas cifras mensuales son estimaciones derivadas del historial compatible y sus supuestos. No representan dinero disponible ni garantizan ingresos o cargos futuros.</p>
             {upcoming.length ? <ol className="commitment-list">{upcoming.map((item) => <li key={item.id}>
               <div><span className="commitment-date">{date(item.date)}</span><strong>{item.title}</strong><small>{SOURCE_LABEL[item.source]}</small></div>
               <div className={item.direction === 'expense' ? 'expense' : 'income'}><strong>{item.direction === 'expense' ? '−' : '+'}{money(item.amountMinor, item.currency || planning.currency || currency)}</strong>
                 {item.source === 'actual_transaction' ? <button type="button" className="text-button" onClick={() => onOpenMovement(item)}>Ver movimiento</button> : <button type="button" className="text-button" onClick={() => onNavigate('/planning')}>Revisar</button>}</div>
             </li>)}</ol> : <EmptyState title="Sin vencimientos próximos" body="No hay compromisos, movimientos futuros o patrones candidatos en el periodo consultado." />}
+            <div className="forecast-summary">
+              <div><span>Ingreso mensual estimado</span><strong>{money(planning.history.monthlyIncomeMinor, planning.currency || currency)}</strong></div>
+              <div><span>Gasto mensual estimado</span><strong>{money(planning.history.monthlyExpenseMinor, planning.currency || currency)}</strong></div>
+            </div>
+            <p className="decision-forecast-note">Estas cifras mensuales son estimaciones derivadas del historial compatible y sus supuestos. No representan dinero disponible ni garantizan ingresos o cargos futuros.</p>
             {planning.history.assumptions.length ? <details className="decision-evidence"><summary>Supuestos de la previsión</summary><ul>{planning.history.assumptions.map((assumption) => <li key={assumption}>{assumption}</li>)}</ul></details> : null}
             {[...planning.warnings, ...planning.history.warnings].length ? <FeedbackMessage tone="warning" title="Limitaciones de la previsión">{[...planning.warnings, ...planning.history.warnings].join(' ')}</FeedbackMessage> : null}
           </> : null}

@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent, 
 import { confirmPreferencesReset, type ConfirmFunction } from './settings-confirmations.js';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { CategoryBars } from './CategoryBars.js';
+import { SummaryLead } from './SummaryLead.js';
+import './summary-pilot.css';
 import { DashboardSignals } from './DashboardSignals.js';
 import { FinancialDecisionCenter } from './FinancialDecisionCenter.js';
 import { createFindingNavigation } from './finding-navigation.js';
@@ -624,8 +626,67 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     }));
   }
 
+  const accountScopeControl = (
+    <section className="panel account-scope-panel" aria-labelledby="account-scope-heading">
+      <div className="section-heading">
+        <div><p className="eyebrow">ÁMBITO GLOBAL DE ANÁLISIS</p><h2 id="account-scope-heading" tabIndex={-1}>Cuentas incluidas</h2></div>
+        <span className="date-badge">{accountScope?.label ?? 'Cargando ámbito…'}</span>
+      </div>
+      <p className="setting-hint">El ámbito se aplica a resumen, tendencias, informes, asistente y planificación. El filtro de Movimientos solo puede estrechar esta selección. Los presupuestos por categoría siguen siendo los del presupuesto completo de Actual.</p>
+      {accountScope?.warning ? <p className="form-alert error" role="alert">{accountScope.warning} Selecciona «Todas las cuentas abiertas» o guarda una selección válida para volver a habilitar los análisis.</p> : null}
+      <div className="account-scope-mode" role="radiogroup" aria-label="Modo del ámbito de cuentas">
+        <label className="check-field">
+          <input type="radio" name="account-scope-mode" checked={accountScopeDraft.mode === 'all'}
+            onChange={() => setAccountScopeDraft({ mode: 'all', accountIds: [] })} />
+          Todas las cuentas abiertas
+        </label>
+        <label className="check-field">
+          <input type="radio" name="account-scope-mode" aria-label="Seleccionar cuentas" checked={accountScopeDraft.mode === 'selected'}
+            onChange={() => setAccountScopeDraft((previous) => ({ mode: 'selected', accountIds: previous.mode === 'selected' ? previous.accountIds : [] }))} />
+          Seleccionar cuentas
+        </label>
+      </div>
+      {accountScopeDraft.mode === 'selected' ? (
+        <div className="account-scope-options" role="group" aria-label="Cuentas seleccionadas para análisis">
+          {accounts.filter((account) => !account.closed).length === 0
+            ? <p className="muted-copy">No hay cuentas abiertas disponibles.</p>
+            : accounts.filter((account) => !account.closed).map((account) => (
+              <label className="check-field" key={account.id}>
+                <input type="checkbox" checked={accountScopeDraft.accountIds.includes(account.id)}
+                  onChange={(event) => {
+                    const checked = event.currentTarget.checked;
+                    const openIds = accounts.filter((candidate) => !candidate.closed).map((candidate) => candidate.id);
+                    setAccountScopeDraft((previous) => {
+                      const validIds = previous.accountIds.filter((id) => openIds.includes(id));
+                      const ids = checked
+                        ? [...validIds.filter((id) => id !== account.id), account.id]
+                        : validIds.filter((id) => id !== account.id);
+                      return { mode: 'selected', accountIds: ids };
+                    });
+                  }} />
+                {account.name}
+              </label>
+            ))}
+          {accountScopeDraft.accountIds.length === 0 ? <p className="setting-hint">No hay cuentas seleccionadas; los totales serán cero hasta seleccionar alguna.</p> : null}
+        </div>
+      ) : null}
+      <div className="button-row">
+        <button className="button primary" type="button" disabled={accountScopeSaving}
+          onClick={() => { void saveAccountScope(); }}>
+          {accountScopeSaving ? 'Guardando…' : 'Guardar ámbito'}
+        </button>
+        <button className="button secondary" type="button" disabled={accountScopeSaving}
+          onClick={() => setAccountScopeDraft({ mode: 'all', accountIds: [] })}>
+          Restablecer todas las cuentas
+        </button>
+      </div>
+      {accountScopeSaveError ? <p role="alert" className="form-alert error">{accountScopeSaveError}</p> : null}
+      {accountScopeSaveNotice ? <p role="status" className="form-alert success">{accountScopeSaveNotice}</p> : null}
+    </section>
+  );
+
   return (
-    <div className="app-shell">
+    <div className={route === '/' ? 'app-shell summary-shell' : 'app-shell'}>
       <a className="skip-link" href="#main-content">Saltar al contenido principal</a>
       <aside className="sidebar" aria-label="Navegación principal">
         <a className="brand" href="/" onClick={(event) => navigate(event, '/')} aria-label="personal-budget, ir al resumen">
@@ -666,62 +727,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
         {connection === 'connected' && bootLoaded ? (
           <>
 
-            <section className="panel account-scope-panel" aria-labelledby="account-scope-heading">
-              <div className="section-heading">
-                <div><p className="eyebrow">ÁMBITO GLOBAL DE ANÁLISIS</p><h2 id="account-scope-heading">Cuentas incluidas</h2></div>
-                <span className="date-badge">{accountScope?.label ?? 'Cargando ámbito…'}</span>
-              </div>
-              <p className="setting-hint">El ámbito se aplica a resumen, tendencias, informes, asistente y planificación. El filtro de Movimientos solo puede estrechar esta selección. Los presupuestos por categoría siguen siendo los del presupuesto completo de Actual.</p>
-              {accountScope?.warning ? <p className="form-alert error" role="alert">{accountScope.warning} Selecciona «Todas las cuentas abiertas» o guarda una selección válida para volver a habilitar los análisis.</p> : null}
-              <div className="account-scope-mode" role="radiogroup" aria-label="Modo del ámbito de cuentas">
-                <label className="check-field">
-                  <input type="radio" name="account-scope-mode" checked={accountScopeDraft.mode === 'all'}
-                    onChange={() => setAccountScopeDraft({ mode: 'all', accountIds: [] })} />
-                  Todas las cuentas abiertas
-                </label>
-                <label className="check-field">
-                  <input type="radio" name="account-scope-mode" aria-label="Seleccionar cuentas" checked={accountScopeDraft.mode === 'selected'}
-                    onChange={() => setAccountScopeDraft((previous) => ({ mode: 'selected', accountIds: previous.mode === 'selected' ? previous.accountIds : [] }))} />
-                  Seleccionar cuentas
-                </label>
-              </div>
-              {accountScopeDraft.mode === 'selected' ? (
-                <div className="account-scope-options" role="group" aria-label="Cuentas seleccionadas para análisis">
-                  {accounts.filter((account) => !account.closed).length === 0
-                    ? <p className="muted-copy">No hay cuentas abiertas disponibles.</p>
-                    : accounts.filter((account) => !account.closed).map((account) => (
-                      <label className="check-field" key={account.id}>
-                        <input type="checkbox" checked={accountScopeDraft.accountIds.includes(account.id)}
-                          onChange={(event) => {
-                            const checked = event.currentTarget.checked;
-                            const openIds = accounts.filter((candidate) => !candidate.closed).map((candidate) => candidate.id);
-                            setAccountScopeDraft((previous) => {
-                              const validIds = previous.accountIds.filter((id) => openIds.includes(id));
-                              const ids = checked
-                                ? [...validIds.filter((id) => id !== account.id), account.id]
-                                : validIds.filter((id) => id !== account.id);
-                              return { mode: 'selected', accountIds: ids };
-                            });
-                          }} />
-                        {account.name}
-                      </label>
-                    ))}
-                  {accountScopeDraft.accountIds.length === 0 ? <p className="setting-hint">No hay cuentas seleccionadas; los totales serán cero hasta seleccionar alguna.</p> : null}
-                </div>
-              ) : null}
-              <div className="button-row">
-                <button className="button primary" type="button" disabled={accountScopeSaving}
-                  onClick={() => { void saveAccountScope(); }}>
-                  {accountScopeSaving ? 'Guardando…' : 'Guardar ámbito'}
-                </button>
-                <button className="button secondary" type="button" disabled={accountScopeSaving}
-                  onClick={() => setAccountScopeDraft({ mode: 'all', accountIds: [] })}>
-                  Restablecer todas las cuentas
-                </button>
-              </div>
-              {accountScopeSaveError ? <p role="alert" className="form-alert error">{accountScopeSaveError}</p> : null}
-              {accountScopeSaveNotice ? <p role="status" className="form-alert success">{accountScopeSaveNotice}</p> : null}
-            </section>
+            {(route !== '/' || accountScope?.warning) ? accountScopeControl : null}
             {route === '/movements' && movementOperationNotice ? <p className="form-alert success" role="status">{movementOperationNotice}</p> : null}
             {(route === '/' || route === '/reports' || route === '/movements') && (
               <PeriodPanel mode={mode} anchor={anchor} customStart={customStart} customEnd={customEnd} period={period}
@@ -733,16 +739,11 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
             {dataLoading ? <LoadingState /> : null}
 
             {!dataLoading && !dataError && !invalidPeriod && route === '/' && (
-              <section className="content-section" aria-labelledby="overview-heading">
-                <div className="section-heading"><div><p className="eyebrow">DATOS DE ACTUAL BUDGET</p><h2 id="overview-heading">Balance del periodo</h2></div><span className="date-badge">{period.startDate} — {period.endDate}</span></div>
+              <section className="content-section summary-overview" aria-labelledby="overview-heading">
                 {summary ? (
                   <>
-                    <div className="stats-grid">
-                      <StatCard label="Ingresos" value={formatMoney(summary.incomeMinor, currency)} detail="Ingresos clasificados en el periodo" tone="positive" />
-                      <StatCard label="Gastos" value={formatMoney(summary.expenseMinor, currency)} detail="Traspasos internos excluidos" tone="negative" />
-                      <StatCard label="Ahorro neto" value={formatMoney(summary.savingsMinor, currency)} detail="Ingresos menos gastos" tone={summary.savingsMinor >= 0 ? 'positive' : 'negative'} />
-                      <StatCard label="Tasa de ahorro" value={summary.savingsRatePercent === null ? 'No aplicable' : new Intl.NumberFormat(appPreferences.locale, { maximumFractionDigits: 1 }).format(summary.savingsRatePercent) + ' %'} detail={summary.incomeMinor > 0 ? 'Ahorro neto / ingresos' : 'No hay ingresos positivos clasificados'} />
-                    </div>
+                    <SummaryLead summary={summary} currency={currency} locale={appPreferences.locale} mode={mode}
+                      scopeLabel={accountScope?.label ?? 'Ámbito pendiente'} />
                     <FinancialDecisionCenter
                       startDate={summary.startDate}
                       endDate={summary.endDate}
@@ -752,11 +753,11 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                       onOpenMovement={openPlannedMovement}
                       onNavigate={navigateTo}
                     />
-                    <div className="two-column">
-                      <article className="panel"><div className="panel-heading"><div><p className="eyebrow">DISTRIBUCIÓN</p><h3>Gastos por categoría</h3></div><span className="muted-label">{summary.expensesByCategory.length} categorías</span></div>
+                    <div className="two-column summary-breakdown">
+                      <article className="panel"><div className="panel-heading"><div><h3>Gastos por categoría</h3></div><span className="muted-label">{summary.expensesByCategory.length} categorías</span></div>
                         <CategoryBars totals={summary.expensesByCategory.slice(0, 6)} currency={currency} periodLabel={summary.startDate + ' — ' + summary.endDate} />
                       </article>
-                      <article className="panel"><div className="panel-heading"><div><p className="eyebrow">SEÑALES</p><h3>Aspectos a revisar</h3></div></div>
+                      <article className="panel"><div className="panel-heading"><div><h3>Cobertura de los importes</h3></div></div>
                         {summary.warnings.length ? <ul className="warning-list">{summary.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul> : <EmptyState title="Sin alertas de clasificación" body="No hay avisos que requieran revisión en este periodo." />}
                         <div className="detail-line"><span>Movimientos consolidados</span><strong>{summary.transactionCount - summary.unconvertedTransactionCount}</strong></div>
                         {summary.unconvertedTransactionCount > 0 ? <div className="detail-line"><span>Movimientos sin conversión</span><strong>{summary.unconvertedTransactionCount}</strong></div> : null}
@@ -786,9 +787,11 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                     <MonthlyTrendPanel points={trendPoints} currency={currency} loading={trendLoading} error={trendError} />
                     <div className="section-footnote">Importes calculados con reglas deterministas en el backend. Los movimientos divididos se normalizan antes de agregarse; no se suman divisas distintas.</div>
                   </>
-                ) : <EmptyState title="No hay resumen disponible" body="Selecciona un periodo válido o comprueba la conexión con Actual Budget." />}
+                ) : <><h2 id="overview-heading">Balance del periodo</h2><EmptyState title="No hay resumen disponible" body="Selecciona un periodo válido o comprueba la conexión con Actual Budget." /></>}
               </section>
             )}
+
+            {route === '/' && !accountScope?.warning ? accountScopeControl : null}
 
             {!dataLoading && !dataError && !invalidPeriod && route === '/accounts' && (
               <Suspense fallback={<LoadingState />}>
