@@ -86,7 +86,8 @@ Incluye:
 - **Pagos recurrentes candidatos:** patrones históricos de fechas e importes que podrían corresponder a pagos periódicos.
 - **Sugerencias de categoría:** propuestas para movimientos sin clasificar, basadas en evidencia determinista y, opcionalmente, IA local.
 - **Previsiones:** simulaciones de cambios de gasto o ingresos con supuestos y horizonte definidos.
-- **Flujo de caja:** proyección de 7, 30 o 90 días con reserva mínima y primera fecha de posible déficit, a partir de movimientos futuros, compromisos y los candidatos recurrentes que selecciones.\n- **Planificador de deudas:** registro manual de saldo, APR inicial y cuota mínima, además de cambios de APR programados por mes; comparación determinista de bola de nieve, avalancha e híbrida con importe adicional explícito, calendario con tipo aplicado por deuda/mes, advertencias y exportación local CSV/Excel.
+- **Flujo de caja:** proyección de 7, 30 o 90 días con reserva mínima y primera fecha de posible déficit, a partir de movimientos futuros, compromisos y los candidatos recurrentes que selecciones.
+- **Planificador de deudas:** registra saldo, APR inicial, cuota mínima, cambios de APR y cargos únicos que se añaden al saldo. Compara bola de nieve, avalancha e híbrida, revisa el calendario mensual y expórtalo a CSV o Excel. Consulta [cómo registrar y simular los cargos](debt-planner.md#cargos-únicos-añadidos-al-saldo).
 
 **Cómo utilizarlo:** revisa las señales y advertencias de cada candidato. Previsualiza las sugerencias y confirma explícitamente las que quieras aplicar.
 
@@ -124,13 +125,11 @@ Permite crear y mantener objetivos, supuestos de ingresos/gastos, aportaciones d
 
 ### 11. Asistente
 
-**Para qué sirve:** formular preguntas en lenguaje natural sobre resultados financieros calculados por el backend.
+**Para qué sirve:** pedir una explicación de resultados financieros a un modelo local o hacer una consulta general a un servicio externo habilitado.
 
-Utiliza Ollama local y está desactivado por defecto. El backend calcula las cifras; el modelo genera una explicación cualitativa separada.
+**Cómo utilizarlo:** abre **Asistente** y elige proveedor y modelo entre las opciones configuradas para esa consulta. No hay proveedor predeterminado ni cambio automático si falla. Consulta la [configuración de IA](local-ai.md) para ver las opciones disponibles y sus requisitos.
 
-**Cómo utilizarlo:** instala Ollama, descarga un modelo compatible, configura las variables indicadas en [IA local](local-ai.md) y activa expresamente la función.
-
-**Límites:** el asistente integrado no dispone de herramientas, no navega por Internet, no lee ficheros y no modifica Actual. Si Ollama no está disponible, las funciones financieras deterministas siguen funcionando.
+**Límites:** las cifras las calcula la aplicación. Los datos financieros se quedan en local; una consulta externa requiere confirmar el texto público o sintético que se enviará. El asistente no modifica Actual, no lee ficheros y no navega por su cuenta. La búsqueda web es un flujo separado. Puedes usar las funciones financieras sin IA.
 
 ## 12. Configuración
 
@@ -142,7 +141,7 @@ Incluye preferencias de divisa, ámbito de cuentas y otros ajustes locales que s
 
 ### Configuración inicial guiada
 
-El asistente de configuración identifica el presupuesto activo de Actual en modo informativo, permite elegir el ámbito de cuentas y la divisa de análisis, y fija una ventana histórica de 3, 6, 12, 24 o 60 meses. La guía se puede volver a abrir desde el Centro de configuración. No selecciona ni cambia el presupuesto activo.
+Si no hay un presupuesto activo, la aplicación muestra los presupuestos disponibles localmente en Actual. Elige uno y pulsa «Activar presupuesto». Si ya hay uno activo, la configuración guiada muestra cuál es y permite elegir las cuentas, la divisa de análisis y un historial de 3, 6, 12, 24 o 60 meses. Volver a abrir la guía desde Configuración permite revisar esas preferencias; no cambia el presupuesto activo.
 
 La vista de cobertura informa de cuentas incluidas/excluidas, cuentas y movimientos sin divisa identificable, movimientos sin categoría o conversión y fechas mínima/máxima observadas. Esas fechas describen el conjunto devuelto por Actual, pero no demuestran que todos los días o extractos intermedios estén presentes. El historial global de importaciones no se conserva; la aplicación no certifica qué extractos faltan.
 
@@ -157,7 +156,7 @@ La marca de sincronización indica la última llamada satisfactoria de Personal 
 | Importación CSV/OFX | Lee ficheros locales manualmente o mediante la bandeja de carpetas configuradas en Linux; previsualiza y confirma registros normalizados. | No solicita credenciales bancarias, inicia sesiones bancarias ni descarga movimientos del banco. |
 | Exportación | Genera informes y movimientos en formatos portables. | No crea un backup restaurable. |
 | Multidivisa | Convierte importes usando tipos de cambio manuales/locales y fechados. | No consulta cotizaciones automáticas. |
-| Ollama | Ejecuta inferencia local opcional para asistente y clasificación híbrida. | No es necesario para cálculos ni gestión básica. |
+| IA opcional | Permite elegir un proveedor y modelo configurados para el asistente. Algunas tareas, como la clasificación híbrida, requieren una integración local compatible. | No es necesaria para los cálculos ni la gestión básica. No envía datos financieros a servicios externos. |
 | Investigación web | Envía una consulta exacta autorizada a SearXNG y recupera fuentes acotadas. | No envía el contexto financiero ni habilita navegación arbitraria. |
 | MCP | Expone herramientas financieras de lectura y simulación no persistente por stdio. | No ofrece shell, SQL libre, filesystem ni escrituras financieras. |
 | Backup y restauración | Cifra y recupera Actual junto con el estado propio inventariado y documentos. | No sustituye conservar la clave de cifrado fuera del equipo. |

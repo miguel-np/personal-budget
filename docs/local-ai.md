@@ -1,6 +1,10 @@
-# Proveedores de IA: Ollama local y OpenAI
+# Configuración de proveedores y modelos de IA
 
-La plataforma no tiene proveedor predeterminado: el usuario elige uno por consulta. Ollama es el proveedor local para análisis financiero; OpenAI es una opción cloud separada y limitada a preguntas públicas/sintéticas. Ningún fallo provoca fallback automático.
+El asistente está diseñado para admitir distintos proveedores y modelos. No hay proveedor predeterminado ni cambio automático al fallar una consulta. La interfaz solo muestra las opciones que admite la versión instalada y la configuración del equipo. Los datos financieros se mantienen en local, independientemente de los proveedores configurados.
+
+## Integraciones de referencia disponibles en esta versión
+
+Ollama y OpenAI son los adaptadores iniciales de la implementación, no una lista cerrada del producto. Ollama permite consultas financieras en local; la integración de OpenAI admite únicamente consultas públicas o sintéticas confirmadas. La selección de un modelo no habilita por sí misma nuevas capacidades ni permisos de salida.
 
 La configuración rechaza endpoints remotos de Ollama. El modelo debe estar instalado antes de utilizar el asistente. Configura en `.env`: `AI_ENABLED=true`, `OLLAMA_MODEL`, `OLLAMA_BASE_URL=http://127.0.0.1:11434`, `OLLAMA_REQUEST_TIMEOUT_SECONDS=120` y `AI_MAX_CONTEXT_CHARS=4000`.
 

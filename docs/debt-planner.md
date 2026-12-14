@@ -28,14 +28,14 @@ Los cambios de APR anteriores o coincidentes con el primer mes determinan el tip
 
 Los empates se resuelven mediante reglas deterministas basadas en los datos iniciales y el identificador de deuda. Las tres estrategias parten de los mismos saldos, mínimos, divisa, mes inicial, horizonte e importe adicional.
 
-Cada periodo mantiene un presupuesto fijo igual a la suma de los pagos mínimos iniciales más el importe adicional. Primero se aplica el interés, después se cubren los pagos mínimos de todas las deudas y, finalmente, se distribuye el presupuesto restante según la prioridad elegida. Cuando una deuda se liquida, la parte de su mínimo que queda libre se redistribuye durante ese mismo periodo.
+Cada periodo mantiene un presupuesto fijo igual a la suma de los pagos mínimos iniciales más el importe adicional. Primero se suman los cargos capitalizados del mes y se aplica el interés, después se cubren los pagos mínimos de todas las deudas y, finalmente, se distribuye el presupuesto restante según la prioridad elegida. Cuando una deuda se liquida, la parte de su mínimo que queda libre se redistribuye durante ese mismo periodo.
 
 ## Modelo y redondeo
 
-Los importes usan enteros en unidades monetarias menores. El APR se almacena en puntos básicos: 100 puntos básicos equivalen al 1 %. El interés mensual estimado de cada deuda se calcula sobre el saldo al inicio del periodo, usando el APR vigente en ese mes:
+Los importes usan enteros en unidades monetarias menores. El APR se almacena en puntos básicos: 100 puntos básicos equivalen al 1 %. El interés mensual estimado de cada deuda se calcula sobre el saldo inicial más los cargos capitalizados aplicables, usando el APR vigente en ese mes:
 
 ```
-interés = redondear_mitad_hacia_arriba(saldo_inicial × APR_puntos_básicos / 120000)
+interés = redondear_mitad_hacia_arriba((saldo_inicial + cargos_capitalizados) × APR_puntos_básicos / 120000)
 ```
 
 El interés se redondea una vez por deuda y mes a la unidad monetaria menor; los empates se redondean hacia arriba. Se utiliza aritmética entera exacta para el cálculo y se rechazan resultados fuera del rango entero seguro. El calendario de resultados muestra el APR nominal realmente aplicado a cada deuda en cada mes.
@@ -48,7 +48,7 @@ La simulación limita la cartera a 50 deudas activas por cálculo y el horizonte
 
 Una comparación incluye únicamente obligaciones activas de una misma divisa. Los importes en monedas diferentes no se convierten ni se agregan. El usuario puede ejecutar otra simulación seleccionando otra divisa.
 
-Los cambios de APR son datos manuales aportados por el usuario; no se consultan Euríbor, índices oficiales, cotizaciones ni fuentes externas, y no se infieren cambios automáticamente. La cuota mínima permanece constante salvo que el usuario la edite. No se modelan comisiones, cargos capitalizados, nuevas disposiciones, seguros, penalizaciones, impagos, reglas intramensuales ni fórmulas específicas de cada prestamista. Utiliza un APR nominal mensualizado; no reconstruye una TAE efectiva ni calcula el coste financiero exacto de un contrato. Las condiciones reales pueden diferir.
+Los cambios de APR son datos manuales aportados por el usuario; no se consultan Euríbor, índices oficiales, cotizaciones ni fuentes externas, y no se infieren cambios automáticamente. La cuota mínima permanece constante salvo que el usuario la edite. No se modelan comisiones pagadas aparte, periódicas o porcentuales, nuevas disposiciones, seguros, penalizaciones, impagos, reglas intramensuales ni fórmulas específicas de cada prestamista. Utiliza un APR nominal mensualizado; no reconstruye una TAE efectiva ni calcula el coste financiero exacto de un contrato. Las condiciones reales pueden diferir.
 
 ## Persistencia y API
 
@@ -90,6 +90,6 @@ Las mediciones sirven para comparar ejecuciones en entornos equivalentes. No hay
 
 Después de calcular una estrategia, puedes descargar el resultado seleccionado en CSV o Excel. La exportación no vuelve a calcular ni guarda la simulación: utiliza exactamente la estrategia y el escenario visibles en pantalla.
 
-El CSV contiene una fila por mes con la estrategia, estado, divisa, APR aplicado por deuda, saldo inicial, intereses, pagos mínimos, pagos adicionales, principal amortizado, pago total y saldo final; usa BOM UTF-8, separador punto y coma y coma decimal para hojas de cálculo en español. El libro Excel incluye cuatro hojas: resumen y condiciones; calendario mensual con APR aplicado; resultado por deuda con APR inicial, cambios programados y liquidación estimada; y supuestos y advertencias.
+El CSV contiene una fila por mes con la estrategia, estado, divisa, APR aplicado por deuda, saldo inicial, cargos capitalizados y su detalle, intereses, pagos mínimos, pagos adicionales, principal amortizado, pago total y saldo final. Usa BOM UTF-8, separador punto y coma y coma decimal para hojas de cálculo en español. El libro Excel incluye resumen y condiciones, calendario mensual, resultado por deuda, y supuestos y advertencias. Si se aplican cargos capitalizados, añade una hoja con el detalle.
 
 Los importes del libro se expresan como valores numéricos en la unidad principal de la divisa y los encabezados identifican el código ISO. La exportación respeta las fracciones monetarias de divisas como JPY (0 decimales) y KWD (3 decimales). Los valores de texto se escriben como texto, nunca como fórmulas. Los archivos se generan en el navegador cuando pulsas el botón y quedan bajo el control del usuario en la carpeta de descargas; no se transmiten a servicios externos ni se incorporan al backup de la aplicación.
