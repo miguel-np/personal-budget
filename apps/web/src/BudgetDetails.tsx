@@ -1,0 +1,50 @@
+import type { Ref } from 'react';
+import { FeedbackMessage } from './AsyncStates.js';
+import { formatNullableMoney } from './finance-format.js';
+import type { BudgetCategory } from './BudgetLedger.js';
+
+export interface BudgetTotals {
+  totalBudgetedMinor: number | null;
+  totalSpentMinor: number | null;
+  totalBalanceMinor: number | null;
+  totalIncomeMinor: number | null;
+  incomeAvailableMinor: number | null;
+  toBudgetMinor: number | null;
+}
+
+export function BudgetMonthSummary({ totals, currency }: { totals: BudgetTotals; currency: string }) {
+  const { totalBudgetedMinor, totalSpentMinor } = totals;
+  const variance = totalBudgetedMinor !== null && totalSpentMinor !== null ? totalBudgetedMinor - totalSpentMinor : null;
+  const isOver = variance !== null && variance < 0;
+  return (
+          <div className="panel budget-month-summary">
+            <h3>Balance del mes</h3>
+            <dl className="budget-totals">
+              <div><dt>{isOver ? 'Gasto por encima de lo asignado' : 'Asignado menos gastado'}</dt><dd className={isOver ? 'budget-negative' : undefined}>{formatNullableMoney(variance, currency)}</dd></div>
+              <div><dt>Asignado</dt><dd>{formatNullableMoney(totals.totalBudgetedMinor, currency)}</dd></div>
+              <div><dt>Gastado</dt><dd>{formatNullableMoney(totals.totalSpentMinor, currency)}</dd></div>
+              <div><dt>Por asignar</dt><dd>{formatNullableMoney(totals.toBudgetMinor, currency)}</dd></div>
+            </dl>
+          </div>
+  );
+}
+
+export function BudgetAllocationEditor({ editingCategory, month, allocation, saving, allocationError, inputRef, onChange, onSave, onCancel }: {
+  editingCategory: BudgetCategory; month: string; allocation: string; saving: boolean; allocationError: string;
+  inputRef: Ref<HTMLInputElement>; onChange: (value: string) => void; onSave: () => void; onCancel: () => void;
+}) {
+  return (
+    <form className="budget-editor" aria-labelledby="budget-edit-title" onSubmit={(event) => {
+              event.preventDefault();
+              onSave();
+            }} onKeyDown={(event) => {
+              if (event.key === 'Escape' && !saving) { event.preventDefault(); onCancel(); }
+            }}>
+              <h4 id="budget-edit-title">Editar asignación de {editingCategory.categoryName}</h4>
+              <p id="budget-edit-hint">El importe se guardará en Actual Budget para el mes {month}.</p>
+              <label className="field-label">Nueva asignación para {editingCategory.categoryName}<input ref={inputRef} type="text" inputMode="decimal" value={allocation} onChange={(event) => onChange(event.currentTarget.value)} disabled={saving} autoComplete="off" aria-describedby="budget-edit-hint" /></label>
+              {allocationError ? <FeedbackMessage tone="error">{allocationError}</FeedbackMessage> : null}
+              <div className="button-row"><button className="button primary" type="submit" disabled={saving}>{saving ? 'Guardando…' : 'Guardar'}</button><button className="button secondary" type="button" disabled={saving} onClick={onCancel}>Cancelar</button></div>
+            </form>
+  );
+}

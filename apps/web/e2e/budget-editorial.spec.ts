@@ -1,0 +1,55 @@
+import { expect, test } from '@playwright/test';
+
+const fixture = 'http://127.0.0.1:3000';
+test.beforeEach(async ({ request }) => { await request.post(fixture + '/__test__/reset'); });
+
+test('budget filters and contextual help work by keyboard at a narrow width', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/budgets');
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+    await expect(page.getByRole('columnheader', { name: 'Disponible' })).toBeVisible();
+    const search = page.getByRole('searchbox', { name: 'Buscar categorías' });
+    await search.fill('sin coincidencia');
+    await expect(page.getByRole('heading', { name: 'No hay categorías con estos filtros' })).toBeVisible();
+    await page.getByRole('button', { name: 'Limpiar filtros' }).press('Enter');
+    await expect(search).toHaveValue('');
+    const helper = page.getByText('Cómo interpretar los importes', { exact: true });
+    await helper.press('Enter');
+    await expect(page.getByText(/puede incluir arrastres/)).toBeVisible();
+    await helper.press('Enter');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+  const action = page.getByRole('button', { name: /Editar asignación de Alimentación/ });
+  await action.press('Enter');
+  await expect(page.getByLabel('Nueva asignación para Alimentación sintética')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(action).toBeFocused();
+});
+
+test('a rejected allocation keeps the draft, the category and its period visible', async ({ page, request }) => {
+  let writes = 0;
+  await page.route(/\/api\/v1\/budgets\/[^/]+\/[^/]+$/, async (route) => {
+    if (route.request().method() !== 'PUT' || ++writes !== 1) return route.fallback();
+    return route.fulfill({ status: 503, json: { error: { message: 'Actual Budget no está disponible.' } } });
+  });
+  await page.goto('/budgets');
+  await page.getByRole('button', { name: /Editar asignación de Alimentación/ }).click();
+  const editor = page.getByRole('form', { name: /Editar asignación de Alimentación/ });
+  const field = editor.getByLabel('Nueva asignación para Alimentación sintética');
+  await field.fill('-3');
+  await field.press('Enter');
+  await expect(editor.getByRole('alert')).toContainText('Introduce una asignación');
+  expect(writes).toBe(0);
+  await field.fill('600,00');
+  await field.press('Enter');
+  await expect(editor.getByRole('alert')).toContainText('Actual Budget no está disponible');
+  await expect(field).toHaveValue('600,00');
+  await expect(editor.getByText('El importe se guardará en Actual Budget para el mes ' + await page.getByLabel('Mes del presupuesto').inputValue() + '.')).toBeVisible();
+  await expect(page.getByRole('rowheader', { name: /Alimentación sintética/ })).toBeVisible();
+  expect((await (await request.get(fixture + '/__test__/state')).json()).budgetedMinor).toBe(50_000);
+  await field.press('Enter');
+  await expect(page.getByText('Asignación actualizada en Actual Budget.')).toBeVisible();
+  expect((await (await request.get(fixture + '/__test__/state')).json()).budgetedMinor).toBe(60_000);
+});
