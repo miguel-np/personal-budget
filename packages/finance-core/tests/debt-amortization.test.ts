@@ -222,3 +222,36 @@ describe('deterministic debt repayment planner', () => {
       .toEqual(simulateDebtRepayment(input({ debts: [...equal].reverse() }), 'snowball').monthlySchedule);
   });
 });
+
+describe('capitalized debt fees', () => {
+  it('applies past and same-month fees before half-up interest and keeps future months separate', () => {
+    const capitalizedFees = [
+      { id: 'later', effectiveMonth: '2027-01', amountMinor: 100 },
+      { id: 'b', effectiveMonth: '2026-12', amountMinor: 25 },
+      { id: 'earlier', effectiveMonth: '2026-11', amountMinor: 100 },
+      { id: 'a', effectiveMonth: '2026-12', amountMinor: 25 },
+    ];
+    const result = simulateDebtRepayment(input({
+      debts: [{ ...debts[0]!, balanceMinor: 10_000, capitalizedFees }],
+      horizonMonths: 2, monthlyExtraMinor: 0,
+    }), 'avalanche');
+    const first = result.monthlySchedule[0]!;
+    expect(first).toMatchObject({ openingBalanceMinor: 10_000, capitalizedFeesMinor: 150, interestAccruedMinor: 102 });
+    expect(first.appliedFees.map((fee) => fee.id)).toEqual(['earlier', 'a', 'b']);
+    expect(result.monthlySchedule[1]?.capitalizedFeesMinor).toBe(100);
+    expect(result.totalCapitalizedFeesMinor).toBe(250);
+    expect(result.debts[0]?.totalCapitalizedFeesMinor).toBe(250);
+    for (const row of result.monthlySchedule) {
+      expect(row.openingBalanceMinor + row.capitalizedFeesMinor + row.interestAccruedMinor - row.totalPaidMinor).toBe(row.closingBalanceMinor);
+    }
+  });
+
+  it('does not stop before a fee within the horizon and rejects duplicate fee IDs', () => {
+    const fee = { id: 'future', effectiveMonth: '2027-02', amountMinor: 100 };
+    const plan = input({ debts: [{ ...debts[0]!, balanceMinor: 200, capitalizedFees: [fee] }], horizonMonths: 3 });
+    const result = simulateDebtRepayment(plan, 'snowball');
+    expect(result.monthlySchedule.map((row) => row.capitalizedFeesMinor)).toEqual([0, 0, 100]);
+    expect(result.estimatedPayoffDate).toBe('2027-02-28');
+    expect(() => simulateDebtRepayment({ ...plan, debts: [{ ...plan.debts[0]!, capitalizedFees: [fee, fee] }] }, 'snowball')).toThrow(/duplicate/);
+  });
+});

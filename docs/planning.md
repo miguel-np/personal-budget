@@ -51,7 +51,7 @@ El contrato distingue `source: rule_based | local_ai | none`, `confidence` de fu
 
 ### Evaluación sintética y métricas
 
-La prueba optativa `services/api/tests/local-ai-live-acceptance.test.ts` incluye etiquetas de comercio inventadas y resultados esperados (sin datos financieros personales) y obtiene la línea base ejecutando el `suggestCategories` real de `finance-core`. Contrasta las métricas de la base con el híbrido: **cobertura** = ejemplos con categoría asignada / total; **precisión** = asignaciones correctas / asignaciones realizadas; **tasa de falsos positivos** = casos etiquetados como ambiguos o sin categoría que reciben una asignación / casos ambiguos; **tasa de abstención** = ejemplos sin categoría aceptada / total. La evaluación marca como abstención toda respuesta inválida y solo cuenta las sugerencias de IA de incertidumbre baja y categoría permitida.
+La evaluación compara el clasificador determinista de finance-core con el híbrido mediante comercios ficticios y etiquetas esperadas: **cobertura** = ejemplos con categoría asignada / total; **precisión** = asignaciones correctas / asignaciones realizadas; **tasa de falsos positivos** = casos etiquetados como ambiguos o sin categoría que reciben una asignación / casos ambiguos; **tasa de abstención** = ejemplos sin categoría aceptada / total. La evaluación marca como abstención toda respuesta inválida y solo cuenta las sugerencias de IA de incertidumbre baja y categoría permitida.
 
 Con Ollama local ejecutándose y el modelo descargado, ejecuta:
 
@@ -74,12 +74,9 @@ El test informa métricas agregadas y deltas por consola; no guarda prompts, eje
 
 La previsión separa el gasto recurrente estimado (transacciones de candidatos recurrentes) del extraordinario/variable, proyecta cada mes del horizonte (1–60 meses) y devuelve `assumptions` (supuestos explícitos) y `warnings` (historial insuficiente, ingresos cero o irregulares, picos extraordinarios, horizonte sin datos). Mismos datos y parámetros producen el mismo resultado; la UI marca todo como **estimación, no garantía** y nunca crea ni edita movimientos reales.
 
-## Planificador de deudas\n\nLa sección Planificación incluye el [planificador determinista de amortización](debt-planner.md). Registra condiciones introducidas manualmente, compara bola de nieve, avalancha e híbrida y mantiene las simulaciones fuera de Actual Budget. El importe adicional debe indicarlo explícitamente el usuario; la divisa de cada comparación es única.\n\n## Validación registrada (25-oct-2026)
+## Planificador de deudas
 
-- Candidato real detectado contra el presupuesto sintético: `supermercado`, 3 cargos, cadencia mensual de 30 días, importe medio estable.
-- Sugerencia real aplicada: un movimiento sin categoría de `Supermercado` recibió `Comida` (2 evidencias); la previsualización no escribió y el commit dejó la categoría actualizada en Actual Budget.
-- Previsión verificada: determinismo bit a bit entre llamadas idénticas, reducción del 10 % en `Comida` calculada sobre la mediana de la categoría (450 → 4500−450), avisos por historial de 2 meses y por horizonte sin datos.
-- Pruebas de `finance-core`: importes variables, fechas desplazadas, reembolsos, nombres similares, cadencia semanal/anual, empates de categoría, ingresos cero, picos extraordinarios e historial insuficiente.
+La sección Planificación incluye el [planificador determinista de amortización](debt-planner.md). Registra condiciones introducidas manualmente, compara bola de nieve, avalancha e híbrida y mantiene las simulaciones fuera de Actual Budget. El importe adicional debe indicarlo explícitamente el usuario; la divisa de cada comparación es única.
 
 ## Objetivos de ahorro y compromisos futuros
 
@@ -87,7 +84,7 @@ La nueva sección **Objetivos** añade objetivos de ahorro, aportaciones deseada
 
 Las proyecciones incluyen doce meses naturales (los meses vacíos cuentan como cero), excluyen traspasos, aplican únicamente compromisos activos de la misma divisa y ámbito de cuentas y limitan cada aportación al efectivo mensual estimado disponible. Los reembolsos con categoría de gasto reducen el gasto neto del mes (el gasto base estimado nunca es negativo); las devoluciones de ingresos reducen el ingreso neto. Los abonos positivos sin categoría no se clasifican automáticamente como ingresos ni como reembolsos. No se aplican intereses ni se escriben movimientos en Actual. Si cambia la divisa o el ámbito guardado, el registro requiere revisión explícita antes de ser proyectado.
 
-El backup cifrado unificado de Personal Budget incluye planning-data.json mediante la whitelist de estado local; el backup del volumen de Actual por sí solo no contiene ese fichero, que se almacena en ACTUAL_DATA_DIR. Consulta [Objetivos de ahorro y compromisos futuros](planning-goals.md) y el [planificador de deudas](debt-planner.md) para los contratos, supuestos y límites.
+El backup cifrado unificado de Personal Budget incluye planning-data.json mediante la whitelist de estado local; el backup del volumen de Actual por sí solo no contiene ese fichero, que se almacena en la partición del presupuesto activo en APP_STATE_DIR. Consulta [Objetivos de ahorro y compromisos futuros](planning-goals.md) y el [planificador de deudas](debt-planner.md) para los contratos, supuestos y límites.
 
 
 ## Planificador conversacional de ahorro (#70)
@@ -103,7 +100,7 @@ La sección Planificación incluye un planificador conversacional opcional. El u
 - Los campos ausentes o una pregunta ambigua producen `clarification_required`; no se completan con fechas, importes o divisas inventados.
 - Los importes del modelo se tratan únicamente como entradas propuestas en unidades principales de la divisa. El backend aplica la precisión monetaria de `Intl.NumberFormat`, convierte a unidades menores y comprueba enteros seguros.
 - El backend obtiene el historial de doce meses del ámbito actual, aplica conversiones locales ya configuradas y calcula con `estimatePlanningCashFlow` y `projectSavingsGoal`. El LLM no calcula cifras, porcentajes, viabilidad o fechas finales.
-- Las simulaciones de aportaciones comparan varias llamadas deterministas a finance-core. Una prueba de gasto crea un compromiso efímero en memoria para el escenario, sin guardarlo.
+- Las simulaciones de aportaciones comparan varias llamadas deterministas a finance-core. Un escenario de gasto crea un compromiso efímero en memoria para el escenario, sin guardarlo.
 - La respuesta identifica divisa, ámbito de cuentas, periodo histórico, meses con datos, número de movimientos, fuentes de ingresos/gastos, compromisos considerados, supuestos y advertencias.
 - El endpoint no ofrece una operación de guardado. La creación o edición de un objetivo sigue siendo una acción independiente desde Objetivos, con su propio formulario y confirmación explícita.
 
@@ -112,9 +109,3 @@ La sección Planificación incluye un planificador conversacional opcional. El u
 El planificador requiere `AI_ENABLED=true`, un modelo instalado y Ollama en loopback. Si AI está desactivada o el runtime falla, el endpoint devuelve un error saneado y los formularios deterministas siguen disponibles. La extracción usa JSON Schema, temperatura cero, timeout, cola y límites de concurrencia ya compartidos por `LocalAiClient`. Prompts y respuestas no se registran; las métricas solo contienen resultado, duración y tamaño aproximado del contexto.
 
 No se mezclan divisas. Si la petición especifica otra distinta de la divisa de análisis, se pide reformularla en la divisa actual; no se aplica una conversión futura implícita. Los objetivos pausados o cuyo ámbito/divisa haya cambiado no se simulan.
-
-### Evaluación y pruebas
-
-La suite sintética de CI cubre objetivo nuevo, comparación de varias aportaciones, gasto extraordinario, pregunta incompleta, IA desactivada, ausencia de escrituras en Actual y ausencia de cambios en objetivos/compromisos persistidos. Las pruebas de LocalAiClient verifican el contrato JSON Schema, la ausencia de datos de movimientos en el prompt y el rechazo de JSON mal formado.
-
-Hay una aceptación opcional con Ollama real y prompts sintéticos versionados. Ejecuta `PERSONAL_BUDGET_RUN_PLANNING_AI_ACCEPTANCE=1 OLLAMA_MODEL=<modelo-local> npm run test:planning-ai:acceptance`. La evaluación informa exactitud de campos estructurados y recall de aclaraciones; no forma parte de CI porque requiere el modelo local y el hardware del usuario. Sus resultados deben registrarse por modelo, versión y entorno, y no representan cobertura lingüística universal.

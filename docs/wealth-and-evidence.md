@@ -38,7 +38,7 @@ No se debe confundir el patrimonio neto con el saldo de caja, la liquidez dispon
 
 ## Contrato de justificantes
 
-El archivo documents-index.json usa version: 1. Los binarios viven fuera del directorio público de Vite, en ACTUAL_DATA_DIR/documents/. Cada nombre se genera en servidor como UUID.pdf, UUID.jpg o UUID.png; el nombre original no forma parte de la ruta.
+El archivo documents-index.json usa version: 1. Los binarios viven fuera del directorio público de Vite, en `APP_STATE_DIR/budgets/<clave-opaca>/documents/`. Cada nombre se genera en servidor como UUID.pdf, UUID.jpg o UUID.png; el nombre original no forma parte de la ruta.
 
 - Tamaño máximo por archivo: 10 MiB; máximo de 2.000 documentos y 100 vínculos por documento.
 - Se admiten solo firmas PDF, JPEG y PNG; no se confía en el nombre ni en el MIME enviado por el navegador.
@@ -64,8 +64,6 @@ La exportación portable es una instantánea humana, no importable ni restaurabl
 
 ## Backup y compatibilidad
 
-El backup schemaVersion: 2 incorpora wealth-data.json, documents-index.json y todos los binarios validados en personal-budget-state/documents/, inventariados individualmente con nombre, tamaño y SHA-256. El flujo de restore valida metadata y binarios antes de sustituir estado, y conserva una instantánea de rollback.
+El backup actual (esquema v3) incluye `wealth-data.json`, `documents-index.json` y los binarios validados de cada partición. El manifiesto registra nombre, tamaño y SHA-256 de cada documento. La restauración valida el manifiesto y los binarios antes de sustituir el estado, y conserva una copia para revertir el cambio.
 
-Las copias antiguas schemaVersion: 1 siguen siendo válidas. Como no contienen el patrimonio externo ni los documentos locales nuevos, restaurarlas preserva el estado de patrimonio/documentos existente en lugar de borrarlo silenciosamente. Solo una copia v2 puede restaurar de forma integral estos conjuntos.
-
-La aceptación sintética de backup siembra y recupera nueve JSON, una valoración y un PDF, ejecuta los lectores de producción y comprueba el hash y el contenido binario. No sustituye a una restauración de ensayo en un entorno aislado con las claves reales custodiadas por separado.
+Las copias v1 y v2 se pueden restaurar como estado global heredado. Las v1 no incluyen patrimonio externo ni justificantes y conservan esos conjuntos si ya existen. Solo las v3 permiten restaurar una partición concreta. Consulta [Backup y restauración](backup-restore.md) para el procedimiento y sus límites.

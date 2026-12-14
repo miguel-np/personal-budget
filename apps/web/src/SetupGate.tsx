@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { App } from './App.js';
 import { LoadingState } from './AsyncStates.js';
 import type { ConfirmFunction } from './settings-confirmations.js';
+import './setup.css';
 import { SetupWizard } from './SetupWizard.js';
 import type {
   HistoryMonths, SetupAccount, SetupAppPreferences, SetupCurrencyPreferences,
@@ -65,6 +66,9 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
     const controller = new AbortController();
     setLoading(true);
     setError('');
+    setBudgetSelectionRequired(false);
+    setBudgetSelectionBusy(false);
+    setBudgetSelectionError('');
     void (async () => {
       try {
         const ready = await fetch('/ready', { headers: { Accept: 'application/json' }, signal: controller.signal });
@@ -77,7 +81,8 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
         if (!activeBudget) {
           if (!controller.signal.aborted) {
             setBudgets(availableBudgets);
-            setSelectedBudgetKey(availableBudgets[0]?.key ?? '');
+            setSelectedBudgetKey((current) => availableBudgets.some((budget) => budget.key === current)
+              ? current : availableBudgets.length === 1 ? availableBudgets[0]?.key ?? '' : '');
             setBudgetSelectionRequired(true);
             setLoading(false);
           }
@@ -153,16 +158,20 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
   if (loading) return <LoadingState />;
   if (budgetSelectionRequired) {
     return (
-      <main className="app-shell" id="main-content">
+      <main className="app-shell setup-shell" id="main-content">
         <section className="content-section setup-wizard" aria-labelledby="budget-selection-heading">
-          <p className="eyebrow">CONTEXTO FINANCIERO</p>
           <h1 id="budget-selection-heading">Selecciona un presupuesto local</h1>
-          <p className="setting-hint">Personal Budget mantiene el estado propio separado para cada presupuesto. Solo aparecen los presupuestos locales que Actual confirma como disponibles; no se muestran presupuestos remotos. Los datos globales heredados, si existen, se asignan una sola vez al primer presupuesto que actives y no se copian a los demás.</p>
+          <p className="setup-intro">Elige el presupuesto de Actual que quieres analizar. Cada presupuesto conserva sus propias preferencias de Personal Budget.</p>
+          <details className="setup-details">
+            <summary>Qué presupuestos aparecen y qué pasa con los datos anteriores</summary>
+            <p className="setting-hint">Solo se muestran los presupuestos que Actual confirma como disponibles localmente. Si existen datos globales de una versión anterior, se asignan al primer presupuesto que actives y no se copian a los demás.</p>
+          </details>
           {budgets.length > 0 ? (
             <>
               <label className="field-label" htmlFor="initial-budget-selection">Presupuesto de Actual</label>
               <select id="initial-budget-selection" value={selectedBudgetKey} disabled={budgetSelectionBusy}
                 onChange={(event) => setSelectedBudgetKey(event.currentTarget.value)}>
+                {!selectedBudgetKey && <option value="" disabled>Elige un presupuesto</option>}
                 {budgets.map((budget) => <option key={budget.key} value={budget.key}>{budget.name}</option>)}
               </select>
               <div className="button-row">
@@ -176,7 +185,7 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
             </>
           ) : (
             <>
-              <p className="form-alert" role="status">Actual no ha confirmado ningún presupuesto local disponible.</p>
+              <p className="form-alert" role="status">Actual no encontró ningún presupuesto local. Abre o sincroniza un presupuesto en Actual Budget y vuelve a consultar.</p>
               <button className="button secondary" type="button" disabled={budgetSelectionBusy}
                 onClick={() => setRetry((value) => value + 1)}>Volver a consultar Actual</button>
             </>
@@ -188,10 +197,11 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
   }
   if (error) {
     return (
-      <main className="app-shell" id="main-content">
-        <section className="content-section">
+      <main className="app-shell setup-shell" id="main-content">
+        <section className="content-section setup-wizard">
           <h1>Configuración inicial</h1>
           <p className="form-alert error" role="alert">{error}</p>
+          <p className="setting-hint">Comprueba que Actual Budget está abierto y que tu presupuesto está disponible localmente.</p>
           <button className="button primary" type="button" onClick={() => setRetry((value) => value + 1)}>Reintentar</button>
         </section>
       </main>
@@ -202,7 +212,7 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
   const reviewMode = window.location.pathname.replace(/\/+$/, '') === '/setup';
   const showWizard = boot.appPreferences.setupCompleted === false || reviewMode;
   return showWizard ? (
-    <main className="app-shell" id="main-content">
+    <main className="app-shell setup-shell" id="main-content">
       <SetupWizard
         metadata={boot.metadata}
         accounts={boot.accounts}

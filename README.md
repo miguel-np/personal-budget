@@ -90,7 +90,7 @@ Lee [Privacidad](docs/privacy.md), [Seguridad](SECURITY.md) y [Búsqueda web](do
 
 ## Arquitectura, calidad y estado
 
-**Actual Budget** es la fuente de verdad financiera. El monorepo separa responsabilidades en seis workspaces:
+**Actual Budget** es la fuente de verdad financiera. El monorepo separa responsabilidades en siete workspaces:
 
 | Workspace | Responsabilidad |
 |---|---|
@@ -115,9 +115,6 @@ Consulta [Arquitectura](docs/architecture.md), [estado de implementación](docs/
 | `npm run start:local` | Compila e inicia la aplicación para uso diario. |
 | `npm run dev:api` | Inicia la API en modo desarrollo de forma independiente. |
 | `npm run dev:web` | Inicia Vite en modo desarrollo de forma independiente. |
-| `npm run check` | Ejecuta lint, TypeScript y tests con cobertura. |
-| `npm run validate` | Ejecuta la validación local completa, incluidos build, auditorías y E2E. |
-| `npm run setup:e2e` | Instala Chromium para las pruebas de navegador (una vez por entorno). |
 | `npm run backup:actual` | Crea un backup cifrado unificado; requiere detener Personal Budget. |
 | `npm run update:actual` | Ejecuta el procedimiento de actualización segura de Actual. |
 | `npm run mcp:serve` | Inicia el servidor MCP por stdio (opcional); requiere la API local en marcha. |
@@ -128,7 +125,7 @@ Para el modo de desarrollo, inicia `npm run dev`. Actual se inicia por separado 
 docker compose up -d actual
 ```
 
-La validación E2E requiere haber ejecutado previamente `npm run setup:e2e`. Los comandos de backup, restauración y actualización tienen efectos sobre datos persistentes: consulta sus guías antes de ejecutarlos.
+Los comandos de backup, restauración y actualización tienen efectos sobre datos persistentes: consulta sus guías antes de ejecutarlos.
 
 ## Licencia
 

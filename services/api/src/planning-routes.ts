@@ -440,7 +440,7 @@ export async function registerPlanningRoutes(
   });
 
   await registerDebtPlannerRoutes(app, {
-    dataDirectory: config.actualDataDir,
+    dataDirectory: () => config.actualDataDir,
     sanitizedErrorResponse,
   });
 }

@@ -23,6 +23,7 @@ Este inventario facilita encontrar la documentación versionada. La ruta de entr
 - docs/multi-currency.md — divisas, conversiones y trazabilidad.
 - docs/planning.md — recurrentes, clasificación híbrida y previsiones.
 - docs/planning-goals.md — objetivos de ahorro y compromisos.
+- docs/debt-planner.md — amortización, escenarios y exportación.
 - docs/financial-intelligence.md — hallazgos, anomalías y evidencia.
 - docs/periodic-financial-review.md — revisión semanal/mensual.
 - docs/cash-flow.md — proyección de flujo de caja y límites.
@@ -34,13 +35,12 @@ Este inventario facilita encontrar la documentación versionada. La ruta de entr
 ## Arquitectura, desarrollo y calidad
 
 - docs/architecture.md — componentes, límites y flujos de datos.
+- docs/economic-data-gateway.md — procedencia, contrato y límites de las series estadísticas oficiales.
 - docs/provider-contracts.md — contratos financieros neutrales y conformidad.
 - docs/development.md — guía de desarrollo para principiantes.
-- docs/test-coverage.md — alcance de instrumentación, ejecutores de pruebas, exclusiones y límites de interpretación.
 - docs/maintainability.md — presupuestos de tamaño y modularización.
 - docs/design-system.md — sistema visual y accesibilidad.
 - docs/api-performance.md — rendimiento y carga sintética.
-- docs/browser-testing.md — pruebas E2E.
 - docs/version-baseline.md — versiones fijadas y política de auditoría.
 - docs/implementation-status.md — capacidades y evidencias técnicas.
 - docs/roadmap.md — dirección estratégica del proyecto.

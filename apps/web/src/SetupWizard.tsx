@@ -26,14 +26,16 @@ interface CoverageState {
   readonly error: string;
 }
 
-function useSetupCoverage(months: HistoryMonths, scope: SetupScope): CoverageState {
+function useSetupCoverage(months: HistoryMonths, scope: SetupScope, enabled: boolean): CoverageState {
   const [value, setValue] = useState<SetupCoverage | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const scopeKey = scope.mode + ':' + [...scope.accountIds].sort().join(',');
 
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
+    setValue(null);
     setLoading(true);
     setError('');
     void fetch('/api/v1/reports/summary?' + new URLSearchParams(coveragePeriod(months)), {
@@ -49,7 +51,7 @@ function useSetupCoverage(months: HistoryMonths, scope: SetupScope): CoverageSta
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [months, scopeKey]);
+  }, [months, scopeKey, enabled]);
 
   return { value, loading, error };
 }
@@ -108,7 +110,7 @@ export function SetupWizard(props: SetupWizardProps) {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const coverage = useSetupCoverage(historyMonths, accountScope);
+  const coverage = useSetupCoverage(historyMonths, accountScope, step === 3);
   useEffect(() => { headingRef.current?.focus(); }, [step]);
 
   const stepContent = [
@@ -131,20 +133,19 @@ export function SetupWizard(props: SetupWizardProps) {
     <section className="content-section setup-wizard" aria-labelledby="setup-heading">
       <div className="section-heading">
         <div>
-          <p className="eyebrow">CONFIGURACIÓN INICIAL</p>
-          <h2 id="setup-heading">Prepara tu análisis financiero</h2>
-          <p className="setting-hint">Cuatro pasos para revisar el origen de los datos, elegir el ámbito y entender sus límites. Puedes volver a esta guía desde Configuración.</p>
+          <h1 id="setup-heading">Prepara tu análisis financiero</h1>
+          <p className="setup-intro">Elige qué cuentas y qué periodo quieres ver en tu resumen. Puedes cambiarlo más adelante en Configuración.</p>
         </div>
         {appPreferences.setupCompleted ? <button className="button secondary" type="button" onClick={onClose}>Volver a Configuración</button> : null}
       </div>
       <ol className="setup-progress" aria-label="Pasos de configuración">
         {['Presupuesto', 'Cuentas', 'Divisa', 'Historial y cobertura'].map((name, index) => (
-          <li aria-current={index === step ? 'step' : undefined} key={name}>{index + 1}. {name}</li>
+          <li aria-current={index === step ? 'step' : undefined} key={name}><span className="setup-step-number">{index + 1}.</span> {name}</li>
         ))}
       </ol>
       {stepContent[step]}
       {saveError ? <p role="alert" className="form-alert error">{saveError}</p> : null}
-      <div className="button-row">
+      <div className="button-row setup-actions">
         {step > 0 ? <button className="button secondary" type="button" disabled={saving}
           onClick={() => { setSaveError(''); setStep((current) => current - 1); }}>Anterior</button> : null}
         <button className="button primary" type="button" disabled={!canContinue} onClick={() => { void advance(); }}>

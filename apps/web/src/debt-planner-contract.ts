@@ -6,6 +6,18 @@ export interface DebtRateChange {
   annualAprBps: number;
 }
 
+export interface DebtCapitalizedFee {
+  id: string;
+  effectiveMonth: string;
+  amountMinor: number;
+  description?: string;
+}
+
+export interface AppliedDebtFee extends DebtCapitalizedFee {
+  debtId: string;
+  debtName: string;
+}
+
 export interface AppliedDebtApr {
   debtId: string;
   debtName: string;
@@ -15,6 +27,8 @@ export interface AppliedDebtApr {
 export interface DebtRepaymentMonthlyRow {
   month: string;
   openingBalanceMinor: number;
+  capitalizedFeesMinor: number;
+  appliedFees: readonly AppliedDebtFee[];
   interestAccruedMinor: number;
   minimumPaymentsMinor: number;
   additionalPaymentsMinor: number;
@@ -33,6 +47,7 @@ export interface DebtRepaymentDebtResult {
   minimumPaymentMinor: number;
   finalBalanceMinor: number;
   totalInterestAccruedMinor: number;
+  totalCapitalizedFeesMinor: number;
   totalPrincipalAmortizedMinor: number;
   totalPaidMinor: number;
   estimatedPayoffDate: string | null;
@@ -51,6 +66,7 @@ export interface DebtRepaymentScenario {
   monthlyPaymentBudgetMinor: number;
   priorityOrder: readonly string[];
   totalInterestAccruedMinor: number;
+  totalCapitalizedFeesMinor: number;
   totalPrincipalAmortizedMinor: number;
   totalPaidMinor: number;
   estimatedPayoffDate: string | null;
