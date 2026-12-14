@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { formatCivilDate, formatMoney } from './finance-format.js';
+import './intelligence-editorial.css';
+import './periodic-review-editorial.css';
 
 type FindingType =
   | 'expense-change' | 'income-change' | 'budget-overspend' | 'pending-categorization'
@@ -137,7 +139,7 @@ const TYPE_LABELS: Record<FindingType, string> = {
 const CONFIDENCE_LABELS = {
   observed: 'Dato observado',
   estimated: 'Estimación',
-  candidate: 'Candidato',
+  candidate: 'Posible patrón',
   suggestion: 'Sugerencia',
 } as const;
 const PRIORITY_LABELS = { high: 'Alta', medium: 'Media', low: 'Baja' } as const;
@@ -167,6 +169,143 @@ function findingAmount(finding: Finding): string {
   return finding.impactMinor === null ? 'Impacto no cuantificado' : formatMoney(finding.impactMinor, finding.currency);
 }
 
+function ReviewDeltas({ payload }: { payload: ReviewPayload }) {
+  const { summary, comparison, currency } = payload;
+  if (summary.currency !== comparison.summary.currency) {
+    return <p className="setting-hint">No se muestra la variación: las divisas de los dos periodos son distintas.</p>;
+  }
+  return <>
+    <div className="detail-line"><span>Ingresos</span><strong>{deltaText(summary.incomeMinor, comparison.summary.incomeMinor, currency)}</strong></div>
+    <div className="detail-line"><span>Gastos</span><strong>{deltaText(summary.expenseMinor, comparison.summary.expenseMinor, currency)}</strong></div>
+    <div className="detail-line"><span>Ahorro neto</span><strong>{deltaText(summary.savingsMinor, comparison.summary.savingsMinor, currency)}</strong></div>
+  </>;
+}
+
+function focusReviewedItem(id: string): void {
+  const card = document.activeElement?.closest<HTMLElement>('[data-review-finding]');
+  if (card?.dataset.reviewFinding === id) card.querySelector<HTMLElement>('h4')?.focus();
+}
+
+function ReviewFinding({ item, finding, disabled, saving, error, onNavigate, onUpdate }: {
+  item: ReviewItem;
+  finding: Finding;
+  disabled: boolean;
+  saving: boolean;
+  error: string;
+  onNavigate: (target: NavigationTarget) => void;
+  onUpdate: (item: ReviewItem, status: 'reviewed' | 'postponed') => void;
+}) {
+  return (
+    <article data-review-finding={item.findingId} className={'panel intelligence-card priority-' + finding.priority} key={item.findingId}>
+      <div className="intelligence-card-heading"><div><h4 tabIndex={-1}>{finding.title}</h4><div className="intelligence-badges">
+        <span className={'intelligence-priority ' + finding.priority}>Prioridad {PRIORITY_LABELS[finding.priority]}</span>
+        <span className="intelligence-confidence">{CONFIDENCE_LABELS[finding.confidence]}</span>
+        <span className="intelligence-type">{TYPE_LABELS[finding.type]}</span>
+      </div><p className="intelligence-card-period">{dateRange(finding.period.startDate, finding.period.endDate)} · {finding.currency}</p></div>
+      <span className="intelligence-review-state">{item.status === 'reviewed' ? 'Revisado' : item.status === 'postponed' ? 'Aplazado hasta ' + (item.postponedUntil ? formatCivilDate(item.postponedUntil) : 'fecha pendiente') : 'Pendiente'}</span></div>
+      <p className="intelligence-explanation">{finding.explanation}</p>
+      <div className="intelligence-impact"><span>Importe asociado al punto</span><strong>{findingAmount(finding)}</strong></div>
+      <details className="intelligence-evidence"><summary>Ver evidencia y criterio</summary><dl>{finding.evidence.map((evidence, index) => <div key={evidence.label + '-' + index}><dt>{evidence.label}</dt><dd>{typeof evidence.value === 'number' && /importe|gasto|ingreso|presupuesto|saldo|brecha|exceso|mediana/i.test(evidence.label) ? formatMoney(evidence.value, finding.currency) : String(evidence.value)}</dd><small>{evidence.rule} · Fuente: {evidence.source}</small></div>)}</dl>
+        <p className="intelligence-priority-reason"><strong>Por qué esta prioridad:</strong> {finding.priorityReason}</p>
+      </details>
+      {finding.limitations.length ? <details className="intelligence-limitations"><summary>Limitaciones ({finding.limitations.length})</summary><ul>{finding.limitations.map((limitation, index) => <li key={index}>{limitation}</li>)}</ul></details> : null}
+      <div className="intelligence-actions">
+        <button className="button secondary" type="button" onClick={() => onNavigate(finding.navigationTarget)}>Abrir detalle</button>
+        {item.status === 'pending' ? <>
+          <button className="button secondary" type="button" aria-disabled={disabled} onClick={() => { onUpdate(item, 'reviewed'); }}>Marcar revisado</button>
+          <button className="button secondary" type="button" aria-disabled={disabled} onClick={() => { onUpdate(item, 'postponed'); }}>Aplazar 7 días</button>
+        </> : null}
+        {saving ? <span role="status" className="muted-copy">Guardando decisión…</span> : null}
+      </div>
+      {error ? <p className="form-alert error" role="alert">{error}</p> : null}
+    </article>
+  );
+}
+
+function ReviewFinancialSummary({ payload }: { payload: ReviewPayload }) {
+  const budgetFindings = payload.findings.filter((finding) => finding.type === 'budget-overspend');
+  const budgetIssues = payload.budgetAssessment.overBudgetCategoryCount;
+  const maximumBudgetUsage = budgetFindings.reduce<number | null>((maximum, finding) => {
+    const value = finding.metrics.percentUsed;
+    return typeof value === 'number' && Number.isFinite(value) ? Math.max(maximum ?? 0, value) : maximum;
+  }, null);
+  const goalProjections = payload.goalAssessment.projections;
+  const projectedGoalProgress = goalProjections
+    .map((goal) => goal.projectedProgressPercent)
+    .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
+  const averageGoalProgress = projectedGoalProgress.length
+    ? projectedGoalProgress.reduce((sum, value) => sum + value, 0) / projectedGoalProgress.length
+    : null;
+  const upcoming = payload.run.items.filter((item) => item.findingType === 'commitment-upcoming' || item.findingType === 'recurring-candidate-upcoming').length;
+  const unclassified = payload.summary.uncategorizedOutflowMinor;
+
+  return <>
+    <h3 className="review-subheading" id="review-financial-summary" tabIndex={-1}>Resumen financiero</h3>
+    <div className="stats-grid periodic-review-stats">
+      <article className="stat-card positive"><p>Ingresos</p><strong>{formatMoney(payload.summary.incomeMinor, payload.currency)}</strong><span>Periodo comparable: {formatMoney(payload.comparison.summary.incomeMinor, payload.comparison.summary.currency)}</span></article>
+      <article className="stat-card negative"><p>Gastos</p><strong>{formatMoney(payload.summary.expenseMinor, payload.currency)}</strong><span>Periodo comparable: {formatMoney(payload.comparison.summary.expenseMinor, payload.comparison.summary.currency)}</span></article>
+      <article className={'stat-card ' + (payload.summary.savingsMinor >= 0 ? 'positive' : 'negative')}><p>Ahorro neto</p><strong>{formatMoney(payload.summary.savingsMinor, payload.currency)}</strong><span>Tasa de ahorro: {payload.summary.savingsRatePercent === null ? 'No disponible' : new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(payload.summary.savingsRatePercent) + ' %'}</span></article>
+    </div>
+
+    <div className="two-column periodic-review-secondary">
+      <article className="panel"><div className="panel-heading"><div><h3>Presupuesto y objetivos</h3></div></div>
+        <div className="detail-line"><span>Evaluación presupuestaria</span><strong>{payload.budgetAssessment.available ? 'Evaluable' : 'No evaluable'}</strong></div>
+        {payload.budgetAssessment.available ? <>
+          <div className="detail-line"><span>Categorías con desviación</span><strong>{budgetIssues}</strong></div>
+          {maximumBudgetUsage !== null ? <div className="detail-line"><span>Mayor porcentaje de presupuesto consumido</span><strong>{new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(maximumBudgetUsage)} %</strong></div> : null}
+          <p className="setting-hint">{budgetIssues === 0 ? 'No se han detectado excesos en categorías con asignación positiva y datos comparables.' : payload.budgetAssessment.scope}</p>
+        </> : <p className="setting-hint">{payload.budgetAssessment.reason}</p>}
+        <div className="detail-line"><span>Objetivos con proyección</span><strong>{payload.goalAssessment.evaluatedGoalCount}</strong></div>
+        <div className="detail-line"><span>Objetivos proyectados en plazo / en riesgo</span><strong>{payload.goalAssessment.onTrackCount} / {payload.goalAssessment.atRiskCount}</strong></div>
+        <div className="detail-line"><span>Avance proyectado medio</span><strong>{averageGoalProgress === null ? 'No disponible' : new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(averageGoalProgress) + ' %'}</strong></div>
+        {goalProjections.length > 0 ? <div className="periodic-review-goals">
+          {goalProjections.map((goal) => <div className="detail-line" key={goal.findingId}><span>{goal.title}<small>{goal.targetDate ? 'Fecha objetivo: ' + formatCivilDate(goal.targetDate) : 'Proyección estimada'}</small></span><strong>{goal.projectedProgressPercent === null ? 'No disponible' : new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(goal.projectedProgressPercent) + ' %'}</strong></div>)}
+        </div> : null}
+        <div className="detail-line"><span>Compromisos y recurrencias próximos</span><strong>{upcoming}</strong></div>
+        <div className="detail-line"><span>Importe de salidas sin categoría</span><strong>{formatMoney(unclassified, payload.currency)}</strong></div>
+        <div className="detail-line"><span>Movimientos sin conversión</span><strong>{payload.summary.unconvertedTransactionCount}</strong></div>
+      </article>
+      <article className="panel"><div className="panel-heading"><div><h3>Periodo anterior equivalente</h3></div></div>
+        <p className="setting-hint">{dateRange(payload.comparison.period.startDate, payload.comparison.period.endDate)}</p>
+        <ReviewDeltas payload={payload} />
+        <div className="divider" />
+        <h4>Última revisión comparable</h4>
+        {payload.comparisonToPreviousReview ? <>
+          <p className="setting-hint">{dateRange(payload.comparisonToPreviousReview.previousReview.startDate, payload.comparisonToPreviousReview.previousReview.endDate)} · {formatCivilDate(payload.comparisonToPreviousReview.previousReview.generatedAt.slice(0, 10))}</p>
+          <div className="detail-line"><span>Hallazgos nuevos</span><strong>{payload.comparisonToPreviousReview.newFindingCount}</strong></div>
+          <div className="detail-line"><span>Hallazgos repetidos</span><strong>{payload.comparisonToPreviousReview.repeatedFindingCount}</strong></div>
+          <div className="detail-line"><span>Hallazgos con evidencia cambiada</span><strong>{payload.comparisonToPreviousReview.changedEvidenceCount}</strong></div>
+          <div className="detail-line"><span>Ya no aparecen</span><strong>{payload.comparisonToPreviousReview.noLongerPresentCount}</strong></div>
+        </> : <p className="setting-hint">No existe una revisión anterior comparable, o el historial anterior no guardaba la identidad necesaria para una comparación demostrable.</p>}
+      </article>
+    </div>
+  </>;
+}
+
+function ReviewHistoryPanel({ history, loading, error, onRetry }: {
+  history: ReviewHistory | null;
+  loading: boolean;
+  error: string;
+  onRetry: () => void;
+}) {
+  return (
+    <article className="panel periodic-review-history">
+      <div className="panel-heading"><h3 id="review-history" tabIndex={-1}>Revisiones anteriores</h3></div>
+      {error ? <div className="notice notice-error" role="alert"><div><strong>No se pudo cargar el historial</strong><p>{error}</p></div><button className="button secondary" type="button" onClick={onRetry}>Reintentar historial</button></div> : null}
+      {loading ? <p role="status" className="muted-copy">Cargando historial…</p> : null}
+      {!loading && !error && (history?.reviews.length ?? 0) === 0 ? <p className="muted-copy">Todavía no hay revisiones guardadas.</p> : null}
+      {history?.reviews.slice(0, 10).map((run) => (
+        <div className="detail-line periodic-review-history-row" key={run.id}>
+          <span>{run.periodType === 'weekly' ? 'Semanal' : 'Mensual'} · {dateRange(run.startDate, run.endDate)}<small>{formatCivilDate(run.generatedAt.slice(0, 10))} · {run.currency} · {run.accountScope.label}</small></span>
+          <strong>{run.status === 'completed' ? 'Completada' : run.items.filter((item) => item.status === 'pending').length + ' pendientes'}</strong>
+        </div>
+      ))}
+      <p className="section-footnote">Para recuperar una revisión, elige su semana o mes y vuelve a generarla. Solo se mantienen las decisiones si las cuentas, la divisa y la evidencia coinciden.</p>
+      <p className="section-footnote">El historial conserva únicamente metadatos de revisión e identificadores de hallazgos. No contiene transacciones ni conversaciones.</p>
+    </article>
+  );
+}
+
 export function PeriodicReviewPanel({ onNavigate }: { onNavigate: (target: NavigationTarget) => void }) {
   const [periodType, setPeriodType] = useState<'weekly' | 'monthly'>('monthly');
   const [anchorDate, setAnchorDate] = useState(todayLocal);
@@ -175,18 +314,23 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: (target: Navig
   const [loading, setLoading] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [error, setError] = useState('');
-  const [actionError, setActionError] = useState('');
+  const [actionError, setActionError] = useState<{ itemId: string; message: string } | null>(null);
+  const [historyError, setHistoryError] = useState('');
+  const [busyItem, setBusyItem] = useState('');
+  const overviewHeading = useRef<HTMLHeadingElement>(null);
+  const focusOverview = useRef(false);
   const [notice, setNotice] = useState('');
 
   async function loadHistory(signal?: AbortSignal): Promise<void> {
     setHistoryLoading(true);
+    setHistoryError('');
     try {
       const response = await fetch('/api/v1/reviews/periodic', { ...(signal ? { signal } : {}), headers: { Accept: 'application/json' } });
       const result = await response.json() as ApiPayload<ReviewHistory>;
       if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'No se pudo recuperar el historial de revisiones.');
       if (!signal?.aborted) setHistory(result.data);
     } catch (cause) {
-      if (!signal?.aborted) setActionError(cause instanceof Error ? cause.message : 'No se pudo recuperar el historial de revisiones.');
+      if (!signal?.aborted) setHistoryError(cause instanceof Error ? cause.message : 'No se pudo recuperar el historial de revisiones.');
     } finally {
       if (!signal?.aborted) setHistoryLoading(false);
     }
@@ -198,13 +342,20 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: (target: Navig
     return () => controller.abort();
   }, []);
 
+  useEffect(() => {
+    if (!loading && focusOverview.current) {
+      focusOverview.current = false;
+      overviewHeading.current?.focus();
+    }
+  }, [loading]);
+
   async function startReview(event?: FormEvent): Promise<void> {
     event?.preventDefault();
+    if (loading || busyItem || !anchorDate || anchorDate > todayLocal()) return;
     setLoading(true);
     setError('');
-    setActionError('');
+    setActionError(null);
     setNotice('');
-    setPayload(null);
     try {
       const response = await fetch('/api/v1/reviews/periodic', {
         method: 'POST',
@@ -217,6 +368,7 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: (target: Navig
       });
       const result = await response.json() as ApiPayload<ReviewPayload>;
       if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'No se pudo generar la revisión financiera.');
+      focusOverview.current = true;
       setPayload(result.data);
       setNotice(result.data.run.status === 'completed'
         ? 'Revisión generada: no quedan puntos pendientes de revisar.'
@@ -230,8 +382,9 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: (target: Navig
   }
 
   async function updateItem(item: ReviewItem, status: 'reviewed' | 'postponed'): Promise<void> {
-    if (!payload) return;
-    setActionError('');
+    if (!payload || loading || busyItem) return;
+    setBusyItem(item.findingId);
+    setActionError(null);
     setNotice('');
     try {
       const response = await fetch('/api/v1/reviews/periodic/' + encodeURIComponent(payload.run.id) + '/items', {
@@ -246,175 +399,101 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: (target: Navig
       });
       const result = await response.json() as ApiPayload<ReviewRun>;
       if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'No se pudo guardar el estado del punto de revisión.');
-      setPayload((current) => current ? { ...current, run: result.data! } : current);
+      focusReviewedItem(item.findingId);
+      const run = result.data;
+      setPayload((current) => current ? { ...current, run } : current);
       setNotice(status === 'reviewed' ? 'Punto marcado como revisado.' : 'Punto aplazado durante siete días.');
       await loadHistory();
     } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : 'No se pudo guardar el estado del punto de revisión.');
+      setActionError({ itemId: item.findingId, message: cause instanceof Error ? cause.message : 'No se pudo guardar el estado del punto de revisión.' });
+    } finally {
+      setBusyItem('');
     }
   }
 
   const findingsById = useMemo(() => new Map((payload?.findings ?? []).map((finding) => [finding.id, finding])), [payload]);
   const activeItems = payload?.run.items ?? [];
   const pendingCount = activeItems.filter((item) => item.status === 'pending').length;
-  const budgetFindings = payload?.findings.filter((finding) => finding.type === 'budget-overspend') ?? [];
-  const budgetIssues = payload?.budgetAssessment.overBudgetCategoryCount ?? 0;
-  const maximumBudgetUsage = budgetFindings.reduce<number | null>((maximum, finding) => {
-    const value = finding.metrics.percentUsed;
-    return typeof value === 'number' && Number.isFinite(value) ? Math.max(maximum ?? 0, value) : maximum;
-  }, null);
-  const goalProjections = payload?.goalAssessment.projections ?? [];
-  const projectedGoalProgress = goalProjections
-    .map((goal) => goal.projectedProgressPercent)
-    .filter((value): value is number => typeof value === 'number' && Number.isFinite(value));
-  const averageGoalProgress = projectedGoalProgress.length
-    ? projectedGoalProgress.reduce((sum, value) => sum + value, 0) / projectedGoalProgress.length
-    : null;
-  const upcoming = activeItems.filter((item) => item.findingType === 'commitment-upcoming' || item.findingType === 'recurring-candidate-upcoming').length;
-  const unclassified = payload?.summary.uncategorizedOutflowMinor ?? 0;
 
   return (
     <section className="content-section periodic-review-page" aria-labelledby="periodic-review-heading">
       <div className="section-heading">
         <div>
-          <p className="eyebrow">REVISIÓN GUIADA / DATOS LOCALES</p>
           <h2 id="periodic-review-heading">Revisión financiera periódica</h2>
-          <p className="page-subtitle">Un recorrido semanal o mensual por los cambios, compromisos y puntos que merecen atención. No ejecuta operaciones financieras.</p>
+          <p className="page-subtitle">Comprueba qué cambió en una semana o un mes y decide qué revisar ahora. No modifica tus movimientos ni presupuestos en Actual.</p>
         </div>
-        {payload ? <span className="date-badge">{pendingCount} pendientes</span> : null}
       </div>
 
+      <nav className="review-jump" aria-label="En esta revisión">
+        <a href="#account-scope-heading" onClick={() => document.getElementById('account-scope-heading')?.focus()}>Cambiar cuentas del análisis</a>
+        {payload ? <a href="#review-financial-summary" onClick={() => document.getElementById('review-financial-summary')?.focus()}>Ver resumen financiero</a> : null}
+        <a href="#review-history" onClick={() => document.getElementById('review-history')?.focus()}>Consultar historial</a>
+      </nav>
+
       <form className="filters-panel periodic-review-controls" onSubmit={(event) => { void startReview(event); }}>
-        <label className="field-label">Frecuencia
-          <select aria-label="Frecuencia de revisión" value={periodType} onChange={(event) => setPeriodType(event.currentTarget.value as 'weekly' | 'monthly')}>
+        <label className="field-label">Periodo de revisión
+          <select value={periodType} onChange={(event) => setPeriodType(event.currentTarget.value as 'weekly' | 'monthly')}>
             <option value="weekly">Semanal (lunes a domingo)</option>
             <option value="monthly">Mensual (mes natural)</option>
           </select>
         </label>
         <label className="field-label">Fecha de referencia
-          <input aria-label="Fecha de referencia de la revisión" type="date" value={anchorDate} max={todayLocal()} onChange={(event) => setAnchorDate(event.currentTarget.value)} required />
+          <input aria-label="Fecha de referencia de la revisión" type="date" aria-describedby="review-period-hint" value={anchorDate} max={todayLocal()} onChange={(event) => setAnchorDate(event.currentTarget.value)} required />
         </label>
         <div className="button-row">
-          <button className="button primary" type="submit" disabled={loading || !anchorDate}>
+          <button className="button primary" type="submit" disabled={loading || Boolean(busyItem) || !anchorDate}>
             {loading ? 'Generando revisión…' : payload ? 'Volver a generar' : 'Iniciar revisión'}
           </button>
         </div>
+        <p id="review-period-hint">La fecha indica qué semana o mes revisar. No programa revisiones automáticas.</p>
       </form>
 
       {notice ? <p className="form-alert success" role="status">{notice}</p> : null}
-      {actionError ? <p className="form-alert error" role="alert">{actionError}</p> : null}
-      {error ? <div className="notice notice-error" role="alert"><div><strong>No se ha podido generar la revisión</strong><p>{error}</p></div><button className="button secondary" type="button" onClick={() => { void startReview(); }}>Reintentar</button></div> : null}
+      {error ? <div className="notice notice-error" role="alert"><div><strong>No se ha podido generar la revisión</strong><p>{error}</p></div><button className="button secondary" type="button" disabled={loading || Boolean(busyItem)} onClick={() => { void startReview(); }}>Reintentar</button></div> : null}
       {loading ? <div className="loading-state" role="status"><span className="spinner" aria-hidden="true" /> Calculando el resumen y los hallazgos locales…</div> : null}
 
       {payload ? (
         <>
-          <article className="panel periodic-review-overview">
+          <article className="panel periodic-review-overview" aria-label="Periodo y progreso de la revisión">
             <div className="panel-heading">
-              <div><p className="eyebrow">CORTE Y CONTEXTO</p><h3>{payload.run.periodType === 'weekly' ? 'Revisión semanal' : 'Revisión mensual'} · {dateRange(payload.period.startDate, payload.period.endDate)}</h3></div>
+              <div><h3 ref={overviewHeading} tabIndex={-1}>{payload.run.periodType === 'weekly' ? 'Revisión semanal' : 'Revisión mensual'}</h3>
+                <p className="review-range">{dateRange(payload.period.startDate, payload.period.endDate)}</p></div>
               <span className="intelligence-review-state">{payload.run.status === 'completed' ? 'Revisión completada' : 'En curso'}</span>
             </div>
-            <div className="detail-grid">
-              <div className="detail-line"><span>Fecha de corte</span><strong>{formatCivilDate(payload.asOfDate)}</strong></div>
-              <div className="detail-line"><span>Zona horaria</span><strong>{payload.timeZone}</strong></div>
-              <div className="detail-line"><span>Divisa de análisis</span><strong>{payload.currency}</strong></div>
-              <div className="detail-line"><span>Ámbito de cuentas</span><strong>{payload.accountScope.label}</strong></div>
-              <div className="detail-line"><span>Generada</span><strong>{new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(payload.calculatedAt))}</strong></div>
-            </div>
-            {!payload.period.complete ? <p className="setting-hint">El periodo todavía no está cerrado. Los resultados son provisionales hasta {formatCivilDate(payload.period.scheduledEndDate)}.</p> : null}
+            <dl className="review-scope">
+              <div><dt>Fecha de corte</dt><dd>{formatCivilDate(payload.asOfDate)}</dd></div>
+              <div><dt>Divisa</dt><dd>{payload.currency}</dd></div>
+              <div><dt>Cuentas de esta revisión</dt><dd>{payload.accountScope.label}</dd></div>
+              <div><dt>Pendientes</dt><dd>{pendingCount} de {activeItems.length}</dd></div>
+            </dl>
+            <details className="review-method">
+              <summary>Cómo se hizo esta revisión</summary>
+              <p>La prioridad indica qué revisar primero, no la certeza. La revisión usa datos locales, no depende de la IA y registra solo tus decisiones. La comparación usa las fechas y la divisa que se muestran en el resumen.</p>
+              <p>Zona horaria del corte: {payload.timeZone}. Generada el {new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeStyle: 'short', timeZone: payload.timeZone }).format(new Date(payload.calculatedAt))}.</p>
+            </details>
+            {!payload.period.complete ? <p className="setting-hint">Periodo abierto. Los resultados son provisionales hasta {formatCivilDate(payload.period.scheduledEndDate)}.</p> : null}
           </article>
-
-          <div className="stats-grid periodic-review-stats">
-            <article className="stat-card positive"><p>Ingresos</p><strong>{formatMoney(payload.summary.incomeMinor, payload.currency)}</strong><span>Periodo comparable: {formatMoney(payload.comparison.summary.incomeMinor, payload.currency)}</span></article>
-            <article className="stat-card negative"><p>Gastos</p><strong>{formatMoney(payload.summary.expenseMinor, payload.currency)}</strong><span>Variación: {deltaText(payload.summary.expenseMinor, payload.comparison.summary.expenseMinor, payload.currency)}</span></article>
-            <article className={'stat-card ' + (payload.summary.savingsMinor >= 0 ? 'positive' : 'negative')}><p>Ahorro neto</p><strong>{formatMoney(payload.summary.savingsMinor, payload.currency)}</strong><span>Tasa de ahorro: {payload.summary.savingsRatePercent === null ? 'No disponible' : new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(payload.summary.savingsRatePercent) + ' %'}</span></article>
-            <article className="stat-card"><p>Puntos pendientes</p><strong>{pendingCount}</strong><span>{activeItems.length} puntos accionables identificados</span></article>
-          </div>
-
-          <div className="two-column periodic-review-secondary">
-            <article className="panel"><div className="panel-heading"><div><p className="eyebrow">PLANIFICACIÓN</p><h3>Presupuesto y objetivos</h3></div></div>
-              <div className="detail-line"><span>Evaluación presupuestaria</span><strong>{payload.budgetAssessment.available ? 'Evaluable' : 'No evaluable'}</strong></div>
-              {payload.budgetAssessment.available ? <>
-                <div className="detail-line"><span>Categorías con desviación</span><strong>{budgetIssues}</strong></div>
-                {maximumBudgetUsage !== null ? <div className="detail-line"><span>Mayor porcentaje de presupuesto consumido</span><strong>{new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(maximumBudgetUsage)} %</strong></div> : null}
-                <p className="setting-hint">{budgetIssues === 0 ? 'No se han detectado excesos en categorías con asignación positiva y datos comparables.' : payload.budgetAssessment.scope}</p>
-              </> : <p className="setting-hint">{payload.budgetAssessment.reason}</p>}
-              <div className="detail-line"><span>Objetivos con proyección</span><strong>{payload.goalAssessment.evaluatedGoalCount}</strong></div>
-              <div className="detail-line"><span>Objetivos proyectados en plazo / en riesgo</span><strong>{payload.goalAssessment.onTrackCount} / {payload.goalAssessment.atRiskCount}</strong></div>
-              <div className="detail-line"><span>Avance proyectado medio</span><strong>{averageGoalProgress === null ? 'No disponible' : new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(averageGoalProgress) + ' %'}</strong></div>
-              {goalProjections.length > 0 ? <div className="periodic-review-goals">
-                {goalProjections.map((goal) => <div className="detail-line" key={goal.findingId}><span>{goal.title}<small>{goal.targetDate ? 'Fecha objetivo: ' + formatCivilDate(goal.targetDate) : 'Proyección estimada'}</small></span><strong>{goal.projectedProgressPercent === null ? 'No disponible' : new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(goal.projectedProgressPercent) + ' %'}</strong></div>)}
-              </div> : null}
-              <div className="detail-line"><span>Compromisos y recurrencias próximos</span><strong>{upcoming}</strong></div>
-              <div className="detail-line"><span>Importe de salidas sin categoría</span><strong>{formatMoney(unclassified, payload.currency)}</strong></div>
-              <div className="detail-line"><span>Movimientos sin conversión</span><strong>{payload.summary.unconvertedTransactionCount}</strong></div>
-            </article>
-            <article className="panel"><div className="panel-heading"><div><p className="eyebrow">COMPARACIÓN</p><h3>Periodo anterior equivalente</h3></div></div>
-              <p className="setting-hint">{dateRange(payload.comparison.period.startDate, payload.comparison.period.endDate)}</p>
-              <div className="detail-line"><span>Ingresos</span><strong>{deltaText(payload.summary.incomeMinor, payload.comparison.summary.incomeMinor, payload.currency)}</strong></div>
-              <div className="detail-line"><span>Gastos</span><strong>{deltaText(payload.summary.expenseMinor, payload.comparison.summary.expenseMinor, payload.currency)}</strong></div>
-              <div className="detail-line"><span>Ahorro neto</span><strong>{deltaText(payload.summary.savingsMinor, payload.comparison.summary.savingsMinor, payload.currency)}</strong></div>
-              <div className="divider" />
-              <p className="eyebrow">ÚLTIMA REVISIÓN COMPARABLE</p>
-              {payload.comparisonToPreviousReview ? <>
-                <p className="setting-hint">{dateRange(payload.comparisonToPreviousReview.previousReview.startDate, payload.comparisonToPreviousReview.previousReview.endDate)} · {formatCivilDate(payload.comparisonToPreviousReview.previousReview.generatedAt.slice(0, 10))}</p>
-                <div className="detail-line"><span>Hallazgos nuevos</span><strong>{payload.comparisonToPreviousReview.newFindingCount}</strong></div>
-                <div className="detail-line"><span>Hallazgos repetidos</span><strong>{payload.comparisonToPreviousReview.repeatedFindingCount}</strong></div>
-                <div className="detail-line"><span>Hallazgos con evidencia cambiada</span><strong>{payload.comparisonToPreviousReview.changedEvidenceCount}</strong></div>
-                <div className="detail-line"><span>Ya no aparecen</span><strong>{payload.comparisonToPreviousReview.noLongerPresentCount}</strong></div>
-              </> : <p className="setting-hint">No existe una revisión anterior comparable, o el historial anterior no guardaba la identidad necesaria para una comparación demostrable.</p>}
-            </article>
-          </div>
 
           {payload.warnings.length > 0 ? <details className="intelligence-warnings" open><summary>Limitaciones y calidad de datos ({payload.warnings.length})</summary><ul>{payload.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></details> : null}
 
-          <div className="section-heading periodic-review-findings-heading"><div><p className="eyebrow">SIGUIENTES PASOS</p><h3>Qué conviene revisar</h3><p className="page-subtitle">Ordenados por prioridad determinista. Revisa la evidencia antes de decidir; el impacto puede ser desconocido.</p></div></div>
-          {activeItems.length === 0 ? <div className="empty-state"><span className="empty-symbol" aria-hidden="true">◇</span><h3>No hay puntos pendientes para este periodo</h3><p>No se han generado hallazgos accionables o ya están revisados, aplazados, esperados o descartados.</p></div> : (
+          <div className="section-heading periodic-review-findings-heading"><div><h3>Qué conviene revisar</h3><p className="page-subtitle">Consulta los datos de cada punto antes de marcarlo como revisado o aplazarlo.</p></div></div>
+          {activeItems.length === 0 ? <div className="empty-state"><span className="empty-symbol" aria-hidden="true" /><h3>No hay puntos pendientes para este periodo</h3><p>No hay hallazgos que requieran una decisión en esta revisión. Puedes consultar el resumen y las limitaciones.</p></div> : (
             <div className="intelligence-list">
               {activeItems.map((item) => {
                 const finding = findingsById.get(item.findingId);
-                if (!finding) return null;
-                return (
-                  <article className={'panel intelligence-card priority-' + finding.priority} key={item.findingId}>
-                    <div className="intelligence-card-heading"><div><div className="intelligence-badges">
-                      <span className={'intelligence-priority ' + finding.priority}>Prioridad {PRIORITY_LABELS[finding.priority]}</span>
-                      <span className="intelligence-confidence">{CONFIDENCE_LABELS[finding.confidence]}</span>
-                      <span className="intelligence-type">{TYPE_LABELS[finding.type]}</span>
-                    </div><h3>{finding.title}</h3><p className="intelligence-card-period">{dateRange(finding.period.startDate, finding.period.endDate)} · {finding.currency}</p></div>
-                    <span className="intelligence-review-state">{item.status === 'reviewed' ? 'Revisado' : item.status === 'postponed' ? 'Aplazado hasta ' + (item.postponedUntil ? formatCivilDate(item.postponedUntil) : 'fecha pendiente') : 'Pendiente'}</span></div>
-                    <p className="intelligence-explanation">{finding.explanation}</p>
-                    <div className="intelligence-impact"><span>Impacto asociado</span><strong>{findingAmount(finding)}</strong></div>
-                    <details className="intelligence-evidence" open><summary>Evidencia y regla</summary><dl>{finding.evidence.slice(0, 5).map((evidence, index) => <div key={evidence.label + '-' + index}><dt>{evidence.label}</dt><dd>{typeof evidence.value === 'number' && /importe|gasto|ingreso|presupuesto|saldo|brecha|exceso|mediana/i.test(evidence.label) ? formatMoney(evidence.value, finding.currency) : String(evidence.value)}</dd><small>{evidence.rule} · Fuente: {evidence.source}</small></div>)}</dl>
-                      <p className="intelligence-priority-reason"><strong>Por qué esta prioridad:</strong> {finding.priorityReason}</p>
-                    </details>
-                    {finding.limitations.length ? <details className="intelligence-limitations"><summary>Limitaciones ({finding.limitations.length})</summary><ul>{finding.limitations.map((limitation, index) => <li key={index}>{limitation}</li>)}</ul></details> : null}
-                    <div className="intelligence-actions">
-                      <button className="button secondary" type="button" onClick={() => onNavigate(finding.navigationTarget)}>Abrir detalle</button>
-                      {item.status === 'pending' ? <>
-                        <button className="button secondary" type="button" onClick={() => { void updateItem(item, 'reviewed'); }}>Marcar revisado</button>
-                        <button className="button secondary" type="button" onClick={() => { void updateItem(item, 'postponed'); }}>Aplazar 7 días</button>
-                      </> : null}
-                    </div>
-                  </article>
-                );
+                return finding ? <ReviewFinding key={item.findingId} item={item} finding={finding}
+                  disabled={loading || Boolean(busyItem)} saving={busyItem === item.findingId}
+                  error={actionError?.itemId === item.findingId ? actionError.message : ''}
+                  onNavigate={onNavigate} onUpdate={(entry, status) => { void updateItem(entry, status); }} /> : null;
               })}
             </div>
           )}
+          <ReviewFinancialSummary payload={payload} />
           <p className="section-footnote">Los movimientos sin categoría se muestran como agregado; el detalle se abre en Movimientos. Los traspasos internos se excluyen de ingresos y gastos. La revisión se puede regenerar sin IA y no cambia datos de Actual Budget.</p>
         </>
       ) : null}
 
-      <article className="panel periodic-review-history">
-        <div className="panel-heading"><div><p className="eyebrow">HISTORIAL LOCAL</p><h3>Revisiones anteriores</h3></div></div>
-        {historyLoading ? <p role="status" className="muted-copy">Cargando historial…</p> : null}
-        {!historyLoading && (history?.reviews.length ?? 0) === 0 ? <p className="muted-copy">Todavía no hay revisiones guardadas.</p> : null}
-        {history?.reviews.slice(0, 10).map((run) => (
-          <div className="detail-line periodic-review-history-row" key={run.id}>
-            <span>{run.periodType === 'weekly' ? 'Semanal' : 'Mensual'} · {dateRange(run.startDate, run.endDate)}<small>{formatCivilDate(run.generatedAt.slice(0, 10))} · {run.currency} · {run.accountScope.label}</small></span>
-            <strong>{run.status === 'completed' ? 'Completada' : run.items.filter((item) => item.status === 'pending').length + ' pendientes'}</strong>
-          </div>
-        ))}
-        <p className="section-footnote">El historial conserva únicamente metadatos de revisión e identificadores de hallazgos. No contiene transacciones ni conversaciones.</p>
-      </article>
+      <ReviewHistoryPanel history={history} loading={historyLoading} error={historyError} onRetry={() => { void loadHistory(); }} />
       <p className="section-footnote">La IA local es opcional y no participa en los cálculos ni en la priorización. No se realizan notificaciones en segundo plano, pagos ni cambios automáticos en el presupuesto.</p>
     </section>
   );

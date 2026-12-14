@@ -1,6 +1,6 @@
 # Revisión financiera periódica y guiada
 
-La revisión periódica (#72) reúne en un recorrido explícito el resumen de un periodo, la comparación temporal y los hallazgos que merece la pena comprobar. Está disponible en **Revisión financiera** y se genera bajo demanda; no crea tareas en segundo plano ni envía notificaciones.
+La revisión periódica reúne en un recorrido explícito el resumen de un periodo, la comparación temporal y los hallazgos que merece la pena comprobar. Está disponible en **Revisión financiera** y se genera bajo demanda; no crea tareas en segundo plano ni envía notificaciones. La fecha de referencia elige el periodo. Una vez generado, la pantalla muestra el contexto y los puntos que necesitan atención antes del resumen financiero.
 
 ## Periodos y fecha de corte
 
@@ -24,7 +24,7 @@ La confianza (observed, estimated, candidate, suggestion) distingue hechos obser
 
 ## Decisiones y persistencia
 
-Cada revisión tiene un ID, frecuencia, fechas, fecha de generación, divisa, ámbito y referencias a los hallazgos. Un punto puede marcarse como **revisado** o **aplazado** (siete días desde la interfaz). La revisión se completa cuando no quedan elementos pendientes. Se puede volver a generar el mismo periodo.
+Cada revisión tiene un ID, frecuencia, fechas, fecha de generación, divisa, ámbito y referencias a los hallazgos. Un punto puede marcarse como **revisado** o **aplazado** (siete días desde la interfaz). La revisión se completa cuando no quedan elementos pendientes. Puedes volver a generar el mismo periodo desde el selector. Si el cálculo falla, la revisión anterior sigue disponible con sus fechas y cuentas.
 
 Las decisiones de una revisión anterior se reaplican al regenerar solo cuando coinciden el periodo, divisa, modo y huella del conjunto de cuentas, identificador específico del hallazgo y huella completa de evidencia. Si cambia materialmente la evidencia, el punto vuelve a quedar pendiente. Los aplazamientos vencidos también vuelven a quedar pendientes. Así no se arrastra una decisión antigua sobre un hallazgo que ya cambió.
 
@@ -32,7 +32,7 @@ Cada hallazgo expone tres referencias distintas: `findingId` identifica el halla
 
 La pantalla compara además la última revisión anterior del mismo tipo, divisa y ámbito por `identityKey`: hallazgos nuevos, repetidos, con evidencia cambiada y que ya no aparecen. Una repetición con distinta `evidenceFingerprint` se cuenta como evidencia modificada. La comparación es de metadatos, no de snapshots financieros; no se guardan importes históricos ni movimientos duplicados.
 
-El almacén periodic-reviews.json reside en la partición del presupuesto activo en `APP_STATE_DIR` y usa esquema versionado (version: 1), validación estricta, límite de tamaño, escritura atómica, permisos locales restrictivos y serialización de escrituras concurrentes. Guarda únicamente fechas, IDs/tipos/huellas de hallazgos, estado, divisa, etiqueta de ámbito y una huella SHA-256 truncada del conjunto de cuentas. No conserva los IDs ni nombres de las cuentas en el historial. No guarda movimientos, importes transaccionales, descripciones, evidencia completa ni conversaciones. No es una fuente financiera ni permite modificar Actual Budget.
+El almacén periodic-reviews.json reside en la partición del presupuesto activo en `APP_STATE_DIR` y usa esquema versionado (version: 1), validación estricta, límite de tamaño, escritura atómica, permisos locales restrictivos y serialización de escrituras concurrentes. Guarda únicamente fechas, IDs/tipos/huellas de hallazgos, estado, divisa, etiqueta de ámbito y una huella SHA-256 truncada del conjunto de cuentas. No conserva una lista de IDs o nombres de cuentas; la etiqueta del ámbito es la que devuelve el análisis. No guarda movimientos, importes transaccionales, descripciones, evidencia completa ni conversaciones. No es una fuente financiera ni permite modificar Actual Budget.
 
 ## IA, privacidad y límites
 

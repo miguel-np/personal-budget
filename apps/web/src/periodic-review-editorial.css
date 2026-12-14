@@ -1,0 +1,34 @@
+.periodic-review-page .review-jump { display: flex; flex-wrap: wrap; column-gap: 1.15rem; }
+.periodic-review-page .review-jump a {
+  display: inline-flex; align-items: center; min-height: var(--target-size);
+  color: var(--signal-ink); font-size: .875rem; text-underline-offset: .22em;
+}
+.periodic-review-page .periodic-review-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.periodic-review-controls .button-row { margin: 0; }
+.periodic-review-controls > p { grid-column: 1 / -1; margin: 0; color: var(--signal-muted); font-size: .82rem; }
+.periodic-review-page :is(.periodic-review-overview, .periodic-review-history, .periodic-review-secondary .panel, .periodic-review-stats .stat-card),
+:root[data-theme="light"] .periodic-review-page :is(.periodic-review-overview, .periodic-review-history, .periodic-review-secondary .panel, .periodic-review-stats .stat-card) {
+  min-width: 0; background: var(--signal-paper); color: var(--signal-ink); border-color: var(--signal-border); box-shadow: none;
+}
+.periodic-review-page .panel-heading, .periodic-review-page .detail-line { flex-wrap: wrap; gap: .3rem .9rem; }
+.periodic-review-overview h3 { margin: 0; }
+.periodic-review-overview .review-range { margin: .25rem 0 0; color: var(--signal-muted); }
+.periodic-review-overview .setting-hint, .review-method p { margin: .5rem 0 0; color: var(--signal-muted); max-width: 67ch; }
+.periodic-review-page .review-scope {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  gap: .65rem 1rem; padding: .8rem 1rem; margin: .8rem 0 .45rem;
+  background: var(--signal-tint); border-radius: .6rem;
+}
+.review-scope dt { color: var(--signal-muted); font-size: .82rem; }
+.review-scope dd { margin: .15rem 0 0; font-size: .9rem; font-weight: 650; }
+.review-method { border-block-start: 1px solid var(--signal-border); margin-block-start: .65rem; }
+.review-method p { font-size: .875rem; line-height: 1.55; margin: 0 0 .65rem; }
+.periodic-review-page .periodic-review-findings-heading { margin: .4rem 0 0; }
+.review-subheading { margin: .55rem 0 0; }
+.periodic-review-stats.stats-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr)); margin: 0; }
+.periodic-review-page .periodic-review-stats .stat-card :is(p, span) { color: var(--signal-muted); }
+.periodic-review-page .periodic-review-stats .stat-card strong { color: var(--signal-ink); font-variant-numeric: tabular-nums; }
+.periodic-review-secondary.two-column { grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); margin: 0; }
+.periodic-review-page .periodic-review-history-row small { display: block; color: var(--signal-muted); margin-block-start: .25rem; }
+.periodic-review-page .button[aria-disabled="true"] { opacity: .65; cursor: not-allowed; }
+.periodic-review-page :is(h3, h4)[tabindex="-1"] { scroll-margin-block-start: 1rem; }

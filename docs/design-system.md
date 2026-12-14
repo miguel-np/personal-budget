@@ -89,3 +89,7 @@ El resumen distingue patrimonio, liquidez y valoraciones fechadas. Los elementos
 ## Inteligencia financiera
 
 Los filtros identifican periodo, cuentas y divisa antes de los resultados. Cada hallazgo distingue la prioridad de su grado de certeza y conserva la regla, la fuente y las limitaciones en el propio detalle. Cambiar el estado de revisión o clasificar un comercio no modifica movimientos ni presupuestos en Actual. Los ajustes de detección y la explicación de los criterios se abren cuando hacen falta; la revisión no depende de la IA local.
+
+## Revisión financiera
+
+La fecha de referencia elige una semana o un mes, no programa tareas. El periodo, el corte, las cuentas y la divisa preceden los puntos de revisión. Las decisiones y sus efectos se explican junto a los controles; el resumen y el historial quedan separados de los puntos que requieren atención. Un fallo al generar una revisión no borra el resultado anterior. El historial distingue metadatos de datos financieros y explica cuándo se conservan las decisiones al regenerar.

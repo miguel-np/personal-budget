@@ -631,7 +631,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     }));
   }
 
-  const lead = ['/', '/movements', '/planning', '/accounts', '/reports', '/patrimony', '/intelligence'].includes(route);
+  const lead = ['/', '/movements', '/planning', '/accounts', '/reports', '/patrimony', '/intelligence', '/review'].includes(route);
   const accountScopeControl = <AccountScopePanel accounts={accounts} accountScope={accountScope}
     accountScopeDraft={accountScopeDraft} setAccountScopeDraft={setAccountScopeDraft} accountScopeSaving={accountScopeSaving}
     accountScopeSaveError={accountScopeSaveError} accountScopeSaveNotice={accountScopeSaveNotice} saveAccountScope={saveAccountScope} />;
@@ -824,7 +824,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
               <Suspense fallback={<LoadingState />}><PlanningPanel currency={currency} /></Suspense>
             </>}
             {route === '/intelligence' && <Suspense fallback={<LoadingState />}><FinancialIntelligencePanel key={period.startDate + ':' + period.endDate} startDate={period.startDate} endDate={period.endDate} refreshKey={refreshKey} onNavigate={openFindingSource} /></Suspense>}
-            {route === '/review' && <Suspense fallback={<LoadingState />}><PeriodicReviewPanel onNavigate={(target) => navigateTo(target)} /></Suspense>}
+            {route === '/review' && <Suspense fallback={<LoadingState />}><PeriodicReviewPanel onNavigate={navigateTo} /></Suspense>}
             {route === '/goals' && <Suspense fallback={<LoadingState />}><GoalsPanel currency={currency} confirm={confirm} /></Suspense>}
             {route === '/patrimony' && <Suspense fallback={<LoadingState />}><WealthDocumentsPanel accounts={accounts} currency={currency} scopeRevision={refreshKey} /></Suspense>}
 
