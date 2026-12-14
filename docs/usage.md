@@ -15,7 +15,7 @@ Esta guía explica cómo orientarte en Personal Budget y cómo interpretar sus r
 
 ### Configuración guiada
 
-Si Actual ofrece varios presupuestos locales y ninguno está activo, elige uno y pulsa **Activar presupuesto**. Si no aparece ninguno, abre o sincroniza tu presupuesto en Actual Budget y vuelve a consultarlo.
+Si no hay un presupuesto activo, selecciona uno de los que Actual ofrece localmente y pulsa **Activar presupuesto**. Si no aparece ninguno, abre o sincroniza tu presupuesto en Actual Budget y vuelve a consultarlo.
 
 Comprueba el nombre del presupuesto activo y que Actual sigue siendo la fuente de verdad. Selecciona solo las cuentas que deban participar en el análisis y una divisa de presentación válida. La ventana histórica modifica el periodo inicial de los informes; no descarga datos ni cambia el presupuesto en Actual.
 
@@ -77,6 +77,7 @@ En **Planificación** puedes revisar posibles pagos recurrentes, sugerencias de 
 - Comprueba la evidencia de una sugerencia de categoría antes de aplicarla.
 - Lee los supuestos y advertencias de una previsión antes de utilizarla para planificar.
 - En el planificador de deudas, introduce manualmente el saldo, APR inicial y pago mínimo. Añade los cambios de APR con el mes efectivo y el porcentaje indicado por tu contrato; revisa el tipo que aparece en cada periodo del calendario. Selecciona una divisa y un importe adicional explícito. La aplicación no ejecuta pagos ni consulta índices de mercado.
+- Si un cargo único se añade a lo que debes, introduce su mes efectivo y su importe en la divisa de la deuda. No lo registres si ya está incluido en el saldo o si lo pagas aparte. El cargo se suma al saldo antes de calcular el interés. Consulta [cómo se aplican los cargos](debt-planner.md#cargos-únicos-añadidos-al-saldo).
 - Después de calcular una estrategia, puedes descargar el calendario visible en CSV o Excel. Comprueba la divisa, el método y los supuestos incluidos antes de utilizar o compartir el fichero.
 
 Una previsualización no escribe datos. Cuando una operación requiere confirmación, revisa el cambio antes de aplicarlo.
@@ -95,7 +96,7 @@ En **Patrimonio y documentos**, registra activos, pasivos, valoraciones y justif
 
 ### 9. Asistente e integraciones opcionales
 
-El **Asistente** requiere Ollama local y está desactivado por defecto. Si no lo has configurado, puedes utilizar las funciones financieras sin él.
+El **Asistente** es opcional. Selecciona un proveedor y un modelo disponibles para cada consulta. Para explicar resultados del presupuesto, usa una opción local: los datos financieros no salen del equipo. Si eliges un servicio externo para una pregunta general, revisa qué se enviará y confirma solo si el texto es público o sintético. No hay proveedor predeterminado; las funciones financieras funcionan sin IA.
 
 La investigación web es independiente y requiere consentimiento por consulta. MCP requiere un cliente compatible y expone herramientas de lectura/simulación. Lee [privacidad](privacy.md), [IA local](local-ai.md), [búsqueda web](web-search.md) y [MCP](mcp.md) antes de activarlos.
 
