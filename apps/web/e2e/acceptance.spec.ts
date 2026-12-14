@@ -51,22 +51,22 @@ test.beforeEach(async ({ request }) => { await request.post(fixtureApi + '/__tes
 
 test('dashboard loads synthetic finance figures and supports period changes', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 });
-  const browserErrors: string[] = [];
-  page.on('pageerror', (error) => browserErrors.push(error.message));
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Resumen financiero' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Cuentas incluidas' })).toBeVisible();
-  const dashboardHeading = page.getByRole('heading', { name: 'Balance del periodo' });
+  const balance = page.getByRole('heading', { name: 'Balance del periodo' });
   try {
-    await expect(dashboardHeading).toBeVisible();
+    await expect(balance).toBeVisible();
   } catch {
     const body = (await page.locator('body').innerText()).slice(0, 2_000);
-    throw new Error('Dashboard did not reach its loaded state. Visible UI: ' + body + '; browser errors: ' + browserErrors.join(' | '));
+    throw new Error('Dashboard did not reach its loaded state. Visible UI: ' + body + '; browser errors: ' + errors.join(' | '));
   }
   await expect(page.getByRole('heading', { name: 'Gastos por categoría' }).first()).toBeVisible();
-  await expect(page.locator('.summary-lead-flow > div').filter({ hasText: 'Ingresos' }).getByText(/4250,00/)).toBeVisible();
+  await expect(page.locator('.summary-lead-flow div').filter({ hasText: 'Ingresos' }).getByText(/4250,00/)).toBeVisible();
   await page.getByRole('button', { name: 'Año' }).click();
-  await expect(page.locator('input[type="number"]')).toBeVisible();
+  await expect(page.getByRole('spinbutton', { name: 'Selecciona un año' })).toBeVisible();
   await page.getByRole('button', { name: 'Mes' }).click();
   await expect(page.locator('input[type="month"]')).toBeVisible();
 });
@@ -484,7 +484,7 @@ test('analysis currency preference persists and is applied to dashboard display'
   const state = await (await request.get(fixtureApi + '/__test__/state')).json();
   expect(state.currencyPreferences.displayCurrency).toBe('GBP');
   await page.goto('/');
-  await expect(page.locator('.summary-lead-flow > div').filter({ hasText: 'Ingresos' }).getByText(/GBP/)).toBeVisible();
+  await expect(page.locator('.summary-lead-flow div').filter({ hasText: 'Ingresos' }).getByText(/GBP/)).toBeVisible();
 });
 
 test('desktop, tablet and mobile viewports avoid page-level horizontal overflow', async ({ page }) => {

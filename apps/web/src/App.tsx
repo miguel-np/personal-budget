@@ -1,3 +1,5 @@
+import { SummaryNavigation } from './SummaryNavigation.js';
+import { AccountScopePanel } from './AccountScopePanel.js';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { confirmPreferencesReset, type ConfirmFunction } from './settings-confirmations.js';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
@@ -626,63 +628,19 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     }));
   }
 
-  const accountScopeControl = (
-    <section className="panel account-scope-panel" aria-labelledby="account-scope-heading">
-      <div className="section-heading">
-        <div><p className="eyebrow">ÁMBITO GLOBAL DE ANÁLISIS</p><h2 id="account-scope-heading" tabIndex={-1}>Cuentas incluidas</h2></div>
-        <span className="date-badge">{accountScope?.label ?? 'Cargando ámbito…'}</span>
-      </div>
-      <p className="setting-hint">El ámbito se aplica a resumen, tendencias, informes, asistente y planificación. El filtro de Movimientos solo puede estrechar esta selección. Los presupuestos por categoría siguen siendo los del presupuesto completo de Actual.</p>
-      {accountScope?.warning ? <p className="form-alert error" role="alert">{accountScope.warning} Selecciona «Todas las cuentas abiertas» o guarda una selección válida para volver a habilitar los análisis.</p> : null}
-      <div className="account-scope-mode" role="radiogroup" aria-label="Modo del ámbito de cuentas">
-        <label className="check-field">
-          <input type="radio" name="account-scope-mode" checked={accountScopeDraft.mode === 'all'}
-            onChange={() => setAccountScopeDraft({ mode: 'all', accountIds: [] })} />
-          Todas las cuentas abiertas
-        </label>
-        <label className="check-field">
-          <input type="radio" name="account-scope-mode" aria-label="Seleccionar cuentas" checked={accountScopeDraft.mode === 'selected'}
-            onChange={() => setAccountScopeDraft((previous) => ({ mode: 'selected', accountIds: previous.mode === 'selected' ? previous.accountIds : [] }))} />
-          Seleccionar cuentas
-        </label>
-      </div>
-      {accountScopeDraft.mode === 'selected' ? (
-        <div className="account-scope-options" role="group" aria-label="Cuentas seleccionadas para análisis">
-          {accounts.filter((account) => !account.closed).length === 0
-            ? <p className="muted-copy">No hay cuentas abiertas disponibles.</p>
-            : accounts.filter((account) => !account.closed).map((account) => (
-              <label className="check-field" key={account.id}>
-                <input type="checkbox" checked={accountScopeDraft.accountIds.includes(account.id)}
-                  onChange={(event) => {
-                    const checked = event.currentTarget.checked;
-                    const openIds = accounts.filter((candidate) => !candidate.closed).map((candidate) => candidate.id);
-                    setAccountScopeDraft((previous) => {
-                      const validIds = previous.accountIds.filter((id) => openIds.includes(id));
-                      const ids = checked
-                        ? [...validIds.filter((id) => id !== account.id), account.id]
-                        : validIds.filter((id) => id !== account.id);
-                      return { mode: 'selected', accountIds: ids };
-                    });
-                  }} />
-                {account.name}
-              </label>
-            ))}
-          {accountScopeDraft.accountIds.length === 0 ? <p className="setting-hint">No hay cuentas seleccionadas; los totales serán cero hasta seleccionar alguna.</p> : null}
-        </div>
-      ) : null}
-      <div className="button-row">
-        <button className="button primary" type="button" disabled={accountScopeSaving}
-          onClick={() => { void saveAccountScope(); }}>
-          {accountScopeSaving ? 'Guardando…' : 'Guardar ámbito'}
-        </button>
-        <button className="button secondary" type="button" disabled={accountScopeSaving}
-          onClick={() => setAccountScopeDraft({ mode: 'all', accountIds: [] })}>
-          Restablecer todas las cuentas
-        </button>
-      </div>
-      {accountScopeSaveError ? <p role="alert" className="form-alert error">{accountScopeSaveError}</p> : null}
-      {accountScopeSaveNotice ? <p role="status" className="form-alert success">{accountScopeSaveNotice}</p> : null}
-    </section>
+  const accountScopeControl = <AccountScopePanel accounts={accounts} accountScope={accountScope}
+    accountScopeDraft={accountScopeDraft} setAccountScopeDraft={setAccountScopeDraft} accountScopeSaving={accountScopeSaving}
+    accountScopeSaveError={accountScopeSaveError} accountScopeSaveNotice={accountScopeSaveNotice} saveAccountScope={saveAccountScope} />;
+
+  const navigation = (
+    <nav id="app-navigation" className="nav-list" aria-label="Secciones de la aplicación">
+      {NAV_ITEMS.map((item) => (
+        <a className={'nav-item' + (item.href === route ? ' active' : '')} href={item.href} onClick={(event) => navigate(event, item.href)}
+          aria-current={item.href === route ? 'page' : undefined} key={item.href}>
+          <span className="nav-icon"><NavigationIcon name={item.icon} /></span><span>{item.label}</span>
+        </a>
+      ))}
+    </nav>
   );
 
   return (
@@ -693,14 +651,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
           <span className="brand-mark" aria-hidden="true">pb</span>
           <span><strong>personal-budget</strong><small>FINANZAS LOCALES</small></span>
         </a>
-        <nav className="nav-list" aria-label="Secciones de la aplicación">
-          {NAV_ITEMS.map((item) => (
-            <a className={'nav-item' + (item.href === route ? ' active' : '')} href={item.href} onClick={(event) => navigate(event, item.href)}
-              aria-current={item.href === route ? 'page' : undefined} key={item.href}>
-              <span className="nav-icon"><NavigationIcon name={item.icon} /></span><span>{item.label}</span>
-            </a>
-          ))}
-        </nav>
+        <SummaryNavigation key={route}>{navigation}</SummaryNavigation>
         <div className="sidebar-footer">
           <span className={'connection-indicator ' + connection} aria-hidden="true" />
           <span><strong>{connection === 'connected' ? 'Conexión local' : connection === 'checking' ? 'Comprobando' : connection === 'unconfigured' ? 'Sin presupuesto' : 'Sin conexión'}</strong>
@@ -730,7 +681,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
             {(route !== '/' || accountScope?.warning) ? accountScopeControl : null}
             {route === '/movements' && movementOperationNotice ? <p className="form-alert success" role="status">{movementOperationNotice}</p> : null}
             {(route === '/' || route === '/reports' || route === '/movements') && (
-              <PeriodPanel mode={mode} anchor={anchor} customStart={customStart} customEnd={customEnd} period={period}
+              <PeriodPanel compact={route === '/'} locale={appPreferences.locale} mode={mode} anchor={anchor} customStart={customStart} customEnd={customEnd} period={period}
                 updateMode={updateMode} setAnchor={setAnchor} setCustomStart={setCustomStart} setCustomEnd={setCustomEnd} setPage={setPage} />
             )}
 

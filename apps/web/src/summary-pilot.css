@@ -137,3 +137,64 @@
   .summary-shell .period-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .summary-shell .period-modes .mode-button { min-width: 0; padding-inline: 5px; }
 }
+.summary-shell .period-modes .mode-button:not(.selected):hover,
+.summary-shell .summary-overview .text-button:hover { background: var(--summary-canvas); color: var(--summary-ink); }
+.summary-shell .account-scope-panel .button.primary {
+  background: #294b48;
+  border-color: #42605d;
+  color: #e7f2eb;
+}
+.summary-shell .account-scope-panel .button.primary:hover:not(:disabled) { background: #365e57; }
+.summary-shell .account-scope-panel .check-field { accent-color: #55a688; }
+.summary-shell .period-panel :focus-visible,
+.summary-shell .account-scope-panel :focus-visible,
+.summary-shell .summary-overview .text-button:focus-visible { outline-color: var(--summary-ink); }
+.summary-period-disclosure {
+  background: var(--summary-paper);
+  border: 1px solid var(--summary-border);
+  border-radius: var(--radius-lg);
+  margin-bottom: var(--space-4);
+  padding-inline: var(--space-3);
+}
+.summary-period-disclosure > summary {
+  min-height: var(--target-size);
+  padding-block: 8px;
+  color: var(--summary-muted);
+  cursor: pointer;
+}
+.summary-period-disclosure > summary strong { display: block; color: var(--summary-ink); padding-top: 2px; }
+.summary-period-disclosure > summary:focus-visible { outline: 3px solid var(--summary-ink); outline-offset: 2px; }
+.summary-period-disclosure[open] > .period-panel { margin: 0 0 var(--space-3); }
+.summary-navigation { min-width: 0; }
+.summary-menu-toggle { display: none; }
+@media (max-width: 600px) {
+  .summary-shell .summary-menu-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: var(--target-size);
+    border: 1px solid #638680;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: #e7f2eb;
+    padding-inline: var(--space-3);
+    margin-block-start: 8px;
+    margin-block-end: 6px;
+    font: inherit;
+    cursor: pointer;
+  }
+  .summary-shell .summary-menu-toggle:hover,
+  .summary-shell .summary-menu-toggle[aria-expanded="true"] { background: #294b48; }
+  .summary-shell .summary-menu-toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .summary-shell .summary-menu-toggle[aria-expanded="true"] + .nav-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    overflow: visible;
+  }
+  .summary-shell .summary-menu-toggle[aria-expanded="true"] + .nav-list .nav-item {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
