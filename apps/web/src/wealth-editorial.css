@@ -1,0 +1,66 @@
+.wealth-documents {
+  --wealth-paper: #183032;
+  --wealth-tint: #142628;
+  --wealth-ink: #e7f2eb;
+  --wealth-muted: #b6ccc3;
+  --wealth-border: #42605d;
+}
+:root[data-theme="light"] .wealth-documents {
+  --wealth-paper: #fbfcf6;
+  --wealth-tint: #f0f3e9;
+  --wealth-ink: #173231;
+  --wealth-muted: #425e56;
+  --wealth-border: #becfc3;
+}
+.wealth-documents > .section-heading { align-items: end; flex-wrap: wrap; gap: .55rem 1rem; margin-block-end: 0; }
+.wealth-documents > .section-heading h2 {
+  font: 500 1.9rem/1.12 Georgia, "Times New Roman", serif;
+  color: var(--wealth-ink);
+}
+.wealth-documents > .section-context { color: var(--wealth-muted); max-width: 67ch; margin: 0; }
+.wealth-documents .wealth-jump { display: flex; flex-wrap: wrap; column-gap: .9rem; }
+.wealth-documents .wealth-jump a {
+  display: inline-flex; align-items: center; min-height: var(--target-size);
+  color: var(--wealth-ink); padding-inline: .15rem; font-size: .875rem; text-underline-offset: .22em;
+}
+.wealth-documents .panel,
+:root[data-theme="light"] .wealth-documents .panel {
+  background: var(--wealth-paper); color: var(--wealth-ink); border-color: var(--wealth-border); box-shadow: none;
+}
+.wealth-documents .wealth-breakdown .stat-card {
+  background: var(--wealth-tint); color: var(--wealth-ink); border-color: var(--wealth-border); box-shadow: none;
+}
+.wealth-documents :is(.wealth-coverage-date, .wealth-asset-card p, .local-document-card p, .section-footnote) { color: var(--wealth-muted); }
+.wealth-documents .wealth-coverage-date { margin-block: .35rem 0; }
+.wealth-documents .wealth-net-worth { overflow-wrap: anywhere; }
+.wealth-documents .panel-heading { flex-wrap: wrap; gap: .55rem 1rem; }
+.wealth-documents h3 { margin: 0; font-size: 1.05rem; }
+.wealth-documents details > summary {
+  display: list-item; align-content: center; min-height: var(--target-size);
+  width: fit-content; color: var(--wealth-ink); font-size: .875rem; font-weight: 650; cursor: pointer;
+}
+.wealth-documents details > summary:hover { text-decoration: underline; }
+.wealth-documents .wealth-asset-card, .wealth-documents .local-document-card {
+  background: var(--wealth-tint); border-color: var(--wealth-border);
+}
+.wealth-documents .wealth-row-details { border-block: 1px solid var(--wealth-border); }
+.wealth-documents .wealth-row-details > :last-child { margin-block-end: .6rem; }
+.wealth-documents :is(.check-field, .field-label) { color: var(--wealth-ink); }
+.wealth-documents .wealth-asset-title > strong { min-width: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.wealth-documents .button { white-space: normal; }
+.wealth-documents input[type=file] { min-width: 0; }
+.wealth-documents h3[tabindex="-1"] { scroll-margin-block-start: 1rem; }
+@media (min-width: 1001px) {
+  .wealth-documents .wealth-management-grid { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+}
+@media (max-width: 620px) {
+  .wealth-documents > .section-heading h2 { font-size: 1.6rem; }
+  .wealth-documents .wealth-jump { column-gap: .7rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .wealth-documents .wealth-row-details[open] { animation: wealth-details 160ms ease-out; }
+  @keyframes wealth-details { from { border-color: var(--wealth-muted); } to { border-color: var(--wealth-border); } }
+}
+.wealth-documents .button.danger { color: #ffcabf; }
+.wealth-documents .button.danger:disabled { color: var(--wealth-muted); }
+:root[data-theme="light"] .wealth-documents .button.danger:not(:disabled) { color: #842b24; }

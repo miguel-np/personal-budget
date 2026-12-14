@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
-import { FeedbackMessage, LoadingState } from './AsyncStates.js';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
+import { formatCivilDate } from './finance-format.js';
+import './wealth-editorial.css';
 import { useConfirm } from './ConfirmDialog.js';
 import { downloadTextFile, exportDateStamp } from './export-utils.js';
 
@@ -117,7 +119,28 @@ function formatSize(bytes: number): string {
   return bytes < 1024 * 1024 ? Math.ceil(bytes / 1024) + ' KiB' : (bytes / (1024 * 1024)).toFixed(1) + ' MiB';
 }
 
-export function WealthDocumentsPanel({ accounts, currency }: { accounts: readonly Account[]; currency: string }) {
+function documentCountLabel(count: number): string {
+  return count + (count === 1 ? ' visible' : ' visibles');
+}
+
+function WealthHeadline({ summary }: { summary: WealthSummary | null }) {
+  if (!summary) return <article className="panel"><h3>Patrimonio consolidado no disponible</h3><p>El cálculo necesita saldos clasificados y valoraciones externas vigentes que puedan convertirse a la divisa de análisis.</p></article>;
+  return (
+        <article className="panel wealth-summary" aria-labelledby="wealth-summary-heading">
+          <div className="panel-heading"><div><h3 id="wealth-summary-heading">Patrimonio neto en {summary.currency}</h3><p className="wealth-coverage-date">Valorado a {formatCivilDate(summary.asOfDate)}</p></div><span className="status-chip">{summary.status === 'available' ? 'Cobertura completa' : 'Cobertura incompleta'}</span></div>
+          <strong className="wealth-net-worth">{money(summary.netWorthMinor, summary.currency)}</strong>
+          <div className="stats-grid wealth-breakdown">
+            <article className="stat-card"><p>Actual Budget</p><strong>{money(summary.actual.netWorthMinor, summary.currency)}</strong><span>{summary.actual.accountCount} cuentas consideradas</span></article>
+            <article className="stat-card"><p>Activos externos</p><strong>{money(summary.external.assetsMinor, summary.currency)}</strong><span>Valoraciones recientes convertibles</span></article>
+            <article className="stat-card"><p>Pasivos externos</p><strong>{money(summary.external.liabilitiesMinor, summary.currency)}</strong><span>Deudas y obligaciones manuales</span></article>
+          </div>
+          <p className="section-footnote">La liquidez se presenta separada del patrimonio: efectivo externo identificado {money(summary.liquidity.cashLikeExternalMinor, summary.currency)}. No se considera dinero disponible para gastar ni se infiere rentabilidad.</p>
+          {summary.warnings.length ? <ul className="warning-list">{summary.warnings.map((item) => <li key={item}>{item}</li>)}</ul> : null}
+        </article>
+  );
+}
+
+export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { accounts: readonly Account[]; currency: string; scopeRevision: number }) {
   const { confirm } = useConfirm();
   const [wealth, setWealth] = useState<WealthData | null>(null);
   const [summary, setSummary] = useState<WealthSummary | null>(null);
@@ -127,13 +150,15 @@ export function WealthDocumentsPanel({ accounts, currency }: { accounts: readonl
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [includeArchived, setIncludeArchived] = useState(false);
+  const [includeArchivedDocuments, setIncludeArchivedDocuments] = useState(false);
+  const loadRevision = useRef(0);
+  const [wealthUnavailable, setWealthUnavailable] = useState(false);
+  const [documentsUnavailable, setDocumentsUnavailable] = useState(false);
   const [assetName, setAssetName] = useState('');
   const [assetKind, setAssetKind] = useState<WealthKind>('investment_portfolio');
   const [assetCurrency, setAssetCurrency] = useState(currency);
   const [assetAccount, setAssetAccount] = useState('');
   const [assetDescription, setAssetDescription] = useState('');
-  const [valuationAmount, setValuationAmount] = useState('');
-  const [valuationDate, setValuationDate] = useState(new Date().toISOString().slice(0, 10));
   const [selectedFiles, setSelectedFiles] = useState<FileList | null>(null);
   const [documentName, setDocumentName] = useState('');
   const [documentDate, setDocumentDate] = useState('');
@@ -145,23 +170,24 @@ export function WealthDocumentsPanel({ accounts, currency }: { accounts: readonl
   const [includeDocumentFiles, setIncludeDocumentFiles] = useState(false);
 
   const load = useCallback(async () => {
+    const revision = ++loadRevision.current;
     setLoading(true);
     setError('');
-    try {
-      const [nextWealth, nextDocuments] = await Promise.all([
-        request<WealthData>('/api/v1/wealth'),
-        request<LocalDocument[]>('/api/v1/documents?includeArchived=true'),
-      ]);
-      setWealth(nextWealth);
-      setDocuments(nextDocuments);
-      try { setSummary(await request<WealthSummary>('/api/v1/wealth/summary')); }
-      catch { setSummary(null); }
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'No se pudieron cargar los datos patrimoniales y documentales.');
-    } finally { setLoading(false); }
+    const [nextWealth, nextDocuments, nextSummary] = await Promise.allSettled([
+      request<WealthData>('/api/v1/wealth'),
+      request<LocalDocument[]>('/api/v1/documents?includeArchived=true'),
+      request<WealthSummary>('/api/v1/wealth/summary'),
+    ]);
+    if (revision !== loadRevision.current) return;
+    setWealth(nextWealth.status === 'fulfilled' ? nextWealth.value : null);
+    setWealthUnavailable(nextWealth.status === 'rejected');
+    setDocuments(nextDocuments.status === 'fulfilled' ? nextDocuments.value : []);
+    setDocumentsUnavailable(nextDocuments.status === 'rejected');
+    setSummary(nextSummary.status === 'fulfilled' ? nextSummary.value : null);
+    setLoading(false);
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { void load(); }, [load, scopeRevision]);
 
   const activeAssets = useMemo(() => (wealth?.assets ?? []).filter((asset) => includeArchived || asset.status === 'active'), [wealth, includeArchived]);
   const openAccounts = useMemo(() => accounts.filter((account) => !account.closed), [accounts]);
@@ -189,17 +215,21 @@ export function WealthDocumentsPanel({ accounts, currency }: { accounts: readonl
     finally { setBusy(false); }
   }
   async function saveValuation(event: FormEvent<HTMLFormElement>, asset: WealthAsset) {
-    event.preventDefault(); setBusy(true); setError(''); setNotice('');
+    event.preventDefault();
+    const form = event.currentTarget;
+    const draft = new FormData(form);
+    const rawAmount = String(draft.get('amount') ?? '').trim();
+    setBusy(true); setError(''); setNotice('');
     try {
-      const parsed = Number(valuationAmount.replace(',', '.'));
+      const parsed = rawAmount ? Number(rawAmount.replace(',', '.')) : NaN;
       if (!Number.isFinite(parsed) || parsed < 0) throw new Error('Introduce un importe no negativo.');
       const fraction = new Intl.NumberFormat('en-US', { style: 'currency', currency: asset.currency }).resolvedOptions().maximumFractionDigits ?? 2;
       const amountMinor = Math.round(parsed * (10 ** fraction));
       if (!Number.isSafeInteger(amountMinor)) throw new Error('El importe supera el rango admitido.');
       await mutate('/api/v1/wealth/assets/' + asset.id + '/valuations', 'POST', {
-        valuedAt: valuationDate, amountMinor, currency: asset.currency, source: 'manual',
+        valuedAt: draft.get('date'), amountMinor, currency: asset.currency, source: 'manual',
       });
-      setValuationAmount(''); setNotice('Snapshot de valoración añadido. El historial anterior se conserva.');
+      form.reset(); setNotice('Valoración guardada. El historial anterior se conserva.');
       await load();
     } catch (caught) { setError(caught instanceof Error ? caught.message : 'No se pudo guardar la valoración.'); }
     finally { setBusy(false); }
@@ -320,7 +350,7 @@ export function WealthDocumentsPanel({ accounts, currency }: { accounts: readonl
     event.preventDefault(); setBusy(true); setError(''); setNotice('');
     try {
       if (datasets.length === 0) throw new Error('Selecciona al menos un conjunto de datos.');
-      const query = new URLSearchParams({ datasets: datasets.join(','), includeDocumentFiles: includeDocumentFiles ? 'true' : 'false', ...(datasets.includes('budgets') ? { budgetMonths: budgetMonth } : {}) });
+      const query = new URLSearchParams({ datasets: datasets.join(','), includeDocumentFiles: datasets.includes('documents') && includeDocumentFiles ? 'true' : 'false', ...(datasets.includes('budgets') ? { budgetMonths: budgetMonth } : {}) });
       const response = await fetch('/api/v1/portable-export?' + query.toString(), { headers: { Accept: 'application/json' } });
       if (!response.ok) {
         const payload = await response.json().catch(() => ({})) as ApiPayload<unknown>;
@@ -332,38 +362,42 @@ export function WealthDocumentsPanel({ accounts, currency }: { accounts: readonl
     } catch (caught) { setError(caught instanceof Error ? caught.message : 'No se pudo exportar el estado local.'); }
     finally { setBusy(false); }
   }
-  const selectedDocumentCount = documents.filter((item) => includeArchived || !item.archivedAt).length;
+  const visibleDocuments = documents.filter((item) => includeArchivedDocuments || !item.archivedAt);
+  const selectedDocumentCount = visibleDocuments.length;
+  const today = new Date().toISOString().slice(0, 10);
+
+  function changeLink(id: string, field: 'transactionId' | 'accountId' | 'transactionDate', value: string) {
+    setLinkDrafts((old) => ({ ...old, [id]: { transactionId: '', accountId: '', transactionDate: '', ...old[id], [field]: value } }));
+  }
+
+  function changeDataset(id: PortableDataset, checked: boolean) {
+    setDatasets((current) => checked ? [...current, id] : current.filter((item) => item !== id));
+    if (id === 'documents' && !checked) setIncludeDocumentFiles(false);
+  }
 
   return (
     <section className="content-section wealth-documents" aria-labelledby="wealth-documents-heading">
       <div className="section-heading">
-        <div><p className="eyebrow">GESTIÓN PATRIMONIAL · PORTABILIDAD LOCAL</p><h2 id="wealth-documents-heading">Patrimonio y justificantes</h2></div>
-        <span className="date-badge">{selectedDocumentCount} justificantes</span>
+        <div><h2 id="wealth-documents-heading">Patrimonio y justificantes</h2></div>
+        <span className="date-badge">Datos locales</span>
       </div>
-      <p className="section-context">Actual Budget sigue siendo la fuente de verdad de cuentas y movimientos. Esta sección añade valoraciones externas fechadas y documentos locales vinculados, sin crear movimientos ni sincronizar datos fuera del equipo.</p>
-      {error ? <FeedbackMessage tone="error" title="No se ha podido cargar el patrimonio y los justificantes"
-        action={<button type="button" className="button secondary" onClick={() => { void load(); }}>Reintentar</button>}>{error}</FeedbackMessage> : null}
+      <p className="section-context">Consulta qué cuenta en tu patrimonio, registra valoraciones y guarda justificantes en este equipo. Estas acciones no crean movimientos en Actual Budget.</p>
+      <nav className="wealth-jump" aria-label="En esta página">
+        {wealth ? <a href="#wealth-register-heading">Ir al inventario</a> : null}<a href="#wealth-documents-list-heading">Ir a justificantes</a>
+        <a href="#wealth-export-heading">Ir a exportar</a><a href="#account-scope-heading">Cambiar cuentas del análisis</a>
+      </nav>
+      {error ? <FeedbackMessage tone="error" title="No se ha podido completar la operación">{error}</FeedbackMessage> : null}
       {notice ? <FeedbackMessage tone="success">{notice}</FeedbackMessage> : null}
       {loading ? <LoadingState message="Cargando patrimonio y justificantes locales…" /> : null}
 
-      {!loading && summary ? (
-        <article className="panel wealth-summary" aria-labelledby="wealth-summary-heading">
-          <div className="panel-heading"><div><p className="eyebrow">PATRIMONIO CONSOLIDADO · {summary.asOfDate}</p><h3 id="wealth-summary-heading">Patrimonio neto en {summary.currency}</h3></div><span className="status-chip">{summary.status === 'available' ? 'Cobertura completa' : 'Cobertura incompleta'}</span></div>
-          <strong className="wealth-net-worth">{money(summary.netWorthMinor, summary.currency)}</strong>
-          <div className="stats-grid wealth-breakdown">
-            <article className="stat-card"><p>Actual Budget</p><strong>{money(summary.actual.netWorthMinor, summary.currency)}</strong><span>{summary.actual.accountCount} cuentas consideradas</span></article>
-            <article className="stat-card"><p>Activos externos</p><strong>{money(summary.external.assetsMinor, summary.currency)}</strong><span>Valoraciones recientes convertibles</span></article>
-            <article className="stat-card"><p>Pasivos externos</p><strong>{money(summary.external.liabilitiesMinor, summary.currency)}</strong><span>Deudas y obligaciones manuales</span></article>
-          </div>
-          <p className="section-footnote">La liquidez se presenta separada del patrimonio: efectivo externo identificado {money(summary.liquidity.cashLikeExternalMinor, summary.currency)}. No se considera dinero disponible para gastar ni se infiere rentabilidad.</p>
-          {summary.warnings.length ? <ul className="warning-list">{summary.warnings.map((item) => <li key={item}>{item}</li>)}</ul> : null}
-        </article>
-      ) : !loading ? <article className="panel"><h3>Patrimonio consolidado no disponible</h3><p>El resumen requiere saldos de Actual y clasificación explícita de activo/pasivo, además de valoraciones externas vigentes y convertibles. El registro externo y los justificantes siguen disponibles.</p></article> : null}
+      {!loading ? <WealthHeadline summary={summary} /> : null}
 
+      {wealthUnavailable ? <FeedbackMessage tone="error" title="No se ha podido cargar el inventario" action={<button className="button secondary" type="button" onClick={() => { void load(); }}>Reintentar inventario</button>}>Los justificantes se cargan por separado.</FeedbackMessage> : null}
       {wealth ? (
         <>
           <article className="panel wealth-settings">
-            <div className="panel-heading"><div><p className="eyebrow">CALIDAD Y COBERTURA</p><h3>Clasificación y vigencia</h3></div></div>
+            <h3>Clasificación y vigencia</h3>
+            <details><summary>Configurar qué cuenta en el patrimonio</summary>
             <p>Clasifica cada cuenta de Actual explícitamente. No se deduce la naturaleza patrimonial por el nombre ni por el signo del saldo.</p>
             <div className="wealth-account-classifications">
               {openAccounts.map((account) => (
@@ -386,11 +420,34 @@ export function WealthDocumentsPanel({ accounts, currency }: { accounts: readonl
               const include = document.querySelector<HTMLInputElement>('#wealth-offbudget')?.checked ?? wealth.settings.includeOffBudgetAccounts;
               void saveSettings(stale, include);
             }}>Guardar cobertura</button></div>
+            </details>
           </article>
 
           <div className="wealth-management-grid">
             <article className="panel">
-              <div className="panel-heading"><div><p className="eyebrow">REGISTRO MANUAL</p><h3>Añadir activo o pasivo externo</h3></div></div>
+              <div className="panel-heading"><h3 id="wealth-register-heading" tabIndex={-1}>Activos y pasivos externos ({activeAssets.length})</h3><label className="check-field"><input type="checkbox" checked={includeArchived} onChange={(event) => setIncludeArchived(event.currentTarget.checked)} /> Mostrar archivados</label></div>
+              {activeAssets.length ? <div className="wealth-asset-list">{activeAssets.map((asset) => {
+                const valuation = latest(asset);
+                const liability = ['loan', 'mortgage', 'other_liability'].includes(asset.kind);
+                return <article className="wealth-asset-card" key={asset.id}>
+                  <div className="wealth-asset-title"><div><h4>{asset.name}</h4><p>{liability ? 'Pasivo externo' : 'Activo externo'} · {asset.status === 'active' ? 'Vigente' : 'Archivado'}</p></div><strong>{valuation ? money(valuation.amountMinor, asset.currency) : 'Sin valoración'}</strong></div>
+                  <p>{WEALTH_KINDS.find((kind) => kind.value === asset.kind)?.label} · {valuation ? 'Valorado el ' + valuation.valuedAt : 'Añade una valoración fechada'}{asset.actualAccountId ? ' · Referenciado en Actual (excluido del total)' : ''}</p>
+                  {asset.description ? <p>{asset.description}</p> : null}
+                  {asset.valuations.length > 1 ? <details><summary>Historial de {asset.valuations.length} valoraciones</summary><ul>{[...asset.valuations].sort((a,b)=>b.valuedAt.localeCompare(a.valuedAt)).map((item)=><li key={item.id}>{item.valuedAt} · {money(item.amountMinor,item.currency)} · {item.source}</li>)}</ul></details> : null}
+                  {asset.status === 'active' && !asset.actualAccountId ? <details className="wealth-row-details">
+                    <summary>Añadir valoración</summary>
+                    <form className="wealth-valuation-form" aria-label={'Valoración de ' + asset.name} onSubmit={(event) => { void saveValuation(event, asset); }}>
+                      <label className="field-label">Importe ({asset.currency})<input name="amount" required inputMode="decimal" disabled={busy} placeholder="0,00" /></label>
+                      <label className="field-label">Fecha de valoración<input name="date" required type="date" max={today} defaultValue={today} disabled={busy} /></label>
+                      <button className="button secondary" type="submit" disabled={busy}>Guardar valoración</button>
+                    </form>
+                  </details> : null}
+                  <div className="button-row"><button className="button secondary" type="button" disabled={busy} onClick={()=>{void archiveAsset(asset);}}>{asset.status === 'active' ? 'Archivar' : 'Reactivar'}</button><button className="button danger" type="button" disabled={busy} onClick={()=>{void removeAsset(asset);}}>Eliminar historial</button></div>
+                </article>;
+              })}</div> : <p className="muted-copy">No hay elementos externos en esta vista. Las cuentas de Actual se gestionan y concilian en Cuentas.</p>}
+            </article>
+            <article className="panel">
+              <h3>Añadir activo o pasivo externo</h3>
               <p>Registra solo elementos que no estén ya representados en una cuenta de Actual. Si vinculas una cuenta existente como referencia, se excluye automáticamente del cálculo para evitar duplicidades.</p>
               <form onSubmit={(event) => { void saveAsset(event); }}>
                 <label className="field-label">Nombre<input required maxLength={120} value={assetName} onChange={(event) => setAssetName(event.currentTarget.value)} /></label>
@@ -401,32 +458,14 @@ export function WealthDocumentsPanel({ accounts, currency }: { accounts: readonl
                 <button className="button primary" type="submit" disabled={busy}>Guardar elemento</button>
               </form>
             </article>
-            <article className="panel">
-              <div className="panel-heading"><div><p className="eyebrow">INVENTARIO PATRIMONIAL</p><h3>Activos y pasivos externos ({activeAssets.length})</h3></div><label className="check-field"><input type="checkbox" checked={includeArchived} onChange={(event) => setIncludeArchived(event.currentTarget.checked)} /> Mostrar archivados</label></div>
-              {activeAssets.length ? <div className="wealth-asset-list">{activeAssets.map((asset) => {
-                const valuation = latest(asset);
-                const liability = ['loan', 'mortgage', 'other_liability'].includes(asset.kind);
-                return <article className="wealth-asset-card" key={asset.id}>
-                  <div className="wealth-asset-title"><div><span className="eyebrow">{liability ? 'PASIVO EXTERNO' : 'ACTIVO EXTERNO'} · {asset.status === 'active' ? 'ACTIVO' : 'ARCHIVADO'}</span><h4>{asset.name}</h4></div><strong>{valuation ? money(valuation.amountMinor, asset.currency) : 'Sin valoración'}</strong></div>
-                  <p>{WEALTH_KINDS.find((kind) => kind.value === asset.kind)?.label} · {valuation ? 'Valorado el ' + valuation.valuedAt : 'Añade una valoración fechada'}{asset.actualAccountId ? ' · Referenciado en Actual (excluido del total)' : ''}</p>
-                  {asset.description ? <p>{asset.description}</p> : null}
-                  {asset.valuations.length > 1 ? <details><summary>Historial de {asset.valuations.length} valoraciones</summary><ul>{[...asset.valuations].sort((a,b)=>b.valuedAt.localeCompare(a.valuedAt)).map((item)=><li key={item.id}>{item.valuedAt} · {money(item.amountMinor,item.currency)} · {item.source}</li>)}</ul></details> : null}
-                  {asset.status === 'active' && !asset.actualAccountId ? <form className="wealth-valuation-form" onSubmit={(event) => { void saveValuation(event, asset); }}>
-                    <label className="field-label">Nueva valoración ({asset.currency})<input required inputMode="decimal" value={valuationAmount} onChange={(event)=>setValuationAmount(event.currentTarget.value)} placeholder="0,00" /></label>
-                    <label className="field-label">Fecha de valoración<input required type="date" max={new Date().toISOString().slice(0,10)} value={valuationDate} onChange={(event)=>setValuationDate(event.currentTarget.value)} /></label>
-                    <button className="button secondary" type="submit" disabled={busy}>Añadir snapshot</button>
-                  </form> : null}
-                  <div className="button-row"><button className="button secondary" type="button" disabled={busy} onClick={()=>{void archiveAsset(asset);}}>{asset.status === 'active' ? 'Archivar' : 'Reactivar'}</button><button className="button danger" type="button" disabled={busy} onClick={()=>{void removeAsset(asset);}}>Eliminar historial</button></div>
-                </article>;
-              })}</div> : <p className="muted-copy">No hay elementos externos en esta vista. Las cuentas de Actual se gestionan y concilian en Cuentas.</p>}
-            </article>
           </div>
         </>
       ) : null}
 
       <article className="panel local-documents">
-        <div className="panel-heading"><div><p className="eyebrow">CUSTODIA DOCUMENTAL LOCAL</p><h3>Justificantes y contratos ({selectedDocumentCount})</h3></div></div>
-        <p>Solo PDF, JPEG y PNG. Los archivos se guardan fuera del directorio público con nombres internos generados, permisos privados y verificación SHA-256. No hay OCR ni envío remoto.</p>
+        <div className="panel-heading"><h3 id="wealth-documents-list-heading" tabIndex={-1}>Justificantes y contratos</h3>{!documentsUnavailable && !loading ? <span>{documentCountLabel(selectedDocumentCount)}</span> : null}</div>
+        <p>PDF, JPEG o PNG, hasta 10 MiB por archivo. Los justificantes se guardan localmente; no se envían a terceros ni se extrae su texto.</p>
+        <details className="wealth-upload"><summary>Añadir un justificante</summary>
         <form onSubmit={(event)=>{void uploadDocument(event);}} className="document-upload-form">
           <label className="field-label">Archivo<input id="local-document-file" required type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" onChange={(event)=>setSelectedFiles(event.currentTarget.files)} /></label>
           <label className="field-label">Nombre visible<input maxLength={200} value={documentName} onChange={(event)=>setDocumentName(event.currentTarget.value)} placeholder="Nombre del justificante" /></label>
@@ -435,44 +474,48 @@ export function WealthDocumentsPanel({ accounts, currency }: { accounts: readonl
           <label className="field-label">Tipo<select value={documentClass} onChange={(event)=>setDocumentClass(event.currentTarget.value as LocalDocument['classification'])}>
             <option value="receipt">Recibo</option><option value="invoice_received">Factura recibida</option><option value="invoice_issued">Factura emitida</option><option value="expense">Gasto</option><option value="income">Ingreso</option><option value="asset">Activo</option><option value="contract">Contrato</option><option value="other">Otro</option>
           </select></label>
-          <button className="button primary" type="submit" disabled={busy}>Guardar justificante</button>
+          <button className="button primary" type="submit" disabled={busy || documentsUnavailable}>Guardar justificante</button>
         </form>
-        <div className="document-list-controls"><label className="check-field"><input type="checkbox" checked={includeArchived} onChange={(event)=>setIncludeArchived(event.currentTarget.checked)} /> Mostrar archivados</label><span>{documents.filter((item)=>includeArchived || !item.archivedAt).length} documento(s)</span></div>
+        </details>
+        {documentsUnavailable ? <FeedbackMessage tone="error" title="No se han podido consultar los justificantes" action={<button className="button secondary" type="button" onClick={() => { void load(); }}>Reintentar justificantes</button>}>No se muestran como vacíos mientras no se pueda consultar el archivo.</FeedbackMessage> : null}
+        <div className="document-list-controls"><label className="check-field"><input type="checkbox" checked={includeArchivedDocuments} onChange={(event) => setIncludeArchivedDocuments(event.currentTarget.checked)} /> Mostrar justificantes archivados</label></div>
         <div className="local-document-list">
-          {documents.filter((item)=>includeArchived || !item.archivedAt).map((item)=>(
+          {visibleDocuments.map((item) => (
             <article className="local-document-card" key={item.id}>
-              <div className="wealth-asset-title"><div><h4>{item.displayName}</h4><p>{item.mediaType} · {formatSize(item.sizeBytes)} · {item.documentDate ?? 'Fecha no indicada'} · {item.reviewStatus === 'reviewed' ? 'Revisado' : item.reviewStatus === 'incomplete' ? 'Incompleto' : 'Pendiente de revisar'}</p></div><a className="button secondary" href={'/api/v1/documents/' + item.id + '/file'}>Descargar</a></div>
+              <div className="wealth-asset-title"><div><h4>{item.displayName}</h4><p>{item.mediaType === 'application/pdf' ? 'PDF' : item.mediaType === 'image/png' ? 'PNG' : 'JPEG'} · {formatSize(item.sizeBytes)} · {item.documentDate ? formatCivilDate(item.documentDate) : 'Fecha no indicada'} · {item.reviewStatus === 'reviewed' ? 'Revisado' : item.reviewStatus === 'incomplete' ? 'Incompleto' : 'Pendiente de revisar'}</p></div><a className="button secondary" href={'/api/v1/documents/' + item.id + '/file'} aria-label={'Descargar ' + item.displayName}>Descargar</a></div>
               {item.issuer ? <p>Emisor: {item.issuer}</p> : null}
-              {item.links.length ? <p>{item.links.length} movimiento(s) vinculado(s): {item.links.map((link)=>link.transactionDate + ' · ' + link.accountId + ' · ' + link.transactionId).join('; ')}</p> : <p className="muted-copy">Sin movimientos vinculados.</p>}
+              {item.links.length ? <p>{item.links.length} movimiento(s) vinculado(s): {item.links.map((link) => formatCivilDate(link.transactionDate) + ' · ' + (accounts.find((account) => account.id === link.accountId)?.name ?? link.accountId)).join('; ')}</p> : <p className="muted-copy">Sin movimientos vinculados.</p>}
+              <details className="wealth-row-details"><summary>Vincular a un movimiento</summary><p>Elige la cuenta y la fecha, e introduce el identificador de un movimiento existente. Guardar este vínculo no cambia el movimiento.</p>
               <div className="form-grid document-link-form">
-                <label className="field-label">ID del movimiento<input value={linkDrafts[item.id]?.transactionId ?? ''} onChange={(event)=>setLinkDrafts((old)=>({...old,[item.id]:{transactionId:event.currentTarget.value,accountId:old[item.id]?.accountId??'',transactionDate:old[item.id]?.transactionDate??''}}))} /></label>
-                <label className="field-label">Cuenta<select value={linkDrafts[item.id]?.accountId ?? ''} onChange={(event)=>setLinkDrafts((old)=>({...old,[item.id]:{transactionId:old[item.id]?.transactionId??'',accountId:event.currentTarget.value,transactionDate:old[item.id]?.transactionDate??''}}))}><option value="">Selecciona cuenta</option>{openAccounts.map((account)=><option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
-                <label className="field-label">Fecha<input type="date" value={linkDrafts[item.id]?.transactionDate ?? ''} onChange={(event)=>setLinkDrafts((old)=>({...old,[item.id]:{transactionId:old[item.id]?.transactionId??'',accountId:old[item.id]?.accountId??'',transactionDate:event.currentTarget.value}}))} /></label>
+                <label className="field-label">ID del movimiento<input value={linkDrafts[item.id]?.transactionId ?? ''} onChange={(event) => changeLink(item.id, 'transactionId', event.currentTarget.value)} /></label>
+                <label className="field-label">Cuenta<select value={linkDrafts[item.id]?.accountId ?? ''} onChange={(event) => changeLink(item.id, 'accountId', event.currentTarget.value)}><option value="">Selecciona cuenta</option>{openAccounts.map((account)=><option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
+                <label className="field-label">Fecha<input type="date" value={linkDrafts[item.id]?.transactionDate ?? ''} onChange={(event) => changeLink(item.id, 'transactionDate', event.currentTarget.value)} /></label>
               </div>
+                <button className="button secondary" type="button" disabled={busy} onClick={() => { void updateLinks(item); }}>Guardar vínculo</button>
+              </details>
               <div className="button-row">
-                <button className="button secondary" type="button" disabled={busy} onClick={()=>{void updateLinks(item);}}>Vincular movimiento</button>
                 <label className="field-label">Revisión<select disabled={busy} value={item.reviewStatus} onChange={(event)=>{void updateDocument(item,{reviewStatus:event.currentTarget.value});}}><option value="pending">Pendiente</option><option value="reviewed">Revisado</option><option value="incomplete">Incompleto</option></select></label>
                 <button className="button secondary" type="button" disabled={busy} onClick={()=>{void archiveDocument(item);}}>{item.archivedAt?'Reactivar':'Archivar'}</button>
                 <button className="button danger" type="button" disabled={busy} onClick={()=>{void removeDocument(item);}}>Eliminar</button>
               </div>
             </article>
           ))}
-          {documents.filter((item)=>includeArchived || !item.archivedAt).length===0?<p className="muted-copy">No hay justificantes guardados.</p>:null}
+          {!selectedDocumentCount && !documentsUnavailable && !loading ? <EmptyState title="No hay justificantes en esta vista" body="Puedes guardar un archivo o mostrar los justificantes archivados." /> : null}
         </div>
       </article>
 
       <article className="panel portable-export-panel">
-        <div className="panel-heading"><div><p className="eyebrow">PORTABILIDAD HUMANA</p><h3>Exportar estado local</h3></div></div>
-        <p>Genera un JSON versionado y legible con procedencia y recuentos. Los movimientos e informes de Actual conservan sus exportaciones CSV/JSON/XLSX actuales y no se duplican aquí.</p>
+        <div className="panel-heading"><h3 id="wealth-export-heading" tabIndex={-1}>Exportar estado local</h3></div>
+        <p>Elige qué datos incluir en el archivo JSON. Los movimientos y los informes tienen sus propias exportaciones.</p>
         <form onSubmit={(event)=>{void exportPortable(event);}}>
           <div className="portable-dataset-list">{PORTABLE_DATASETS.map((dataset)=>(
-            <label className="check-field" key={dataset.id}><input type="checkbox" checked={datasets.includes(dataset.id)} onChange={(event)=>setDatasets((current)=>event.currentTarget.checked?[...current,dataset.id]:current.filter((item)=>item!==dataset.id))} /> {dataset.label}</label>
+            <label className="check-field" key={dataset.id}><input type="checkbox" checked={datasets.includes(dataset.id)} onChange={(event) => changeDataset(dataset.id, event.currentTarget.checked)} /> {dataset.label}</label>
           ))}</div>
-          {datasets.includes('documents')?<label className="check-field"><input type="checkbox" checked={includeDocumentFiles} onChange={(event)=>setIncludeDocumentFiles(event.currentTarget.checked)} /> Incluir también el contenido binario de los justificantes seleccionados (máximo 20 MiB)</label>:null}
+          {datasets.includes('documents')?<label className="check-field"><input type="checkbox" checked={includeDocumentFiles} onChange={(event)=>setIncludeDocumentFiles(event.currentTarget.checked)} /> Incluir los archivos de los justificantes, no solo sus datos (hasta 20 MiB)</label>:null}
           {datasets.includes('budgets')?<label className="field-label">Mes presupuestario a incluir<input type="month" required value={budgetMonth} onChange={(event)=>setBudgetMonth(event.currentTarget.value)} /></label>:null}
+          <p className="section-footnote">El archivo no es una copia de seguridad. Si incluyes los justificantes, quien reciba el JSON podrá acceder a su contenido.</p>
           <button className="button primary" type="submit" disabled={busy || datasets.length===0}>Generar exportación portable JSON</button>
         </form>
-        <p className="section-footnote">No contiene claves, contraseñas, variables de entorno ni rutas privadas. Este archivo no es restaurable: usa el backup cifrado para recuperación integral.</p>
       </article>
     </section>
   );
