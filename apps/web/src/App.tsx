@@ -273,8 +273,8 @@ function ErrorNotice({ title, message, onRetry }: { title: string; message: stri
 }
 const APP_SHELL_CLASSES = new Map([['/', 'app-shell summary-shell'], ['/movements', 'app-shell movements-shell']]);
 
-function showEarlyScope(route: string, contentFirst: boolean, hasWarning: boolean): boolean {
-  return route !== '/budgets' && (!contentFirst || hasWarning);
+function showEarlyScope(route: string, lead: boolean, hasWarning: boolean): boolean {
+  return route !== '/budgets' && (!lead || hasWarning);
 }
 
 export function App({ confirm }: { confirm: ConfirmFunction }) {
@@ -631,7 +631,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     }));
   }
 
-  const contentFirst = ['/', '/movements', '/planning', '/accounts', '/reports'].includes(route);
+  const lead = ['/', '/movements', '/planning', '/accounts', '/reports', '/patrimony'].includes(route);
   const accountScopeControl = <AccountScopePanel accounts={accounts} accountScope={accountScope}
     accountScopeDraft={accountScopeDraft} setAccountScopeDraft={setAccountScopeDraft} accountScopeSaving={accountScopeSaving}
     accountScopeSaveError={accountScopeSaveError} accountScopeSaveNotice={accountScopeSaveNotice} saveAccountScope={saveAccountScope} />;
@@ -682,10 +682,10 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
         {connection === 'connected' && bootLoaded ? (
           <>
 
-            {showEarlyScope(route, contentFirst, Boolean(accountScope?.warning)) ? accountScopeControl : null}
+            {showEarlyScope(route, lead, Boolean(accountScope?.warning)) ? accountScopeControl : null}
             {route === '/movements' && movementOperationNotice ? <p className="form-alert success" role="status">{movementOperationNotice}</p> : null}
             {(route === '/' || route === '/reports' || route === '/movements') && (
-              <PeriodPanel compact={contentFirst} locale={appPreferences.locale} mode={mode} anchor={anchor} customStart={customStart} customEnd={customEnd} period={period}
+              <PeriodPanel compact={lead} locale={appPreferences.locale} mode={mode} anchor={anchor} customStart={customStart} customEnd={customEnd} period={period}
                 updateMode={updateMode} setAnchor={setAnchor} setCustomStart={setCustomStart} setCustomEnd={setCustomEnd} setPage={setPage} />
             )}
 
@@ -826,9 +826,9 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
             {route === '/intelligence' && <Suspense fallback={<LoadingState />}><FinancialIntelligencePanel key={period.startDate + ':' + period.endDate} startDate={period.startDate} endDate={period.endDate} refreshKey={refreshKey} onNavigate={openFindingSource} /></Suspense>}
             {route === '/review' && <Suspense fallback={<LoadingState />}><PeriodicReviewPanel onNavigate={(target) => navigateTo(target)} /></Suspense>}
             {route === '/goals' && <Suspense fallback={<LoadingState />}><GoalsPanel currency={currency} confirm={confirm} /></Suspense>}
-            {route === '/patrimony' && <Suspense fallback={<LoadingState />}><WealthDocumentsPanel accounts={accounts} currency={currency} /></Suspense>}
+            {route === '/patrimony' && <Suspense fallback={<LoadingState />}><WealthDocumentsPanel accounts={accounts} currency={currency} scopeRevision={refreshKey} /></Suspense>}
 
-            {contentFirst && !accountScope?.warning ? accountScopeControl : null}
+            {lead && !accountScope?.warning ? accountScopeControl : null}
 
             {route === '/settings' && (
               <section className="content-section">

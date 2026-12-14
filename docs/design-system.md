@@ -81,3 +81,7 @@ El listado abre con los saldos actuales y el acceso a los movimientos de cada cu
 ## Informes
 
 La comparativa identifica los dos periodos, el ámbito de cuentas y la divisa antes de mostrar los importes. La variación no se muestra si falta una base comparable. Antes de descargar, la previsualización confirma qué se incluye y distingue el informe agregado del anexo opcional de PDF y Excel. Al cancelar, el foco vuelve al botón que abre la previsualización.
+
+## Patrimonio y documentos
+
+El resumen distingue patrimonio, liquidez y valoraciones fechadas. Los elementos y justificantes archivados se muestran con filtros independientes. La valoración se redacta dentro de su propio elemento; un fallo al consultar el inventario no oculta los justificantes que sí se han cargado. La exportación distingue metadatos de archivos: incluir el contenido de los justificantes es una decisión explícita que se vuelve a pedir si se desmarca el conjunto.
