@@ -48,6 +48,24 @@ describe('EconomicDataGateway', () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
+  it('pins electricity to the national monthly index and its own table', async () => {
+    const { gateway, fetcher } = harness();
+    fetcher.mockResolvedValueOnce(Response.json({
+      COD: 'IPC291023', FK_Unidad: 133, FK_Escala: 1,
+      Data: [{ Anyo: 2026, FK_Periodo: 10, FK_TipoDato: 1, Valor: 115.283, Secreto: false }],
+    }));
+    expect(await gateway.getSeries('ine-cpi-electricity')).toMatchObject({
+      status: 'fresh', coverage: 'incomplete',
+      series: { table: '76127', seriesCode: 'IPC291023', indexBase: 2025, frequency: 'monthly', dimensions: { group: '0451' },
+        officialTableUrl: 'https://www.ine.es/jaxiT3/Tabla.htm?t=76127', attribution: expect.stringContaining('76127') },
+      observations: expect.arrayContaining([expect.objectContaining({ period: '2026-10', value: 115.283 })]),
+    });
+    expect(fetcher).toHaveBeenCalledExactlyOnceWith(
+      'https://servicios.ine.es/wstempus/js/ES/DATOS_SERIE/IPC291023?nult=36',
+      { method: 'GET', headers: { accept: 'application/json' }, redirect: 'error', credentials: 'omit', signal: expect.any(AbortSignal) },
+    );
+  });
+
   it('honors conditional requests without resetting actual download time', async () => {
     const { gateway, fetcher, advance } = harness();
     fetcher.mockResolvedValueOnce(data()).mockResolvedValueOnce(new Response(null, { status: 304 }));
@@ -113,10 +131,13 @@ describe('EconomicDataGateway', () => {
   });
 });
 
-it.skipIf(process.env.PERSONAL_BUDGET_RUN_INE_ACCEPTANCE !== '1')('validates the public live INE general CPI series', async () => {
-  const result = await new EconomicDataGateway({ enabled: true }).getSeries(general);
+it.skipIf(process.env.PERSONAL_BUDGET_RUN_INE_ACCEPTANCE !== '1').each([
+  [general, 'IPC290751'],
+  ['ine-cpi-electricity', 'IPC291023'],
+])('validates the public live INE series %s', async (id, seriesCode) => {
+  const result = await new EconomicDataGateway({ enabled: true }).getSeries(id);
   expect(result).toMatchObject({
-    status: 'fresh', series: { seriesCode: 'IPC290751' },
+    status: 'fresh', series: { seriesCode },
     observations: expect.arrayContaining([expect.objectContaining({ value: expect.any(Number) })]),
   });
 }, 12_000);

@@ -2,31 +2,34 @@ import { expect, test } from '@playwright/test';
 
 test.beforeEach(async ({ request }) => { await request.post('http://127.0.0.1:3000/__test__/reset'); });
 
-test('food CPI requests explicit one-use consent and separates spend from official index', async ({ page }) => {
+test('CPI requires separate consent and mapping for food and electricity', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.clock.setFixedTime(new Date('2026-12-15T12:00:00Z'));
   const requests: unknown[] = [];
   await page.route('**/api/v1/categories', (route) => route.fulfill({ json: { data: [
     { id: 'food', name: 'Supermercado sintético', isIncome: false },
+    { id: 'electricity', name: 'Luz sintética', isIncome: false },
     { id: 'salary', name: 'Nómina sintética', isIncome: true },
   ] } }));
   await page.route('**/api/v1/reports/category-cpi', (route) => {
     const request = route.request().postDataJSON();
     requests.push(request);
+    const electricity = request.topic === 'electricity';
+    const table = electricity ? '76127' : '76125';
     return route.fulfill({ json: { data: {
       ...(request.comparison === 'twelve-months' ? { comparison: 'twelve-months', previousStartMonth: '2024-12', currentStartMonth: '2025-12' } : {}),
-      status: 'ready', category: 'Supermercado sintético', month: '2026-11', previousMonth: '2025-11',
+      status: 'ready', category: electricity ? 'Luz sintética' : 'Supermercado sintético', month: '2026-11', previousMonth: '2025-11',
       previousExpenseMinor: 10_000, currentExpenseMinor: 12_000, scopeLabel: 'Cuentas incluidas', previousIndex: 100, currentIndex: 110,
       nominalPercent: 20, indexPercent: 10, adjustedPercent: 9.0909, downloadedAt: '2026-12-12', checkedAt: '2026-12-14',
-      series: { agency: 'INE', seriesCode: 'IPC290755', indexBase: 2025, table: '76125', attribution: 'Fuente: INE.',
-        officialTableUrl: 'https://www.ine.es/jaxiT3/Tabla.htm?t=76125',
+      series: { agency: 'INE', seriesCode: electricity ? 'IPC291023' : 'IPC290755', indexBase: 2025, table, attribution: 'Fuente: INE.',
+        officialTableUrl: 'https://www.ine.es/jaxiT3/Tabla.htm?t=' + table,
         methodologyUrl: 'https://www.ine.es/metodologia/t25/metodologia_IPC_base_2025.pdf',
         reuseTermsUrl: 'https://www.ine.es/aviso_legal/' },
     } } });
   });
   await page.goto('/reports');
-  const disclosure = page.getByText('Comparar gasto de alimentación con el IPC', { exact: true });
+  const disclosure = page.getByText('Comparar gasto con el IPC', { exact: true });
   await disclosure.press('Enter');
   const category = page.getByRole('combobox', { name: 'Categoría de gasto', exact: true });
   const button = page.getByRole('button', { name: 'Consultar IPC y comparar' });
@@ -34,7 +37,7 @@ test('food CPI requests explicit one-use consent and separates spend from offici
   await expect(category).not.toContainText('Nómina sintética');
   await category.selectOption('food');
   expect(requests).toHaveLength(0);
-  await page.getByRole('checkbox', { name: /Autorizo esta consulta al INE/ }).check();
+  await page.getByRole('checkbox', { name: /autorizo esta consulta al INE/ }).check();
   await button.press('Enter');
   await expect(page.getByRole('heading', { name: 'Supermercado sintético: 2026-11 frente a 2025-11' })).toBeVisible();
   expect(requests).toEqual([{ categoryId: 'food', month: '2026-11', confirmed: true }]);
@@ -48,7 +51,7 @@ test('food CPI requests explicit one-use consent and separates spend from offici
   }
   await page.getByRole('combobox', { name: 'Comparación', exact: true }).selectOption('twelve-months');
   await expect(button).toBeDisabled();
-  await page.getByRole('checkbox', { name: /Autorizo esta consulta al INE/ }).check();
+  await page.getByRole('checkbox', { name: /autorizo esta consulta al INE/ }).check();
   await button.press('Enter');
   await expect(page.getByRole('heading', { name: 'Supermercado sintético: 2025-12 a 2026-11 frente a 2024-12 a 2025-11' })).toBeVisible();
   expect(requests[1]).toEqual({ categoryId: 'food', month: '2026-11', confirmed: true, comparison: 'twelve-months' });
@@ -56,4 +59,26 @@ test('food CPI requests explicit one-use consent and separates spend from offici
   await expect(page.getByRole('heading', { name: 'Supermercado sintético: 2025-12 a 2026-11 frente a 2024-12 a 2025-11' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Supermercado sintético: 2026-11 frente a 2025-11' })).toHaveCount(0);
   await expect(button).toBeDisabled();
+  const consent = page.getByRole('checkbox', { name: /autorizo esta consulta al INE/ });
+  await consent.check();
+  const topic = page.getByRole('combobox', { name: 'Índice oficial' });
+  await topic.selectOption('electricity');
+  await expect(category).toHaveValue('');
+  await expect(consent).not.toBeChecked();
+  await expect(button).toBeDisabled();
+  await expect(page.getByText('No mezcles gas, agua', { exact: false })).toBeVisible();
+  expect(requests).toHaveLength(2);
+  await category.selectOption('electricity');
+  expect(requests).toHaveLength(2);
+  await consent.check();
+  await button.press('Enter');
+  await expect(page.getByText('IPC oficial de electricidad', { exact: true })).toBeVisible();
+  await expect(page.getByText('no tu tarifa ni el consumo', { exact: false })).toBeVisible();
+  expect(requests[2]).toEqual({
+    categoryId: 'electricity', topic: 'electricity', month: '2026-10', confirmed: true, comparison: 'twelve-months',
+  });
+  await topic.selectOption('food');
+  await expect(page.getByText('IPC oficial de electricidad', { exact: true })).toHaveCount(0);
+  await expect(button).toBeDisabled();
+  expect(requests).toHaveLength(3);
 });

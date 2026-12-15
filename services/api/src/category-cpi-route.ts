@@ -10,6 +10,7 @@ const selection = z.object({
   categoryId: z.string().trim().min(1).max(128),
   month: z.string().regex(/^[2-9]\d{3}-(0[1-9]|1[0-2])$/u),
   confirmed: z.literal(true),
+  topic: z.enum(['food', 'electricity']).default('food'),
   comparison: z.enum(['month', 'twelve-months']).default('month'),
 }).strict();
 
@@ -53,7 +54,7 @@ export function registerCategoryCpiRoute(app: FastifyInstance, dependencies: Dep
         timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit',
       }).format(now());
       if (parsed.month >= currentMonth) return { data: { status: 'incomplete-month' } };
-      return { data: await compareSelectedCategory(dependencies, gateway, parsed.categoryId, parsed.month, parsed.comparison) };
+      return { data: await compareSelectedCategory(dependencies, gateway, parsed) };
     } catch (error) {
       const normalized = dependencies.sanitizedErrorResponse(error);
       return reply.code(normalized.statusCode).send(normalized.body);
@@ -62,7 +63,7 @@ export function registerCategoryCpiRoute(app: FastifyInstance, dependencies: Dep
 }
 
 async function compareSelectedCategory(dependencies: Dependencies, gateway: Pick<EconomicDataGateway, 'getSeries'>,
-  categoryId: string, month: string, comparison: 'month' | 'twelve-months') {
+  { categoryId, month, comparison, topic }: z.infer<typeof selection>) {
   const { repository, currencyPreferences, accountScopePreference, transactionsForAccounts } = dependencies;
   const previousMonth = shiftMonth(month, -12);
   const length = comparison === 'twelve-months' ? 12 : 1;
@@ -78,7 +79,7 @@ async function compareSelectedCategory(dependencies: Dependencies, gateway: Pick
     categorySpending(await transactionsForAccounts(included, window.startDate, window.endDate, currency), category, window)));
   const [previousExpenseMinor, currentExpenseMinor] = expenses;
   if (!previousExpenseMinor || !currentExpenseMinor) return { status: 'missing-local' };
-  const source = await gateway.getSeries('ine-cpi-food');
+  const source = await gateway.getSeries(topic === 'electricity' ? 'ine-cpi-electricity' : 'ine-cpi-food');
   if (source.status === 'stale') return { status: 'stale-source' };
   if (source.status !== 'fresh') return { status: 'missing-source' };
   const previousIndex = meanMonthlyCpi(previous.months, source.observations);

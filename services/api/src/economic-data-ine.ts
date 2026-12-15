@@ -14,14 +14,14 @@ const Rows = z.object({
   })).max(36),
 });
 
-function descriptor(id: string, seriesCode: string, group: string): EconomicSeries {
+function descriptor(id: string, seriesCode: string, group: string, table = '76125'): EconomicSeries {
   return {
     id, agency: 'Instituto Nacional de Estadística (INE)', dataset: 'Índice de precios de consumo, base 2025',
-    operation: 'IPC', table: '76125', seriesCode, officialTableUrl: 'https://www.ine.es/jaxiT3/Tabla.htm?t=76125',
+    operation: 'IPC', table, seriesCode, officialTableUrl: 'https://www.ine.es/jaxiT3/Tabla.htm?t=' + table,
     methodologyUrl: 'https://www.ine.es/metodologia/t25/metodologia_IPC_base_2025.pdf',
     dimensions: { geography: 'ES', group, measure: 'index-level', classification: 'ECOICOP v2' },
     unit: 'index', frequency: 'monthly', indexBase: 2025, adjustment: null,
-    attribution: 'Fuente: Instituto Nacional de Estadística (INE), IPC base 2025, tabla 76125.',
+    attribution: 'Fuente: Instituto Nacional de Estadística (INE), IPC base 2025, tabla ' + table + '.',
     reuseTermsUrl: 'https://www.ine.es/aviso_legal/',
   };
 }
@@ -61,6 +61,7 @@ export const ineMonthlyCpi: EconomicSource = {
   catalogue: [
     descriptor('ine-cpi-general', 'IPC290751', 'general'),
     descriptor('ine-cpi-food', 'IPC290755', '01'),
+    descriptor('ine-cpi-electricity', 'IPC291023', '0451', '76127'),
   ],
   ttlMs: 24 * 60 * 60 * 1_000,
   requestUrl: (series) => 'https://servicios.ine.es/wstempus/js/ES/DATOS_SERIE/' + series.seriesCode + '?nult=36',
