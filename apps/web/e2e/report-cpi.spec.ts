@@ -12,8 +12,10 @@ test('food CPI requests explicit one-use consent and separates spend from offici
     { id: 'salary', name: 'Nómina sintética', isIncome: true },
   ] } }));
   await page.route('**/api/v1/reports/category-cpi', (route) => {
-    requests.push(route.request().postDataJSON());
+    const request = route.request().postDataJSON();
+    requests.push(request);
     return route.fulfill({ json: { data: {
+      ...(request.comparison === 'twelve-months' ? { comparison: 'twelve-months', previousStartMonth: '2024-12', currentStartMonth: '2025-12' } : {}),
       status: 'ready', category: 'Supermercado sintético', month: '2026-11', previousMonth: '2025-11',
       previousExpenseMinor: 10_000, currentExpenseMinor: 12_000, scopeLabel: 'Cuentas incluidas', previousIndex: 100, currentIndex: 110,
       nominalPercent: 20, indexPercent: 10, adjustedPercent: 9.0909, downloadedAt: '2026-12-12', checkedAt: '2026-12-14',
@@ -44,7 +46,14 @@ test('food CPI requests explicit one-use consent and separates spend from offici
     await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   }
-  await page.getByLabel('Mes cerrado').fill('2026-10');
+  await page.getByRole('combobox', { name: 'Comparación', exact: true }).selectOption('twelve-months');
+  await expect(button).toBeDisabled();
+  await page.getByRole('checkbox', { name: /Autorizo esta consulta al INE/ }).check();
+  await button.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Supermercado sintético: 2025-12 a 2026-11 frente a 2024-12 a 2025-11' })).toBeVisible();
+  expect(requests[1]).toEqual({ categoryId: 'food', month: '2026-11', confirmed: true, comparison: 'twelve-months' });
+  await page.getByLabel('Último mes del periodo reciente').fill('2026-10');
+  await expect(page.getByRole('heading', { name: 'Supermercado sintético: 2025-12 a 2026-11 frente a 2024-12 a 2025-11' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Supermercado sintético: 2026-11 frente a 2025-11' })).toHaveCount(0);
   await expect(button).toBeDisabled();
 });
