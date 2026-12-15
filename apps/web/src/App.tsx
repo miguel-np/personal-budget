@@ -1,5 +1,6 @@
 import { MovementFilters } from './MovementFilters.js';
 import { SummaryNavigation } from './SummaryNavigation.js';
+import { NAV_ITEMS } from './app-navigation.js';
 import { AccountScopePanel, showEarlyScope } from './AccountScopePanel.js';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { confirmPreferencesReset, type ConfirmFunction } from './settings-confirmations.js';
@@ -12,7 +13,7 @@ import { FinancialDecisionCenter } from './FinancialDecisionCenter.js';
 import { createFindingNavigation } from './finding-navigation.js';
 import { PeriodPanel, type PeriodMode } from './PeriodPanel.js';
 import { createDashboardNavigation } from './small-expense-navigation.js';
-import { formatMoney as sharedFormatMoney, setFinanceLocale, urlPeriod as p } from './finance-format.js';
+import { formatMoney, setFinanceLocale, urlPeriod as p } from './finance-format.js';
 import type { AppPreferences } from './SettingsCenter.js';
 import type { CurrencyPreferences } from './CurrencySettings.js';
 
@@ -136,21 +137,6 @@ type NavIconName =
   | 'overview' | 'movements' | 'accounts' | 'patrimony' | 'reports' | 'budgets'
   | 'planning' | 'intelligence' | 'review' | 'goals' | 'assistant' | 'settings';
 
-const NAV_ITEMS = [
-  { href: '/', label: 'Resumen', icon: 'overview' },
-  { href: '/movements', label: 'Movimientos', icon: 'movements' },
-  { href: '/accounts', label: 'Cuentas', icon: 'accounts' },
-  { href: '/patrimony', label: 'Patrimonio y documentos', icon: 'patrimony' },
-  { href: '/reports', label: 'Informes', icon: 'reports' },
-  { href: '/budgets', label: 'Presupuestos', icon: 'budgets' },
-  { href: '/planning', label: 'Planificación', icon: 'planning' },
-  { href: '/intelligence', label: 'Inteligencia financiera', icon: 'intelligence' },
-  { href: '/review', label: 'Revisión financiera', icon: 'review' },
-  { href: '/goals', label: 'Objetivos', icon: 'goals' },
-  { href: '/assistant', label: 'Asistente', icon: 'assistant' },
-  { href: '/settings', label: 'Configuración', icon: 'settings' },
-] as const;
-
 const NAV_ICON_MARKS: Record<NavIconName, ReactNode> = {
   overview: <><rect x="3.5" y="3.5" width="7" height="7" rx="1" /><rect x="13.5" y="3.5" width="7" height="5" rx="1" /><rect x="13.5" y="11.5" width="7" height="9" rx="1" /><rect x="3.5" y="13.5" width="7" height="7" rx="1" /></>,
   movements: <><path d="M7 4v15m0 0-3-3m3 3 3-3" /><path d="M17 20V5m0 0 3 3m-3-3-3 3" /></>,
@@ -245,7 +231,6 @@ async function apiData<T>(url: string, signal?: AbortSignal): Promise<T> {
   const payload = await apiResponse<T>(url, signal);
   return payload.data === undefined ? payload as T : payload.data;
 }
-function formatMoney(amountMinor: number, currency: string): string { return sharedFormatMoney(amountMinor, currency); }
 function queryFor(period: Period): string {
   return '?startDate=' + encodeURIComponent(period.startDate) + '&endDate=' + encodeURIComponent(period.endDate);
 }
@@ -363,8 +348,8 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
   function navigateTo(href: string): void {
     if (href !== '/movements') setFindingTransactionIds([]);
     if (window.location.pathname !== href) setMovementOperationNotice('');
-    if (window.location.pathname !== href) window.history.pushState(null, '', href);
-    setRoute(href);
+    if (window.location.pathname + window.location.search !== href) window.history.pushState(null, '', href);
+    setRoute(href.split('?')[0] ?? href);
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
@@ -378,7 +363,8 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     setAccountFilter, setCategoryFilter, setSearchText, setUncategorizedOnly, setPage, navigateTo,
     setManualQuickRequest,
   });
-  const pageTitle = NAV_ITEMS.find((item) => item.href === route)?.label ?? 'Resumen';
+  const navigationItem = NAV_ITEMS.find((item) => item.href === route);
+  const pageTitle = navigationItem?.label ?? 'Resumen';
   const period = useMemo(() => periodFor(mode, anchor, customStart, customEnd), [mode, anchor, customStart, customEnd]);
   const previous = useMemo(() => previousPeriod(mode, period), [mode, period]);
   const trendWindows = useMemo(() => monthlyTrendWindows(mode, period, anchor), [mode, period, anchor]);
@@ -684,14 +670,14 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                   <>
                     <SummaryLead summary={summary} currency={currency} locale={appPreferences.locale} mode={mode}
                       scopeLabel={accountScope?.label ?? 'Ámbito pendiente'} />
-                    <FinancialDecisionCenter
+                    <FinancialDecisionCenter key={[summary.startDate, summary.endDate, refreshKey].join(':')}
                       startDate={summary.startDate}
                       endDate={summary.endDate}
                       currency={currency}
-                      reloadKey={refreshKey}
+                      asOfDate={currentDate()}
                       onOpenFinding={openFindingSource}
                       onOpenMovement={openPlannedMovement}
-                      onNavigate={navigateTo}
+                      onNavigate={navigateTo} onReviewLink={navigate}
                     />
                     <div className="two-column summary-breakdown">
                       <article className="panel"><div className="panel-heading"><div><h3>Gastos por categoría</h3></div><span className="muted-label">{summary.expensesByCategory.length} categorías</span></div>
@@ -803,13 +789,13 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
               </Suspense>
             )}
 
-            {route === '/assistant' && <Suspense fallback={<LoadingState />}><AssistantPanel currency={currency} /></Suspense>}
+            {route === '/assistant' && <Suspense fallback={<LoadingState />}><AssistantPanel currency={currency} scopeRevision={refreshKey} /></Suspense>}
             {route === '/planning' && <>
               <a className="button secondary planning-scope-link" href="#account-scope-heading">Cambiar cuentas del análisis</a>
               <Suspense fallback={<LoadingState />}><PlanningPanel currency={currency} /></Suspense>
             </>}
             {route === '/intelligence' && <Suspense fallback={<LoadingState />}><FinancialIntelligencePanel key={period.startDate + ':' + period.endDate} startDate={period.startDate} endDate={period.endDate} refreshKey={refreshKey} onNavigate={openFindingSource} /></Suspense>}
-            {route === '/review' && <Suspense fallback={<LoadingState />}><PeriodicReviewPanel onNavigate={navigateTo} /></Suspense>}
+            {route === '/review' && <Suspense fallback={<LoadingState />}><PeriodicReviewPanel key={refreshKey} onNavigate={openFindingSource} /></Suspense>}
             {route === '/goals' && <Suspense fallback={<LoadingState />}><GoalsPanel scopeRevision={refreshKey} confirm={confirm} /></Suspense>}
             {route === '/patrimony' && <Suspense fallback={<LoadingState />}><WealthDocumentsPanel accounts={accounts} currency={currency} scopeRevision={refreshKey} /></Suspense>}
 
@@ -831,7 +817,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
               </Suspense>
             )}
 
-            {!['/', '/movements', '/accounts', '/patrimony', '/reports', '/budgets', '/planning', '/intelligence', '/goals', '/assistant', '/settings'].includes(route) && (
+            {!navigationItem && (
               <section className="content-section"><EmptyState title="Sección no encontrada" body="Utiliza la navegación principal para abrir una sección disponible." /><a className="button primary" href="/">Volver al resumen</a></section>
             )}
           </>

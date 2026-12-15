@@ -100,3 +100,36 @@
     to { border-color: var(--assistant-border); }
   }
 }
+
+.assistant-editorial .assistant-spending,
+.assistant-spending-result { display: grid; gap: .75rem; }
+.assistant-editorial .assistant-spending p,
+.assistant-spending-result :is(h4, h5) { margin: 0; }
+.assistant-spending-form {
+  display: flex; flex-wrap: wrap; align-items: end; gap: .65rem;
+}
+.assistant-spending-form .field-label { flex: 0 1 12rem; }
+.assistant-spending-form input { width: 100%; }
+.assistant-spending-form [aria-disabled="true"] { opacity: .68; cursor: progress; }
+.assistant-spending-result { border-block-start: 1px solid var(--assistant-border); padding-block-start: .85rem; }
+.assistant-spending-result h4 { font-size: 1.15rem; }
+.assistant-editorial .assistant-spending p.assistant-spending-outcome { color: var(--assistant-ink); font-size: 1rem; }
+.assistant-spending-result .assistant-stats { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+.assistant-spending-result .assistant-spending-detail,
+.assistant-spending-result .assistant-spending-scope { font-size: .85rem; font-weight: normal; }
+.assistant-spending-detail a {
+  display: inline-flex; align-items: center; min-height: var(--target-size);
+  color: var(--assistant-ink); text-underline-offset: .2em;
+}
+.assistant-spending-categories { list-style: none; margin: .25rem 0 0; padding: 0; }
+.assistant-spending-categories li {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem;
+  padding-block: .6rem; border-block-end: 1px solid var(--assistant-border);
+}
+.assistant-spending-categories span { display: block; color: var(--assistant-muted); font-size: .85rem; }
+.assistant-spending-delta { font-variant-numeric: tabular-nums; }
+.assistant-editorial .assistant-review-task {
+  display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: .75rem 1rem;
+}
+.assistant-review-task > div { flex: 1 1 22rem; min-width: 0; }
+.assistant-editorial .assistant-review-task p { margin: .25rem 0 0; }

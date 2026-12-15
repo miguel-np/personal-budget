@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { formatCivilDate, formatMoney as sharedFormatMoney } from './finance-format.js';
+
+import { reviewDestination, type ReviewHref } from './review-navigation.js';
 
 type FindingType =
   | 'expense-change' | 'income-change' | 'budget-overspend' | 'pending-categorization'
@@ -83,16 +85,82 @@ function navigationLabel(target: NavigationTarget): string {
   return 'Ver informe';
 }
 
+type OpenFinding = (target: NavigationTarget, period: Finding['period'], transactionIds?: readonly string[], uncategorized?: boolean) => void;
+
+function DecisionFinding({ finding, currency, onOpenFinding }: {
+  finding: Finding; currency: string; onOpenFinding: OpenFinding;
+}) {
+  return (
+    <li className={'decision-item priority-' + finding.priority}>
+      <div className="decision-item-head"><span className="decision-priority">{PRIORITY_LABEL[finding.priority]}</span><span className="decision-confidence">{CONFIDENCE_LABEL[finding.confidence]}</span></div>
+      <h4>{finding.title}</h4><p>{finding.explanation}</p>
+      <details className="decision-evidence"><summary>Ver evidencia y criterio</summary>
+        <p className="decision-item-context"><strong>Periodo:</strong> {range(finding.period.startDate, finding.period.endDate)} <span aria-hidden="true">·</span> <strong>Ámbito:</strong> {finding.accountScope.label}</p>
+        <p className="decision-priority-reason"><strong>Motivo de prioridad:</strong> {finding.priorityReason}</p>
+        {finding.impactMinor !== null ? <div className="decision-impact"><span>Importe asociado a la señal</span><strong>{money(finding.impactMinor, finding.currency || currency)}</strong></div> : null}
+        <ul>{finding.evidence.map((item, index) => <li key={index}><strong>{item.label}:</strong> {evidenceValue(item.value)}<span>Fuente: {item.source}. {item.rule}</span></li>)}</ul>
+        {finding.limitations.length ? <p>Limitaciones: {finding.limitations.join(' ')}</p> : null}
+      </details>
+      <button type="button" className="button secondary" onClick={() => onOpenFinding(
+        finding.navigationTarget, finding.period, finding.relatedTransactions?.map((transaction) => transaction.transactionId),
+        finding.type === 'pending-categorization' && !finding.relatedTransactions?.length,
+      )}>{finding.navigationTarget === '/movements' && finding.relatedTransactions?.length ? 'Ver ' + finding.relatedTransactions.length + ' movimientos señalados' : navigationLabel(finding.navigationTarget)}</button>
+    </li>
+  );
+}
+
+function AttentionSignals({ currency, review, findings, loading, error, retry, onOpenFinding, onNavigate, onReviewLink }: {
+  currency: string;
+  review: ReturnType<typeof reviewDestination>;
+  findings: FindingsPayload | null;
+  loading: boolean;
+  error: string;
+  retry: () => void;
+  onOpenFinding: OpenFinding;
+  onNavigate: (target: '/intelligence') => void;
+  onReviewLink: (event: MouseEvent<HTMLAnchorElement>, target: ReviewHref) => void;
+}) {
+  const attentionHeading = useRef<HTMLHeadingElement>(null);
+  const pendingFindings = useMemo(() => (findings?.findings ?? [])
+    .filter((finding) => finding.reviewStatus === 'new')
+    .sort((left, right) => ({ high: 0, medium: 1, low: 2 }[left.priority] - { high: 0, medium: 1, low: 2 }[right.priority]))
+    .slice(0, 3), [findings]);
+  return (
+    <article className="panel decision-priorities" aria-labelledby="decision-priorities-heading">
+      <div className="panel-heading"><div><h3 id="decision-priorities-heading" tabIndex={-1} ref={attentionHeading}>Qué merece tu atención</h3><p className="panel-description">Hasta tres señales pendientes. Abre el detalle para comprobar por qué aparecen.</p></div></div>
+      <div className="decision-review-action">
+        <a className="button secondary" href={review.href} onClick={(event) => onReviewLink(event, review.href)}>{review.text}</a>
+        <span>{review.href === '/review' ? 'Elige una semana o un mes en la revisión.' : 'Prepara una revisión del mes con las mismas cuentas y divisa.'}</span>
+      </div>
+      {loading ? <LoadingState message="Cargando asuntos a revisar…" compact /> : null}
+      {error ? <FeedbackMessage tone="error" title="Señales no disponibles"
+        action={<button className="text-button" type="button" onClick={() => { attentionHeading.current?.focus(); retry(); }}>Volver a cargar señales</button>}>{error} Puedes seguir consultando la planificación.</FeedbackMessage> : null}
+      {!loading && !error && findings ? <>
+        {pendingFindings.length === 0 ? <EmptyState title={findings.warnings.length ? 'No hay señales en los datos disponibles' : 'No hay señales pendientes'} body={findings.warnings.length ? 'Revisa las limitaciones antes de sacar conclusiones sobre el periodo.' : 'El análisis no ha encontrado señales nuevas para este periodo y estas cuentas.'} /> : (
+          <ul className="decision-list">
+            {pendingFindings.map((finding) => (
+              <DecisionFinding key={finding.id} finding={finding} currency={currency} onOpenFinding={onOpenFinding} />
+            ))}
+          </ul>
+        )}
+        {pendingFindings.length > 0 ? <button type="button" className="text-button decision-all-findings" onClick={() => onNavigate('/intelligence')}>Ver todos los hallazgos</button> : null}
+        {findings.warnings.length ? <FeedbackMessage tone="warning" title="Cobertura parcial del análisis">{findings.warnings.join(' ')}</FeedbackMessage> : null}
+      </> : null}
+    </article>
+  );
+}
+
 export function FinancialDecisionCenter({
-  startDate, endDate, currency, reloadKey, onOpenFinding, onOpenMovement, onNavigate,
+  startDate, endDate, asOfDate, currency, onOpenFinding, onOpenMovement, onNavigate, onReviewLink,
 }: {
   readonly startDate: string;
   readonly endDate: string;
   readonly currency: string;
-  readonly reloadKey: number;
-  readonly onOpenFinding: (target: NavigationTarget, period: Finding['period'], transactionIds?: readonly string[]) => void;
+  readonly asOfDate: string;
+  readonly onOpenFinding: OpenFinding;
   readonly onOpenMovement: (item: CalendarItem) => void;
   readonly onNavigate: (target: NavigationTarget | '/intelligence') => void;
+  readonly onReviewLink: (event: MouseEvent<HTMLAnchorElement>, target: ReviewHref) => void;
 }) {
   const [findings, setFindings] = useState<FindingsPayload | null>(null);
   const [planning, setPlanning] = useState<PlanningPayload | null>(null);
@@ -100,16 +168,15 @@ export function FinancialDecisionCenter({
   const [planningLoading, setPlanningLoading] = useState(true);
   const [findingsError, setFindingsError] = useState('');
   const [planningError, setPlanningError] = useState('');
+  const [findingsRetry, setFindingsRetry] = useState(0);
+  const review = reviewDestination(startDate, endDate, asOfDate);
 
   useEffect(() => {
     const controller = new AbortController();
     const intelligenceQuery = new URLSearchParams({ startDate, endDate, reviewStatus: 'new' });
     setFindings(null);
-    setPlanning(null);
     setFindingsLoading(true);
-    setPlanningLoading(true);
     setFindingsError('');
-    setPlanningError('');
 
     const fetchFindings = async (): Promise<FindingsPayload> => {
       const response = await fetch('/api/v1/intelligence/findings?' + intelligenceQuery.toString(), {
@@ -119,6 +186,17 @@ export function FinancialDecisionCenter({
       if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? 'No se han podido cargar los asuntos a revisar.');
       return payload.data;
     };
+    void fetchFindings()
+      .then((result) => { if (!controller.signal.aborted) setFindings(result); })
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted) setFindingsError(cause instanceof Error ? cause.message : 'No se han podido cargar los asuntos a revisar.');
+      })
+      .finally(() => { if (!controller.signal.aborted) setFindingsLoading(false); });
+    return () => controller.abort();
+  }, [startDate, endDate, findingsRetry]);
+
+  useEffect(() => {
+    const controller = new AbortController();
     const fetchPlanning = async (query = ''): Promise<PlanningPayload> => {
       const response = await fetch('/api/v1/planning' + query, {
         signal: controller.signal, headers: { Accept: 'application/json' },
@@ -148,12 +226,6 @@ export function FinancialDecisionCenter({
       }
     };
 
-    void fetchFindings()
-      .then((result) => { if (!controller.signal.aborted) setFindings(result); })
-      .catch((cause: unknown) => {
-        if (!controller.signal.aborted) setFindingsError(cause instanceof Error ? cause.message : 'No se han podido cargar los asuntos a revisar.');
-      })
-      .finally(() => { if (!controller.signal.aborted) setFindingsLoading(false); });
     void fetchPlanningCalendar()
       .then((result) => { if (!controller.signal.aborted) setPlanning(result); })
       .catch((cause: unknown) => {
@@ -161,12 +233,8 @@ export function FinancialDecisionCenter({
       })
       .finally(() => { if (!controller.signal.aborted) setPlanningLoading(false); });
     return () => controller.abort();
-  }, [startDate, endDate, reloadKey]);
+  }, []);
 
-  const pendingFindings = useMemo(() => (findings?.findings ?? [])
-    .filter((finding) => finding.reviewStatus === 'new')
-    .sort((left, right) => ({ high: 0, medium: 1, low: 2 }[left.priority] - { high: 0, medium: 1, low: 2 }[right.priority]))
-    .slice(0, 4), [findings]);
   const upcoming = useMemo(() => (planning?.calendarItems ?? [])
     .filter((item) => item.date > (planning?.asOfDate ?? '9999-12-31'))
     .slice(0, 4), [planning]);
@@ -177,32 +245,8 @@ export function FinancialDecisionCenter({
         <span className="date-badge">{range(startDate, endDate)}</span>
       </div>
       <div className="decision-center-grid">
-        <article className="panel decision-priorities" aria-labelledby="decision-priorities-heading">
-          <div className="panel-heading"><div><h3 id="decision-priorities-heading">Qué conviene revisar</h3><p className="panel-description">Mostramos hasta cuatro asuntos prioritarios; el resto está disponible en inteligencia financiera.</p></div><button type="button" className="text-button" onClick={() => onNavigate('/intelligence')}>Ver todo</button></div>
-          {findingsLoading ? <LoadingState message="Cargando asuntos a revisar…" compact /> : null}
-          {findingsError ? <FeedbackMessage tone="error" title="Asuntos a revisar no disponibles">{findingsError} La planificación y el resto de Inicio siguen disponibles.</FeedbackMessage> : null}
-          {!findingsLoading && !findingsError && findings ? <>
-            {pendingFindings.length === 0 ? <EmptyState title="No hay asuntos pendientes" body="Los análisis disponibles no han encontrado señales nuevas para este periodo. Esto no demuestra que no existan otros problemas." /> : (
-              <ul className="decision-list">
-                {pendingFindings.map((finding) => <li className={'decision-item priority-' + finding.priority} key={finding.id}>
-                  <div className="decision-item-head"><span className="decision-priority">{PRIORITY_LABEL[finding.priority]}</span><span className="decision-confidence">{CONFIDENCE_LABEL[finding.confidence]}</span></div>
-                  <h4>{finding.title}</h4><p>{finding.explanation}</p>
-                  <details className="decision-evidence"><summary>Ver evidencia y criterio</summary>
-                    <p className="decision-item-context"><strong>Periodo:</strong> {range(finding.period.startDate, finding.period.endDate)} <span aria-hidden="true">·</span> <strong>Ámbito:</strong> {finding.accountScope.label}</p>
-                    <p className="decision-priority-reason"><strong>Motivo de prioridad:</strong> {finding.priorityReason}</p>
-                    {finding.impactMinor !== null ? <div className="decision-impact"><span>Importe asociado a la señal</span><strong>{money(finding.impactMinor, finding.currency || currency)}</strong></div> : null}
-                    <ul>{finding.evidence.map((item, index) => <li key={index}><strong>{item.label}:</strong> {evidenceValue(item.value)}<span>Fuente: {item.source}. {item.rule}</span></li>)}</ul>
-                    {finding.limitations.length ? <p>Limitaciones: {finding.limitations.join(' ')}</p> : null}
-                  </details>
-                  <button type="button" className="button secondary" onClick={() => onOpenFinding(
-                    finding.navigationTarget, finding.period, finding.relatedTransactions?.map((transaction) => transaction.transactionId),
-                  )}>{finding.relatedTransactions?.length ? 'Ver ' + finding.relatedTransactions.length + ' movimientos señalados' : navigationLabel(finding.navigationTarget)}</button>
-                </li>)}
-              </ul>
-            )}
-            {findings.warnings.length ? <FeedbackMessage tone="warning" title="Cobertura parcial del análisis">{findings.warnings.join(' ')}</FeedbackMessage> : null}
-          </> : null}
-        </article>
+        <AttentionSignals currency={currency} review={review} findings={findings} loading={findingsLoading} error={findingsError}
+          retry={() => setFindingsRetry((value) => value + 1)} onOpenFinding={onOpenFinding} onNavigate={onNavigate} onReviewLink={onReviewLink} />
 
         <article className="panel decision-forecast" aria-labelledby="decision-forecast-heading">
           <div className="panel-heading"><div><h3 id="decision-forecast-heading">Próximos cargos e ingresos</h3><p className="panel-description">Compromisos, movimientos futuros y patrones candidatos disponibles hasta el final del próximo mes.</p></div><button type="button" className="text-button" onClick={() => onNavigate('/planning')}>Planificar</button></div>

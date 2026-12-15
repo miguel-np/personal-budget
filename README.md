@@ -15,7 +15,7 @@ La [especificación de experiencia de producto](docs/product-experience.md) desc
 Si es la primera vez que instalas el proyecto, sigue estos pasos en orden:
 
 1. Lee [qué necesitas antes de instalar](docs/installation.md#antes-de-empezar).
-2. Sigue la [instalación paso a paso para Windows + WSL2](docs/installation.md).
+2. Sigue la [instalación guiada para Windows + WSL2](docs/installation.md): prepara el entorno con un comando y continúa hasta abrir tu primer Resumen.
 3. Consulta la [guía de uso](docs/usage.md) para aprender a utilizar la aplicación.
 4. Abre el [catálogo de funcionalidades](docs/features.md) si quieres saber qué hace cada sección.
 5. Si algo falla, consulta [resolución de problemas](docs/troubleshooting.md).

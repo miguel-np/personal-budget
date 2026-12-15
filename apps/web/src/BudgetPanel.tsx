@@ -3,6 +3,7 @@ import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { BudgetAlertsPanel } from './BudgetAlertsPanel.js';
 import { BudgetLedger, type BudgetCategory } from './BudgetLedger.js';
 import { BudgetAllocationEditor, BudgetMonthSummary, type BudgetTotals } from './BudgetDetails.js';
+import { monthInLocation } from './review-navigation.js';
 import './budget-editorial.css';
 
 interface BudgetData {
@@ -42,7 +43,7 @@ async function getBudget(month: string, signal?: AbortSignal): Promise<BudgetDat
   return payload.data;
 }
 export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; onBudgetUpdated: () => void }) {
-  const [month, setMonth] = useState(localMonth);
+  const [month, setMonth] = useState(() => monthInLocation(window.location.search) ?? localMonth());
   const [budget, setBudget] = useState<BudgetData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');

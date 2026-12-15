@@ -10,8 +10,8 @@ Elige la ruta que corresponda a lo que quieres hacer. No necesitas leer toda la 
 
 1. [Qué es Personal Budget y qué necesito](../README.md)
 2. [Instalación paso a paso en Windows + WSL2](installation.md)
-3. [Configurar Personal Budget](installation.md#6-configurar-personal-budget)
-4. [Alinear Actual con el SDK](installation.md#7-alinear-el-servidor-actual-con-el-sdk)
+3. [Configurar Personal Budget](installation.md#3-conectar-actual-budget)
+4. [Alinear Actual con el SDK](installation.md#4-comprobar-la-versión-de-actual)
 5. [Guía práctica de uso](usage.md)
 6. [Catálogo de las doce secciones y funciones adicionales](features.md)
 7. [Glosario para principiantes](glossary.md)
