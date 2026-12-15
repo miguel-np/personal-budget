@@ -2,6 +2,7 @@ import Fastify from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BudgetTransaction } from '@personal-budget/finance-core';
 import { registerCategoryCpiRoute } from '../src/category-cpi-route.js';
+import type { EconomicDataResult } from '../src/economic-data-gateway.js';
 import { ineMonthlyCpi } from '../src/economic-data-ine.js';
 import { registerRequestAdmissionHooks } from '../src/request-admission.js';
 import { sanitizedErrorResponse } from '../src/api-errors.js';
@@ -25,7 +26,7 @@ function setup(mode: 'valid' | 'no-local' | 'non-eur' | 'stale' | 'missing-index
       ...(amount === -13_000 ? [{ id: 'refund', account: 'private-account', currencyCode: 'EUR', date: startDate, amount: 1_000, category: 'private-category' }] : []),
     ];
   });
-  const getSeries = vi.fn(async () => ({
+  const sample = {
     status: mode === 'stale' ? 'stale' as const : 'fresh' as const, series: ineMonthlyCpi.catalogue[1]!,
     request: { officialDataUrl: 'https://servicios.ine.es', lastObservations: 36 },
     downloadedAt: '2026-12-10', checkedAt: '2026-12-14', ageMs: 0, coverage: 'incomplete' as const, warnings: [],
@@ -33,7 +34,8 @@ function setup(mode: 'valid' | 'no-local' | 'non-eur' | 'stale' | 'missing-index
       { period: '2025-11', value: 100, publicationDate: null, revision: 'unknown' as const },
       { period: '2026-11', value: mode === 'missing-index' ? null : 110, publicationDate: null, revision: 'unknown' as const },
     ],
-  }));
+  };
+  const getSeries = vi.fn<(id: string) => Promise<EconomicDataResult>>(async () => sample);
   registerCategoryCpiRoute(app, {
     repository: { listCategories, listAccounts: async () => [{ id: 'private-account', name: 'Privada', offBudget: false, closed: false, currentBalanceMinor: 0 }] },
     transactionsForAccounts, accountScopePreference: async () => ({ mode: 'selected', accountIds: ['private-account'] }),
@@ -43,7 +45,7 @@ function setup(mode: 'valid' | 'no-local' | 'non-eur' | 'stale' | 'missing-index
   const post = (payload: Record<string, unknown>, headers: Record<string, string> = {}) => app.inject({
     method: 'POST', url: route, headers: { host: '127.0.0.1:3000', ...headers }, payload,
   });
-  return { post, getSeries, listCategories, transactionsForAccounts };
+  return { post, getSeries, listCategories, transactionsForAccounts, sample };
 }
 
 describe('category CPI route', () => {
@@ -80,9 +82,8 @@ describe('category CPI route', () => {
   });
 
   it('uses only the electricity series for an expressly confirmed monthly query', async () => {
-    const { post, getSeries } = setup();
-    const data = await getSeries.getMockImplementation()!();
-    getSeries.mockResolvedValue({ ...data, series: ineMonthlyCpi.catalogue[2]! });
+    const { post, getSeries, sample } = setup();
+    getSeries.mockResolvedValue({ ...sample, series: ineMonthlyCpi.catalogue[2]! });
     const result = await post({ ...options, topic: 'electricity' });
     expect(result.json().data).toMatchObject({ status: 'ready', comparison: 'month', series: {
       seriesCode: 'IPC291023', table: '76127',
@@ -91,7 +92,7 @@ describe('category CPI route', () => {
   });
 
   it.each(['food', 'electricity'] as const)('uses adjacent twelve-month windows for %s and only averages matching public months', async (topic) => {
-    const { post, getSeries, transactionsForAccounts } = setup();
+    const { post, getSeries, transactionsForAccounts, sample: data } = setup();
     const months = Array.from({ length: 24 }, (_, i) => new Date(Date.UTC(2024, 11 + i, 1)).toISOString().slice(0, 7));
     transactionsForAccounts.mockImplementation(async (_, start, end) => months
       .map((month) => month + '-01').filter((date) => date >= start && date <= end)
@@ -100,7 +101,6 @@ describe('category CPI route', () => {
         category: i === 0 ? 'private-category' : 'other',
         amount: start.startsWith('2024') ? -100 : -120,
       })));
-    const data = await getSeries.getMockImplementation()!();
     getSeries.mockResolvedValue({ ...data, series: ineMonthlyCpi.catalogue[topic === 'food' ? 1 : 2]!, observations: months.map((period, i) => ({
       period, value: i < 12 ? 90 + i : 94 + i, publicationDate: null, revision: 'unknown',
     })) });
@@ -122,6 +122,57 @@ describe('category CPI route', () => {
     expect(getSeries).not.toHaveBeenCalled();
     getSeries.mockResolvedValue(data);
     expect((await post(payload)).json().data.status).toBe('missing-source');
+  });
+
+  it('suggests the latest earlier month with both official comparison levels without reading additional data', async () => {
+    const { post, getSeries, transactionsForAccounts, sample } = setup();
+    getSeries.mockResolvedValue({ ...sample, observations: [
+      ['2024-12', 80], ['2025-09', 95], ['2025-10', 100], ['2025-11', null], ['2025-12', 103],
+      ['2026-09', 105], ['2026-10', 110], ['2026-11', 114], ['2026-12', 120],
+    ].map(([period, value]) => ({ period: period as string, value: value as number | null, publicationDate: null, revision: 'unknown' })) });
+    expect((await post(options)).json().data).toEqual({ status: 'missing-source', suggestedMonth: '2026-10' });
+    expect(getSeries).toHaveBeenCalledExactlyOnceWith('ine-cpi-food');
+    expect(transactionsForAccounts.mock.calls.map((call) => call.slice(1, 3))).toEqual([
+      ['2025-11-01', '2025-11-30'], ['2026-11-01', '2026-11-30'],
+    ]);
+  });
+
+  it('requires 24 contiguous public levels for a twelve-month suggestion', async () => {
+    const { post, getSeries, transactionsForAccounts, sample } = setup();
+    const months = Array.from({ length: 36 }, (_, i) => new Date(Date.UTC(2023, 11 + i, 1)).toISOString().slice(0, 7));
+    transactionsForAccounts.mockImplementation(async (_, start, end) => months
+      .map((month) => month + '-01').filter((date) => date >= start && date <= end)
+      .map((date) => ({ id: date, account: 'private-account', currencyCode: 'EUR', date, category: 'private-category', amount: -100 })));
+    getSeries.mockResolvedValue({ ...sample, series: ineMonthlyCpi.catalogue[2]!, observations: months.map((period) => ({
+      period, value: period === '2026-08' ? null : 100, publicationDate: null, revision: 'unknown',
+    })) });
+    expect((await post({ ...options, comparison: 'twelve-months', topic: 'electricity' })).json().data)
+      .toEqual({ status: 'missing-source', suggestedMonth: '2026-07' });
+    expect(getSeries).toHaveBeenCalledExactlyOnceWith('ine-cpi-electricity');
+    expect(transactionsForAccounts).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not suggest a date outside the picker or when levels exist but the calculation overflows', async () => {
+    const { post, getSeries, sample } = setup();
+    getSeries.mockResolvedValue({ ...sample, observations: ['1998-12', '1999-12'].map((period) => ({
+      period, value: 100, publicationDate: null, revision: 'unknown',
+    })) });
+    expect((await post({ ...options, month: '2000-01' })).json().data).toEqual({ status: 'missing-source' });
+    const data = [
+      { period: '2025-10', value: 100 }, { period: '2026-10', value: 100 },
+      { period: '2025-11', value: Number.MIN_VALUE }, { period: '2026-11', value: 110 },
+    ];
+    getSeries.mockResolvedValue({ ...sample, observations: data.map((observation) => ({
+      ...observation, publicationDate: null, revision: 'unknown',
+    })) });
+    expect((await post(options)).json().data).toEqual({ status: 'not-comparable' });
+  });
+
+  it('does not suggest an unverified alternative after a failed INE lookup', async () => {
+    const { post, getSeries } = setup();
+    getSeries.mockResolvedValue({ status: 'unavailable', reason: 'offline' });
+    expect((await post(options)).json().data).toEqual({ status: 'unavailable-source' });
+    expect(getSeries).toHaveBeenCalledTimes(1);
   });
 
   it.each([['stale', 'stale-source'], ['missing-index', 'missing-source']] as const)('abstains on %s', async (mode, expected) => {

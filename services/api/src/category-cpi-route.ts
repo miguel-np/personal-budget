@@ -4,6 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { resolveAccountScope } from './account-scope.js';
 import type { BudgetInsightsRoutesDependencies } from './budget-insights-routes.js';
+import type { EconomicObservation } from './economic-data-contract.js';
 import { EconomicDataGateway } from './economic-data-gateway.js';
 
 const selection = z.object({
@@ -28,9 +29,22 @@ function shiftMonth(month: string, offset: number): string {
   return new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)) - 1 + offset, 1)).toISOString().slice(0, 7);
 }
 
+function monthsEndingAt(endMonth: string, length: number): string[] {
+  return Array.from({ length }, (_, i) => shiftMonth(endMonth, i - length + 1));
+}
+
 function comparisonWindow(endMonth: string, length: number) {
-  const months = Array.from({ length }, (_, i) => shiftMonth(endMonth, i - length + 1));
+  const months = monthsEndingAt(endMonth, length);
   return { months, startDate: months[0]! + '-01', endDate: monthBounds(endMonth).endDate };
+}
+
+function suggestCoveredMonth(month: string, length: number, observations: readonly EconomicObservation[]): string | undefined {
+  const candidates = observations.map(({ period }) => period)
+    .filter((period) => period >= '2000-01' && period < month)
+    .sort((a, b) => b.localeCompare(a));
+  return candidates.find((candidate) =>
+    meanMonthlyCpi(monthsEndingAt(candidate, length), observations) !== null &&
+    meanMonthlyCpi(monthsEndingAt(shiftMonth(candidate, -12), length), observations) !== null);
 }
 
 function categorySpending(transactions: readonly BudgetTransaction[], category: BudgetCategory, window: ReturnType<typeof comparisonWindow>) {
@@ -81,11 +95,15 @@ async function compareSelectedCategory(dependencies: Dependencies, gateway: Pick
   if (!previousExpenseMinor || !currentExpenseMinor) return { status: 'missing-local' };
   const source = await gateway.getSeries(topic === 'electricity' ? 'ine-cpi-electricity' : 'ine-cpi-food');
   if (source.status === 'stale') return { status: 'stale-source' };
-  if (source.status !== 'fresh') return { status: 'missing-source' };
+  if (source.status !== 'fresh') return { status: 'unavailable-source' };
   const previousIndex = meanMonthlyCpi(previous.months, source.observations);
   const currentIndex = meanMonthlyCpi(current.months, source.observations);
+  if (previousIndex === null || currentIndex === null) {
+    const suggestedMonth = suggestCoveredMonth(month, length, source.observations);
+    return { status: 'missing-source', ...(suggestedMonth ? { suggestedMonth } : {}) };
+  }
   const result = compareCategoryCpi({ previousExpenseMinor, currentExpenseMinor, previousIndex, currentIndex });
-  if (!result) return { status: 'missing-source' };
+  if (!result) return { status: 'not-comparable' };
   return {
     status: 'ready', ...result, month, previousMonth, currency: 'EUR', category: category.name,
     comparison, previousStartMonth: previous.months[0], currentStartMonth: current.months[0],

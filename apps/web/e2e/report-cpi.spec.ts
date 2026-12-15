@@ -82,3 +82,56 @@ test('CPI requires separate consent and mapping for food and electricity', async
   await expect(button).toBeDisabled();
   expect(requests).toHaveLength(3);
 });
+
+test('offers an earlier official month without changing the date or renewing consent for the user', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.setFixedTime(new Date('2026-12-15T12:00:00Z'));
+  const requests: unknown[] = [];
+  await page.route('**/api/v1/categories', (route) => route.fulfill({ json: { data: [
+    { id: 'electricity', name: 'Luz sintética', isIncome: false },
+  ] } }));
+  await page.route('**/api/v1/reports/category-cpi', (route) => {
+    const payload = route.request().postDataJSON();
+    requests.push(payload);
+    const data = payload.month === '2026-11' ? { status: 'missing-source', suggestedMonth: '2026-10' } : { status: 'missing-local' };
+    return route.fulfill({ json: { data } });
+  });
+  await page.goto('/reports');
+  await page.getByText('Comparar gasto con el IPC', { exact: true }).press('Enter');
+  const topic = page.getByRole('combobox', { name: 'Índice oficial' });
+  const category = page.getByRole('combobox', { name: 'Categoría de gasto', exact: true });
+  const comparison = page.getByRole('combobox', { name: 'Comparación', exact: true });
+  const consent = page.getByRole('checkbox', { name: /autorizo esta consulta al INE/ });
+  const submit = page.getByRole('button', { name: 'Consultar IPC y comparar' });
+  await topic.selectOption('electricity');
+  await category.selectOption('electricity');
+  await comparison.selectOption('twelve-months');
+  await consent.check();
+  await submit.press('Enter');
+  const suggestion = page.getByRole('button', { name: 'Usar octubre de 2026' });
+  const month = page.getByLabel('Último mes del periodo reciente');
+  await expect(suggestion).toBeVisible();
+  await expect(month).toHaveValue('2026-11');
+  await expect(page.getByText('Tu historial se comprobará al autorizar otra consulta.', { exact: false })).toBeVisible();
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+  await suggestion.press('Enter');
+  await expect(month).toBeFocused();
+  await expect(month).toHaveValue('2026-10');
+  await expect(topic).toHaveValue('electricity');
+  await expect(category).toHaveValue('electricity');
+  await expect(comparison).toHaveValue('twelve-months');
+  await expect(consent).not.toBeChecked();
+  await expect(submit).toBeDisabled();
+  await expect(suggestion).toHaveCount(0);
+  expect(requests).toHaveLength(1);
+  await consent.check();
+  await submit.press('Enter');
+  await expect(page.getByText('Faltan meses con actividad registrada', { exact: false })).toBeVisible();
+  expect(requests[1]).toEqual({
+    categoryId: 'electricity', month: '2026-10', confirmed: true, topic: 'electricity', comparison: 'twelve-months',
+  });
+});
