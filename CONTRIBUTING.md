@@ -56,8 +56,16 @@ No incluyas bases de datos reales, extractos, copias de seguridad, modelos desca
 
 Las contribuciones se proponen bajo la licencia del proyecto indicada en `LICENSE`, salvo acuerdo expreso distinto.
 
+## Publicaciones automáticas por PR
+
+Cada PR integrada en `main` genera una GitHub Release preliminar con un tag anotado `pr-<número>`. Escribe un primer párrafo publicable en «Problema y solución». Se incluye en las notas junto al enlace y el autor de la PR. Si falta el resumen se usa el título.
+
+[PR release](.github/workflows/release.yml) comprueba que CI y Security hayan aprobado el mismo SHA en los eventos de push a `main`. Los pushes directos se omiten. Si falla la publicación, vuelve a ejecutar el workflow de publicación para ese SHA. Puede completar una release pendiente y se detiene si el tag apunta a otro commit.
+
+Estas publicaciones conservan la versión del producto y la última release estable. Los cortes de versión siguen el proceso siguiente.
+
 ## Cortes de versión
 
 - Personal Budget usa versiones `0.x` mientras no haya un contrato público estable. Prepara la versión del producto y el [changelog](CHANGELOG.md) en una PR: verifica los manifiestos y el lockfile, añade la fecha al corte y deja abierta la sección `Unreleased` para cambios posteriores. El número de producto es independiente del de Actual Budget y del protocolo MCP.
-- Etiqueta solo el SHA integrado en `main` que haya completado CI y Security en verde. Crea un tag Git anotado `vX.Y.Z`, verifica que existe en el remoto y que apunta a ese SHA, y no reutilices una etiqueta ya publicada. Una PR pequeña no obliga a cortar versión; agrupa los cambios de un hito listo.
+- Etiqueta solo el SHA integrado en `main` que haya completado CI y Security en verde. Para un corte de producto, crea un tag Git anotado `vX.Y.Z`, verifica que existe en el remoto y que apunta a ese SHA, y no reutilices una etiqueta ya publicada. Una PR pequeña no obliga a cortar versión; agrupa los cambios de un hito listo.
 - Etiquetar no instala ni despliega la aplicación, ni cambia el contenedor o los datos de Actual. Su [actualización segura](docs/safe-updates.md) es un recorrido aparte.
