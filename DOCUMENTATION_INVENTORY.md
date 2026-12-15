@@ -85,5 +85,4 @@ Este inventario facilita encontrar la documentación versionada. La ruta de entr
 - .agents/skills/personal-finance-review/SKILL.md, budget-coach, cash-flow-review, recurring-payment-audit, wealth-review y tax-research (cada una en su `SKILL.md`) — Skills financieras del proyecto, descritas en docs/ai-workflows.md.
 - .agents/skills/impeccable/ — skill de diseño con su propio `NOTICE.md`; no es una Skill financiera. Su hook está en .codex/hooks.json.
 - .github/agents/*.agent.md — perfiles de agentes de mantenimiento (arquitectura, DevOps/release, documentación, UX frontend, producto, QA, repositorio y seguridad).
-- .github/workflows/release.yml — publicaciones preliminares por PR documentadas en CONTRIBUTING.md.
 - .github/workflows/ci.yml y security.yml — workflows de CI y seguridad citados por docs/security-audit.md.
