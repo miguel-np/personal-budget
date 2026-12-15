@@ -22,6 +22,9 @@ test('provider selection exposes model capabilities and requires cloud confirmat
   await page.getByLabel('Proveedor de IA').selectOption('openai');
   await expect(page.getByLabel('Modelo')).toHaveValue('');
   await page.getByLabel('Modelo').selectOption('synthetic-openai-model');
+  const capabilities = page.getByText('Capacidades del modelo', { exact: true });
+  await capabilities.focus();
+  await capabilities.press('Enter');
   await expect(page.getByText('Capacidades del modelo: texto disponible; streaming no disponible en el adaptador; salida estructurada no disponible en el adaptador; herramientas no disponible en el adaptador.')).toBeVisible();
   await expect(page.getByLabel(/Confirmo que este texto es público o sintético/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Enviar consulta a OpenAI' })).toBeDisabled();

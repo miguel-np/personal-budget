@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { formatMoney as sharedFormatMoney } from './finance-format.js';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { formatCivilDate, formatMoney as sharedFormatMoney } from './finance-format.js';
 import { ExternalSendPreview } from './ExternalSendPreview.js';
 import { WebResearchPanel } from './WebResearchPanel.js';
+import './assistant-editorial.css';
 
 interface Summary {
   currency: string; startDate: string; endDate: string; incomeMinor: number; expenseMinor: number;
@@ -10,8 +11,9 @@ interface Summary {
   exchangeRatesUsed?: readonly { fromCurrency: string; toCurrency: string; rate: string; effectiveDate: string; source: string; inverseRate: boolean; transactionCount: number }[];
   expensesByCategory: readonly { categoryName: string; amountMinor: number; transactionCount: number }[];
 }
-interface Comparison { startDate: string; endDate: string; incomeMinor: number; expenseMinor: number; savingsMinor: number; }
+interface Comparison { currency?: string; startDate: string; endDate: string; incomeMinor: number; expenseMinor: number; savingsMinor: number; }
 type ProviderId = 'ollama' | 'openai';
+type Drafts = Record<'local' | 'external', string>;
 interface ProviderStatus {
   id: ProviderId;
   label: string;
@@ -33,6 +35,7 @@ interface AssistantResponse {
     answer: string;
     summary?: Summary;
     comparison?: Comparison;
+    accountScope?: { label: string };
     usage?: { inputTokens: number; outputTokens: number };
     context?: 'public-only';
   };
@@ -51,6 +54,9 @@ interface AssistantStatus {
 function currentMonth(): string {
   const date = new Date();
   return String(date.getFullYear()).padStart(4, '0') + '-' + String(date.getMonth() + 1).padStart(2, '0');
+}
+function validMonth(value: string): boolean {
+  return /^[1-9]\d{3}-(0[1-9]|1[0-2])$/u.test(value);
 }
 function periodForMonth(month: string) {
   const parts = month.split('-');
@@ -185,17 +191,17 @@ function capabilityLabel(
 
 function ModelCapabilities({ model }: { model: ProviderModel }) {
   return (
-    <p className="section-footnote" aria-live="polite">
-      Capacidades del modelo: texto {model.capabilities.textGeneration ? 'disponible' : 'no soportado'}; streaming {capabilityLabel(model.capabilitySupport.streaming, model.capabilities.streaming)}; salida estructurada {capabilityLabel(model.capabilitySupport.structuredOutput, model.capabilities.structuredOutput)}; herramientas {capabilityLabel(model.capabilitySupport.toolCalling, model.capabilities.toolCalling)}.
-    </p>
+    <details className="assistant-model-details">
+      <summary>Capacidades del modelo</summary>
+      <p className="section-footnote">Capacidades del modelo: texto {model.capabilities.textGeneration ? 'disponible' : 'no soportado'}; streaming {capabilityLabel(model.capabilitySupport.streaming, model.capabilities.streaming)}; salida estructurada {capabilityLabel(model.capabilitySupport.structuredOutput, model.capabilities.structuredOutput)}; herramientas {capabilityLabel(model.capabilitySupport.toolCalling, model.capabilities.toolCalling)}.</p>
+    </details>
   );
 }
 
 function OllamaGuidance({ month, onMonthChange }: { month: string; onMonthChange: (value: string) => void }) {
   return (
     <>
-      <p className="setting-hint">Ollama procesa localmente los datos financieros mínimos calculados por el backend. No se envían a proveedores cloud.</p>
-      <p className="section-footnote">El modelo local seleccionado no transmite contexto financiero a servicios cloud.</p>
+      <p className="assistant-privacy-note">La consulta usa en local solo los datos financieros necesarios de las <a href="#account-scope-heading" onClick={() => document.getElementById('account-scope-heading')?.focus()}>cuentas del análisis</a>. No se envían a proveedores externos.</p>
       <label className="field-label">Mes a analizar
         <input type="month" value={month} onChange={(event) => onMonthChange(event.currentTarget.value)} required />
       </label>
@@ -227,9 +233,10 @@ function OpenAiGuidance({
           Confirmo que este texto es público o sintético y autorizo su envío a OpenAI.
         </label>
       </ExternalSendPreview>
-      <p className="section-footnote">
-        Límite local: {status?.openAiRequestLimitPerMinute ?? 10} consultas por minuto y {status?.openAiMaxConcurrentRequests ?? 2} simultáneas. El coste monetario depende de la tarifa del modelo y la cuenta API.
-      </p>
+      <details className="assistant-model-details">
+        <summary>Límites y coste</summary>
+        <p className="section-footnote">Límite local: {status?.openAiRequestLimitPerMinute ?? 10} consultas por minuto y {status?.openAiMaxConcurrentRequests ?? 2} simultáneas. El coste depende de la tarifa del modelo y de la cuenta API.</p>
+      </details>
     </>
   );
 }
@@ -246,6 +253,33 @@ function AvailabilityNotice({
   return <p className="form-alert" role="status">{availabilityMessage(provider, selectedProvider, selectedModel)}</p>;
 }
 
+function ProviderAvailability({ status, error, onRetry }: {
+  status: AssistantStatus | null;
+  error: string;
+  onRetry: () => void;
+}) {
+  if (error) return <div className="notice notice-error" role="alert">
+    <div><strong>No se pudo consultar la disponibilidad de los proveedores</strong><p>{error}</p></div>
+    <button className="button secondary" type="button" onClick={onRetry}>Reintentar proveedores</button>
+  </div>;
+  if (!status) return <p className="muted-copy" role="status">Comprobando proveedores…</p>;
+  if (!status.providers?.length) return <p className="muted-copy">No hay proveedores configurados. Revisa la configuración para habilitar las consultas.</p>;
+  return null;
+}
+
+function canSend({ busy, provider, model, ready, question, month, publicDataConfirmed }: {
+  busy: boolean;
+  provider: ProviderId | '';
+  model: string;
+  ready: boolean;
+  question: string;
+  month: string;
+  publicDataConfirmed: boolean;
+}): boolean {
+  if (busy || !provider || !model || !ready || !question.trim()) return false;
+  return provider === 'openai' ? publicDataConfirmed : validMonth(month);
+}
+
 function AssistantForm(props: {
   status: AssistantStatus | null;
   provider: ProviderId | '';
@@ -258,6 +292,8 @@ function AssistantForm(props: {
   busy: boolean;
   ready: boolean;
   error: string;
+  statusError: string;
+  onRetry: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onProviderChange: (value: string) => void;
   onModelChange: (value: string) => void;
@@ -266,76 +302,99 @@ function AssistantForm(props: {
   onConfirm: (value: boolean) => void;
 }) {
   return (
-    <article className="panel assistant-panel">
-      <p>Elige el proveedor para cada consulta. No hay proveedor predeterminado ni cambio automático a otro proveedor cuando uno falla.</p>
+    <article className="panel assistant-panel assistant-composer">
+      <h3 id="assistant-consultation" tabIndex={-1}>Preparar una consulta</h3>
+      <p>Elige el proveedor y el modelo. Si uno falla, la app no envía la consulta a otro.</p>
+      <ProviderAvailability status={props.status} error={props.statusError} onRetry={props.onRetry} />
       <form onSubmit={props.onSubmit}>
-        <ProviderSelector status={props.status} provider={props.provider} onChange={props.onProviderChange} disabled={props.busy || props.status === null} />
-        <ModelSelector provider={props.provider} selectedProvider={props.selectedProvider} model={props.model} onChange={props.onModelChange} busy={props.busy} />
-        {props.selectedModel ? <ModelCapabilities model={props.selectedModel} /> : null}
-        {props.provider === 'ollama' ? <OllamaGuidance month={props.month} onMonthChange={props.onMonthChange} /> : null}
-        <label className="field-label">Pregunta
-          <textarea value={props.question} onChange={(event) => props.onQuestionChange(event.currentTarget.value)} maxLength={2_000} rows={3} required />
-        </label>
-        {props.provider === 'openai' ? (
-          <OpenAiGuidance model={props.model} question={props.question} status={props.status} confirmed={props.publicDataConfirmed} onConfirm={props.onConfirm} />
-        ) : null}
-        <AvailabilityNotice provider={props.provider} ready={props.ready} selectedProvider={props.selectedProvider} selectedModel={props.selectedModel} />
-        <button
-          className="button primary"
-          type="submit"
-          disabled={props.busy || !props.provider || !props.model || !props.ready || props.question.trim().length === 0 || (props.provider === 'openai' && !props.publicDataConfirmed)}
-        >
-          {props.busy ? 'Consultando proveedor seleccionado…' : props.provider === 'openai' ? 'Enviar consulta a OpenAI' : 'Consultar'}
-        </button>
+        <fieldset className="assistant-fields" disabled={props.busy}>
+          <legend className="sr-only">Datos de la consulta</legend>
+          <div className="assistant-provider-fields">
+            <ProviderSelector status={props.status} provider={props.provider} onChange={props.onProviderChange} disabled={props.status === null} />
+            <ModelSelector provider={props.provider} selectedProvider={props.selectedProvider} model={props.model} onChange={props.onModelChange} busy={props.busy} />
+          </div>
+          {props.provider === 'openai' ? <p className="assistant-privacy-note">Consulta externa para preguntas públicas. El borrador local no se copia en este campo.</p> : null}
+          {props.selectedModel ? <ModelCapabilities model={props.selectedModel} /> : null}
+          {props.provider === 'ollama' ? <OllamaGuidance month={props.month} onMonthChange={props.onMonthChange} /> : null}
+          <label className="field-label">Pregunta
+            <textarea value={props.question} onChange={(event) => props.onQuestionChange(event.currentTarget.value)}
+              aria-describedby="assistant-question-hint" maxLength={2_000} rows={3} required />
+          </label>
+          <p id="assistant-question-hint" className="assistant-question-hint">Hasta 2.000 caracteres. No incluyas contraseñas ni claves.</p>
+          {props.provider === 'openai' ? (
+            <OpenAiGuidance model={props.model} question={props.question} status={props.status} confirmed={props.publicDataConfirmed} onConfirm={props.onConfirm} />
+          ) : null}
+          <AvailabilityNotice provider={props.provider} ready={props.ready} selectedProvider={props.selectedProvider} selectedModel={props.selectedModel} />
+          <button
+            className="button primary"
+            type="submit"
+            disabled={!canSend(props)}
+          >
+            {props.busy ? 'Consultando…' : props.provider === 'openai' ? 'Enviar consulta a OpenAI' : 'Consultar en local'}
+          </button>
+        </fieldset>
       </form>
+      {props.busy ? <p className="muted-copy" role="status">Esperando la respuesta del proveedor elegido…</p> : null}
       {props.error ? <p className="form-alert error" role="alert">{props.error}</p> : null}
     </article>
   );
 }
 
-function FinancialSummary({ summary, comparison, currency }: {
+function FinancialSummary({ summary, comparison, currency, scope }: {
   summary: Summary;
   comparison: Comparison | undefined;
   currency: string;
+  scope: string | undefined;
 }) {
+  const previousCurrency = comparison?.currency || summary.currency || currency;
+  const canCompare = previousCurrency === (summary.currency || currency);
   return (
     <>
-      <div className="stats-grid">
-        <article className="panel"><p className="eyebrow">INGRESOS · CALCULADO</p><strong>{money(summary.incomeMinor, summary.currency || currency)}</strong><p className="section-footnote">{summary.startDate} — {summary.endDate}</p></article>
-        <article className="panel"><p className="eyebrow">GASTOS · CALCULADO</p><strong>{money(summary.expenseMinor, summary.currency || currency)}</strong><p className="section-footnote">{summary.transactionCount - summary.unconvertedTransactionCount} movimientos consolidados; {summary.unconvertedTransactionCount} sin conversión; traspasos excluidos: {summary.excludedTransferCount}</p></article>
-        <article className="panel"><p className="eyebrow">AHORRO NETO · CALCULADO</p><strong>{money(summary.savingsMinor, summary.currency || currency)}</strong><p className="section-footnote">{summary.savingsRatePercent === null ? 'Tasa no aplicable' : summary.savingsRatePercent.toFixed(1) + ' %'}</p></article>
-      </div>
+      <section className="panel assistant-financial" aria-labelledby="assistant-financial-heading">
+        <h3 id="assistant-financial-heading" tabIndex={-1}>Importes calculados por la aplicación</h3>
+        <p className="assistant-financial-period">{formatCivilDate(summary.startDate)} a {formatCivilDate(summary.endDate)} · {summary.currency || currency}{scope ? ' · ' + scope : ''}</p>
+        <dl className="assistant-stats">
+          <div><dt>Ingresos</dt><dd>{money(summary.incomeMinor, summary.currency || currency)}</dd></div>
+          <div><dt>Gastos</dt><dd>{money(summary.expenseMinor, summary.currency || currency)}</dd></div>
+          <div><dt>Ahorro neto</dt><dd>{money(summary.savingsMinor, summary.currency || currency)}</dd>
+            <dd>{summary.savingsRatePercent === null ? 'Tasa no aplicable' : new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(summary.savingsRatePercent) + ' % de ahorro'}</dd></div>
+        </dl>
+        <p className="section-footnote">{summary.transactionCount - summary.unconvertedTransactionCount} movimientos consolidados; {summary.unconvertedTransactionCount} sin conversión; {summary.excludedTransferCount} traspasos excluidos.</p>
+      </section>
       {summary.warnings.length > 0 ? <article className="panel"><h3>Limitaciones del análisis</h3><ul className="warning-list">{summary.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></article> : null}
       {summary.exchangeRatesUsed?.length ? (
-        <article className="panel"><h3>Tipos de cambio utilizados</h3><div className="comparison-rows">
+        <details className="panel"><summary>Tipos de cambio utilizados</summary><div className="comparison-rows">
           {summary.exchangeRatesUsed.map((rate) => (
             <div className="comparison-row" key={[rate.fromCurrency, rate.toCurrency, rate.effectiveDate, rate.source, rate.inverseRate].join('|')}>
               <div><span>{rate.fromCurrency} → {rate.toCurrency}</span><strong>{rate.rate}{rate.inverseRate ? ' (tasa inversa)' : ''}</strong></div>
               <div className="comparison-meta"><span>Aplicable desde {rate.effectiveDate} · fuente: {rate.source}</span><span>{rate.transactionCount} movimientos</span></div>
             </div>
           ))}
-        </div></article>
+        </div></details>
       ) : null}
       {comparison ? (
         <article className="panel"><h3>Comparación con el periodo anterior</h3>
-          <p>Gasto anterior: {money(comparison.expenseMinor, summary.currency || currency)} · Periodo {comparison.startDate} — {comparison.endDate}</p>
-          <p>La comparación usa los mismos cálculos deterministas y la misma divisa.</p>
+          <p>Gasto anterior: {money(comparison.expenseMinor, previousCurrency)} · {formatCivilDate(comparison.startDate)} a {formatCivilDate(comparison.endDate)}</p>
+          <p>{canCompare ? 'La aplicación usa el mismo cálculo y la misma divisa en ambos periodos.' : 'Los importes tienen divisas distintas; no se comparan directamente.'}</p>
         </article>
       ) : null}
     </>
   );
 }
 
-function AssistantAnswer({ answer }: { answer: NonNullable<AssistantResponse['data']> }) {
+function AssistantAnswer({ answer, headingRef }: { answer: NonNullable<AssistantResponse['data']>; headingRef: RefObject<HTMLHeadingElement | null> }) {
   return (
-    <article className="panel">
-      <h3>{answer.provider === 'openai' ? 'Respuesta de OpenAI' : 'Explicación local'}</h3>
-      <p>{answer.answer}</p>
+    <article className="panel assistant-answer">
+      <h3 ref={headingRef} id="assistant-answer-heading" tabIndex={-1}>{answer.provider === 'openai' ? 'Respuesta de OpenAI' : 'Explicación local'}</h3>
+      <p className="assistant-answer-text">{answer.answer}</p>
+      <p className="section-footnote">Modelo que respondió: {answer.model}.</p>
       <p className="section-footnote">
         {answer.provider === 'openai'
           ? 'La pregunta pública confirmada y las instrucciones internas del asistente se enviaron a OpenAI; no se adjuntó contexto financiero ni documentos.'
-          : 'Las cifras proceden de finance-core. La respuesta local es cualitativa y se muestra separada de los importes calculados.'}
+          : 'La respuesta explica los datos, pero no sustituye a los importes calculados que se muestran en esta consulta.'}
       </p>
+      {answer.summary ? <p className="assistant-result-link"><a href="#assistant-financial-heading"
+        onClick={() => document.getElementById('assistant-financial-heading')?.focus()}>Ver importes calculados</a></p> : null}
       {answer.usage ? <p className="section-footnote">Uso informado por el proveedor: {answer.usage.inputTokens} tokens de entrada y {answer.usage.outputTokens} de salida. No es una estimación de coste.</p> : null}
     </article>
   );
@@ -358,12 +417,12 @@ function CategoryBreakdown({ summary, currency }: { summary: Summary; currency: 
   );
 }
 
-function AssistantResults({ answer, currency }: { answer: AssistantResponse['data'] | null; currency: string }) {
+function AssistantResults({ answer, currency, headingRef }: { answer: AssistantResponse['data'] | null; currency: string; headingRef: RefObject<HTMLHeadingElement | null> }) {
   const summary = answer?.summary;
   return (
     <>
-      {summary ? <FinancialSummary summary={summary} comparison={answer?.comparison} currency={currency} /> : null}
-      {answer ? <AssistantAnswer answer={answer} /> : null}
+      {answer ? <AssistantAnswer answer={answer} headingRef={headingRef} /> : null}
+      {summary ? <FinancialSummary summary={summary} comparison={answer?.comparison} currency={currency} scope={answer?.accountScope?.label} /> : null}
       {summary ? <CategoryBreakdown summary={summary} currency={currency} /> : null}
     </>
   );
@@ -371,36 +430,63 @@ function AssistantResults({ answer, currency }: { answer: AssistantResponse['dat
 
 export function AssistantPanel({ currency }: { currency: string }) {
   const [month, setMonth] = useState(currentMonth);
-  const [question, setQuestion] = useState('');
+  const [drafts, setDrafts] = useState<Drafts>({ local: '', external: '' });
   const [provider, setProvider] = useState<ProviderId | ''>('');
   const [model, setModel] = useState('');
   const [publicDataConfirmed, setPublicDataConfirmed] = useState(false);
   const [status, setStatus] = useState<AssistantStatus | null>(null);
+  const [statusError, setStatusError] = useState('');
+  const [statusRevision, setStatusRevision] = useState(0);
   const [answer, setAnswer] = useState<AssistantResponse['data'] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const answerHeading = useRef<HTMLHeadingElement>(null);
+  const shouldFocus = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
     fetch('/api/v1/assistant/status', { signal: controller.signal, headers: { Accept: 'application/json' } })
       .then(jsonResponse<AssistantStatus>)
-      .then(setStatus)
-      .catch(() => {
-        if (!controller.signal.aborted) {
-          setStatus({ defaultProvider: null, selectionRequired: true, providers: [], enabled: false, status: 'unavailable' });
-        }
+      .then((value) => { if (!controller.signal.aborted) setStatus(value); })
+      .catch((cause: unknown) => {
+        if (!controller.signal.aborted) setStatusError(cause instanceof Error ? cause.message : 'Vuelve a intentarlo.');
       });
     return () => controller.abort();
-  }, []);
+  }, [statusRevision]);
+
+  useEffect(() => {
+    if (!answer || !shouldFocus.current) return;
+    shouldFocus.current = false;
+    answerHeading.current?.focus();
+  }, [answer]);
 
   const selectedProvider = useMemo(() => status?.providers?.find((item) => item.id === provider), [provider, status]);
   const selectedModel = selectedProvider?.models.find((item) => item.id === model);
   const ready = providerIsReady(provider, selectedProvider, selectedModel);
+  const draftKey = provider === 'openai' ? 'external' : 'local';
+  const question = drafts[draftKey];
+
+  function retryProviders() {
+    setStatus(null); setStatusError(''); setPublicDataConfirmed(false);
+    setStatusRevision((value) => value + 1);
+  }
+
+  function changeQuestion(value: string) {
+    setDrafts((previous) => ({ ...previous, [draftKey]: value }));
+    setPublicDataConfirmed(false);
+    setAnswer(null);
+    setError('');
+  }
+
+  function changeMonth(value: string) {
+    setMonth(value);
+    setAnswer(null);
+    setError('');
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !ready || question.trim().length === 0 || !provider || !model) return;
-    if (provider === 'openai' && !publicDataConfirmed) return;
+    if (!provider || !canSend({ busy, provider, model, ready, question, month, publicDataConfirmed })) return;
     setBusy(true);
     setPublicDataConfirmed(false);
     setError('');
@@ -413,7 +499,8 @@ export function AssistantPanel({ currency }: { currency: string }) {
         body: JSON.stringify(body),
       });
       const payload = await jsonResponse<AssistantResponse>(response);
-      if (!payload.data) throw new Error('El proveedor no devolvió una respuesta válida.');
+      if (!payload.data || payload.data.provider !== provider) throw new Error('El proveedor no devolvió una respuesta válida.');
+      shouldFocus.current = document.activeElement === document.body || Boolean(document.activeElement?.closest('.assistant-composer'));
       setAnswer(payload.data);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'No se pudo completar la consulta.');
@@ -438,19 +525,24 @@ export function AssistantPanel({ currency }: { currency: string }) {
   }
 
   return (
-    <section className="content-section" aria-labelledby="assistant-heading">
-      <div className="section-heading">
-        <div><p className="eyebrow">IA MULTIPROVEEDOR · SELECCIÓN EXPLÍCITA</p><h2 id="assistant-heading">Asistente financiero</h2></div>
-        <span className="date-badge">{provider ? (selectedProvider ? providerStatusLabel(selectedProvider.status, provider) : 'Consultando proveedor') : 'Sin proveedor seleccionado'}</span>
+    <section className="content-section assistant-editorial" aria-labelledby="assistant-heading">
+      <div className="section-heading assistant-page-heading">
+        <div><h2 id="assistant-heading">Asistente financiero</h2>
+          <p className="page-subtitle">Consulta tus cifras en local. Las preguntas públicas y la búsqueda de fuentes son flujos separados y requieren permiso antes de salir.</p>
+        </div>
       </div>
+      <nav className="assistant-jump" aria-label="En el asistente">
+        <a href="#assistant-consultation" onClick={() => document.getElementById('assistant-consultation')?.focus()}>Consulta al asistente</a>
+        <a href="#web-research-heading" onClick={() => document.getElementById('web-research-heading')?.focus()}>Buscar fuentes públicas</a>
+      </nav>
       <AssistantForm
         status={status} provider={provider} selectedProvider={selectedProvider} selectedModel={selectedModel}
         model={model} month={month} question={question} publicDataConfirmed={publicDataConfirmed}
-        busy={busy} ready={ready} error={error} onSubmit={submit}
+        busy={busy} ready={ready} error={error} statusError={statusError} onRetry={retryProviders} onSubmit={submit}
         onProviderChange={changeProvider} onModelChange={changeModel}
-        onMonthChange={setMonth} onQuestionChange={(value) => { setQuestion(value); setPublicDataConfirmed(false); }} onConfirm={setPublicDataConfirmed}
+        onMonthChange={changeMonth} onQuestionChange={changeQuestion} onConfirm={setPublicDataConfirmed}
       />
-      <AssistantResults answer={answer} currency={currency} />
+      <AssistantResults answer={answer} currency={currency} headingRef={answerHeading} />
       <WebResearchPanel />
     </section>
   );

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ExternalSendPreview } from './ExternalSendPreview.js';
 
 const OFFICIAL_DOMAINS = [
@@ -239,8 +239,24 @@ function formatDate(value: string | null): string {
   return new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value));
 }
 
+function ResearchAvailability({ ready, failed, onRetry }: { ready: boolean; failed: boolean; onRetry: () => void }) {
+  if (failed) return <div className="notice notice-error" role="alert">
+    <strong>No se pudo consultar la disponibilidad de la búsqueda.</strong>
+    <button className="button secondary" type="button" onClick={onRetry}>Reintentar disponibilidad</button>
+  </div>;
+  if (ready) return null;
+  return <p className="section-footnote">La búsqueda está desactivada hasta configurar SearXNG y el modelo local.</p>;
+}
+
+function ResearchStatusBadge({ ready, failed, loaded }: { ready: boolean; failed: boolean; loaded: boolean }) {
+  const label = ready ? 'SearXNG configurado' : loaded ? 'Desactivado' : failed ? 'Estado no disponible' : 'Comprobando';
+  return <span className="date-badge">{label}</span>;
+}
+
 export function WebResearchPanel() {
   const [status, setStatus] = useState<SearchStatus | null>(null);
+  const [statusFailed, setStatusFailed] = useState(false);
+  const [statusRevision, setStatusRevision] = useState(0);
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState<'general' | 'tax'>('general');
   const [consent, setConsent] = useState(false);
@@ -257,18 +273,32 @@ export function WebResearchPanel() {
   const [result, setResult] = useState<ResearchResponse['data'] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const resultHeading = useRef<HTMLHeadingElement>(null);
+  const shouldFocus = useRef(false);
 
   useEffect(() => {
     const controller = new AbortController();
     fetch('/api/v1/assistant/web-search/status', { signal: controller.signal, headers: { Accept: 'application/json' } })
-      .then(readJson<SearchStatus>).then(setStatus)
-      .catch(() => { if (!controller.signal.aborted) setStatus({ enabled: false, provider: 'SearXNG', explicitConsentRequired: true, toolCallingRequired: true, maximumResults: 5 }); });
+      .then(readJson<SearchStatus>)
+      .then((value) => { if (!controller.signal.aborted) setStatus(value); })
+      .catch(() => { if (!controller.signal.aborted) setStatusFailed(true); });
     return () => controller.abort();
-  }, []);
+  }, [statusRevision]);
+
+  useEffect(() => {
+    if (!result || !shouldFocus.current) return;
+    shouldFocus.current = false;
+    resultHeading.current?.focus();
+  }, [result]);
+
+  function retryStatus() {
+    setStatusFailed(false); setStatus(null); setConsent(false);
+    setStatusRevision((value) => value + 1);
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || !consent || query.trim().length < 2) return;
+    if (!ready || !taxContextComplete || busy || !consent || query.trim().length < 2) return;
     setBusy(true); setError(''); setResult(null); setConsent(false);
     const domains = [...new Set(domainsText.split(',').map((domain) => domain.trim().toLowerCase()).filter(Boolean))];
     try {
@@ -292,6 +322,7 @@ export function WebResearchPanel() {
       });
       const payload = await readJson<ResearchResponse>(response);
       if (!payload.data) throw new Error('La API no devolvió un resultado de investigación.');
+      shouldFocus.current = document.activeElement === document.body || Boolean(document.activeElement?.closest('.assistant-research-form'));
       setResult(payload.data);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'No se pudo completar la búsqueda.');
@@ -304,64 +335,74 @@ export function WebResearchPanel() {
   const ready = status?.enabled === true;
 
   return (
-    <section className="content-section" aria-labelledby="web-research-heading" aria-busy={busy}>
+    <section className="content-section assistant-research" aria-labelledby="web-research-heading">
       <div className="section-heading">
-        <div><p className="eyebrow">INVESTIGACIÓN EXTERNA · OPCIONAL</p><h2 id="web-research-heading">Buscar y contrastar fuentes</h2></div>
-        <span className="date-badge">{ready ? 'SearXNG configurado' : status ? 'Desactivado' : 'Comprobando'}</span>
+        <div><h3 id="web-research-heading" tabIndex={-1}>Buscar y contrastar fuentes</h3>
+          <p className="page-subtitle">Investiga información pública sin adjuntar datos del presupuesto. La síntesis se prepara en local.</p>
+        </div>
+        <ResearchStatusBadge ready={ready} failed={statusFailed} loaded={Boolean(status)} />
       </div>
-      <article className="panel assistant-panel">
-        <p>Busca información pública. La búsqueda es independiente del análisis financiero.</p>
-        {!ready ? <p className="section-footnote">Para habilitarla, configura <code>WEB_SEARCH_ENABLED=true</code>, un SearXNG accesible y Ollama local. La búsqueda permanece desactivada por defecto.</p> : null}
-        <form onSubmit={submit}>
-          <label className="field-label">Tipo de investigación
-            <select value={mode} onChange={(event) => { setMode(event.currentTarget.value as 'general' | 'tax'); setResult(null); setConsent(false); }}>
-              <option value="general">General</option>
-              <option value="tax">Fiscal y normativa</option>
-            </select>
-          </label>
-          <label className="field-label">Consulta exacta que se enviará
-            <textarea value={query} onChange={(event) => { setQuery(event.currentTarget.value); setConsent(false); }} maxLength={500} rows={3} required placeholder="Escribe solo los términos que quieres consultar en el buscador." />
-          </label>
-          {mode === 'tax' ? <div className="research-grid">
-            <label className="field-label">Jurisdicción principal (no se infiere)<input value={jurisdiction} onChange={(event) => setJurisdiction(event.currentTarget.value)} maxLength={120} required placeholder="Ej. España" /></label>
-            <label className="field-label">Comunidad autónoma (opcional)<input value={autonomousCommunity} onChange={(event) => setAutonomousCommunity(event.currentTarget.value)} maxLength={120} placeholder="Ej. Galicia, Madrid, Navarra" /></label>
-            <label className="field-label">Municipio (opcional)<input value={municipality} onChange={(event) => setMunicipality(event.currentTarget.value)} maxLength={120} placeholder="Solo si afecta al tributo o trámite" /></label>
-            <label className="field-label">Tipo de contribuyente (opcional)
-              <select value={taxpayerType} onChange={(event) => setTaxpayerType(event.currentTarget.value as typeof taxpayerType)}>
-                <option value="">No especificado</option>
-                <option value="individual">Persona física</option>
-                <option value="self_employed">Autónomo / actividad económica</option>
-                <option value="company">Sociedad</option>
-                <option value="other">Otro / no clasificado</option>
+      <article className="panel assistant-panel assistant-research-form">
+        <ResearchAvailability ready={ready || !status} failed={statusFailed} onRetry={retryStatus} />
+        <form onSubmit={submit} onChangeCapture={(event) => {
+          if (event.target instanceof HTMLInputElement && event.target.type === 'checkbox') return;
+          setConsent(false); setResult(null); setError('');
+        }}>
+          <fieldset className="assistant-fields" disabled={busy}>
+            <legend className="sr-only">Datos de la búsqueda</legend>
+            <label className="field-label">Tipo de investigación
+              <select value={mode} onChange={(event) => { setMode(event.currentTarget.value as 'general' | 'tax'); }}>
+                <option value="general">General</option>
+                <option value="tax">Fiscal y normativa</option>
               </select>
             </label>
-            <label className="field-label">Impuesto o trámite<input value={matter} onChange={(event) => setMatter(event.currentTarget.value)} maxLength={120} required placeholder="Ej. IRPF, IVA, modelo 100" /></label>
-            <label className="field-label">Ejercicio fiscal<input value={taxYear} onChange={(event) => setTaxYear(event.currentTarget.value)} inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required placeholder="AAAA" /></label>
-            <label className="field-label">Año de presentación<input value={filingYear} onChange={(event) => setFilingYear(event.currentTarget.value)} inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required placeholder="AAAA" /></label>
-            <label className="field-label">Fecha de referencia para vigencia<input type="date" value={referenceDate} onChange={(event) => setReferenceDate(event.currentTarget.value)} required /></label>
-            <label className="field-label">Fecha del hecho u operación (opcional)<input type="date" value={eventDate} onChange={(event) => setEventDate(event.currentTarget.value)} /></label>
-          </div> : null}
-          {mode === 'tax' ? <p className="section-footnote">Incluye en la consulta los términos de búsqueda que correspondan a la jurisdicción, materia y ejercicios indicados. Los campos fiscales aportan contexto únicamente a Ollama local; no se añaden a la búsqueda externa. La fecha del hecho describe la operación investigada; la fecha de referencia se utiliza para evaluar los metadatos temporales del BOE. No introduzcas NIF, nombres, datos de contacto ni otros identificadores personales.</p> : null}
-          <label className="field-label">Dominios oficiales permitidos (separados por coma)
-            <input value={domainsText} onChange={(event) => { setDomainsText(event.currentTarget.value); setConsent(false); }} maxLength={1_000} placeholder="Dejar vacío para no filtrar por dominio en modo general." />
-          </label>
-          <p className="section-footnote">Filtros de dominio disponibles: {OFFICIAL_DOMAINS.join(', ')}. El filtro se aplica en el backend sobre los resultados recibidos: no modifica el texto que recibe SearXNG. En modo general, deja el campo vacío para no filtrar; en modo fiscal, vacío equivale a todos los filtros oficiales. Aunque el filtro agrupe subdominios de una institución, la clasificación y recuperación de documentos solo aceptan hosts explícitamente aprobados.</p>
-          <ExternalSendPreview
-            destination="SearXNG"
-            purpose="Buscar fuentes públicas para esta consulta."
-            text={query}
-            additionalData="SearXNG puede reenviar el texto a otros buscadores. Para contrastar resultados admitidos, el servidor puede abrir hasta tres enlaces oficiales; esos sitios reciben la solicitud desde la IP del servidor."
-            localOnly="No se adjuntan datos de tu presupuesto ni los campos fiscales. Los filtros de dominio se aplican aquí, sobre los resultados."
-            caution="Escribe solo términos públicos. No incluyas NIF, nombres de personas, importes privados ni otros datos personales o financieros."
-          >
-            <label className="field-label inline-field">
-              <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.currentTarget.checked)} />
-              Autorizo enviar esta consulta a SearXNG y permitir la recuperación de documentos oficiales enlazados por el servidor.
+            <label className="field-label">Consulta exacta que se enviará
+              <textarea value={query} onChange={(event) => { setQuery(event.currentTarget.value); }} maxLength={500} rows={3} required placeholder="Escribe solo los términos que quieres consultar en el buscador." />
             </label>
-          </ExternalSendPreview>
-          <button className="button primary" type="submit" disabled={!ready || !consent || !taxContextComplete || busy || query.trim().length < 2}>
-            {busy ? 'Buscando y contrastando…' : 'Buscar y sintetizar fuentes'}
-          </button>
+            {mode === 'tax' ? <div className="research-grid">
+              <label className="field-label">Jurisdicción principal (no se infiere)<input value={jurisdiction} onChange={(event) => setJurisdiction(event.currentTarget.value)} maxLength={120} required placeholder="Ej. España" /></label>
+              <label className="field-label">Comunidad autónoma (opcional)<input value={autonomousCommunity} onChange={(event) => setAutonomousCommunity(event.currentTarget.value)} maxLength={120} placeholder="Ej. Galicia, Madrid, Navarra" /></label>
+              <label className="field-label">Municipio (opcional)<input value={municipality} onChange={(event) => setMunicipality(event.currentTarget.value)} maxLength={120} placeholder="Solo si afecta al tributo o trámite" /></label>
+              <label className="field-label">Tipo de contribuyente (opcional)
+                <select value={taxpayerType} onChange={(event) => setTaxpayerType(event.currentTarget.value as typeof taxpayerType)}>
+                  <option value="">No especificado</option>
+                  <option value="individual">Persona física</option>
+                  <option value="self_employed">Autónomo / actividad económica</option>
+                  <option value="company">Sociedad</option>
+                  <option value="other">Otro / no clasificado</option>
+                </select>
+              </label>
+              <label className="field-label">Impuesto o trámite<input value={matter} onChange={(event) => setMatter(event.currentTarget.value)} maxLength={120} required placeholder="Ej. IRPF, IVA, modelo 100" /></label>
+              <label className="field-label">Ejercicio fiscal<input value={taxYear} onChange={(event) => setTaxYear(event.currentTarget.value)} inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required placeholder="AAAA" /></label>
+              <label className="field-label">Año de presentación<input value={filingYear} onChange={(event) => setFilingYear(event.currentTarget.value)} inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required placeholder="AAAA" /></label>
+              <label className="field-label">Fecha de referencia para vigencia<input type="date" value={referenceDate} onChange={(event) => setReferenceDate(event.currentTarget.value)} required /></label>
+              <label className="field-label">Fecha del hecho u operación (opcional)<input type="date" value={eventDate} onChange={(event) => setEventDate(event.currentTarget.value)} /></label>
+            </div> : null}
+            {mode === 'tax' ? <p className="section-footnote">Incluye en la consulta los términos de búsqueda que correspondan a la jurisdicción, materia y ejercicios indicados. Los campos fiscales aportan contexto únicamente a Ollama local; no se añaden a la búsqueda externa. La fecha del hecho describe la operación investigada; la fecha de referencia se utiliza para evaluar los metadatos temporales del BOE. No introduzcas NIF, nombres, datos de contacto ni otros identificadores personales.</p> : null}
+            <label className="field-label">Dominios oficiales permitidos (separados por coma)
+              <input value={domainsText} onChange={(event) => { setDomainsText(event.currentTarget.value); }} maxLength={1_000} placeholder="Dejar vacío para no filtrar por dominio en modo general." />
+            </label>
+            <details className="assistant-model-details">
+              <summary>Cómo se filtran los dominios oficiales</summary>
+              <p className="section-footnote">Filtros de dominio disponibles: {OFFICIAL_DOMAINS.join(', ')}. El filtro se aplica en el backend sobre los resultados recibidos: no modifica el texto que recibe SearXNG. Vacío: sin filtro en modo general; todos los filtros oficiales en modo fiscal. Aunque el filtro agrupe subdominios de una institución, la clasificación y recuperación de documentos solo aceptan hosts explícitamente aprobados.</p>
+            </details>
+            <ExternalSendPreview
+              destination="SearXNG"
+              purpose="Buscar fuentes públicas para esta consulta."
+              text={query}
+              additionalData="SearXNG puede reenviar el texto a otros buscadores. Para contrastar resultados admitidos, el servidor puede abrir hasta tres enlaces oficiales; esos sitios reciben la solicitud desde la IP del servidor."
+              localOnly="No se adjuntan datos de tu presupuesto ni los campos fiscales. Los filtros de dominio se aplican aquí, sobre los resultados."
+              caution="Escribe solo términos públicos. No incluyas NIF, nombres de personas, importes privados ni otros datos personales o financieros."
+            >
+              <label className="field-label inline-field">
+                <input type="checkbox" checked={consent} onChange={(event) => setConsent(event.currentTarget.checked)} />
+                Autorizo enviar esta consulta a SearXNG y permitir la recuperación de documentos oficiales enlazados por el servidor.
+              </label>
+            </ExternalSendPreview>
+            <button className="button primary" type="submit" disabled={!ready || !consent || !taxContextComplete || busy || query.trim().length < 2}>
+              {busy ? 'Buscando y contrastando…' : 'Buscar y sintetizar fuentes'}
+            </button>
+          </fieldset>
         </form>
         {busy || result ? (
           <p className="research-status" role="status" aria-live="polite" aria-atomic="true">
@@ -372,7 +413,7 @@ export function WebResearchPanel() {
       </article>
       {result ? <>
         <article className="panel">
-          <div className="section-heading"><div><h3>Resultado de investigación</h3><p className="section-footnote">Proveedor: {result.provider} · Búsqueda: {formatDate(result.searchedAt)}</p></div><span className="date-badge">{result.sourceCount} fuentes</span></div>
+          <div className="section-heading"><div><h4 ref={resultHeading} tabIndex={-1}>Resultado de investigación</h4><p className="section-footnote">Proveedor: {result.provider} · Búsqueda: {formatDate(result.searchedAt)}</p></div><span className="date-badge">{result.sourceCount} fuentes</span></div>
           {result.taxContext ? <p className="section-footnote">Jurisdicción: {result.taxContext.jurisdiction}{result.taxContext.autonomousCommunity ? ' · Comunidad: ' + result.taxContext.autonomousCommunity : ''}{result.taxContext.municipality ? ' · Municipio: ' + result.taxContext.municipality : ''}{result.taxContext.taxpayerType ? ' · Tipo: ' + ({ individual: 'Persona física', self_employed: 'Autónomo / actividad económica', company: 'Sociedad', other: 'Otro' } as const)[result.taxContext.taxpayerType] : ''} · Materia: {result.taxContext.matter} · Ejercicio: {result.taxContext.taxYear} · Presentación: {result.taxContext.filingYear} · Fecha de referencia: {result.taxContext.referenceDate}{result.taxContext.eventDate ? ' · Fecha del hecho: ' + result.taxContext.eventDate : ''}</p> : null}
           <p className="research-answer">{result.answer}</p>
           {result.claimEvidence.claims.length > 0 ? <section className="claim-evidence" aria-labelledby="claim-evidence-heading">

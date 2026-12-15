@@ -97,3 +97,7 @@ La fecha de referencia elige una semana o un mes, no programa tareas. El periodo
 ## Objetivos
 
 El listado y el filtro de estado preceden al formulario. La barra muestra solo el ahorro inicial registrado; el saldo futuro y su porcentaje se identifican como estimados. Editar abre el formulario correspondiente y sitúa el foco en el primer campo. El cálculo de otro escenario no modifica la meta guardada. Lista y calendario comparten origen y divisa por elemento; la agenda no mezcla datos de distintos meses y el calendario se desplaza dentro de su región en pantallas estrechas.
+
+## Asistente
+
+La consulta financiera local, la pregunta pública a un proveedor externo y la investigación web tienen borradores y permisos separados. La previsualización externa identifica el destino, el texto exacto y los datos que no salen. Editar los datos de una consulta externa vuelve a pedir consentimiento. La respuesta del modelo se distingue de los importes, el periodo y las cuentas calculados por la aplicación. La búsqueda pública mantiene a la vista las fuentes y sus limitaciones documentales.

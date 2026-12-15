@@ -1,0 +1,94 @@
+import { expect, test } from '@playwright/test';
+
+const fixture = 'http://127.0.0.1:3000';
+const modelCapabilities = { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false };
+const capabilitySupport = { streaming: 'unsupported', structuredOutput: 'unsupported', toolCalling: 'unsupported' };
+const providers = {
+  providers: [
+    { id: 'ollama', label: 'Ollama local', status: 'available', configured: true,
+      models: [{ id: 'local-synthetic', status: 'available', capabilities: modelCapabilities, capabilitySupport }] },
+    { id: 'openai', label: 'OpenAI API', status: 'configured', configured: true,
+      models: [{ id: 'public-synthetic', status: 'configured', capabilities: modelCapabilities, capabilitySupport }] },
+  ],
+};
+test.beforeEach(async ({ request }) => { await request.post(fixture + '/__test__/reset'); });
+
+test('private and public drafts stay separate while switching providers', async ({ page }) => {
+  await page.route('**/api/v1/assistant/status', (route) => route.fulfill({ json: providers }));
+  await page.goto('/assistant');
+  const provider = page.getByLabel('Proveedor de IA');
+  const question = page.getByRole('textbox', { name: 'Pregunta', exact: true });
+  await provider.selectOption('ollama');
+  await question.fill('¿Qué gastos de mi presupuesto cambiaron?');
+  await provider.selectOption('openai');
+  await page.getByLabel('Modelo').selectOption('public-synthetic');
+  await expect(question).toHaveValue('');
+  await expect(page.getByRole('region', { name: 'Antes de enviar a OpenAI' })).not.toContainText('mi presupuesto cambiaron');
+  await question.fill('¿Qué es una estimación?');
+  await page.getByRole('region', { name: 'Antes de enviar a OpenAI' }).getByRole('checkbox').check();
+  await provider.selectOption('ollama');
+  await expect(question).toHaveValue('¿Qué gastos de mi presupuesto cambiaron?');
+  await provider.selectOption('openai');
+  await expect(question).toHaveValue('¿Qué es una estimación?');
+  await expect(page.getByRole('region', { name: 'Antes de enviar a OpenAI' }).getByRole('checkbox')).not.toBeChecked();
+  await expect(page.getByRole('button', { name: 'Enviar consulta a OpenAI' })).toBeDisabled();
+});
+
+test('the local answer names its model and links to calculated scope and amounts', async ({ page }) => {
+  await page.route('**/api/v1/assistant/status', (route) => route.fulfill({ json: providers }));
+  await page.route('**/api/v1/assistant/chat', (route) => route.fulfill({ json: { data: {
+    provider: 'ollama', model: 'local-synthetic', answer: 'Explicación sintética.\n\nSegundo párrafo.',
+    accountScope: { label: 'Cuentas sintéticas seleccionadas' },
+    summary: { currency: 'EUR', startDate: '2026-09-01', endDate: '2026-09-30',
+      incomeMinor: 75000, expenseMinor: 50000, savingsMinor: 25000, savingsRatePercent: 33.3,
+      transactionCount: 6, excludedTransferCount: 2, unconvertedTransactionCount: 0, warnings: [], expensesByCategory: [] },
+  } } }));
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/assistant');
+  await page.getByLabel('Proveedor de IA').selectOption('ollama');
+  await page.getByLabel('Modelo').selectOption('local-synthetic');
+  await page.getByLabel('Mes a analizar').fill('2026-09');
+  await page.getByRole('textbox', { name: 'Pregunta', exact: true }).fill('¿Cuánto ahorré?');
+  await page.getByRole('button', { name: 'Consultar en local' }).click();
+  await expect(page.getByRole('heading', { name: 'Explicación local' })).toBeFocused();
+  await expect(page.getByText('Modelo que respondió: local-synthetic.')).toBeVisible();
+  await page.getByRole('link', { name: 'Ver importes calculados' }).click();
+  await expect(page.getByRole('heading', { name: 'Importes calculados por la aplicación' })).toBeFocused();
+  await expect(page.locator('.assistant-financial-period')).toContainText('Cuentas sintéticas seleccionadas');
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+  await page.getByLabel('Mes a analizar').fill('2026-08');
+  await expect(page.getByRole('heading', { name: 'Explicación local' })).toHaveCount(0);
+});
+
+test('provider status has a recoverable error without choosing a fallback', async ({ page }) => {
+  let available = false;
+  await page.route('**/api/v1/assistant/status', (route) => available
+    ? route.fulfill({ json: providers })
+    : route.fulfill({ status: 503, json: { error: { message: 'Servicio temporalmente no disponible.' } } }));
+  await page.goto('/assistant');
+  await expect(page.locator('.assistant-composer').getByRole('alert')).toContainText('No se pudo consultar la disponibilidad');
+  available = true;
+  await page.getByRole('button', { name: 'Reintentar proveedores' }).click();
+  await expect(page.getByLabel('Proveedor de IA')).toBeEnabled();
+  await expect(page.getByLabel('Proveedor de IA')).toHaveValue('');
+});
+
+test('changing fiscal context resets the one-use external search consent', async ({ page }) => {
+  await page.route('**/api/v1/assistant/web-search/status', (route) => route.fulfill({ json: {
+    enabled: true, provider: 'SearXNG', explicitConsentRequired: true, toolCallingRequired: true, maximumResults: 5,
+  } }));
+  await page.goto('/assistant');
+  await page.getByRole('link', { name: 'Buscar fuentes públicas' }).click();
+  await expect(page.getByRole('heading', { name: 'Buscar y contrastar fuentes' })).toBeFocused();
+  await page.getByLabel('Tipo de investigación').selectOption('tax');
+  await page.getByLabel('Consulta exacta que se enviará').fill('fuentes oficiales IRPF');
+  const confirmation = page.getByRole('region', { name: 'Antes de enviar a SearXNG' }).getByRole('checkbox');
+  await confirmation.check();
+  await page.getByLabel('Jurisdicción principal (no se infiere)').fill('España');
+  await expect(confirmation).not.toBeChecked();
+  await expect(page.getByRole('button', { name: 'Buscar y sintetizar fuentes' })).toBeDisabled();
+});
