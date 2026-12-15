@@ -1,0 +1,174 @@
+import { useState, type FormEvent } from 'react';
+import { apiRequest, civilDate, inputAmount, money, toMinor, type Goal, type GoalProjection } from './goals-model.js';
+
+interface GoalScenarioResponse {
+  saved: false;
+  label: string;
+  inputs: { monthlyContributionMinor: number; monthlyIncomeMinor: number; monthlyExpenseMinor: number };
+  projection: GoalProjection;
+}
+
+function GoalScenarioComparator({ goal, baseline }: { goal: Goal; baseline: GoalProjection }) {
+  const initialRow = baseline.monthlyProjection[0];
+  const [contribution, setContribution] = useState(inputAmount(goal.monthlyContributionMinor));
+  const [income, setIncome] = useState(inputAmount(goal.monthlyIncomeMinor ?? initialRow?.incomeMinor ?? 0));
+  const [expense, setExpense] = useState(inputAmount(goal.monthlyExpenseMinor ?? initialRow?.expenseMinor ?? 0));
+  const [scenario, setScenario] = useState<GoalScenarioResponse | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  async function compare(event: FormEvent<HTMLFormElement>): Promise<void> {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true); setError(''); setNotice('');
+    try {
+      const inputs = {
+        monthlyContributionMinor: toMinor(contribution, 'Aportación del escenario'),
+        monthlyIncomeMinor: toMinor(income, 'Ingreso del escenario', true),
+        monthlyExpenseMinor: toMinor(expense, 'Gasto del escenario'),
+      };
+      const result = await apiRequest<GoalScenarioResponse>('/api/v1/planning/goals/' + goal.id + '/simulate', {
+        method: 'POST', body: JSON.stringify(inputs),
+      });
+      setScenario(result);
+      setNotice('Escenario calculado localmente. No se ha guardado ni cambiado el objetivo.');
+    } catch (caught) {
+      setScenario(null);
+      setError(caught instanceof Error ? caught.message : 'No se pudo comparar el escenario.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const diff = scenario ? scenario.projection.projectedBalanceMinor - baseline.projectedBalanceMinor : 0;
+  return (
+    <section className="goal-scenario-comparator" aria-labelledby={'scenario-heading-' + goal.id}>
+      <h5 id={'scenario-heading-' + goal.id}>Comparar otro escenario</h5>
+      <p className="section-footnote">Prueba aportación e ingresos/gastos alternativos manteniendo el mismo objetivo y los compromisos activos. Solo se simula; el objetivo guardado no cambia.</p>
+      <form className="form-grid goals-scenario-form" onSubmit={(event) => { void compare(event); }}>
+        <label className="field-label">Aportación mensual ({goal.currency})
+          <input disabled={busy} value={contribution} required inputMode="decimal" autoComplete="off" onChange={(event) => { setContribution(event.currentTarget.value); setScenario(null); setNotice(''); setError(''); }} />
+        </label>
+        <label className="field-label">Ingreso mensual supuesto ({goal.currency})
+          <input disabled={busy} value={income} required inputMode="decimal" autoComplete="off" onChange={(event) => { setIncome(event.currentTarget.value); setScenario(null); setNotice(''); setError(''); }} />
+        </label>
+        <label className="field-label">Gasto mensual supuesto ({goal.currency})
+          <input disabled={busy} value={expense} required inputMode="decimal" autoComplete="off" onChange={(event) => { setExpense(event.currentTarget.value); setScenario(null); setNotice(''); setError(''); }} />
+        </label>
+        <div className="scenario-submit"><button className="button secondary" type="submit" disabled={busy}>{busy ? 'Calculando…' : 'Comparar escenario'}</button></div>
+      </form>
+      {error ? <p className="form-alert error" role="alert">{error}</p> : null}
+      {notice ? <p className="form-alert" role="status">{notice}</p> : null}
+      {scenario ? (
+        <div className="scenario-comparison-grid" aria-live="polite">
+          <article className="scenario-result">
+            <p className="scenario-label">Objetivo guardado</p>
+            <strong>{money(baseline.projectedBalanceMinor, goal.currency)}</strong>
+            <span>{baseline.estimatedCompletionDate ? 'Alcanza la meta: ' + civilDate(baseline.estimatedCompletionDate) : 'No alcanza la meta con los supuestos guardados'}</span>
+          </article>
+          <article className="scenario-result scenario-result-custom">
+            <p className="scenario-label">Escenario sin guardar</p>
+            <strong>{money(scenario.projection.projectedBalanceMinor, goal.currency)}</strong>
+            <span>{scenario.projection.estimatedCompletionDate ? 'Alcanza la meta: ' + civilDate(scenario.projection.estimatedCompletionDate) : 'No alcanza la meta con estos supuestos'}</span>
+            <span className="scenario-difference">Diferencia respecto al objetivo guardado: {diff > 0 ? '+' : diff < 0 ? '−' : ''}{money(Math.abs(diff), goal.currency)}</span>
+          </article>
+          {scenario.projection.warnings.length ? <ul className="warning-list scenario-warnings">{scenario.projection.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul> : null}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function monthsLabel(months: number): string {
+  return months === 1 ? '1 mes' : months + ' meses';
+}
+
+function percent(value: number): string {
+  return new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(value) + ' %';
+}
+
+function GoalMetrics({ goal, projection }: { goal: Goal; projection: GoalProjection | null }) {
+  return (
+    <div className="goal-metrics">
+      <div><span>Ahorro inicial</span><strong>{money(goal.initialAmountMinor, goal.currency)}</strong></div>
+      <div><span>Aportación deseada</span><strong>{money(goal.monthlyContributionMinor, goal.currency)}/mes</strong></div>
+      <div><span>Saldo estimado para la fecha objetivo</span><strong>{projection ? money(projection.projectedBalanceMinor, goal.currency) + ' · ' + percent(projection.projectedProgressPercent) : 'Sin proyección'}</strong></div>
+      <div><span>Aportación necesaria aprox.</span><strong>{projection?.requiredMonthlyContributionMinor === null || !projection ? 'No calculable' : money(projection.requiredMonthlyContributionMinor, goal.currency) + '/mes'}</strong></div>
+      <div><span>Diferencia estimada al vencimiento</span><strong>{!projection ? 'No calculable' : projection.projectedBalanceMinor >= projection.targetAmountMinor ? 'La proyección alcanza la meta' : 'Faltarían ' + money(projection.targetAmountMinor - projection.projectedBalanceMinor, goal.currency)}</strong></div>
+      <div><span>Ritmo vs. necesario</span><strong>{!projection || projection.requiredMonthlyContributionMinor === null ? 'No calculable' : goal.monthlyContributionMinor >= projection.requiredMonthlyContributionMinor ? '+' + money(goal.monthlyContributionMinor - projection.requiredMonthlyContributionMinor, goal.currency) + '/mes' : '−' + money(projection.requiredMonthlyContributionMinor - goal.monthlyContributionMinor, goal.currency) + '/mes'}</strong></div>
+    </div>
+  );
+}
+
+function GoalProjectionDetails({ goal, projection }: { goal: Goal; projection: GoalProjection }) {
+  return (
+    <details className="goal-projection-details">
+      <summary>Ver evolución mensual y supuestos</summary>
+      {projection.monthlyProjection.length ? (
+        <div className="goal-projection-table-wrap" role="region" tabIndex={0} aria-label={'Proyección mensual de ' + goal.name}>
+          <table className="goal-projection-table" aria-label={'Proyección de ' + goal.name}>
+            <thead><tr><th scope="col">Mes</th><th scope="col">Efectivo disponible</th><th scope="col">Compromisos</th><th scope="col">Aportación</th><th scope="col">Saldo estimado</th></tr></thead>
+            <tbody>{projection.monthlyProjection.map((row) => (
+              <tr key={row.month}>
+                <th scope="row">{row.month}</th>
+                <td>{money(row.availableCashMinor, goal.currency)}</td>
+                <td>{money(row.commitmentIncomeMinor - row.commitmentExpenseMinor, goal.currency)}</td>
+                <td>{money(row.actualContributionMinor, goal.currency)}</td>
+                <td>{money(row.projectedBalanceMinor, goal.currency)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      ) : <p className="muted-copy">No hay meses completos antes de la fecha objetivo.</p>}
+      <h5>Supuestos del cálculo</h5>
+      <ul className="assumption-list">{projection.assumptions.map((assumption) => <li key={assumption}>{assumption}</li>)}</ul>
+      <GoalScenarioComparator key={goal.id + ':' + goal.updatedAt} goal={goal} baseline={projection} />
+    </details>
+  );
+}
+
+export function GoalCard({ goal, busy, onEdit, onToggle, onDelete }: {
+  goal: Goal;
+  busy: boolean;
+  onEdit: () => void;
+  onToggle: () => void;
+  onDelete: () => void;
+}) {
+  const projection = goal.projection;
+  const progress = projection?.progressPercent ?? Math.min(100, goal.initialAmountMinor / goal.targetAmountMinor * 100);
+  return (
+    <article className="panel goal-card">
+      <div className="goal-card-top">
+        <div><h4>{goal.name}</h4></div>
+        <span className={'status-label ' + (goal.status === 'active' ? 'status-active' : 'status-paused')}>{goal.status === 'active' ? 'Activo' : 'En pausa'}</span>
+      </div>
+      <div className="goal-amount-row"><strong>{money(goal.targetAmountMinor, goal.currency)}</strong><span>Objetivo · {civilDate(goal.targetDate)}</span></div>
+      <div className="goal-progress-wrap">
+        <div><span>Ahorro inicial registrado</span><strong>{percent(progress)}</strong></div>
+        <progress className="goal-progress" aria-label={'Ahorro inicial registrado para ' + goal.name} max={100} value={Math.max(0, Math.min(100, progress))} />
+      </div>
+      <GoalMetrics goal={goal} projection={projection} />
+      {projection ? (
+        <>
+          <p className="goal-outcome">{projection.goalReachedInitially
+            ? 'El saldo inicial ya alcanza el objetivo.'
+            : projection.estimatedCompletionDate
+              ? 'Finalización estimada: ' + civilDate(projection.estimatedCompletionDate)
+              : projection.achievableUnderCashFlow
+                ? 'El flujo estimado podría permitir alcanzar la meta; la aportación configurada se queda corta.'
+                : 'La meta no es alcanzable con los supuestos actuales.'}</p>
+          <p className="section-footnote">Máximo estimado según el efectivo disponible: {money(projection.maximumAchievableBalanceMinor, goal.currency)}. Horizonte: {monthsLabel(projection.months)}. No es una garantía.</p>
+          {projection.warnings.length ? <ul className="warning-list">{projection.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul> : null}
+          <GoalProjectionDetails goal={goal} projection={projection} />
+        </>
+      ) : <p className="section-footnote">No se genera una proyección: {goal.planningWarnings.join(' ') || 'el objetivo está en pausa o falta un ámbito válido.'}</p>}
+      {(!goal.scopeMatches || !goal.currencyMatches) ? <p className="form-alert error" role="alert">El contexto guardado no coincide con la configuración actual. Edita el objetivo para revisar los importes y confirmar el contexto nuevo. No se convierte el importe automáticamente.</p> : null}
+      <div className="button-row goal-actions">
+        <button className="button secondary" type="button" disabled={busy} onClick={onEdit}>Editar</button>
+        <button className="button secondary" type="button" disabled={busy} onClick={onToggle}>{goal.status === 'active' ? 'Pausar' : 'Reanudar'}</button>
+        <button className="button danger" type="button" disabled={busy} onClick={onDelete}>Eliminar</button>
+      </div>
+    </article>
+  );
+}

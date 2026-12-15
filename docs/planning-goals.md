@@ -4,11 +4,11 @@ La sección **Objetivos** complementa Planificación con metas de ahorro y una a
 
 ## Funciones incluidas
 
-- CRUD de objetivos con nombre, importe objetivo, saldo inicial, aportación mensual deseada y fecha límite.
-- Supuestos de ingreso y gasto mensual por objetivo. Si se dejan vacíos, se utiliza la mediana del historial local de los últimos doce meses naturales.
+- Tus objetivos aparecen primero y se pueden filtrar por estado. Abre «Crear objetivo de ahorro» para indicar el importe, ahorro inicial, aportación mensual y fecha límite.
+- Los supuestos de ingreso y gasto son opcionales. Si se dejan vacíos, la proyección usa la mediana del historial local de los últimos doce meses naturales.
 - Comparador de escenario personalizado por objetivo: permite probar otra aportación e ingresos/gastos alternativos contra el objetivo guardado; la simulación es efímera y no modifica el registro.
 - Compromisos manuales puntuales o recurrentes (mensuales, trimestrales y anuales), con fecha ancla, importe, entrada/salida y notas. Se pueden editar, pausar, reanudar y borrar.
-- Agenda con vistas de lista y calendario, generadas desde el mismo conjunto de elementos. La interfaz distingue compromisos manuales, movimientos futuros ya registrados en Actual y candidatos recurrentes no confirmados.
+- Agenda con vistas de lista y calendario, generadas desde el mismo conjunto de elementos. La interfaz distingue compromisos manuales, movimientos futuros ya registrados en Actual y candidatos recurrentes no confirmados. Los importes de la agenda conservan su propia divisa; durante el cambio de mes no se muestran datos del mes anterior.
 - Resumen de objetivos en el dashboard, tabla mensual por objetivo, avisos de alcanzabilidad y acción explícita para borrar la planificación local.
 
 ## Modelo y seguridad de almacenamiento
@@ -33,7 +33,7 @@ El fichero `planning-data.json` utiliza la versión 3. La migración de la versi
 - No se aplica interés, rentabilidad, inflación ni cambio automático de supuestos. Los candidatos de recurrencia no se suman al flujo ni se convierten en compromisos sin confirmación manual.
 - Los movimientos futuros ya registrados en Actual se muestran identificados como movimientos reales. No se duplican automáticamente como compromiso manual ni se suman por separado a la proyección, que utiliza el historial mensual y los compromisos manuales; revisa posibles duplicados antes de añadir un compromiso que ya esté registrado como transacción.
 
-Las cifras son estimaciones deterministas, no asesoramiento financiero ni garantía de que haya efectivo disponible. Un saldo inicial puede ser una cantidad declarada por el usuario y no se verifica contra una cuenta concreta.
+Las cifras son estimaciones deterministas, no asesoramiento financiero ni garantía de que haya efectivo disponible. La barra representa el ahorro inicial registrado, que no se verifica contra una cuenta concreta. El porcentaje estimado para la fecha objetivo figura por separado y no implica que la meta ya se haya alcanzado.
 
 ## Agenda y API
 
