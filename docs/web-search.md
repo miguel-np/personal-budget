@@ -4,7 +4,7 @@
 
 La búsqueda externa es investigación pública opt-in, desactivada por defecto. No habilita navegación autónoma, scraping general, JavaScript, acceso a red local ni herramientas arbitrarias.
 
-Son dos flujos aislados:
+La búsqueda es un flujo independiente de las consultas al asistente:
 - El chat financiero sigue sin herramientas y recibe únicamente los agregados previstos por backend.
 - La investigación web no consulta `BudgetRepository` ni carga cuentas, movimientos, saldos, categorías, objetivos, compromisos o agregados financieros.
 - El modelo Ollama recibe exclusivamente la consulta aprobada, el contexto fiscal que el usuario introduce expresamente y los resultados/documentos externos acotados.
@@ -12,7 +12,7 @@ Son dos flujos aislados:
 
 ## Activación, consentimiento y privacidad de salida
 
-Se requiere `AI_ENABLED=true`, `WEB_SEARCH_ENABLED=true`, un modelo Ollama con tool calling y un SearXNG configurado. El consentimiento se solicita en cada envío y se invalida al cambiar consulta o modo.
+Se requiere `AI_ENABLED=true`, `WEB_SEARCH_ENABLED=true`, un modelo Ollama con tool calling y un SearXNG configurado. El consentimiento se solicita en cada envío y se invalida al cambiar la consulta, el modo, los filtros o el contexto fiscal. Antes de autorizar, la pantalla muestra el texto exacto, su destino y qué datos no se adjuntan.
 
 SearXNG y sus motores upstream reciben solo la consulta exacta aprobada. Tras obtener resultados, el backend puede solicitar hasta tres documentos oficiales relacionados. El texto de esos documentos se procesa en memoria, no se persiste como historial ni se incluye en logs. No se envían cookies, credenciales ni el contexto financiero. La recuperación documental se activa como parte de la misma petición consentida.
 

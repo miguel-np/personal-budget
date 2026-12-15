@@ -627,7 +627,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     }));
   }
 
-  const lead = ['/', '/movements', '/planning', '/accounts', '/reports', '/patrimony', '/intelligence', '/review', '/goals'].includes(route);
+  const lead = /^\/(?:movements|planning|accounts|reports|patrimony|intelligence|review|goals|assistant)?$/.test(route);
   const accountScopeControl = <AccountScopePanel accounts={accounts} accountScope={accountScope}
     accountScopeDraft={accountScopeDraft} setAccountScopeDraft={setAccountScopeDraft} accountScopeSaving={accountScopeSaving}
     accountScopeSaveError={accountScopeSaveError} accountScopeSaveNotice={accountScopeSaveNotice} saveAccountScope={saveAccountScope} />;
