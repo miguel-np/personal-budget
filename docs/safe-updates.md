@@ -55,7 +55,7 @@ Antes de utilizar el presupuesto normal, abre Actual y comprueba cuentas, catego
 
 Actual Budget, el adaptador, la API web, las dependencias de Node y Ollama/modelo son componentes distintos. Actualizar la imagen del servidor no actualiza automáticamente las dependencias npm ni el modelo local. Mantén los lockfiles y las versiones fijados y actualiza una pieza cada vez.
 
-## Pendiente: digest de imagen y releases
+## Digest de imagen y versiones del proyecto
 
 - **Digest de la imagen (pendiente):** `scripts/update-policy.ts` solo acepta `actualbudget/actual-server:<mayor>.<menor>.<parche>`, por lo que `compose.yaml` fija solo el tag. Fijar `tag@sha256:…` exige ampliar `IMAGE_PATTERN` y registrar el digest verificado en `docs/update-compatibility.json`. Dependabot ignora `@actual-app/api` y no vigila la imagen: ambos se actualizan juntos con este procedimiento.
-- **Flujo de release propuesto (no automatizado):** semver (`0.x` mientras no haya API estable); mover `[Unreleased]` del CHANGELOG a `[X.Y.Z] - fecha`; subir `version` en `package.json`; ejecutar `npm run validate`; crear el tag anotado `vX.Y.Z` y las notas desde el CHANGELOG. SBOM (`npm sbom --sbom-format cyclonedx`) y proveniencia quedan para un futuro workflow de release, solo bajo petición explícita.
+- **Versiones de Personal Budget:** el [corte de versión del proyecto](../CONTRIBUTING.md#cortes-de-versión) no cambia la imagen ni los datos de Actual. Sigue esta guía para actualizar el servidor y su SDK conjuntamente.

@@ -55,3 +55,9 @@ Usa la [plantilla de PR](.github/PULL_REQUEST_TEMPLATE.md). Describe problema, s
 No incluyas bases de datos reales, extractos, copias de seguridad, modelos descargados, ficheros `.env`, credenciales, URLs privadas ni logs sensibles. No añadas una nueva workflow de CI salvo justificación y decisión explícita.
 
 Las contribuciones se proponen bajo la licencia del proyecto indicada en `LICENSE`, salvo acuerdo expreso distinto.
+
+## Cortes de versión
+
+- Personal Budget usa versiones `0.x` mientras no haya un contrato público estable. Prepara la versión del producto y el [changelog](CHANGELOG.md) en una PR: verifica los manifiestos y el lockfile, añade la fecha al corte y deja abierta la sección `Unreleased` para cambios posteriores. El número de producto es independiente del de Actual Budget y del protocolo MCP.
+- Etiqueta solo el SHA integrado en `main` que haya completado CI y Security en verde. Crea un tag Git anotado `vX.Y.Z`, verifica que existe en el remoto y que apunta a ese SHA, y no reutilices una etiqueta ya publicada. Una PR pequeña no obliga a cortar versión; agrupa los cambios de un hito listo.
+- Etiquetar no instala ni despliega la aplicación, ni cambia el contenedor o los datos de Actual. Su [actualización segura](docs/safe-updates.md) es un recorrido aparte.
