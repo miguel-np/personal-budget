@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { formatCivilDate, formatMoney as sharedFormatMoney } from './finance-format.js';
 import { localToday, spendingPeriods } from './assistant-spending.js';
+import { EmptyState } from './AsyncStates.js';
 import { AssistantLocalTasks } from './AssistantLocalTasks.js';
 import { ExternalSendPreview } from './ExternalSendPreview.js';
 import { WebResearchPanel } from './WebResearchPanel.js';
@@ -14,6 +15,11 @@ interface Summary {
   expensesByCategory: readonly { categoryName: string; amountMinor: number; transactionCount: number }[];
 }
 interface Comparison { currency?: string; startDate: string; endDate: string; incomeMinor: number; expenseMinor: number; savingsMinor: number; }
+type ComparisonUnavailable = 'no-activity' | 'missing-conversions';
+const comparisonLimits: Record<ComparisonUnavailable, string> = {
+  'no-activity': 'Al menos uno de los periodos no tiene ingresos o gastos registrados. Eso no significa que el gasto fuera cero.',
+  'missing-conversions': 'Hay movimientos sin convertir en al menos uno de los periodos. No se comparan importes incompletos.',
+};
 type ProviderId = 'ollama' | 'openai';
 type Drafts = Record<'local' | 'external', string>;
 interface ProviderStatus {
@@ -37,6 +43,7 @@ interface AssistantResponse {
     answer: string;
     summary?: Summary;
     comparison?: Comparison;
+    comparisonUnavailable?: ComparisonUnavailable;
     accountScope?: { label: string };
     usage?: { inputTokens: number; outputTokens: number };
     context?: 'public-only';
@@ -333,9 +340,10 @@ function AssistantForm(props: {
   );
 }
 
-function FinancialSummary({ summary, comparison, currency, scope }: {
+function FinancialSummary({ summary, comparison, comparisonUnavailable, currency, scope }: {
   summary: Summary;
   comparison: Comparison | undefined;
+  comparisonUnavailable: ComparisonUnavailable | undefined;
   currency: string;
   scope: string | undefined;
 }) {
@@ -365,7 +373,9 @@ function FinancialSummary({ summary, comparison, currency, scope }: {
           ))}
         </div></details>
       ) : null}
-      {comparison ? (
+      {comparisonUnavailable ? (
+        <article className="panel"><EmptyState title="No se pueden comparar los periodos" body={comparisonLimits[comparisonUnavailable]} /></article>
+      ) : comparison ? (
         <article className="panel"><h3>Comparación con el periodo anterior</h3>
           <p>Gasto anterior: {money(comparison.expenseMinor, previousCurrency)} · {formatCivilDate(comparison.startDate)} a {formatCivilDate(comparison.endDate)}</p>
           <p>{canCompare ? 'La aplicación usa el mismo cálculo y la misma divisa en ambos periodos.' : 'Los importes tienen divisas distintas; no se comparan directamente.'}</p>
@@ -415,7 +425,8 @@ function AssistantResults({ answer, currency, headingRef }: { answer: AssistantR
   return (
     <>
       {answer ? <AssistantAnswer answer={answer} headingRef={headingRef} /> : null}
-      {summary ? <FinancialSummary summary={summary} comparison={answer?.comparison} currency={currency} scope={answer?.accountScope?.label} /> : null}
+      {summary ? <FinancialSummary summary={summary} comparison={answer?.comparison}
+        comparisonUnavailable={answer?.comparisonUnavailable} currency={currency} scope={answer?.accountScope?.label} /> : null}
       {summary ? <CategoryBreakdown summary={summary} currency={currency} /> : null}
     </>
   );

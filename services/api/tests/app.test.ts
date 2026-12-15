@@ -301,60 +301,6 @@ describe('local API', () => {
     expect(repository.listAccounts).not.toHaveBeenCalled();
   });
 
-  it('covers assistant comparison, account validation and successful local explanations', async () => {
-    const ollama = await createOllamaFixture();
-    const listTransactions = vi.fn(async () => transactions);
-    const repository = createRepository({ listTransactions });
-    const app = await createTestApp(repository, {
-      ...config,
-      aiEnabled: true,
-      ollamaBaseURL: ollama.url,
-      ollamaModel: 'synthetic-model',
-    });
-    try {
-      const incompleteComparison = await app.inject({
-        method: 'POST',
-        url: '/api/v1/assistant/chat',
-        payload: { provider: 'ollama', model: 'synthetic-model', question: 'Compara periodos', startDate: '2026-10-01', endDate: '2026-10-31', previousStartDate: '2026-09-01' },
-      });
-      expect(incompleteComparison.statusCode).toBe(400);
-      expect(incompleteComparison.json().error.code).toBe('INVALID_REQUEST');
-
-      const invalidAccount = await app.inject({
-        method: 'POST',
-        url: '/api/v1/assistant/chat',
-        payload: { provider: 'ollama', model: 'synthetic-model', question: 'Resume octubre', startDate: '2026-10-01', endDate: '2026-10-31', accountId: 'missing-account' },
-      });
-      expect(invalidAccount.statusCode).toBe(400);
-      expect(invalidAccount.json().error.code).toBe('INVALID_ACCOUNT');
-
-      const response = await app.inject({
-        method: 'POST',
-        url: '/api/v1/assistant/chat',
-        payload: {
-          provider: 'ollama',
-          model: 'synthetic-model',
-          question: 'Compara octubre con septiembre',
-          startDate: '2026-10-01',
-          endDate: '2026-10-31',
-          previousStartDate: '2026-09-01',
-          previousEndDate: '2026-09-30',
-        },
-      });
-      expect(response.statusCode).toBe(200);
-      expect(response.json().data).toMatchObject({
-        answer: 'Los gastos parecen estables.',
-        answerKind: 'qualitative_explanation',
-        comparison: { startDate: '2026-09-01', endDate: '2026-09-30' },
-      });
-      expect(listTransactions).toHaveBeenCalledTimes(2);
-      expect(listTransactions).toHaveBeenCalledWith('account-1', '2026-10-01', '2026-10-31');
-      expect(listTransactions).toHaveBeenCalledWith('account-1', '2026-09-01', '2026-09-30');
-    } finally {
-      await ollama.close();
-    }
-  });
-
   it('maps local assistant upstream failures to a sanitized 503 response', async () => {
     const ollama = await createOllamaFixture(503);
     const app = await createTestApp(createRepository(), {

@@ -173,6 +173,16 @@ async function handleOpenAiAssistant(
   }
 }
 
+type ComparisonUnavailable = 'no-activity' | 'missing-conversions';
+
+function comparisonCoverage(
+  current: ReturnType<typeof calculateSummary>, previous: ReturnType<typeof calculateSummary>,
+): ComparisonUnavailable | undefined {
+  if (current.transactionCount === 0 || previous.transactionCount === 0) return 'no-activity';
+  if (current.unconvertedTransactionCount > 0 || previous.unconvertedTransactionCount > 0) return 'missing-conversions';
+  return undefined;
+}
+
 async function buildLocalAssistantContext(
   query: LocalAssistantRequest,
   dependencies: AssistantRoutesDependencies,
@@ -191,8 +201,10 @@ async function buildLocalAssistantContext(
     });
   };
   const summary = await summarize(query.startDate, query.endDate);
-  const comparison = query.previousStartDate && query.previousEndDate
+  const priorSummary = query.previousStartDate && query.previousEndDate
     ? await summarize(query.previousStartDate, query.previousEndDate) : undefined;
+  const comparisonUnavailable = priorSummary && comparisonCoverage(summary, priorSummary);
+  const comparison = comparisonUnavailable ? undefined : priorSummary;
   const context: AssistantContext = {
     question: query.question,
     deduplicationKey: JSON.stringify({
@@ -216,7 +228,7 @@ async function buildLocalAssistantContext(
       incomeMinor: comparison.incomeMinor, expenseMinor: comparison.expenseMinor, savingsMinor: comparison.savingsMinor,
     } } : {}),
   };
-  return { context, summary, comparison, accountScope: scope.metadata };
+  return { context, summary, comparison, comparisonUnavailable, accountScope: scope.metadata };
 }
 
 async function handleLocalAssistant(
@@ -240,7 +252,7 @@ async function handleLocalAssistant(
   if (query.model !== status.model) {
     return reply.code(400).send({ error: { code: 'AI_MODEL_NOT_ALLOWED', message: 'El modelo local seleccionado no coincide con el modelo configurado.' } });
   }
-  const { context, summary, comparison, accountScope } = await buildLocalAssistantContext(query, dependencies);
+  const { context, summary, comparison, comparisonUnavailable, accountScope } = await buildLocalAssistantContext(query, dependencies);
   const execution = await dependencies.aiProviderRegistry.runTask('ollama', { task: 'financial-assistant', context }, signal);
   const answer = execution.text;
   return {
@@ -249,6 +261,7 @@ async function handleLocalAssistant(
       model: status.model,
       summary,
       ...(comparison ? { comparison } : {}),
+      ...(comparisonUnavailable ? { comparisonUnavailable } : {}),
       answer,
       answerKind: 'qualitative_explanation',
       accountScope,
