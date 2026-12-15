@@ -83,5 +83,5 @@ export function AccountScopePanel({
 }
 
 export function showEarlyScope(route: string, lead: boolean, hasWarning: boolean): boolean {
-  return route !== '/budgets' && (!lead || hasWarning);
+  return route !== '/budgets' && route !== '/settings' && (!lead || hasWarning);
 }

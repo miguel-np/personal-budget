@@ -101,3 +101,7 @@ El listado y el filtro de estado preceden al formulario. La barra muestra solo e
 ## Asistente
 
 La consulta financiera local, la pregunta pública a un proveedor externo y la investigación web tienen borradores y permisos separados. La previsualización externa identifica el destino, el texto exacto y los datos que no salen. Editar los datos de una consulta externa vuelve a pedir consentimiento. La respuesta del modelo se distingue de los importes, el periodo y las cuentas calculados por la aplicación. La búsqueda pública mantiene a la vista las fuentes y sus limitaciones documentales.
+
+## Ajustes
+
+Los enlaces de sección llevan a interfaz, presupuesto, divisa, servicios, privacidad y recuperación. Los cambios de interfaz y divisa se editan en un borrador hasta guardar; al descartarlos no se envía ninguna solicitud. Las tasas se identifican por divisas, fecha y fuente. El diagnóstico diferencia configuración de disponibilidad y no ejecuta consultas externas. Las copias restaurables y el restablecimiento de preferencias se presentan por separado; restablecer requiere confirmación y no elimina los movimientos.
