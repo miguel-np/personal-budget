@@ -93,3 +93,7 @@ Los filtros identifican periodo, cuentas y divisa antes de los resultados. Cada 
 ## Revisión financiera
 
 La fecha de referencia elige una semana o un mes, no programa tareas. El periodo, el corte, las cuentas y la divisa preceden los puntos de revisión. Las decisiones y sus efectos se explican junto a los controles; el resumen y el historial quedan separados de los puntos que requieren atención. Un fallo al generar una revisión no borra el resultado anterior. El historial distingue metadatos de datos financieros y explica cuándo se conservan las decisiones al regenerar.
+
+## Objetivos
+
+El listado y el filtro de estado preceden al formulario. La barra muestra solo el ahorro inicial registrado; el saldo futuro y su porcentaje se identifican como estimados. Editar abre el formulario correspondiente y sitúa el foco en el primer campo. El cálculo de otro escenario no modifica la meta guardada. Lista y calendario comparten origen y divisa por elemento; la agenda no mezcla datos de distintos meses y el calendario se desplaza dentro de su región en pantallas estrechas.

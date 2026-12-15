@@ -1,6 +1,6 @@
 import { MovementFilters } from './MovementFilters.js';
 import { SummaryNavigation } from './SummaryNavigation.js';
-import { AccountScopePanel } from './AccountScopePanel.js';
+import { AccountScopePanel, showEarlyScope } from './AccountScopePanel.js';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { confirmPreferencesReset, type ConfirmFunction } from './settings-confirmations.js';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
@@ -19,7 +19,7 @@ const AccountsPanel = lazy(() => import('./AccountsPanel.js').then((module) => (
 const AssistantPanel = lazy(() => import('./AssistantPanel.js').then((module) => ({ default: module.AssistantPanel })));
 const BudgetPanel = lazy(() => import('./BudgetPanel.js').then((module) => ({ default: module.BudgetPanel })));
 const FinancialIntelligencePanel = lazy(() => import('./FinancialIntelligencePanel.js').then((module) => ({ default: module.FinancialIntelligencePanel })));
-const GoalsPanel = lazy(() => import('./GoalsPanel.js').then((module) => ({ default: module.GoalsPanel })));
+const GoalsPanel = lazy(() => import('./GoalsPanel.js').then(({ GoalsPanel }) => ({ default: GoalsPanel })));
 const MovementManager = lazy(() => import('./MovementManager.js').then((module) => ({ default: module.MovementManager })));
 const MovementTools = lazy(() => import('./MovementTools.js').then((module) => ({ default: module.MovementTools })));
 const PeriodicReviewPanel = lazy(() => import('./PeriodicReviewPanel.js').then((module) => ({ default: module.PeriodicReviewPanel })));
@@ -272,10 +272,6 @@ function ErrorNotice({ title, message, onRetry }: { title: string; message: stri
   );
 }
 const APP_SHELL_CLASSES = new Map([['/', 'app-shell summary-shell'], ['/movements', 'app-shell movements-shell']]);
-
-function showEarlyScope(route: string, lead: boolean, hasWarning: boolean): boolean {
-  return route !== '/budgets' && (!lead || hasWarning);
-}
 
 export function App({ confirm }: { confirm: ConfirmFunction }) {
   const [connection, setConnection] = useState<ConnectionState>('checking');
@@ -631,7 +627,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     }));
   }
 
-  const lead = ['/', '/movements', '/planning', '/accounts', '/reports', '/patrimony', '/intelligence', '/review'].includes(route);
+  const lead = ['/', '/movements', '/planning', '/accounts', '/reports', '/patrimony', '/intelligence', '/review', '/goals'].includes(route);
   const accountScopeControl = <AccountScopePanel accounts={accounts} accountScope={accountScope}
     accountScopeDraft={accountScopeDraft} setAccountScopeDraft={setAccountScopeDraft} accountScopeSaving={accountScopeSaving}
     accountScopeSaveError={accountScopeSaveError} accountScopeSaveNotice={accountScopeSaveNotice} saveAccountScope={saveAccountScope} />;
@@ -681,7 +677,6 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
 
         {connection === 'connected' && bootLoaded ? (
           <>
-
             {showEarlyScope(route, lead, !!accountScope?.warning) ? accountScopeControl : null}
             {route === '/movements' && movementOperationNotice ? <p className="form-alert success" role="status">{movementOperationNotice}</p> : null}
             {(route === '/' || route === '/reports' || route === '/movements') && (
@@ -825,7 +820,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
             </>}
             {route === '/intelligence' && <Suspense fallback={<LoadingState />}><FinancialIntelligencePanel key={period.startDate + ':' + period.endDate} startDate={period.startDate} endDate={period.endDate} refreshKey={refreshKey} onNavigate={openFindingSource} /></Suspense>}
             {route === '/review' && <Suspense fallback={<LoadingState />}><PeriodicReviewPanel onNavigate={navigateTo} /></Suspense>}
-            {route === '/goals' && <Suspense fallback={<LoadingState />}><GoalsPanel currency={currency} confirm={confirm} /></Suspense>}
+            {route === '/goals' && <Suspense fallback={<LoadingState />}><GoalsPanel scopeRevision={refreshKey} confirm={confirm} /></Suspense>}
             {route === '/patrimony' && <Suspense fallback={<LoadingState />}><WealthDocumentsPanel accounts={accounts} currency={currency} scopeRevision={refreshKey} /></Suspense>}
 
             {lead && !accountScope?.warning ? accountScopeControl : null}
