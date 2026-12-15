@@ -3,6 +3,23 @@ import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { formatCivilDate, formatMoney } from './finance-format.js';
 
 type Option = { id: string; name: string; isIncome: boolean };
+const topics = {
+  food: {
+    name: 'Alimentos y bebidas sin alcohol',
+    category: 'Elige una categoría de alimentación',
+    matching: 'Usa una categoría de alimentos y bebidas sin alcohol, sin incluir restaurantes.',
+    index: 'IPC oficial de alimentos',
+    limit: 'La cesta oficial puede no coincidir con esta categoría. El ajuste no mide cantidades compradas ni inflación personal.',
+  },
+  electricity: {
+    name: 'Electricidad de la vivienda principal',
+    category: 'Elige una categoría solo de electricidad',
+    matching: 'Usa una categoría que solo incluya electricidad de tu vivienda principal. No mezcles gas, agua, otros servicios ni otras viviendas.',
+    index: 'IPC oficial de electricidad',
+    limit: 'El índice refleja precios en España, no tu tarifa ni el consumo o los cambios de contrato de tu factura.',
+  },
+} as const;
+type Topic = keyof typeof topics;
 type Comparison = 'month' | 'twelve-months';
 type Unavailable = 'incomplete-month' | 'missing-local' | 'missing-source' | 'stale-source';
 interface Compared {
@@ -45,14 +62,15 @@ function latestClosedMonth(): string {
   return new Date(Date.UTC(Number(localMonth.slice(0, 4)), Number(localMonth.slice(5)) - 2, 1)).toISOString().slice(0, 7);
 }
 
-function CpiResult({ result }: { result: Compared }) {
+function CpiResult({ result, topic }: { result: Compared; topic: Topic }) {
+  const copy = topics[topic];
   const annual = result.comparison === 'twelve-months';
   const recent = annual ? result.currentStartMonth + ' a ' + result.month : result.month;
   const earlier = annual ? result.previousStartMonth + ' a ' + result.previousMonth : result.previousMonth;
   const rows = [
     { label: 'Gasto neto registrado', value: result.nominalPercent, basis: formatMoney(result.previousExpenseMinor, 'EUR') + ' → ' + formatMoney(result.currentExpenseMinor, 'EUR') },
-    { label: 'IPC oficial de alimentos', value: result.indexPercent, basis: index.format(result.previousIndex) + ' → ' + index.format(result.currentIndex) + (annual ? ' (media de doce índices mensuales)' : ' (nivel del índice)') },
-    { label: 'Variación aproximada ajustada por IPC', value: result.adjustedPercent, basis: 'No mide cantidades compradas ni inflación personal.' },
+    { label: copy.index, value: result.indexPercent, basis: index.format(result.previousIndex) + ' → ' + index.format(result.currentIndex) + (annual ? ' (media de doce índices mensuales)' : ' (nivel del índice)') },
+    { label: 'Variación aproximada ajustada por IPC', value: result.adjustedPercent, basis: copy.limit },
   ];
   return <section aria-labelledby="report-cpi-result">
     <h4 id="report-cpi-result">{result.category}: {recent} frente a {earlier}</h4>
@@ -62,7 +80,7 @@ function CpiResult({ result }: { result: Compared }) {
         <dd><strong>{percent.format(row.value / 100)}</strong></dd><dd>{row.basis}</dd>
       </div>)}
     </dl>
-    <p className="report-comparison-note">La cesta oficial puede no coincidir con esta categoría. La comparación no comprueba que el historial esté completo ni explica por qué cambió tu gasto.</p>
+    <p className="report-comparison-note">La comparación no comprueba que el historial esté completo ni explica por qué cambió tu gasto.</p>
     <details className="report-method">
       <summary>Fuente y método</summary>
       <p>{result.series.attribution} · {result.series.agency}, territorio nacional, frecuencia mensual, base {result.series.indexBase}, serie {result.series.seriesCode}.
@@ -78,6 +96,7 @@ function CpiForm() {
   const [options, setOptions] = useState<readonly Option[] | null>(null);
   const [categoryError, setCategoryError] = useState(false);
   const [retry, setRetry] = useState(0);
+  const [topic, setTopic] = useState<Topic>('food');
   const [categoryId, setCategoryId] = useState('');
   const [comparison, setComparison] = useState<Comparison>('month');
   const [month, setMonth] = useState(latestClosedMonth);
@@ -119,7 +138,8 @@ function CpiForm() {
     try {
       const response = await fetch('/api/v1/reports/category-cpi', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ categoryId, month, confirmed: true, ...(comparison === 'twelve-months' ? { comparison } : {}) }), signal: controller.signal,
+        body: JSON.stringify({ categoryId, month, confirmed: true, ...(topic === 'electricity' ? { topic } : {}),
+          ...(comparison === 'twelve-months' ? { comparison } : {}) }), signal: controller.signal,
       });
       if (!response.ok) throw new Error();
       const { data } = await response.json() as { data: Outcome };
@@ -138,12 +158,23 @@ function CpiForm() {
 
   return <>
     <form className="report-cpi-form" onSubmit={(event) => void submit(event)}>
+      <label>Índice oficial
+        <select value={topic} onChange={(event) => {
+          reset();
+          setCategoryId('');
+          setTopic(event.currentTarget.value === 'electricity' ? 'electricity' : 'food');
+        }}>
+          <option value="food">{topics.food.name}</option>
+          <option value="electricity">{topics.electricity.name}</option>
+        </select>
+      </label>
       <label>Categoría de gasto
-        <select required value={categoryId} onChange={(event) => { reset(); setCategoryId(event.currentTarget.value); }}>
-          <option value="">Elige una categoría de alimentación</option>
+        <select required aria-describedby="report-cpi-category-help" value={categoryId} onChange={(event) => { reset(); setCategoryId(event.currentTarget.value); }}>
+          <option value="">{topics[topic].category}</option>
           {options.map((option) => <option key={option.id} value={option.id}>{option.name}</option>)}
         </select>
       </label>
+      <p id="report-cpi-category-help">{topics[topic].matching}</p>
       <label>Comparación
         <select value={comparison} onChange={(event) => {
           reset();
@@ -159,8 +190,8 @@ function CpiForm() {
       </label>
       {comparison === 'twelve-months' ? <p>Se comparan doce meses cerrados hasta el mes elegido con los doce anteriores. Se necesita actividad registrada en el ámbito en cada mes; un mes con actividad pero sin gasto en la categoría no añade importe.</p> : null}
       <p id="report-cpi-privacy">Al INE solo se envía el código público de la serie y el tamaño fijo de la consulta. La categoría, el mes elegido, las cuentas y los importes se quedan en tu equipo.</p>
-      <label className="check-field"><input type="checkbox" checked={confirmed} required aria-describedby="report-cpi-privacy"
-        onChange={(event) => setConfirmed(event.currentTarget.checked)} /> Esta categoría corresponde a alimentos y bebidas sin alcohol. Autorizo esta consulta al INE.</label>
+      <label className="check-field"><input type="checkbox" checked={confirmed} required aria-describedby="report-cpi-category-help report-cpi-privacy"
+        onChange={(event) => setConfirmed(event.currentTarget.checked)} /> Confirmo que la categoría solo incluye «{topics[topic].name}» y autorizo esta consulta al INE.</label>
       <button className="button primary" type="submit" aria-disabled={!confirmed || !categoryId || !month || busy}>Consultar IPC y comparar</button>
     </form>
     {busy ? <LoadingState compact message="Consultando la serie oficial…" /> : null}
@@ -168,15 +199,15 @@ function CpiForm() {
     {outcome && outcome.status !== 'ready' ? <FeedbackMessage tone="info" title="Sin comparación">{comparison === 'twelve-months' && outcome.status === 'missing-local'
       ? 'Faltan meses con actividad registrada en las cuentas incluidas o no consta gasto neto positivo y comparable en euros en ambos periodos. No se rellenan los meses ausentes con cero.'
       : unavailable[outcome.status]}</FeedbackMessage> : null}
-    {outcome?.status === 'ready' ? <div role="status"><CpiResult result={outcome} /></div> : null}
+    {outcome?.status === 'ready' ? <div role="status"><CpiResult result={outcome} topic={topic} /></div> : null}
   </>;
 }
 
 export function ReportCategoryCpi() {
   const [open, setOpen] = useState(false);
   return <details className="panel report-cpi" onToggle={(event) => setOpen(event.currentTarget.open)}>
-    <summary>Comparar gasto de alimentación con el IPC</summary>
-    <p>Compara el gasto neto registrado en euros con el IPC oficial: por mes o en dos periodos de doce meses.</p>
+    <summary>Comparar gasto con el IPC</summary>
+    <p>Pon en contexto el gasto en alimentación o electricidad con el IPC oficial: por mes o en dos periodos de doce meses.</p>
     {open ? <CpiForm /> : null}
   </details>;
 }

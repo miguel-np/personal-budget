@@ -5,7 +5,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Cambiado
-- El comparador del IPC de alimentación permite contrastar dos periodos completos de doce meses.
+- El comparador del IPC permite contrastar dos periodos completos de doce meses y usar el índice oficial de electricidad de la vivienda principal, además del de alimentación.
 
 ### Añadido
 - El Asistente permite revisar un objetivo de ahorro activo, separando el ahorro registrado de la estimación, sin modificarlo.
