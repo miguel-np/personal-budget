@@ -5,6 +5,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Added
+- El Asistente revisa ajustes presupuestarios respaldados por el historial y compara el ahorro mensual al simular una reducción editable, sin guardar cambios.
 - Cargos únicos capitalizados en el planificador de deudas, con desglose por mes y deuda y exportación CSV/Excel.
 - Pasarela interna de estadísticas oficiales con series de IPC de INE y trazabilidad. Queda desactivada hasta que un consumidor la habilite.
 - Constructor de contexto de privacidad con herencia de confidencialidad, conservación de confianza y linaje de procedencia; Privacy Gateway con autorización explícita de egress remoto y control antes de la transmisión.
