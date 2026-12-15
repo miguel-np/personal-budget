@@ -133,3 +133,9 @@
 }
 .assistant-review-task > div { flex: 1 1 22rem; min-width: 0; }
 .assistant-editorial .assistant-review-task p { margin: .25rem 0 0; }
+
+.assistant-recurring-list li { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.assistant-recurring-list details { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.assistant-recurring-list summary { min-block-size: 44px; align-content: center; cursor: pointer; }
+.assistant-recurring-list li > div { min-inline-size: 0; overflow-wrap: anywhere; }
+.assistant-recurring-amount { font-variant-numeric: tabular-nums; }
