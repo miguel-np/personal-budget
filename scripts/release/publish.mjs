@@ -19,11 +19,11 @@ async function request(path, data) {
 
 function releaseNotes(pr) {
   const summary = (pr.body ?? '')
-    .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/^\s*## Problema y solución\s*/i, '')
     .trim()
     .split(/\n\s*\n|\n## /)[0].trim();
-  const description = summary && !/^(?:#|Describe el problema,)/i.test(summary) ? summary : pr.title;
+  const useTitle = !summary || summary.includes('<') || /^(?:#|Describe el problema,)/i.test(summary);
+  const description = (useTitle ? pr.title : summary).replaceAll('<', '&lt;').replaceAll('>', '&gt;');
   return `${description}\n\n[PR #${pr.number}](${pr.html_url}) · @${pr.user?.login ?? 'ghost'}`;
 }
 

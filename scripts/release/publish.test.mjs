@@ -88,3 +88,10 @@ test('uses the title when the PR template has no summary', async () => {
     assert.equal(resources.get('releases/tags/pr-303').body.split('\n')[0], pull.title);
   }
 });
+
+test('falls back to plain text for nested HTML comments', async () => {
+  const pr = { ...pull, title: 'Importe < 5', body: 'Texto <!<!-- -->-- oculto -->' };
+  const { api, resources } = github({ pulls: [pr] });
+  await publish(sha, api);
+  assert.equal(resources.get('releases/tags/pr-303').body.split('\n')[0], 'Importe &lt; 5');
+});
