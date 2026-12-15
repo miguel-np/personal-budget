@@ -13,6 +13,9 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ### Cambiado
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
+### Corregido
+- El editor de cargos capitalizados conserva el foco del teclado al añadir o quitar filas.
+
 ## [0.1.0] - 2026-12-15
 
 ### Añadido

@@ -172,3 +172,19 @@ test('registers, compares and exports the selected deterministic debt schedule l
   await page.getByRole('button', { name: 'Archivar', exact: true }).click();
   await expect(page.getByText('Archivada · excluida de las simulaciones')).toBeVisible();
 });
+
+test('keeps keyboard focus in the charges editor after removing a row', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/planning');
+  const editor = page.getByRole('group', { name: 'Cargos añadidos al saldo' });
+  const add = editor.getByRole('button', { name: 'Añadir cargo' });
+  await add.press('Enter');
+  await expect(editor.getByRole('group', { name: 'Cargo 1', exact: true }).getByLabel('Mes efectivo')).toBeFocused();
+  await add.press('Enter');
+  await expect(editor.getByRole('group', { name: 'Cargo 2', exact: true }).getByLabel('Mes efectivo')).toBeFocused();
+  await editor.getByRole('button', { name: 'Quitar cargo 1' }).press('Enter');
+  await expect(editor.getByRole('button', { name: 'Quitar cargo 2' })).toHaveCount(0);
+  await expect(editor.getByRole('button', { name: 'Quitar cargo 1' })).toBeFocused();
+  await editor.getByRole('button', { name: 'Quitar cargo 1' }).press('Enter');
+  await expect(add).toBeFocused();
+});
