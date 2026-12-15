@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { reportComparison } from './report-comparison.js';
 import { ReportExportControls } from './ReportExportControls.js';
 import { downloadTextFile, downloadXlsxFile, exportDateStamp, escapeHtml, formatMinorAmount, minorUnitsToMajor, printHtmlDocument, serializeCsv, type XlsxCellValue, type XlsxSheet } from './export-utils.js';
 
@@ -317,19 +318,10 @@ function categoryUnion(current: readonly ReportCategory[], previous: readonly Re
   return [...items.values()].sort((a, b) => a.name.localeCompare(b.name, 'es'));
 }
 
-function reportWorkbookSheets(
-  current: ReportSummary,
-  previous: ReportSummary,
-  period: Period,
-  comparisonPeriod: Period,
-  scopeLabel: string,
-  accountNames: string,
-  sameCurrency: boolean,
-  warningsText: string,
-  ratesText: string,
-  generatedAt: string,
-): readonly XlsxSheet[] {
-  const metricSpecs: readonly { label: string; current: number | null; previous: number | null; unit: 'amount' | 'percent' | 'count' }[] = [
+function reportMetrics(current: ReportSummary, previous: ReportSummary): readonly {
+  label: string; current: number | null; previous: number | null; unit: 'amount' | 'percent' | 'count';
+}[] {
+  return [
     { label: 'Ingresos', current: current.incomeMinor, previous: previous.incomeMinor, unit: 'amount' },
     { label: 'Gastos', current: current.expenseMinor, previous: previous.expenseMinor, unit: 'amount' },
     { label: 'Ahorro neto', current: current.savingsMinor, previous: previous.savingsMinor, unit: 'amount' },
@@ -340,6 +332,21 @@ function reportWorkbookSheets(
     { label: 'Movimientos sin conversión', current: current.unconvertedTransactionCount ?? null, previous: previous.unconvertedTransactionCount ?? null, unit: 'count' },
     { label: 'Traspasos excluidos', current: current.excludedTransferCount, previous: previous.excludedTransferCount, unit: 'count' },
   ];
+}
+
+function reportWorkbookSheets(
+  current: ReportSummary,
+  previous: ReportSummary,
+  period: Period,
+  comparisonPeriod: Period,
+  scopeLabel: string,
+  accountNames: string,
+  comparison: ReturnType<typeof reportComparison>,
+  warningsText: string,
+  ratesText: string,
+  generatedAt: string,
+): readonly XlsxSheet[] {
+  const metricSpecs = reportMetrics(current, previous);
   const summaryRows: XlsxCellValue[][] = [[
     'Métrica', 'Valor actual', 'Unidad actual', 'Valor comparado', 'Unidad comparada',
     'Variación', 'Variación (%)',
@@ -351,11 +358,11 @@ function reportWorkbookSheets(
     const previousValue = metric.unit === 'amount'
       ? amountAsMajor(metric.previous, previous.currency)
       : metric.previous;
-    const canCompare = metric.unit !== 'amount' || sameCurrency;
+    const canCompare = metric.unit === 'count' || !comparison.reason;
     const comparable = canCompare && currentValue !== null && currentValue !== undefined &&
       previousValue !== null && previousValue !== undefined;
     const delta = comparable ? (currentValue as number) - (previousValue as number) : null;
-    const deltaPercent = metric.unit === 'amount' && sameCurrency && comparable && previousValue !== 0
+    const deltaPercent = metric.unit === 'amount' && comparable && previousValue !== 0
       ? (delta as number) / Math.abs(previousValue as number) * 100
       : null;
     const currentUnit = metric.unit === 'amount' ? current.currency + ' (unidades principales)'
@@ -377,7 +384,7 @@ function reportWorkbookSheets(
   summaryRows.push(['Cuentas', accountNames]);
   summaryRows.push(['Divisa de análisis actual', current.currency]);
   summaryRows.push(['Divisa de análisis comparada', previous.currency]);
-  summaryRows.push(['Divisas monetarias comparables', sameCurrency ? 'Sí' : 'No; las variaciones monetarias se omiten']);
+  summaryRows.push(['Divisas monetarias comparables', comparison.sameCurrency ? 'Sí' : 'No; las variaciones monetarias se omiten']);
   summaryRows.push(['Generado en (UTC)', generatedAt]);
   summaryRows.push(['Tipos de cambio declarados', ratesText]);
   summaryRows.push(['Advertencias', warningsText]);
@@ -403,7 +410,7 @@ function reportWorkbookSheets(
       const previousMinor = item.previous?.amountMinor;
       const currentMajor = currentMinor === undefined ? null : amountAsMajor(currentMinor, current.currency);
       const previousMajor = previousMinor === undefined ? null : amountAsMajor(previousMinor, previous.currency);
-      const delta = sameCurrency && currentMajor !== null && currentMajor !== undefined &&
+      const delta = !comparison.reason && currentMajor !== null && currentMajor !== undefined &&
         previousMajor !== null && previousMajor !== undefined
         ? currentMajor - previousMajor
         : null;
@@ -446,23 +453,13 @@ function reportPrintHtml(
   comparisonPeriod: Period,
   scopeLabel: string,
   accountNames: string,
-  sameCurrency: boolean,
-  warningsText: string,
+  comparison: ReturnType<typeof reportComparison>,
+  warnings: readonly string[],
   ratesText: string,
   generatedAt: string,
   movementAppendixHtml = '',
 ): string {
-  const metrics: readonly { label: string; current: number | null; previous: number | null; unit: 'amount' | 'percent' | 'count' }[] = [
-    { label: 'Ingresos', current: current.incomeMinor, previous: previous.incomeMinor, unit: 'amount' },
-    { label: 'Gastos', current: current.expenseMinor, previous: previous.expenseMinor, unit: 'amount' },
-    { label: 'Ahorro neto', current: current.savingsMinor, previous: previous.savingsMinor, unit: 'amount' },
-    { label: 'Tasa de ahorro', current: current.savingsRatePercent, previous: previous.savingsRatePercent, unit: 'percent' },
-    { label: 'Gasto sin categoría', current: current.uncategorizedOutflowMinor, previous: previous.uncategorizedOutflowMinor, unit: 'amount' },
-    { label: 'Ingreso sin categoría', current: current.unclassifiedInflowMinor, previous: previous.unclassifiedInflowMinor, unit: 'amount' },
-    { label: 'Movimientos del periodo', current: current.transactionCount, previous: previous.transactionCount, unit: 'count' },
-    { label: 'Movimientos sin conversión', current: current.unconvertedTransactionCount ?? null, previous: previous.unconvertedTransactionCount ?? null, unit: 'count' },
-    { label: 'Traspasos excluidos', current: current.excludedTransferCount, previous: previous.excludedTransferCount, unit: 'count' },
-  ];
+  const metrics = reportMetrics(current, previous);
   const metricRows = metrics.map((metric) => {
     const currentText = metric.current === null ? 'No disponible'
       : metric.unit === 'amount' ? formatReportAmount(metric.current, current.currency)
@@ -473,12 +470,12 @@ function reportPrintHtml(
       : metric.unit === 'percent' ? String(metric.previous) + ' %'
       : String(metric.previous);
     let deltaText = 'No disponible';
-    if (metric.current !== null && metric.previous !== null && (metric.unit !== 'amount' || sameCurrency)) {
+    if (metric.current !== null && metric.previous !== null && (metric.unit === 'count' || !comparison.reason)) {
       if (metric.unit === 'amount') deltaText = formatReportAmount(metric.current - metric.previous, current.currency);
       else if (metric.unit === 'percent') deltaText = String(Number((metric.current - metric.previous).toFixed(2))) + ' puntos porcentuales';
       else deltaText = String(metric.current - metric.previous);
-    } else if (metric.unit === 'amount' && !sameCurrency) {
-      deltaText = 'Omitida: divisas distintas';
+    } else if (metric.unit !== 'count' && comparison.reason) {
+      deltaText = 'Variación omitida';
     }
     return '<tr><th>' + escapeHtml(metric.label) + '</th><td>' + escapeHtml(currentText) +
       '</td><td>' + escapeHtml(previousText) + '</td><td>' + escapeHtml(deltaText) + '</td></tr>';
@@ -487,19 +484,18 @@ function reportPrintHtml(
     const rows = categoryUnion(currentItems, previousItems).map((item) => {
       const currentAmount = item.current ? formatReportAmount(item.current.amountMinor, current.currency) : 'Sin valor en el periodo';
       const previousAmount = item.previous ? formatReportAmount(item.previous.amountMinor, previous.currency) : 'Sin valor en el periodo comparado';
-      const delta = sameCurrency && item.current && item.previous
+      const delta = !comparison.reason && item.current && item.previous
         ? formatReportAmount(item.current.amountMinor - item.previous.amountMinor, current.currency)
-        : sameCurrency ? 'No comparable' : 'Omitida: divisas distintas';
+        : comparison.reason ? 'Variación omitida' : 'No comparable';
       return '<tr><td>' + escapeHtml(item.name) + '</td><td>' + escapeHtml(currentAmount) +
         '</td><td>' + escapeHtml(previousAmount) + '</td><td>' + escapeHtml(delta) + '</td></tr>';
     }).join('');
     return '<h2>' + escapeHtml(label) + '</h2><table><thead><tr><th>Categoría</th><th>Actual</th><th>Periodo comparado</th><th>Variación</th></tr></thead><tbody>' +
       (rows || '<tr><td colspan="4">Sin categorías para los periodos consultados.</td></tr>') + '</tbody></table>';
   };
-  const warningList = [...current.warnings, ...previous.warnings, ...(!sameCurrency ? ['Las divisas de análisis son distintas; se omiten variaciones monetarias.',] : [])];
   return '<header><h1>Informe financiero</h1><p class="muted">Exportación local de Personal Budget · Generado (UTC): ' +
     escapeHtml(generatedAt) + '</p></header>' +
-    '<section class="metadata">' +
+    '<section class="metadata">' + (comparison.notice ? '<p>' + escapeHtml(comparison.notice) + '</p>' : '') +
     '<div><strong>Periodo actual:</strong> ' + escapeHtml(period.startDate + ' — ' + period.endDate) + '</div>' +
     '<div><strong>Periodo comparado:</strong> ' + escapeHtml(comparisonPeriod.startDate + ' — ' + comparisonPeriod.endDate) + '</div>' +
     '<div><strong>Ámbito de cuentas:</strong> ' + escapeHtml(scopeLabel) + '</div>' +
@@ -511,8 +507,7 @@ function reportPrintHtml(
     categoryTable('Gastos por categoría', current.expensesByCategory, previous.expensesByCategory) +
     categoryTable('Ingresos por categoría', current.incomeByCategory, previous.incomeByCategory) +
     '<h2>Criterios y advertencias</h2><p>' + escapeHtml(ratesText) + '</p>' +
-    '<p>' + escapeHtml(warningsText) + '</p>' +
-    (warningList.length ? '<ul>' + warningList.map((item) => '<li>' + escapeHtml(item) + '</li>').join('') + '</ul>' : '<p>Sin advertencias registradas.</p>') +
+    (warnings.length ? '<ul>' + warnings.map((item) => '<li>' + escapeHtml(item) + '</li>').join('') + '</ul>' : '<p>Sin advertencias registradas.</p>') +
     '<div class="footer">Los importes proceden de finance-core/API y se exportan sin recalcular. No se inventan conversiones de divisa. Este documento es un informe, no una copia de seguridad ni asesoramiento financiero profesional.</div>' +
     movementAppendixHtml;
 }
@@ -523,15 +518,18 @@ export function ReportExportPanel({ current, previous, period, comparisonPeriod 
   const [exportBusy, setExportBusy] = useState(false);
   const [exportMessage, setExportMessage] = useState('');
   const [exportError, setExportError] = useState('');
-  const sameCurrency = current.currency.trim().toUpperCase() === previous.currency.trim().toUpperCase();
+  const comparison = reportComparison(current, previous);
   const scopeLabel = current.accountScope?.label ??
     (current.accountScope?.mode === 'selected' ? 'Cuentas seleccionadas' : 'Todas las cuentas del ámbito');
   const accountNames = current.accountScope?.accountNames.join(', ') || 'No disponibles';
   const scopeIdentity = JSON.stringify(current.accountScope?.accountIds ?? []);
   const ratesText = ratesDescription(current);
-  const warningsText = [...current.warnings, ...(sameCurrency ? [] : [
-    'Los periodos usan divisas de análisis distintas; las diferencias monetarias se omiten.',
-  ])].join(' | ') || 'Sin advertencias registradas.';
+  const warnings = [...new Set([...current.warnings, ...previous.warnings,
+    ...(comparison.notice ? [comparison.notice] : []),
+    ...(comparison.currentNote ? ['Actual: ' + comparison.currentNote] : []),
+    ...(comparison.previousNote ? ['Anterior: ' + comparison.previousNote] : []),
+  ])];
+  const warningsText = warnings.join(' | ') || 'Sin advertencias registradas.';
   const conversionCriteria = 'Importes agregados calculados por la API/finance-core en la divisa de análisis; se exportan en unidades menores sin recálculo. Los movimientos sin conversión se identifican por separado; no se inventa una equivalencia.';
 
   useEffect(() => {
@@ -552,22 +550,15 @@ export function ReportExportPanel({ current, previous, period, comparisonPeriod 
 
   function buildRows(): readonly (readonly unknown[])[] {
     const rows: (readonly unknown[])[] = [];
-    const metrics: readonly MetricRow[] = [
-      { label: 'Ingresos', value: current.incomeMinor, previousValue: previous.incomeMinor, unit: 'minor' },
-      { label: 'Gastos', value: current.expenseMinor, previousValue: previous.expenseMinor, unit: 'minor' },
-      { label: 'Ahorro neto', value: current.savingsMinor, previousValue: previous.savingsMinor, unit: 'minor' },
-      { label: 'Tasa de ahorro', value: current.savingsRatePercent, previousValue: previous.savingsRatePercent, unit: 'porcentaje' },
-      { label: 'Gasto sin categoría', value: current.uncategorizedOutflowMinor, previousValue: previous.uncategorizedOutflowMinor, unit: 'minor' },
-      { label: 'Ingreso sin categoría', value: current.unclassifiedInflowMinor, previousValue: previous.unclassifiedInflowMinor, unit: 'minor' },
-      { label: 'Movimientos del periodo', value: current.transactionCount, previousValue: previous.transactionCount, unit: 'movimientos' },
-      { label: 'Movimientos sin conversión', value: current.unconvertedTransactionCount ?? null, previousValue: previous.unconvertedTransactionCount ?? null, unit: 'movimientos' },
-      { label: 'Traspasos excluidos', value: current.excludedTransferCount, previousValue: previous.excludedTransferCount, unit: 'movimientos' },
-    ];
+    const metrics = reportMetrics(current, previous).map<MetricRow>((metric) => ({
+      label: metric.label, value: metric.current, previousValue: metric.previous,
+      unit: metric.unit === 'amount' ? 'minor' : metric.unit === 'percent' ? 'porcentaje' : 'movimientos',
+    }));
     const toRow = (type: string, metric: MetricRow): readonly unknown[] => {
-      const canCompare = sameCurrency || metric.unit !== 'minor';
+      const canCompare = metric.unit === 'movimientos' || !comparison.reason;
       const value = metric.value;
-      const previousValue = canCompare ? metric.previousValue : null;
-      const delta = value !== null && previousValue !== null ? value - previousValue : null;
+      const previousValue = comparison.sameCurrency || metric.unit !== 'minor' ? metric.previousValue : null;
+      const delta = canCompare && value !== null && previousValue !== null ? value - previousValue : null;
       const deltaPercent = delta !== null && previousValue !== 0
         ? Number((delta / Math.abs(previousValue as number) * 100).toFixed(4))
         : null;
@@ -632,7 +623,7 @@ export function ReportExportPanel({ current, previous, period, comparisonPeriod 
           : '';
         printHtmlDocument('Informe financiero', reportPrintHtml(
           current, previous, period, comparisonPeriod, scopeLabel, accountNames,
-          sameCurrency, warningsText, ratesText, generatedAt, appendix,
+          comparison, warnings.filter((item) => item !== comparison.notice), ratesText, generatedAt, appendix,
         ), reservedPrintWindow);
         reservedPrintWindow = null;
         setExportMessage(includeMovements
@@ -641,7 +632,7 @@ export function ReportExportPanel({ current, previous, period, comparisonPeriod 
         return;
       }
       if (format === 'xlsx') {
-        const baseSheets = reportWorkbookSheets(current, previous, period, comparisonPeriod, scopeLabel, accountNames, sameCurrency, warningsText, ratesText, generatedAt);
+        const baseSheets = reportWorkbookSheets(current, previous, period, comparisonPeriod, scopeLabel, accountNames, comparison, warningsText, ratesText, generatedAt);
         const sheets = includeMovements
           ? [...baseSheets, reportMovementSheet(movements, reportMovementLabels(current, previous))]
           : baseSheets;
@@ -670,15 +661,14 @@ export function ReportExportPanel({ current, previous, period, comparisonPeriod 
           } : { label: scopeLabel, accountNames },
           analysisCurrency: current.currency,
           comparisonCurrency: previous.currency,
-          currenciesComparable: sameCurrency,
+          currenciesComparable: comparison.sameCurrency,
+          comparisonAvailability: comparison.reason ?? 'comparable',
           conversion: {
             nativeCurrencyScope: 'El resumen agregado no desglosa los movimientos por moneda nativa; consulta la exportación de movimientos para ese detalle.',
             criteria: conversionCriteria,
             exchangeRatesUsed: [...(current.exchangeRatesUsed ?? [])],
             unconvertedTransactionCount: current.unconvertedTransactionCount ?? null,
-            warnings: [...current.warnings, ...(sameCurrency ? [] : [
-              'Los periodos usan divisas de análisis distintas; las diferencias monetarias se omiten.',
-            ])],
+            warnings,
           },
           current: reportSnapshot(current),
           comparison: reportSnapshot(previous),
@@ -697,7 +687,7 @@ export function ReportExportPanel({ current, previous, period, comparisonPeriod 
 
   return <ReportExportControls current={current} period={period} comparisonPeriod={comparisonPeriod}
     previewOpen={previewOpen} exportBusy={exportBusy} includeMovements={includeMovements}
-    exportMessage={exportMessage} exportError={exportError} sameCurrency={sameCurrency} scopeLabel={scopeLabel}
+    exportMessage={exportMessage} exportError={exportError} comparisonNotice={comparison.notice} scopeLabel={scopeLabel}
     accountNames={accountNames} ratesText={ratesText} warningsText={warningsText}
     onOpen={() => setPreviewOpen(true)} onClose={closePreview} onDownload={(format) => { void download(format); }}
     onAnnexChange={(value) => { setIncludeMovements(value); setExportError(''); setExportMessage(''); }} />;

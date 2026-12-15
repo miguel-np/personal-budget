@@ -1,0 +1,53 @@
+interface Coverage {
+  currency: string;
+  transactionCount: number;
+  unconvertedTransactionCount?: number;
+}
+
+type PeriodCoverage = 'observed' | 'no-activity' | 'missing-conversions' | 'unknown';
+type ComparisonReason = Exclude<PeriodCoverage, 'observed'> | 'different-currencies';
+
+const explanations: Record<ComparisonReason, string> = {
+  'different-currencies': 'Los periodos usan divisas distintas. No se calcula la variación.',
+  'no-activity': 'Al menos un periodo no tiene ingresos ni gastos registrados. No se calcula la variación.',
+  'missing-conversions': 'Hay movimientos sin convertir. Los importes solo recogen movimientos consolidados; no se calcula la variación.',
+  unknown: 'No se conoce la cobertura de todos los movimientos. No se calcula la variación.',
+};
+
+function coverage(summary: Coverage): PeriodCoverage {
+  if (summary.transactionCount === 0) return 'no-activity';
+  const excluded = summary.unconvertedTransactionCount;
+  if (!Number.isSafeInteger(summary.transactionCount) || summary.transactionCount < 0 ||
+    excluded === undefined || !Number.isSafeInteger(excluded) || excluded < 0 || excluded > summary.transactionCount) {
+    return 'unknown';
+  }
+  return excluded > 0 ? 'missing-conversions' : 'observed';
+}
+
+function coverageNote(state: PeriodCoverage, count: number, excluded: number | undefined): string | null {
+  switch (state) {
+    case 'no-activity': return 'No hay ingresos ni gastos registrados; la ausencia de datos no equivale a cero.';
+    case 'missing-conversions': return count === excluded ? 'No hay importes consolidados por falta de conversiones.' : 'Importes parciales: faltan conversiones.';
+    case 'unknown': return 'No se conoce la cobertura.';
+    default: return null;
+  }
+}
+
+export function hasReportedAmounts(summary: Coverage): boolean {
+  return summary.transactionCount !== 0 && summary.transactionCount !== summary.unconvertedTransactionCount;
+}
+
+export function reportComparison(current: Coverage, previous: Coverage) {
+  const sameCurrency = current.currency.trim().toUpperCase() === previous.currency.trim().toUpperCase();
+  const currentCoverage = coverage(current);
+  const previousCoverage = coverage(previous);
+  const reason = !sameCurrency ? 'different-currencies' as const
+    : (['no-activity', 'missing-conversions', 'unknown'] as const).find((state) => state === currentCoverage || state === previousCoverage) ?? null;
+  return {
+    sameCurrency,
+    reason,
+    notice: reason ? explanations[reason] : null,
+    currentNote: coverageNote(currentCoverage, current.transactionCount, current.unconvertedTransactionCount),
+    previousNote: coverageNote(previousCoverage, previous.transactionCount, previous.unconvertedTransactionCount),
+  };
+}

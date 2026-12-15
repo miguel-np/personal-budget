@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 const fixture = 'http://127.0.0.1:3000';
@@ -43,3 +44,97 @@ test('different analysis currencies are shown separately without a misleading di
   await expect(comparison).toContainText('GBP');
   await expect(comparison.getByText('Diferencia:', { exact: true })).toHaveCount(0);
 });
+
+function worksheet(archive: Buffer, name: string): string {
+  let offset = 0;
+  while (archive.readUInt32LE(offset) === 0x04034b50) {
+    const length = archive.readUInt32LE(offset + 18);
+    const nameLength = archive.readUInt16LE(offset + 26);
+    const start = offset + 30 + nameLength + archive.readUInt16LE(offset + 28);
+    if (archive.toString('utf8', offset + 30, offset + 30 + nameLength) === name) {
+      expect(archive.readUInt16LE(offset + 8)).toBe(0);
+      return archive.toString('utf8', start, start + length);
+    }
+    offset = start + length;
+  }
+  throw new Error('Worksheet not found: ' + name);
+}
+
+test('incomplete coverage suppresses changes in Reports and its exports', async ({ page, request }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.clock.setFixedTime(new Date('2026-12-14T12:00:00Z'));
+  const response = await request.get(fixture + '/api/v1/reports/summary?startDate=2026-12-01&endDate=2026-12-31');
+  const { data } = await response.json();
+  await page.route('**/api/v1/reports/summary?*', (route) => {
+    const url = new URL(route.request().url());
+    const date = url.searchParams.get('startDate');
+    const previous = date?.startsWith('2026-11');
+    return route.fulfill({ json: { data: {
+      ...data, startDate: date, endDate: url.searchParams.get('endDate'), currency: 'EUR',
+      expenseMinor: previous ? 10000 : 15000, transactionCount: 2, unconvertedTransactionCount: previous ? 1 : 0,
+    } } });
+  });
+  await page.goto('/reports');
+  const comparison = page.locator('.report-comparison');
+  await expect.soft(comparison.getByText('Diferencia:', { exact: true })).toHaveCount(0, { timeout: 1_000 });
+  await expect.soft(comparison).toContainText('Hay movimientos sin convertir', { timeout: 1_000 });
+  const panel = page.getByRole('region', { name: 'Exportación de informes' });
+  await panel.getByRole('button', { name: 'Preparar exportación del informe' }).press('Enter');
+  const [csv] = await Promise.all([page.waitForEvent('download'), panel.getByRole('button', { name: 'Descargar informe CSV' }).press('Enter')]);
+  const csvText = await readFile(await csv.path(), 'utf8');
+  const expense = csvText.split(/\r?\n/u).find((row) => row.includes(';"Gastos";'));
+  expect(expense).toBeDefined();
+  expect(expense?.slice(1, -1).split('";"').slice(13, 16)).toEqual(['10000', '', '']);
+  expect(csvText).toContain('Importes parciales');
+  await expect(panel.getByRole('status').filter({ hasText: 'Hay movimientos sin convertir' })).toBeVisible();
+
+  const [json] = await Promise.all([page.waitForEvent('download'), panel.getByRole('button', { name: 'Descargar informe JSON' }).press('Enter')]);
+  const exported = JSON.parse(await readFile(await json.path(), 'utf8'));
+  expect(exported).toMatchObject({ currenciesComparable: true, comparisonAvailability: 'missing-conversions' });
+
+  const [xlsx] = await Promise.all([page.waitForEvent('download'), panel.getByRole('button', { name: 'Descargar libro Excel (XLSX)' }).press('Enter')]);
+  const archive = await readFile(await xlsx.path());
+  const summarySheet = worksheet(archive, 'xl/worksheets/sheet1.xml');
+  expect(summarySheet).toContain('Importes parciales');
+  expect(summarySheet).toMatch(/r="B3"[^>]*><v>150<\/v>/u);
+  expect(summarySheet).toMatch(/r="D3"[^>]*><v>100<\/v>/u);
+  expect(summarySheet).not.toMatch(/r="[FG][35]"[^>]*><v>/u);
+  expect(worksheet(archive, 'xl/worksheets/sheet2.xml')).not.toMatch(/r="H2"[^>]*><v>/u);
+
+  const [pdf] = await Promise.all([page.waitForEvent('popup'), panel.getByRole('button', { name: 'Imprimir / Guardar como PDF' }).press('Enter')]);
+  await expect(pdf.getByText('Hay movimientos sin convertir', { exact: false }).first()).toBeVisible();
+  const expenseRow = pdf.getByRole('row').filter({ has: pdf.getByRole('rowheader', { name: 'Gastos', exact: true }) });
+  await expect(expenseRow.getByRole('cell')).toHaveText([/150/, /100/, 'Variación omitida']);
+  const rateRow = pdf.getByRole('row').filter({ has: pdf.getByRole('rowheader', { name: 'Tasa de ahorro', exact: true }) });
+  await expect(rateRow).toContainText('Variación omitida');
+});
+
+for (const observed of [false, true]) {
+  test('zero spending is shown only when supported by recorded activity: ' + observed, async ({ page, request }) => {
+    await page.clock.setFixedTime(new Date('2026-12-14T12:00:00Z'));
+    const response = await request.get(fixture + '/api/v1/reports/summary?startDate=2026-12-01&endDate=2026-12-31');
+    const { data } = await response.json();
+    await page.route('**/api/v1/reports/summary?*', (route) => {
+      const url = new URL(route.request().url());
+      const date = url.searchParams.get('startDate');
+      const previous = date?.startsWith('2026-11');
+      return route.fulfill({ json: { data: { ...data,
+        startDate: date, endDate: url.searchParams.get('endDate'), currency: 'EUR',
+        incomeMinor: previous && !observed ? 0 : 50000, expenseMinor: previous ? 0 : 15000,
+        transactionCount: previous && !observed ? 0 : 2, unconvertedTransactionCount: 0,
+      } } });
+    });
+    await page.goto('/reports');
+    const comparison = page.locator('.report-comparison');
+    const expense = comparison.locator('.comparison-row').filter({ hasText: 'Gastos' });
+    if (observed) {
+      await expect(expense).toContainText('0,00');
+      await expect(expense.getByText('Diferencia:', { exact: true })).toBeVisible();
+      await expect(comparison).toContainText('no hay un porcentaje de variación comparable');
+    } else {
+      await expect(expense).toContainText('No disponible');
+      await expect(expense.getByText('Diferencia:', { exact: true })).toHaveCount(0);
+      await expect(comparison).toContainText('la ausencia de datos no equivale a cero');
+    }
+  });
+}
