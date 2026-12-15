@@ -89,7 +89,7 @@
 .goals-page .button { min-height: var(--target-size); white-space: normal; max-width: 100%; }
 .goals-page .button.danger, :root[data-theme="light"] .goals-page .button.danger { color: var(--goal-danger); background: var(--goal-danger-bg); border-color: var(--goal-danger-border); }
 .goals-page .button.danger:disabled { color: var(--goal-muted); }
-.goals-page h3[tabindex="-1"] { scroll-margin-block-start: 1rem; }
+.goals-page :is(h3, h5, #goal-scenario-unavailable)[tabindex="-1"] { scroll-margin-block-start: 1rem; }
 @media (max-width: 620px) {
   .goals-page .goals-page-heading h2,
   :root[data-theme="light"] .goals-page .goals-page-heading h2 { font-size: 1.6rem; }

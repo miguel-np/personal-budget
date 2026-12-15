@@ -100,6 +100,8 @@ En **Patrimonio y documentos**, registra activos, pasivos, valoraciones y justif
 
 ### 9. Asistente e integraciones opcionales
 
+En **Revisar objetivo**, elige un objetivo activo y abre **Comparar otro escenario** para probar una aportación distinta en ese mismo objetivo. Abrir el enlace no calcula ni guarda cambios. Si el objetivo ya no está disponible para las cuentas o la divisa actuales, volverás a la lista de objetivos.
+
 Para explorar un ajuste sin cambiar el presupuesto, abre **Revisar margen del presupuesto**. El diagnóstico usa seis meses completos y solo propone categorías que hayas marcado como flexibles o revisables en Planificación. Elige una de las propuestas, ajusta el porcentaje y compara el ahorro mensual observado con el escenario. No se guarda ni se aplica ningún cambio.
 
 El **Asistente** es opcional. Selecciona un proveedor y un modelo disponibles para cada consulta. Para explicar resultados del presupuesto, usa una opción local: los datos financieros no salen del equipo. Si eliges un servicio externo para una pregunta general, revisa qué se enviará y confirma solo si el texto es público o sintético. No hay proveedor predeterminado; las funciones financieras funcionan sin IA.

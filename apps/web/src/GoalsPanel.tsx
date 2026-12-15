@@ -3,6 +3,7 @@ import { confirmDeleteAllPlanning, confirmGoalDeletion, confirmCommitmentDeletio
 import { GoalCard } from './GoalCard.js';
 import { GoalsAgenda } from './GoalsAgenda.js';
 import {
+  comparableGoalProjection, goalScenarioHeadingId, linkedGoalScenarioId,
   apiRequest, civilDate, emptyCommitmentDraft, emptyGoalDraft, futureDate, inputAmount, money, monthNow, toMinor,
   type ApiPayload, type Commitment, type CommitmentDraft, type Direction, type Frequency, type Goal, type GoalDraft,
   type PlanningData, type PlanningStatus,
@@ -126,9 +127,10 @@ function CommitmentEditor({ editor, editing, draft, setDraft, data, busy, blocke
   );
 }
 
-function GoalsList({ goals, shownGoals, filter, onFilter, busy, editGoal, toggleGoal, deleteGoal }: {
+function GoalsList({ goals, shownGoals, filter, onFilter, busy, editGoal, toggleGoal, deleteGoal, scenarioUnavailable }: {
   goals: readonly Goal[];
   shownGoals: readonly Goal[];
+  scenarioUnavailable: boolean;
   filter: 'all' | PlanningStatus;
   onFilter: (value: 'all' | PlanningStatus) => void;
   busy: boolean;
@@ -148,6 +150,9 @@ function GoalsList({ goals, shownGoals, filter, onFilter, busy, editGoal, toggle
       </div>
       {goals.length === 0 ? <p className="muted-copy">Todavía no hay objetivos. Crea uno para ver el ahorro inicial y lo que podrías alcanzar.</p> : null}
       {goals.length > 0 && shownGoals.length === 0 ? <p className="muted-copy">No hay objetivos con ese estado.</p> : null}
+      {scenarioUnavailable ? <p id="goal-scenario-unavailable" className="form-alert" tabIndex={-1}>
+        Este escenario ya no está disponible. Es posible que el objetivo se haya pausado o eliminado, o que hayan cambiado las cuentas o la divisa. Puedes revisar tus objetivos aquí.
+      </p> : null}
       <div className="goals-cards-grid">
         {shownGoals.map((goal) => (
           <GoalCard key={goal.id} goal={goal} busy={busy} onEdit={() => editGoal(goal)}
@@ -211,6 +216,28 @@ function GoalsLoadState({ error, hasData, loading, changingScope, onRetry }: {
   </>;
 }
 
+function useGoalScenarioLink(data: PlanningData | undefined, { loading, loadError, changingScope }: {
+  loading: boolean; loadError: string; changingScope: boolean;
+}): boolean {
+  const [requestedScenario] = useState(() => linkedGoalScenarioId(window.location.hash));
+  const focusedScenario = useRef(false);
+  const scenarioReady = Boolean(requestedScenario && data && !loading && !loadError && !changingScope);
+  const linkedScenario = scenarioReady && data ? data.goals.find((goal) =>
+    goal.id === requestedScenario && comparableGoalProjection(goal, data.currency))?.id ?? null : null;
+  const scenarioUnavailable = scenarioReady && !linkedScenario;
+  useEffect(() => {
+    if (!scenarioReady || focusedScenario.current) return;
+    const target = document.getElementById(linkedScenario ? goalScenarioHeadingId(linkedScenario) : 'goal-scenario-unavailable');
+    if (!target) return;
+    const details = target.closest('details.goal-projection-details');
+    if (details instanceof HTMLDetailsElement) details.open = true;
+    focusedScenario.current = true;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }, [linkedScenario, scenarioReady]);
+  return scenarioUnavailable;
+}
+
 export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunction; scopeRevision: number }) {
   const [result, setResult] = useState<{ data: PlanningData; revision: number } | null>(null);
   const data = result?.data;
@@ -253,6 +280,8 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
     })();
     return () => controller.abort();
   }, [month, reloadKey, scopeRevision]);
+
+  const scenarioUnavailable = useGoalScenarioLink(data, { loading, loadError, changingScope });
 
   const shownGoals = (data?.goals ?? []).filter((goal) => goalFilter === 'all' || goal.status === goalFilter);
   const goalError = errorTarget === 'goal' ? error : '';
@@ -432,7 +461,8 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
           {data.warnings.length ? <ul className="warning-list goals-warning-list">{[...new Set(data.warnings)].map((warning) => <li key={warning}>{warning}</li>)}</ul> : null}
 
           <GoalsList goals={data.goals} shownGoals={shownGoals} filter={goalFilter} onFilter={setGoalFilter}
-            busy={mutationBlocked} editGoal={editGoal} toggleGoal={toggleGoal} deleteGoal={deleteGoal} />
+            busy={mutationBlocked} editGoal={editGoal} toggleGoal={toggleGoal} deleteGoal={deleteGoal}
+            scenarioUnavailable={scenarioUnavailable} />
 
           <GoalEditor editor={goalEditor} draft={goalDraft} setDraft={setGoalDraft} editing={Boolean(editingGoalId)}
             data={data} busy={busy} blocked={mutationBlocked} error={goalError} onSave={saveGoal} onCancel={cancelGoal} />

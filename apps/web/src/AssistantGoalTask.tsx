@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
-import { apiRequest, civilDate, money, monthNow, type Goal, type GoalProjection, type PlanningData } from './goals-model.js';
+import { apiRequest, civilDate, comparableGoalProjection, goalScenarioHref, money, monthNow, type Goal, type GoalProjection, type PlanningData } from './goals-model.js';
 
 function GoalReview({ goal, projection, data }: { goal: Goal; projection: GoalProjection; data: PlanningData }) {
   const required = projection.requiredMonthlyContributionMinor;
@@ -19,7 +19,7 @@ function GoalReview({ goal, projection, data }: { goal: Goal; projection: GoalPr
         <summary>Ver supuestos y avisos</summary>
         {[...new Set([...goal.planningWarnings, ...projection.warnings, ...projection.assumptions])].map((line) => <p key={line}>{line}</p>)}
       </details> : null}
-      <p>Para probar otra aportación sin guardar cambios, abre el escenario personalizado del objetivo en <a href="/goals">Objetivos</a>.</p>
+      <p><a href={goalScenarioHref(goal.id)}>Comparar otro escenario de {goal.name}</a> sin guardar cambios.</p>
     </div>
   );
 }
@@ -32,8 +32,7 @@ export function AssistantGoalTask() {
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
 
-  const available = (data?.goals ?? []).filter((goal) => goal.status === 'active' && goal.scopeMatches && goal.currencyMatches &&
-    goal.currency === data?.currency && goal.projection?.currency === goal.currency && goal.projection.isEstimate);
+  const available = data ? data.goals.filter((goal) => comparableGoalProjection(goal, data.currency)) : [];
   const selected = available.find((goal) => goal.id === selectedId);
 
   async function load() {

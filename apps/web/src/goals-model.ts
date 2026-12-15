@@ -56,6 +56,24 @@ export interface Goal {
   projection: GoalProjection | null;
   planningWarnings: readonly string[];
 }
+export function comparableGoalProjection(goal: Goal, currency: string): GoalProjection | null {
+  const projection = goal.projection;
+  return goal.status === 'active' && goal.scopeMatches && goal.currencyMatches &&
+    goal.currency === currency && projection?.currency === goal.currency && projection.isEstimate ? projection : null;
+}
+
+export function goalScenarioHeadingId(goalId: string): string {
+  return 'scenario-heading-' + goalId;
+}
+
+export function goalScenarioHref(goalId: string): string {
+  return '/goals#escenario-' + goalId;
+}
+
+export function linkedGoalScenarioId(hash: string): string | null {
+  return /^#escenario-([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/iu.exec(hash)?.[1] ?? null;
+}
+
 export interface Commitment {
   id: string;
   title: string;
