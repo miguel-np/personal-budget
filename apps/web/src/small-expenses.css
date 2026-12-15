@@ -1,3 +1,5 @@
+.small-expenses-panel h3[tabindex="-1"] { scroll-margin-block-start: 1rem; }
+
 @media (max-width: 620px) {
   .small-expenses-panel .panel-heading {
     flex-wrap: wrap;
