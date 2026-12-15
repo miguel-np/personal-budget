@@ -536,6 +536,7 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
         <a href="#assistant-spending-heading" onClick={() => document.getElementById('assistant-spending-heading')?.focus()}>Comparar gasto</a>
         <a href="#assistant-review-task-heading" onClick={() => document.getElementById('assistant-review-task-heading')?.focus()}>Revisar el mes</a>
         <a href="#assistant-recurring-heading" onClick={() => document.getElementById('assistant-recurring-heading')?.focus()}>Revisar cargos</a>
+        <a href="#assistant-budget-heading" onClick={() => document.getElementById('assistant-budget-heading')?.focus()}>Revisar presupuesto</a>
         <a href="#assistant-consultation" onClick={() => document.getElementById('assistant-consultation')?.focus()}>Consulta al asistente</a>
         <a href="#web-research-heading" onClick={() => document.getElementById('web-research-heading')?.focus()}>Buscar fuentes públicas</a>
       </nav>

@@ -1,0 +1,188 @@
+import { useEffect, useRef, useState } from 'react';
+import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
+import { formatCivilDate, formatMoney } from './finance-format.js';
+
+const endpoint = '/api/v1/budget-improvements';
+const periodMonths = 6;
+interface Scope { label: string; accountIds: readonly string[] }
+interface Baseline { currency: string; startDate: string; endDate: string; transactionCount: number; unconvertedTransactionCount: number }
+interface Proposal {
+  id: string; categoryId: string; categoryName: string; suggestedReductionPercent: number;
+  observedMonthlyExpenseMinor: number; confidence: 'medium' | 'high'; explanation: string;
+  evidence: { transactionCount: number; periodMonths: number };
+  warnings: readonly string[];
+}
+interface Diagnosis {
+  accountScope: Scope;
+  baseline: Baseline;
+  proposals: readonly Proposal[];
+  categoryChoices: readonly { categoryId: string; classification: string }[];
+}
+interface Scenario {
+  accountScope: Scope; baseline: Baseline;
+  comparison: { baselineMonthlySavingsMinor: number; scenarioMonthlySavingsMinor: number; improvementMonthlyMinor: number };
+  simulation: { warnings: readonly string[] };
+}
+
+function eligibleProposals(diagnosis: Diagnosis): readonly Proposal[] {
+  const eligible = new Set(diagnosis.categoryChoices.filter(({ classification }) => classification === 'flexible' || classification === 'reviewable').map(({ categoryId }) => categoryId));
+  return diagnosis.proposals.filter((proposal) => eligible.has(proposal.categoryId));
+}
+
+async function budgetQuery<T>(path: string, init: RequestInit): Promise<T> {
+  const response = await fetch(endpoint + path, init);
+  if (!response.ok) throw new Error('No se pudo completar la consulta.');
+  const payload = await response.json() as { data?: T };
+  if (!payload.data) throw new Error('No hay datos de diagnóstico.');
+  return payload.data;
+}
+
+function validReduction(value: string): number | null {
+  const num = Number(value);
+  return /^\d{1,3}$/.test(value) && num >= 1 && num <= 100 ? num : null;
+}
+
+function comparable(diagnosis: Diagnosis, scenario: Scenario): boolean {
+  const before = diagnosis.baseline;
+  const after = scenario.baseline;
+  const ids = new Set(scenario.accountScope.accountIds);
+  return before.currency === after.currency && before.startDate === after.startDate && before.endDate === after.endDate
+    && after.unconvertedTransactionCount === 0 && after.transactionCount > 0
+    && diagnosis.accountScope.accountIds.length === ids.size && diagnosis.accountScope.accountIds.every((id) => ids.has(id));
+}
+
+function ScenarioResult({ scenario }: { scenario: Scenario }) {
+  const { comparison, baseline, simulation } = scenario;
+  return (
+    <div className="assistant-spending-result">
+      <h4>Ahorro neto mensual antes y después</h4>
+      <dl className="assistant-stats">
+        <div><dt>Media del historial</dt><dd>{formatMoney(comparison.baselineMonthlySavingsMinor, baseline.currency)}</dd></div>
+        <div><dt>Escenario hipotético</dt><dd>{formatMoney(comparison.scenarioMonthlySavingsMinor, baseline.currency)}</dd></div>
+        <div><dt>Mejora estimada</dt><dd>{formatMoney(comparison.improvementMonthlyMinor, baseline.currency)}</dd></div>
+      </dl>
+      <p>La simulación mantiene el resto del gasto y los ingresos. No reserva dinero ni modifica tu presupuesto.</p>
+      {simulation.warnings.length > 0 ? <details><summary>Limitaciones de la simulación</summary><ul>{simulation.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></details> : null}
+    </div>
+  );
+}
+
+function ProposalDetail({ proposal, currency }: { proposal: Proposal; currency: string }) {
+  return (
+    <div className="assistant-spending-result">
+      <h4>{proposal.categoryName}</h4>
+      <p>{proposal.explanation}</p>
+      <p>Gasto medio observado: <strong>{formatMoney(proposal.observedMonthlyExpenseMinor, currency)} al mes</strong>.</p>
+      <details>
+        <summary>Ver evidencia y límites</summary>
+        <p>{proposal.evidence.transactionCount} movimientos · {proposal.evidence.periodMonths} meses · confianza {proposal.confidence === 'high' ? 'alta' : 'media'}.</p>
+        {proposal.warnings.length > 0 ? <ul>{proposal.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul> : null}
+      </details>
+    </div>
+  );
+}
+
+export function AssistantBudgetTask() {
+  const [diagnosis, setDiagnosis] = useState<Diagnosis | null>(null);
+  const [selectedId, setSelectedId] = useState('');
+  const [percent, setPercent] = useState('');
+  const [result, setResult] = useState<Scenario | null>(null);
+  const [busy, setBusy] = useState<'diagnosis' | 'scenario' | null>(null);
+  const [error, setError] = useState('');
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+
+  const proposals = diagnosis ? eligibleProposals(diagnosis) : [];
+  const selected = proposals.find(({ id }) => id === selectedId);
+  async function diagnose() {
+    if (busy) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setBusy('diagnosis'); setDiagnosis(null); setSelectedId(''); setPercent(''); setResult(null); setError('');
+    try {
+      const data = await budgetQuery<Diagnosis>('?periodMonths=' + periodMonths, { signal: controller.signal, headers: { Accept: 'application/json' } });
+      if (!controller.signal.aborted) setDiagnosis(data);
+    } catch { if (!controller.signal.aborted) setError('Comprueba la conexión con Actual Budget y vuelve a cargar el diagnóstico.'); }
+    finally { if (!controller.signal.aborted) setBusy(null); }
+  }
+
+  async function simulate() {
+    const reduction = validReduction(percent);
+    if (reduction === null || !selected || !diagnosis || busy || diagnosis.baseline.unconvertedTransactionCount > 0 || !diagnosis.baseline.transactionCount) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setBusy('scenario'); setResult(null); setError('');
+    try {
+      const data = await budgetQuery<Scenario>('/simulate', {
+        method: 'POST', signal: controller.signal, headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ periodMonths, reductions: [{ categoryId: selected.categoryId, reductionPercent: reduction }] }),
+      });
+      if (controller.signal.aborted) return;
+      if (comparable(diagnosis, data)) setResult(data);
+      else setError('El ámbito, el periodo o la cobertura ya no coinciden. Vuelve a cargar el diagnóstico.');
+    } catch { if (!controller.signal.aborted) setError('La simulación no está disponible. Si cambió la clasificación, vuelve a cargar el diagnóstico.'); }
+    finally { if (!controller.signal.aborted) setBusy(null); }
+  }
+
+  return (
+    <section className="panel assistant-panel assistant-spending" aria-labelledby="assistant-budget-heading">
+      <div>
+        <h3 id="assistant-budget-heading" tabIndex={-1}>Revisar margen del presupuesto</h3>
+        <p>Busca ajustes respaldados por tus últimos seis meses completos. Solo se incluyen categorías marcadas como flexibles o revisables en Planificación. Sin IA ni cambios en el presupuesto.</p>
+      </div>
+      <div><button type="button" className="button primary" aria-disabled={!!busy} onClick={() => { void diagnose(); }}>
+        {diagnosis ? 'Volver a cargar diagnóstico' : 'Buscar ajustes posibles'}
+      </button></div>
+      {busy ? <LoadingState compact message={busy === 'diagnosis' ? 'Consultando el presupuesto local…' : 'Calculando el escenario…'} /> : null}
+      {error ? <FeedbackMessage tone="error" title="No se pudo completar la consulta">{error}</FeedbackMessage> : null}
+      <div className="sr-only" role="status">{result ? 'Comparación de la simulación disponible.' : diagnosis ? 'Diagnóstico presupuestario disponible.' : null}</div>
+      {diagnosis ? <BudgetOptions diagnosis={diagnosis} proposals={proposals} selectedId={selectedId} selected={selected}
+        busy={!!busy} percent={percent} changePercent={(value) => { setPercent(value); setResult(null); setError(''); }}
+        select={(id) => {
+          setSelectedId(id);
+          const proposal = proposals.find((item) => item.id === id);
+          setPercent(proposal ? String(proposal.suggestedReductionPercent) : '');
+          setResult(null); setError('');
+        }} simulate={() => { void simulate(); }} /> : null}
+      {result ? <ScenarioResult scenario={result} /> : null}
+    </section>
+  );
+}
+
+function BudgetOptions({ diagnosis, proposals, selectedId, selected, busy, percent, changePercent, select, simulate }: {
+  diagnosis: Diagnosis; proposals: readonly Proposal[]; selectedId: string; selected: Proposal | undefined;
+  busy: boolean; percent: string; changePercent: (value: string) => void; select: (id: string) => void; simulate: () => void;
+}) {
+  const { baseline, accountScope } = diagnosis;
+  const invalidPercent = validReduction(percent) === null;
+  return (
+    <>
+      <p>{accountScope.label} · {baseline.currency} · Del {formatCivilDate(baseline.startDate)} al {formatCivilDate(baseline.endDate)}.</p>
+      {baseline.unconvertedTransactionCount > 0
+        ? <EmptyState title="Faltan conversiones" body="El historial tiene movimientos sin convertir. Revisa las divisas antes de comparar un ajuste." />
+        : baseline.transactionCount === 0
+          ? <EmptyState title="No hay movimientos en el periodo" body="Comprueba las cuentas incluidas y que haya historial en Actual Budget." />
+          : proposals.length === 0
+            ? <EmptyState title="Sin ajustes respaldados por el historial" body="No se propone ningún recorte. En Planificación puedes revisar cómo están clasificadas las categorías." />
+            : <>
+              <label className="field-label">Categoría a revisar
+                <select value={selectedId} disabled={busy} onChange={(event) => select(event.target.value)}>
+                  <option value="">Elige una propuesta</option>
+                  {proposals.map((proposal) => <option key={proposal.id} value={proposal.id}>{proposal.categoryName}</option>)}
+                </select>
+              </label>
+              {selected ? <>
+                <ProposalDetail proposal={selected} currency={baseline.currency} />
+                <label className="field-label">Reducción hipotética (%)
+                  <input type="number" min={1} max={100} step={1} inputMode="numeric" value={percent}
+                    disabled={busy} aria-invalid={invalidPercent} aria-describedby="assistant-budget-percent-help"
+                    onChange={(event) => changePercent(event.target.value)} />
+                </label>
+                <p id="assistant-budget-percent-help">Introduce un número entero entre 1 y 100. La propuesta sugiere {selected.suggestedReductionPercent} %.</p>
+                <div><button className="button secondary" type="button" disabled={invalidPercent} aria-disabled={busy || invalidPercent} onClick={simulate}>Simular ajuste</button></div>
+              </> : null}
+            </>}
+      <p className="assistant-spending-detail"><a href="/planning#budget-improvements-heading">Ver diagnóstico y clasificaciones en Planificación</a></p>
+    </>
+  );
+}
