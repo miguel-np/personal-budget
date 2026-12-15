@@ -1,3 +1,5 @@
+import { localIsoDate } from './finance-format.js';
+
 interface Coverage {
   currency: string;
   transactionCount: number;
@@ -50,4 +52,25 @@ export function reportComparison(current: Coverage, previous: Coverage) {
     currentNote: coverageNote(currentCoverage, current.transactionCount, current.unconvertedTransactionCount),
     previousNote: coverageNote(previousCoverage, previous.transactionCount, previous.unconvertedTransactionCount),
   };
+}
+
+export function reportOpenPeriodNotice(endDate: string, previousEndDate: string, today = localIsoDate()): string | null {
+  const currentOpen = endDate > today;
+  const previousOpen = previousEndDate > today;
+  if (!currentOpen && !previousOpen) return null;
+  const timing = currentOpen && previousOpen ? 'Ambos periodos terminan después de hoy.'
+    : currentOpen ? 'El periodo actual termina después de hoy.' : 'El periodo anterior termina después de hoy.';
+  return timing + ' El informe usa las fechas elegidas y no ajusta la comparación por los días transcurridos. Para comparar periodos cerrados, elige fechas que ya hayan terminado.';
+}
+
+export function reportWarnings(
+  current: readonly string[], previous: readonly string[],
+  comparison: ReturnType<typeof reportComparison>, periodNotice: string | null,
+): string[] {
+  return [...new Set([...current, ...previous,
+    ...(comparison.notice ? [comparison.notice] : []),
+    ...(comparison.currentNote ? ['Actual: ' + comparison.currentNote] : []),
+    ...(comparison.previousNote ? ['Anterior: ' + comparison.previousNote] : []),
+    ...(periodNotice ? [periodNotice] : []),
+  ])];
 }

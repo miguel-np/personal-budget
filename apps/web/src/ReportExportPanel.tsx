@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { reportComparison } from './report-comparison.js';
+import { reportComparison, reportWarnings } from './report-comparison.js';
 import { ReportExportControls } from './ReportExportControls.js';
 import { downloadTextFile, downloadXlsxFile, exportDateStamp, escapeHtml, formatMinorAmount, minorUnitsToMajor, printHtmlDocument, serializeCsv, type XlsxCellValue, type XlsxSheet } from './export-utils.js';
 
@@ -78,6 +78,7 @@ export interface ReportExportPanelProps {
   previous: ReportSummary;
   period: Period;
   comparisonPeriod: Period;
+  periodNotice: string | null;
 }
 type MetricUnit = 'minor' | 'porcentaje' | 'movimientos';
 interface MetricRow {
@@ -512,7 +513,7 @@ function reportPrintHtml(
     movementAppendixHtml;
 }
 
-export function ReportExportPanel({ current, previous, period, comparisonPeriod }: ReportExportPanelProps) {
+export function ReportExportPanel({ current, previous, period, comparisonPeriod, periodNotice }: ReportExportPanelProps) {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [includeMovements, setIncludeMovements] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
@@ -524,11 +525,7 @@ export function ReportExportPanel({ current, previous, period, comparisonPeriod 
   const accountNames = current.accountScope?.accountNames.join(', ') || 'No disponibles';
   const scopeIdentity = JSON.stringify(current.accountScope?.accountIds ?? []);
   const ratesText = ratesDescription(current);
-  const warnings = [...new Set([...current.warnings, ...previous.warnings,
-    ...(comparison.notice ? [comparison.notice] : []),
-    ...(comparison.currentNote ? ['Actual: ' + comparison.currentNote] : []),
-    ...(comparison.previousNote ? ['Anterior: ' + comparison.previousNote] : []),
-  ])];
+  const warnings = reportWarnings(current.warnings, previous.warnings, comparison, periodNotice);
   const warningsText = warnings.join(' | ') || 'Sin advertencias registradas.';
   const conversionCriteria = 'Importes agregados calculados por la API/finance-core en la divisa de análisis; se exportan en unidades menores sin recálculo. Los movimientos sin conversión se identifican por separado; no se inventa una equivalencia.';
 
@@ -685,7 +682,7 @@ export function ReportExportPanel({ current, previous, period, comparisonPeriod 
     }
   }
 
-  return <ReportExportControls current={current} period={period} comparisonPeriod={comparisonPeriod}
+  return <ReportExportControls current={current} period={period} comparisonPeriod={comparisonPeriod} periodNotice={periodNotice}
     previewOpen={previewOpen} exportBusy={exportBusy} includeMovements={includeMovements}
     exportMessage={exportMessage} exportError={exportError} comparisonNotice={comparison.notice} scopeLabel={scopeLabel}
     accountNames={accountNames} ratesText={ratesText} warningsText={warningsText}
