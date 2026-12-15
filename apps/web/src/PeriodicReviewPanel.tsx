@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { formatCivilDate, formatMoney } from './finance-format.js';
+import { dateForMonthlyReview, monthInLocation } from './review-navigation.js';
 import './intelligence-editorial.css';
 import './periodic-review-editorial.css';
 
@@ -9,6 +10,7 @@ type FindingType =
 type ReviewItemStatus = 'pending' | 'reviewed' | 'postponed';
 type ReviewStatus = 'new' | 'reviewed' | 'expected' | 'dismissed' | 'snoozed';
 type NavigationTarget = '/reports' | '/movements' | '/budgets' | '/planning' | '/goals';
+type OpenFinding = (target: NavigationTarget, period: Finding['period'], transactionIds?: readonly string[], uncategorized?: boolean) => void;
 
 interface ReviewItem {
   findingId: string;
@@ -66,6 +68,7 @@ interface Finding {
   reviewStatus: ReviewStatus;
   snoozedUntil?: string;
   navigationTarget: NavigationTarget;
+  relatedTransactions?: readonly { transactionId: string }[];
 }
 interface ReviewPayload {
   schemaVersion: 1;
@@ -148,6 +151,10 @@ function todayLocal(): string {
   const now = new Date();
   return [String(now.getFullYear()).padStart(4, '0'), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
 }
+function reviewPeriodHint(search: string): string {
+  const base = 'La fecha indica qué semana o mes revisar. No programa revisiones automáticas.';
+  return monthInLocation(search) ? 'La fecha inicial viene del Resumen. La revisión mensual usa el mes natural y, si está en curso, llega hasta hoy. ' + base : base;
+}
 function addDays(date: string, days: number): string {
   const value = new Date(date + 'T00:00:00.000Z');
   value.setUTCDate(value.getUTCDate() + days);
@@ -186,13 +193,18 @@ function focusReviewedItem(id: string): void {
   if (card?.dataset.reviewFinding === id) card.querySelector<HTMLElement>('h4')?.focus();
 }
 
+function openReviewEvidence(finding: Finding, open: OpenFinding): void {
+  const ids = finding.relatedTransactions?.map((item) => item.transactionId) ?? [];
+  open(finding.navigationTarget, finding.period, ids, finding.type === 'pending-categorization' && ids.length === 0);
+}
+
 function ReviewFinding({ item, finding, disabled, saving, error, onNavigate, onUpdate }: {
   item: ReviewItem;
   finding: Finding;
   disabled: boolean;
   saving: boolean;
   error: string;
-  onNavigate: (target: NavigationTarget) => void;
+  onNavigate: OpenFinding;
   onUpdate: (item: ReviewItem, status: 'reviewed' | 'postponed') => void;
 }) {
   return (
@@ -210,7 +222,7 @@ function ReviewFinding({ item, finding, disabled, saving, error, onNavigate, onU
       </details>
       {finding.limitations.length ? <details className="intelligence-limitations"><summary>Limitaciones ({finding.limitations.length})</summary><ul>{finding.limitations.map((limitation, index) => <li key={index}>{limitation}</li>)}</ul></details> : null}
       <div className="intelligence-actions">
-        <button className="button secondary" type="button" onClick={() => onNavigate(finding.navigationTarget)}>Abrir detalle</button>
+        <button className="button secondary" type="button" onClick={() => openReviewEvidence(finding, onNavigate)}>Abrir detalle</button>
         {item.status === 'pending' ? <>
           <button className="button secondary" type="button" aria-disabled={disabled} onClick={() => { onUpdate(item, 'reviewed'); }}>Marcar revisado</button>
           <button className="button secondary" type="button" aria-disabled={disabled} onClick={() => { onUpdate(item, 'postponed'); }}>Aplazar 7 días</button>
@@ -306,9 +318,10 @@ function ReviewHistoryPanel({ history, loading, error, onRetry }: {
   );
 }
 
-export function PeriodicReviewPanel({ onNavigate }: { onNavigate: (target: NavigationTarget) => void }) {
+export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding }) {
   const [periodType, setPeriodType] = useState<'weekly' | 'monthly'>('monthly');
-  const [anchorDate, setAnchorDate] = useState(todayLocal);
+  const [anchorDate, setAnchorDate] = useState(() => dateForMonthlyReview(window.location.search, todayLocal()));
+  const periodHint = reviewPeriodHint(window.location.search);
   const [payload, setPayload] = useState<ReviewPayload | null>(null);
   const [history, setHistory] = useState<ReviewHistory | null>(null);
   const [loading, setLoading] = useState(false);
@@ -445,7 +458,7 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: (target: Navig
             {loading ? 'Generando revisión…' : payload ? 'Volver a generar' : 'Iniciar revisión'}
           </button>
         </div>
-        <p id="review-period-hint">La fecha indica qué semana o mes revisar. No programa revisiones automáticas.</p>
+        <p id="review-period-hint">{periodHint}</p>
       </form>
 
       {notice ? <p className="form-alert success" role="status">{notice}</p> : null}

@@ -8,7 +8,8 @@ function Harness() {
   const [movement, setMovement] = useState('');
   return <>
     <button type="button" onClick={() => setPeriod({ startDate: '2020-01-01', endDate: '2020-01-31' })}>Periodo anterior</button>
-    <FinancialDecisionCenter {...period} currency="EUR" reloadKey={0} onOpenFinding={() => {}} onNavigate={() => {}}
+    <FinancialDecisionCenter key={period.startDate} {...period} currency="EUR" asOfDate="2026-12-30"
+      onOpenFinding={() => {}} onNavigate={() => {}} onReviewLink={() => {}}
       onOpenMovement={(item) => setMovement(item.id)} />
     <output>{movement}</output>
   </>;

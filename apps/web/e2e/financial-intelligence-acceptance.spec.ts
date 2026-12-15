@@ -26,7 +26,7 @@ test('financial intelligence exposes evidence and persists review state without 
 test('dashboard turns existing analyses into traceable financial decisions', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Decide qué hacer ahora' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Qué conviene revisar' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Qué merece tu atención' })).toBeVisible();
   await expect(page.getByText('Hay movimientos sintéticos sin categoría en el periodo. No se aplican categorías automáticamente.')).toBeVisible();
   const uncategorizedFinding = page.locator('.decision-item')
     .filter({ hasText: 'Hay movimientos sintéticos sin categoría en el periodo.' });
@@ -39,7 +39,10 @@ test('dashboard turns existing analyses into traceable financial decisions', asy
   await expect(page.getByRole('heading', { name: 'Próximos cargos e ingresos' })).toBeVisible();
   await expect(page.getByText('Compromiso sintético')).toBeVisible();
   await expect(page.getByText(/Estas cifras mensuales son estimaciones derivadas del historial compatible/)).toBeVisible();
+  const transactionRequest = page.waitForRequest((request) => request.url().includes('/api/v1/transactions?'));
   await page.getByRole('button', { name: 'Ver movimientos' }).click();
+  const query = new URL((await transactionRequest).url()).searchParams;
+  expect(query.get('uncategorized')).toBe('true');
   await expect(page).toHaveURL('/movements');
   await expect(page.getByRole('heading', { name: 'Transacciones' })).toBeVisible();
   await expect(page.getByText('Cafetería sin categoría sintética')).toBeVisible();
@@ -84,7 +87,7 @@ test('dashboard keeps planning visible when the findings service fails', async (
     body: JSON.stringify({ error: { code: 'SYNTHETIC_FAILURE', message: 'El servicio de hallazgos no está disponible.' } }),
   }));
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Qué conviene revisar' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Qué merece tu atención' })).toBeVisible();
   await expect(page.getByRole('alert').filter({ hasText: 'El servicio de hallazgos no está disponible.' })).toBeVisible();
   await expect(page.getByText('Compromiso sintético')).toBeVisible();
   await expect(page.getByText(/Estas cifras mensuales son estimaciones derivadas/)).toBeVisible();
