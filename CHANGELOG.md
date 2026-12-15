@@ -8,6 +8,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - El comparador del IPC permite contrastar dos periodos completos de doce meses y usar el índice oficial de electricidad de la vivienda principal, además del de alimentación. Si faltan índices, puede sugerir un mes anterior con cobertura oficial sin consultar de nuevo ni autorizar por ti.
 
 ### Añadido
+- El Asistente explica qué datos preparar y abre el planificador de deudas sin iniciar una simulación.
 - El Asistente permite revisar un objetivo de ahorro activo, separando el ahorro registrado de la estimación y enlazando a su simulación sin modificarlo.
 - La revisión de posibles recurrencias enlaza al análisis de pequeños gastos del mismo periodo en Resumen.
 - El diagnóstico presupuestario enlaza a los ajustes de divisas cuando faltan conversiones para simular.
