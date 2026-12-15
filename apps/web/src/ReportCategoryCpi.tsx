@@ -21,7 +21,7 @@ const topics = {
 } as const;
 type Topic = keyof typeof topics;
 type Comparison = 'month' | 'twelve-months';
-type Unavailable = 'incomplete-month' | 'missing-local' | 'missing-source' | 'stale-source';
+type Unavailable = 'incomplete-month' | 'missing-local' | 'missing-source' | 'stale-source' | 'unavailable-source' | 'not-comparable';
 interface Compared {
   status: 'ready';
   category: string;
@@ -45,11 +45,14 @@ interface Compared {
     officialTableUrl: string; methodologyUrl: string; attribution: string; reuseTermsUrl: string;
   };
 }
-type Outcome = Compared | { status: Unavailable };
+type UnavailableOutcome = { status: Exclude<Unavailable, 'missing-source'> } | { status: 'missing-source'; suggestedMonth?: string };
+type Outcome = Compared | UnavailableOutcome;
 const unavailable: Record<Unavailable, string> = {
   'incomplete-month': 'Selecciona un mes natural ya cerrado.',
   'missing-local': 'No consta gasto neto positivo en euros en ambos meses, o faltan cuentas o movimientos comparables. Los datos ausentes no cuentan como cero.',
-  'missing-source': 'El INE no devolvió todos los índices necesarios. Prueba con otro mes cerrado o vuelve más tarde.',
+  'missing-source': 'La serie del INE no tiene todos los índices necesarios para este periodo.',
+  'unavailable-source': 'No se pudo consultar la serie del INE. Vuelve a intentarlo más tarde.',
+  'not-comparable': 'No se pudo calcular una comparación válida con estos datos.',
   'stale-source': 'No se pudo renovar la serie del INE. La copia desactualizada no se usa en la comparación.',
 };
 const percent = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2, signDisplay: 'exceptZero', style: 'percent' });
@@ -92,6 +95,22 @@ function CpiResult({ result, topic }: { result: Compared; topic: Topic }) {
   </section>;
 }
 
+function CpiUnavailable({ outcome, comparison, selectMonth }: {
+  outcome: UnavailableOutcome; comparison: Comparison; selectMonth: (month: string) => void;
+}) {
+  const suggested = outcome.status === 'missing-source' ? outcome.suggestedMonth : undefined;
+  const message = comparison === 'twelve-months' && outcome.status === 'missing-local'
+    ? 'Faltan meses con actividad registrada en las cuentas incluidas o no consta gasto neto positivo y comparable en euros en ambos periodos. No se rellenan los meses ausentes con cero.'
+    : unavailable[outcome.status];
+  const monthLabel = suggested && new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    .format(new Date(suggested + '-01T00:00:00Z'));
+  return <FeedbackMessage tone="info" title="Sin comparación" action={suggested && monthLabel &&
+    <button className="button secondary" type="button" onClick={() => selectMonth(suggested)}>Usar {monthLabel}</button>}>
+    {message}
+    {suggested ? <p>La serie del INE sí cubre el periodo que termina en {monthLabel}. Tu historial se comprobará al autorizar otra consulta.</p> : null}
+  </FeedbackMessage>;
+}
+
 function CpiForm() {
   const [options, setOptions] = useState<readonly Option[] | null>(null);
   const [categoryError, setCategoryError] = useState(false);
@@ -105,6 +124,7 @@ function CpiForm() {
   const [outcome, setOutcome] = useState<Outcome | null>(null);
   const [error, setError] = useState(false);
   const request = useRef<AbortController | null>(null);
+  const monthInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -124,6 +144,12 @@ function CpiForm() {
     setError(false);
     setBusy(false);
     setConfirmed(false);
+  }
+
+  function selectSuggestedMonth(value: string) {
+    reset();
+    setMonth(value);
+    monthInput.current?.focus();
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -185,7 +211,7 @@ function CpiForm() {
         </select>
       </label>
       <label>{comparison === 'twelve-months' ? 'Último mes del periodo reciente' : 'Mes cerrado'}
-        <input required type="month" min="2000-01" max={latestClosedMonth()} value={month}
+        <input ref={monthInput} required type="month" min="2000-01" max={latestClosedMonth()} value={month}
           onChange={(event) => { reset(); setMonth(event.currentTarget.value); }} />
       </label>
       {comparison === 'twelve-months' ? <p>Se comparan doce meses cerrados hasta el mes elegido con los doce anteriores. Se necesita actividad registrada en el ámbito en cada mes; un mes con actividad pero sin gasto en la categoría no añade importe.</p> : null}
@@ -196,9 +222,7 @@ function CpiForm() {
     </form>
     {busy ? <LoadingState compact message="Consultando la serie oficial…" /> : null}
     {error ? <FeedbackMessage tone="error" title="No se pudo completar la comparación">Comprueba los datos locales y vuelve a autorizar la consulta para reintentar.</FeedbackMessage> : null}
-    {outcome && outcome.status !== 'ready' ? <FeedbackMessage tone="info" title="Sin comparación">{comparison === 'twelve-months' && outcome.status === 'missing-local'
-      ? 'Faltan meses con actividad registrada en las cuentas incluidas o no consta gasto neto positivo y comparable en euros en ambos periodos. No se rellenan los meses ausentes con cero.'
-      : unavailable[outcome.status]}</FeedbackMessage> : null}
+    {outcome && outcome.status !== 'ready' ? <CpiUnavailable outcome={outcome} comparison={comparison} selectMonth={selectSuggestedMonth} /> : null}
     {outcome?.status === 'ready' ? <div role="status"><CpiResult result={outcome} topic={topic} /></div> : null}
   </>;
 }
