@@ -13,6 +13,26 @@ const providers = {
 };
 test.beforeEach(async ({ request }) => { await request.post(fixture + '/__test__/reset'); });
 
+test('shows separate API billing before approving an OpenAI consultation', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.route('**/api/v1/assistant/status', (route) => route.fulfill({ json: providers }));
+  await page.goto('/assistant');
+  const provider = page.getByLabel('Proveedor de IA');
+  await provider.selectOption('openai');
+  await page.getByLabel('Modelo').selectOption('public-synthetic');
+  const preview = page.getByRole('region', { name: 'Antes de enviar a OpenAI' });
+  await expect(preview.getByText('OpenAI factura la API por separado', { exact: false })).toBeVisible();
+  await expect(preview.getByRole('checkbox')).toHaveAccessibleDescription(/no estima el precio/);
+  await expect(preview.getByRole('checkbox')).not.toBeChecked();
+  await expect(page.getByRole('button', { name: 'Enviar consulta a OpenAI' })).toBeDisabled();
+  for (const theme of ['light', 'dark']) {
+    await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+  await provider.selectOption('ollama');
+  await expect(page.getByText('OpenAI factura la API por separado', { exact: false })).toHaveCount(0);
+});
+
 test('private and public drafts stay separate while switching providers', async ({ page }) => {
   await page.route('**/api/v1/assistant/status', (route) => route.fulfill({ json: providers }));
   await page.goto('/assistant');
