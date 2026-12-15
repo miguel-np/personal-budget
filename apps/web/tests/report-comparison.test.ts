@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reportComparison } from '../src/report-comparison.js';
+import { reportComparison, reportOpenPeriodNotice } from '../src/report-comparison.js';
 
 const complete = { currency: 'EUR', transactionCount: 3, unconvertedTransactionCount: 0 };
 
@@ -26,4 +26,12 @@ describe('report comparison coverage', () => {
       sameCurrency: true, reason: null, notice: null, currentNote: null, previousNote: null,
     });
   });
+});
+
+it('marks only intervals ending after the local calendar day', () => {
+  const today = '2026-12-14';
+  expect(reportOpenPeriodNotice(today, '2026-11-30', today)).toBeNull();
+  expect(reportOpenPeriodNotice('2026-12-31', today, today)).toContain('El periodo actual termina después de hoy');
+  expect(reportOpenPeriodNotice(today, '2026-12-15', today)).toContain('El periodo anterior termina después de hoy');
+  expect(reportOpenPeriodNotice('2026-12-31', '2026-12-15', today)).toContain('Ambos periodos terminan después de hoy');
 });

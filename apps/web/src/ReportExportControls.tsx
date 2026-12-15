@@ -9,7 +9,7 @@ interface ExportControlsProps extends Omit<ReportExportPanelProps, 'previous'> {
 }
 
 export function ReportExportControls({
-  current, period, comparisonPeriod, previewOpen, exportBusy, includeMovements, exportMessage, exportError,
+  current, period, comparisonPeriod, periodNotice, previewOpen, exportBusy, includeMovements, exportMessage, exportError,
   comparisonNotice, scopeLabel, accountNames, ratesText, warningsText, onOpen, onClose, onDownload, onAnnexChange,
 }: ExportControlsProps) {
   const previewId = useId();
@@ -54,6 +54,7 @@ export function ReportExportControls({
             </dl>
             </details>
             {comparisonNotice ? <p className="form-alert warning" role="status">{comparisonNotice}</p> : null}
+            {periodNotice ? <p className="form-alert">{periodNotice}</p> : null}
             <label className="check-field"><input type="checkbox" checked={includeMovements} disabled={exportBusy} onChange={(event) => onAnnexChange(event.currentTarget.checked)} /> Incluir anexo con movimientos del periodo actual en PDF/XLSX</label>
             <p className="setting-hint">El anexo respeta el ámbito de cuentas: hasta 1.000 movimientos en PDF y 10.000 en Excel. CSV y JSON conservan solo el informe agregado.</p>
             <div className="button-row">

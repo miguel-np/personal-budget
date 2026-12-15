@@ -138,3 +138,36 @@ for (const observed of [false, true]) {
     }
   });
 }
+
+test('report identifies an open calendar interval without changing selected dates', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.clock.setFixedTime(new Date('2026-12-14T12:00:00Z'));
+  const periods: Array<[string | null, string | null]> = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === '/api/v1/reports/summary') {
+      periods.push([url.searchParams.get('startDate'), url.searchParams.get('endDate')]);
+    }
+  });
+  await page.goto('/reports');
+  const reports = page.getByRole('region', { name: 'Informes del periodo' });
+  await expect(reports.getByRole('heading', { name: 'Periodo actual y anterior' })).toBeVisible();
+  expect(periods).toEqual(expect.arrayContaining([['2026-12-01', '2026-12-31'], ['2026-11-01', '2026-11-30']]));
+  const note = /no ajusta la comparación por los días transcurridos/;
+  await expect(reports.getByText(note)).toBeVisible();
+
+  const exportPanel = page.getByRole('region', { name: 'Exportación de informes' });
+  await exportPanel.getByRole('button', { name: 'Preparar exportación del informe' }).press('Enter');
+  const preview = exportPanel.getByRole('region', { name: 'Previsualización de exportación del informe' });
+  await expect(preview.getByRole('heading', { name: /aún no se ha creado ningún archivo/ })).toBeFocused();
+  await expect(preview.getByText(note).filter({ visible: true })).toBeVisible();
+  const [csv] = await Promise.all([page.waitForEvent('download'), preview.getByRole('button', { name: 'Descargar informe CSV' }).press('Enter')]);
+  expect(await readFile(await csv.path(), 'utf8')).toMatch(note);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+
+  await page.goto('/reports?startDate=2026-11-01&endDate=2026-11-30');
+  await expect(reports.getByRole('heading', { name: 'Periodo actual y anterior' })).toBeVisible();
+  await expect(reports.getByText(note)).toHaveCount(0);
+  await exportPanel.getByRole('button', { name: 'Preparar exportación del informe' }).press('Enter');
+  await expect(preview.getByText(note)).toHaveCount(0);
+});

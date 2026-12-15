@@ -60,7 +60,7 @@ export function formatAccountBalance(
 }
 
 
-function localIsoDate(): string {
+export function localIsoDate(): string {
   const now = new Date();
   return [
     String(now.getFullYear()).padStart(4, '0'),

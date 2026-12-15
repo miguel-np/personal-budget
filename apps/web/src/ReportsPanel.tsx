@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { EmptyState, LoadingState } from './AsyncStates.js';
 import { ReportCategoryCpi } from './ReportCategoryCpi.js';
-import { hasReportedAmounts, reportComparison } from './report-comparison.js';
+import { hasReportedAmounts, reportComparison, reportOpenPeriodNotice } from './report-comparison.js';
 import { CategoryBars } from './CategoryBars.js';
 import { formatCivilDate, formatMoney } from './finance-format.js';
 import type { ReportExportPanelProps } from './ReportExportPanel.js';
@@ -14,15 +14,14 @@ function reportWindow(period: ReportExportPanelProps['period']): string {
   return formatCivilDate(period.startDate) + ' a ' + formatCivilDate(period.endDate);
 }
 
-function SpendingChange({ current, previous, notice }: { current: ReportSummary; previous: ReportSummary; notice: string | null }) {
-  if (notice) return <p className="report-comparison-note">{notice}</p>;
+function SpendingChange({ current, previous }: { current: ReportSummary; previous: ReportSummary }) {
   if (!previous.expenseMinor) return <p className="report-comparison-note">Sin gasto en el periodo anterior: no hay un porcentaje de variación comparable.</p>;
   const percent = ((current.expenseMinor - previous.expenseMinor) / Math.abs(previous.expenseMinor)) * 100;
   const label = percent > 0 ? 'Aumentó' : percent < 0 ? 'Disminuyó' : 'No cambió';
   return <p className="report-comparison-note">Gasto frente al periodo anterior: <strong>{label}{percent ? ' un ' + new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(Math.abs(percent)) + ' %' : ''}</strong>.</p>;
 }
 
-function ReportComparison({ current, previous }: { current: ReportSummary; previous: ReportSummary }) {
+function ReportComparison({ current, previous, periodNotice }: { current: ReportSummary; previous: ReportSummary; periodNotice: string | null }) {
   const { notice, currentNote, previousNote } = reportComparison(current, previous);
   const displayAmount = (value: number, summary: ReportSummary) =>
     hasReportedAmounts(summary) ? formatMoney(value, summary.currency) : 'No disponible';
@@ -34,9 +33,11 @@ function ReportComparison({ current, previous }: { current: ReportSummary; previ
   return (
     <article className="panel report-comparison">
       <h3>Periodo actual y anterior</h3>
-      <SpendingChange current={current} previous={previous} notice={notice} />
+      {notice ? <p className="report-comparison-note">{notice}</p> : null}
       {currentNote ? <p className="report-comparison-note"><strong>Actual:</strong> {currentNote}</p> : null}
       {previousNote ? <p className="report-comparison-note"><strong>Anterior:</strong> {previousNote}</p> : null}
+      {periodNotice ? <p className="form-alert">{periodNotice}</p> : null}
+      {!notice ? <SpendingChange current={current} previous={previous} /> : null}
       <dl className="report-comparison-rows">
         {metrics.map((metric) => {
           const delta = metric.current - metric.previous;
@@ -52,9 +53,10 @@ function ReportComparison({ current, previous }: { current: ReportSummary; previ
   );
 }
 
-export function ReportsPanel({ current, previous, period, comparisonPeriod, scopeLabel }: Omit<ReportExportPanelProps, 'current' | 'previous'> & {
+export function ReportsPanel({ current, previous, period, comparisonPeriod, scopeLabel }: Omit<ReportExportPanelProps, 'current' | 'previous' | 'periodNotice'> & {
   current: ReportSummary | null; previous: ReportSummary | null; scopeLabel: string | undefined;
 }) {
+  const periodNotice = reportOpenPeriodNotice(period.endDate, comparisonPeriod.endDate);
   return (
     <section className="content-section reports-page" aria-labelledby="reports-heading">
       <div className="section-heading"><h2 id="reports-heading">Informes del periodo</h2></div>
@@ -67,7 +69,7 @@ export function ReportsPanel({ current, previous, period, comparisonPeriod, scop
         <nav className="reports-jump-links" aria-label="En esta página">
           <a href="#account-scope-heading">Cambiar cuentas del análisis</a><a href="#reports-export-heading">Ir a exportar</a>
         </nav>
-        <ReportComparison current={current} previous={previous} />
+        <ReportComparison current={current} previous={previous} periodNotice={periodNotice} />
         {current.warnings.length ? <section className="panel report-warnings" aria-labelledby="report-warnings-heading">
           <h3 id="report-warnings-heading">Avisos sobre los datos</h3><ul>{current.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
         </section> : null}
@@ -78,7 +80,7 @@ export function ReportsPanel({ current, previous, period, comparisonPeriod, scop
         <details className="report-method"><summary>Cómo se comparan los periodos</summary>
           <p>Se compara el periodo elegido con el anterior del mismo tipo. Los traspasos internos no se suman como ingresos ni gastos. Si falta actividad registrada o alguna conversión, no se calcula la variación.</p>
         </details>
-        <Suspense fallback={<LoadingState compact />}><ReportExportPanel current={current} previous={previous} period={period} comparisonPeriod={comparisonPeriod} /></Suspense>
+        <Suspense fallback={<LoadingState compact />}><ReportExportPanel current={current} previous={previous} period={period} comparisonPeriod={comparisonPeriod} periodNotice={periodNotice} /></Suspense>
       </> : <EmptyState title="No hay datos suficientes" body="El informe necesita un presupuesto configurado y datos devueltos por Actual Budget." />}
     </section>
   );
