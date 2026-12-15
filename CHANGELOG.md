@@ -4,6 +4,9 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ## [Unreleased]
 
+### Añadido
+- El Asistente permite revisar un objetivo de ahorro activo, separando el ahorro registrado de la estimación, sin modificarlo.
+
 ## [0.1.0] - 2026-12-15
 
 ### Añadido
