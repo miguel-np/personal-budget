@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { compareSpending, spendingMovementsLink, spendingPeriods, type SpendingPeriod, type SpendingSummary } from './assistant-spending.js';
+import { AssistantRecurringTask } from './AssistantRecurringTask.js';
 import { FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { formatCivilDate, formatMoney } from './finance-format.js';
 import { reviewDestination } from './review-navigation.js';
@@ -172,6 +173,7 @@ export function AssistantLocalTasks() {
         {result ? <SpendingEvidence result={result} headingRef={resultHeading} /> : null}
       </section>
       <MonthlyReviewTask period={periods?.current} today={today} />
+      <AssistantRecurringTask />
     </>
   );
 }
