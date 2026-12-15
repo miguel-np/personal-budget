@@ -12,9 +12,11 @@ import { FinancialDecisionCenter } from './FinancialDecisionCenter.js';
 import { createFindingNavigation } from './finding-navigation.js';
 import { PeriodPanel, type PeriodMode } from './PeriodPanel.js';
 import { createDashboardNavigation } from './small-expense-navigation.js';
-import { formatAccountBalance, formatMoney as sharedFormatMoney, setFinanceLocale, urlPeriod as p } from './finance-format.js';
+import { formatMoney as sharedFormatMoney, setFinanceLocale, urlPeriod as p } from './finance-format.js';
 import type { AppPreferences } from './SettingsCenter.js';
+import type { CurrencyPreferences } from './CurrencySettings.js';
 
+const CurrencySettings = lazy(() => import('./CurrencySettings.js').then(({ CurrencySettings }) => ({ default: CurrencySettings })));
 const AccountsPanel = lazy(() => import('./AccountsPanel.js').then((module) => ({ default: module.AccountsPanel })));
 const AssistantPanel = lazy(() => import('./AssistantPanel.js').then((module) => ({ default: module.AssistantPanel })));
 const BudgetPanel = lazy(() => import('./BudgetPanel.js').then((module) => ({ default: module.BudgetPanel })));
@@ -108,19 +110,6 @@ interface Summary {
   expensesByCategory: CategoryTotal[];
   incomeByCategory: CategoryTotal[];
   warnings: string[];
-}
-interface CurrencyRate {
-  fromCurrency: string;
-  toCurrency: string;
-  rate: string;
-  effectiveDate: string;
-  source: string;
-}
-interface CurrencyPreferences {
-  displayCurrency: string;
-  accountCurrencyOverrides: Record<string, string>;
-  exchangeRates: CurrencyRate[];
-  budgetCurrency?: string;
 }
 interface Period {
   startDate: string;
@@ -304,8 +293,6 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     displayCurrency: 'EUR', accountCurrencyOverrides: {}, exchangeRates: [],
   });
   const [currencySaving, setCurrencySaving] = useState(false);
-  const [currencySaveError, setCurrencySaveError] = useState('');
-  const [currencySaveNotice, setCurrencySaveNotice] = useState('');
   const [movementNotice, setMovementNotice] = useState('');
   const [appPreferences, setAppPreferences] = useState<AppPreferences>({ theme: 'system', locale: 'es-ES' });
   const [, setFormattingRevision] = useState(0);
@@ -517,7 +504,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
 
 
   async function saveAccountScope(): Promise<void> {
-    if (accountScopeSaving) return;
+    if (accountScopeSaving || preferencesResetting) return;
     setAccountScopeSaving(true);
     setAccountScopeSaveError('');
     setAccountScopeSaveNotice('');
@@ -547,14 +534,14 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     }
   }
 
-  async function saveAppPreferences(): Promise<void> {
-    if (appPreferencesSaving) return;
+  async function saveAppPreferences(preferences: AppPreferences): Promise<void> {
+    if (appPreferencesSaving || preferencesResetting) return;
     setAppPreferencesSaving(true); setAppPreferencesError(''); setAppPreferencesNotice('');
     try {
       const response = await fetch('/api/v1/preferences/app', {
         method: 'PUT',
         headers: { 'content-type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify(appPreferences),
+        body: JSON.stringify(preferences),
       });
       const result = await response.json() as ApiPayload<AppPreferences>;
       if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'No se pudieron guardar las preferencias de interfaz.');
@@ -566,7 +553,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
   }
 
   async function resetApplicationPreferences(): Promise<void> {
-    if (preferencesResetting) return;
+    if (preferencesResetting || appPreferencesSaving || currencySaving || accountScopeSaving) return;
     const confirmed = await confirmPreferencesReset(confirm);
     if (!confirmed) return;
     setPreferencesResetting(true); setPreferencesResetError(''); setPreferencesResetNotice(''); setAppPreferencesError(''); setAppPreferencesNotice('');
@@ -598,7 +585,11 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
       setAccountScopeDraft({ mode: 'all', accountIds: [] });
       setAccountFilter('all'); setCategoryFilter('all'); setUncategorizedOnly(false); setSearchText(''); setPage(1);
       setRefreshKey((value) => value + 1);
-      setPreferencesResetNotice('Preferencias locales restablecidas. El presupuesto y sus movimientos no se han modificado.');
+      const notice = 'Preferencias locales restablecidas. El presupuesto y sus movimientos no se han modificado.';
+      setPreferencesResetNotice(notice);
+      await apiData<Account[]>('/api/v1/accounts').then(setAccounts).catch(() => {
+        setPreferencesResetNotice(notice + ' Los saldos no se han actualizado; vuelve a cargar la página.');
+      });
     } catch (error) {
       setPreferencesResetError(error instanceof Error ? error.message : 'No se pudieron restablecer las preferencias locales.');
     } finally { setPreferencesResetting(false); }
@@ -620,16 +611,15 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     setPage(1);
   }
   const currency = summary?.currency ?? currencyPreferences.displayCurrency ?? 'EUR';
-  function updateExchangeRate(index: number, field: keyof CurrencyRate, value: string): void {
-    setCurrencyPreferences((previous) => ({
-      ...previous,
-      exchangeRates: previous.exchangeRates.map((item, i) => i === index ? { ...item, [field]: value } : item),
-    }));
+  async function applyCurrencySettings(saved: CurrencyPreferences): Promise<void> {
+    setCurrencyPreferences(saved);
+    setRefreshKey((previous) => previous + 1);
+    setAccounts(await apiData<Account[]>('/api/v1/accounts'));
   }
 
   const lead = /^\/(?:movements|planning|accounts|reports|patrimony|intelligence|review|goals|assistant)?$/.test(route);
   const accountScopeControl = <AccountScopePanel accounts={accounts} accountScope={accountScope}
-    accountScopeDraft={accountScopeDraft} setAccountScopeDraft={setAccountScopeDraft} accountScopeSaving={accountScopeSaving}
+    accountScopeDraft={accountScopeDraft} setAccountScopeDraft={setAccountScopeDraft} accountScopeSaving={accountScopeSaving || preferencesResetting}
     accountScopeSaveError={accountScopeSaveError} accountScopeSaveNotice={accountScopeSaveNotice} saveAccountScope={saveAccountScope} />;
 
   const navigation = (
@@ -826,97 +816,19 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
             {lead && !accountScope?.warning ? accountScopeControl : null}
 
             {route === '/settings' && (
-              <section className="content-section">
-                <Suspense fallback={<LoadingState />}>
-                  <SettingsCenter
-                    preferences={appPreferences}
-                    onChange={setAppPreferences}
-                    onSave={() => { void saveAppPreferences(); }}
-                    onReset={() => { void resetApplicationPreferences(); }}
-                    saving={appPreferencesSaving}
-                    saveError={appPreferencesError}
-                    saveNotice={appPreferencesNotice}
-                    resetting={preferencesResetting}
-                    resetError={preferencesResetError}
-                    resetNotice={preferencesResetNotice}
-                    currency={currencyPreferences.displayCurrency}
-                    budgetCurrency={currencyPreferences.budgetCurrency ?? 'EUR'}
-                    accountCount={accounts.length}
-                    categoryCount={categories.length}
-                  />
-                </Suspense>
-                <article className="panel settings-panel currency-settings">
-                  <p className="eyebrow">PRESENTACIÓN FINANCIERA</p>
-                  <h3>Divisa de análisis y conversiones</h3>
-                  <p className="setting-hint">La divisa de análisis solo cambia la presentación y los agregados locales; nunca reescribe movimientos en Actual Budget. Si se desconoce la divisa de origen o falta una tasa, el importe no se consolida.</p>
-                  <label className="field-label">Divisa de análisis (código ISO de 3 letras)
-                    <input value={currencyPreferences.displayCurrency} maxLength={3} pattern="[A-Za-z]{3}" onChange={(event) => {
-                      const displayCurrency = event.currentTarget.value.toUpperCase();
-                      setCurrencyPreferences((previous) => ({ ...previous, displayCurrency }));
-                    }} />
-                  </label>
-                  <h4>Divisa nativa por cuenta</h4>
-                  {accounts.filter((account) => !account.closed).map((account) => (
-                    <div className="detail-line currency-account-row" key={account.id}>
-                      <span>{account.name}<small>{account.nativeCurrencyCode ? 'Divisa nativa informada por Actual' : 'Se requiere indicar la divisa si se conoce'}</small></span>
-                      <label className="field-label currency-code-field">
-                        <span className="visually-hidden">Divisa nativa de {account.name}</span>
-                        <input value={account.nativeCurrencyCode ?? currencyPreferences.accountCurrencyOverrides[account.id] ?? ''} disabled={Boolean(account.nativeCurrencyCode)} placeholder="Desconocida" maxLength={3} pattern="[A-Za-z]{3}" onChange={(event) => {
-                          const value = event.currentTarget.value.toUpperCase();
-                          setCurrencyPreferences((previous) => {
-                            const next = { ...previous.accountCurrencyOverrides };
-                            if (value.trim() === '') delete next[account.id];
-                            else next[account.id] = value;
-                            return { ...previous, accountCurrencyOverrides: next };
-                          });
-                        }} />
-                      </label>
-                    </div>
-                  ))}
-                  <h4>Tipos de cambio manuales</h4>
-                  <p className="setting-hint">La tasa se interpreta como unidades de la divisa destino por 1 unidad de origen y se aplica desde la fecha indicada. Añade tasas históricas para informes reproducibles.</p>
-                  {currencyPreferences.exchangeRates.map((rate, index) => (
-                    <div className="currency-rate-row" key={rate.fromCurrency + '-' + rate.toCurrency + '-' + index}>
-                      <label className="field-label">Origen<input maxLength={3} value={rate.fromCurrency} onChange={(event) => updateExchangeRate(index, 'fromCurrency', event.currentTarget.value.toUpperCase())} /></label>
-                      <label className="field-label">Destino<input maxLength={3} value={rate.toCurrency} onChange={(event) => updateExchangeRate(index, 'toCurrency', event.currentTarget.value.toUpperCase())} /></label>
-                      <label className="field-label">Tasa<input inputMode="decimal" value={rate.rate} onChange={(event) => updateExchangeRate(index, 'rate', event.currentTarget.value)} /></label>
-                      <label className="field-label">Aplicable desde<input type="date" value={rate.effectiveDate} onChange={(event) => updateExchangeRate(index, 'effectiveDate', event.currentTarget.value)} /></label>
-                      <label className="field-label">Fuente<input maxLength={100} value={rate.source} onChange={(event) => updateExchangeRate(index, 'source', event.currentTarget.value)} /></label>
-                      <button className="button small" type="button" onClick={() => setCurrencyPreferences((previous) => ({ ...previous, exchangeRates: previous.exchangeRates.filter((_item, i) => i !== index) }))}>Eliminar tasa</button>
-                    </div>
-                  ))}
-                  <div className="button-row">
-                    <button className="button secondary" type="button" onClick={() => setCurrencyPreferences((previous) => ({ ...previous, exchangeRates: [...previous.exchangeRates, { fromCurrency: 'USD', toCurrency: 'EUR', rate: '', effectiveDate: currentDate(), source: 'manual' }] }))}>Añadir tasa</button>
-                    <button className="button primary" type="button" disabled={currencySaving} onClick={() => {
-                      void (async () => {
-                        setCurrencySaving(true); setCurrencySaveError(''); setCurrencySaveNotice('');
-                        try {
-                          const payload = {
-                            displayCurrency: currencyPreferences.displayCurrency.trim().toUpperCase(),
-                            accountCurrencyOverrides: currencyPreferences.accountCurrencyOverrides,
-                            exchangeRates: currencyPreferences.exchangeRates.filter((rate) => rate.rate.trim() !== ''),
-                          };
-                          const response = await fetch('/api/v1/preferences/currency', {
-                            method: 'PUT', headers: { 'content-type': 'application/json', Accept: 'application/json' },
-                            body: JSON.stringify(payload),
-                          });
-                          const result = await response.json() as ApiPayload<CurrencyPreferences>;
-                          if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'No se pudieron guardar las preferencias monetarias.');
-                          setCurrencyPreferences(result.data);
-                          setAccounts(await apiData<Account[]>('/api/v1/accounts'));
-                          setCurrencySaveNotice('Preferencias monetarias guardadas localmente.');
-                          setRefreshKey((previous) => previous + 1);
-                        } catch (error) {
-                          setCurrencySaveError(error instanceof Error ? error.message : 'No se pudieron guardar las preferencias monetarias.');
-                        } finally { setCurrencySaving(false); }
-                      })();
-                    }}>{currencySaving ? 'Guardando…' : 'Guardar preferencias'}</button>
-                  </div>
-                  {currencySaveError ? <p role="alert" className="form-alert error">{currencySaveError}</p> : null}
-                  {currencySaveNotice ? <p role="status" className="form-alert success">{currencySaveNotice}</p> : null}
-                </article>
-                <div className="panel account-list-panel"><div className="panel-heading"><div><p className="eyebrow">CUENTAS</p><h3>Saldo original y saldo convertido</h3></div></div>{accounts.length ? accounts.map((account) => <div className="detail-line" key={account.id}><span>{account.name}{account.closed ? ' · Cerrada' : ''}{account.offBudget ? ' · Fuera de presupuesto' : ''}<small>{account.balanceConversion?.warning ? account.balanceConversion.warning : 'El saldo convertido usa la tasa más reciente aplicable.'}</small></span><strong>{formatAccountBalance(account.currentBalanceMinor, account.displayBalanceMinor, account.displayCurrency ?? currency, account.currencyCode)}</strong></div>) : <p className="muted-copy">No hay cuentas para mostrar.</p>}</div>
-              </section>
+              <Suspense fallback={<LoadingState />}>
+                <SettingsCenter
+                  preferences={appPreferences} onSave={(value) => { void saveAppPreferences(value); }}
+                  onReset={() => { void resetApplicationPreferences(); }} saving={appPreferencesSaving}
+                  saveError={appPreferencesError} saveNotice={appPreferencesNotice} resetting={preferencesResetting}
+                  resetError={preferencesResetError} resetNotice={preferencesResetNotice}
+                  currency={currencyPreferences.displayCurrency} budgetCurrency={currencyPreferences.budgetCurrency ?? 'EUR'}
+                  accountCount={accounts.length} categoryCount={categories.length}
+                  currencySaving={currencySaving} scopeSaving={accountScopeSaving} scopePanel={accountScopeControl}
+                  currencyPanel={<CurrencySettings preferences={currencyPreferences} accounts={accounts} saving={currencySaving}
+                    blocked={preferencesResetting} onSaving={setCurrencySaving} onSaved={applyCurrencySettings} />}
+                />
+              </Suspense>
             )}
 
             {!['/', '/movements', '/accounts', '/patrimony', '/reports', '/budgets', '/planning', '/intelligence', '/goals', '/assistant', '/settings'].includes(route) && (

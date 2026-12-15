@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import './settings-editorial.css';
 
 export interface AppPreferences {
   theme: 'system' | 'dark' | 'light';
   locale: 'es-ES' | 'en-GB';
 }
-interface ServiceState { label: string; detail: string; state: 'checking' | 'configured' | 'ok' | 'warning' | 'error' }
+interface ServiceState { label: string; detail: string; state: 'checking' | 'configured' | 'ok' | 'warning' | 'error' | 'disabled' }
 interface SettingsCenterProps {
   preferences: AppPreferences;
-  onChange: (preferences: AppPreferences) => void;
-  onSave: () => void;
+  onSave: (preferences: AppPreferences) => void;
   onReset: () => void;
   saving: boolean;
   saveError: string;
@@ -20,6 +20,10 @@ interface SettingsCenterProps {
   budgetCurrency: string;
   accountCount: number;
   categoryCount: number;
+  scopePanel: ReactNode;
+  currencyPanel: ReactNode;
+  currencySaving: boolean;
+  scopeSaving: boolean;
 }
 async function readStatus(url: string): Promise<Record<string, unknown>> {
   const response = await fetch(url, { headers: { Accept: 'application/json' } });
@@ -28,24 +32,25 @@ async function readStatus(url: string): Promise<Record<string, unknown>> {
   return data;
 }
 function statusIcon(state: ServiceState['state']): string {
-  return state === 'ok' ? 'Disponible' : state === 'configured' ? 'Configurado' : state === 'warning' ? 'No configurado' : state === 'error' ? 'No disponible' : 'Comprobando…';
+  const labels = { ok: 'Disponible', configured: 'Configurado', warning: 'Sin configurar', error: 'No disponible', disabled: 'Desactivado', checking: 'Comprobando…' };
+  return labels[state];
 }
 
 async function apiServiceState(): Promise<ServiceState> {
   try {
     await readStatus('/health');
     return { label: 'API local', detail: 'El backend responde en el equipo.', state: 'ok' };
-  } catch (error) {
-    return { label: 'API local', detail: error instanceof Error ? error.message : 'No se pudo comprobar la API local.', state: 'error' };
+  } catch {
+    return { label: 'API local', detail: 'No se pudo comprobar la API local. Comprueba que la aplicación esté iniciada.', state: 'error' };
   }
 }
 
 async function actualServiceState(): Promise<ServiceState> {
   try {
     await readStatus('/ready');
-    return { label: 'Actual Budget', detail: 'El adaptador local declara el presupuesto configurado; esto no sustituye una prueba de lectura reciente.', state: 'ok' };
+    return { label: 'Actual Budget', detail: 'El adaptador indica que hay un presupuesto configurado. No se comprueba su lectura desde aquí.', state: 'ok' };
   } catch {
-    return { label: 'Actual Budget', detail: 'El presupuesto no está configurado o el adaptador no está disponible.', state: 'warning' };
+    return { label: 'Actual Budget', detail: 'No se pudo confirmar la disponibilidad del presupuesto. Comprueba Actual o vuelve a intentar el diagnóstico.', state: 'error' };
   }
 }
 
@@ -56,7 +61,7 @@ function localAssistantState(assistant: Record<string, unknown>, ollama?: Record
   return {
     label: 'Asistente local',
     detail: !localEnabled ? 'Desactivado. La aplicación financiera funciona sin IA local.' : available ? 'Ollama y el modelo están disponibles en local.' : 'Ollama está activado, pero el modelo local no está disponible.',
-    state: !localEnabled || !available ? 'warning' : 'ok',
+    state: !localEnabled ? 'disabled' : available ? 'ok' : 'error',
   };
 }
 
@@ -70,7 +75,7 @@ function openAiAssistantState(assistant: Record<string, unknown>, openai?: Recor
       : status === 'not_configured'
         ? 'Sin configurar. Añade OPENAI_API_KEY y al menos un modelo en OPENAI_MODEL u OPENAI_MODELS a .env; la clave permanece en backend.'
         : 'Configurado, pero no se pudo validar la conexión o el modelo.';
-  return { label: 'OpenAI API', detail, state: status === 'available' ? 'ok' : status === 'configured' ? 'configured' : 'warning' };
+  return { label: 'OpenAI API', detail, state: status === 'available' ? 'ok' : status === 'configured' ? 'configured' : status === 'not_configured' ? 'warning' : 'error' };
 }
 
 async function assistantServiceStates(): Promise<ServiceState[]> {
@@ -80,19 +85,31 @@ async function assistantServiceStates(): Promise<ServiceState[]> {
     const ollama = providers.find((item) => item.id === 'ollama');
     const openai = providers.find((item) => item.id === 'openai');
     return [localAssistantState(assistant, ollama), openAiAssistantState(assistant, openai)];
-  } catch (error) {
+  } catch {
     return [
-      { label: 'Asistente local', detail: error instanceof Error ? error.message : 'No se pudo consultar el estado del asistente.', state: 'warning' },
-      { label: 'OpenAI API', detail: 'No se pudo consultar el estado del proveedor cloud.', state: 'warning' },
+      { label: 'Asistente local', detail: 'No se pudo consultar el estado del asistente.', state: 'error' },
+      { label: 'OpenAI API', detail: 'No se pudo consultar el estado del proveedor externo.', state: 'error' },
     ];
   }
 }
 
+async function researchServiceState(): Promise<ServiceState> {
+  const label = 'Búsqueda de fuentes públicas';
+  try {
+    const search = await readStatus('/api/v1/assistant/web-search/status');
+    return search.enabled === true
+      ? { label, detail: 'La búsqueda pública está habilitada. Solo se usa al autorizar un envío en el Asistente.', state: 'configured' }
+      : { label, detail: 'La búsqueda externa no está habilitada.', state: 'disabled' };
+  } catch {
+    return { label, detail: 'No se pudo comprobar si la búsqueda está habilitada.', state: 'error' };
+  }
+}
+
 async function collectServiceStates(): Promise<ServiceState[]> {
-  const api = await apiServiceState();
-  const actual = await actualServiceState();
-  const assistants = await assistantServiceStates();
-  return [api, actual, ...assistants];
+  const [api, actual, assistants, search] = await Promise.all([
+    apiServiceState(), actualServiceState(), assistantServiceStates(), researchServiceState(),
+  ]);
+  return [api, actual, ...assistants, search];
 }
 
 interface LocalBudgetOption { key: string; name: string; active: boolean }
@@ -102,17 +119,19 @@ function BudgetSwitcher() {
   const [loading, setLoading] = useState(true);
   const [switching, setSwitching] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
+  const [listFailed, setListFailed] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
     setError('');
+    setListFailed(false);
     try {
       const response = await readStatus('/api/v1/budgets');
       const list = Array.isArray(response.data) ? response.data as LocalBudgetOption[] : [];
       setBudgets(list);
-      setSelectedKey(list.find((item) => item.active)?.key ?? list[0]?.key ?? '');
+      setSelectedKey((previous) => list.some((item) => item.key === previous) ? previous : list.find((item) => item.active)?.key ?? '');
     } catch (caught) {
+      setListFailed(true);
       setError(caught instanceof Error ? caught.message : 'No se pudieron consultar los presupuestos locales.');
     } finally { setLoading(false); }
   }, []);
@@ -120,10 +139,9 @@ function BudgetSwitcher() {
   useEffect(() => { void refresh(); }, [refresh]);
 
   const changeBudget = async () => {
-    if (!selectedKey || switching) return;
+    if (!selectedKey || switching || loading || listFailed || selectedKey === active?.key) return;
     setSwitching(true);
     setError('');
-    setNotice('');
     try {
       const response = await fetch('/api/v1/budgets/active', {
         method: 'POST',
@@ -132,8 +150,6 @@ function BudgetSwitcher() {
       });
       const result = await response.json().catch(() => ({})) as { error?: { message?: string } };
       if (!response.ok) throw new Error(result.error?.message ?? 'No se pudo cambiar el presupuesto activo.');
-      setNotice('Presupuesto cambiado correctamente. Actualizando los datos visibles…');
-      await new Promise((resolve) => window.setTimeout(resolve, 750));
       window.location.reload();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'No se pudo cambiar el presupuesto activo.');
@@ -144,131 +160,181 @@ function BudgetSwitcher() {
   const active = budgets.find((item) => item.active);
   return (
     <article className="panel settings-panel" aria-labelledby="budget-switcher-heading">
-      <p className="eyebrow">CONTEXTO FINANCIERO</p>
-      <h3 id="budget-switcher-heading">Presupuesto local activo</h3>
-      <p className="setting-hint">El estado propio de Personal Budget se mantiene separado para cada presupuesto local de Actual. El cambio cierra la sesión anterior y espera a que Actual confirme el nuevo contexto antes de actualizar la pantalla.</p>
-      <p className="setting-hint">El estado global heredado se asigna al primer presupuesto activado una sola vez; nunca se replica automáticamente a los demás.</p>
+      <h3 id="budget-switcher-heading" tabIndex={-1}>Presupuesto local activo</h3>
+      <p className="setting-hint">Cada presupuesto conserva su propia configuración. Cambiar de presupuesto vuelve a cargar la pantalla y descarta los cambios que no hayas guardado.</p>
+      <details className="settings-disclosure">
+        <summary>Qué ocurre al cambiar de presupuesto</summary>
+        <p className="setting-hint">Actual confirma el nuevo presupuesto antes de recargar. Si hay estado local de una versión anterior, se asigna una sola vez al primer presupuesto activado y no se replica.</p>
+      </details>
       {loading ? <p role="status" className="muted-copy">Consultando presupuestos locales…</p> : (
         <>
           <p className="setting-hint">Activo: <strong>{active?.name ?? 'Ninguno seleccionado'}</strong></p>
           <label className="field-label">Presupuesto disponible
-            <select value={selectedKey} onChange={(event) => setSelectedKey(event.currentTarget.value)} disabled={switching || budgets.length === 0}>
+            <select value={selectedKey} onChange={(event) => setSelectedKey(event.currentTarget.value)} disabled={switching || listFailed || budgets.length === 0}>
+              <option value="">Elige un presupuesto local</option>
               {budgets.map((budget) => <option key={budget.key} value={budget.key}>{budget.name}{budget.active ? ' · Activo' : ''}</option>)}
             </select>
           </label>
           <div className="button-row">
-            <button className="button primary" type="button" disabled={switching || !selectedKey || budgets.length < 2 || budgets.some((item) => item.key === selectedKey && item.active)} onClick={() => { void changeBudget(); }}>
+            <button className="button primary" type="button" disabled={switching || listFailed || !selectedKey || selectedKey === active?.key} onClick={() => { void changeBudget(); }}>
               {switching ? 'Cambiando presupuesto…' : 'Cambiar presupuesto activo'}
             </button>
             <button className="button secondary" type="button" disabled={switching} onClick={() => { void refresh(); }}>Actualizar lista</button>
           </div>
-          {budgets.length === 0 ? <p className="setting-hint">Actual no ha confirmado presupuestos locales disponibles. Los presupuestos remotos no se muestran.</p> : null}
+          {!listFailed && budgets.length === 0 ? <p className="setting-hint">No hay presupuestos locales disponibles. Los presupuestos remotos no se muestran.</p> : null}
         </>
       )}
       {error ? <p role="alert" className="form-alert error">{error}</p> : null}
-      {notice ? <p role="status" className="form-alert">{notice}</p> : null}
+      {switching ? <p className="setting-hint" role="status">Esperando a que Actual confirme el cambio…</p> : null}
     </article>
   );
 }
 
-export function SettingsCenter(props: SettingsCenterProps) {
-  const {
-    preferences, onChange, onSave, onReset, saving, saveError, saveNotice, resetting, resetError, resetNotice,
-    currency, budgetCurrency, accountCount, categoryCount,
-  } = props;
-  const [services, setServices] = useState<ServiceState[]>([
-    { label: 'API local', detail: 'Comprobando el backend en este equipo.', state: 'checking' },
-    { label: 'Actual Budget', detail: 'Comprobando el presupuesto configurado.', state: 'checking' },
-    { label: 'Asistente local', detail: 'Comprobando Ollama y el modelo configurado.', state: 'checking' },
-    { label: 'OpenAI API', detail: 'Comprobando la configuración del proveedor cloud.', state: 'checking' },
-  ]);
-  const [checking, setChecking] = useState(false);
-  const [serviceError, setServiceError] = useState('');
-
-  const refreshServices = useCallback(async () => {
-    setChecking(true);
-    setServiceError('');
-    const results = await collectServiceStates();
-    setServices(results);
-    if (results[0]?.state === 'error') setServiceError('La API local no responde. Comprueba el proceso local y vuelve a intentarlo.');
-    setChecking(false);
-  }, []);
-
-  useEffect(() => { void refreshServices(); }, [refreshServices]);
-
+function AppearanceSettings({ preferences, onSave, saving, blocked, saveError, saveNotice }: {
+  preferences: AppPreferences;
+  onSave: (preferences: AppPreferences) => void;
+  saving: boolean;
+  blocked: boolean;
+  saveError: string;
+  saveNotice: string;
+}) {
+  const [draft, setDraft] = useState(preferences);
+  const themeInput = useRef<HTMLSelectElement>(null);
+  const dirty = draft.theme !== preferences.theme || draft.locale !== preferences.locale;
+  useEffect(() => { setDraft(preferences); }, [preferences]);
   return (
-    <section className="content-section settings-center" aria-labelledby="settings-center-heading">
-      <div className="section-heading"><div><p className="eyebrow">PREFERENCIAS Y DATOS LOCALES</p><h2 id="settings-center-heading">Centro de configuración</h2></div>
-        <button className="button secondary" type="button" disabled={checking} onClick={() => { void refreshServices(); }}>{checking ? 'Comprobando…' : 'Actualizar diagnóstico'}</button>
-      </div>
-      <BudgetSwitcher />
-      <div className="settings-grid">
-        <article className="panel settings-panel">
-          <p className="eyebrow">ESTADO DEL SERVICIO</p><h3>Estado de los servicios</h3>
-          {services.map((service) => (
-            <div className="settings-service-row" key={service.label}>
-              <span className={'settings-service-dot ' + service.state} aria-hidden="true" />
-              <div><strong>{service.label}</strong><small>{service.detail}</small></div>
-              <span className={'settings-service-state ' + service.state}>{statusIcon(service.state)}</span>
-            </div>
-          ))}
-          {serviceError ? <p className="form-alert error" role="alert">{serviceError}</p> : null}
-          <p className="setting-hint">El estado de disponibilidad no muestra contraseñas, URL privadas, IDs del presupuesto ni rutas absolutas. Los diagnósticos se consultan en la propia máquina.</p>
-        </article>
-        <article className="panel settings-panel">
-          <p className="eyebrow">PREFERENCIAS DE INTERFAZ</p><h3>Apariencia y formato regional</h3>
+    <article className="panel settings-panel" aria-labelledby="settings-appearance">
+      <h3 id="settings-appearance" tabIndex={-1}>Apariencia y formato regional</h3>
+      <p className="setting-hint">El tema y el formato se aplican al guardar. No modifican los importes ni otros datos de Actual.</p>
+      <form onSubmit={(event) => { event.preventDefault(); if (dirty && !blocked && !saving) onSave(draft); }}>
+        <fieldset className="settings-fields" disabled={saving || blocked}>
+          <legend className="sr-only">Preferencias de interfaz</legend>
           <label className="field-label">Tema
-            <select value={preferences.theme} onChange={(event) => onChange({ ...preferences, theme: event.currentTarget.value as AppPreferences['theme'] })}>
+            <select ref={themeInput} value={draft.theme} onChange={(event) => setDraft({ ...draft, theme: event.currentTarget.value as AppPreferences['theme'] })}>
               <option value="system">Seguir el sistema</option><option value="light">Claro</option><option value="dark">Oscuro</option>
             </select>
           </label>
           <label className="field-label">Formato de fechas e importes
-            <select value={preferences.locale} onChange={(event) => onChange({ ...preferences, locale: event.currentTarget.value as AppPreferences['locale'] })}>
-              <option value="es-ES">Español (España) · 1.234,56 · 27/10/2026</option>
-              <option value="en-GB">English (UK) · 1,234.56 · 27/10/2026</option>
+            <select value={draft.locale} onChange={(event) => setDraft({ ...draft, locale: event.currentTarget.value as AppPreferences['locale'] })}>
+              <option value="es-ES">Español (España): 1.234,56 · 27/10/2026</option>
+              <option value="en-GB">English (UK): 1,234.56 · 27/10/2026</option>
             </select>
           </label>
-          <p className="setting-hint">La región cambia la presentación compartida de fechas e importes, no las cantidades guardadas en Actual. El tema no cambia datos financieros.</p>
-          <div className="button-row"><button className="button primary" type="button" disabled={saving} onClick={onSave}>{saving ? 'Guardando…' : 'Guardar preferencias de interfaz'}</button></div>
-          {saveError ? <p className="form-alert error" role="alert">{saveError}</p> : null}
-          {saveNotice ? <p className="form-alert" role="status">{saveNotice}</p> : null}
-        </article>
+          <div className="button-row">
+            <button className="button primary" type="submit" disabled={!dirty}>{saving ? 'Guardando…' : 'Guardar preferencias de interfaz'}</button>
+            {dirty ? <button className="button secondary" type="button" onClick={() => { setDraft(preferences); themeInput.current?.focus(); }}>Descartar cambios de interfaz</button> : null}
+          </div>
+        </fieldset>
+      </form>
+      {dirty && saveError ? <p className="form-alert error" role="alert">{saveError}</p> : null}
+      {!dirty && saveNotice ? <p className="form-alert success" role="status">{saveNotice}</p> : null}
+    </article>
+  );
+}
+
+function ServiceDiagnostics() {
+  const [services, setServices] = useState<ServiceState[]>([]);
+  const [checking, setChecking] = useState(true);
+  const refreshServices = useCallback(async () => {
+    setChecking(true);
+    setServices(await collectServiceStates());
+    setChecking(false);
+  }, []);
+
+  useEffect(() => { void refreshServices(); }, [refreshServices]);
+  return (
+    <article className="panel settings-panel settings-services" aria-labelledby="settings-services">
+      <div className="panel-heading">
+        <h3 id="settings-services" tabIndex={-1}>Estado de los servicios</h3>
+        <button className="button secondary" type="button" disabled={checking} onClick={() => { void refreshServices(); }}>Actualizar diagnóstico</button>
+      </div>
+      <p className="setting-hint">El diagnóstico consulta la aplicación local. No envía preguntas a proveedores externos ni muestra claves, identificadores o rutas privadas.</p>
+      <p className="setting-hint settings-diagnostic-note" aria-live="polite">
+        {checking ? 'Comprobando los servicios…' : 'Diagnóstico actualizado. «Configurado» no significa que se haya comprobado una consulta externa.'}
+      </p>
+      <ul className="settings-service-list">
+        {services.map((service) => (
+          <li className="settings-service-row" key={service.label}>
+            <span className={'settings-service-dot ' + service.state} aria-hidden="true" />
+            <div><strong>{service.label}</strong><small>{service.detail}</small></div>
+            <span className={'settings-service-state ' + service.state}>{statusIcon(service.state)}</span>
+          </li>
+        ))}
+      </ul>
+    </article>
+  );
+}
+
+function SettingsNavigation() {
+  const sections = [
+    ['settings-appearance', 'Interfaz'], ['budget-switcher-heading', 'Presupuesto'], ['account-scope-heading', 'Cuentas del análisis'], ['settings-currency', 'Divisa'],
+    ['settings-services', 'Servicios'], ['settings-privacy', 'Privacidad'], ['settings-backup', 'Copias y recuperación'],
+  ] as const;
+  return <nav className="settings-jump" aria-label="Secciones de configuración">
+    {sections.map(([id, label]) => <a key={id} href={'#' + id} onClick={() => document.getElementById(id)?.focus()}>{label}</a>)}
+  </nav>;
+}
+
+export function SettingsCenter(props: SettingsCenterProps) {
+  const {
+    onReset, saving, resetting, resetError, resetNotice, currency, budgetCurrency, accountCount, categoryCount,
+    scopePanel, currencyPanel, currencySaving, scopeSaving,
+  } = props;
+
+  return (
+    <section className="content-section settings-center" aria-labelledby="settings-center-heading">
+      <div className="section-heading settings-editorial-heading">
+        <div><h2 id="settings-center-heading">Centro de configuración</h2>
+          <p className="page-subtitle">Ajusta la interfaz, el presupuesto y sus divisas. Consulta los permisos y las opciones de recuperación sin modificar tus movimientos.</p>
+        </div>
+      </div>
+      <SettingsNavigation />
+      <div className="settings-grid">
+        <AppearanceSettings preferences={props.preferences} onSave={props.onSave} saving={saving} blocked={resetting}
+          saveError={props.saveError} saveNotice={props.saveNotice} />
+        <BudgetSwitcher />
       </div>
       <article className="panel settings-panel">
-        <p className="eyebrow">PRESUPUESTO Y DIVISA</p><h3>Estado de los datos financieros</h3>
-        <div className="settings-metrics">
-          <div><span>Cuentas consultadas</span><strong>{accountCount}</strong></div>
-          <div><span>Categorías cargadas</span><strong>{categoryCount}</strong></div>
-          <div><span>Divisa del presupuesto</span><strong>{budgetCurrency}</strong></div>
-          <div><span>Divisa de análisis</span><strong>{currency}</strong></div>
-        </div>
-        <p className="setting-hint">Las cuentas, los movimientos, las categorías, los presupuestos y los enlaces entre transferencias pertenecen a Actual Budget. Las preferencias de esta aplicación no contienen un segundo libro financiero.</p>
+        <h3>Estado de los datos financieros</h3>
+        <dl className="settings-metrics">
+          <div><dt>Cuentas consultadas</dt><dd>{accountCount}</dd></div>
+          <div><dt>Categorías cargadas</dt><dd>{categoryCount}</dd></div>
+          <div><dt>Divisa del presupuesto</dt><dd>{budgetCurrency}</dd></div>
+          <div><dt>Divisa de análisis guardada</dt><dd>{currency}</dd></div>
+        </dl>
+        <p className="setting-hint">El libro y sus movimientos permanecen en Actual. Las preferencias de Personal Budget no crean una copia del libro.</p>
         <div className="settings-link-row">
           <a className="button secondary" href="/movements">Abrir Movimientos</a>
           <a className="button secondary" href="/reports">Abrir informes</a>
           <a className="button secondary" href="/setup">Revisar configuración inicial</a>
         </div>
-        <p className="setting-hint">En Movimientos puedes importar CSV con previsualización y descargar todos los resultados filtrados. La exportación se construye en el navegador y no se conserva en el servidor; para borrar un CSV ya descargado, elimínalo desde el gestor de archivos del sistema.</p>
+      </article>
+      {scopePanel}
+      {currencyPanel}
+      <ServiceDiagnostics />
+      <article className="panel settings-panel">
+        <h3 id="settings-privacy" tabIndex={-1}>Qué guarda esta aplicación</h3>
+        <ul className="privacy-list">
+          <li>El tema, la divisa de análisis y el ámbito de cuentas se guardan en el equipo.</li>
+          <li>Esta pantalla no envía datos a proveedores externos. El análisis financiero del Asistente se hace en local. Las consultas externas se limitan a texto público o sintético y requieren permiso para cada envío.</li>
+          <li>Aquí no se muestran ni editan contraseñas, claves de cifrado, identificadores privados del presupuesto ni archivos de configuración.</li>
+        </ul>
+        <div className="settings-link-row"><a className="button secondary" href="/assistant">Abrir Asistente</a></div>
       </article>
       <article className="panel settings-panel">
-        <p className="eyebrow">PRIVACIDAD Y ALMACENAMIENTO</p><h3>Qué guarda esta aplicación</h3>
-        <ul className="privacy-list">
-          <li>Las preferencias de interfaz, divisa y ámbito de cuentas se guardan como archivos JSON locales en el directorio de datos configurado, con permisos de archivo restrictivos.</li>
-          <li>Los movimientos y los presupuestos siguen en el presupuesto de Actual Budget; esta pantalla no crea una copia financiera paralela.</li>
-          <li>Esta pantalla no envía datos a servicios externos. El asistente permite análisis financiero con Ollama local y preguntas públicas/sintéticas con OpenAI solo tras selección y confirmación explícitas.</li>
-          <li>Las contraseñas, claves de cifrado, IDs del presupuesto y el contenido de <code>.env</code> no se muestran ni se editan aquí.</li>
-        </ul>
-        <h4>Copias de seguridad y restauración</h4>
-        <p className="setting-hint">Las copias creadas por <code>npm run backup:actual</code> se cifran con AES-256-GCM y la clave se conserva por separado. Restaurar reemplaza los datos actuales de Actual y requiere una confirmación explícita; verifica antes la copia y guarda la clave fuera del único archivo de backup.</p>
-        <div className="settings-link-row"><a className="button secondary" href="https://github.com/miguel-np/personal-budget/blob/main/docs/backup-restore.md" target="_blank" rel="noreferrer">Leer guía de backup y restore</a></div>
-        <p className="setting-hint">El backend no permite borrar un CSV descargado desde el navegador ni incluye una acción general de borrado de Actual. La restauración y los cambios destructivos sobre el presupuesto se hacen mediante el procedimiento documentado, no desde un botón ambiguo.</p>
+        <h3 id="settings-backup" tabIndex={-1}>Copias de seguridad y restauración</h3>
+        <p className="setting-hint">La copia unificada se cifra y la clave se guarda por separado. Una exportación de informes o un CSV no son copias restaurables.</p>
+        <p className="setting-hint">Restaurar reemplaza los datos actuales. Este paso se realiza fuera de esta pantalla y requiere confirmación. Comprueba que tienes tanto el archivo cifrado como su clave antes de restaurar.</p>
+        <div className="settings-link-row"><a className="button secondary" href="https://github.com/miguel-np/personal-budget/blob/main/docs/backup-restore.md" target="_blank" rel="noopener noreferrer">Abrir guía de copias de seguridad</a></div>
       </article>
       <article className="panel settings-panel settings-reset-panel">
-        <p className="eyebrow">RESTABLECIMIENTO LOCAL</p><h3>Restablecer preferencias de la aplicación</h3>
-        <p className="setting-hint">Restablece el tema, el formato regional, la divisa de análisis y el ámbito global de cuentas a sus valores iniciales. No borra movimientos, categorías, presupuestos, datos de Actual, backups ni archivos CSV descargados.</p>
-        <button className="button secondary" type="button" disabled={resetting} onClick={onReset}>{resetting ? 'Restableciendo…' : 'Restablecer preferencias locales'}</button>
+        <h3>Restablecer preferencias de la aplicación</h3>
+        <p className="setting-hint">Restablece el tema, el formato regional, la divisa de análisis y el ámbito global de cuentas. No borra movimientos, categorías, presupuestos, copias ni CSV descargados.</p>
+        <button className="button danger" type="button" disabled={resetting || saving || currencySaving || scopeSaving} onClick={onReset}>
+          {resetting ? 'Restableciendo…' : 'Restablecer preferencias locales'}
+        </button>
         {resetError ? <p className="form-alert error" role="alert">{resetError}</p> : null}
-        {resetNotice ? <p className="form-alert" role="status">{resetNotice}</p> : null}
+        {resetNotice ? <p className="form-alert success" role="status">{resetNotice}</p> : null}
       </article>
     </section>
   );
