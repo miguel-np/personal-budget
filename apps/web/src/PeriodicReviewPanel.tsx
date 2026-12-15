@@ -153,7 +153,7 @@ function todayLocal(): string {
 }
 function reviewPeriodHint(search: string): string {
   const base = 'La fecha indica qué semana o mes revisar. No programa revisiones automáticas.';
-  return monthInLocation(search) ? 'La fecha inicial viene del Resumen. La revisión mensual usa el mes natural y, si está en curso, llega hasta hoy. ' + base : base;
+  return monthInLocation(search) ? 'La fecha inicial corresponde al mes elegido. La revisión mensual usa el mes natural y, si está en curso, llega hasta hoy. ' + base : base;
 }
 function addDays(date: string, days: number): string {
   const value = new Date(date + 'T00:00:00.000Z');

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { formatCivilDate, formatMoney as sharedFormatMoney } from './finance-format.js';
+import { AssistantLocalTasks } from './AssistantLocalTasks.js';
 import { ExternalSendPreview } from './ExternalSendPreview.js';
 import { WebResearchPanel } from './WebResearchPanel.js';
 import './assistant-editorial.css';
@@ -428,7 +429,7 @@ function AssistantResults({ answer, currency, headingRef }: { answer: AssistantR
   );
 }
 
-export function AssistantPanel({ currency }: { currency: string }) {
+export function AssistantPanel({ currency, scopeRevision }: { currency: string; scopeRevision: number }) {
   const [month, setMonth] = useState(currentMonth);
   const [drafts, setDrafts] = useState<Drafts>({ local: '', external: '' });
   const [provider, setProvider] = useState<ProviderId | ''>('');
@@ -528,13 +529,16 @@ export function AssistantPanel({ currency }: { currency: string }) {
     <section className="content-section assistant-editorial" aria-labelledby="assistant-heading">
       <div className="section-heading assistant-page-heading">
         <div><h2 id="assistant-heading">Asistente financiero</h2>
-          <p className="page-subtitle">Consulta tus cifras en local. Las preguntas públicas y la búsqueda de fuentes son flujos separados y requieren permiso antes de salir.</p>
+          <p className="page-subtitle">Entiende tus cifras en local con una comparación directa o consulta a un modelo. Las preguntas públicas y la búsqueda de fuentes requieren permiso antes de salir.</p>
         </div>
       </div>
       <nav className="assistant-jump" aria-label="En el asistente">
+        <a href="#assistant-spending-heading" onClick={() => document.getElementById('assistant-spending-heading')?.focus()}>Comparar gasto</a>
+        <a href="#assistant-review-task-heading" onClick={() => document.getElementById('assistant-review-task-heading')?.focus()}>Revisar el mes</a>
         <a href="#assistant-consultation" onClick={() => document.getElementById('assistant-consultation')?.focus()}>Consulta al asistente</a>
         <a href="#web-research-heading" onClick={() => document.getElementById('web-research-heading')?.focus()}>Buscar fuentes públicas</a>
       </nav>
+      <AssistantLocalTasks key={scopeRevision} />
       <AssistantForm
         status={status} provider={provider} selectedProvider={selectedProvider} selectedModel={selectedModel}
         model={model} month={month} question={question} publicDataConfirmed={publicDataConfirmed}

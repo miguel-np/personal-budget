@@ -13,7 +13,7 @@ import { FinancialDecisionCenter } from './FinancialDecisionCenter.js';
 import { createFindingNavigation } from './finding-navigation.js';
 import { PeriodPanel, type PeriodMode } from './PeriodPanel.js';
 import { createDashboardNavigation } from './small-expense-navigation.js';
-import { formatMoney as sharedFormatMoney, setFinanceLocale, urlPeriod as p } from './finance-format.js';
+import { formatMoney, setFinanceLocale, urlPeriod as p } from './finance-format.js';
 import type { AppPreferences } from './SettingsCenter.js';
 import type { CurrencyPreferences } from './CurrencySettings.js';
 
@@ -231,7 +231,6 @@ async function apiData<T>(url: string, signal?: AbortSignal): Promise<T> {
   const payload = await apiResponse<T>(url, signal);
   return payload.data === undefined ? payload as T : payload.data;
 }
-function formatMoney(amountMinor: number, currency: string): string { return sharedFormatMoney(amountMinor, currency); }
 function queryFor(period: Period): string {
   return '?startDate=' + encodeURIComponent(period.startDate) + '&endDate=' + encodeURIComponent(period.endDate);
 }
@@ -790,7 +789,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
               </Suspense>
             )}
 
-            {route === '/assistant' && <Suspense fallback={<LoadingState />}><AssistantPanel currency={currency} /></Suspense>}
+            {route === '/assistant' && <Suspense fallback={<LoadingState />}><AssistantPanel currency={currency} scopeRevision={refreshKey} /></Suspense>}
             {route === '/planning' && <>
               <a className="button secondary planning-scope-link" href="#account-scope-heading">Cambiar cuentas del análisis</a>
               <Suspense fallback={<LoadingState />}><PlanningPanel currency={currency} /></Suspense>
