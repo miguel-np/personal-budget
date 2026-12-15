@@ -1,6 +1,8 @@
 # Fuentes estadísticas oficiales: Economic Data Gateway
 
-La integración interna de [#233](https://github.com/miguel-np/personal-budget/issues/233) ofrece un catálogo cerrado para el futuro comparador IPC de [#232](https://github.com/miguel-np/personal-budget/issues/232). No añade superficie HTTP, UI, MCP ni acceso a redes para Ollama. El servicio está desactivado salvo que el futuro consumidor lo habilite explícitamente al crearlo (`new EconomicDataGateway({ enabled: true })`). La configuración del usuario y el cálculo de variación real pertenecen a #232. Un fallo devuelve un estado degradado, no una excepción esperada ni un cero que pueda contaminar una comparación.
+La pasarela de [#233](https://github.com/miguel-np/personal-budget/issues/233) ofrece un catálogo cerrado de series de INE. No habilita consultas para MCP ni para modelos. **Informes** incorpora una comparación opcional de [#232](https://github.com/miguel-np/personal-budget/issues/232): vincula expresamente una categoría de gasto a «Alimentos y bebidas no alcohólicas» y compara un mes natural cerrado con el mismo mes del año anterior. La confirmación vale para una sola solicitud y la consulta externa no se realiza si falta gasto local comparable.
+
+Al INE solo se solicita la serie pública, siempre con la misma ventana fija; no salen la categoría, el periodo elegido, el ámbito ni los importes. La comparación usa gasto neto registrado en euros, descuenta devoluciones, excluye traspasos y no toma un mes sin datos como gasto cero. Requiere importes netos positivos y los dos niveles del índice de la misma base, sin usar datos de caché obsoletos. La variación ajustada se calcula dividiendo la razón de gasto por la razón de índices. No representa cantidades compradas, inflación personal ni una causa identificada.
 
 ## Catálogo
 

@@ -75,3 +75,17 @@
 :root[data-theme="light"] .main-content:has(> .reports-page) .period-modes { border-color: #becfc3; }
 :root[data-theme="light"] .main-content:has(> .reports-page) .mode-button:not(.selected),
 :root[data-theme="light"] .main-content:has(> .reports-page) .period-caption { color: #425e56; }
+
+.reports-page .report-cpi {
+  min-width: 0;
+  background: var(--report-paper);
+  color: var(--report-ink);
+  border-color: var(--report-border);
+  overflow-wrap: anywhere;
+}
+.report-cpi p { max-width: 65ch; }
+.report-cpi-form { display: grid; gap: .75rem; margin-block: .75rem 1rem; }
+.report-cpi-form :is(select, input[type="month"]) { display: block; min-width: 0; width: min(100%, 22rem); margin-block-start: .25rem; }
+.reports-page .report-cpi-form .check-field { white-space: normal; align-items: flex-start; color: var(--report-ink); }
+.report-cpi-form .button[aria-disabled="true"] { opacity: .58; cursor: not-allowed; }
+.report-cpi-form .button { justify-self: start; white-space: normal; }

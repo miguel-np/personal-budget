@@ -62,6 +62,8 @@ Si una categoría no tiene presupuesto conocido, no interpretes ese dato como pr
 
 Selecciona un periodo y revisa el periodo de comparación, el ámbito de cuentas y la divisa. Comprueba que la comparación utiliza intervalos equivalentes.
 
+Para poner el gasto de alimentación en contexto, abre «Comparar gasto de alimentación con el IPC». Elige una categoría de alimentación y un mes cerrado, y autoriza la consulta al INE. Verás el gasto registrado, el índice oficial y la variación ajustada aproximada frente al mismo mes del año anterior. La categoría y los importes se quedan en tu equipo.
+
 En la exportación:
 - PDF: se abre una vista imprimible; selecciona «Guardar como PDF» en el diálogo del navegador.
 - XLSX: genera un libro de Excel con hojas de resumen y categorías; el anexo de movimientos es opcional cuando está disponible.

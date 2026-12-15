@@ -8,6 +8,7 @@ import type { AppConfig } from './config.js';
 import type { CurrencyPreferences } from './currency-preferences.js';
 import type { AiProviderRegistry } from './ai-provider-registry.js';
 import { buildBudgetCategoryRows } from './budget-category-presentation.js';
+import { registerCategoryCpiRoute } from './category-cpi-route.js';
 import { buildCategorySuggestions } from './category-suggestions.js';
 
 const SummaryQuerySchema = z.object({
@@ -84,6 +85,7 @@ export async function registerBudgetInsightsRoutes(
   app: FastifyInstance,
   dependencies: BudgetInsightsRoutesDependencies,
 ): Promise<void> {
+  registerCategoryCpiRoute(app, dependencies);
   const {
     config,
     repository,

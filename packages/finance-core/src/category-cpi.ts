@@ -1,0 +1,26 @@
+export interface CpiComparisonInput {
+  readonly previousExpenseMinor: number;
+  readonly currentExpenseMinor: number;
+  readonly previousIndex: number | null;
+  readonly currentIndex: number | null;
+}
+
+function isPositiveIndex(value: number | null): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0;
+}
+
+/** Relative change using same-base index levels. No estimate when either spending amount is unobserved, zero or negative. */
+export function compareCategoryCpi(input: CpiComparisonInput) {
+  const { previousExpenseMinor, currentExpenseMinor, previousIndex, currentIndex } = input;
+  if (!Number.isSafeInteger(previousExpenseMinor) || !Number.isSafeInteger(currentExpenseMinor) ||
+      previousExpenseMinor <= 0 || currentExpenseMinor <= 0 || !isPositiveIndex(previousIndex) || !isPositiveIndex(currentIndex)) {
+    return null;
+  }
+  const expenseRatio = currentExpenseMinor / previousExpenseMinor;
+  const indexRatio = currentIndex / previousIndex;
+  const nominalPercent = (expenseRatio - 1) * 100;
+  const indexPercent = (indexRatio - 1) * 100;
+  const adjustedPercent = (expenseRatio / indexRatio - 1) * 100;
+  return [nominalPercent, indexPercent, adjustedPercent].every(Number.isFinite)
+    ? { nominalPercent, indexPercent, adjustedPercent } : null;
+}

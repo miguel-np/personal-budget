@@ -64,6 +64,8 @@ Incluye informes por periodo y comparación, categorías, ingresos y gastos. La 
 
 **Cómo utilizarlo:** selecciona el periodo, comprueba las cuentas y la divisa y después exporta. En PDF, el navegador abre una vista de impresión: elige «Guardar como PDF».
 
+**Contexto de precios:** «Comparar gasto de alimentación con el IPC» contrasta una categoría en euros con el índice oficial del mismo mes un año antes. Solo consulta al INE si lo confirmas; no comparte tus datos financieros. Consulta [qué significa la comparación](economic-data-gateway.md).
+
 **Límites:** las exportaciones se generan localmente. Un informe exportado no es una copia de seguridad restaurable del presupuesto.
 
 ### 6. Presupuestos
