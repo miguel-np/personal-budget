@@ -203,3 +203,35 @@ test('keeps focus in the scheduled APR editor after removing a change', async ({
   await schedule.getByRole('button', { name: 'Eliminar cambio APR 1' }).press('Enter');
   await expect(add).toBeFocused();
 });
+
+test('the Assistant links to debt planning without reading debts there, simulating, or writing', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const debtReads: string[] = [];
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path === '/api/v1/planning/debts' && request.method() === 'GET') debtReads.push(path);
+    if (path.startsWith('/api/v1/') && request.method() !== 'GET') writes.push(path);
+  });
+  await page.goto('/assistant');
+  await page.getByRole('link', { name: 'Planificar deudas', exact: true }).press('Enter');
+  const task = page.getByRole('region', { name: 'Planificar deudas' });
+  await expect(task.getByRole('heading', { name: 'Planificar deudas' })).toBeFocused();
+  await expect(task).toContainText('saldo pendiente, la divisa, el tipo nominal anual y el pago mínimo mensual');
+  await expect(task).toContainText('no la TAE');
+  expect(debtReads).toEqual([]);
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+  await task.getByRole('link', { name: 'Abrir planificador de deudas' }).press('Enter');
+  await expect(page).toHaveURL(/\/planning#planning-debts$/u);
+  const title = page.getByRole('heading', { name: 'Planificador de deudas' });
+  await expect(title).toBeFocused();
+  await expect(title).toBeInViewport();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await page.goto('/planning');
+  await expect(title).toBeVisible();
+  await expect(title).not.toBeFocused();
+  expect(writes).toEqual([]);
+});

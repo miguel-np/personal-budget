@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { DebtCapitalizedFee, DebtRepaymentMonthlyRow, DebtRepaymentScenario, DebtStrategyComparison, Strategy } from './debt-planner-contract.js';
 import { amountInput, aprInput, money, parseAprBps, parseMinor } from './debt-planner-format.js';
 import { downloadTextFile, downloadXlsxFile } from './export-utils.js';
@@ -381,6 +381,13 @@ function buildDebtSimulationInput(
 }
 
 export function DebtPlannerPanel({ currency }: { currency: string }) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    const active = document.activeElement;
+    if (window.location.hash === '#planning-debts' && (active === document.body || active?.id === 'planning-debts')) {
+      heading.current?.focus();
+    }
+  }, []);
   const [reloadKey, setReloadKey] = useState(0);
   const { debts, loading, loadError } = useDebtRecords(reloadKey);
   const [busy, setBusy] = useState(false);
@@ -578,7 +585,7 @@ export function DebtPlannerPanel({ currency }: { currency: string }) {
       <div className="section-heading">
         <div>
           <p className="eyebrow">SIMULACIÓN FINANCIERA · LOCAL</p>
-          <h3 id="debt-planner-heading">Planificador de deudas</h3>
+          <h3 id="debt-planner-heading" ref={heading} tabIndex={-1}>Planificador de deudas</h3>
           <p className="section-context">Registra manualmente tus obligaciones y compara estrategias sin conectar prestamistas, ejecutar pagos ni modificar Actual Budget.</p>
         </div>
       </div>
