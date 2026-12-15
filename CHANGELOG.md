@@ -12,6 +12,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - El Asistente permite revisar un objetivo de ahorro activo, separando el ahorro registrado de la estimación y enlazando a su simulación sin modificarlo.
 - La revisión de posibles recurrencias enlaza al análisis de pequeños gastos del mismo periodo en Resumen.
 - El diagnóstico presupuestario enlaza a los ajustes de divisas cuando faltan conversiones para simular.
+- El Asistente explica qué datos preparar y abre el planificador de deudas sin iniciar una simulación.
 
 ### Cambiado
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.

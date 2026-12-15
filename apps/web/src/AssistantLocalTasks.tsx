@@ -98,6 +98,19 @@ function MonthlyReviewTask({ period, today }: { period: SpendingPeriod | undefin
   );
 }
 
+function DebtPlanningTask() {
+  return (
+    <section className="panel assistant-panel assistant-review-task" aria-labelledby="assistant-debt-heading">
+      <div>
+        <h3 id="assistant-debt-heading" tabIndex={-1}>Planificar deudas</h3>
+        <p>Compara estrategias de pago sin IA. Ten a mano el saldo pendiente, la divisa, el tipo nominal anual y el pago mínimo mensual. Usa el tipo nominal del contrato, no la TAE; si falta un dato, consúltalo antes de simular.</p>
+        <p>El enlace solo abre la sección: no registra deudas, no inicia una simulación y no hace pagos.</p>
+      </div>
+      <a className="button secondary" href="/planning#planning-debts">Abrir planificador de deudas</a>
+    </section>
+  );
+}
+
 export function AssistantLocalTasks() {
   const today = localToday();
   const [month, setMonth] = useState(today.slice(0, 7));
@@ -173,6 +186,7 @@ export function AssistantLocalTasks() {
       <AssistantRecurringTask />
       <AssistantBudgetTask />
       <AssistantGoalTask />
+      <DebtPlanningTask />
     </>
   );
 }
