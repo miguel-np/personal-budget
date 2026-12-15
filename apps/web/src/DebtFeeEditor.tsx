@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useDebtScheduleFocus } from './debt-schedule-focus.js';
 import { parseMinor } from './debt-planner-format.js';
 import type { DebtCapitalizedFee } from './debt-planner-contract.js';
 
@@ -21,34 +21,22 @@ export function buildDebtFees(fees: readonly DebtFeeDraft[], currency: string): 
 }
 
 export function DebtFeeEditor({ fees, disabled, onChange }: { fees: readonly DebtFeeDraft[]; disabled: boolean; onChange: (fees: DebtFeeDraft[]) => void }) {
-  const editor = useRef<HTMLFieldSetElement>(null);
-  const addButton = useRef<HTMLButtonElement>(null);
-  const nextFocus = useRef<{ index: number; control: 'month' | 'remove' } | null>(null);
-  useLayoutEffect(() => {
-    const target = nextFocus.current;
-    nextFocus.current = null;
-    if (!target || disabled) return;
-    const row = editor.current?.querySelectorAll<HTMLFieldSetElement>('.debt-fee-row').item(target.index);
-    const selector = target.control === 'month' ? 'input[type="month"]' : 'button';
-    const control = row?.querySelector<HTMLElement>(selector) ?? addButton.current;
-    control?.focus();
-  }, [fees, disabled]);
+  const focus = useDebtScheduleFocus(fees, '.debt-fee-row', disabled);
 
   function addFee(): void {
-    nextFocus.current = { index: fees.length, control: 'month' };
+    focus.beforeAdd();
     onChange([...fees, { id: crypto.randomUUID(), effectiveMonth: '', amount: '', description: '' }]);
   }
 
   function removeFee(id: string, index: number): void {
-    const remaining = fees.filter((fee) => fee.id !== id);
-    nextFocus.current = { index: Math.max(0, Math.min(index, remaining.length - 1)), control: 'remove' };
-    onChange(remaining);
+    focus.beforeRemove(index);
+    onChange(fees.filter((fee) => fee.id !== id));
   }
 
   const update = (id: string, field: 'effectiveMonth' | 'amount' | 'description', value: string) =>
     onChange(fees.map((fee) => fee.id === id ? { ...fee, [field]: value } : fee));
   return (
-    <fieldset ref={editor} className="debt-rate-schedule" disabled={disabled}>
+    <fieldset ref={focus.editor} className="debt-rate-schedule" disabled={disabled}>
       <legend>Cargos añadidos al saldo</legend>
       <p className="section-footnote">Úsalos solo para cargos que todavía no estén incluidos en el saldo pendiente. Se suman antes de calcular intereses. No se registra ningún pago en Actual Budget.</p>
       {fees.map((fee, index) => (
@@ -67,7 +55,7 @@ export function DebtFeeEditor({ fees, disabled, onChange }: { fees: readonly Deb
         </fieldset>
       ))}
       <div className="button-row">
-        <button ref={addButton} type="button" className="button secondary" disabled={fees.length >= 600} onClick={addFee}>Añadir cargo</button>
+        <button ref={focus.addButton} type="button" className="button secondary" disabled={fees.length >= 600} onClick={addFee}>Añadir cargo</button>
         <span className="section-footnote">{fees.length} de 600 cargos</span>
       </div>
     </fieldset>

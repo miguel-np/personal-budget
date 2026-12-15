@@ -188,3 +188,18 @@ test('keeps keyboard focus in the charges editor after removing a row', async ({
   await editor.getByRole('button', { name: 'Quitar cargo 1' }).press('Enter');
   await expect(add).toBeFocused();
 });
+
+test('keeps focus in the scheduled APR editor after removing a change', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/planning');
+  const schedule = page.getByRole('group', { name: 'Cambios programados de APR' });
+  const add = schedule.getByRole('button', { name: 'Añadir cambio de APR' });
+  await add.press('Enter');
+  await expect(schedule.getByLabel('Mes efectivo del cambio APR 1')).toBeFocused();
+  await add.press('Enter');
+  await expect(schedule.getByLabel('Mes efectivo del cambio APR 2')).toBeFocused();
+  await schedule.getByRole('button', { name: 'Eliminar cambio APR 2' }).press('Enter');
+  await expect(schedule.getByRole('button', { name: 'Eliminar cambio APR 1' })).toBeFocused();
+  await schedule.getByRole('button', { name: 'Eliminar cambio APR 1' }).press('Enter');
+  await expect(add).toBeFocused();
+});
