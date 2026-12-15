@@ -229,14 +229,15 @@ function OpenAiGuidance({
         localOnly="Esta consulta no lee ni adjunta cuentas, movimientos, informes, documentos ni estado del proyecto."
         caution="Usa solo información pública o sintética. La detección automática puede pasar por alto datos sensibles; no pegues datos personales, financieros ni credenciales."
       >
+        <p id="assistant-openai-cost" className="section-footnote"><strong>Coste:</strong> OpenAI factura la API por separado de tu suscripción de ChatGPT. Personal Budget no estima el precio de esta consulta.</p>
         <label className="field-label inline-field">
-          <input type="checkbox" checked={confirmed} onChange={(event) => onConfirm(event.currentTarget.checked)} />
+          <input type="checkbox" checked={confirmed} aria-describedby="assistant-openai-cost" onChange={(event) => onConfirm(event.currentTarget.checked)} />
           Confirmo que este texto es público o sintético y autorizo su envío a OpenAI.
         </label>
       </ExternalSendPreview>
       <details className="assistant-model-details">
-        <summary>Límites y coste</summary>
-        <p className="section-footnote">Límite local: {status?.openAiRequestLimitPerMinute ?? 10} consultas por minuto y {status?.openAiMaxConcurrentRequests ?? 2} simultáneas. El coste depende de la tarifa del modelo y de la cuenta API.</p>
+        <summary>Límites de consulta</summary>
+        <p className="section-footnote">Límite local: {status?.openAiRequestLimitPerMinute ?? 10} consultas por minuto y {status?.openAiMaxConcurrentRequests ?? 2} simultáneas.</p>
       </details>
     </>
   );
