@@ -1,9 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AiProviderRegistry } from '../src/ai-provider-registry.js';
-import type { AiProviderAdapter, ProviderGenerationRequest } from '../src/ai-provider.js';
+import { AiProviderCancelledError, type AiProviderAdapter, type ProviderGenerationRequest } from '../src/ai-provider.js';
 import { config, createRepository, createTestApp, cleanupTestApps } from './app-test-fixtures.js';
 
 afterEach(cleanupTestApps);
+
+function deferredVoid() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((complete) => { resolve = complete; });
+  return { promise, resolve };
+}
 
 describe('AI provider routes', () => {
   it('requires provider selection while AI remains disabled by default', async () => {
@@ -194,5 +200,70 @@ describe('AI provider routes', () => {
     expect(failed.body).not.toContain('synthetic-openai-upstream-secret-detail');
     expect(recovered.statusCode).toBe(200);
     expect(openAi.generateText).toHaveBeenCalledTimes(2);
+  });
+  it('cancels the provider on HTTP disconnect and releases its slot only when it settles', async () => {
+    let cancellationObserved = false;
+    const letCancelledRequestSettle = deferredVoid();
+    const releaseSecondRequest = deferredVoid();
+    const capabilities = { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false };
+    const capabilitySupport = { streaming: 'unverified', structuredOutput: 'unverified', toolCalling: 'unverified' } as const;
+    const model = 'synthetic-openai-model';
+    let calls = 0;
+    const openAi: AiProviderAdapter = {
+      id: 'openai',
+      label: 'OpenAI API',
+      capabilities,
+      status: async () => ({
+        id: 'openai', label: 'OpenAI API', status: 'available', configured: true, model, capabilities,
+        models: [{ id: model, status: 'available', capabilities, capabilitySupport }],
+      }),
+      generateText: vi.fn(async (_request, signal) => {
+        const call = ++calls;
+        if (call === 1) {
+          if (!signal) throw new Error('Expected the request cancellation signal');
+          const onCancel = () => { cancellationObserved = true; };
+          if (signal.aborted) onCancel();
+          else signal.addEventListener('abort', onCancel, { once: true });
+          await letCancelledRequestSettle.promise;
+          throw new AiProviderCancelledError();
+        }
+        if (call === 2) await releaseSecondRequest.promise;
+        return { provider: 'openai' as const, model, text: 'Respuesta pública.' };
+      }),
+    };
+    const app = await createTestApp(createRepository(), config, undefined, new AiProviderRegistry([openAi]));
+    const base = await app.listen({ host: '127.0.0.1', port: 0 });
+    const url = '/api/v1/assistant/chat';
+    const payload = { provider: 'openai', model, publicDataConfirmed: true, question: 'Explica un concepto público.' };
+    const controller = new AbortController();
+    const disconnected = fetch(base + url, {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload), signal: controller.signal,
+    }).then((response) => response.status, (error: unknown) => error instanceof Error ? error.name : error);
+    let second: PromiseLike<{ statusCode: number }> | undefined;
+    try {
+      await vi.waitFor(() => expect(openAi.generateText).toHaveBeenCalledTimes(1));
+      controller.abort();
+      expect(await disconnected).toBe('AbortError');
+      await vi.waitFor(() => expect(cancellationObserved).toBe(true));
+      second = app.inject({ method: 'POST', url, payload }).then((response) => response);
+      await vi.waitFor(() => expect(openAi.generateText).toHaveBeenCalledTimes(2));
+
+      const whileSettling = await app.inject({ method: 'POST', url, payload });
+      expect(whileSettling.statusCode).toBe(429);
+      expect(openAi.generateText).toHaveBeenCalledTimes(2);
+
+      letCancelledRequestSettle.resolve();
+      await vi.waitFor(async () => {
+        const recovered = await app.inject({ method: 'POST', url, payload });
+        expect(recovered.statusCode).toBe(200);
+      });
+      expect(openAi.generateText).toHaveBeenCalledTimes(3);
+    } finally {
+      controller.abort();
+      letCancelledRequestSettle.resolve();
+      releaseSecondRequest.resolve();
+      await disconnected;
+      await second;
+    }
   });
 });
