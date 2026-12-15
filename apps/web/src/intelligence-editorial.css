@@ -1,4 +1,4 @@
-.intelligence-page {
+:is(.intelligence-page, .periodic-review-page) {
   --signal-paper: #183032;
   --signal-tint: #142628;
   --signal-ink: #e7f2eb;
@@ -10,7 +10,7 @@
   color: var(--signal-ink);
   overflow-wrap: anywhere;
 }
-:root[data-theme="light"] .intelligence-page {
+:root[data-theme="light"] :is(.intelligence-page, .periodic-review-page) {
   --signal-paper: #fbfcf6;
   --signal-tint: #f0f3e9;
   --signal-ink: #173231;
@@ -18,16 +18,16 @@
   --signal-border: #becfc3;
   --signal-priority: #714206;
 }
-.intelligence-page > .section-heading { margin: 0; }
-.intelligence-page > .section-heading h2,
-:root[data-theme="light"] .intelligence-page > .section-heading h2 {
+:is(.intelligence-page, .periodic-review-page) > .section-heading { margin: 0; }
+:is(.intelligence-page, .periodic-review-page) > .section-heading h2,
+:root[data-theme="light"] :is(.intelligence-page, .periodic-review-page) > .section-heading h2 {
   color: var(--signal-ink);
   font: 500 1.9rem/1.12 Georgia, "Times New Roman", serif;
 }
-.intelligence-page :is(.page-subtitle, .section-footnote),
-:root[data-theme="light"] .intelligence-page :is(.page-subtitle, .section-footnote) { max-width: 67ch; color: var(--signal-muted); }
-.intelligence-page .filters-panel,
-:root[data-theme="light"] .intelligence-page .filters-panel {
+:is(.intelligence-page, .periodic-review-page) :is(.page-subtitle, .section-footnote),
+:root[data-theme="light"] :is(.intelligence-page, .periodic-review-page) :is(.page-subtitle, .section-footnote) { max-width: 67ch; color: var(--signal-muted); }
+:is(.intelligence-page, .periodic-review-page) .filters-panel,
+:root[data-theme="light"] :is(.intelligence-page, .periodic-review-page) .filters-panel {
   background: var(--signal-paper);
   border-color: var(--signal-border);
   box-shadow: none;
@@ -36,7 +36,7 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   align-items: end;
 }
-.intelligence-page .filters-panel :is(label, select, input) { min-width: 0; }
+:is(.intelligence-page, .periodic-review-page) .filters-panel :is(label, select, input) { min-width: 0; }
 .intelligence-range-error { grid-column: 1 / -1; margin: 0; }
 .intelligence-scope,
 .intelligence-quality {
@@ -71,8 +71,8 @@
 .intelligence-results-title h3 { margin: 0; scroll-margin-block-start: 1rem; }
 .intelligence-list { display: grid; gap: .85rem; }
 .intelligence-list:empty { display: none; }
-.intelligence-page .intelligence-card,
-:root[data-theme="light"] .intelligence-page .intelligence-card {
+:is(.intelligence-page, .periodic-review-page) .intelligence-card,
+:root[data-theme="light"] :is(.intelligence-page, .periodic-review-page) .intelligence-card {
   min-width: 0;
   background: var(--signal-paper);
   color: var(--signal-ink);
@@ -97,7 +97,7 @@
 .intelligence-impact { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .25rem 1rem; padding: .6rem .75rem; border-radius: .55rem; background: var(--signal-tint); }
 .intelligence-impact span { color: var(--signal-muted); font-size: .82rem; }
 .intelligence-impact strong, .intelligence-evidence dd, .intelligence-related-transactions li strong { font-variant-numeric: tabular-nums; }
-.intelligence-page details > summary {
+:is(.intelligence-page, .periodic-review-page) details > summary {
   display: list-item;
   cursor: pointer;
   align-content: center;
@@ -108,7 +108,7 @@
   font-size: .875rem;
   font-weight: 650;
 }
-.intelligence-page details > summary:hover { text-decoration: underline; text-underline-offset: .2em; }
+:is(.intelligence-page, .periodic-review-page) details > summary:hover { text-decoration: underline; text-underline-offset: .2em; }
 .intelligence-evidence, .intelligence-limitations, .intelligence-related-transactions {
   border-block-start: 1px solid var(--signal-border);
   margin-block-start: .45rem;
@@ -117,7 +117,7 @@
 .intelligence-evidence dl > div { background: var(--signal-tint); padding: .6rem; border-radius: .55rem; }
 .intelligence-evidence dd { margin: .25rem 0; font-weight: 650; }
 .intelligence-evidence :is(dt, small), .intelligence-card small, .intelligence-priority-reason,
-.intelligence-page details li, .intelligence-merchant-review p { color: var(--signal-muted); font-size: .83rem; line-height: 1.55; }
+:is(.intelligence-page, .periodic-review-page) details li, .intelligence-merchant-review p { color: var(--signal-muted); font-size: .83rem; line-height: 1.55; }
 .intelligence-warnings, .intelligence-ai-note, .intelligence-merchant-review { border: 1px solid var(--signal-border); border-radius: .65rem; background: var(--signal-tint); padding: .45rem .75rem; }
 .intelligence-card :is(.intelligence-ai-note, .intelligence-merchant-review) { margin-block-start: .75rem; }
 .intelligence-merchant-review p, .intelligence-ai-note p { max-width: 67ch; margin: .35rem 0; }
@@ -126,14 +126,14 @@
 .intelligence-related-transactions li > span { display: grid; gap: .15rem; }
 .intelligence-related-transactions li strong { color: var(--signal-ink); }
 .intelligence-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-block-start: .75rem; }
-.intelligence-page .button { min-height: var(--target-size); white-space: normal; max-width: 100%; }
-.intelligence-page .intelligence-actions .text-button,
-:root[data-theme="light"] .intelligence-page .intelligence-actions .text-button { color: var(--signal-muted); text-decoration: underline; text-underline-offset: .2em; }
+:is(.intelligence-page, .periodic-review-page) .button { min-height: var(--target-size); white-space: normal; max-width: 100%; }
+:is(.intelligence-page, .periodic-review-page) .intelligence-actions .text-button,
+:root[data-theme="light"] :is(.intelligence-page, .periodic-review-page) .intelligence-actions .text-button { color: var(--signal-muted); text-decoration: underline; text-underline-offset: .2em; }
 @media (max-width: 620px) {
-  .intelligence-page > .section-heading h2,
-  :root[data-theme="light"] .intelligence-page > .section-heading h2 { font-size: 1.6rem; }
-  .intelligence-page .intelligence-card,
-  :root[data-theme="light"] .intelligence-page .intelligence-card { padding: .85rem; }
+  :is(.intelligence-page, .periodic-review-page) > .section-heading h2,
+  :root[data-theme="light"] :is(.intelligence-page, .periodic-review-page) > .section-heading h2 { font-size: 1.6rem; }
+  :is(.intelligence-page, .periodic-review-page) .intelligence-card,
+  :root[data-theme="light"] :is(.intelligence-page, .periodic-review-page) .intelligence-card { padding: .85rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .intelligence-evidence[open] { animation: intelligence-reveal 160ms ease-out; }
