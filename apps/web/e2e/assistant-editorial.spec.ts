@@ -148,3 +148,25 @@ test('local chat compares the same elapsed days without accepting future months'
   });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test('local chat explains why comparison is unavailable without treating missing activity as zero', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.route('**/api/v1/assistant/status', (route) => route.fulfill({ json: providers }));
+  await page.route('**/api/v1/assistant/chat', (route) => route.fulfill({ json: { data: {
+    provider: 'ollama', model: 'local-synthetic', answer: 'Explicación sintética.',
+    comparisonUnavailable: 'no-activity',
+    summary: { currency: 'EUR', startDate: '2026-09-01', endDate: '2026-09-30',
+      incomeMinor: 75000, expenseMinor: 50000, savingsMinor: 25000, savingsRatePercent: 33.3,
+      transactionCount: 6, excludedTransferCount: 2, unconvertedTransactionCount: 0, warnings: [], expensesByCategory: [] },
+  } } }));
+  await page.goto('/assistant');
+  await page.getByLabel('Proveedor de IA').selectOption('ollama');
+  await page.getByLabel('Modelo').selectOption('local-synthetic');
+  await page.getByRole('textbox', { name: 'Pregunta', exact: true }).fill('¿Qué cambió en mi gasto?');
+  await page.getByRole('button', { name: 'Consultar en local' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'No se pueden comparar los periodos' })).toBeVisible();
+  await expect(page.getByText('Eso no significa que el gasto fuera cero.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Gasto anterior:', { exact: false })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Importes calculados por la aplicación' })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
