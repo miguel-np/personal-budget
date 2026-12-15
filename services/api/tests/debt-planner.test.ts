@@ -216,6 +216,34 @@ describe('debt planner API and versioned local storage', () => {
     expect(duplicate.statusCode).toBe(400);
   });
 
+  it('persists exactly 600 distinct same-month fees and rejects invalid replacements without losing them', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'personal-budget-debt-fee-limit-'));
+    directories.push(directory);
+    const app = await createApp(directory);
+    const url = '/api/v1/planning/debts';
+    const fees = Array.from({ length: 601 }, (_, index) => ({
+      id: '00000000-0000-4000-8000-' + String(index + 1).padStart(12, '0'),
+      effectiveMonth: '2027-01', amountMinor: index + 1,
+    }));
+    const saved = fees.slice(0, 600);
+    const created = await app.inject({ method: 'POST', url, payload: debt({ capitalizedFees: saved }) });
+    expect(created.statusCode).toBe(201);
+    const id = created.json().data.id as string;
+    const invalid = [
+      fees,
+      [{ ...fees[0]!, effectiveMonth: '2027-13' }],
+      [{ ...fees[0]!, amountMinor: 0 }],
+      [{ ...fees[0]!, amountMinor: 1.5 }],
+      [{ ...fees[0]!, description: 'a'.repeat(161) }],
+    ];
+    for (const capitalizedFees of invalid) {
+      const updated = await app.inject({ method: 'PUT', url: url + '/' + id, payload: debt({ capitalizedFees }) });
+      expect(updated.statusCode).toBe(400);
+    }
+    const listed = await app.inject({ method: 'GET', url });
+    expect(listed.json().data.debts[0].capitalizedFees).toEqual(saved);
+  });
+
   it('supports editing and archiving a debt without deleting its record', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'personal-budget-debt-crud-'));
     directories.push(directory);

@@ -104,12 +104,21 @@ test('registers, compares and exports the selected deterministic debt schedule l
   await page.getByRole('button', { name: 'Añadir cambio de APR' }).click();
   await page.getByLabel('Mes efectivo del cambio APR 1').fill('2027-02');
   await page.getByLabel('APR desde ese mes (%) cambio APR 1').fill('24,00');
-  await page.getByRole('button', { name: 'Añadir cargo', exact: true }).click();
+  const addFee = page.getByRole('button', { name: 'Añadir cargo', exact: true });
+  await addFee.press('Enter');
   const feeGroup = page.getByRole('group', { name: 'Cargo 1', exact: true });
   await feeGroup.getByLabel('Mes efectivo').fill('2027-01');
   await feeGroup.getByLabel('Importe', { exact: true }).fill('5,25');
-  await feeGroup.getByLabel('Descripción').fill('Cargo de apertura');
-  await page.getByRole('button', { name: 'Añadir deuda' }).click();
+  const description = feeGroup.getByRole('textbox', { name: 'Descripción (opcional)' });
+  await description.focus();
+  await description.pressSequentially('Cargo de apertura');
+  await addFee.press('Enter');
+  const removed = page.getByRole('group', { name: 'Cargo 2', exact: true });
+  await expect(removed).toBeVisible();
+  await removed.getByRole('button', { name: 'Quitar cargo 2' }).press('Enter');
+  await expect(removed).toHaveCount(0);
+  await expect(description).toHaveValue('Cargo de apertura');
+  await page.getByRole('button', { name: 'Añadir deuda' }).press('Enter');
 
   await expect(page.getByRole('article', { name: 'Tus deudas' }).getByText('Tarjeta sintética', { exact: true })).toBeVisible();
   await page.getByLabel('Deuda inicial para la estrategia híbrida').selectOption({ label: 'Tarjeta sintética' });
@@ -139,7 +148,7 @@ test('registers, compares and exports the selected deterministic debt schedule l
   expect(csvContent).toContain('"Pagos mínimos (EUR)"');
   expect(csvContent).toContain('"Tarjeta sintética: 12.00 %"');
   expect(csvContent).toContain('"Tarjeta sintética: 24.00 %"');
-  expect(csvContent).toContain('Cargo de apertura');
+  expect(csvContent).toContain('Tarjeta sintética (2027-01): 5,25 · Cargo de apertura');
 
   await page.getByRole('button', { name: /Avalancha/ }).click();
   const xlsxDownloadPromise = page.waitForEvent('download');
@@ -154,6 +163,7 @@ test('registers, compares and exports the selected deterministic debt schedule l
   expect(xlsxContent).toContain('name="Por deuda"');
   expect(xlsxContent).toContain('name="Supuestos"');
   expect(xlsxContent).toContain('name="Cargos"');
+  expect(xlsxContent).toContain('Cargo de apertura');
   expect(xlsxContent).toContain('2027-02: 24.00 %');
 
   await page.getByLabel('Importe adicional mensual').fill('6,00');
