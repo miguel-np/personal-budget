@@ -340,6 +340,36 @@ function AssistantForm(props: {
   );
 }
 
+function consolidatedCount(summary: Summary): number {
+  return summary.transactionCount - summary.unconvertedTransactionCount;
+}
+
+function PrimaryAmounts({ summary, currency }: { summary: Summary; currency: string }) {
+  const hasMissingConversions = summary.unconvertedTransactionCount > 0;
+  const recovery = <a className="button secondary" href="/settings#settings-currency">Revisar divisas y conversiones</a>;
+
+  if (summary.transactionCount === 0) {
+    return <EmptyState title="No hay ingresos ni gastos registrados"
+      body="No hay movimientos de ingresos o gastos en el periodo y las cuentas del análisis. Eso no confirma que los importes fueran cero." />;
+  }
+  if (consolidatedCount(summary) === 0) {
+    return <EmptyState title="No hay importes consolidados"
+      body="No se pudo convertir ningún movimiento a la divisa del análisis, por lo que no se muestran importes."
+      action={recovery} />;
+  }
+
+  return <>
+    {hasMissingConversions ? <p className="assistant-privacy-note"><strong>Importes parciales</strong>. Solo incluyen los movimientos que se pudieron convertir a la divisa del análisis.</p> : null}
+    <dl className="assistant-stats">
+      <div><dt>Ingresos</dt><dd>{money(summary.incomeMinor, currency)}</dd></div>
+      <div><dt>Gastos</dt><dd>{money(summary.expenseMinor, currency)}</dd></div>
+      <div><dt>Ahorro neto</dt><dd>{money(summary.savingsMinor, currency)}</dd>
+        <dd>{summary.savingsRatePercent === null ? 'Tasa no aplicable' : new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(summary.savingsRatePercent) + ' % de ahorro'}</dd></div>
+    </dl>
+    {hasMissingConversions ? <p>{recovery}</p> : null}
+  </>;
+}
+
 function FinancialSummary({ summary, comparison, comparisonUnavailable, currency, scope }: {
   summary: Summary;
   comparison: Comparison | undefined;
@@ -354,13 +384,8 @@ function FinancialSummary({ summary, comparison, comparisonUnavailable, currency
       <section className="panel assistant-financial" aria-labelledby="assistant-financial-heading">
         <h3 id="assistant-financial-heading" tabIndex={-1}>Importes calculados por la aplicación</h3>
         <p className="assistant-financial-period">{formatCivilDate(summary.startDate)} a {formatCivilDate(summary.endDate)} · {summary.currency || currency}{scope ? ' · ' + scope : ''}</p>
-        <dl className="assistant-stats">
-          <div><dt>Ingresos</dt><dd>{money(summary.incomeMinor, summary.currency || currency)}</dd></div>
-          <div><dt>Gastos</dt><dd>{money(summary.expenseMinor, summary.currency || currency)}</dd></div>
-          <div><dt>Ahorro neto</dt><dd>{money(summary.savingsMinor, summary.currency || currency)}</dd>
-            <dd>{summary.savingsRatePercent === null ? 'Tasa no aplicable' : new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(summary.savingsRatePercent) + ' % de ahorro'}</dd></div>
-        </dl>
-        <p className="section-footnote">{summary.transactionCount - summary.unconvertedTransactionCount} movimientos consolidados; {summary.unconvertedTransactionCount} sin conversión; {summary.excludedTransferCount} traspasos excluidos.</p>
+        <PrimaryAmounts summary={summary} currency={summary.currency || currency} />
+        <p className="section-footnote">{consolidatedCount(summary)} movimientos consolidados; {summary.unconvertedTransactionCount} sin conversión; {summary.excludedTransferCount} traspasos excluidos.</p>
       </section>
       {summary.warnings.length > 0 ? <article className="panel"><h3>Limitaciones del análisis</h3><ul className="warning-list">{summary.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></article> : null}
       {summary.exchangeRatesUsed?.length ? (
@@ -427,7 +452,7 @@ function AssistantResults({ answer, currency, headingRef }: { answer: AssistantR
       {answer ? <AssistantAnswer answer={answer} headingRef={headingRef} /> : null}
       {summary ? <FinancialSummary summary={summary} comparison={answer?.comparison}
         comparisonUnavailable={answer?.comparisonUnavailable} currency={currency} scope={answer?.accountScope?.label} /> : null}
-      {summary ? <CategoryBreakdown summary={summary} currency={currency} /> : null}
+      {summary && consolidatedCount(summary) > 0 ? <CategoryBreakdown summary={summary} currency={currency} /> : null}
     </>
   );
 }
