@@ -16,6 +16,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- Informes y sus exportaciones explican la cobertura y omiten variaciones financieras cuando falta actividad registrada o alguna conversión.
 - Al cancelar la previsualización CSV/OFX, se retira el resultado y el foco vuelve al botón de previsualizar.
 - El chat local distingue importes parciales y periodos sin importes consolidados del gasto cero registrado.
 - El chat local explica por qué no compara si falta actividad registrada o hay movimientos sin convertir en alguno de los periodos.

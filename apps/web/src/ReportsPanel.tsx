@@ -1,6 +1,7 @@
 import { lazy, Suspense } from 'react';
 import { EmptyState, LoadingState } from './AsyncStates.js';
 import { ReportCategoryCpi } from './ReportCategoryCpi.js';
+import { hasReportedAmounts, reportComparison } from './report-comparison.js';
 import { CategoryBars } from './CategoryBars.js';
 import { formatCivilDate, formatMoney } from './finance-format.js';
 import type { ReportExportPanelProps } from './ReportExportPanel.js';
@@ -13,8 +14,8 @@ function reportWindow(period: ReportExportPanelProps['period']): string {
   return formatCivilDate(period.startDate) + ' a ' + formatCivilDate(period.endDate);
 }
 
-function SpendingChange({ current, previous, comparable }: { current: ReportSummary; previous: ReportSummary; comparable: boolean }) {
-  if (!comparable) return <p className="report-comparison-note">Los periodos usan divisas distintas. No se calcula la variación.</p>;
+function SpendingChange({ current, previous, notice }: { current: ReportSummary; previous: ReportSummary; notice: string | null }) {
+  if (notice) return <p className="report-comparison-note">{notice}</p>;
   if (!previous.expenseMinor) return <p className="report-comparison-note">Sin gasto en el periodo anterior: no hay un porcentaje de variación comparable.</p>;
   const percent = ((current.expenseMinor - previous.expenseMinor) / Math.abs(previous.expenseMinor)) * 100;
   const label = percent > 0 ? 'Aumentó' : percent < 0 ? 'Disminuyó' : 'No cambió';
@@ -22,7 +23,9 @@ function SpendingChange({ current, previous, comparable }: { current: ReportSumm
 }
 
 function ReportComparison({ current, previous }: { current: ReportSummary; previous: ReportSummary }) {
-  const comparable = current.currency.trim().toUpperCase() === previous.currency.trim().toUpperCase();
+  const { notice, currentNote, previousNote } = reportComparison(current, previous);
+  const displayAmount = (value: number, summary: ReportSummary) =>
+    hasReportedAmounts(summary) ? formatMoney(value, summary.currency) : 'No disponible';
   const metrics = [
     { label: 'Ingresos', current: current.incomeMinor, previous: previous.incomeMinor },
     { label: 'Gastos', current: current.expenseMinor, previous: previous.expenseMinor },
@@ -31,15 +34,17 @@ function ReportComparison({ current, previous }: { current: ReportSummary; previ
   return (
     <article className="panel report-comparison">
       <h3>Periodo actual y anterior</h3>
-      <SpendingChange current={current} previous={previous} comparable={comparable} />
+      <SpendingChange current={current} previous={previous} notice={notice} />
+      {currentNote ? <p className="report-comparison-note"><strong>Actual:</strong> {currentNote}</p> : null}
+      {previousNote ? <p className="report-comparison-note"><strong>Anterior:</strong> {previousNote}</p> : null}
       <dl className="report-comparison-rows">
         {metrics.map((metric) => {
           const delta = metric.current - metric.previous;
           return <div className="comparison-row" key={metric.label}>
             <dt>{metric.label}</dt>
-            <dd><span>Actual:</span><strong>{formatMoney(metric.current, current.currency)}</strong></dd>
-            <dd><span>Anterior:</span><strong>{formatMoney(metric.previous, previous.currency)}</strong></dd>
-            {comparable ? <dd><span>Diferencia:</span><strong>{delta > 0 ? '+' : ''}{formatMoney(delta, current.currency)}</strong></dd> : null}
+            <dd><span>Actual:</span><strong>{displayAmount(metric.current, current)}</strong></dd>
+            <dd><span>Anterior:</span><strong>{displayAmount(metric.previous, previous)}</strong></dd>
+            {!notice ? <dd><span>Diferencia:</span><strong>{delta > 0 ? '+' : ''}{formatMoney(delta, current.currency)}</strong></dd> : null}
           </div>;
         })}
       </dl>
@@ -71,7 +76,7 @@ export function ReportsPanel({ current, previous, period, comparisonPeriod, scop
         </article>
         <ReportCategoryCpi key={JSON.stringify(current.accountScope?.accountIds ?? [])} />
         <details className="report-method"><summary>Cómo se comparan los periodos</summary>
-          <p>Se compara el periodo elegido con el anterior del mismo tipo. Los traspasos internos no se suman como ingresos ni gastos. Si no se conoce una conversión, no se inventa un equivalente.</p>
+          <p>Se compara el periodo elegido con el anterior del mismo tipo. Los traspasos internos no se suman como ingresos ni gastos. Si falta actividad registrada o alguna conversión, no se calcula la variación.</p>
         </details>
         <Suspense fallback={<LoadingState compact />}><ReportExportPanel current={current} previous={previous} period={period} comparisonPeriod={comparisonPeriod} /></Suspense>
       </> : <EmptyState title="No hay datos suficientes" body="El informe necesita un presupuesto configurado y datos devueltos por Actual Budget." />}

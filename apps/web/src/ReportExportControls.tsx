@@ -3,14 +3,14 @@ import type { ReportExportPanelProps } from './ReportExportPanel.js';
 
 interface ExportControlsProps extends Omit<ReportExportPanelProps, 'previous'> {
   previewOpen: boolean; exportBusy: boolean; includeMovements: boolean; exportMessage: string; exportError: string;
-  sameCurrency: boolean; scopeLabel: string; accountNames: string; ratesText: string; warningsText: string;
+  comparisonNotice: string | null; scopeLabel: string; accountNames: string; ratesText: string; warningsText: string;
   onOpen: () => void; onClose: () => void; onDownload: (format: 'csv' | 'json' | 'xlsx' | 'pdf') => void;
   onAnnexChange: (value: boolean) => void;
 }
 
 export function ReportExportControls({
   current, period, comparisonPeriod, previewOpen, exportBusy, includeMovements, exportMessage, exportError,
-  sameCurrency, scopeLabel, accountNames, ratesText, warningsText, onOpen, onClose, onDownload, onAnnexChange,
+  comparisonNotice, scopeLabel, accountNames, ratesText, warningsText, onOpen, onClose, onDownload, onAnnexChange,
 }: ExportControlsProps) {
   const previewId = useId();
   const previewHeading = useRef<HTMLHeadingElement>(null);
@@ -53,7 +53,7 @@ export function ReportExportControls({
               <div><dt>Advertencias</dt><dd>{warningsText}</dd></div>
             </dl>
             </details>
-            {!sameCurrency ? <p className="form-alert warning" role="status">Las divisas de análisis de ambos periodos son distintas; se omiten las variaciones monetarias.</p> : null}
+            {comparisonNotice ? <p className="form-alert warning" role="status">{comparisonNotice}</p> : null}
             <label className="check-field"><input type="checkbox" checked={includeMovements} disabled={exportBusy} onChange={(event) => onAnnexChange(event.currentTarget.checked)} /> Incluir anexo con movimientos del periodo actual en PDF/XLSX</label>
             <p className="setting-hint">El anexo respeta el ámbito de cuentas: hasta 1.000 movimientos en PDF y 10.000 en Excel. CSV y JSON conservan solo el informe agregado.</p>
             <div className="button-row">
