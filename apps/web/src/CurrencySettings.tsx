@@ -142,6 +142,13 @@ export function CurrencySettings({ preferences, accounts, saving, blocked, onSav
   const currencyInput = useRef<HTMLInputElement>(null);
   const dirty = JSON.stringify(draft) !== JSON.stringify(draftFrom(preferences));
 
+  const currencyHeading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (window.location.hash === '#settings-currency' && document.activeElement === document.body) {
+      currencyHeading.current?.focus();
+    }
+  }, []);
+
   useEffect(() => {
     nextId.current = preferences.exchangeRates.length;
     setDraft(draftFrom(preferences));
@@ -204,7 +211,7 @@ export function CurrencySettings({ preferences, accounts, saving, blocked, onSav
 
   return <>
     <article className="panel settings-panel currency-settings">
-      <h3 id="settings-currency" tabIndex={-1}>Divisa de análisis y conversiones</h3>
+      <h3 id="settings-currency" ref={currencyHeading} tabIndex={-1}>Divisa de análisis y conversiones</h3>
       <p className="setting-hint">La divisa de análisis cambia los agregados y su presentación, no los importes de Actual. Si no se conoce la divisa de origen o falta una tasa, el importe no se suma.</p>
       <form onSubmit={(event) => { void save(event); }} noValidate>
         <fieldset className="settings-fields" disabled={saving || blocked}>

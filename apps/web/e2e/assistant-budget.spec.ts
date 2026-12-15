@@ -61,6 +61,11 @@ test('reuses local diagnosis and only simulates the explicitly selected flexible
 });
 
 test('distinguishes no eligible proposals from missing conversions', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const writes: string[] = [];
+  page.on('request', (req) => {
+    if (req.url().includes('/api/v1/') && req.method() !== 'GET') writes.push(req.url());
+  });
   let missing = false;
   await page.route('**/api/v1/budget-improvements?*', (route) => route.fulfill({ json: {
     data: { ...diagnosis, proposals: [proposal('essential', 'Vivienda')], baseline: { ...baseline, unconvertedTransactionCount: missing ? 1 : 0 } },
@@ -69,10 +74,21 @@ test('distinguishes no eligible proposals from missing conversions', async ({ pa
   const panel = page.getByRole('region', { name: 'Revisar margen del presupuesto' });
   await panel.getByRole('button', { name: 'Buscar ajustes posibles' }).click();
   await expect(panel).toContainText('Sin ajustes respaldados por el historial');
+  await expect(panel.getByRole('link', { name: 'Revisar divisas y conversiones' })).toHaveCount(0);
   missing = true;
   await panel.getByRole('button', { name: 'Volver a cargar diagnóstico' }).click();
   await expect(panel).toContainText('Faltan conversiones');
   await expect(panel.getByLabel('Categoría a revisar')).toHaveCount(0);
+  const recovery = panel.getByRole('link', { name: 'Revisar divisas y conversiones' });
+  await recovery.press('Enter');
+  await expect(page).toHaveURL(/\/settings#settings-currency$/u);
+  const heading = page.getByRole('heading', { name: 'Divisa de análisis y conversiones' });
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect(writes).toEqual([]);
+  await page.goto('/settings');
+  await expect(heading).not.toBeFocused();
 });
 
 test('rejects a stale scenario when global scope changes during calculation', async ({ page }) => {

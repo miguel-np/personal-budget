@@ -159,7 +159,8 @@ function BudgetOptions({ diagnosis, proposals, selectedId, selected, busy, perce
     <>
       <p>{accountScope.label} · {baseline.currency} · Del {formatCivilDate(baseline.startDate)} al {formatCivilDate(baseline.endDate)}.</p>
       {baseline.unconvertedTransactionCount > 0
-        ? <EmptyState title="Faltan conversiones" body="El historial tiene movimientos sin convertir. Revisa las divisas antes de comparar un ajuste." />
+        ? <EmptyState title="Faltan conversiones" body="El historial tiene movimientos sin convertir. Si conoces la divisa de la cuenta o el tipo de cambio que falta, revísalos en Configuración."
+          action={<a className="button secondary" href="/settings#settings-currency">Revisar divisas y conversiones</a>} />
         : baseline.transactionCount === 0
           ? <EmptyState title="No hay movimientos en el periodo" body="Comprueba las cuentas incluidas y que haya historial en Actual Budget." />
           : proposals.length === 0
