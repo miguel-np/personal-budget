@@ -1,0 +1,95 @@
+export interface SpendingPeriod {
+  readonly startDate: string;
+  readonly endDate: string;
+}
+
+interface SpendingCategory {
+  readonly categoryId: string | null;
+  readonly categoryName: string;
+  readonly amountMinor: number;
+}
+
+export interface SpendingSummary extends SpendingPeriod {
+  readonly currency: string;
+  readonly expenseMinor: number;
+  readonly transactionCount: number;
+  readonly unconvertedTransactionCount: number;
+  readonly expensesByCategory: readonly SpendingCategory[];
+  readonly accountScope: { readonly accountIds: readonly string[]; readonly label: string };
+}
+
+interface SpendingCategoryChange extends SpendingCategory {
+  readonly previousMinor: number;
+  readonly deltaMinor: number;
+}
+
+export type SpendingComparison =
+  | { readonly state: 'unavailable'; readonly reason: string }
+  | { readonly state: 'ready'; readonly deltaMinor: number; readonly changes: readonly SpendingCategoryChange[] };
+
+function isoDate(date: Date): string { return date.toISOString().slice(0, 10); }
+
+export function spendingPeriods(month: string, today: string): { current: SpendingPeriod; previous: SpendingPeriod } | null {
+  if (!/^[1-9]\d{3}-(0[1-9]|1[0-2])$/u.test(month) || month <= '1000-01' || month > today.slice(0, 7)) return null;
+  const year = Number(month.slice(0, 4));
+  const monthNumber = Number(month.slice(5));
+  const startDate = month + '-01';
+  const previousStart = isoDate(new Date(Date.UTC(year, monthNumber - 2, 1)));
+  const currentEnd = isoDate(new Date(Date.UTC(year, monthNumber, 0)));
+  const previousEnd = isoDate(new Date(Date.UTC(year, monthNumber - 1, 0)));
+  if (month !== today.slice(0, 7)) {
+    return { current: { startDate, endDate: currentEnd }, previous: { startDate: previousStart, endDate: previousEnd } };
+  }
+  const lastComparableDay = today.slice(8) < previousEnd.slice(8) ? today.slice(8) : previousEnd.slice(8);
+  return {
+    current: { startDate, endDate: month + '-' + lastComparableDay },
+    previous: { startDate: previousStart, endDate: previousStart.slice(0, 8) + lastComparableDay },
+  };
+}
+
+function sameAccounts(current: SpendingSummary, previous: SpendingSummary) {
+  const priorIds = new Set(previous.accountScope.accountIds);
+  return current.accountScope.accountIds.length === priorIds.size
+    && current.accountScope.accountIds.every((id) => priorIds.has(id));
+}
+
+function categoryChanges(current: SpendingSummary, previous: SpendingSummary): SpendingCategoryChange[] | null {
+  const currentById = new Map(current.expensesByCategory.map((row) => [row.categoryId, row]));
+  const previousById = new Map(previous.expensesByCategory.map((row) => [row.categoryId, row]));
+  const rows: SpendingCategoryChange[] = [];
+  for (const id of new Set([...currentById.keys(), ...previousById.keys()])) {
+    const currentRow = currentById.get(id);
+    const previousRow = previousById.get(id);
+    const row = currentRow ?? previousRow;
+    if (!row) continue;
+    const amountMinor = currentRow?.amountMinor ?? 0;
+    const previousMinor = previousRow?.amountMinor ?? 0;
+    const deltaMinor = amountMinor - previousMinor;
+    if (!Number.isSafeInteger(deltaMinor)) return null;
+    if (deltaMinor !== 0) rows.push({ ...row, amountMinor, previousMinor, deltaMinor });
+  }
+  return rows.sort((a, b) => Math.abs(b.deltaMinor) - Math.abs(a.deltaMinor) || a.categoryName.localeCompare(b.categoryName, 'es')).slice(0, 3);
+}
+
+export function compareSpending(current: SpendingSummary, previous: SpendingSummary): SpendingComparison {
+  const unavailable = (reason: string): SpendingComparison => ({ state: 'unavailable', reason });
+  if (!current.accountScope.accountIds.length || !previous.accountScope.accountIds.length) {
+    return unavailable('No hay cuentas incluidas. Elige las cuentas del análisis y vuelve a comparar.');
+  }
+  if (!sameAccounts(current, previous)) return unavailable('Los periodos no usan las mismas cuentas. Vuelve a comparar para aplicar el ámbito actual.');
+  if (current.currency !== previous.currency) return unavailable('Los periodos no usan la misma divisa. Vuelve a comparar para aplicar la divisa actual.');
+  if (current.unconvertedTransactionCount || previous.unconvertedTransactionCount) {
+    return unavailable('Falta la divisa o el cambio de algún movimiento. Revisa las conversiones antes de comparar.');
+  }
+  if (current.transactionCount === 0 || previous.transactionCount === 0) {
+    return unavailable('En al menos uno de los periodos no hay movimientos de ingresos o gastos registrados. Eso no confirma que el gasto fuera cero.');
+  }
+  const deltaMinor = current.expenseMinor - previous.expenseMinor;
+  const changes = categoryChanges(current, previous);
+  if (!Number.isSafeInteger(deltaMinor) || !changes) return unavailable('Los importes no se pueden comparar con precisión.');
+  return { state: 'ready', deltaMinor, changes };
+}
+
+export function spendingMovementsLink(period: SpendingPeriod): string {
+  return '/movements?' + new URLSearchParams({ startDate: period.startDate, endDate: period.endDate }).toString();
+}

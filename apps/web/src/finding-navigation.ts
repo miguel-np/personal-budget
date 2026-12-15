@@ -24,17 +24,19 @@ export function createFindingNavigation(options: FindingNavigationOptions) {
     target: '/reports' | '/movements' | '/budgets' | '/planning' | '/goals',
     findingPeriod: { startDate: string; endDate: string },
     transactionIds: readonly string[] = [],
+    uncategorized = false,
   ): void {
-    if (target === '/movements') {
+    if (target === '/movements' || target === '/reports') {
       options.setMode('custom');
       options.setCustomStart(findingPeriod.startDate);
       options.setCustomEnd(findingPeriod.endDate);
       resetFilters();
-      options.setFindingTransactionIds([...new Set(transactionIds)].slice(0, 50));
+      options.setUncategorizedOnly(uncategorized);
+      options.setFindingTransactionIds(target === '/movements' ? [...new Set(transactionIds)].slice(0, 50) : []);
     } else {
       options.setFindingTransactionIds([]);
     }
-    options.navigateTo(target);
+    options.navigateTo(target === '/budgets' ? target + '?month=' + encodeURIComponent(findingPeriod.startDate.slice(0, 7)) : target);
   }
   function openPlannedMovement(item: { id: string; date: string }): void {
     options.setMode('day');

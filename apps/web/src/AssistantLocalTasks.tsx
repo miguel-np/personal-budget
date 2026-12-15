@@ -1,0 +1,177 @@
+import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { compareSpending, spendingMovementsLink, spendingPeriods, type SpendingPeriod, type SpendingSummary } from './assistant-spending.js';
+import { FeedbackMessage, LoadingState } from './AsyncStates.js';
+import { formatCivilDate, formatMoney } from './finance-format.js';
+import { reviewDestination } from './review-navigation.js';
+
+interface SpendingResult { readonly current: SpendingSummary; readonly previous: SpendingSummary }
+
+function localToday(): string {
+  const now = new Date();
+  return [String(now.getFullYear()).padStart(4, '0'), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+}
+
+async function fetchSummary(period: SpendingPeriod, signal: AbortSignal): Promise<SpendingSummary> {
+  const params = new URLSearchParams({ startDate: period.startDate, endDate: period.endDate });
+  const response = await fetch('/api/v1/reports/summary?' + params.toString(), { headers: { Accept: 'application/json' }, signal });
+  if (!response.ok) throw new Error('No se pudo leer el resumen local.');
+  const payload = await response.json() as { data?: SpendingSummary };
+  if (!payload.data?.accountScope || payload.data.startDate !== period.startDate || payload.data.endDate !== period.endDate) {
+    throw new Error('La API no devolvió el periodo o las cuentas solicitadas.');
+  }
+  return payload.data;
+}
+
+function periodLabel(period: SpendingPeriod) {
+  return formatCivilDate(period.startDate) + ' a ' + formatCivilDate(period.endDate);
+}
+
+function signedMoney(value: number, currency: string): string {
+  return (value > 0 ? '+' : '') + formatMoney(value, currency);
+}
+
+function SpendingEvidence({ result, headingRef }: {
+  result: SpendingResult;
+  headingRef: RefObject<HTMLHeadingElement | null>;
+}) {
+  const { current, previous } = result;
+  const comparison = compareSpending(current, previous);
+  const title = comparison.state === 'unavailable' ? 'No se puede comparar el gasto' : 'Qué cambió en tu gasto';
+  const sameContext = current.currency === previous.currency && current.accountScope.label === previous.accountScope.label;
+  const metrics = [
+    { label: 'Mes elegido', period: current, link: 'Ver movimientos del mes elegido' },
+    { label: 'Mes anterior', period: previous, link: 'Ver movimientos del mes anterior' },
+  ] as const;
+  return (
+    <div className="assistant-spending-result">
+      <h4 tabIndex={-1} ref={headingRef}>{title}</h4>
+      {comparison.state === 'unavailable'
+        ? <p>{comparison.reason}</p>
+        : <p className="assistant-spending-outcome">
+            {comparison.deltaMinor === 0 ? <strong>El gasto neto registrado no cambió.</strong>
+              : <>El gasto neto registrado fue <strong>{formatMoney(Math.abs(comparison.deltaMinor), current.currency)} {comparison.deltaMinor > 0 ? 'mayor' : 'menor'}</strong>.</>}
+          </p>}
+      {sameContext ? <p className="assistant-financial-period">{current.accountScope.label} · {current.currency}</p> : null}
+      <dl className="assistant-stats">
+        {metrics.map(({ label, period, link }) => (
+          <div key={label}>
+            <dt>{label} · {periodLabel(period)}</dt>
+            {comparison.state === 'ready' ? <dd>{formatMoney(period.expenseMinor, period.currency)}</dd> : null}
+            {!sameContext ? <dd className="assistant-spending-scope">{period.accountScope.label} · {period.currency}</dd> : null}
+            <dd className="assistant-spending-detail"><a href={spendingMovementsLink(period)}>{link}</a></dd>
+          </div>
+        ))}
+      </dl>
+      {comparison.state === 'ready' && comparison.changes.length > 0 ? (
+        <div>
+          <h5>Categorías que más cambiaron</h5>
+          <ul className="assistant-spending-categories">
+            {comparison.changes.map((item) => <li key={item.categoryId === null ? 'none' : 'category:' + item.categoryId}>
+              <div><strong>{item.categoryName}</strong>
+                <span>De {formatMoney(item.previousMinor, current.currency)} a {formatMoney(item.amountMinor, current.currency)}</span>
+              </div>
+              <strong className="assistant-spending-delta">{signedMoney(item.deltaMinor, current.currency)}</strong>
+            </li>)}
+          </ul>
+        </div>
+      ) : null}
+      <details>
+        <summary>Cómo se hizo la comparación</summary>
+        <p>Compara el gasto neto registrado en Actual Budget. Los traspasos internos no cuentan como gasto y las devoluciones clasificadas lo reducen. Una categoría explica dónde cambió el gasto, no la causa del cambio. La aplicación no puede confirmar que el historial esté completo.</p>
+      </details>
+    </div>
+  );
+}
+
+function MonthlyReviewTask({ period, today }: { period: SpendingPeriod | undefined; today: string }) {
+  const monthLabel = period ? new Intl.DateTimeFormat(document.documentElement.lang || 'es-ES', {
+    month: 'long', year: 'numeric', timeZone: 'UTC',
+  }).format(new Date(period.startDate + 'T12:00:00Z')) : null;
+  const href = period ? reviewDestination(period.startDate, period.endDate, today).href : null;
+  return (
+    <section className="panel assistant-panel assistant-review-task" aria-labelledby="assistant-review-task-heading">
+      <div>
+        <h3 id="assistant-review-task-heading" tabIndex={-1}>Revisar el mes</h3>
+        <p>Comprueba qué merece atención, como avisos del presupuesto y compromisos próximos. La revisión se genera solo cuando la inicias.</p>
+        <p>{monthLabel ? <>Mes elegido: <strong>{monthLabel}</strong></> : 'Elige un mes arriba para abrir su revisión.'}</p>
+      </div>
+      {href ? <a className="button secondary" href={href}>Abrir revisión mensual</a> : null}
+    </section>
+  );
+}
+
+export function AssistantLocalTasks() {
+  const today = localToday();
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<SpendingResult | null>(null);
+  const [error, setError] = useState(false);
+  const controller = useRef<AbortController | null>(null);
+  const panel = useRef<HTMLElement>(null);
+  const resultHeading = useRef<HTMLHeadingElement>(null);
+  const focusResult = useRef(false);
+  const periods = spendingPeriods(month, today);
+
+  useEffect(() => () => controller.current?.abort(), []);
+  useEffect(() => {
+    if (result && focusResult.current) resultHeading.current?.focus();
+    focusResult.current = false;
+  }, [result]);
+
+  function changeMonth(value: string) {
+    controller.current?.abort();
+    setBusy(false);
+    setResult(null);
+    setError(false);
+    setMonth(value);
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!periods || busy) return;
+    const request = new AbortController();
+    controller.current = request;
+    setBusy(true);
+    setError(false);
+    setResult(null);
+    try {
+      const [current, previous] = await Promise.all([
+        fetchSummary(periods.current, request.signal), fetchSummary(periods.previous, request.signal),
+      ]);
+      if (request.signal.aborted) return;
+      focusResult.current = document.activeElement === document.body || Boolean(panel.current?.contains(document.activeElement));
+      setResult({ current, previous });
+    } catch {
+      if (!request.signal.aborted) setError(true);
+    } finally {
+      if (!request.signal.aborted) setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <section className="panel assistant-panel assistant-spending" aria-labelledby="assistant-spending-heading" ref={panel}>
+        <div>
+          <h3 id="assistant-spending-heading" tabIndex={-1}>¿En qué cambió mi gasto?</h3>
+          <p>Compara con el mes anterior y descubre qué categorías explican la diferencia. No requiere IA ni envía datos fuera del equipo.</p>
+        </div>
+        <form className="assistant-spending-form" onSubmit={(event) => { void submit(event); }}>
+          <label className="field-label">Mes a comparar
+            <input type="month" min="1000-02" max={today.slice(0, 7)} value={month} required
+              onChange={(event) => changeMonth(event.currentTarget.value)} />
+          </label>
+          <button type="submit" className="button primary" disabled={!periods} aria-disabled={busy}>{error ? 'Reintentar comparación' : 'Comparar gasto'}</button>
+        </form>
+        <p className="assistant-spending-cutoff">
+          {periods && month === today.slice(0, 7)
+            ? 'Mes en curso: se comparan los mismos días en ambos meses, hasta el ' + Number(periods.current.endDate.slice(8)) + '.'
+            : 'Para los meses cerrados se compara el mes natural completo.'}
+        </p>
+        {busy ? <LoadingState compact message="Comparando el gasto registrado…" /> : null}
+        {error ? <FeedbackMessage tone="error" title="No se pudo comparar el gasto">Comprueba que Actual Budget está disponible y vuelve a intentarlo.</FeedbackMessage> : null}
+        {result ? <SpendingEvidence result={result} headingRef={resultHeading} /> : null}
+      </section>
+      <MonthlyReviewTask period={periods?.current} today={today} />
+    </>
+  );
+}
