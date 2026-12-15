@@ -1,0 +1,50 @@
+import { expect, test } from '@playwright/test';
+
+test.beforeEach(async ({ request }) => { await request.post('http://127.0.0.1:3000/__test__/reset'); });
+
+test('food CPI requests explicit one-use consent and separates spend from official index', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.clock.setFixedTime(new Date('2026-12-15T12:00:00Z'));
+  const requests: unknown[] = [];
+  await page.route('**/api/v1/categories', (route) => route.fulfill({ json: { data: [
+    { id: 'food', name: 'Supermercado sintético', isIncome: false },
+    { id: 'salary', name: 'Nómina sintética', isIncome: true },
+  ] } }));
+  await page.route('**/api/v1/reports/category-cpi', (route) => {
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({ json: { data: {
+      status: 'ready', category: 'Supermercado sintético', month: '2026-11', previousMonth: '2025-11',
+      previousExpenseMinor: 10_000, currentExpenseMinor: 12_000, scopeLabel: 'Cuentas incluidas', previousIndex: 100, currentIndex: 110,
+      nominalPercent: 20, indexPercent: 10, adjustedPercent: 9.0909, downloadedAt: '2026-12-12', checkedAt: '2026-12-14',
+      series: { agency: 'INE', seriesCode: 'IPC290755', indexBase: 2025, table: '76125', attribution: 'Fuente: INE.',
+        officialTableUrl: 'https://www.ine.es/jaxiT3/Tabla.htm?t=76125',
+        methodologyUrl: 'https://www.ine.es/metodologia/t25/metodologia_IPC_base_2025.pdf',
+        reuseTermsUrl: 'https://www.ine.es/aviso_legal/' },
+    } } });
+  });
+  await page.goto('/reports');
+  const disclosure = page.getByText('Comparar gasto de alimentación con el IPC', { exact: true });
+  await disclosure.press('Enter');
+  const category = page.getByRole('combobox', { name: 'Categoría de gasto', exact: true });
+  const button = page.getByRole('button', { name: 'Consultar IPC y comparar' });
+  await expect(button).toBeDisabled();
+  await expect(category).not.toContainText('Nómina sintética');
+  await category.selectOption('food');
+  expect(requests).toHaveLength(0);
+  await page.getByRole('checkbox', { name: /Autorizo esta consulta al INE/ }).check();
+  await button.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Supermercado sintético: 2026-11 frente a 2025-11' })).toBeVisible();
+  expect(requests).toEqual([{ categoryId: 'food', month: '2026-11', confirmed: true }]);
+  await expect(button).toBeDisabled();
+  await expect(page.getByText('Gasto neto registrado', { exact: true })).toBeVisible();
+  await expect(page.getByText('Variación aproximada ajustada por IPC')).toBeVisible();
+  await expect(page.getByText('+9,09 %')).toBeVisible();
+  for (const theme of ['dark', 'light']) {
+    await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+  await page.getByLabel('Mes cerrado').fill('2026-10');
+  await expect(page.getByRole('heading', { name: 'Supermercado sintético: 2026-11 frente a 2025-11' })).toHaveCount(0);
+  await expect(button).toBeDisabled();
+});

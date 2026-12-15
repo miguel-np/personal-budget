@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { EmptyState, LoadingState } from './AsyncStates.js';
+import { ReportCategoryCpi } from './ReportCategoryCpi.js';
 import { CategoryBars } from './CategoryBars.js';
 import { formatCivilDate, formatMoney } from './finance-format.js';
 import type { ReportExportPanelProps } from './ReportExportPanel.js';
@@ -68,6 +69,7 @@ export function ReportsPanel({ current, previous, period, comparisonPeriod, scop
         <article className="panel report-distribution"><h3>Gasto por categoría</h3>
           <CategoryBars totals={current.expensesByCategory} currency={current.currency} periodLabel={reportWindow(period)} />
         </article>
+        <ReportCategoryCpi key={JSON.stringify(current.accountScope?.accountIds ?? [])} />
         <details className="report-method"><summary>Cómo se comparan los periodos</summary>
           <p>Se compara el periodo elegido con el anterior del mismo tipo. Los traspasos internos no se suman como ingresos ni gastos. Si no se conoce una conversión, no se inventa un equivalente.</p>
         </details>
