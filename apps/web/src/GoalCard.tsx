@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { apiRequest, civilDate, inputAmount, money, toMinor, type Goal, type GoalProjection } from './goals-model.js';
+import { apiRequest, civilDate, goalScenarioHeadingId, inputAmount, money, toMinor, type Goal, type GoalProjection } from './goals-model.js';
 
 interface GoalScenarioResponse {
   saved: false;
@@ -43,8 +43,8 @@ function GoalScenarioComparator({ goal, baseline }: { goal: Goal; baseline: Goal
 
   const diff = scenario ? scenario.projection.projectedBalanceMinor - baseline.projectedBalanceMinor : 0;
   return (
-    <section className="goal-scenario-comparator" aria-labelledby={'scenario-heading-' + goal.id}>
-      <h5 id={'scenario-heading-' + goal.id}>Comparar otro escenario</h5>
+    <section className="goal-scenario-comparator" aria-labelledby={goalScenarioHeadingId(goal.id)}>
+      <h5 id={goalScenarioHeadingId(goal.id)} tabIndex={-1}>Comparar otro escenario <span className="sr-only">de {goal.name}</span></h5>
       <p className="section-footnote">Prueba aportación e ingresos/gastos alternativos manteniendo el mismo objetivo y los compromisos activos. Solo se simula; el objetivo guardado no cambia.</p>
       <form className="form-grid goals-scenario-form" onSubmit={(event) => { void compare(event); }}>
         <label className="field-label">Aportación mensual ({goal.currency})
