@@ -104,6 +104,8 @@ En **Revisar objetivo**, elige un objetivo activo y abre **Comparar otro escenar
 
 Para explorar un ajuste sin cambiar el presupuesto, abre **Revisar margen del presupuesto**. El diagnóstico usa seis meses completos y solo propone categorías que hayas marcado como flexibles o revisables en Planificación. Elige una de las propuestas, ajusta el porcentaje y compara el ahorro mensual observado con el escenario. No se guarda ni se aplica ningún cambio.
 
+Desde **Revisar cargos recurrentes**, puedes abrir los movimientos del periodo o ir a **Ver pequeños gastos en Resumen**. Se conservan las fechas y se usan las cuentas incluidas en la configuración global vigente. En Resumen se agrupan cargos de bajo importe y se separan los reembolsos; no todos esos cargos se repiten ni se califican como innecesarios.
+
 El **Asistente** es opcional. Selecciona un proveedor y un modelo disponibles para cada consulta. Para explicar resultados del presupuesto, usa una opción local: los datos financieros no salen del equipo. Si eliges un servicio externo para una pregunta general, revisa qué se enviará y confirma solo si el texto es público o sintético. No hay proveedor predeterminado; las funciones financieras funcionan sin IA.
 
 La investigación web es independiente y requiere consentimiento por consulta. MCP requiere un cliente compatible y expone herramientas de lectura/simulación. Lee [privacidad](privacy.md), [IA local](local-ai.md), [búsqueda web](web-search.md) y [MCP](mcp.md) antes de activarlos.

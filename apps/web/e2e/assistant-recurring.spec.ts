@@ -5,7 +5,18 @@ test.beforeEach(async ({ request, page }) => {
   await page.clock.setFixedTime(new Date('2027-03-12T12:00:00Z'));
 });
 
-test('finds local patterns, exposes observed evidence and preserves the period on the source link', async ({ page }) => {
+test('finds local patterns and preserves the period and scope when opening small expenses', async ({ page, request }) => {
+  const scope = await request.put('http://127.0.0.1:3000/api/v1/preferences/accounts', {
+    data: { mode: 'selected', accountIds: ['synthetic-account-1'] },
+  });
+  expect(scope.ok()).toBe(true);
+  const smallExpenseCalls: string[] = [];
+  await page.route('**/api/v1/insights/small-expenses?*', (route) => {
+    const source = route.request();
+    expect(source.method()).toBe('GET');
+    smallExpenseCalls.push(new URL(source.url()).search);
+    return route.fulfill({ json: { data: { groups: [], limitations: [], truncatedGroupCount: 0 } } });
+  });
   await page.setViewportSize({ width: 320, height: 640 });
   let calls = 0;
   let external = 0;
@@ -21,7 +32,7 @@ test('finds local patterns, exposes observed evidence and preserves the period o
       currencyCode: 'EUR', occurrenceCount: 3, firstDate: '2026-12-03', lastDate: '2027-02-03',
       dates: ['2026-12-03', '2027-01-03', '2027-02-03'], meanAbsoluteAmountMinor: 2300,
       estimatedIntervalDays: 31, refundsExcluded: 1,
-    }], sourceRecords: 5, accountScope: { label: 'Cuentas sintéticas', accountIds: ['demo'], accountNames: ['Cuenta prueba'] } } });
+    }], sourceRecords: 5, accountScope: { label: 'Cuentas seleccionadas: Cuenta sintética', accountIds: ['demo'], accountNames: ['Cuenta prueba'] } } });
   });
   await page.goto('/assistant');
   const panel = page.getByRole('region', { name: 'Revisar cargos recurrentes' });
@@ -41,6 +52,22 @@ test('finds local patterns, exposes observed evidence and preserves the period o
   expect(external).toBe(0);
   await expect(panel.getByRole('link', { name: 'Ver todos los movimientos del periodo' }))
     .toHaveAttribute('href', '/movements?startDate=2026-10-01&endDate=2027-03-12');
+  const summaryLink = panel.getByRole('link', { name: 'Ver pequeños gastos en Resumen' });
+  const query = '?startDate=2026-10-01&endDate=2027-03-12';
+  await expect(summaryLink).toHaveAttribute('href', '/' + query + '#pequenos-gastos');
+  expect(smallExpenseCalls).toEqual([]);
+  await summaryLink.press('Enter');
+  const heading = page.getByRole('heading', { name: 'Pequeños gastos que se acumulan' });
+  await expect(heading).toBeFocused();
+  const report = page.getByRole('article', { name: 'Pequeños gastos que se acumulan' });
+  await expect(report).toContainText('Cuentas seleccionadas: Cuenta sintética');
+  await expect(report).toContainText('No se han detectado pequeños gastos agrupables');
+  expect(smallExpenseCalls).toEqual([query]);
+  expect(external).toBe(0);
+  await page.reload();
+  await expect(heading).toBeVisible();
+  await expect(report).toContainText('No se han detectado pequeños gastos agrupables');
+  await expect(heading).not.toBeFocused();
 });
 
 test('distinguishes a service error, no data and insufficient patterns', async ({ page }) => {
@@ -56,7 +83,20 @@ test('distinguishes a service error, no data and insufficient patterns', async (
   records = 0;
   await panel.getByRole('button', { name: 'Volver a buscar' }).click();
   await expect(panel).toContainText('No hay movimientos en el periodo');
+  await expect(panel.getByRole('link', { name: 'Ver pequeños gastos en Resumen' })).toHaveCount(0);
   records = 2;
   await panel.getByRole('button', { name: 'Buscar posibles recurrencias' }).click();
   await expect(panel).toContainText('No se detectaron patrones suficientes');
+  await expect(panel.getByRole('link', { name: 'Ver pequeños gastos en Resumen' })).toBeVisible();
+});
+
+test('does not focus the small-expense section on a normal summary visit or invalid dated link', async ({ page }) => {
+  await page.route('**/api/v1/insights/small-expenses?*', (route) =>
+    route.fulfill({ json: { data: { groups: [], limitations: [], truncatedGroupCount: 0 } } }));
+  for (const href of ['/', '/?startDate=2027-02-31&endDate=2027-03-12#pequenos-gastos']) {
+    await page.goto(href);
+    const heading = page.getByRole('heading', { name: 'Pequeños gastos que se acumulan' });
+    await expect(heading).toBeVisible();
+    await expect(heading).not.toBeFocused();
+  }
 });

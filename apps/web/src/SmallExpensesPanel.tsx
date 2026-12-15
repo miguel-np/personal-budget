@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
-import { formatMoney as sharedFormatMoney } from './finance-format.js';
+import { formatCivilDate, formatMoney as sharedFormatMoney } from './finance-format.js';
+import { focusLinkedSmallExpenses } from './summary-expenses-link.js';
 
 interface SmallExpenseTrendBucket {
   readonly period: string;
@@ -67,6 +68,7 @@ interface SmallExpensesPanelProps {
   readonly startDate: string;
   readonly endDate: string;
   readonly accountScopeKey: string;
+  readonly accountScopeLabel: string;
   readonly reloadKey: number;
   readonly onOpenGroup: (group: SmallExpenseNavigationGroup) => void;
 }
@@ -74,11 +76,15 @@ function money(amountMinor: number, currency: string): string {
   return sharedFormatMoney(amountMinor, currency);
 }
 export function SmallExpensesPanel({
-  startDate, endDate, accountScopeKey, reloadKey, onOpenGroup,
+  startDate, endDate, accountScopeKey, accountScopeLabel, reloadKey, onOpenGroup,
 }: SmallExpensesPanelProps) {
   const [report, setReport] = useState<SmallExpenseReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (heading.current) focusLinkedSmallExpenses(heading.current, startDate, endDate);
+  }, [startDate, endDate]);
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
@@ -107,9 +113,10 @@ export function SmallExpensesPanel({
   return (
     <article className="panel small-expenses-panel" aria-labelledby="small-expenses-heading">
       <div className="panel-heading">
-        <div><p className="eyebrow">GASTO DE PEQUEÑO IMPORTE</p><h3 id="small-expenses-heading">Pequeños gastos que se acumulan</h3></div>
+        <div><p className="eyebrow">GASTO DE PEQUEÑO IMPORTE</p><h3 id="small-expenses-heading" tabIndex={-1} ref={heading}>Pequeños gastos que se acumulan</h3></div>
         <span className="muted-label">Umbral por cargo: ≤ 5 unidades principales</span>
       </div>
+      <p className="signal-note">Del {formatCivilDate(startDate)} al {formatCivilDate(endDate)} · {accountScopeLabel}.</p>
       <p className="signal-note">Agrupación por beneficiario, cuenta, categoría y divisa nativa. El gasto observado, los posibles reembolsos y las estimaciones recurrentes se mantienen separados; no se suman divisas incompatibles.</p>
       {loading ? <LoadingState message="Analizando los movimientos del periodo…" compact /> : null}
       {error ? <FeedbackMessage tone="error" title="Análisis no disponible">{error}</FeedbackMessage> : null}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { formatCivilDate, formatMoney } from './finance-format.js';
+import { smallExpensesLink } from './summary-expenses-link.js';
 import { spendingMovementsLink, type SpendingPeriod } from './assistant-spending.js';
 
 interface Candidate {
@@ -95,7 +96,11 @@ function RecurringResults({ result, period }: { result: RecurringResponse; perio
             </ul>
             {result.data.length > 8 ? <div><button type="button" className="button secondary" aria-disabled={limit >= result.data.length} onClick={() => setLimit((value) => Math.min(value + 8, result.data.length))}>{limit >= result.data.length ? 'Todos los patrones visibles' : 'Mostrar más patrones'}</button></div> : null}
           </>}
-      {result.sourceRecords > 0 ? <p className="assistant-spending-detail"><a href={spendingMovementsLink(period)}>Ver todos los movimientos del periodo</a></p> : null}
+      {result.sourceRecords > 0 ? <div className="assistant-spending-detail">
+        <p><a href={spendingMovementsLink(period)}>Ver todos los movimientos del periodo</a></p>
+        <p><a href={smallExpensesLink(period.startDate, period.endDate)}>Ver pequeños gastos en Resumen</a>.
+          {' '}Consulta los cargos de bajo importe y sus reembolsos, aunque no formen un patrón recurrente.</p>
+      </div> : null}
     </div>
   );
 }

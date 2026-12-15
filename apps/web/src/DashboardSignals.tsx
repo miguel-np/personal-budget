@@ -160,7 +160,7 @@ export function DashboardSignals({
         <article className="panel"><EmptyState title="Comparación no disponible" body="No se ha podido obtener el periodo anterior con el mismo ámbito. Los importes actuales se mantienen separados, sin estimar una variación." /></article>
       )}
 
-      <SmallExpensesPanel startDate={summary.startDate} endDate={summary.endDate} accountScopeKey={activeAccountScopeKey} reloadKey={reloadKey} onOpenGroup={(group) => onNavigate(group)} />
+      <SmallExpensesPanel startDate={summary.startDate} endDate={summary.endDate} accountScopeKey={activeAccountScopeKey} accountScopeLabel={accountScopeLabel} reloadKey={reloadKey} onOpenGroup={(group) => onNavigate(group)} />
 
       <div className="two-column">
         <article className="panel" aria-labelledby="account-signal-heading">
