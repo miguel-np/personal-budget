@@ -604,7 +604,13 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
         onCommit={() => void commitImport()}
         onCancel={() => {
           setRecords(null);
-          setMessage('Confirmación cancelada. No se han escrito movimientos.');
+          setPreviewAccountId('');
+          previewSourceOptions.current = undefined;
+          setResult(null);
+          setReconciliationPreviewReady(false);
+          setManualReviewAcknowledged(false);
+          setError('');
+          setMessage('Confirmación cancelada. Esta acción no ha enviado movimientos a Actual.');
         }}
       />
       <ImportOutcomeMessages result={result} message={message} error={error} />

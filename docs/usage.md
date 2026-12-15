@@ -47,7 +47,7 @@ Las operaciones que escriben en Actual requieren una acción explícita. Para im
 1. Exporta el fichero desde la web de tu banco; no entregues credenciales bancarias a Personal Budget.
 2. Abre la importación desde Movimientos y selecciona el fichero local.
 3. Revisa el resultado de la previsualización, los signos de importes, las fechas, las cuentas y los posibles duplicados.
-4. Corrige o cancela si hay datos incorrectos.
+4. Corrige o cancela si hay datos incorrectos. Si cancelas, puedes volver a previsualizar sin cargar el archivo ni configurar el mapeo de nuevo.
 5. Confirma solo cuando el conjunto sea correcto.
 
 Consulta [Movimientos e importaciones](transactions-and-imports.md) y [perfiles OFX](ofx-import.md) antes de importar un historial grande. Haz un backup previo.
