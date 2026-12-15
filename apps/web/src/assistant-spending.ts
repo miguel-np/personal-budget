@@ -29,6 +29,11 @@ export type SpendingComparison =
 
 function isoDate(date: Date): string { return date.toISOString().slice(0, 10); }
 
+export function localToday(): string {
+  const now = new Date();
+  return [String(now.getFullYear()).padStart(4, '0'), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
+}
+
 export function spendingPeriods(month: string, today: string): { current: SpendingPeriod; previous: SpendingPeriod } | null {
   if (!/^[1-9]\d{3}-(0[1-9]|1[0-2])$/u.test(month) || month <= '1000-01' || month > today.slice(0, 7)) return null;
   const year = Number(month.slice(0, 4));

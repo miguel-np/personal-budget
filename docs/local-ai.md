@@ -31,7 +31,7 @@ OpenAI recibe la pregunta confirmada como pública/sintética junto con directri
 
 La comparación guiada de gasto funciona sin un modelo y solo lee resúmenes locales de Actual Budget. Para un mes en curso compara el tramo común del mes elegido con el anterior; para dos meses cerrados, usa ambos meses naturales. Las diferencias son de gasto neto registrado, no certifican que el historial esté completo ni identifican la causa del cambio. También puedes abrir la revisión del mes elegido; no se genera hasta que la inicias en Revisión financiera.
 
-- Selecciona Ollama para análisis financiero: el chat valida pregunta, periodo y ámbito antes de consultar Actual.
+- Selecciona Ollama para análisis financiero: el chat valida pregunta, periodo y ámbito antes de consultar Actual. En el mes en curso usa los mismos días del mes anterior y acorta el corte si aquel mes tiene menos días. Para los meses cerrados usa ambos meses completos.
 - El backend calcula los agregados con finance-core y envía a Ollama un contexto compacto; no incluye descripciones, notas ni filas de movimientos.
 - Las cifras se presentan desde el backend. La respuesta del modelo es cualitativa.
 - El chat financiero no tiene tools, no navega, no puede leer ficheros/APIs, no dispone de permisos de escritura ni modifica Actual.

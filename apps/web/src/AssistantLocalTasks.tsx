@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
-import { compareSpending, spendingMovementsLink, spendingPeriods, type SpendingPeriod, type SpendingSummary } from './assistant-spending.js';
+import { compareSpending, localToday, spendingMovementsLink, spendingPeriods, type SpendingPeriod, type SpendingSummary } from './assistant-spending.js';
 import { AssistantBudgetTask } from './AssistantBudgetTask.js';
 import { AssistantGoalTask } from './AssistantGoalTask.js';
 import { AssistantRecurringTask } from './AssistantRecurringTask.js';
@@ -8,11 +8,6 @@ import { formatCivilDate, formatMoney } from './finance-format.js';
 import { reviewDestination } from './review-navigation.js';
 
 interface SpendingResult { readonly current: SpendingSummary; readonly previous: SpendingSummary }
-
-function localToday(): string {
-  const now = new Date();
-  return [String(now.getFullYear()).padStart(4, '0'), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
-}
 
 async function fetchSummary(period: SpendingPeriod, signal: AbortSignal): Promise<SpendingSummary> {
   const params = new URLSearchParams({ startDate: period.startDate, endDate: period.endDate });
