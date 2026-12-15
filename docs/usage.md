@@ -86,6 +86,8 @@ Una previsualización no escribe datos. Cuando una operación requiere confirmac
 
 En **Inteligencia financiera**, abre cada hallazgo y lee la regla, el periodo y la evidencia. Una variación no explica por sí sola su causa.
 
+Desde **Resumen > Qué merece tu atención** puedes abrir las señales más prioritarias o preparar una revisión. Si el periodo de Resumen pertenece a un solo mes y ese mes ya ha empezado, el acceso preselecciona ese mes; no genera la revisión automáticamente.
+
 En **Revisión financiera**, selecciona una revisión semanal o mensual y comprueba si el periodo está completo. La revisión se genera bajo demanda; no crea recordatorios ni tareas en segundo plano.
 
 ### 8. Objetivos y Patrimonio

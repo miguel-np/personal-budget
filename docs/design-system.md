@@ -62,7 +62,7 @@ La referencia viva es la propia aplicación; las capturas no sustituyen componen
 
 ## Piloto editorial del Resumen
 
-El Resumen usa una paleta marfil, petróleo y menta sin cambiar el tema del resto de la aplicación. La cifra principal se refiere al periodo seleccionado; la agenda de próximos cargos e ingresos conserva su propio horizonte. La barra de gasto y ahorro solo aparece cuando los importes permiten representar un reparto completo de ingresos. Las señales dan prioridad al título y a la acción, con periodo, ámbito y criterio disponibles al abrir su evidencia.
+El Resumen usa una paleta marfil, petróleo y menta sin cambiar el tema del resto de la aplicación. La cifra principal se refiere al periodo seleccionado; la agenda de próximos cargos e ingresos conserva su propio horizonte. La barra de gasto y ahorro solo aparece cuando los importes permiten representar un reparto completo de ingresos. El bloque de atención muestra hasta tres señales pendientes y distingue una falta de cobertura de un análisis sin señales. Cada señal prioriza el título y la acción, y conserva periodo, ámbito y criterio en su evidencia. El acceso a Revisión financiera prepara el mismo mes cuando el intervalo pertenece a un solo mes ya iniciado, sin generar la revisión al abrirlo.
 
 ## Movimientos y flujo de caja
 
