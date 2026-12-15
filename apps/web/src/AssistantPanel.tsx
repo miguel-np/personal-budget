@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { formatCivilDate, formatMoney as sharedFormatMoney } from './finance-format.js';
+import { localToday, spendingPeriods } from './assistant-spending.js';
 import { AssistantLocalTasks } from './AssistantLocalTasks.js';
 import { ExternalSendPreview } from './ExternalSendPreview.js';
 import { WebResearchPanel } from './WebResearchPanel.js';
@@ -52,24 +53,6 @@ interface AssistantStatus {
   openAiRequestLimitPerMinute?: number;
   openAiMaxConcurrentRequests?: number;
 }
-function currentMonth(): string {
-  const date = new Date();
-  return String(date.getFullYear()).padStart(4, '0') + '-' + String(date.getMonth() + 1).padStart(2, '0');
-}
-function validMonth(value: string): boolean {
-  return /^[1-9]\d{3}-(0[1-9]|1[0-2])$/u.test(value);
-}
-function periodForMonth(month: string) {
-  const parts = month.split('-');
-  const year = Number(parts[0]); const monthNumber = Number(parts[1]);
-  const endDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
-  return { startDate: month + '-01', endDate: month + '-' + String(endDay).padStart(2, '0') };
-}
-function previousMonth(month: string): string {
-  const parts = month.split('-');
-  const date = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 2, 1));
-  return String(date.getUTCFullYear()).padStart(4, '0') + '-' + String(date.getUTCMonth() + 1).padStart(2, '0');
-}
 function money(value: number, currency: string): string { return sharedFormatMoney(value, currency); }
 async function jsonResponse<T>(response: Response): Promise<T> {
   const payload = await response.json() as T & { error?: { message?: string } };
@@ -101,11 +84,11 @@ function assistantRequestBody(
   provider: ProviderId,
   model: string,
   question: string,
-  month: string,
-): Record<string, unknown> {
+  periods: ReturnType<typeof spendingPeriods>,
+): Record<string, unknown> | null {
   if (provider === 'openai') return { provider, model, publicDataConfirmed: true, question };
-  const current = periodForMonth(month);
-  const previous = periodForMonth(previousMonth(month));
+  if (!periods) return null;
+  const { current, previous } = periods;
   return {
     provider, model, question,
     startDate: current.startDate,
@@ -199,13 +182,19 @@ function ModelCapabilities({ model }: { model: ProviderModel }) {
   );
 }
 
-function OllamaGuidance({ month, onMonthChange }: { month: string; onMonthChange: (value: string) => void }) {
+function OllamaGuidance({ month, today, periods, onMonthChange }: {
+  month: string; today: string; periods: ReturnType<typeof spendingPeriods>; onMonthChange: (value: string) => void;
+}) {
+  const cutoff = periods && month === today.slice(0, 7) ? Number(periods.current.endDate.slice(8)) : null;
   return (
     <>
       <p className="assistant-privacy-note">La consulta usa en local solo los datos financieros necesarios de las <a href="#account-scope-heading" onClick={() => document.getElementById('account-scope-heading')?.focus()}>cuentas del análisis</a>. No se envían a proveedores externos.</p>
       <label className="field-label">Mes a analizar
-        <input type="month" value={month} onChange={(event) => onMonthChange(event.currentTarget.value)} required />
+        <input type="month" min="1000-02" max={today.slice(0, 7)} aria-describedby="assistant-local-month-help" value={month} onChange={(event) => onMonthChange(event.currentTarget.value)} required />
       </label>
+      <p className="assistant-question-hint" id="assistant-local-month-help">{cutoff
+        ? 'Mes en curso: se comparan los mismos días en ambos meses, hasta el ' + cutoff + '.'
+        : 'Elige el mes en curso o un mes anterior. Los meses cerrados se comparan completos.'}</p>
     </>
   );
 }
@@ -269,17 +258,17 @@ function ProviderAvailability({ status, error, onRetry }: {
   return null;
 }
 
-function canSend({ busy, provider, model, ready, question, month, publicDataConfirmed }: {
+function canSend({ busy, provider, model, ready, question, periods, publicDataConfirmed }: {
   busy: boolean;
   provider: ProviderId | '';
   model: string;
   ready: boolean;
   question: string;
-  month: string;
+  periods: ReturnType<typeof spendingPeriods>;
   publicDataConfirmed: boolean;
 }): boolean {
   if (busy || !provider || !model || !ready || !question.trim()) return false;
-  return provider === 'openai' ? publicDataConfirmed : validMonth(month);
+  return provider === 'openai' ? publicDataConfirmed : periods !== null;
 }
 
 function AssistantForm(props: {
@@ -289,6 +278,8 @@ function AssistantForm(props: {
   selectedModel: ProviderModel | undefined;
   model: string;
   month: string;
+  today: string;
+  periods: ReturnType<typeof spendingPeriods>;
   question: string;
   publicDataConfirmed: boolean;
   busy: boolean;
@@ -317,7 +308,7 @@ function AssistantForm(props: {
           </div>
           {props.provider === 'openai' ? <p className="assistant-privacy-note">Consulta externa para preguntas públicas. El borrador local no se copia en este campo.</p> : null}
           {props.selectedModel ? <ModelCapabilities model={props.selectedModel} /> : null}
-          {props.provider === 'ollama' ? <OllamaGuidance month={props.month} onMonthChange={props.onMonthChange} /> : null}
+          {props.provider === 'ollama' ? <OllamaGuidance month={props.month} today={props.today} periods={props.periods} onMonthChange={props.onMonthChange} /> : null}
           <label className="field-label">Pregunta
             <textarea value={props.question} onChange={(event) => props.onQuestionChange(event.currentTarget.value)}
               aria-describedby="assistant-question-hint" maxLength={2_000} rows={3} required />
@@ -431,7 +422,9 @@ function AssistantResults({ answer, currency, headingRef }: { answer: AssistantR
 }
 
 export function AssistantPanel({ currency, scopeRevision }: { currency: string; scopeRevision: number }) {
-  const [month, setMonth] = useState(currentMonth);
+  const today = localToday();
+  const [month, setMonth] = useState(() => today.slice(0, 7));
+  const periods = spendingPeriods(month, today);
   const [drafts, setDrafts] = useState<Drafts>({ local: '', external: '' });
   const [provider, setProvider] = useState<ProviderId | ''>('');
   const [model, setModel] = useState('');
@@ -488,13 +481,15 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!provider || !canSend({ busy, provider, model, ready, question, month, publicDataConfirmed })) return;
+    const selectedPeriods = spendingPeriods(month, localToday());
+    if (!provider || !canSend({ busy, provider, model, ready, question, periods: selectedPeriods, publicDataConfirmed })) return;
+    const body = assistantRequestBody(provider, model, question.trim(), selectedPeriods);
+    if (!body) return;
     setBusy(true);
     setPublicDataConfirmed(false);
     setError('');
     setAnswer(null);
     try {
-      const body = assistantRequestBody(provider, model, question.trim(), month);
       const response = await fetch('/api/v1/assistant/chat', {
         method: 'POST',
         headers: { 'content-type': 'application/json', Accept: 'application/json' },
@@ -545,7 +540,7 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
       <AssistantLocalTasks key={scopeRevision} />
       <AssistantForm
         status={status} provider={provider} selectedProvider={selectedProvider} selectedModel={selectedModel}
-        model={model} month={month} question={question} publicDataConfirmed={publicDataConfirmed}
+        model={model} month={month} today={today} periods={periods} question={question} publicDataConfirmed={publicDataConfirmed}
         busy={busy} ready={ready} error={error} statusError={statusError} onRetry={retryProviders} onSubmit={submit}
         onProviderChange={changeProvider} onModelChange={changeModel}
         onMonthChange={changeMonth} onQuestionChange={changeQuestion} onConfirm={setPublicDataConfirmed}

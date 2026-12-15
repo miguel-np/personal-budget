@@ -16,6 +16,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- El chat local compara los mismos días al analizar el mes en curso; los meses cerrados se siguen comparando completos.
 - Los editores de cargos capitalizados y cambios programados de APR conservan el foco del teclado al añadir o quitar filas.
 
 ## [0.1.0] - 2026-12-15

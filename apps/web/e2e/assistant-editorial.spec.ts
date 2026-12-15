@@ -112,3 +112,39 @@ test('changing fiscal context resets the one-use external search consent', async
   await expect(confirmation).not.toBeChecked();
   await expect(page.getByRole('button', { name: 'Buscar y sintetizar fuentes' })).toBeDisabled();
 });
+
+test('local chat compares the same elapsed days without accepting future months', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.clock.setFixedTime(new Date(2026, 2, 31, 12));
+  const requests: Record<string, unknown>[] = [];
+  await page.route('**/api/v1/assistant/status', (route) => route.fulfill({ json: providers }));
+  await page.route('**/api/v1/assistant/chat', (route) => {
+    requests.push(route.request().postDataJSON());
+    return route.fulfill({ json: { data: { provider: 'ollama', model: 'local-synthetic', answer: 'Respuesta sintética.' } } });
+  });
+  await page.goto('/assistant');
+  await page.getByLabel('Proveedor de IA').selectOption('ollama');
+  await page.getByLabel('Modelo').selectOption('local-synthetic');
+  const month = page.getByLabel('Mes a analizar');
+  await page.getByRole('textbox', { name: 'Pregunta', exact: true }).fill('¿Cuánto ahorré?');
+  const send = page.getByRole('button', { name: 'Consultar en local' });
+  await send.press('Enter');
+  await expect.poll(() => requests.length).toBe(1);
+  expect(requests[0]).toMatchObject({
+    startDate: '2026-03-01', endDate: '2026-03-28',
+    previousStartDate: '2026-02-01', previousEndDate: '2026-02-28',
+  });
+  await expect(month).toHaveAccessibleDescription('Mes en curso: se comparan los mismos días en ambos meses, hasta el 28.');
+  await month.fill('2026-04');
+  await expect(send).toBeDisabled();
+  await send.press('Enter');
+  expect(requests).toHaveLength(1);
+  await month.fill('2026-02');
+  await send.press('Enter');
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[1]).toMatchObject({
+    startDate: '2026-02-01', endDate: '2026-02-28',
+    previousStartDate: '2026-01-01', previousEndDate: '2026-01-31',
+  });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
