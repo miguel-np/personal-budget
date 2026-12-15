@@ -125,9 +125,9 @@ Permite crear y mantener objetivos, supuestos de ingresos/gastos, aportaciones d
 
 ### 11. Asistente
 
-**Para qué sirve:** pedir una explicación de resultados financieros a un modelo local o hacer una consulta general a un servicio externo habilitado.
+**Para qué sirve:** entender en qué cambió el gasto o abrir la revisión del mes sin IA, pedir una explicación de resultados financieros a un modelo local o hacer una consulta general a un servicio externo habilitado.
 
-**Cómo utilizarlo:** abre **Asistente** y elige proveedor y modelo entre las opciones configuradas para esa consulta. No hay proveedor predeterminado ni cambio automático si falla. Consulta la [configuración de IA](local-ai.md) para ver las opciones disponibles y sus requisitos.
+**Cómo utilizarlo:** en **Asistente**, elige un mes en «¿En qué cambió mi gasto?» y pulsa «Comparar gasto». Verás los periodos y las cuentas, las categorías que más cambiaron y enlaces a los movimientos de cada periodo. «Abrir revisión mensual» lleva al mes elegido sin generar la revisión por ti. Para consultar a un modelo, elige proveedor y modelo entre las opciones configuradas para esa consulta. No hay proveedor predeterminado ni cambio automático si falla. Consulta la [configuración de IA](local-ai.md) para ver las opciones disponibles y sus requisitos.
 
 **Límites:** las cifras las calcula la aplicación. Los datos financieros se quedan en local; una consulta externa requiere confirmar el texto público o sintético que se enviará. El asistente no modifica Actual, no lee ficheros y no navega por su cuenta. La búsqueda web es un flujo separado. Puedes usar las funciones financieras sin IA.
 
