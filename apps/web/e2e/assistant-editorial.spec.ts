@@ -170,3 +170,51 @@ test('local chat explains why comparison is unavailable without treating missing
   await expect(page.getByRole('heading', { name: 'Importes calculados por la aplicación' })).toBeVisible();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+for (const state of ['empty', 'unconverted', 'partial', 'observed-zero'] as const) {
+  test('local chat distinguishes primary coverage: ' + state, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    const transactionCount = state === 'empty' ? 0 : state === 'partial' ? 2 : 1;
+    const unconvertedTransactionCount = state === 'unconverted' || state === 'partial' ? 1 : 0;
+    await page.route('**/api/v1/assistant/status', (route) => route.fulfill({ json: providers }));
+    await page.route('**/api/v1/assistant/chat', (route) => route.fulfill({ json: { data: {
+      provider: 'ollama', model: 'local-synthetic', answer: 'Explicación sintética.',
+      summary: { currency: 'EUR', startDate: '2026-09-01', endDate: '2026-09-30',
+        incomeMinor: state === 'observed-zero' || state === 'partial' ? 75000 : 0,
+        expenseMinor: 0, savingsMinor: state === 'observed-zero' || state === 'partial' ? 75000 : 0,
+        savingsRatePercent: state === 'observed-zero' || state === 'partial' ? 100 : null,
+        transactionCount, excludedTransferCount: 0, unconvertedTransactionCount, warnings: [], expensesByCategory: [] },
+    } } }));
+    await page.goto('/assistant');
+    await page.getByLabel('Proveedor de IA').selectOption('ollama');
+    await page.getByLabel('Modelo').selectOption('local-synthetic');
+    await page.getByRole('textbox', { name: 'Pregunta', exact: true }).fill('¿Qué gastos registré?');
+    await page.getByRole('button', { name: 'Consultar en local' }).press('Enter');
+    await expect(page.getByRole('heading', { name: 'Explicación local' })).toBeFocused();
+    await page.getByRole('link', { name: 'Ver importes calculados' }).press('Enter');
+    const panel = page.getByRole('region', { name: 'Importes calculados por la aplicación' });
+    await expect(panel.getByRole('heading', { name: 'Importes calculados por la aplicación' })).toBeFocused();
+    const figures = panel.locator('.assistant-stats');
+    if (state === 'empty' || state === 'unconverted') {
+      await expect(figures).toHaveCount(0);
+      await expect(page.getByRole('heading', { name: 'Gastos por categoría' })).toHaveCount(0);
+      await expect(panel.getByRole('heading', {
+        name: state === 'empty' ? 'No hay ingresos ni gastos registrados' : 'No hay importes consolidados',
+      })).toBeVisible();
+    } else {
+      await expect(figures.getByText('0,00 €', { exact: true })).toBeVisible();
+    }
+    await expect(panel.getByText('Importes parciales', { exact: true })).toHaveCount(state === 'partial' ? 1 : 0);
+    const recovery = panel.getByRole('link', { name: 'Revisar divisas y conversiones' });
+    if (unconvertedTransactionCount) {
+      await expect(recovery).toHaveAttribute('href', '/settings#settings-currency');
+    } else {
+      await expect(recovery).toHaveCount(0);
+    }
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    if (state === 'partial') {
+      await recovery.press('Enter');
+      await expect(page.getByRole('heading', { name: 'Divisa de análisis y conversiones' })).toBeFocused();
+    }
+  });
+}
