@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { formatCivilDate, formatMoney as sharedFormatMoney } from './finance-format.js';
 import { localToday, spendingPeriods } from './assistant-spending.js';
 import { EmptyState } from './AsyncStates.js';
@@ -66,6 +66,18 @@ async function jsonResponse<T>(response: Response): Promise<T> {
   if (!response.ok) throw new Error(payload.error?.message || 'El proveedor seleccionado no está disponible.');
   return payload;
 }
+async function requestAssistant(body: Record<string, unknown>, provider: ProviderId, signal?: AbortSignal) {
+  const response = await fetch('/api/v1/assistant/chat', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(body),
+    ...(signal ? { signal } : {}),
+  });
+  const payload = await jsonResponse<AssistantResponse>(response);
+  if (!payload.data || payload.data.provider !== provider) throw new Error('El proveedor no devolvió una respuesta válida.');
+  return payload.data;
+}
+
 function providerStatusLabel(status: ProviderStatus['status'], provider?: ProviderId): string {
   if (status === 'available') return provider === 'openai' ? 'Verificado en esta sesión' : 'Disponible';
   if (status === 'configured') return 'Configurado';
@@ -293,6 +305,7 @@ function AssistantForm(props: {
   ready: boolean;
   error: string;
   statusError: string;
+  localScopeChanged: boolean;
   onRetry: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onProviderChange: (value: string) => void;
@@ -334,6 +347,7 @@ function AssistantForm(props: {
           </button>
         </fieldset>
       </form>
+      {props.provider === 'ollama' && props.localScopeChanged ? <p className="form-alert" role="status">Cambió el ámbito del análisis. Vuelve a consultar en local para ver las cifras vigentes.</p> : null}
       {props.busy ? <p className="muted-copy" role="status">Esperando la respuesta del proveedor elegido…</p> : null}
       {props.error ? <p className="form-alert error" role="alert">{props.error}</p> : null}
     </article>
@@ -468,7 +482,11 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
   const [status, setStatus] = useState<AssistantStatus | null>(null);
   const [statusError, setStatusError] = useState('');
   const [statusRevision, setStatusRevision] = useState(0);
-  const [answer, setAnswer] = useState<AssistantResponse['data'] | null>(null);
+  const [result, setResult] = useState<{ data: NonNullable<AssistantResponse['data']>; revision: number | null } | null>(null);
+  const [localScopeChanged, setLocalScopeChanged] = useState(false);
+  const staleResult = result?.revision != null && result.revision !== scopeRevision;
+  const answer = staleResult ? null : result?.data ?? null;
+  const localRequest = useRef<{ revision: number; controller: AbortController } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const answerHeading = useRef<HTMLHeadingElement>(null);
@@ -484,6 +502,22 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
       });
     return () => controller.abort();
   }, [statusRevision]);
+
+  useLayoutEffect(() => {
+    const active = localRequest.current;
+    const staleRequest = active && active.revision !== scopeRevision;
+    if (staleRequest) {
+      localRequest.current = null;
+      active.controller.abort();
+      setBusy(false);
+    }
+    if (!staleRequest && !staleResult) return;
+    if (staleResult) setResult(null);
+    shouldFocus.current = false;
+    setError('');
+    setLocalScopeChanged(true);
+  }, [scopeRevision, staleResult]);
+  useEffect(() => () => localRequest.current?.controller.abort(), []);
 
   useEffect(() => {
     if (!answer || !shouldFocus.current) return;
@@ -505,13 +539,13 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
   function changeQuestion(value: string) {
     setDrafts((previous) => ({ ...previous, [draftKey]: value }));
     setPublicDataConfirmed(false);
-    setAnswer(null);
+    setResult(null);
     setError('');
   }
 
   function changeMonth(value: string) {
     setMonth(value);
-    setAnswer(null);
+    setResult(null);
     setError('');
   }
 
@@ -521,24 +555,27 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
     if (!provider || !canSend({ busy, provider, model, ready, question, periods: selectedPeriods, publicDataConfirmed })) return;
     const body = assistantRequestBody(provider, model, question.trim(), selectedPeriods);
     if (!body) return;
+    const local = provider === 'ollama' ? { revision: scopeRevision, controller: new AbortController() } : null;
+    if (local) {
+      localRequest.current = local;
+      setLocalScopeChanged(false);
+    }
     setBusy(true);
     setPublicDataConfirmed(false);
     setError('');
-    setAnswer(null);
+    setResult(null);
     try {
-      const response = await fetch('/api/v1/assistant/chat', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify(body),
-      });
-      const payload = await jsonResponse<AssistantResponse>(response);
-      if (!payload.data || payload.data.provider !== provider) throw new Error('El proveedor no devolvió una respuesta válida.');
+      const data = await requestAssistant(body, provider, local?.controller.signal);
+      if (local?.controller.signal.aborted) return;
       shouldFocus.current = document.activeElement === document.body || Boolean(document.activeElement?.closest('.assistant-composer'));
-      setAnswer(payload.data);
+      setResult({ data, revision: local?.revision ?? null });
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'No se pudo completar la consulta.');
+      if (!local?.controller.signal.aborted) setError(caught instanceof Error ? caught.message : 'No se pudo completar la consulta.');
     } finally {
-      setBusy(false);
+      if (!local || localRequest.current === local) {
+        localRequest.current = null;
+        setBusy(false);
+      }
     }
   }
 
@@ -546,14 +583,14 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
     setProvider(value === 'ollama' || value === 'openai' ? value : '');
     setModel('');
     setPublicDataConfirmed(false);
-    setAnswer(null);
+    setResult(null);
     setError('');
   }
 
   function changeModel(value: string) {
     setModel(value);
     setPublicDataConfirmed(false);
-    setAnswer(null);
+    setResult(null);
     setError('');
   }
 
@@ -578,7 +615,7 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
       <AssistantForm
         status={status} provider={provider} selectedProvider={selectedProvider} selectedModel={selectedModel}
         model={model} month={month} today={today} periods={periods} question={question} publicDataConfirmed={publicDataConfirmed}
-        busy={busy} ready={ready} error={error} statusError={statusError} onRetry={retryProviders} onSubmit={submit}
+        busy={busy} ready={ready} error={error} statusError={statusError} localScopeChanged={localScopeChanged} onRetry={retryProviders} onSubmit={submit}
         onProviderChange={changeProvider} onModelChange={changeModel}
         onMonthChange={changeMonth} onQuestionChange={changeQuestion} onConfirm={setPublicDataConfirmed}
       />
