@@ -10,7 +10,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: security-${{ github.event.pull_request.number || (github.event_name == 'push' && github.run_id) || github.ref }}
+  group: security-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
   dependency-and-secret-scan:
