@@ -24,3 +24,17 @@ export function compareCategoryCpi(input: CpiComparisonInput) {
   return [nominalPercent, indexPercent, adjustedPercent].every(Number.isFinite)
     ? { nominalPercent, indexPercent, adjustedPercent } : null;
 }
+
+/** Average the observed index levels of exactly the requested months, without rounding or imputation. */
+export function meanMonthlyCpi(months: readonly string[], observations: readonly { period: string; value: number | null }[]): number | null {
+  const values = new Map<string, number>();
+  const requested = new Set(months);
+  for (const { period, value } of observations) {
+    if (!requested.has(period)) continue;
+    if (values.has(period) || !isPositiveIndex(value)) return null;
+    values.set(period, value);
+  }
+  if (!months.length || requested.size !== months.length || values.size !== months.length) return null;
+  const mean = months.reduce((sum, month) => sum + values.get(month)! / months.length, 0);
+  return isPositiveIndex(mean) ? mean : null;
+}

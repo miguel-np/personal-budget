@@ -1,4 +1,4 @@
-import { calculateSummary, compareCategoryCpi, normalizeTransactions } from '@personal-budget/finance-core';
+import { calculateSummary, compareCategoryCpi, meanMonthlyCpi, normalizeTransactions } from '@personal-budget/finance-core';
 import type { BudgetCategory, BudgetTransaction } from '@personal-budget/finance-core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
@@ -10,6 +10,7 @@ const selection = z.object({
   categoryId: z.string().trim().min(1).max(128),
   month: z.string().regex(/^[2-9]\d{3}-(0[1-9]|1[0-2])$/u),
   confirmed: z.literal(true),
+  comparison: z.enum(['month', 'twelve-months']).default('month'),
 }).strict();
 
 type Dependencies = Pick<BudgetInsightsRoutesDependencies,
@@ -22,11 +23,23 @@ function monthBounds(month: string) {
   return { startDate: month + '-01', endDate: end.toISOString().slice(0, 10) };
 }
 
-function categorySpending(transactions: readonly BudgetTransaction[], category: BudgetCategory, month: string) {
-  const entries = normalizeTransactions(transactions).filter((entry) => entry.categoryId === category.id &&
-    !entry.isTransfer && !entry.transferId && entry.date.slice(0, 7) === month);
-  if (!entries.length || entries.some((entry) => entry.currencyCode !== 'EUR')) return null;
-  const summary = calculateSummary(entries, [category], { ...monthBounds(month), currency: 'EUR' });
+function shiftMonth(month: string, offset: number): string {
+  return new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)) - 1 + offset, 1)).toISOString().slice(0, 7);
+}
+
+function comparisonWindow(endMonth: string, length: number) {
+  const months = Array.from({ length }, (_, i) => shiftMonth(endMonth, i - length + 1));
+  return { months, startDate: months[0]! + '-01', endDate: monthBounds(endMonth).endDate };
+}
+
+function categorySpending(transactions: readonly BudgetTransaction[], category: BudgetCategory, window: ReturnType<typeof comparisonWindow>) {
+  const entries = normalizeTransactions(transactions).filter((entry) => !entry.isTransfer && !entry.transferId &&
+    entry.date >= window.startDate && entry.date <= window.endDate);
+  const observedMonths = new Set(entries.map((entry) => entry.date.slice(0, 7)));
+  if (window.months.some((month) => !observedMonths.has(month))) return null;
+  const matching = entries.filter((entry) => entry.categoryId === category.id);
+  if (!matching.length || matching.some((entry) => entry.currencyCode !== 'EUR')) return null;
+  const summary = calculateSummary(matching, [category], { startDate: window.startDate, endDate: window.endDate, currency: 'EUR' });
   return summary.expenseMinor > 0 ? summary.expenseMinor : null;
 }
 
@@ -40,7 +53,7 @@ export function registerCategoryCpiRoute(app: FastifyInstance, dependencies: Dep
         timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit',
       }).format(now());
       if (parsed.month >= currentMonth) return { data: { status: 'incomplete-month' } };
-      return { data: await compareSelectedCategory(dependencies, gateway, parsed.categoryId, parsed.month) };
+      return { data: await compareSelectedCategory(dependencies, gateway, parsed.categoryId, parsed.month, parsed.comparison) };
     } catch (error) {
       const normalized = dependencies.sanitizedErrorResponse(error);
       return reply.code(normalized.statusCode).send(normalized.body);
@@ -49,30 +62,32 @@ export function registerCategoryCpiRoute(app: FastifyInstance, dependencies: Dep
 }
 
 async function compareSelectedCategory(dependencies: Dependencies, gateway: Pick<EconomicDataGateway, 'getSeries'>,
-  categoryId: string, month: string) {
+  categoryId: string, month: string, comparison: 'month' | 'twelve-months') {
   const { repository, currencyPreferences, accountScopePreference, transactionsForAccounts } = dependencies;
-  const previousMonth = String(Number(month.slice(0, 4)) - 1) + month.slice(4);
+  const previousMonth = shiftMonth(month, -12);
+  const length = comparison === 'twelve-months' ? 12 : 1;
+  const previous = comparisonWindow(previousMonth, length);
+  const current = comparisonWindow(month, length);
   const [accounts, categories, preference, currency] = await Promise.all([
     repository.listAccounts(), repository.listCategories(), accountScopePreference(), currencyPreferences(),
   ]);
   const category = categories.find((item) => item.id === categoryId && !item.isIncome);
   const { accounts: included, metadata } = resolveAccountScope(accounts, preference);
   if (!category || !included.length) return { status: 'missing-local' };
-  const expenses = await Promise.all([previousMonth, month].map(async (period) => {
-    const { startDate, endDate } = monthBounds(period);
-    return categorySpending(await transactionsForAccounts(included, startDate, endDate, currency), category, period);
-  }));
+  const expenses = await Promise.all([previous, current].map(async (window) =>
+    categorySpending(await transactionsForAccounts(included, window.startDate, window.endDate, currency), category, window)));
   const [previousExpenseMinor, currentExpenseMinor] = expenses;
   if (!previousExpenseMinor || !currentExpenseMinor) return { status: 'missing-local' };
   const source = await gateway.getSeries('ine-cpi-food');
   if (source.status === 'stale') return { status: 'stale-source' };
   if (source.status !== 'fresh') return { status: 'missing-source' };
-  const previousIndex = source.observations.find((row) => row.period === previousMonth)?.value ?? null;
-  const currentIndex = source.observations.find((row) => row.period === month)?.value ?? null;
+  const previousIndex = meanMonthlyCpi(previous.months, source.observations);
+  const currentIndex = meanMonthlyCpi(current.months, source.observations);
   const result = compareCategoryCpi({ previousExpenseMinor, currentExpenseMinor, previousIndex, currentIndex });
   if (!result) return { status: 'missing-source' };
   return {
     status: 'ready', ...result, month, previousMonth, currency: 'EUR', category: category.name,
+    comparison, previousStartMonth: previous.months[0], currentStartMonth: current.months[0],
     scopeLabel: metadata.label, previousExpenseMinor, currentExpenseMinor, previousIndex, currentIndex,
     series: source.series, downloadedAt: source.downloadedAt, checkedAt: source.checkedAt,
   };

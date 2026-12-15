@@ -4,6 +4,9 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ## [Unreleased]
 
+### Cambiado
+- El comparador del IPC de alimentación permite contrastar dos periodos completos de doce meses.
+
 ### Añadido
 - El Asistente permite revisar un objetivo de ahorro activo, separando el ahorro registrado de la estimación, sin modificarlo.
 

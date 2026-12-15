@@ -76,6 +76,40 @@ describe('category CPI route', () => {
     ]);
   });
 
+  it('uses complete adjacent twelve-month windows and only averages matching public months', async () => {
+    const { post, getSeries, transactionsForAccounts } = setup();
+    const months = Array.from({ length: 24 }, (_, i) => new Date(Date.UTC(2024, 11 + i, 1)).toISOString().slice(0, 7));
+    transactionsForAccounts.mockImplementation(async (_, start, end) => months
+      .map((month) => month + '-01').filter((date) => date >= start && date <= end)
+      .map((date, i) => ({
+        id: date, account: 'private-account', currencyCode: 'EUR', date,
+        category: i === 0 ? 'private-category' : 'other',
+        amount: start.startsWith('2024') ? -100 : -120,
+      })));
+    const data = await getSeries.getMockImplementation()!();
+    getSeries.mockResolvedValue({ ...data, observations: months.map((period, i) => ({
+      period, value: i < 12 ? 90 + i : 94 + i, publicationDate: null, revision: 'unknown',
+    })) });
+    const payload = { ...options, comparison: 'twelve-months' };
+    expect((await post(payload)).json().data).toMatchObject({
+      status: 'ready', comparison: 'twelve-months', previousStartMonth: '2024-12', currentStartMonth: '2025-12',
+      previousExpenseMinor: 100, currentExpenseMinor: 120, previousIndex: 95.5, currentIndex: 111.5,
+    });
+    expect(transactionsForAccounts.mock.calls.map((call) => call.slice(1, 3))).toEqual([
+      ['2024-12-01', '2025-11-30'], ['2025-12-01', '2026-11-30'],
+    ]);
+    expect(getSeries.mock.calls).toEqual([['ine-cpi-food']]);
+    getSeries.mockClear();
+    const allTransactions = transactionsForAccounts.getMockImplementation()!;
+    transactionsForAccounts.mockImplementationOnce(async (accounts, start, end) => (
+      await allTransactions(accounts, start, end)
+    ).filter((transaction) => transaction.date !== '2025-01-01'));
+    expect((await post(payload)).json().data.status).toBe('missing-local');
+    expect(getSeries).not.toHaveBeenCalled();
+    getSeries.mockResolvedValue(data);
+    expect((await post(payload)).json().data.status).toBe('missing-source');
+  });
+
   it.each([['stale', 'stale-source'], ['missing-index', 'missing-source']] as const)('abstains on %s', async (mode, expected) => {
     const { post } = setup(mode);
     expect((await post(options)).json().data).toEqual({ status: expected });
