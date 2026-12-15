@@ -42,6 +42,7 @@ test('tab-delimited CSV can be mapped and previewed without writing', async ({ p
 });
 
 test('CSV duplicate and invalid rows require explicit choices before read-only preview', async ({ page, request }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/movements');
   await page.getByRole('button', { name: /Importar CSV/ }).click();
   await page.getByLabel('Archivo CSV u OFX').setInputFiles({
@@ -77,8 +78,17 @@ test('CSV duplicate and invalid rows require explicit choices before read-only p
   expect(state.lastImportPreview.records).toHaveLength(1);
   expect(state.lastImportPreview.records[0].imported_id).toMatch(/^personal-budget-csv:[a-f0-9]{64}:copy:1$/);
 
-  await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).press('Enter');
+  const preview = page.getByRole('button', { name: 'Validar y previsualizar' });
+  await expect.soft(preview).toBeFocused();
+  await expect(page.getByText('Confirmación cancelada.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Confirmar importación/ })).toHaveCount(0);
+  await expect.soft(page.locator('.form-alert').getByText(/^Previsualización:/)).toHaveCount(0);
+  await expect(page.locator('.csv-controls-top').getByLabel('Cuenta destino')).toHaveValue('synthetic-account-1');
+  await expect(diagnostics.getByRole('radio', { name: /Omitir las copias idénticas/ })).toBeChecked();
+  await expect(diagnostics.getByRole('checkbox', { name: /Confirmo importar solo las filas válidas/ })).toBeChecked();
   state = await (await request.get(fixtureApi + '/__test__/state')).json();
+  expect(state.importPreviewCount).toBe(1);
   expect(state.commitCount).toBe(0);
 });
 
@@ -112,6 +122,19 @@ test('partial Actual import result is retained and a second commit needs preview
   const stateAfterReconciliation = await (await request.get(fixtureApi + '/__test__/state')).json();
   expect(stateAfterReconciliation.importPreviewCount).toBe(2);
   expect(stateAfterReconciliation.commitCount).toBe(0);
+  await page.getByRole('button', { name: 'Cancelar', exact: true }).press('Enter');
+  const preview = page.getByRole('button', { name: 'Volver a previsualizar para conciliar' });
+  await expect(preview).toBeFocused();
+  await expect(page.getByText(/Último resultado parcial de Actual: 1 añadidos, 0 actualizados y 1 errores/)).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: /He revisado manualmente el resultado en Actual/ })).toHaveCount(0);
+  await expect(confirm).toHaveCount(0);
+  const stateAfterCancel = await (await request.get(fixtureApi + '/__test__/state')).json();
+  expect(stateAfterCancel.importPreviewCount).toBe(2);
+  expect(stateAfterCancel.commitCount).toBe(0);
+
+  await preview.press('Enter');
+  await expect(confirm).toBeDisabled();
+  await expect(page.getByRole('checkbox', { name: /He revisado manualmente el resultado en Actual/ })).not.toBeChecked();
 });
 
 test('lost commit response is treated as unknown and blocks blind resubmission', async ({ page, request }) => {
