@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
-import { compareSpending, localToday, observedSpendingDates, spendingMovementsLink, spendingPeriods, type SpendingPeriod, type SpendingSummary } from './assistant-spending.js';
+import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type RefObject } from 'react';
+import { compareSpending, localToday, observedSpendingDates, rememberSpendingReturn, spendingMovementsLink, spendingPeriods, spendingReturnHref, spendingReturnMonth, type SpendingPeriod, type SpendingSummary } from './assistant-spending.js';
 import { AssistantBudgetTask } from './AssistantBudgetTask.js';
 import { AssistantGoalTask } from './AssistantGoalTask.js';
 import { AssistantRecurringTask } from './AssistantRecurringTask.js';
@@ -28,9 +28,10 @@ function signedMoney(value: number, currency: string): string {
   return (value > 0 ? '+' : '') + formatMoney(value, currency);
 }
 
-function SpendingEvidence({ result, headingRef }: {
+function SpendingEvidence({ result, headingRef, onOpenSettings }: {
   result: SpendingResult;
   headingRef: RefObject<HTMLHeadingElement | null>;
+  onOpenSettings: (event: MouseEvent<HTMLAnchorElement>) => void;
 }) {
   const { current, previous } = result;
   const comparison = compareSpending(current, previous);
@@ -49,6 +50,12 @@ function SpendingEvidence({ result, headingRef }: {
             {comparison.deltaMinor === 0 ? <strong>El gasto neto registrado no cambió.</strong>
               : <>El gasto neto registrado fue <strong>{formatMoney(Math.abs(comparison.deltaMinor), current.currency)} {comparison.deltaMinor > 0 ? 'mayor' : 'menor'}</strong>.</>}
           </p>}
+      {comparison.state === 'unavailable' && comparison.recovery === 'currency-settings' ? (
+        <div>
+          <a className="button secondary" href={spendingReturnHref('settings', current.startDate.slice(0, 7))} onClick={onOpenSettings}>Revisar divisas y conversiones</a>
+          <p>Comprueba la divisa de la cuenta y los tipos de cambio conocidos. Después, vuelve al Asistente y compara de nuevo.</p>
+        </div>
+      ) : null}
       {sameContext ? <p className="assistant-financial-period">{current.accountScope.label} · {current.currency}</p> : null}
       <dl className="assistant-stats">
         {metrics.map(({ key, label, period, link }) => (
@@ -141,21 +148,32 @@ function DebtPlanningTask() {
 
 export function AssistantLocalTasks() {
   const today = localToday();
-  const [month, setMonth] = useState(today.slice(0, 7));
+  const [month, setMonth] = useState(() => spendingReturnMonth(window.location.search, today) ?? today.slice(0, 7));
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<SpendingResult | null>(null);
   const [error, setError] = useState(false);
   const controller = useRef<AbortController | null>(null);
   const panel = useRef<HTMLElement>(null);
   const resultHeading = useRef<HTMLHeadingElement>(null);
+  const spendingHeading = useRef<HTMLHeadingElement>(null);
   const focusResult = useRef(false);
   const periods = spendingPeriods(month, today);
 
   useEffect(() => () => controller.current?.abort(), []);
   useEffect(() => {
+    if (window.location.hash === '#assistant-spending-heading' && document.activeElement === document.body &&
+        spendingReturnMonth(window.location.search, today)) spendingHeading.current?.focus();
+  }, [today]);
+  useEffect(() => {
     if (result && focusResult.current) resultHeading.current?.focus();
     focusResult.current = false;
   }, [result]);
+
+  function openCurrencySettings(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    rememberSpendingReturn(month, today);
+    setResult(null);
+  }
 
   function changeMonth(value: string) {
     controller.current?.abort();
@@ -191,7 +209,7 @@ export function AssistantLocalTasks() {
     <>
       <section className="panel assistant-panel assistant-spending" aria-labelledby="assistant-spending-heading" ref={panel}>
         <div>
-          <h3 id="assistant-spending-heading" tabIndex={-1}>¿En qué cambió mi gasto?</h3>
+          <h3 id="assistant-spending-heading" ref={spendingHeading} tabIndex={-1}>¿En qué cambió mi gasto?</h3>
           <p>Compara con el mes anterior y descubre qué categorías explican la diferencia. No requiere IA ni envía datos fuera del equipo.</p>
         </div>
         <form className="assistant-spending-form" onSubmit={(event) => { void submit(event); }}>
@@ -208,7 +226,7 @@ export function AssistantLocalTasks() {
         </p>
         {busy ? <LoadingState compact message="Comparando el gasto registrado…" /> : null}
         {error ? <FeedbackMessage tone="error" title="No se pudo comparar el gasto">Comprueba que Actual Budget está disponible y vuelve a intentarlo.</FeedbackMessage> : null}
-        {result ? <SpendingEvidence result={result} headingRef={resultHeading} /> : null}
+        {result ? <SpendingEvidence result={result} headingRef={resultHeading} onOpenSettings={openCurrencySettings} /> : null}
       </section>
       <MonthlyReviewTask period={periods?.current} today={today} />
       <AssistantRecurringTask />

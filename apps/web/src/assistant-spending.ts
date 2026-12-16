@@ -27,7 +27,7 @@ interface SpendingCategoryChange extends SpendingCategory {
 }
 
 export type SpendingComparison =
-  | { readonly state: 'unavailable'; readonly reason: string; readonly onlyObserved?: 'current' | 'previous' }
+  | { readonly state: 'unavailable'; readonly reason: string; readonly onlyObserved?: 'current' | 'previous'; readonly recovery?: 'currency-settings' }
   | { readonly state: 'ready'; readonly deltaMinor: number; readonly changes: readonly SpendingCategoryChange[] };
 
 function isoDate(date: Date): string { return date.toISOString().slice(0, 10); }
@@ -53,6 +53,29 @@ export function spendingPeriods(month: string, today: string): { current: Spendi
     current: { startDate, endDate: month + '-' + lastComparableDay },
     previous: { startDate: previousStart, endDate: previousStart.slice(0, 8) + lastComparableDay },
   };
+}
+
+const spendingReturnParam = 'spendingMonth';
+
+export function spendingReturnMonth(search: string, today: string): string | null {
+  const values = new URLSearchParams(search).getAll(spendingReturnParam);
+  const month = values.length === 1 ? values[0] : undefined;
+  return month && spendingPeriods(month, today) ? month : null;
+}
+
+export function spendingReturnHref(target: 'assistant' | 'settings', month: string): string {
+  const query = new URLSearchParams({ [spendingReturnParam]: month });
+  return target === 'assistant'
+    ? '/assistant?' + query + '#assistant-spending-heading'
+    : '/settings?' + query + '#settings-currency';
+}
+
+export function rememberSpendingReturn(month: string, today: string): void {
+  if (!spendingPeriods(month, today)) return;
+  const url = new URL(window.location.href);
+  if (url.pathname.replace(/\/+$/u, '') !== '/assistant') return;
+  url.searchParams.set(spendingReturnParam, month);
+  window.history.replaceState(window.history.state, '', url);
 }
 
 function sameAccounts(current: SpendingSummary, previous: SpendingSummary) {
@@ -94,7 +117,13 @@ export function compareSpending(current: SpendingSummary, previous: SpendingSumm
   if (!sameAccounts(current, previous)) return unavailable('Los periodos no usan las mismas cuentas. Vuelve a comparar para aplicar el ámbito actual.');
   if (current.currency !== previous.currency) return unavailable('Los periodos no usan la misma divisa. Vuelve a comparar para aplicar la divisa actual.');
   if (current.unconvertedTransactionCount || previous.unconvertedTransactionCount) {
-    return unavailable('Falta la divisa o el cambio de algún movimiento. Revisa las conversiones antes de comparar.');
+    const counts = [current.unconvertedTransactionCount, previous.unconvertedTransactionCount];
+    const missingConversion = counts.some((count) => Number.isSafeInteger(count) && count > 0);
+    return {
+      state: 'unavailable',
+      reason: 'Falta la divisa o el cambio de algún movimiento. Revisa las conversiones antes de comparar.',
+      ...(missingConversion ? { recovery: 'currency-settings' } : {}),
+    };
   }
   if (current.transactionCount === 0 || previous.transactionCount === 0) {
     const onlyObserved = observedAlongsideMissing(current, previous) ? 'current'

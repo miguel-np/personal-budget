@@ -191,6 +191,8 @@ test('shows only verified recorded spending when the other month has no activity
     { current: 0, prior: null, key: 'Mes elegido', amount: /^Gasto neto registrado: 0,00\s*€$/u },
     { current: 26000, prior: null, otherScope: true },
     { current: 26000, prior: null, otherCurrency: true },
+    { current: 26000, prior: null, otherScope: true, unconverted: 1 },
+    { current: 26000, prior: null, otherCurrency: true, unconverted: 1 },
     { current: 26000, prior: null, unconverted: 1 },
     { current: null, prior: null },
     { current: 26000, prior: null, activity: 1.5 },
@@ -243,6 +245,98 @@ test('shows only verified recorded spending when the other month has no activity
       await expect(empty).toHaveCount(0);
     }
     await expect(result.getByText('Categorías que más cambiaron', { exact: true })).toHaveCount(0);
+    await expect(result.getByRole('link', { name: 'Revisar divisas y conversiones' })).toHaveCount(candidate.unconverted && !candidate.otherScope && !candidate.otherCurrency ? 1 : 0);
     expect(calls.sort()).toEqual(['GET:2027-02-01', 'GET:2027-03-01']);
+  }
+});
+
+test('opens currency settings by keyboard only when movements need conversion', async ({ page, context, request }) => {
+  const calls: string[] = [];
+  const writes: string[] = [];
+  const scopeUrl = fixture + '/api/v1/preferences/accounts';
+  const scope = { mode: 'selected', accountIds: ['synthetic-account-1'] };
+  const preset = await request.put(scopeUrl, { data: scope });
+  expect(preset.ok()).toBe(true);
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path === '/api/v1/assistant/chat' || (path.startsWith('/api/') && request.method() !== 'GET')) writes.push(path);
+  });
+  await page.route(query, async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const startDate = params.get('startDate');
+    const endDate = params.get('endDate');
+    calls.push(startDate + ':' + endDate);
+    return route.fulfill({ json: { data: {
+      startDate, endDate, currency: 'EUR', expenseMinor: 26000, transactionCount: 6,
+      unconvertedTransactionCount: startDate === '2026-11-01' ? 1 : 0,
+      accountScope: { accountIds: scope.accountIds, label: 'Cuentas seleccionadas: Cuenta sintética' },
+      expensesByCategory: [],
+    } } });
+  });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/assistant?source=fixture#assistant-spending-heading');
+  const guide = page.getByRole('region', { name: '¿En qué cambió mi gasto?' });
+  const month = guide.getByLabel('Mes a comparar');
+  await month.fill('2026-11');
+  await guide.getByRole('button', { name: 'Comparar gasto' }).press('Enter');
+  await expect(guide.getByRole('heading', { name: 'No se puede comparar el gasto' })).toBeFocused();
+  const recovery = guide.getByRole('link', { name: 'Revisar divisas y conversiones' });
+  const settingsHref = '/settings?spendingMonth=2026-11#settings-currency';
+  await expect(recovery).toHaveAttribute('href', settingsHref);
+  await page.keyboard.press('Tab');
+  await expect(recovery).toBeFocused();
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await recovery.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await expect(recovery).toBeInViewport({ ratio: 0.99 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+  const comparedPeriods = () => calls.filter((call) => /2026-(10|11)-01/u.test(call)).sort();
+  const expectedPeriods = ['2026-10-01:2026-10-31', '2026-11-01:2026-11-30'];
+  expect(comparedPeriods()).toEqual(expectedPeriods);
+  const [newTab] = await Promise.all([context.waitForEvent('page'), recovery.click({ modifiers: ['Control'] })]);
+  await newTab.waitForURL(settingsHref);
+  await expect(page).toHaveURL('/assistant?source=fixture#assistant-spending-heading');
+  await expect(recovery).toBeVisible();
+  await newTab.close();
+
+  await recovery.press('Enter');
+  await expect(page).toHaveURL(settingsHref);
+  const currencyHeading = page.getByRole('heading', { name: 'Divisa de análisis y conversiones' });
+  await expect(currencyHeading).toBeFocused();
+  expect(comparedPeriods()).toEqual(expectedPeriods);
+
+  await page.goBack();
+  await expect(page).toHaveURL('/assistant?source=fixture&spendingMonth=2026-11#assistant-spending-heading');
+  await expect(month).toHaveValue('2026-11');
+  await expect(guide.locator('.assistant-spending-result')).toHaveCount(0);
+  expect(comparedPeriods()).toEqual(expectedPeriods);
+
+  await page.goForward();
+  await expect(page).toHaveURL(settingsHref);
+  await expect(currencyHeading).toBeFocused();
+  const back = page.getByRole('link', { name: 'Volver a comparar gasto' });
+  await page.keyboard.press('Tab');
+  await expect(back).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL('/assistant?spendingMonth=2026-11#assistant-spending-heading');
+  await expect(guide.getByRole('heading', { name: '¿En qué cambió mi gasto?' })).toBeFocused();
+  await expect(month).toHaveValue('2026-11');
+  await expect(guide.locator('.assistant-spending-result')).toHaveCount(0);
+  expect(comparedPeriods()).toEqual(expectedPeriods);
+  expect((await (await request.get(scopeUrl)).json()).data).toMatchObject(scope);
+  expect(writes).toEqual([]);
+});
+
+test('ordinary navigation and invalid return months do not show a return action', async ({ page }) => {
+  for (const search of ['', '?spendingMonth=2026-13', '?spendingMonth=2099-01', '?spendingMonth=2026-10&spendingMonth=2026-11']) {
+    await page.goto('/settings' + search + '#settings-currency');
+    await expect(page.getByRole('heading', { name: 'Divisa de análisis y conversiones' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Volver a comparar gasto' })).toHaveCount(0);
+    await page.goto('/assistant' + search);
+    await expect(page.getByLabel('Mes a comparar')).toHaveValue('2027-03');
+    await expect(page.locator('.assistant-spending-result')).toHaveCount(0);
   }
 });
