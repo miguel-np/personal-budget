@@ -45,7 +45,15 @@ interface Compared {
     officialTableUrl: string; methodologyUrl: string; attribution: string; reuseTermsUrl: string;
   };
 }
-type UnavailableOutcome = { status: Exclude<Unavailable, 'missing-source'> } | { status: 'missing-source'; suggestedMonth?: string };
+const localReasonMessage = {
+  'selection-unavailable': 'No se encontró la categoría de gasto o no hay cuentas incluidas. Revisa las cuentas y la categoría elegida.',
+  'activity-missing': 'Falta actividad registrada en al menos un mes. Revisa el historial de las cuentas incluidas o elige otro mes cerrado.',
+  'non-eur': 'Algunos movimientos de la categoría no están registrados en euros o no tienen divisa conocida. Revisa la categoría y las cuentas incluidas.',
+  'positive-net-spend-missing': 'No consta gasto neto positivo de la categoría en ambos periodos. Revisa los cargos y abonos o elige otro mes cerrado.',
+} as const;
+type UnavailableOutcome = { status: Exclude<Unavailable, 'missing-source' | 'missing-local'> }
+  | { status: 'missing-source'; suggestedMonth?: string }
+  | { status: 'missing-local'; reason?: keyof typeof localReasonMessage };
 type Outcome = Compared | UnavailableOutcome;
 const unavailable: Record<Unavailable, string> = {
   'incomplete-month': 'Selecciona un mes natural ya cerrado.',
@@ -149,13 +157,15 @@ function CpiUnavailable({ outcome, comparison, selectMonth }: {
   outcome: UnavailableOutcome; comparison: Comparison; selectMonth: (month: string) => void;
 }) {
   const suggested = outcome.status === 'missing-source' ? outcome.suggestedMonth : undefined;
-  const message = comparison === 'twelve-months' && outcome.status === 'missing-local'
+  const localMessage = outcome.status === 'missing-local' && outcome.reason && Object.hasOwn(localReasonMessage, outcome.reason)
+    ? localReasonMessage[outcome.reason] : undefined;
+  const fallbackMessage = comparison === 'twelve-months' && outcome.status === 'missing-local'
     ? 'Faltan meses con actividad registrada en las cuentas incluidas o no consta gasto neto positivo y comparable en euros en ambos periodos. No se rellenan los meses ausentes con cero.'
     : unavailable[outcome.status];
   const monthLabel = suggested && formatMonth(suggested);
   return <FeedbackMessage tone="info" title="Sin comparación" action={suggested && monthLabel &&
     <button className="button secondary" type="button" onClick={() => selectMonth(suggested)}>Usar {monthLabel}</button>}>
-    {message}
+    {localMessage ?? fallbackMessage}
     {suggested ? <p>La serie del INE sí cubre el periodo que termina en {monthLabel}. Tu historial se comprobará al autorizar otra consulta.</p> : null}
   </FeedbackMessage>;
 }
