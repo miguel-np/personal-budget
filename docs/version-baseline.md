@@ -59,6 +59,6 @@ No puede garantizarse ausencia de vulnerabilidades para siempre. Las bases de av
 
 ## Tooling de CI y actualizaciones
 
-- [GitHub CodeQL Action v4.39.6](https://github.com/github/codeql-action/releases/tag/v4.39.6) se fija al commit `819595899d1cfe1cc8699600736abce75d59edb3`; las actualizaciones semanales de GitHub Actions se gestionan con Dependabot y deben conservar el pin SHA completo.
+- [GitHub CodeQL Action v4.39.7](https://github.com/github/codeql-action/releases/tag/v4.39.7) se fija al commit `536ab0cf61cdc964bbc218ac93b5274e7c297b2c`; las actualizaciones semanales de GitHub Actions se gestionan con Dependabot y deben conservar el pin SHA completo.
 - Dependabot revisa semanalmente npm workspaces y GitHub Actions. Agrupa actualizaciones patch/minor y major por separado; todas llegan como PR y deben superar la CI antes de integrarse.
 - La imagen de Actual no se actualiza con Dependabot. Usa el procedimiento de [actualización segura](safe-updates.md), con backup cifrado y preflight.
