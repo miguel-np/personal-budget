@@ -6,7 +6,7 @@ export type IncomeEstimate = {
   readonly firstMonthResult: number | null;
 };
 
-function parseEuros(raw: string): number | undefined {
+export function parseEuros(raw: string): number | undefined {
   const match = /^(\d{1,7})(?:[,.](\d{1,2}))?$/u.exec(raw.trim());
   if (!match) return undefined;
   return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));

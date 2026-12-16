@@ -93,3 +93,17 @@
   .income-scenario-toolbar { grid-template-columns: minmax(0, 1fr); justify-items: start; }
   .income-scenario-toolbar .field-label { width: 100%; min-width: 0; }
 }
+.income-validation > p, .income-validation .form-grid { max-width: 46rem; }
+.income-validation .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem 1rem; align-items: start; }
+.income-validation .form-grid > div, .income-validation .field-label { min-width: 0; }
+.income-validation .field-label input { min-block-size: var(--target-size); }
+.income-validation .field-label textarea { resize: vertical; }
+.income-validation-long { grid-column: 1 / -1; }
+.income-validation-help { font-size: .875rem; margin-block: .35rem 0; }
+.income-validation-help:not(.warning-text), #income-validation-privacy { color: var(--cash-muted); }
+.income-validation .warning-text { color: var(--warning); }
+.income-validation [aria-invalid="true"] { border-color: var(--warning); }
+#income-validation-privacy { margin-block: 0 .65rem; }
+@media (max-width: 36rem) {
+  .income-validation .form-grid { grid-template-columns: minmax(0, 1fr); }
+}
