@@ -5,7 +5,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Añadido
-- Planificación permite simular una idea de ingresos extra sin guardarla ni incorporarla al presupuesto.
+- Planificación permite simular y comparar hasta cinco ideas de ingresos extra sin guardarlas ni incorporarlas al presupuesto.
 
 ### Cambiado
 - El comparador del IPC admite el gas natural de la vivienda principal si se registra en una categoría separada de otros suministros.
