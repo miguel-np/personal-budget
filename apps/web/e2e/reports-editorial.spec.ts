@@ -171,3 +171,52 @@ test('report identifies an open calendar interval without changing selected date
   await exportPanel.getByRole('button', { name: 'Preparar exportación del informe' }).press('Enter');
   await expect(preview.getByText(note)).toHaveCount(0);
 });
+
+test('opening a finding in Reports preserves its dates on reload and direct navigation', async ({ context, page, request }) => {
+  const instant = new Date('2026-12-14T12:00:00Z');
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.clock.setFixedTime(instant);
+  const scope = await request.put(fixture + '/api/v1/preferences/accounts', {
+    data: { mode: 'selected', accountIds: ['synthetic-account-1'] },
+  });
+  expect(scope.ok()).toBe(true);
+  await page.route('**/api/v1/reviews/periodic', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const response = await route.fetch();
+    const payload = await response.json();
+    const review = payload.data;
+    Object.assign(review.findings[0], {
+      type: 'expense-change', navigationTarget: '/reports',
+      metrics: { previousStartDate: '2026-03-31', previousEndDate: '2026-04-30' },
+    });
+    review.run.items[0].findingType = 'expense-change';
+    await route.fulfill({ response, json: payload });
+  });
+  await page.goto('/reports');
+  await expect(page).toHaveURL(/\/reports$/u);
+  const reportContext = page.locator('.report-context');
+  await expect(reportContext).toContainText('1 dic 2026 a 31 dic 2026');
+
+  await page.goto('/review');
+  await page.getByLabel('Fecha de referencia de la revisión').fill('2026-05-18');
+  await page.getByRole('button', { name: 'Iniciar revisión' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Revisión mensual', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'Abrir detalle' }).press('Enter');
+  await expect(page).toHaveURL(/\/reports\?startDate=2026-05-01&endDate=2026-05-31$/u);
+  const dateLabels = ['1 may 2026 a 31 may 2026', '31 mar 2026 a 30 abr 2026'];
+  const expectedScope = 'Cuentas seleccionadas: Cuenta sintética · EUR';
+  await expect(reportContext.locator('dd')).toHaveText([...dateLabels, expectedScope]);
+  await page.reload();
+  await expect(reportContext.locator('dd')).toHaveText([...dateLabels, expectedScope]);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+
+  // The URL restores dates, not the accounts active when it was made.
+  const newScope = await request.put(fixture + '/api/v1/preferences/accounts', {
+    data: { mode: 'all', accountIds: [] },
+  });
+  expect(newScope.ok()).toBe(true);
+  const reopened = await context.newPage();
+  await reopened.goto(page.url());
+  await expect(reopened.locator('.report-context dd')).toHaveText([...dateLabels, 'Todas las cuentas abiertas (3) · EUR']);
+  await reopened.close();
+});

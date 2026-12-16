@@ -5,6 +5,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Cambiado
+- El enlace a Informes desde un hallazgo conserva el periodo al volver a abrirlo, sin incluir las cuentas en la URL.
 - La revisión financiera muestra las fechas de comparación de cada hallazgo de variación de ingresos o gastos y presenta su evidencia monetaria en la divisa de la revisión.
 - El comparador del IPC permite contrastar dos periodos completos de doce meses y usar el índice oficial de electricidad de la vivienda principal, además del de alimentación. Si faltan índices, puede sugerir un mes anterior con cobertura oficial sin consultar de nuevo ni autorizar por ti.
 
