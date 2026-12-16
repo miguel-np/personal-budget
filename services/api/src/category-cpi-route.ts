@@ -47,15 +47,22 @@ function suggestCoveredMonth(month: string, length: number, observations: readon
     meanMonthlyCpi(monthsEndingAt(shiftMonth(candidate, -12), length), observations) !== null);
 }
 
-function categorySpending(transactions: readonly BudgetTransaction[], category: BudgetCategory, window: ReturnType<typeof comparisonWindow>) {
+type MissingLocalReason = 'selection-unavailable' | 'activity-missing' | 'non-eur' | 'positive-net-spend-missing';
+
+function missingLocal(reason: MissingLocalReason) {
+  return { status: 'missing-local' as const, reason };
+}
+
+function categorySpending(transactions: readonly BudgetTransaction[], category: BudgetCategory, window: ReturnType<typeof comparisonWindow>): number | Exclude<MissingLocalReason, 'selection-unavailable'> {
   const entries = normalizeTransactions(transactions).filter((entry) => !entry.isTransfer && !entry.transferId &&
     entry.date >= window.startDate && entry.date <= window.endDate);
   const observedMonths = new Set(entries.map((entry) => entry.date.slice(0, 7)));
-  if (window.months.some((month) => !observedMonths.has(month))) return null;
+  if (window.months.some((month) => !observedMonths.has(month))) return 'activity-missing';
   const matching = entries.filter((entry) => entry.categoryId === category.id);
-  if (!matching.length || matching.some((entry) => entry.currencyCode !== 'EUR')) return null;
+  if (!matching.length) return 'positive-net-spend-missing';
+  if (matching.some((entry) => entry.currencyCode !== 'EUR')) return 'non-eur';
   const summary = calculateSummary(matching, [category], { startDate: window.startDate, endDate: window.endDate, currency: 'EUR' });
-  return summary.expenseMinor > 0 ? summary.expenseMinor : null;
+  return summary.expenseMinor > 0 ? summary.expenseMinor : 'positive-net-spend-missing';
 }
 
 export function registerCategoryCpiRoute(app: FastifyInstance, dependencies: Dependencies,
@@ -88,11 +95,12 @@ async function compareSelectedCategory(dependencies: Dependencies, gateway: Pick
   ]);
   const category = categories.find((item) => item.id === categoryId && !item.isIncome);
   const { accounts: included, metadata } = resolveAccountScope(accounts, preference);
-  if (!category || !included.length) return { status: 'missing-local' };
-  const expenses = await Promise.all([previous, current].map(async (window) =>
-    categorySpending(await transactionsForAccounts(included, window.startDate, window.endDate, currency), category, window)));
-  const [previousExpenseMinor, currentExpenseMinor] = expenses;
-  if (!previousExpenseMinor || !currentExpenseMinor) return { status: 'missing-local' };
+  if (!category || !included.length) return missingLocal('selection-unavailable');
+  const readSpend = async (window: ReturnType<typeof comparisonWindow>) =>
+    categorySpending(await transactionsForAccounts(included, window.startDate, window.endDate, currency), category, window);
+  const [previousExpenseMinor, currentExpenseMinor] = await Promise.all([readSpend(previous), readSpend(current)]);
+  if (typeof previousExpenseMinor !== 'number') return missingLocal(previousExpenseMinor);
+  if (typeof currentExpenseMinor !== 'number') return missingLocal(currentExpenseMinor);
   const source = await gateway.getSeries(topic === 'electricity' ? 'ine-cpi-electricity' : 'ine-cpi-food');
   if (source.status === 'stale') return { status: 'stale-source' };
   if (source.status !== 'fresh') return { status: 'unavailable-source' };

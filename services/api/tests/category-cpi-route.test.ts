@@ -12,7 +12,7 @@ const options = { categoryId: 'private-category', month: '2026-11', confirmed: t
 const servers: ReturnType<typeof Fastify>[] = [];
 afterEach(async () => { await Promise.all(servers.splice(0).map((app) => app.close())); });
 
-function setup(mode: 'valid' | 'no-local' | 'non-eur' | 'stale' | 'missing-index' = 'valid') {
+function setup(mode: 'valid' | 'no-local' | 'non-eur' | 'unknown-currency' | 'no-positive-spend' | 'stale' | 'missing-index' = 'valid') {
   const app = Fastify();
   servers.push(app);
   registerRequestAdmissionHooks(app, { maxInFlight: 4, allowedOrigins: ['http://127.0.0.1:4173'], port: 3000, environment: 'test' });
@@ -21,7 +21,7 @@ function setup(mode: 'valid' | 'no-local' | 'non-eur' | 'stale' | 'missing-index
     if (mode === 'no-local' && startDate.startsWith('2025')) return [];
     const amount = startDate.startsWith('2025') ? -10_000 : -13_000;
     return [
-      { id: 'expense', account: 'private-account', currencyCode: mode === 'non-eur' ? 'GBP' : 'EUR', date: startDate, amount, category: 'private-category' },
+      { id: 'expense', account: 'private-account', currencyCode: mode === 'non-eur' ? 'GBP' : mode === 'unknown-currency' ? null : 'EUR', date: startDate, amount: mode === 'no-positive-spend' ? 100 : amount, category: 'private-category' },
       { id: 'transfer', account: 'private-account', currencyCode: 'EUR', date: startDate, amount: -90_000, category: 'private-category', transfer_id: 'pair' },
       ...(amount === -13_000 ? [{ id: 'refund', account: 'private-account', currencyCode: 'EUR', date: startDate, amount: 1_000, category: 'private-category' }] : []),
     ];
@@ -63,9 +63,20 @@ describe('category CPI route', () => {
     expect(listCategories).not.toHaveBeenCalled();
   });
 
-  it.each(['no-local', 'non-eur'] as const)('never calls the gateway without comparable local spend (%s)', async (mode) => {
+  it.each([
+    ['no-local', 'activity-missing'], ['non-eur', 'non-eur'], ['unknown-currency', 'non-eur'],
+    ['no-positive-spend', 'positive-net-spend-missing'],
+  ] as const)('never calls the gateway without comparable local spend (%s)', async (mode, reason) => {
     const { post, getSeries } = setup(mode);
-    expect((await post(options)).json().data.status).toBe('missing-local');
+    expect((await post(options)).json().data).toEqual({ status: 'missing-local', reason });
+    expect(getSeries).not.toHaveBeenCalled();
+  });
+
+  it('does not read movements or call the gateway without a usable selection', async () => {
+    const { post, getSeries, transactionsForAccounts } = setup();
+    expect((await post({ ...options, categoryId: 'stale-category' })).json().data)
+      .toEqual({ status: 'missing-local', reason: 'selection-unavailable' });
+    expect(transactionsForAccounts).not.toHaveBeenCalled();
     expect(getSeries).not.toHaveBeenCalled();
   });
 
@@ -118,7 +129,7 @@ describe('category CPI route', () => {
     transactionsForAccounts.mockImplementationOnce(async (accounts, start, end) => (
       await allTransactions(accounts, start, end)
     ).filter((transaction) => transaction.date !== '2025-01-01'));
-    expect((await post(payload)).json().data.status).toBe('missing-local');
+    expect((await post(payload)).json().data).toEqual({ status: 'missing-local', reason: 'activity-missing' });
     expect(getSeries).not.toHaveBeenCalled();
     getSeries.mockResolvedValue(data);
     expect((await post(payload)).json().data.status).toBe('missing-source');

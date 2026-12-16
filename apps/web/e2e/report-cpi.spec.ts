@@ -165,3 +165,32 @@ test('offers an earlier official month without changing the date or renewing con
     categoryId: 'electricity', month: '2026-10', confirmed: true, topic: 'electricity', comparison: 'twelve-months',
   });
 });
+
+test('explains why local CPI data cannot be compared without renewing consent', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const reasons = ['selection-unavailable', 'activity-missing', 'non-eur', 'positive-net-spend-missing', 'constructor'];
+  const messages = ['Revisa las cuentas y la categoría elegida', 'Revisa el historial', 'no están registrados en euros', 'Revisa los cargos y abonos', 'Los datos ausentes no cuentan como cero'];
+  let calls = 0;
+  await page.route('**/api/v1/categories', (route) => route.fulfill({ json: { data: [
+    { id: 'food', name: 'Compra sintética', isIncome: false },
+  ] } }));
+  await page.route('**/api/v1/reports/category-cpi', (route) => route.fulfill({ json: {
+    data: { status: 'missing-local', reason: reasons[calls++] },
+  } }));
+  await page.goto('/reports');
+  await page.getByText('Comparar gasto con el IPC', { exact: true }).press('Enter');
+  await page.getByRole('combobox', { name: 'Categoría de gasto', exact: true }).selectOption('food');
+  const consent = page.getByRole('checkbox', { name: /autorizo esta consulta al INE/ });
+  const button = page.getByRole('button', { name: 'Consultar IPC y comparar' });
+  expect(calls).toBe(0);
+  for (const [index, message] of messages.entries()) {
+    await consent.check();
+    await button.press('Enter');
+    await expect(page.getByText(message, { exact: false })).toBeVisible();
+    await expect(consent).not.toBeChecked();
+    await expect(button).toBeDisabled();
+    expect(calls).toBe(index + 1);
+  }
+  await expect(page.getByText('Variación aproximada ajustada por IPC')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
