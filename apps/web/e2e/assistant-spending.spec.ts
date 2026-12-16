@@ -22,7 +22,11 @@ async function stubSummaries(page: Page, response: { previousCount?: number; fai
       startDate, endDate, currency: 'EUR', expenseMinor: amountMinor,
       unconvertedTransactionCount: 0, transactionCount: isCurrent ? 6 : response.previousCount ?? 4,
       accountScope: { accountIds: ['synthetic'], label: 'Cuentas sintéticas elegidas' },
-      expensesByCategory: [{ categoryId: 'groceries', categoryName: 'Supermercado', amountMinor }],
+      expensesByCategory: [
+        { categoryId: 'synthetic-food', categoryName: 'Supermercado', amountMinor },
+        { categoryId: 'synthetic-restaurants', categoryName: 'Restaurantes', amountMinor: isCurrent ? 200 : 1200 },
+        { categoryId: null, categoryName: 'Sin categoría', amountMinor: isCurrent ? 300 : 500 },
+      ],
     } } });
   });
   return calls;
@@ -56,10 +60,51 @@ test('compares the same elapsed days without a model and opens the matching loca
     return url.pathname === '/api/v1/transactions'
       && url.searchParams.get('startDate') === '2027-02-01' && url.searchParams.get('endDate') === '2027-02-12';
   });
-  await guide.getByRole('link', { name: 'Ver movimientos del mes anterior' }).click();
+  await guide.getByRole('link', { name: 'Ver movimientos del mes anterior', exact: true }).click();
   await source;
   await expect(page).toHaveURL(/\/movements\?startDate=2027-02-01&endDate=2027-02-12$/u);
   await expect(page.getByRole('heading', { name: 'Movimientos', level: 1 })).toBeVisible();
+});
+
+test('opens category evidence with its period and no inherited filters using the keyboard', async ({ page }) => {
+  await stubSummaries(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/api/') && request.method() !== 'GET') writes.push(request.url());
+  });
+  await page.goto('/movements');
+  await page.getByRole('combobox', { name: 'Categoría', exact: true }).selectOption('synthetic-restaurants');
+  await page.getByRole('link', { name: 'Asistente', exact: true }).click();
+  const guide = page.getByRole('region', { name: '¿En qué cambió mi gasto?' });
+  await guide.getByRole('button', { name: 'Comparar gasto' }).press('Enter');
+  await expect(guide.getByRole('link', { name: 'Ver movimientos del mes anterior: Restaurantes' })).toHaveAttribute('href', '/movements?startDate=2027-02-01&endDate=2027-02-12&categoryId=synthetic-restaurants');
+  await expect(guide.getByRole('link', { name: /movimientos.*sin categoría/iu })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await guide.getByRole('link', { name: 'Ver movimientos del mes anterior', exact: true }).focus();
+  await page.keyboard.press('Tab');
+  const current = guide.getByRole('link', { name: 'Ver movimientos del mes elegido: Supermercado' });
+  await expect(current).toBeFocused();
+  const response = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return url.pathname === '/api/v1/transactions'
+      && url.searchParams.get('startDate') === '2027-03-01' && url.searchParams.get('endDate') === '2027-03-12';
+  });
+  await page.keyboard.press('Enter');
+  const movements = await response;
+  expect(movements.ok()).toBe(true);
+  const filters = new URL(movements.url()).searchParams;
+  expect(filters.get('categoryId')).toBe('synthetic-food');
+  for (const filter of ['accountId', 'search', 'uncategorized', 'transactionId']) expect(filters.has(filter)).toBe(false);
+  await expect(page.getByRole('heading', { name: 'Movimientos', level: 1 })).toBeFocused();
+  await expect(page.getByRole('combobox', { name: 'Categoría', exact: true })).toHaveValue('synthetic-food');
+  await page.reload();
+  await expect(page.getByRole('combobox', { name: 'Categoría', exact: true })).toHaveValue('synthetic-food');
+  await page.goBack();
+  await expect(page).toHaveURL('/assistant');
+  await page.goForward();
+  await expect(page.getByRole('combobox', { name: 'Categoría', exact: true })).toHaveValue('synthetic-food');
+  expect(writes).toEqual([]);
 });
 
 test('does not present a missing comparison as a zero, and drops old results when the month changes', async ({ page }) => {

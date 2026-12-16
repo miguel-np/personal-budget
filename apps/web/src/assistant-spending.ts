@@ -95,6 +95,8 @@ export function compareSpending(current: SpendingSummary, previous: SpendingSumm
   return { state: 'ready', deltaMinor, changes };
 }
 
-export function spendingMovementsLink(period: SpendingPeriod): string {
-  return '/movements?' + new URLSearchParams({ startDate: period.startDate, endDate: period.endDate }).toString();
+export function spendingMovementsLink(period: SpendingPeriod, categoryId?: string): string {
+  const params = new URLSearchParams({ startDate: period.startDate, endDate: period.endDate });
+  if (categoryId) params.set('categoryId', categoryId);
+  return '/movements?' + params.toString();
 }
