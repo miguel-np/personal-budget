@@ -72,3 +72,24 @@
 .income-scenario-results dl > div { min-width: 0; border-top: 1px solid var(--cash-border); padding-block-start: .6rem; }
 .income-scenario-results dd { margin: .25rem 0 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .income-scenario-results dd span { display: block; color: var(--cash-muted); margin-block-start: .25rem; }
+.income-scenario-toolbar {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; align-items: end;
+}
+.income-scenario-toolbar select { min-width: 0; width: 100%; text-overflow: ellipsis; }
+.income-scenario-count { margin-block: .4rem .8rem; color: var(--cash-muted); }
+.income-scenario-name { grid-column: 1 / -1; max-width: 30rem; }
+.income-scenario-remove { margin-block-start: .75rem; }
+.income-scenario-remove-confirm { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-start: .5rem; }
+.income-scenario-remove-confirm p { flex: 1 0 100%; margin: 0; }
+.income-scenario-comparison { border-block-start: 1px solid var(--cash-border); margin-block-start: 1rem; padding-block-start: 1rem; }
+.income-scenario-comparison > p { max-width: 66ch; color: var(--cash-muted); }
+.income-scenario-comparison-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1rem; }
+.income-scenario-comparison-grid > div { min-width: 0; border-block-start: 1px solid var(--cash-border); padding-block-start: .55rem; }
+.income-scenario-comparison-grid h4 { margin: 0; overflow-wrap: anywhere; }
+.income-scenario-comparison-grid dl { display: grid; gap: .5rem; margin-block: .6rem 0; }
+.income-scenario-comparison-grid dt { color: var(--cash-muted); }
+.income-scenario-comparison-grid dd { margin: .15rem 0 0; overflow-wrap: anywhere; font-weight: 650; font-variant-numeric: tabular-nums; }
+@media (max-width: 32rem) {
+  .income-scenario-toolbar { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+  .income-scenario-toolbar .field-label { width: 100%; min-width: 0; }
+}

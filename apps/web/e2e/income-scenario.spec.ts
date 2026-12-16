@@ -7,7 +7,7 @@ test('estimates hypothetical monthly income without saving or changing financial
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/planning');
   const panel = page.locator('#planning-extra-income');
-  await panel.getByText('Simular una idea de ingresos extra', { exact: true }).press('Enter');
+  await panel.getByText('Simular ingresos extra', { exact: true }).press('Enter');
   const button = panel.getByRole('button', { name: 'Estimar sin guardar' });
   const price = panel.getByLabel('Precio por venta (€)');
   const sales = panel.getByLabel('Ventas al mes');
@@ -46,7 +46,87 @@ test('estimates hypothetical monthly income without saving or changing financial
   expect(writes).toEqual([]);
 
   await page.reload();
-  await panel.getByText('Simular una idea de ingresos extra', { exact: true }).press('Enter');
+  await panel.getByText('Simular ingresos extra', { exact: true }).press('Enter');
   await expect(price).toHaveValue('');
   await expect(result).toHaveCount(0);
+});
+
+test('compares isolated ideas without counting unknown costs as zero or retaining edited estimates', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/planning');
+  const panel = page.locator('#planning-extra-income');
+  await panel.getByText('Simular ingresos extra', { exact: true }).press('Enter');
+  const select = panel.getByLabel('Idea que estás editando');
+  const name = panel.getByLabel('Nombre de la idea (opcional)');
+  const add = panel.getByRole('button', { name: 'Añadir idea' });
+  const price = panel.getByLabel('Precio por venta (€)');
+  const sales = panel.getByLabel('Ventas al mes');
+  const compare = panel.getByRole('region', { name: 'Comparación de ideas' });
+  const estimate = panel.getByRole('button', { name: 'Estimar sin guardar' });
+  const traffic: string[] = [];
+  const originalUrl = page.url();
+  const storage = () => page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
+  const initialStorage = await storage();
+  page.on('request', (request) => { if (!request.url().startsWith('data:')) traffic.push(request.url()); });
+
+  const longName = 'Encuadernación'.repeat(5);
+  await name.fill(longName);
+  await price.fill('20');
+  await sales.fill('3');
+  await panel.getByLabel('Coste por venta (€)').fill('10');
+  await panel.getByLabel('Costes fijos al mes (€)').fill('0');
+  await panel.getByLabel('Coste inicial, una sola vez (€)').fill('50');
+  await estimate.press('Enter');
+
+  await add.press('Enter');
+  await expect(name).toBeFocused();
+  await expect(price).toHaveValue('');
+  await expect(compare.getByText('Aún sin estimar')).toBeVisible();
+  await name.fill('Clases');
+  await price.fill('10');
+  await sales.fill('6');
+  await estimate.press('Enter');
+  await expect(compare.getByText(/^60,00\s*€$/u)).toHaveCount(2);
+  await expect(compare.getByText(/^30,00\s*€$/u)).toHaveCount(2);
+  await expect(compare.getByText(/^-20,00\s*€$/u)).toBeVisible();
+  await expect(compare.getByText('Faltan datos', { exact: true })).toHaveCount(3);
+
+  for (const theme of ['dark', 'light']) {
+    await page.emulateMedia({ colorScheme: theme });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+  await select.press('Home');
+  await expect(name).toHaveValue(longName);
+  await expect(price).toHaveValue('20');
+  await expect(select).toBeFocused();
+  await price.fill('21');
+  await expect(compare.getByText(/^-20,00\s*€$/u)).toHaveCount(0);
+  await expect(compare.getByText('Aún sin estimar')).toBeVisible();
+
+  for (let index = 0; index < 3; index += 1) await add.press('Enter');
+  await expect(add).toBeDisabled();
+  await expect(panel.getByRole('status')).toHaveText(/5 de 5 ideas/);
+  const remove = panel.getByRole('button', { name: 'Quitar esta idea' });
+  await remove.press('Enter');
+  const keep = panel.getByRole('button', { name: 'Conservar idea' });
+  await expect(keep).toBeFocused();
+  await keep.press('Enter');
+  await expect(remove).toBeFocused();
+  await expect(add).toBeDisabled();
+  await remove.press('Enter');
+  await panel.getByRole('button', { name: 'Confirmar que quiero quitarla' }).press('Enter');
+  await expect(select).toBeFocused();
+  await expect(add).toBeEnabled();
+  await expect(panel.getByRole('status')).toHaveText(/4 de 5 ideas/);
+  await expect(compare.getByRole('heading', { name: 'Idea 2: Clases' })).toBeVisible();
+  expect(page.url()).toBe(originalUrl);
+  expect(await storage()).toBe(initialStorage);
+  expect(traffic).toEqual([]);
+
+  await page.reload();
+  await panel.getByText('Simular ingresos extra', { exact: true }).press('Enter');
+  await expect(panel.getByRole('status')).toHaveText(/1 de 5 ideas/);
+  await expect(name).toHaveValue('');
+  await expect(compare).toHaveCount(0);
 });
