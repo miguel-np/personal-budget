@@ -18,6 +18,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- El comparador del IPC muestra las fechas de ambos periodos antes de autorizar y presenta los meses en un formato legible.
 - Si Ollama no puede responder, el Asistente explica qué comprobar y conserva la pregunta para volver a consultar sin cambiar de proveedor.
 - El chat local retira los resultados de las cuentas anteriores al cambiar el ámbito y conserva la pregunta para volver a consultar.
 - Informes y sus exportaciones señalan los periodos abiertos sin modificar las fechas elegidas.

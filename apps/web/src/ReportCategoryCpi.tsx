@@ -65,11 +65,61 @@ function latestClosedMonth(): string {
   return new Date(Date.UTC(Number(localMonth.slice(0, 4)), Number(localMonth.slice(5)) - 2, 1)).toISOString().slice(0, 7);
 }
 
+const isoMonth = /^[1-9]\d{3}-(0[1-9]|1[0-2])$/u;
+const displayMonth = new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+function formatMonth(month: string) {
+  return displayMonth.format(new Date(month + '-01T00:00:00Z'));
+}
+
+function periodLabel(end: string, start?: string): string | null {
+  if (!isoMonth.test(end) || (start !== undefined && (!isoMonth.test(start) || start > end))) return null;
+  return start ? formatMonth(start) + ' a ' + formatMonth(end) : formatMonth(end);
+}
+
+function previewWindow(month: string, startOffset: number, endOffset: number) {
+  const year = Number(month.slice(0, 4));
+  const monthIndex = Number(month.slice(5)) - 1;
+  const start = new Date(Date.UTC(year, monthIndex + startOffset, 1));
+  const end = new Date(Date.UTC(year, monthIndex + endOffset + 1, 0));
+  return formatCivilDate(start.toISOString().slice(0, 10)) + ' a ' + formatCivilDate(end.toISOString().slice(0, 10));
+}
+
+function CpiPreviewPeriods({ month, comparison, max }: { month: string; comparison: Comparison; max: string }) {
+  if (!isoMonth.test(month) || month < '2000-01' || month > max) return null;
+  const offset = comparison === 'twelve-months' ? -11 : 0;
+  return <div id="report-cpi-period-preview">
+    <strong>Periodos previstos</strong>
+    <dl className="report-context">
+      <div><dt>Periodo reciente</dt><dd>{previewWindow(month, offset, 0)}</dd></div>
+      <div><dt>Periodo anterior</dt><dd>{previewWindow(month, offset - 12, -12)}</dd></div>
+    </dl>
+  </div>;
+}
+
+function shiftMonth(month: string, offset: number): string {
+  return new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)) - 1 + offset, 1)).toISOString().slice(0, 7);
+}
+
+function resultPeriods(result: Compared) {
+  if (!isoMonth.test(result.month) || result.previousMonth !== shiftMonth(result.month, -12)) return null;
+  const annual = result.comparison === 'twelve-months';
+  if (annual && (result.currentStartMonth !== shiftMonth(result.month, -11) ||
+    result.previousStartMonth !== shiftMonth(result.previousMonth, -11))) return null;
+  return {
+    annual,
+    recent: periodLabel(result.month, annual ? result.currentStartMonth : undefined),
+    earlier: periodLabel(result.previousMonth, annual ? result.previousStartMonth : undefined),
+  };
+}
+
 function CpiResult({ result, topic }: { result: Compared; topic: Topic }) {
   const copy = topics[topic];
-  const annual = result.comparison === 'twelve-months';
-  const recent = annual ? result.currentStartMonth + ' a ' + result.month : result.month;
-  const earlier = annual ? result.previousStartMonth + ' a ' + result.previousMonth : result.previousMonth;
+  const periods = resultPeriods(result);
+  if (!periods) return <FeedbackMessage tone="info" title="Sin comparación">
+    No se recibieron límites válidos para ambos periodos.
+  </FeedbackMessage>;
+  const { annual, recent, earlier } = periods;
   const rows = [
     { label: 'Gasto neto registrado', value: result.nominalPercent, basis: formatMoney(result.previousExpenseMinor, 'EUR') + ' → ' + formatMoney(result.currentExpenseMinor, 'EUR') },
     { label: copy.index, value: result.indexPercent, basis: index.format(result.previousIndex) + ' → ' + index.format(result.currentIndex) + (annual ? ' (media de doce índices mensuales)' : ' (nivel del índice)') },
@@ -102,8 +152,7 @@ function CpiUnavailable({ outcome, comparison, selectMonth }: {
   const message = comparison === 'twelve-months' && outcome.status === 'missing-local'
     ? 'Faltan meses con actividad registrada en las cuentas incluidas o no consta gasto neto positivo y comparable en euros en ambos periodos. No se rellenan los meses ausentes con cero.'
     : unavailable[outcome.status];
-  const monthLabel = suggested && new Intl.DateTimeFormat('es-ES', { month: 'long', year: 'numeric', timeZone: 'UTC' })
-    .format(new Date(suggested + '-01T00:00:00Z'));
+  const monthLabel = suggested && formatMonth(suggested);
   return <FeedbackMessage tone="info" title="Sin comparación" action={suggested && monthLabel &&
     <button className="button secondary" type="button" onClick={() => selectMonth(suggested)}>Usar {monthLabel}</button>}>
     {message}
@@ -214,6 +263,7 @@ function CpiForm() {
         <input ref={monthInput} required type="month" min="2000-01" max={latestClosedMonth()} value={month}
           onChange={(event) => { reset(); setMonth(event.currentTarget.value); }} />
       </label>
+      <CpiPreviewPeriods month={month} comparison={comparison} max={latestClosedMonth()} />
       {comparison === 'twelve-months' ? <p>Se comparan doce meses cerrados hasta el mes elegido con los doce anteriores. Se necesita actividad registrada en el ámbito en cada mes; un mes con actividad pero sin gasto en la categoría no añade importe.</p> : null}
       <p id="report-cpi-privacy">Al INE solo se envía el código público de la serie y el tamaño fijo de la consulta. La categoría, el mes elegido, las cuentas y los importes se quedan en tu equipo.</p>
       <label className="check-field"><input type="checkbox" checked={confirmed} required aria-describedby="report-cpi-category-help report-cpi-privacy"
