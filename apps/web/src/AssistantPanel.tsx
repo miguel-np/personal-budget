@@ -61,9 +61,9 @@ interface AssistantStatus {
   openAiMaxConcurrentRequests?: number;
 }
 function money(value: number, currency: string): string { return sharedFormatMoney(value, currency); }
-async function jsonResponse<T>(response: Response): Promise<T> {
-  const payload = await response.json() as T & { error?: { message?: string } };
-  if (!response.ok) throw new Error(payload.error?.message || 'El proveedor seleccionado no está disponible.');
+async function jsonResponse<T>(response: Response, explainError?: (code: string | undefined) => string | undefined): Promise<T> {
+  const payload = await response.json() as T & { error?: { code?: string; message?: string } };
+  if (!response.ok) throw new Error(explainError?.(payload.error?.code) || payload.error?.message || 'El proveedor seleccionado no está disponible.');
   return payload;
 }
 async function requestAssistant(body: Record<string, unknown>, provider: ProviderId, signal?: AbortSignal) {
@@ -73,7 +73,10 @@ async function requestAssistant(body: Record<string, unknown>, provider: Provide
     body: JSON.stringify(body),
     ...(signal ? { signal } : {}),
   });
-  const payload = await jsonResponse<AssistantResponse>(response);
+  const payload = await jsonResponse<AssistantResponse>(response, (code) =>
+    provider === 'ollama' && response.status === 503 && code === 'AI_UNAVAILABLE'
+      ? 'Ollama no pudo responder. Comprueba que Ollama está en ejecución y que el modelo elegido está instalado. Luego pulsa «Consultar en local». Tu pregunta sigue en el formulario.'
+      : undefined);
   if (!payload.data || payload.data.provider !== provider) throw new Error('El proveedor no devolvió una respuesta válida.');
   return payload.data;
 }
