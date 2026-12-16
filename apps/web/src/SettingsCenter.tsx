@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { settingsModelEvidence, type ModelEvidence } from './settings-model-evidence.js';
 import './settings-editorial.css';
 
 export interface AppPreferences {
   theme: 'system' | 'dark' | 'light';
   locale: 'es-ES' | 'en-GB';
 }
-interface ServiceState { label: string; detail: string; state: 'checking' | 'configured' | 'ok' | 'warning' | 'error' | 'disabled' }
+interface ServiceState { label: string; detail: string; models?: ModelEvidence[]; state: 'checking' | 'configured' | 'ok' | 'warning' | 'error' | 'disabled' }
 interface SettingsCenterProps {
   preferences: AppPreferences;
   onSave: (preferences: AppPreferences) => void;
@@ -58,31 +59,39 @@ function taskModelSummary(assistant: Record<string, unknown>): string {
   const models = assistant.localTaskModels as Record<string, string> | undefined;
   if (!models) return '';
   const labels = { 'savings-planning': 'Ahorro', 'category-classification': 'Categorías', 'web-research': 'Investigación' };
-  return Object.entries(labels).filter(([id]) => models[id]).map(([id, label]) => ' ' + label + ' · ' + models[id] + '.').join('');
+  const assignments = Object.entries(labels).filter(([id]) => models[id]).map(([id, label]) => label + ' · ' + models[id]);
+  return assignments.length ? ' Configuración por tarea: ' + assignments.join('; ') + '.' : '';
 }
 
 function localAssistantState(assistant: Record<string, unknown>, ollama?: Record<string, unknown>): ServiceState {
-  const localEnabled = assistant.enabled === true;
   const localStatus = String(ollama?.status ?? assistant.status ?? 'unknown');
+  const models = settingsModelEvidence('ollama', ollama);
+  const label = 'Asistente local';
+  if (localStatus === 'not_configured') return { label, detail: 'Falta configurar el modelo local.', state: 'warning', models };
+  if (localStatus === 'disabled' || assistant.enabled !== true) {
+    return { label, detail: 'Desactivado. La aplicación financiera funciona sin IA local.', state: 'disabled', models };
+  }
   const available = localStatus === 'available';
+  const unavailable = localStatus === 'model_missing' ? 'Ollama no detecta el modelo local configurado.' : 'No se pudo consultar la disponibilidad del modelo local.';
   return {
-    label: 'Asistente local',
-    detail: (!localEnabled ? 'Desactivado. La aplicación financiera funciona sin IA local.' : available ? 'Ollama y el modelo están disponibles en local.' : 'Ollama está activado, pero el modelo local no está disponible.') + taskModelSummary(assistant),
-    state: !localEnabled ? 'disabled' : available ? 'ok' : 'error',
+    label, models,
+    detail: (available ? 'Ollama detecta el modelo local. Esta comprobación no genera una respuesta.' : unavailable) + taskModelSummary(assistant),
+    state: available ? 'ok' : 'error',
   };
 }
 
 function openAiAssistantState(assistant: Record<string, unknown>, openai?: Record<string, unknown>): ServiceState {
   const status = String(openai?.status ?? 'not_configured');
   const limit = String(assistant.openAiRequestLimitPerMinute ?? 10);
+  const models = settingsModelEvidence('openai', openai);
   const detail = status === 'available'
-    ? 'OpenAI ha completado una consulta correctamente. Solo se permiten preguntas públicas/sintéticas; límite local: ' + limit + ' por minuto y 2 simultáneas.'
+    ? 'Hay respuestas públicas comprobadas en esta instancia. Límite local: ' + limit + ' por minuto y 2 simultáneas.'
     : status === 'configured'
-      ? 'Configurado; se comprueba al seleccionar OpenAI y enviar una consulta. Límite local: ' + limit + ' por minuto y 2 simultáneas.'
+      ? 'Consulta el estado de cada modelo; el diagnóstico no envía preguntas. Límite local: ' + limit + ' por minuto y 2 simultáneas.'
       : status === 'not_configured'
         ? 'Sin configurar. Añade OPENAI_API_KEY y al menos un modelo en OPENAI_MODEL u OPENAI_MODELS a .env; la clave permanece en backend.'
         : 'Configurado, pero no se pudo validar la conexión o el modelo.';
-  return { label: 'OpenAI API', detail, state: status === 'available' ? 'ok' : status === 'configured' ? 'configured' : status === 'not_configured' ? 'warning' : 'error' };
+  return { label: 'OpenAI API', detail, models, state: status === 'available' ? 'ok' : status === 'configured' ? 'configured' : status === 'not_configured' ? 'warning' : 'error' };
 }
 
 async function assistantServiceStates(): Promise<ServiceState[]> {
@@ -93,9 +102,10 @@ async function assistantServiceStates(): Promise<ServiceState[]> {
     const openai = providers.find((item) => item.id === 'openai');
     const compatible = providers.filter(item => String(item.id).startsWith('custom-')).map((item): ServiceState => ({
       label: String(item.label),
+      models: settingsModelEvidence('compatible', item),
       state: item.status === 'available' ? 'ok' : item.status === 'configured' ? 'configured' : item.status === 'not_configured' ? 'warning' : 'error',
-      detail: item.status === 'available' ? 'Todos los modelos han respondido a consultas públicas.'
-        : item.status === 'configured' ? 'La conexión se comprueba al enviar una pregunta pública confirmada.'
+      detail: item.status === 'available' ? 'Hay respuestas públicas comprobadas en esta instancia.'
+        : item.status === 'configured' ? 'Consulta el estado de cada modelo; el diagnóstico no envía preguntas.'
           : 'Revisa la clave y la configuración del proveedor en el servidor.',
     }));
     return [localAssistantState(assistant, ollama), openAiAssistantState(assistant, openai), ...compatible];
@@ -246,6 +256,16 @@ function AppearanceSettings({ preferences, onSave, saving, blocked, saveError, s
   );
 }
 
+function ServiceModelEvidence({ models }: { models: readonly ModelEvidence[] }) {
+  if (!models.length) return null;
+  return <details className="settings-model-evidence">
+    <summary>Estado de los modelos ({models.length})</summary>
+    <dl>{models.map(({ name, evidence }) => <div key={name}>
+      <dt><bdi>{name}</bdi></dt><dd>{evidence}</dd>
+    </div>)}</dl>
+  </details>;
+}
+
 function ServiceDiagnostics() {
   const [services, setServices] = useState<ServiceState[]>([]);
   const [checking, setChecking] = useState(true);
@@ -262,7 +282,7 @@ function ServiceDiagnostics() {
         <h3 id="settings-services" tabIndex={-1}>Estado de los servicios</h3>
         <button className="button secondary" type="button" disabled={checking} onClick={() => { void refreshServices(); }}>Actualizar diagnóstico</button>
       </div>
-      <p className="setting-hint">El diagnóstico consulta la aplicación local. No envía preguntas a proveedores externos ni muestra claves, identificadores o rutas privadas.</p>
+      <p className="setting-hint">El diagnóstico consulta la aplicación local. No envía preguntas a proveedores externos ni muestra claves o rutas privadas.</p>
       <p className="setting-hint settings-diagnostic-note" aria-live="polite">
         {checking ? 'Comprobando los servicios…' : 'Diagnóstico actualizado. «Configurado» no significa que se haya comprobado una consulta externa.'}
       </p>
@@ -270,7 +290,10 @@ function ServiceDiagnostics() {
         {services.map((service) => (
           <li className="settings-service-row" key={service.label}>
             <span className={'settings-service-dot ' + service.state} aria-hidden="true" />
-            <div><strong>{service.label}</strong><small>{service.detail}</small></div>
+            <div>
+              <strong>{service.label}</strong><small>{service.detail}</small>
+              <ServiceModelEvidence models={service.models ?? []} />
+            </div>
             <span className={'settings-service-state ' + service.state}>{statusIcon(service.state)}</span>
           </li>
         ))}
