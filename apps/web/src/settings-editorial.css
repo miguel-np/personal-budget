@@ -110,3 +110,18 @@
     to { border-color: var(--settings-border); }
   }
 }
+.settings-model-evidence { min-width: 0; color: var(--settings-ink); }
+.settings-model-evidence summary {
+  align-content: center; min-block-size: var(--target-size); cursor: pointer; font-size: .875rem; font-weight: 650;
+}
+.settings-model-evidence summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.settings-model-evidence dl { display: grid; gap: .45rem; margin-block: 0 .45rem; }
+.settings-model-evidence dl > div {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .2rem .8rem;
+  padding-block-start: .45rem; border-block-start: 1px solid var(--settings-border);
+}
+.settings-model-evidence dt, .settings-model-evidence dd { margin: 0; overflow-wrap: anywhere; font-size: .875rem; }
+.settings-model-evidence dd { color: var(--settings-muted); }
+@media (max-width: 560px) {
+  .settings-model-evidence dl > div { grid-template-columns: minmax(0, 1fr); }
+}

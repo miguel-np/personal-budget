@@ -88,3 +88,53 @@ test('a failed budget switch leaves the current budget and the chosen alternativ
   await expect(budget.getByText('Activo:', { exact: false })).toContainText('Original sintético');
   await expect(budget.getByLabel('Presupuesto disponible')).toHaveValue('second');
 });
+
+test('model evidence in Settings distinguishes local detection from past responses', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  let localModelStatus = 'available';
+  const configOnly = { id: 'modelo-configurado', status: 'configured', capabilitySupport: { toolCalling: 'supported' } };
+  const longName = 'modelo-local-sintetico-'.repeat(4);
+  const traffic: { url: string; method: string }[] = [];
+  page.on('request', (request) => { if (/^https?:/u.test(request.url())) traffic.push({ url: request.url(), method: request.method() }); });
+  await page.route('**/api/v1/assistant/status', (route) => route.fulfill({ json: {
+    enabled: true, providers: [
+      { id: 'ollama', status: localModelStatus, configured: true, models: [{ id: longName, status: localModelStatus }] },
+      { id: 'openai', status: 'configured', configured: true, models: [{ id: 'modelo-con-texto', status: 'available' }, configOnly] },
+      { id: 'custom-demo', label: 'Proveedor compatible de ejemplo', status: 'configured', configured: true,
+        models: [{ id: 'respuesta-comprobada', status: 'available' }, configOnly] },
+    ],
+  } }));
+  await page.goto('/settings');
+  const diagnostics = page.getByRole('article', { name: 'Estado de los servicios' });
+  const local = diagnostics.locator('.settings-service-row').filter({ hasText: 'Asistente local' });
+  const openai = diagnostics.locator('.settings-service-row').filter({ hasText: 'OpenAI API' });
+  const compatible = diagnostics.locator('.settings-service-row').filter({ hasText: 'Proveedor compatible de ejemplo' });
+
+  const localDisclosure = local.getByText('Estado de los modelos (1)', { exact: true });
+  await localDisclosure.press('Enter');
+  await expect(localDisclosure).toBeFocused();
+  await expect(local.getByText(longName)).toBeVisible();
+  await expect(local.getByText('Detectado por Ollama', { exact: true })).toBeVisible();
+  await expect(local.getByText(/no genera una respuesta/u)).toBeVisible();
+  await expect(local.getByText(/Respondió/u)).toHaveCount(0);
+
+  await openai.getByText('Estado de los modelos (2)', { exact: true }).press('Enter');
+  await expect(openai.getByText('Respondió con texto en esta instancia')).toBeVisible();
+  await expect(openai.getByText('Configurado, sin verificar', { exact: true })).toBeVisible();
+  await compatible.getByText('Estado de los modelos (2)', { exact: true }).press('Enter');
+  await expect(compatible.getByText('Respondió a una solicitud pública en esta instancia')).toBeVisible();
+  await expect(compatible.getByText('Configurado, sin verificar', { exact: true })).toBeVisible();
+  await expect(compatible.getByText(/herramientas|texto verificado/u)).toHaveCount(0);
+
+  for (const theme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: theme });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+  localModelStatus = 'model_missing';
+  await diagnostics.getByRole('button', { name: 'Actualizar diagnóstico' }).press('Enter');
+  await expect(local.getByText('No detectado por Ollama', { exact: true })).toBeVisible();
+  await expect(local.getByText('Detectado por Ollama', { exact: true })).toHaveCount(0);
+  expect(traffic.filter(({ url, method }) => new URL(url).hostname !== '127.0.0.1' ||
+    (new URL(url).pathname.includes('/assistant/') && method !== 'GET'))).toEqual([]);
+});
