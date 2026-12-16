@@ -123,3 +123,43 @@ test('weekly review distinguishes a recorded zero from amounts with missing conv
   await expect(cards.locator('article > strong')).toHaveText(['No disponible', 'No disponible', 'No disponible']);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+function luminance(color: string): number {
+  const match = /^rgb\((\d+), (\d+), (\d+)\)$/u.exec(color);
+  if (!match) throw new Error('Expected an opaque computed color: ' + color);
+  const channel = (value: string): number => {
+    const srgb = Number(value) / 255;
+    return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * channel(match[1]!) + 0.7152 * channel(match[2]!) + 0.0722 * channel(match[3]!);
+}
+
+test('financial review labels and values meet 4.5:1 on screen in both themes at 320px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/review');
+  await page.getByRole('button', { name: 'Iniciar revisión' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Revisión mensual', exact: true })).toBeFocused();
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    for (const [heading, label] of [['Presupuesto y objetivos', 'Objetivos con proyección'], ['Periodo anterior equivalente', 'Gastos']] as const) {
+      const row = page.locator('.periodic-review-secondary article')
+        .filter({ has: page.getByRole('heading', { name: heading, exact: true }) }).locator('.detail-line')
+        .filter({ has: page.getByText(label, { exact: true }) });
+      await row.scrollIntoViewIfNeeded();
+      await expect(row).toBeInViewport({ ratio: 1 });
+      const { foregrounds, background } = await row.evaluate((element) => ({
+        foregrounds: [...element.querySelectorAll('span, strong')].map((text) => getComputedStyle(text).color),
+        background: getComputedStyle(element.closest('article')!).backgroundColor,
+      }));
+      expect(foregrounds).toHaveLength(2);
+      for (const foreground of foregrounds) {
+        const a = luminance(foreground);
+        const b = luminance(background);
+        expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05), theme + ': ' + heading + ' / ' + label + ' ' + foreground)
+          .toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+});
