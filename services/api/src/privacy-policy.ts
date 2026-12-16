@@ -136,7 +136,7 @@ function hasPrivateFinanceDisclosure(value: string): boolean {
   return financeTerm.test(value) || (firstPersonFinancialStatement.test(value) && (numericAmount.test(value) || currencyAmount.test(value)));
 }
 
-function detectedSensitivePattern(value: string): boolean {
+export function detectedSensitivePattern(value: string): boolean {
   return SECRET_PATTERNS.some((pattern) => pattern.test(value)) ||
     containsPersonalIdentifier(value) || hasPrivateFinanceDisclosure(value);
 }

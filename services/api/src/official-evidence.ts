@@ -287,6 +287,7 @@ export interface OfficialDocumentFetchResponse {
   readonly statusCode?: number;
 }
 export interface OfficialDocumentFetchRecord {
+  readonly host: string;
   readonly endpoint: string;
   readonly httpStatus: number | null;
   readonly contentType: string | null;
@@ -316,12 +317,12 @@ async function observeOfficialFetch(
   try {
     const payload = await fetchOfficial(url, maxBytes, timeoutMs, callerSignal);
     return { payload, record: {
-      endpoint: url.pathname, httpStatus: payload.statusCode ?? 200, contentType: payload.contentType,
+      host: url.hostname, endpoint: url.pathname, httpStatus: payload.statusCode ?? 200, contentType: payload.contentType,
       bytesReceived: payload.body.byteLength, latencyMs: Math.max(0, Date.now() - startedAt), outcome: 'completed',
     } };
   } catch {
     return { payload: null, record: {
-      endpoint: url.pathname, httpStatus: null, contentType: null, bytesReceived: 0,
+      host: url.hostname, endpoint: url.pathname, httpStatus: null, contentType: null, bytesReceived: 0,
       latencyMs: Math.max(0, Date.now() - startedAt), outcome: 'failed',
     } };
   }

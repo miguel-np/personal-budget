@@ -107,6 +107,10 @@ El chat local no tiene herramientas. No puede consultar datos adicionales, naveg
 
 ### Investigación web independiente (#84)
 
+La preparación opcional usa `POST /api/v1/assistant/chat` con `intent: "web-search-draft"`, `question`, `provider` y `model`. El esquema remoto exige además `publicDataConfirmed: true`. La tarea `public-assistant` con propósito `public-search-draft` emplea el registro de modelos, Privacy Gateway y la cuota remota del chat. El adaptador usa salida estructurada cuando está verificada y texto en los demás casos. Valida longitud, caracteres y patrones sensibles antes de devolver `data.suggestion`. La propuesta no contiene permisos de ejecución y un error no activa otro modelo.
+
+La investigación se ejecuta por separado mediante `POST /api/v1/assistant/web-search`. La tarea `web-research` se mantiene reservada a Ollama local.
+
 1. La persona abre el panel de búsqueda, escribe la consulta y marca un consentimiento explícito para esa petición.
 2. El frontend envía solo la consulta autorizada, modo general/fiscal y, en modo fiscal, jurisdicción, materia, ejercicio fiscal, año de presentación y fecha de referencia.
 3. La API valida el consentimiento, la consulta y el destino; Privacy Gateway bloquea identificadores/secretos y señales de divulgación privada antes de la salida. No llama a repository ni consulta cuentas, movimientos, saldos, categorías u objetivos.

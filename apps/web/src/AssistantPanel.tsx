@@ -616,7 +616,7 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
         onMonthChange={changeMonth} onQuestionChange={changeQuestion} onConfirm={setPublicDataConfirmed}
       />
       <AssistantResults answer={answer} currency={currency} headingRef={answerHeading} />
-      <WebResearchPanel />
+      <WebResearchPanel providers={status?.providers ?? []} />
     </section>
   );
 }

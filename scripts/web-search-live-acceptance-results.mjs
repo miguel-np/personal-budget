@@ -1,3 +1,7 @@
+import { WEB_SEARCH_ACCEPTANCE_GROUPS } from './web-search-live-acceptance-config.mjs';
+
+const approvedHosts = new Set(WEB_SEARCH_ACCEPTANCE_GROUPS.map(group => group.host));
+
 const SUPPORTED_DOCUMENT_MIMES = new Set(['text/html', 'application/xhtml+xml', 'text/plain']);
 const OFFICIAL_AUTHORITIES = new Set([
   'legislation', 'legal_consolidation', 'dgt_criteria', 'teac_criteria',
@@ -8,7 +12,7 @@ function mimeType(value) {
   return typeof value === 'string' ? value.split(';', 1)[0].trim().toLowerCase() : '';
 }
 
-function isoTimestamp(value) {
+export function isoTimestamp(value) {
   if (value === null || value === undefined || value === '') return { status: 'missing', value: null };
   if (typeof value !== 'string') return { status: 'invalid', value: null };
   const timestamp = Date.parse(value);
@@ -49,6 +53,7 @@ export function sanitizePublicSourceUrl(value, expectedHost) {
 
 function safeFetchEvidence(fetch) {
   return {
+    host: approvedHosts.has(fetch?.host) ? fetch.host : null,
     endpoint: typeof fetch?.endpoint === 'string' ? fetch.endpoint.slice(0, 160) : null,
     httpStatus: Number.isSafeInteger(fetch?.httpStatus) ? fetch.httpStatus : null,
     contentType: typeof fetch?.contentType === 'string' ? fetch.contentType.slice(0, 120) : null,
@@ -58,16 +63,24 @@ function safeFetchEvidence(fetch) {
   };
 }
 
+function isCivilDate(value) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+    isoTimestamp(value + 'T00:00:00.000Z').status === 'valid';
+}
+
+const dateFields = ['referenceDate', 'publicationDate', 'effectiveDate', 'derogationDate', 'annulmentDate', 'lastRegistryUpdate'];
+
+function validBoeMetadata(temporal) {
+  return isCivilDate(temporal?.referenceDate) && isCivilDate(temporal?.publicationDate) &&
+    dateFields.every(field => temporal[field] == null || isCivilDate(temporal[field]));
+}
+
 function safeTemporalEvidence(temporal) {
   if (!temporal || typeof temporal !== 'object') return null;
-  const fields = [
-    'assessment', 'referenceDate', 'publicationDate', 'effectiveDate',
-    'derogationDate', 'annulmentDate', 'lastRegistryUpdate',
-  ];
-  return Object.fromEntries(fields.map((field) => [
-    field,
-    typeof temporal[field] === 'string' ? temporal[field] : null,
-  ]));
+  return {
+    assessment: typeof temporal.assessment === 'string' ? temporal.assessment : null,
+    ...Object.fromEntries(dateFields.map(field => [field, isCivilDate(temporal[field]) ? temporal[field] : null])),
+  };
 }
 
 function safeHistoricalEvidence(historical) {
@@ -95,7 +108,7 @@ export function buildSourceAcceptanceEvidence(source, expectedHost) {
   const fetches = Array.isArray(document?.fetches) ? document.fetches : [];
   const documentMime = mimeType(document?.contentType);
   const hasSuccessfulTextFetch = fetches.some((fetch) =>
-    fetch?.outcome === 'completed' &&
+    fetch?.host === expectedHost && fetch.outcome === 'completed' &&
     fetch?.httpStatus === 200 &&
     Number.isSafeInteger(fetch?.bytesReceived) && fetch.bytesReceived > 0 &&
     SUPPORTED_DOCUMENT_MIMES.has(mimeType(fetch?.contentType)));
@@ -115,7 +128,7 @@ export function buildSourceAcceptanceEvidence(source, expectedHost) {
     const validType = document?.documentType === 'boe_consolidated_legislation' ||
       document?.documentType === 'official_html';
     const boeTemporalEvidencePresent = document?.documentType !== 'boe_consolidated_legislation' ||
-      Boolean(document?.temporal && typeof document.temporal === 'object');
+      validBoeMetadata(document.temporal);
     acceptanceStatus = validType && boeTemporalEvidencePresent && retrievedAt.status === 'valid' &&
       SUPPORTED_DOCUMENT_MIMES.has(documentMime) && hasDocumentText && hasSuccessfulTextFetch
       ? 'accepted'
@@ -150,4 +163,18 @@ export function buildSourceAcceptanceEvidence(source, expectedHost) {
       limitations,
     } : null,
   };
+}
+
+export function respectsDomainFilter(host, domains) {
+  return approvedHosts.has(host) && domains.some(domain => host === domain || host.endsWith('.' + domain));
+}
+
+export function evaluateHostGroup(group, rows) {
+  if (rows.some(row => !respectsDomainFilter(row.host, group.allowedDomains) ||
+      !OFFICIAL_AUTHORITIES.has(row.sourceAuthority) || row.publishedAtStatus === 'invalid' || row.modifiedAtStatus === 'invalid')) {
+    return 'rejected';
+  }
+  if (rows.some(row => row.documentAccepted)) return 'accepted';
+  if (rows.some(row => row.acceptanceStatus === 'partial')) return 'partial';
+  return rows.some(row => row.sourceObserved) ? 'document_not_accepted' : 'not_observed';
 }

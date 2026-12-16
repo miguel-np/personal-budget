@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildSourceAcceptanceEvidence, sanitizePublicSourceUrl } from './web-search-live-acceptance-results.mjs';
+import { evaluateHostGroup, buildSourceAcceptanceEvidence, sanitizePublicSourceUrl } from './web-search-live-acceptance-results.mjs';
 
 function source(overrides = {}) {
   return {
@@ -16,10 +16,10 @@ function source(overrides = {}) {
       retrievedAt: '2026-11-22T12:00:00.000Z',
       contentType: 'text/html; charset=utf-8',
       textLength: 1200,
-      temporal: { assessment: 'not_marked_derogated_or_exhausted', publicationDate: '2024-02-01' },
+      temporal: { referenceDate: '2026-11-22', assessment: 'not_marked_derogated_or_exhausted', publicationDate: '2024-02-01' },
       historical: { status: 'insufficient', blocks: [] },
       fetches: [{
-        endpoint: '/buscar/act.php',
+        host: 'www.boe.es', endpoint: '/buscar/act.php',
         httpStatus: 200,
         contentType: 'text/html; charset=utf-8',
         bytesReceived: 1200,
@@ -110,4 +110,30 @@ test('does not accept a document without a successful bounded extractor fetch', 
     document: { ...source().document, fetches: [{ ...source().document.fetches[0], httpStatus: 302 }] },
   }), 'www.boe.es');
   assert.equal(evidence.acceptanceStatus, 'rejected');
+});
+
+test('does not credit a bare BOE search hit for a fetch on the canonical www host', () => {
+  const evidence = buildSourceAcceptanceEvidence(source({
+    url: 'https://boe.es/buscar/act.php?id=BOE-A-2024-1234',
+  }), 'boe.es');
+  assert.equal(evidence.sourceObserved, true);
+  assert.equal(evidence.document.fetches[0].host, 'www.boe.es');
+  assert.equal(evidence.documentAccepted, false);
+});
+
+test('rejects invalid official dates without inventing missing effective dates', () => {
+  for (const temporal of [{}, { ...source().document.temporal, effectiveDate: '2025-02-29' }]) {
+    const row = buildSourceAcceptanceEvidence(source({ document: { ...source().document, temporal } }), 'www.boe.es');
+    assert.equal(row.documentAccepted, false);
+    assert.equal(row.document.temporal.effectiveDate, null);
+  }
+});
+
+test('one accepted result cannot hide an out-of-filter or unapproved sibling host', () => {
+  const group = { allowedDomains: ['boe.es'] };
+  const accepted = buildSourceAcceptanceEvidence(source(), 'www.boe.es');
+  assert.equal(evaluateHostGroup(group, [accepted]), 'accepted');
+  for (const host of ['other.boe.es', 'www.xunta.gal', null]) {
+    assert.equal(evaluateHostGroup(group, [accepted, { ...accepted, host }]), 'rejected');
+  }
 });

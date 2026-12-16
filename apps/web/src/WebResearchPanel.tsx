@@ -1,20 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ExternalSendPreview } from './ExternalSendPreview.js';
 
-const OFFICIAL_DOMAINS = [
-  'agenciatributaria.gob.es',
-  'boe.es',
-  'hacienda.gob.es',
-  'petete.tributos.hacienda.gob.es',
-  'serviciostelematicosext.hacienda.gob.es',
-  'sede.tea.hacienda.gob.es',
-  'lex.gal',
-  'seg-social.es',
-  'seg-social.gob.es',
-  'xunta.gal',
-  'cnmv.es',
-  'bde.es',
-] as const;
+import { SearchDraft, OfficialDomainHelp, type DraftProvider } from './WebResearchControls.js';
 
 interface SearchStatus { enabled: boolean; provider: string; explicitConsentRequired: boolean; toolCallingRequired: boolean; maximumResults: number; }
 interface SearchSource {
@@ -29,7 +16,7 @@ interface SearchSource {
     contentType: string | null;
     excerpt: string;
     textLength: number;
-    fetches: readonly { endpoint: string; httpStatus: number | null; contentType: string | null; bytesReceived: number; latencyMs: number; outcome: 'completed' | 'failed'; }[];
+    fetches: readonly { host?: string; endpoint: string; httpStatus: number | null; contentType: string | null; bytesReceived: number; latencyMs: number; outcome: 'completed' | 'failed'; }[];
     historical: null | {
       eventDate: string; status: 'reconstructed' | 'insufficient';
       blocks: readonly {
@@ -253,10 +240,11 @@ function ResearchStatusBadge({ ready, failed, loaded }: { ready: boolean; failed
   return <span className="date-badge">{label}</span>;
 }
 
-export function WebResearchPanel() {
+export function WebResearchPanel({ providers }: { providers: readonly DraftProvider[] }) {
   const [status, setStatus] = useState<SearchStatus | null>(null);
   const [statusFailed, setStatusFailed] = useState(false);
   const [statusRevision, setStatusRevision] = useState(0);
+  const queryField = useRef<HTMLTextAreaElement>(null);
   const [query, setQuery] = useState('');
   const [mode, setMode] = useState<'general' | 'tax'>('general');
   const [consent, setConsent] = useState(false);
@@ -344,6 +332,10 @@ export function WebResearchPanel() {
       </div>
       <article className="panel assistant-panel assistant-research-form">
         <ResearchAvailability ready={ready || !status} failed={statusFailed} onRetry={retryStatus} />
+        <SearchDraft enabled={ready} providers={providers} disabled={busy} onApply={(text) => {
+          setQuery(text); setConsent(false); setResult(null); setError('');
+          queryField.current?.focus();
+        }} />
         <form onSubmit={submit} onChangeCapture={(event) => {
           if (event.target instanceof HTMLInputElement && event.target.type === 'checkbox') return;
           setConsent(false); setResult(null); setError('');
@@ -357,7 +349,7 @@ export function WebResearchPanel() {
               </select>
             </label>
             <label className="field-label">Consulta exacta que se enviará
-              <textarea value={query} onChange={(event) => { setQuery(event.currentTarget.value); }} maxLength={500} rows={3} required placeholder="Escribe solo los términos que quieres consultar en el buscador." />
+              <textarea ref={queryField} value={query} onChange={(event) => { setQuery(event.currentTarget.value); }} maxLength={500} rows={3} required placeholder="Escribe solo los términos que quieres consultar en el buscador." />
             </label>
             {mode === 'tax' ? <div className="research-grid">
               <label className="field-label">Jurisdicción principal (no se infiere)<input value={jurisdiction} onChange={(event) => setJurisdiction(event.currentTarget.value)} maxLength={120} required placeholder="Ej. España" /></label>
@@ -382,10 +374,7 @@ export function WebResearchPanel() {
             <label className="field-label">Dominios oficiales permitidos (separados por coma)
               <input value={domainsText} onChange={(event) => { setDomainsText(event.currentTarget.value); }} maxLength={1_000} placeholder="Dejar vacío para no filtrar por dominio en modo general." />
             </label>
-            <details className="assistant-model-details">
-              <summary>Cómo se filtran los dominios oficiales</summary>
-              <p className="section-footnote">Filtros de dominio disponibles: {OFFICIAL_DOMAINS.join(', ')}. El filtro se aplica en el backend sobre los resultados recibidos: no modifica el texto que recibe SearXNG. Vacío: sin filtro en modo general; todos los filtros oficiales en modo fiscal. Aunque el filtro agrupe subdominios de una institución, la clasificación y recuperación de documentos solo aceptan hosts explícitamente aprobados.</p>
-            </details>
+            <OfficialDomainHelp />
             <ExternalSendPreview
               destination="SearXNG"
               purpose="Buscar fuentes públicas para esta consulta."
@@ -486,7 +475,7 @@ export function WebResearchPanel() {
                 </p>
                 {source.document.fetches.length > 0 ? <ul className="section-footnote" aria-label="Peticiones documentales realizadas por el backend">
                   {source.document.fetches.map((fetch, index) => <li key={index}>
-                    {fetch.endpoint} · HTTP {fetch.httpStatus ?? 'sin respuesta'} · {fetch.contentType ?? 'MIME no disponible'} · {fetch.bytesReceived.toLocaleString('es-ES')} bytes · {fetch.latencyMs} ms
+                    {fetch.host}{fetch.endpoint} · HTTP {fetch.httpStatus ?? 'sin respuesta'} · {fetch.contentType ?? 'MIME no disponible'} · {fetch.bytesReceived.toLocaleString('es-ES')} bytes · {fetch.latencyMs} ms
                   </li>)}
                 </ul> : null}
                 {source.document.historical ? <section className="source-document-evidence" aria-label="Historial de versiones BOE por artículo">
