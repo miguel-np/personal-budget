@@ -69,6 +69,12 @@ export function localIsoDate(): string {
   ].join('-');
 }
 
+export function isCivilDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(value + 'T00:00:00Z');
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}
+
 /** Read an explicitly selected historical window from the local setup navigation URL. */
 export function urlPeriod(search: string = globalThis.location.search, today = localIsoDate()): {
   readonly mode: 'month' | 'custom';
@@ -78,12 +84,7 @@ export function urlPeriod(search: string = globalThis.location.search, today = l
   const params = new URLSearchParams(search);
   const startDate = params.get('startDate');
   const endDate = params.get('endDate');
-  const validDate = (value: string | null): value is string => {
-    if (value === null || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-    const parsed = new Date(value + 'T00:00:00Z');
-    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
-  };
-  if (validDate(startDate) && validDate(endDate) && startDate <= endDate) {
+  if (isCivilDate(startDate) && isCivilDate(endDate) && startDate <= endDate) {
     return { mode: 'custom', startDate, endDate };
   }
   return { mode: 'month', startDate: today.slice(0, 8) + '01', endDate: today };

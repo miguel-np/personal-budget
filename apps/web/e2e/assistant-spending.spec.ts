@@ -8,7 +8,9 @@ test.beforeEach(async ({ request, page }) => {
   await page.clock.setFixedTime(new Date('2027-03-12T12:00:00Z'));
 });
 
-async function stubSummaries(page: Page, response: { previousCount?: number; fail?: () => boolean } = {}) {
+type ObservedDates = { oldestObservedDate: string | null; newestObservedDate: string | null };
+
+async function stubSummaries(page: Page, response: { previousCount?: number; fail?: () => boolean; observed?: readonly [ObservedDates, ObservedDates] } = {}) {
   const calls: string[] = [];
   await page.route(query, async (route) => {
     const params = new URL(route.request().url()).searchParams;
@@ -22,6 +24,7 @@ async function stubSummaries(page: Page, response: { previousCount?: number; fai
       startDate, endDate, currency: 'EUR', expenseMinor: amountMinor,
       unconvertedTransactionCount: 0, transactionCount: isCurrent ? 6 : response.previousCount ?? 4,
       accountScope: { accountIds: ['synthetic'], label: 'Cuentas sintéticas elegidas' },
+      ...(response.observed ? { coverage: { transactions: response.observed[isCurrent ? 0 : 1] } } : {}),
       expensesByCategory: [
         { categoryId: 'synthetic-food', categoryName: 'Supermercado', amountMinor },
         { categoryId: 'synthetic-restaurants', categoryName: 'Restaurantes', amountMinor: isCurrent ? 200 : 1200 },
@@ -107,6 +110,29 @@ test('opens category evidence with its period and no inherited filters using the
   expect(writes).toEqual([]);
 });
 
+test('distinguishes selected periods from observed dates at 320px without additional requests', async ({ page }) => {
+  const calls = await stubSummaries(page, { observed: [
+    { oldestObservedDate: '2027-03-04', newestObservedDate: '2027-03-09' },
+    { oldestObservedDate: '2027-02-01', newestObservedDate: '2027-02-12' },
+  ] });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/assistant');
+  const guide = page.getByRole('region', { name: '¿En qué cambió mi gasto?' });
+  await guide.getByRole('button', { name: 'Comparar gasto' }).press('Enter');
+  await expect(guide.getByRole('heading', { name: 'Qué cambió en tu gasto' })).toBeFocused();
+  await expect(guide.getByText('Mes elegido · 1 mar 2027 a 12 mar 2027')).toBeVisible();
+  const disclosure = guide.getByText('Cómo se hizo la comparación', { exact: true });
+  const callsBeforeDisclosure = calls.length;
+  await disclosure.press('Enter');
+  await expect(disclosure).toBeFocused();
+  for (const label of ['Primera fecha: 4 mar 2027', 'Última fecha: 9 mar 2027', 'Primera fecha: 1 feb 2027', 'Última fecha: 12 feb 2027']) {
+    await expect(guide.getByText(label, { exact: true })).toBeVisible();
+  }
+  await expect(guide.getByText(/No confirman que el historial esté completo/u)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect(calls).toHaveLength(callsBeforeDisclosure);
+});
+
 test('does not present a missing comparison as a zero, and drops old results when the month changes', async ({ page }) => {
   await stubSummaries(page, { previousCount: 0 });
   await page.goto('/assistant');
@@ -115,6 +141,8 @@ test('does not present a missing comparison as a zero, and drops old results whe
   await expect(guide.getByRole('heading', { name: 'No se puede comparar el gasto' })).toBeVisible();
   await expect(guide).toContainText('Eso no confirma que el gasto fuera cero.');
   await expect(guide).not.toContainText('150,00');
+  await guide.getByText('Cómo se hizo la comparación', { exact: true }).press('Enter');
+  await expect(guide.getByText('Fechas no disponibles.', { exact: true })).toHaveCount(2);
   await guide.getByLabel('Mes a comparar').fill('2027-01');
   await expect(guide.getByRole('heading', { name: 'No se puede comparar el gasto' })).toHaveCount(0);
   await expect(guide.getByText('Para los meses cerrados')).toBeVisible();

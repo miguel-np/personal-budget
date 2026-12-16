@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareSpending, spendingMovementsLink, spendingPeriods, type SpendingSummary } from '../src/assistant-spending.js';
+import { compareSpending, observedSpendingDates, spendingMovementsLink, spendingPeriods, type SpendingSummary } from '../src/assistant-spending.js';
 
 const summary: SpendingSummary = {
   startDate: '2026-04-01', endDate: '2026-04-30',
@@ -67,4 +67,17 @@ describe('evidence in the guided comparison', () => {
     expect(compareSpending(noSpending, noSpending)).toEqual({ state: 'ready', changes: [], deltaMinor: 0 });
     expect(spendingMovementsLink(summary)).toBe('/movements?startDate=2026-04-01&endDate=2026-04-30');
   });
+});
+
+it('accepts observed dates only when both civil dates are ordered and within the period', () => {
+  const withDates = (first: unknown, last: unknown): SpendingSummary => ({
+    ...summary, coverage: { transactions: { oldestObservedDate: first, newestObservedDate: last } },
+  });
+  expect(observedSpendingDates(withDates('2026-04-04', '2026-04-04'))).toEqual({ first: '2026-04-04', last: '2026-04-04' });
+  for (const [first, last] of [
+    [null, '2026-04-04'], ['2026-04-00', '2026-04-04'], ['2026-04-05', '2026-04-04'],
+    ['2026-03-31', '2026-04-04'], ['2026-04-04', '2026-05-01'], ['2026-04-04', '2026-04-31'],
+  ]) {
+    expect(observedSpendingDates(withDates(first, last))).toBeNull();
+  }
 });
