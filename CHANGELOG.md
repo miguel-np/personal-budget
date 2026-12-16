@@ -12,6 +12,8 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - El comparador del IPC permite contrastar dos periodos completos de doce meses y usar el índice oficial de electricidad de la vivienda principal, además del de alimentación. Si faltan índices, puede sugerir un mes anterior con cobertura oficial sin consultar de nuevo ni autorizar por ti.
 
 ### Añadido
+- La investigación web permite preparar una consulta con Ollama, OpenAI o un proveedor compatible configurado. Puedes editarla antes de autorizar su envío a SearXNG.
+- La aceptación de búsqueda permite iniciar una API aislada sin presupuesto y comprobar qué peticiones prepara para SearXNG.
 - Los posibles cargos recurrentes enlazan a los movimientos de su categoría entre el primer y el último cargo observado, cuando están disponibles.
 - Las propuestas de ajuste del Asistente enlazan a los movimientos de la categoría durante el periodo del diagnóstico.
 - La comparación de gasto del Asistente distingue los periodos elegidos de las primeras y últimas fechas con movimientos registrados.
@@ -25,6 +27,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- La investigación muestra el host de cada descarga oficial. La aceptación distingue el host del resultado del que sirvió el documento y detecta resultados que incumplen el filtro.
 - Las filas de presupuesto y comparación de la revisión financiera mejoran su contraste en el tema claro.
 - La revisión financiera distingue la falta de datos de un importe cero y omite la variación cuando no hay cobertura comparable.
 - Al salir del Asistente, la aplicación deja de esperar una respuesta pendiente de OpenAI, sin reenviar la consulta.

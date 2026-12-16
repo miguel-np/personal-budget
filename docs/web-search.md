@@ -10,6 +10,12 @@ La búsqueda es un flujo independiente de las consultas al asistente:
 - El modelo Ollama recibe exclusivamente la consulta aprobada, el contexto fiscal que el usuario introduce expresamente y los resultados/documentos externos acotados.
 - La herramienta de búsqueda ejecuta una consulta exacta; la recuperación documental posterior se realiza en backend contra una allowlist de organismos oficiales.
 
+## Preparar la consulta con IA
+
+Puedes escribir la consulta directamente o abrir **Preparar una consulta con IA**. Elige un proveedor y un modelo disponibles y escribe un tema público. El campo empieza vacío y se limpia al cambiar de modelo o proveedor. Ollama utiliza el modelo local de chat. Para OpenAI o un proveedor compatible, revisa el destino y el texto y confirma cada envío. El proveedor puede cobrar por la petición y aplicar su política de conservación.
+
+**Proponer consulta** genera un borrador sin buscar. Comprueba especialmente los años, la jurisdicción y los términos que pueda haber añadido el modelo. **Usar propuesta sin buscar** copia el texto al campo editable y retira cualquier autorización anterior de SearXNG. Solo **Buscar y sintetizar fuentes** con una nueva autorización inicia la investigación. El modelo que preparó la propuesta carece de acceso a los resultados y al contexto fiscal durante la redacción.
+
 ## Activación, consentimiento y privacidad de salida
 
 Se requiere `AI_ENABLED=true`, `WEB_SEARCH_ENABLED=true`, un modelo Ollama con tool calling y un SearXNG configurado. El consentimiento se solicita en cada envío y se invalida al cambiar la consulta, el modo, los filtros o el contexto fiscal. Antes de autorizar, la pantalla muestra el texto exacto, su destino y qué datos no se adjuntan.
@@ -134,11 +140,29 @@ El comando envía únicamente las consultas públicas, fijas y versionadas de ac
 
 Los informes sanitizados se guardan con permisos restrictivos en `.local/acceptance/` (excluido de Git) y no contienen el texto de las consultas, snippets ni cuerpos/extractos documentales. Registran la URL pública saneada (sin credenciales, query arbitraria ni fragmentos), propósito, fecha UTC, tipo/estado documental, metadatos de publicación/modificación, HTTP/MIME/bytes/latencia de cada recuperación y limitaciones del extractor. Un documento solo cuenta como host aceptado cuando su estado es `retrieved`, el tipo/MIME está soportado y existe una recuperación HTTP 200 con bytes y texto extraído; `partial` (incluido BOE con HTML pero sin metadatos/relaciones completos), no observado, no recuperado o no soportado permanece parcial/no aceptado. No se relaja la allowlist para forzar el resultado. El código de salida 0 indica que el barrido técnico de hosts pasó, **no** que la aceptación global haya terminado.
 
+#### Aceptación con una API aislada
+
+Para comprobar también la salida de la API, ejecuta el modo aislado desde una terminal local. Necesitas un modelo Ollama instalado que admita herramientas y una instancia SearXNG con formato JSON habilitado. Ajusta el modelo y los puertos a tu instalación. La API necesita un puerto libre distinto de los otros dos.
+
+```bash
+npm run build
+AI_ENABLED=true WEB_SEARCH_ENABLED=true OLLAMA_MODEL=qwen3:8b \
+  OLLAMA_BASE_URL=http://127.0.0.1:11434 WEB_SEARCH_BASE_URL=http://127.0.0.1:8080 \
+  PERSONAL_BUDGET_LOCAL_ACCEPTANCE_API_ORIGIN=http://127.0.0.1:3100 \
+  npm run acceptance:web-search -- --isolated
+```
+
+Esta variante inicia la API compilada con estado temporal y un repositorio que rechaza las lecturas financieras. Solo usa variables de entorno explícitas, sin leer `.env`, configurar proveedores de IA remotos ni conectar Actual. Si existe `OLLAMA_RESEARCH_MODEL`, tiene prioridad sobre `OLLAMA_MODEL`. Los tres servicios deben usar HTTP en `127.0.0.1` con puerto explícito. SearXNG puede consultar sus motores y el backend sigue descargando documentos oficiales por HTTPS. El proceso cierra la API al terminar.
+
+El informe `privacy.isolatedAudit` cuenta las peticiones HTTP que prepara el cliente de Node. Comprueba en orden el destino, método, ruta, parámetros y cabeceras explícitas de 24 consultas y tres pruebas de filtrado. Cuenta intentos de lectura del presupuesto y coincidencias de consultas literales o codificadas en el flujo de logs de la API, sin conservar líneas. Una petición adicional, ausente o distinta, una lectura o una coincidencia impiden el éxito. El observador mide el envío desde Node, sin capturar el tráfico de red ni los logs de SearXNG. La revisión manual de ambos servicios sigue pendiente.
+
+El host de una descarga HTTP 200 debe coincidir con el host en evaluación. Un enlace de `boe.es` que lleva a consultar la API y el HTML de `www.boe.es` solo acredita que apareció el enlace. Para la consolidación se exigen fechas válidas de publicación y referencia. La ausencia de una fecha de entrada en vigor se conserva como dato desconocido. Una fuente fuera del filtro invalida el grupo aunque otra cumpla todos los requisitos.
+
 #### Revisión manual de privacidad obligatoria
 
 Después de una ejecución satisfactoria, inspecciona el límite API→SearXNG usando los registros locales de SearXNG o una captura/proxy local controlado. Verifica que cada petición GET a `/search` contiene solo una consulta del inventario público, `format=json`, `safesearch=2` y `pageno=1`; no debe contener conversaciones, prompts financieros, movimientos, cuentas, importes, identificadores, cookies ni credenciales. Comprueba también los logs operativos de la API y SearXNG. El proveedor no envía cabeceras Authorization ni cookies; SearXNG puede seguir mostrando la consulta a motores upstream según su configuración.
 
-Conserva por separado los informes de las pruebas de fallo: repite la aceptación con SearXNG detenido y con un host/documento oficial inaccesible en un entorno de prueba controlado. Deben quedar como resultados parciales/no disponibles, sin fallos abiertos ni datos sensibles. No publiques logs ni capturas sin sanitizarlos. Marca `privacyOutcome` aceptado únicamente después de inspeccionar la petición saliente y ambos destinos de logs; el script nunca lo marca por sí solo.
+Conserva por separado los informes de las pruebas de fallo: repite la aceptación con SearXNG detenido y con un host/documento oficial inaccesible en un entorno de prueba controlado. Deben quedar como resultados parciales/no disponibles, sin fallos abiertos ni datos sensibles. No publiques logs ni capturas sin sanitizarlos. Registra la revisión de la petición saliente y de ambos destinos de logs en #196 con fecha, SHA, versiones, cobertura y limitaciones. El script mantiene `privacy.status` en `requires_manual_review` y `acceptanceComplete` en `false`.
 
 
 La PR [#111](https://github.com/miguel-np/personal-budget/pull/111) se integró en `main` y añade recuperación histórica BOE por bloques para artículos explícitos, distinguiendo `fecha_publicacion` y `fecha_vigencia`, con parser XML acotado sin DTD/entidades declaradas y abstención ante fechas ausentes, ambigüedad o posible retroactividad. La regresión del artículo 32 de la Ley 39/2015 parte del ejemplo oficial de la [FAQ de la API de legislación consolidada del BOE](https://www.boe.es/datosabiertos/faq/consolidada.php), que documenta el bloque `a32`, las versiones `BOE-A-2015-10565` y `BOE-A-2022-4972`, sus fechas y la estructura del bloque; se contrasta con la [publicación oficial del Real Decreto-ley 6/2022](https://www.boe.es/diario_boe/txt.php?id=BOE-A-2022-4972). La prueba selecciona la versión anterior el 30-03-2022 y la modificada desde el 31-03-2022. La PR [#112](https://github.com/miguel-np/personal-budget/pull/112) completó las pruebas de XML malformado, DTD/XXE, tamaño, profundidad/nodos y fronteras temporales; #107 está cerrada como completada. La consolidación sigue siendo informativa; no cubre transitorias, derogaciones tácitas ni aplicabilidad al supuesto. La aceptación HTTP live del backend contra SearXNG y los hosts oficiales es un criterio separado de [#106](https://github.com/miguel-np/personal-budget/issues/106).

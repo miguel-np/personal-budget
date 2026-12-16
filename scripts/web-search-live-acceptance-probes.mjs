@@ -1,3 +1,5 @@
+import { respectsDomainFilter } from './web-search-live-acceptance-results.mjs';
+
 export function evaluateNegativeProbe(probe, observedSources) {
   const sources = Array.isArray(observedSources) ? observedSources : [];
   const validSources = sources.filter((source) => typeof source?.host === 'string' && source.host.length > 0);
@@ -7,7 +9,8 @@ export function evaluateNegativeProbe(probe, observedSources) {
   const forbiddenHostsObserved = forbiddenHosts.filter((forbidden) =>
     validSources.some((source) => source.host === forbidden || source.host.endsWith('.' + forbidden)));
 
-  if (forbiddenHostsObserved.length > 0) {
+  if (forbiddenHostsObserved.length > 0 ||
+      (probe?.domains?.length && sources.some(source => !respectsDomainFilter(source?.host, probe.domains)))) {
     return { status: 'rejected', forbiddenHostsObserved };
   }
 

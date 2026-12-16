@@ -354,3 +354,58 @@ test('explains only the local OpenAI limit and requires a new confirmation and s
     provider: 'openai', model: 'synthetic-model', question: '¿Qué es el ahorro?', publicDataConfirmed: true,
   }));
 });
+
+test('drafting with a public model and searching require distinct approvals', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const provider = 'custom-demo';
+  const model = 'public-model';
+  await page.route('**/api/v1/assistant/status', route => route.fulfill({ json: { providers: [{
+    id: provider, label: 'Demo (demo.example)', status: 'configured', configured: true,
+    models: [{ id: model, status: 'configured' }],
+  }] } }));
+  await page.route('**/api/v1/assistant/web-search/status', route => route.fulfill({ json: {
+    enabled: true, provider: 'SearXNG', explicitConsentRequired: true, toolCallingRequired: true, maximumResults: 5,
+  } }));
+  const drafts: unknown[] = [];
+  const searches: unknown[] = [];
+  const suggestion = 'AEAT calendario IRPF 2025';
+  await page.route('**/api/v1/assistant/chat', route => {
+    drafts.push(route.request().postDataJSON());
+    return route.fulfill({ json: { data: { provider, model, suggestion } } });
+  });
+  await page.route('**/api/v1/assistant/web-search', route => {
+    searches.push(route.request().postDataJSON());
+    return route.fulfill({ status: 503, json: { error: { message: 'Servicio no disponible' } } });
+  });
+  await page.goto('/assistant');
+  const query = page.getByLabel('Consulta exacta que se enviará');
+  await query.fill('consulta anterior');
+  const consent = page.getByLabel(/Autorizo enviar esta consulta a SearXNG/);
+  await consent.check();
+  await page.getByText('Preparar una consulta con IA (opcional)').click();
+  await page.getByLabel('Proveedor y modelo para el borrador').selectOption({ index: 1 });
+  const topic = page.getByLabel('Tema público');
+  await topic.fill('Renta');
+  const approve = page.getByLabel(/Confirmo que el tema es público/);
+  await approve.check();
+  await topic.fill('Renta 2025');
+  await expect(approve).not.toBeChecked();
+  const propose = page.getByRole('button', { name: 'Proponer consulta' });
+  await expect(propose).toBeDisabled();
+  await approve.check();
+  await propose.click();
+  await page.getByRole('button', { name: 'Usar propuesta sin buscar' }).click();
+  expect(drafts).toEqual([{ provider, model, intent: 'web-search-draft', question: 'Renta 2025', publicDataConfirmed: true }]);
+  await expect(approve).not.toBeChecked();
+  await expect(query).toHaveValue(suggestion);
+  await expect(query).toBeFocused();
+  await expect(consent).not.toBeChecked();
+  expect(searches).toEqual([]);
+  await query.fill(suggestion + ' España');
+  await consent.check();
+  await page.getByRole('button', { name: 'Buscar y sintetizar fuentes' }).click();
+  await expect(page.getByText('Servicio no disponible', { exact: true })).toBeVisible();
+  expect(searches).toEqual([{ consent: true, mode: 'general', domains: [], query: suggestion + ' España' }]);
+  await expect(consent).not.toBeChecked();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});

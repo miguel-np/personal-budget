@@ -230,6 +230,20 @@ describe('SearXNG web search provider', () => {
     });
   });
 
+  it('keeps incomplete or impossible dates unknown and distinguishes provider failure from no matches', async () => {
+    let calls = 0;
+    const fixture = await serve((_request, response) => {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.end(JSON.stringify(++calls === 1 ? { results: [{
+        title: 'Public', url: 'https://example.com/', content: 'Example',
+        publishedDate: '2025-02-29T03:00:00Z', modifiedDate: '2026',
+      }] } : { error: 'unavailable' }));
+    });
+    const provider = new SearXNGSearchProvider(config(fixture.url));
+    expect((await provider.search('consulta pública', [])).sources[0]).toMatchObject({ publishedAt: null, modifiedAt: null });
+    await expect(provider.search('consulta pública', [])).rejects.toThrow();
+  });
+
   it('does not follow provider redirects', async () => {
     const fixture = await serve((_request, response) => {
       response.writeHead(302, { location: 'http://127.0.0.1:1/internal' });
@@ -442,7 +456,7 @@ describe('official document evidence and temporal metadata', () => {
     expect(result.fetches).toHaveLength(3);
     expect(result.fetches.every((fetch) => fetch.outcome === 'completed' && fetch.httpStatus === 200)).toBe(true);
     expect(result.fetches.find((fetch) => fetch.endpoint === '/buscar/act.php')).toMatchObject({
-      contentType: 'text/html; charset=utf-8',
+      host: 'www.boe.es', contentType: 'text/html; charset=utf-8',
       bytesReceived: Buffer.byteLength(longText),
       outcome: 'completed',
     });

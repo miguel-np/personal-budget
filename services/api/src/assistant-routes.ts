@@ -1,3 +1,4 @@
+import { draftSearchQuery } from './search-query-draft.js';
 import { compatibleProviderId } from './compatible-config.js';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { AiProviderRegistry } from './ai-provider-registry.js';
@@ -71,7 +72,15 @@ const RemoteAssistantRequestSchema = z.object({
   question: z.string().trim().min(1).max(2_000),
   publicDataConfirmed: z.literal(true),
 }).strict();
-const AssistantRequestSchema = z.union([LocalAssistantRequestSchema, RemoteAssistantRequestSchema]);
+const RemoteDraftSchema = RemoteAssistantRequestSchema.extend({
+  intent: z.literal('web-search-draft'),
+  question: z.string().trim().min(2).max(500),
+});
+const SearchDraftSchema = z.union([
+  RemoteDraftSchema,
+  RemoteDraftSchema.omit({ publicDataConfirmed: true }).extend({ provider: z.literal('ollama') }),
+]);
+const AssistantRequestSchema = z.union([LocalAssistantRequestSchema, RemoteAssistantRequestSchema, SearchDraftSchema]);
 
 const WebResearchRequestSchema = z.object({
   consent: z.literal(true),
@@ -102,23 +111,31 @@ const WebResearchRequestSchema = z.object({
 type LocalAssistantRequest = z.infer<typeof LocalAssistantRequestSchema>;
 type RemoteAssistantRequest = z.infer<typeof RemoteAssistantRequestSchema>;
 
-async function handleRemoteAssistant(
-  query: RemoteAssistantRequest,
+function webSearchEnabled(config: AppConfig) {
+  return config.aiEnabled && config.webSearchEnabled;
+}
+
+async function handlePublicAssistant(
+  query: RemoteAssistantRequest | z.infer<typeof SearchDraftSchema>,
   dependencies: AssistantRoutesDependencies,
   signal: AbortSignal,
   reply: FastifyReply,
 ) {
-  const purpose = 'public-general-assistant';
+  const draft = 'intent' in query;
+  if (draft && !webSearchEnabled(dependencies.config)) {
+    return reply.code(503).send({ error: { code: 'WEB_SEARCH_DISABLED', message: 'La investigación web está desactivada.' } });
+  }
+  const purpose = draft ? 'public-search-draft' : 'public-general-assistant';
   const segments = [{
     content: query.question, classification: 'public', trust: 'untrusted', source: 'user-input',
     purpose, task: 'public-assistant',
   }] as const;
-  privacyGateway.authorize({
-    authorization: 'user-confirmed-public', destination: 'remote', purpose, segments,
-  });
+  const destination = query.provider === 'ollama' ? 'local' : 'remote';
+  const permission = destination === 'remote' ? { authorization: 'user-confirmed-public' as const } : {};
+  privacyGateway.authorize({ destination, ...permission, purpose, segments });
   const provider = dependencies.aiProviderRegistry.getForTask('public-assistant', query.provider);
   const status = await provider.status(signal);
-  if (!status.configured || status.status === 'unavailable' || status.status === 'not_configured') {
+  if (!status.configured || !['available', 'configured'].includes(status.status)) {
     return reply.code(503).send({
       error: { code: 'AI_PROVIDER_UNAVAILABLE', message: 'El proveedor no está configurado o no se encuentra disponible. Comprueba el proveedor y el modelo en la configuración local.' },
     });
@@ -127,18 +144,28 @@ async function handleRemoteAssistant(
   if (!selectedModel) {
     return reply.code(400).send({ error: { code: 'AI_MODEL_NOT_ALLOWED', message: 'El modelo seleccionado no está configurado para este proveedor.' } });
   }
-  if (selectedModel.status === 'unavailable' || selectedModel.status === 'model_missing') {
+  if (!['available', 'configured'].includes(selectedModel.status)) {
     return reply.code(503).send({
       error: { code: 'AI_PROVIDER_UNAVAILABLE', message: 'El proveedor no está configurado o no se encuentra disponible. Comprueba el proveedor y el modelo en la configuración local.' },
     });
   }
-  const admission = dependencies.reserveRemoteRequest();
-  if (!admission.allowed) {
+  const admission = destination === 'remote' ? dependencies.reserveRemoteRequest() : undefined;
+  if (admission && !admission.allowed) {
     return reply.code(429).header('retry-after', String(admission.retryAfterSeconds)).send({
       error: { code: 'AI_PROVIDER_RATE_LIMITED', message: 'Se ha alcanzado el límite local de uso de IA externa. Vuelve a intentarlo después del intervalo indicado.' },
     });
   }
   try {
+    if (draft) {
+      const suggestion = await draftSearchQuery(provider, selectedModel, {
+        purpose, segments, model: query.model,
+        ...(query.provider === 'ollama' ? {} : { privacyAuthorization: 'user-confirmed-public' }),
+      }, dependencies.config.webSearchMaxQueryChars, signal);
+      if (!suggestion) return reply.code(422).send({
+        error: { code: 'INVALID_SEARCH_DRAFT', message: 'El modelo no propuso una consulta pública válida. Puedes escribirla manualmente.' },
+      });
+      return { data: { provider: query.provider, model: query.model, suggestion } };
+    }
     const result = await provider.generateText({
       purpose,
       privacyAuthorization: 'user-confirmed-public',
@@ -164,7 +191,7 @@ async function handleRemoteAssistant(
       },
     };
   } finally {
-    admission.release();
+    admission?.release();
   }
 }
 
@@ -318,7 +345,7 @@ export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependenci
     };
   });
   app.get('/api/v1/assistant/web-search/status', async () => ({
-    enabled: config.aiEnabled && config.webSearchEnabled,
+    enabled: webSearchEnabled(config),
     provider: 'SearXNG',
     explicitConsentRequired: true,
     toolCallingRequired: true,
@@ -333,8 +360,8 @@ export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependenci
     reply.raw.once('close', abortResponse);
     try {
       const query = AssistantRequestSchema.parse(request.body);
-      return query.provider !== 'ollama'
-        ? await handleRemoteAssistant(query, dependencies, requestAbort.signal, reply)
+      return 'intent' in query || query.provider !== 'ollama'
+        ? await handlePublicAssistant(query, dependencies, requestAbort.signal, reply)
         : await handleLocalAssistant(query, dependencies, requestAbort.signal, reply);
     } catch (error) {
       return handleAssistantError(error, request, reply, sanitizedErrorResponse);

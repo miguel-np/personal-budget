@@ -10,6 +10,7 @@ export interface PrivacyGatewayRequest extends PrivacyPolicyRequest {
 }
 
 const tasks = new Map<string, AiTaskId>([
+  ['public-search-draft', 'public-assistant'],
   ['public-general-assistant', 'public-assistant'], ['public-product-explanation', 'public-assistant'],
   ['explicit-web-search', 'web-research'], ['official-document-retrieval', 'web-research'],
   ['web-research-request', 'web-research'], ['web-research-synthesis', 'web-research'],

@@ -47,11 +47,13 @@ El adaptador OpenAI usa Responses API con `store:false`; esto desactiva el almac
 
 ### Búsqueda web explícita (#84)
 
+El borrador opcional usa un tema público independiente. El modelo elegido recibe ese tema y las instrucciones fijas de redacción. Los envíos remotos requieren confirmación por petición y comparten la cuota del chat público. El borrador se muestra como texto sin ejecutar herramientas. Aplicarlo retira el consentimiento anterior del buscador. Los campos fiscales, documentos y resultados de investigación quedan fuera de la redacción, incluso al usar un proveedor remoto.
+
 La investigación web es un flujo independiente y desactivado por defecto (WEB_SEARCH_ENABLED=false). Para cada búsqueda, el usuario debe marcar el consentimiento en la interfaz. Antes de enviarla, el backend aplica la política de salida a la consulta exacta; bloquea credenciales e identificadores de alta confianza y señales explícitas de divulgación financiera personal. El proveedor configurado recibe únicamente el texto exacto aprobado.
 
 No se adjuntan conversaciones, preguntas del chat financiero, movimientos, cuentas, importes, categorías, objetivos, compromisos ni agregados. La síntesis se realiza con Ollama local a partir de resultados de búsqueda acotados. Las respuestas y consultas no se guardan como historial y los logs no registran la consulta ni los fragmentos.
 
-La aceptación operativa de búsqueda se ejecuta desde el equipo del operador hacia la API de `127.0.0.1`, con consultas públicas fijas. No se necesita publicar la API ni configurar credenciales de despliegue. El informe automático no inspecciona por sí solo el tráfico API→SearXNG ni los destinos de logs; esa revisión manual sigue siendo obligatoria antes de considerar aceptada la privacidad.
+La aceptación operativa de búsqueda se ejecuta desde el equipo del operador hacia la API de `127.0.0.1`, con consultas públicas fijas. No se necesita publicar la API ni configurar credenciales de despliegue. La variante [aislada](web-search.md#aceptación-con-una-api-aislada) comprueba las peticiones que prepara Node y busca consultas en las líneas de la API. Conserva solo contadores de esos controles. Hay que revisar manualmente el tráfico recibido y los registros de ambos servicios antes de dar por aceptada la privacidad.
 
 El proveedor por defecto es una instancia SearXNG configurada por el operador:
 - **SearXNG local:** puede ejecutarse en loopback. Aunque se autohospede, SearXNG puede remitir la consulta a motores upstream según sus preferencias, configuración y motores habilitados.

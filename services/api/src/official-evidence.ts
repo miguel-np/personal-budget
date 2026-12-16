@@ -1,3 +1,4 @@
+import { isIsoDate } from '@personal-budget/finance-core';
 import { lookup } from 'node:dns/promises';
 import { request as httpsRequest, type RequestOptions } from 'node:https';
 import type { WebSearchSource } from './web-search.js';
@@ -134,9 +135,6 @@ const MAX_BOE_HISTORY_BLOCKS = 5;
 const MAX_EXCERPT_CHARS = 5_000;
 const MAX_RELATIONS = 12;
 
-function isOfficialHost(hostname: string): boolean {
-  return isOfficialSourceHost(hostname);
-}
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -148,22 +146,12 @@ function fieldText(value: unknown): string | null {
   }
   return null;
 }
-function validatedIsoDate(value: string): string | null {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const timestamp = Date.parse(value + 'T00:00:00.000Z');
-  if (!Number.isFinite(timestamp)) return null;
-  return new Date(timestamp).toISOString().slice(0, 10) === value ? value : null;
-}
 function normalizeBoeDate(value: unknown): string | null {
   const raw = fieldText(value);
   if (!raw) return null;
-  if (/^\d{8}$/.test(raw)) {
-    return validatedIsoDate(raw.slice(0, 4) + '-' + raw.slice(4, 6) + '-' + raw.slice(6, 8));
-  }
-  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return validatedIsoDate(raw);
-  const compact = raw.match(/^(\d{8})T\d{6}Z$/);
-  if (compact) return validatedIsoDate(compact[1]!.slice(0, 4) + '-' + compact[1]!.slice(4, 6) + '-' + compact[1]!.slice(6, 8));
-  return null;
+  const compact = /^(\d{4})(\d{2})(\d{2})(?:T\d{6}Z)?$/.exec(raw);
+  const day = compact ? [compact[1], compact[2], compact[3]].join('-') : raw;
+  return isIsoDate(day) ? day : null;
 }
 function affirmative(value: unknown): boolean | null {
   const raw = fieldText(value)?.toUpperCase();
@@ -287,6 +275,7 @@ export interface OfficialDocumentFetchResponse {
   readonly statusCode?: number;
 }
 export interface OfficialDocumentFetchRecord {
+  readonly host: string;
   readonly endpoint: string;
   readonly httpStatus: number | null;
   readonly contentType: string | null;
@@ -316,18 +305,18 @@ async function observeOfficialFetch(
   try {
     const payload = await fetchOfficial(url, maxBytes, timeoutMs, callerSignal);
     return { payload, record: {
-      endpoint: url.pathname, httpStatus: payload.statusCode ?? 200, contentType: payload.contentType,
+      host: url.hostname, endpoint: url.pathname, httpStatus: payload.statusCode ?? 200, contentType: payload.contentType,
       bytesReceived: payload.body.byteLength, latencyMs: Math.max(0, Date.now() - startedAt), outcome: 'completed',
     } };
   } catch {
     return { payload: null, record: {
-      endpoint: url.pathname, httpStatus: null, contentType: null, bytesReceived: 0,
+      host: url.hostname, endpoint: url.pathname, httpStatus: null, contentType: null, bytesReceived: 0,
       latencyMs: Math.max(0, Date.now() - startedAt), outcome: 'failed',
     } };
   }
 }
 async function requestOfficialHttps(url: URL, maxBytes: number, timeoutMs: number, callerSignal?: AbortSignal): Promise<HttpsPayload> {
-  if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hash || !isOfficialHost(url.hostname)) {
+  if (url.protocol !== 'https:' || url.username || url.password || url.port || url.hash || !isOfficialSourceHost(url.hostname)) {
     throw new Error('Official document URL rejected.');
   }
   const addresses = await lookup(url.hostname, { all: true, verbatim: true });
@@ -400,7 +389,7 @@ function parseJsonPayload(payload: HttpsPayload): Record<string, unknown> | null
 function boeIdentifier(source: WebSearchSource): string | null {
   let url: URL;
   try { url = new URL(source.url); } catch { return null; }
-  if (!isOfficialHost(url.hostname) || !['boe.es', 'www.boe.es'].includes(url.hostname.toLowerCase())) return null;
+  if (!isOfficialSourceHost(url.hostname) || !['boe.es', 'www.boe.es'].includes(url.hostname.toLowerCase())) return null;
   const candidate = url.searchParams.get('id') ?? url.pathname.match(/\/(BOE-A-\d{4}-\d{1,8})(?:\/|$)/)?.[1] ?? '';
   return /^BOE-A-\d{4}-\d{1,8}$/.test(candidate) ? candidate : null;
 }
@@ -567,7 +556,7 @@ export async function retrieveOfficialDocument(
 ): Promise<OfficialDocumentEvidence> {
   let sourceUrl: URL;
   try { sourceUrl = new URL(source.url); } catch { return unavailableEvidence('unsupported', 'unsupported_format'); }
-  if (!isOfficialHost(sourceUrl.hostname) || sourceUrl.protocol !== 'https:' || sourceUrl.username || sourceUrl.password || sourceUrl.port || sourceUrl.hash) {
+  if (!isOfficialSourceHost(sourceUrl.hostname) || sourceUrl.protocol !== 'https:' || sourceUrl.username || sourceUrl.password || sourceUrl.port || sourceUrl.hash) {
     return unavailableEvidence('unsupported', 'unsupported_format');
   }
 

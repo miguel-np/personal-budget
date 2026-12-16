@@ -89,6 +89,8 @@ interface OllamaChatPayload {
   };
 }
 
+type ModelOutput = 'narrative' | 'json' | 'search-draft';
+
 export class LocalAiClient {
   private readonly baseURL: string;
   private cachedStatus: { readonly value: LocalAiStatus; readonly expiresAt: number } | undefined;
@@ -146,7 +148,7 @@ export class LocalAiClient {
   public inferProviderGeneration(
     prompt: BoundedPrompt, key: string, signal: AbortSignal | undefined, instructions: string, maxOutputTokens: number,
   ): Promise<string> {
-    return this.infer(prompt, key, signal, instructions, maxOutputTokens, false);
+    return this.infer(prompt, key, signal, instructions, maxOutputTokens, prompt.question === 'public-search-draft' ? 'search-draft' : 'narrative');
   }
 
 
@@ -272,7 +274,7 @@ export class LocalAiClient {
       { content: prompt.contextJSON, classification: 'financial', trust: 'trusted', source: 'finance-core' },
     ]);
     const key = fingerprint(this.config.model, context, prompt);
-    return this.infer(prompt, key, callerSignal, SYSTEM_PROMPT, MAX_OUTPUT_TOKENS, false);
+    return this.infer(prompt, key, callerSignal, SYSTEM_PROMPT, MAX_OUTPUT_TOKENS, 'narrative');
   }
 
   /**
@@ -351,7 +353,7 @@ export class LocalAiClient {
     const key = createHash('sha256').update(JSON.stringify([
       'category-classification-v1', this.config.model, contextJSON, MODEL_CONTEXT_TOKENS, 512,
     ])).digest('hex');
-    return this.infer(prompt, key, callerSignal, CATEGORY_CLASSIFICATION_SYSTEM_PROMPT, 512, true);
+    return this.infer(prompt, key, callerSignal, CATEGORY_CLASSIFICATION_SYSTEM_PROMPT, 512, 'json');
   }
 
   private async infer(
@@ -360,7 +362,7 @@ export class LocalAiClient {
     callerSignal: AbortSignal | undefined,
     systemPrompt: string,
     maxOutputTokens: number,
-    jsonMode: boolean,
+    output: ModelOutput,
   ): Promise<string> {
     const existing = this.inFlight.get(key);
     if (existing && !existing.settled && !existing.controller.signal.aborted) {
@@ -400,7 +402,7 @@ export class LocalAiClient {
       async () => {
         entry.queueWaitMs = Math.max(0, Date.now() - entry.submittedAt);
         entry.modelCallStarted = true;
-        return this.callModel(prompt, inferenceSignal, systemPrompt, maxOutputTokens, jsonMode);
+        return this.callModel(prompt, inferenceSignal, systemPrompt, maxOutputTokens, output);
       },
       inferenceSignal,
     ).then((answer) => {
@@ -428,7 +430,7 @@ export class LocalAiClient {
     return this.subscribe(entry, callerSignal);
   }
 
-  private async callModel(prompt: BoundedPrompt, signal: AbortSignal, systemPrompt = SYSTEM_PROMPT, maxOutputTokens = MAX_OUTPUT_TOKENS, jsonMode = false): Promise<string> {
+  private async callModel(prompt: BoundedPrompt, signal: AbortSignal, systemPrompt = SYSTEM_PROMPT, maxOutputTokens = MAX_OUTPUT_TOKENS, output: ModelOutput = 'narrative'): Promise<string> {
     let response: Response;
     try {
       response = await this.fetcher(urlWithPath(this.baseURL, 'api/chat'), {
@@ -437,7 +439,7 @@ export class LocalAiClient {
         body: JSON.stringify({
           model: this.config.model, stream: false,
           options: { num_ctx: MODEL_CONTEXT_TOKENS, num_predict: maxOutputTokens },
-          ...(jsonMode ? { format: 'json' } : {}),
+          ...(output === 'json' ? { format: 'json' } : {}),
           messages: [
             { role: 'system', content: systemPrompt },
             { role: 'user', content: prompt.userMessage },
@@ -456,12 +458,14 @@ export class LocalAiClient {
     try {
       const payload = await response.json() as OllamaChatPayload;
       const rawAnswer = payload.message?.content ?? '';
+      // Keep fiscal years and article numbers intact for the draft validator.
+      if (output === 'search-draft') return rawAnswer;
       // Structured classification JSON must not pass through narrative sanitization,
       // because sanitization deliberately rewrites digits that are valid category IDs.
-      const answer = jsonMode
+      const answer = output === 'json'
         ? rawAnswer.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '').trim().slice(0, 5_000)
         : sanitizeNarrative(rawAnswer);
-      if (jsonMode) {
+      if (output === 'json') {
         if (!answer) throw new LocalAiUnavailableError();
         return answer;
       }

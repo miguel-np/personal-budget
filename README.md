@@ -32,7 +32,7 @@ Si es la primera vez que instalas el proyecto, sigue estos pasos en orden:
 - Revisar alertas, anomalías, tendencias y propuestas presupuestarias.
 - Registrar patrimonio externo y justificantes.
 - Consultar un asistente multiproveedor opcional. Elige entre los proveedores y modelos configurados y disponibles para la consulta; no hay una selección predeterminada.
-- Investigar información pública mediante una búsqueda web separada, desactivada por defecto y con consentimiento por consulta.
+- [Investigar fuentes públicas](docs/web-search.md) con consentimiento por consulta. Puedes preparar un borrador con el modelo que elijas y revisarlo antes de buscar. Ollama sintetiza las fuentes en local.
 - Conectar clientes compatibles mediante MCP local de solo lectura (12 herramientas y 5 prompts; ver [MCP](docs/mcp.md) y [Workflows y Skills de IA](docs/ai-workflows.md)).
 
 Consulta el [catálogo completo](docs/features.md), con el alcance y las limitaciones de cada función.

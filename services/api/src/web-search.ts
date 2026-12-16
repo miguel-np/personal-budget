@@ -1,3 +1,4 @@
+import { isIsoDate } from '@personal-budget/finance-core';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import { request as httpRequest, type RequestOptions } from 'node:http';
@@ -87,6 +88,11 @@ function cleanText(value: string, maximum: number): string {
 }
 function publishedDate(value: unknown): string | null {
   if (typeof value !== 'string' && typeof value !== 'number') return null;
+  if (typeof value === 'string') {
+    // Date.parse rolls some impossible civil dates forward and invents missing months/days.
+    const day = /^(\d{4}-\d{2}-\d{2})(?:[T ]|$)/.exec(value)?.[1];
+    if (!day || !isIsoDate(day)) return null;
+  }
   const date = typeof value === 'number' ? new Date(value < 10_000_000_000 ? value * 1_000 : value) : new Date(value);
   return Number.isFinite(date.getTime()) ? date.toISOString() : null;
 }
@@ -318,7 +324,8 @@ export class SearXNGSearchProvider implements WebSearchProvider {
       request.end();
     });
 
-    const rawResults = Array.isArray(payload.results) ? payload.results : [];
+    if (!Array.isArray(payload.results)) throw new WebSearchUnavailableError();
+    const rawResults = payload.results;
     const sources: WebSearchSource[] = [];
     for (const item of rawResults) {
       const parsed = parseSource(item, sources.length, allowedDomains);
