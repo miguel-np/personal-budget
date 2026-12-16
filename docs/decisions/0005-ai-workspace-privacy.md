@@ -37,6 +37,8 @@ Esta tabla abarca flujos relevantes para el análisis. No pretende ser un invent
 4. **Autorizar cada cruce de frontera.** Mostrar antes de una salida qué se enviará, para qué y a quién. El permiso no se transfiere entre sesiones, herramientas, finalidades, modelos o destinos. Comprobar el ámbito y la política cerca de cada lectura y transporte, también en siguientes rondas, argumentos, resultados, historial, metadatos y estados opacos. Un estado de proveedor no clasificado no se reenvía.
 5. **Invalidar y fallar de forma cerrada.** Cambiar presupuesto, cuentas, periodo, finalidad, contexto autorizado, conexión o modelo invalida el permiso correspondiente. Cancelación, caducidad, falta de clasificación o fallo de un control detienen el cruce; no hay reintento automático con otro destino. Una revocación impide envíos futuros, pero no recupera lo ya enviado. Los diagnósticos no deben registrar contenido ni identificadores financieros.
 
+La [pieza interna de permiso de lectura](../../services/api/src/local-analysis-permission.ts) materializa parte de este contrato: admite únicamente un ámbito local emitido por el backend, con operaciones acotadas, caducidad y revocación. Todavía no está conectada a rutas ni a proveedores y no autoriza envíos. No cambia el comportamiento del Asistente actual.
+
 ## Riesgos y límites de la propuesta
 
 | Riesgo | Decisión de diseño |
