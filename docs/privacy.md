@@ -80,6 +80,8 @@ El software puede establecer conexiones para descargar dependencias, imágenes d
 
 El asistente de configuración consulta metadatos del presupuesto activo, cuentas y movimientos mediante el adaptador oficial de Actual. La marca temporal de sincronización es volátil: representa una llamada de sync de Personal Budget completada durante la ejecución actual, no se presenta como fecha de sincronización bancaria ni se conserva como historial. La aplicación no mantiene un registro histórico global de extractos/importaciones.
 
+La [propuesta de ámbito y privacidad de AI Workspace](decisions/0005-ai-workspace-privacy.md) separa estos flujos vigentes de los contratos de ejecución futuros. No autoriza nuevos destinos ni el envío de datos financieros reales.
+
 ## Asistente financiero y privacidad
 
 El chat financiero calcula agregados en el backend y envía a Ollama local solo el contexto mínimo previsto. No envía descripciones, notas ni filas completas de movimientos. Antes de cada inferencia se clasifica la pregunta y el agregado como segmentos personal/financiero; la política bloquea secretos y credenciales. Sus cálculos numéricos permanecen en finance-core y el modelo no tiene herramientas ni permisos de escritura.

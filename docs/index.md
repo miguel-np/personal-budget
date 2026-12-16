@@ -91,6 +91,7 @@ Elige la ruta que corresponda a lo que quieres hacer. No necesitas leer toda la 
 - [ADR-0002: Actual Budget como motor financiero](decisions/0002-actual-budget.md)
 - [ADR-0003: MCP con permisos limitados](decisions/0003-mcp-permissions.md)
 - [ADR-0004: dependencia de Actual Budget y evolución del proveedor](decisions/0004-actual-budget-dependency.md)
+- [ADR-0005: ámbito y privacidad de AI Workspace (propuesta)](decisions/0005-ai-workspace-privacy.md)
 
 ## Gobierno y soporte
 
