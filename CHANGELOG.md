@@ -20,6 +20,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- El Asistente indica cuánto esperar cuando se alcanza el límite local de consultas a OpenAI y se conoce la espera.
 - El Asistente permite volver a comprobar Ollama sin recargar la página ni perder la pregunta escrita.
 - El comparador del IPC indica qué revisar cuando la selección o el historial local impiden comparar.
 - El comparador del IPC muestra las fechas de ambos periodos antes de autorizar y presenta los meses en un formato legible.
