@@ -60,3 +60,15 @@
 .cash-flow-lead .button:focus-visible, .planning-section-links a:focus-visible { outline: 2px solid #89bfb0; outline-offset: 3px; }
 :root[data-theme="light"] :is(.cash-flow-lead .button, .planning-section-links a):focus-visible { outline-color: #205652; }
 .cash-flow-lead .forecast-result { display: grid; gap: .75rem; min-width: 0; }
+
+.income-scenario { min-width: 0; scroll-margin-block-start: 1rem; }
+.income-scenario > summary { cursor: pointer; min-block-size: var(--target-size); align-content: center; font-weight: 650; }
+.income-scenario > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.income-scenario .form-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
+.income-scenario .form-grid input { min-width: 0; }
+.income-scenario-help, .income-scenario-actions { grid-column: 1 / -1; margin-block: 0; }
+.income-scenario-results { margin-block-start: 1rem; }
+.income-scenario-results dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem; }
+.income-scenario-results dl > div { min-width: 0; border-top: 1px solid var(--cash-border); padding-block-start: .6rem; }
+.income-scenario-results dd { margin: .25rem 0 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.income-scenario-results dd span { display: block; color: var(--cash-muted); margin-block-start: .25rem; }
