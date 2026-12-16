@@ -75,6 +75,8 @@ Un informe exportado no es un backup restaurable.
 
 En **Planificación** puedes revisar posibles pagos recurrentes, sugerencias de categoría y previsiones.
 
+En **Simular una idea de ingresos extra**, introduce tus propios supuestos en euros para un mes típico. Las cifras son estimaciones antes de impuestos. Los campos vacíos no cuentan como cero; si introduces un coste inicial, aparece separado en el resultado del primer mes. El borrador no se guarda y la simulación no cambia Actual, el presupuesto ni el flujo de caja.
+
 - Verifica manualmente cada pago recurrente candidato con el contrato o extracto correspondiente.
 - Comprueba la evidencia de una sugerencia de categoría antes de aplicarla.
 - Lee los supuestos y advertencias de una previsión antes de utilizarla para planificar.

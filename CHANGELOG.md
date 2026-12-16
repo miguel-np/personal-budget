@@ -4,6 +4,9 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ## [Unreleased]
 
+### Añadido
+- Planificación permite simular una idea de ingresos extra sin guardarla ni incorporarla al presupuesto.
+
 ### Cambiado
 - El comparador del IPC admite el gas natural de la vivienda principal si se registra en una categoría separada de otros suministros.
 - En Resumen, la evidencia de un comercio nuevo o un importe inusual muestra el importe observado en la divisa del hallazgo.
