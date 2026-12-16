@@ -38,6 +38,11 @@
 :root[data-theme="light"] .assistant-editorial .page-subtitle {
   color: var(--assistant-muted); max-width: 67ch; font-size: .875rem; line-height: 1.55;
 }
+.assistant-editorial .assistant-composer .form-alert.error { color: var(--negative); }
+:root[data-theme="light"] .assistant-editorial .assistant-composer .form-alert.error {
+  border-color: #e6aaa1;
+  background: #fff3ef;
+}
 .assistant-editorial .assistant-fields {
   display: grid; align-items: start; gap: .75rem; min-inline-size: 0;
   margin: .85rem 0 0; padding: 0; border: 0;
