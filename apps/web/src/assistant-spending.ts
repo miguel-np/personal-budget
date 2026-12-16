@@ -27,7 +27,7 @@ interface SpendingCategoryChange extends SpendingCategory {
 }
 
 export type SpendingComparison =
-  | { readonly state: 'unavailable'; readonly reason: string }
+  | { readonly state: 'unavailable'; readonly reason: string; readonly onlyObserved?: 'current' | 'previous' }
   | { readonly state: 'ready'; readonly deltaMinor: number; readonly changes: readonly SpendingCategoryChange[] };
 
 function isoDate(date: Date): string { return date.toISOString().slice(0, 10); }
@@ -79,6 +79,13 @@ function categoryChanges(current: SpendingSummary, previous: SpendingSummary): S
   return rows.sort((a, b) => Math.abs(b.deltaMinor) - Math.abs(a.deltaMinor) || a.categoryName.localeCompare(b.categoryName, 'es')).slice(0, 3);
 }
 
+function observedAlongsideMissing(observed: SpendingSummary, missing: SpendingSummary): boolean {
+  return Number.isSafeInteger(observed.transactionCount) && observed.transactionCount > 0 &&
+    missing.transactionCount === 0 && missing.expenseMinor === 0 &&
+    observed.unconvertedTransactionCount === 0 && missing.unconvertedTransactionCount === 0 &&
+    Number.isSafeInteger(observed.expenseMinor) && /^[A-Z]{3}$/u.test(observed.currency);
+}
+
 export function compareSpending(current: SpendingSummary, previous: SpendingSummary): SpendingComparison {
   const unavailable = (reason: string): SpendingComparison => ({ state: 'unavailable', reason });
   if (!current.accountScope.accountIds.length || !previous.accountScope.accountIds.length) {
@@ -90,7 +97,13 @@ export function compareSpending(current: SpendingSummary, previous: SpendingSumm
     return unavailable('Falta la divisa o el cambio de algún movimiento. Revisa las conversiones antes de comparar.');
   }
   if (current.transactionCount === 0 || previous.transactionCount === 0) {
-    return unavailable('En al menos uno de los periodos no hay movimientos de ingresos o gastos registrados. Eso no confirma que el gasto fuera cero.');
+    const onlyObserved = observedAlongsideMissing(current, previous) ? 'current'
+      : observedAlongsideMissing(previous, current) ? 'previous' : undefined;
+    return {
+      state: 'unavailable',
+      reason: 'En al menos uno de los periodos no hay movimientos de ingresos o gastos registrados. Eso no confirma que el gasto fuera cero.',
+      ...(onlyObserved ? { onlyObserved } : {}),
+    };
   }
   const deltaMinor = current.expenseMinor - previous.expenseMinor;
   const changes = categoryChanges(current, previous);
