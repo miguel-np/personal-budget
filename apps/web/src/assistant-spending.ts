@@ -1,3 +1,5 @@
+import { isCivilDate } from './finance-format.js';
+
 export interface SpendingPeriod {
   readonly startDate: string;
   readonly endDate: string;
@@ -15,6 +17,7 @@ export interface SpendingSummary extends SpendingPeriod {
   readonly transactionCount: number;
   readonly unconvertedTransactionCount: number;
   readonly expensesByCategory: readonly SpendingCategory[];
+  readonly coverage?: { readonly transactions?: { readonly oldestObservedDate?: unknown; readonly newestObservedDate?: unknown } };
   readonly accountScope: { readonly accountIds: readonly string[]; readonly label: string };
 }
 
@@ -93,6 +96,13 @@ export function compareSpending(current: SpendingSummary, previous: SpendingSumm
   const changes = categoryChanges(current, previous);
   if (!Number.isSafeInteger(deltaMinor) || !changes) return unavailable('Los importes no se pueden comparar con precisión.');
   return { state: 'ready', deltaMinor, changes };
+}
+
+export function observedSpendingDates(period: SpendingSummary): { first: string; last: string } | null {
+  const first = period.coverage?.transactions?.oldestObservedDate;
+  const last = period.coverage?.transactions?.newestObservedDate;
+  return isCivilDate(first) && isCivilDate(last) && first <= last && first >= period.startDate && last <= period.endDate
+    ? { first, last } : null;
 }
 
 export function spendingMovementsLink(period: SpendingPeriod, categoryId?: string): string {

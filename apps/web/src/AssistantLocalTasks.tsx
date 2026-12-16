@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
-import { compareSpending, localToday, spendingMovementsLink, spendingPeriods, type SpendingPeriod, type SpendingSummary } from './assistant-spending.js';
+import { compareSpending, localToday, observedSpendingDates, spendingMovementsLink, spendingPeriods, type SpendingPeriod, type SpendingSummary } from './assistant-spending.js';
 import { AssistantBudgetTask } from './AssistantBudgetTask.js';
 import { AssistantGoalTask } from './AssistantGoalTask.js';
 import { AssistantRecurringTask } from './AssistantRecurringTask.js';
@@ -84,7 +84,21 @@ function SpendingEvidence({ result, headingRef }: {
       ) : null}
       <details>
         <summary>Cómo se hizo la comparación</summary>
-        <p>Compara el gasto neto registrado en Actual Budget. Los traspasos internos no cuentan como gasto y las devoluciones clasificadas lo reducen. Una categoría explica dónde cambió el gasto, no la causa del cambio. El listado por categoría puede incluir movimientos que no cuentan como gasto. La aplicación no puede confirmar que el historial esté completo.</p>
+        <p>Compara el gasto neto registrado en Actual Budget. Los traspasos internos no cuentan como gasto y las devoluciones clasificadas lo reducen. Una categoría explica dónde cambió el gasto, no la causa del cambio. El listado por categoría puede incluir movimientos que no cuentan como gasto.</p>
+        <h5>Fechas con movimientos registrados</h5>
+        <dl className="assistant-stats">
+          {metrics.map(({ label, period }) => {
+            const dates = observedSpendingDates(period);
+            return <div key={label}>
+              <dt>{label}</dt>
+              {dates ? <>
+                <dd className="assistant-spending-scope">Primera fecha: {formatCivilDate(dates.first)}</dd>
+                <dd className="assistant-spending-scope">Última fecha: {formatCivilDate(dates.last)}</dd>
+              </> : <dd className="assistant-spending-scope">Fechas no disponibles.</dd>}
+            </div>;
+          })}
+        </dl>
+        <p>Estas fechas indican qué se registró dentro del periodo elegido. No confirman que el historial esté completo ni que hubiera movimientos todos los días.</p>
       </details>
     </div>
   );
