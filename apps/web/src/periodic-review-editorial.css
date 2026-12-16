@@ -29,6 +29,11 @@
 .periodic-review-page .periodic-review-stats .stat-card :is(p, span) { color: var(--signal-muted); }
 .periodic-review-page .periodic-review-stats .stat-card strong { color: var(--signal-ink); font-variant-numeric: tabular-nums; }
 .periodic-review-secondary.two-column { grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); margin: 0; }
+.periodic-review-page .periodic-review-secondary .detail-line {
+  color: var(--signal-muted);
+  border-bottom-color: var(--signal-border);
+}
+.periodic-review-page .periodic-review-secondary .detail-line > strong { color: var(--signal-ink); }
 .periodic-review-page .periodic-review-history-row small { display: block; color: var(--signal-muted); margin-block-start: .25rem; }
 .periodic-review-page .button[aria-disabled="true"] { opacity: .65; cursor: not-allowed; }
 .periodic-review-page :is(h3, h4)[tabindex="-1"] { scroll-margin-block-start: 1rem; }
