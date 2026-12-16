@@ -90,7 +90,7 @@ En **Inteligencia financiera**, abre cada hallazgo y lee la regla, el periodo y 
 
 Desde **Resumen > Qué merece tu atención** puedes abrir las señales más prioritarias o preparar una revisión. Si el periodo de Resumen pertenece a un solo mes y ese mes ya ha empezado, el acceso preselecciona ese mes; no genera la revisión automáticamente.
 
-En **Revisión financiera**, selecciona una revisión semanal o mensual y comprueba si el periodo está completo. La revisión se genera bajo demanda; no crea recordatorios ni tareas en segundo plano.
+En **Revisión financiera**, selecciona una revisión semanal o mensual y comprueba si el periodo está completo. Si falta actividad registrada o alguna conversión, no se muestran variaciones. Los importes parciales se marcan y no se usan para mostrar una tasa de ahorro. La revisión se genera bajo demanda; no crea recordatorios ni tareas en segundo plano.
 
 ### 8. Objetivos y Patrimonio
 

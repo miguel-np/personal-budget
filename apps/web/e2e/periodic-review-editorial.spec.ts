@@ -63,3 +63,63 @@ test('a different currency prevents a misleading period variation', async ({ pag
   await expect(comparison).toContainText('No se muestra la variación: las divisas de los dos periodos son distintas.');
   await expect(comparison.getByText('Gastos', { exact: true })).toHaveCount(0);
 });
+
+test('monthly review does not report a period without recorded activity as zero', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.route('**/api/v1/reviews/periodic', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const response = await route.fetch();
+    const payload = await response.json();
+    Object.assign(payload.data.comparison.summary, {
+      incomeMinor: 0, expenseMinor: 0, savingsMinor: 0, transactionCount: 0, unconvertedTransactionCount: 0,
+    });
+    await route.fulfill({ response, json: payload });
+  });
+  await page.goto('/review');
+  await page.getByRole('button', { name: 'Iniciar revisión' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Revisión mensual', exact: true })).toBeFocused();
+  const comparison = page.locator('.periodic-review-secondary article').filter({ hasText: 'Periodo anterior equivalente' });
+  await expect(comparison).toContainText('Periodo anterior: No hay ingresos ni gastos registrados; la ausencia de datos no equivale a cero. No se calcula la variación.');
+  await expect(comparison.getByText('Gastos', { exact: true })).toHaveCount(0);
+  await expect(page.locator('.periodic-review-stats')).not.toContainText('Periodo comparable:');
+  await expect(page.locator('.periodic-review-stats')).not.toContainText('Periodo anterior: 0,00');
+  await expect(page.getByRole('heading', { name: 'Qué conviene revisar' })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('weekly review distinguishes a recorded zero from amounts with missing conversions', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  let missingConversions = 0;
+  await page.route('**/api/v1/reviews/periodic', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const response = await route.fetch();
+    const payload = await response.json();
+    Object.assign(payload.data.summary, { transactionCount: 2, unconvertedTransactionCount: missingConversions });
+    Object.assign(payload.data.comparison.summary, {
+      incomeMinor: 0, expenseMinor: 0, savingsMinor: 0, transactionCount: 2, unconvertedTransactionCount: 0,
+    });
+    await route.fulfill({ response, json: payload });
+  });
+  await page.goto('/review');
+  await page.getByLabel('Periodo de revisión').selectOption('weekly');
+  await page.getByRole('button', { name: 'Iniciar revisión' }).press('Enter');
+  const weeklyHeading = page.getByRole('heading', { name: 'Revisión semanal', exact: true });
+  await expect(weeklyHeading).toBeFocused();
+  const cards = page.locator('.periodic-review-stats');
+  const comparison = page.locator('.periodic-review-secondary article').filter({ hasText: 'Periodo anterior equivalente' });
+  await expect(cards.getByText(/Periodo comparable: 0,00/u)).toHaveCount(2);
+  await expect(comparison.getByText('Gastos', { exact: true })).toBeVisible();
+
+  missingConversions = 1;
+  await page.getByRole('button', { name: 'Volver a generar' }).press('Enter');
+  await expect(page.getByText('Importes parciales: faltan conversiones.', { exact: true })).toBeVisible();
+  await expect(comparison).toContainText('Hay movimientos sin convertir.');
+  await expect(cards).toContainText('Tasa de ahorro: No disponible');
+  await expect(comparison.getByText('Gastos', { exact: true })).toHaveCount(0);
+
+  missingConversions = 2;
+  await page.getByRole('button', { name: 'Volver a generar' }).press('Enter');
+  await expect(page.getByText('No hay importes consolidados por falta de conversiones.', { exact: true })).toBeVisible();
+  await expect(cards.locator('article > strong')).toHaveText(['No disponible', 'No disponible', 'No disponible']);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
