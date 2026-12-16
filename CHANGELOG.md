@@ -5,6 +5,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Cambiado
+- En Resumen, la evidencia de un comercio nuevo o un importe inusual muestra el importe observado en la divisa del hallazgo.
 - Si faltan conversiones en la comparación guiada de gasto, el Asistente enlaza a los ajustes de divisas y conserva el mes al volver por el enlace, sin modificar los datos ni reintentar por ti.
 - El Asistente muestra el gasto neto registrado de un mes si el otro no tiene movimientos, sin calcular una diferencia ni presentar la ausencia de datos como cero.
 - El Asistente muestra el primer mes en que el efectivo estimado limita la aportación prevista a un objetivo de ahorro.

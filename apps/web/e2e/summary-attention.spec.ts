@@ -87,3 +87,62 @@ test('sin datos completos no muestra un falso todo en orden y permite reintentar
   await page.reload();
   await expect(panel.getByText('No hay señales pendientes', { exact: true })).toBeVisible();
 });
+
+test('Resumen presenta el importe observado en su divisa sin convertir fechas ni recuentos', async ({ page }) => {
+  const source = 'finance-core.buildFinancialAnomalyFindings';
+  const date = '2026-10-12';
+  const evidence = (label: string, value: string | number, producer = source) => ({ label, value, source: producer, rule: 'Evidencia sintética' });
+  await page.route('**/api/v1/intelligence/findings?**', async (route) => {
+    const response = await route.fetch();
+    const { data } = await response.json();
+    const seed = data.findings[0];
+    const make = (kind: string, title: string, currency: string, items: ReturnType<typeof evidence>[]) => ({
+      ...seed, type: 'financial-anomaly', id: kind, title, currency,
+      impactMinor: kind === 'frequency-change' ? null : 2500,
+      metrics: { anomalyKind: kind, observedMinor: 2500 },
+      evidence: items, reviewStatus: 'new',
+    });
+    await route.fulfill({ json: { data: { ...data, findings: [
+      make('new-payee', 'Comercio nuevo', 'EUR', [
+        evidence('Importe observado', 2500), evidence('Fecha del cargo observado', date),
+        evidence('Cargos históricos comparables', 0),
+      ]),
+      make('transaction-outlier', 'Importe inusual', 'GBP', [
+        evidence('Importe observado', 2500), evidence('Observaciones históricas', 4),
+        evidence('Importe observado', 2501), evidence('Importe observado', 2500, 'Otro productor'),
+      ]),
+      make('frequency-change', 'Frecuencia inusual', 'EUR', [
+        evidence('Umbral de activación', 3), evidence('Operaciones del periodo', 12),
+      ]),
+    ] } } });
+  });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const panel = page.getByRole('article', attention);
+  const card = (name: string) => panel.locator('.decision-item').filter({ has: page.getByRole('heading', { name, exact: true }) });
+  for (const name of ['Comercio nuevo', 'Importe inusual', 'Frecuencia inusual']) {
+    const toggle = card(name).getByText('Ver evidencia y criterio', { exact: true });
+    await toggle.press('Enter');
+    await expect(toggle).toBeFocused();
+    await expect(card(name).locator('details')).toHaveAttribute('open', '');
+  }
+  const lines = (name: string) => card(name).locator('.decision-evidence li');
+  const eur = lines('Comercio nuevo').first();
+  const gbp = lines('Importe inusual').first();
+  await expect(eur).toHaveText(/^Importe observado:\s*25,00\s*€\s*Fuente:/u);
+  await expect(gbp).toHaveText(/^Importe observado:\s*25,00\s*GBP\s*Fuente:/u);
+  await expect(lines('Comercio nuevo').nth(1)).toHaveText(/^Fecha del cargo observado:\s*2026-10-12\s*Fuente:/u);
+  await expect(lines('Comercio nuevo').nth(2)).toHaveText(/^Cargos históricos comparables:\s*0\s*Fuente:/u);
+  await expect(lines('Importe inusual').nth(1)).toHaveText(/^Observaciones históricas:\s*4\s*Fuente:/u);
+  await expect(lines('Importe inusual').nth(2)).toHaveText(/^Importe observado:\s*2501\s*Fuente:/u);
+  await expect(lines('Importe inusual').nth(3)).toHaveText(/^Importe observado:\s*2500\s*Fuente:/u);
+  await expect(lines('Frecuencia inusual').first()).toHaveText(/^Umbral de activación:\s*3\s*Fuente:/u);
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await gbp.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await expect(gbp).toBeInViewport({ ratio: 0.99 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+});
