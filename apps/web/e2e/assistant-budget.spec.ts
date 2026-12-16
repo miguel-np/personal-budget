@@ -104,3 +104,49 @@ test('rejects a stale scenario when global scope changes during calculation', as
   await expect(panel.getByRole('alert')).toContainText('ya no coinciden');
   await expect(panel.getByRole('heading', { name: 'Ahorro neto mensual antes y después' })).toHaveCount(0);
 });
+
+test('opens the movements behind the selected budget proposal by keyboard without writes', async ({ request, page }) => {
+  const accountIds = ['synthetic-account-1'];
+  const scope = await request.put('http://127.0.0.1:3000/api/v1/preferences/accounts', { data: { mode: 'selected', accountIds } });
+  expect(scope.ok()).toBe(true);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.route('**/api/v1/budget-improvements?*', (route) => route.fulfill({ json: { data: {
+    ...diagnosis, accountScope: { ...accountScope, accountIds },
+    proposals: [{ ...proposal('my-proposal', 'Alimentación sintética'), categoryId: 'synthetic-food' }],
+    categoryChoices: [{ categoryId: 'synthetic-food', classification: 'flexible' }],
+  } } }));
+  const writes: string[] = [];
+  page.on('request', (req) => {
+    if (new URL(req.url()).pathname.startsWith('/api/v1/') && req.method() !== 'GET') writes.push(req.url());
+  });
+  await page.goto('/assistant');
+  const panel = page.getByRole('region', { name: 'Revisar margen del presupuesto' });
+  await panel.getByRole('button', { name: 'Buscar ajustes posibles' }).press('Enter');
+  await panel.getByLabel('Categoría a revisar').selectOption('my-proposal');
+  await expect(panel).toContainText('Gasto medio observado');
+  const link = panel.getByRole('link', { name: 'Ver movimientos de la categoría' });
+  await expect(link).toHaveAttribute('href', '/movements?startDate=2026-09-01&endDate=2027-02-28&categoryId=synthetic-food');
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  const recent = panel.getByText('Ver evidencia y límites', { exact: true });
+  await link.focus();
+  await expect(link).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(recent).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(link).toBeFocused();
+  const movements = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === '/api/v1/transactions');
+  await page.keyboard.press('Enter');
+  const response = await movements;
+  expect(response.ok()).toBe(true);
+  const params = new URL(response.url()).searchParams;
+  expect(params.get('startDate')).toBe('2026-09-01');
+  expect(params.get('endDate')).toBe('2027-02-28');
+  expect(params.get('categoryId')).toBe('synthetic-food');
+  expect(params.has('accountId')).toBe(false);
+  const { data } = await response.json() as { data: { account: string; category: string }[] };
+  expect(data.length).toBeGreaterThan(0);
+  expect(data.every((entry) => entry.account === 'synthetic-account-1' && entry.category === 'synthetic-food')).toBe(true);
+  await expect(page.getByRole('heading', { name: 'Movimientos', level: 1 })).toBeFocused();
+  expect(writes).toEqual([]);
+});
