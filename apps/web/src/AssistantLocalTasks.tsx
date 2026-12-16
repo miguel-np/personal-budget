@@ -64,18 +64,27 @@ function SpendingEvidence({ result, headingRef }: {
         <div>
           <h5>Categorías que más cambiaron</h5>
           <ul className="assistant-spending-categories">
-            {comparison.changes.map((item) => <li key={item.categoryId === null ? 'none' : 'category:' + item.categoryId}>
-              <div><strong>{item.categoryName}</strong>
-                <span>De {formatMoney(item.previousMinor, current.currency)} a {formatMoney(item.amountMinor, current.currency)}</span>
-              </div>
-              <strong className="assistant-spending-delta">{signedMoney(item.deltaMinor, current.currency)}</strong>
-            </li>)}
+            {comparison.changes.map((item) => {
+              const increased = item.deltaMinor > 0;
+              const period = increased ? current : previous;
+              const amount = increased ? item.amountMinor : item.previousMinor;
+              const link = 'Ver movimientos del mes ' + (increased ? 'elegido' : 'anterior');
+              return <li key={item.categoryId === null ? 'none' : 'category:' + item.categoryId}>
+                <div><strong>{item.categoryName}</strong>
+                  <span>De {formatMoney(item.previousMinor, current.currency)} a {formatMoney(item.amountMinor, current.currency)}</span>
+                  {item.categoryId && amount > 0 ? <div className="assistant-spending-detail">
+                    <a href={spendingMovementsLink(period, item.categoryId)} aria-label={link + ': ' + item.categoryName}>{link}</a>
+                  </div> : null}
+                </div>
+                <strong className="assistant-spending-delta">{signedMoney(item.deltaMinor, current.currency)}</strong>
+              </li>;
+            })}
           </ul>
         </div>
       ) : null}
       <details>
         <summary>Cómo se hizo la comparación</summary>
-        <p>Compara el gasto neto registrado en Actual Budget. Los traspasos internos no cuentan como gasto y las devoluciones clasificadas lo reducen. Una categoría explica dónde cambió el gasto, no la causa del cambio. La aplicación no puede confirmar que el historial esté completo.</p>
+        <p>Compara el gasto neto registrado en Actual Budget. Los traspasos internos no cuentan como gasto y las devoluciones clasificadas lo reducen. Una categoría explica dónde cambió el gasto, no la causa del cambio. El listado por categoría puede incluir movimientos que no cuentan como gasto. La aplicación no puede confirmar que el historial esté completo.</p>
       </details>
     </div>
   );

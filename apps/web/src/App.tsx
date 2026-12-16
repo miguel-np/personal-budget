@@ -13,6 +13,7 @@ import { FinancialDecisionCenter } from './FinancialDecisionCenter.js';
 import { createFindingNavigation } from './finding-navigation.js';
 import { PeriodPanel, type PeriodMode } from './PeriodPanel.js';
 import { createDashboardNavigation } from './small-expense-navigation.js';
+import { focusMovementRoute, movementCategoryFromLocation } from './movement-category-link.js';
 import { formatMoney, setFinanceLocale, urlPeriod as p } from './finance-format.js';
 import type { AppPreferences } from './SettingsCenter.js';
 import type { CurrencyPreferences } from './CurrencySettings.js';
@@ -268,7 +269,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
   const [customStart, setCustomStart] = useState(p().startDate);
   const [customEnd, setCustomEnd] = useState(p().endDate);
   const [accountFilter, setAccountFilter] = useState('all');
-  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [categoryFilter, setCategoryFilter] = useState(movementCategoryFromLocation);
   const [searchText, setSearchText] = useState('');
   const [uncategorizedOnly, setUncategorizedOnly] = useState(false);
   const [page, setPage] = useState(1);
@@ -323,21 +324,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     return () => window.removeEventListener('popstate', syncRoute);
   }, []);
 
-  useEffect(() => {
-    if (previousRoute.current !== route) {
-      previousRoute.current = route;
-      const pageHeading = document.querySelector<HTMLHeadingElement>('.page-header h1');
-      if (pageHeading) {
-        pageHeading.focus({ preventScroll: true });
-        pageHeading.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'auto' });
-      }
-    }
-    document.querySelector<HTMLElement>('.nav-list [aria-current="page"]')?.scrollIntoView({
-      block: 'nearest',
-      inline: 'nearest',
-      behavior: 'auto',
-    });
-  }, [route]);
+  useEffect(() => focusMovementRoute(route, previousRoute), [route]);
 
   function navigate(event: MouseEvent<HTMLAnchorElement>, href: string): void {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
