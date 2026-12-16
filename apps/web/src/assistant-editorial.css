@@ -142,6 +142,7 @@
 
 .assistant-recurring-list li { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
 .assistant-recurring-list details { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.assistant-recurring-list details .assistant-spending-detail { margin-block: .7rem; }
 .assistant-recurring-list summary { min-block-size: 44px; align-content: center; cursor: pointer; }
 .assistant-recurring-list li > div { min-inline-size: 0; overflow-wrap: anywhere; }
 .assistant-recurring-amount { font-variant-numeric: tabular-nums; }

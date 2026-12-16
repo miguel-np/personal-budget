@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
-import { formatCivilDate, formatMoney } from './finance-format.js';
+import { formatCivilDate, formatMoney, isCivilDate } from './finance-format.js';
 import { smallExpensesLink } from './summary-expenses-link.js';
 import { spendingMovementsLink, type SpendingPeriod } from './assistant-spending.js';
 
@@ -47,9 +47,20 @@ async function findCandidates(period: SpendingPeriod, signal: AbortSignal): Prom
   return result;
 }
 
-function RecurringCandidateRow({ candidate, account }: { candidate: Candidate; account: string | undefined }) {
+function observedCategoryMovements(candidate: Candidate, period: SpendingPeriod): string | null {
+  const { categoryId, firstDate, lastDate } = candidate;
+  if (typeof categoryId !== 'string' || !categoryId || categoryId === 'all' || categoryId.length > 128 || categoryId.trim() !== categoryId) return null;
+  if (!isCivilDate(firstDate) || !isCivilDate(lastDate) || firstDate < period.startDate || lastDate > period.endDate || firstDate > lastDate) return null;
+  return spendingMovementsLink({ startDate: firstDate, endDate: lastDate }, categoryId);
+}
+
+function RecurringCandidateRow({ candidate, account, movementsHref }: {
+  candidate: Candidate; account: string | undefined; movementsHref: string | null;
+}) {
+  const movementsNote = useId();
   const name = candidate.payeeVariants[0] ?? candidate.payee;
   const currency = candidate.currencyCode;
+  const movementLabel = ['Ver movimientos de la categoría', name, account, currency].filter(Boolean).join(' · ');
   const min = candidate.minAbsoluteAmountMinor;
   const max = candidate.maxAbsoluteAmountMinor;
   const amountRange = currency && min !== undefined && max !== undefined && min !== max
@@ -71,6 +82,10 @@ function RecurringCandidateRow({ candidate, account }: { candidate: Candidate; a
         <p>Últimas fechas observadas: {candidate.dates.map((date) => formatCivilDate(date)).join(', ')}.</p>
         {amountRange ? <p>Importes observados: {amountRange}.</p> : null}
         {candidate.refundsExcluded > 0 ? <p>Abonos no incluidos en la media: {candidate.refundsExcluded}.</p> : null}
+        {movementsHref ? <>
+          <p className="assistant-spending-detail"><a href={movementsHref} aria-label={movementLabel} aria-describedby={movementsNote}>Ver movimientos de la categoría</a></p>
+          <p id={movementsNote} className="assistant-spending-scope">Se usan las cuentas incluidas en ese momento. Pueden aparecer otros movimientos; no se filtra por comercio ni divisa.</p>
+        </> : null}
       </details>
     </li>
   );
@@ -92,7 +107,8 @@ function RecurringResults({ result, period }: { result: RecurringResponse; perio
             <ul className="assistant-spending-categories assistant-recurring-list">
               {result.data.slice(0, limit).map((candidate) =>
                 <RecurringCandidateRow key={JSON.stringify([candidate.payee, candidate.accountId, candidate.categoryId, candidate.currencyCode])}
-                  candidate={candidate} account={accounts.get(candidate.accountId)} />)}
+                  candidate={candidate} account={accounts.get(candidate.accountId)}
+                  movementsHref={accounts.has(candidate.accountId) ? observedCategoryMovements(candidate, period) : null} />)}
             </ul>
             {result.data.length > 8 ? <div><button type="button" className="button secondary" aria-disabled={limit >= result.data.length} onClick={() => setLimit((value) => Math.min(value + 8, result.data.length))}>{limit >= result.data.length ? 'Todos los patrones visibles' : 'Mostrar más patrones'}</button></div> : null}
           </>}
