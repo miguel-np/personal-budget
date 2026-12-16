@@ -1,3 +1,4 @@
+import { ProviderAvailability } from './AssistantProviderAvailability.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { formatCivilDate, formatMoney as sharedFormatMoney } from './finance-format.js';
 import { localToday, spendingPeriods } from './assistant-spending.js';
@@ -131,12 +132,14 @@ function availabilityMessage(
       : 'Activa AI_ENABLED, configura OLLAMA_MODEL y arranca Ollama en el mismo entorno local.';
   }
   if (selectedModel?.status === 'model_missing') {
-    return 'El modelo configurado no está instalado en Ollama. Descárgalo localmente o configura otro modelo.';
+    return 'El modelo configurado no está instalado en Ollama. Descárgalo localmente o configura otro modelo y vuelve a comprobar Ollama.';
   }
   if (selectedModel?.status === 'configured') {
     return 'Configurado. La conexión se comprobará al enviar esta consulta; no se realiza ninguna llamada automática al abrir esta pantalla.';
   }
-  return 'El proveedor no está disponible. Comprueba su configuración y vuelve a intentarlo.';
+  return provider === 'ollama'
+    ? 'Ollama no está disponible. Comprueba que esté en marcha, espera unos segundos y vuelve a comprobar.'
+    : 'El proveedor no está disponible. Comprueba su configuración y vuelve a intentarlo.';
 }
 
 function ProviderSelector({
@@ -280,20 +283,6 @@ function AvailabilityNotice({
   return <p className="form-alert" role="status">{availabilityMessage(provider, selectedProvider, selectedModel)}</p>;
 }
 
-function ProviderAvailability({ status, error, onRetry }: {
-  status: AssistantStatus | null;
-  error: string;
-  onRetry: () => void;
-}) {
-  if (error) return <div className="notice notice-error" role="alert">
-    <div><strong>No se pudo consultar la disponibilidad de los proveedores</strong><p>{error}</p></div>
-    <button className="button secondary" type="button" onClick={onRetry}>Reintentar proveedores</button>
-  </div>;
-  if (!status) return <p className="muted-copy" role="status">Comprobando proveedores…</p>;
-  if (!status.providers?.length) return <p className="muted-copy">No hay proveedores configurados. Revisa la configuración para habilitar las consultas.</p>;
-  return null;
-}
-
 function canSend({ busy, provider, model, ready, question, periods, publicDataConfirmed }: {
   busy: boolean;
   provider: ProviderId | '';
@@ -335,7 +324,8 @@ function AssistantForm(props: {
     <article className="panel assistant-panel assistant-composer">
       <h3 id="assistant-consultation" tabIndex={-1}>Preparar una consulta</h3>
       <p>Elige el proveedor y el modelo. Si uno falla, la app no envía la consulta a otro.</p>
-      <ProviderAvailability status={props.status} error={props.statusError} onRetry={props.onRetry} />
+      <ProviderAvailability checked={props.status !== null} hasProviders={Boolean(props.status?.providers?.length)} error={props.statusError}
+        localSelected={props.provider === 'ollama'} ready={props.ready} busy={props.busy} onRetry={props.onRetry} />
       <form onSubmit={props.onSubmit}>
         <fieldset className="assistant-fields" disabled={props.busy}>
           <legend className="sr-only">Datos de la consulta</legend>
@@ -354,7 +344,7 @@ function AssistantForm(props: {
           {props.provider === 'openai' ? (
             <OpenAiGuidance model={props.model} question={props.question} status={props.status} confirmed={props.publicDataConfirmed} onConfirm={props.onConfirm} />
           ) : null}
-          <AvailabilityNotice provider={props.provider} ready={props.ready} selectedProvider={props.selectedProvider} selectedModel={props.selectedModel} />
+          {props.status ? <AvailabilityNotice provider={props.provider} ready={props.ready} selectedProvider={props.selectedProvider} selectedModel={props.selectedModel} /> : null}
           <button
             className="button primary"
             type="submit"
@@ -548,7 +538,14 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
   const draftKey = provider === 'openai' ? 'external' : 'local';
   const question = drafts[draftKey];
 
+  useEffect(() => {
+    if (!status || !provider) return;
+    if (!selectedProvider) setProvider('');
+    if (model && !selectedModel) setModel('');
+  }, [status, provider, selectedProvider, model, selectedModel]);
+
   function retryProviders() {
+    if (busy || (!status && !statusError)) return;
     setStatus(null); setStatusError(''); setPublicDataConfirmed(false);
     setStatusRevision((value) => value + 1);
   }

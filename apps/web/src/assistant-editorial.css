@@ -140,3 +140,6 @@
 .assistant-recurring-list summary { min-block-size: 44px; align-content: center; cursor: pointer; }
 .assistant-recurring-list li > div { min-inline-size: 0; overflow-wrap: anywhere; }
 .assistant-recurring-amount { font-variant-numeric: tabular-nums; }
+
+.assistant-provider-recheck { margin-block-end: .75rem; }
+.assistant-provider-recheck [aria-disabled="true"] { opacity: .68; cursor: progress; }
