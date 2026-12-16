@@ -5,6 +5,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Cambiado
+- El comparador del IPC admite el gas natural de la vivienda principal si se registra en una categoría separada de otros suministros.
 - En Resumen, la evidencia de un comercio nuevo o un importe inusual muestra el importe observado en la divisa del hallazgo.
 - Si faltan conversiones en la comparación guiada de gasto, el Asistente enlaza a los ajustes de divisas y conserva el mes al volver por el enlace, sin modificar los datos ni reintentar por ti.
 - El Asistente muestra el gasto neto registrado de un mes si el otro no tiene movimientos, sin calcular una diferencia ni presentar la ausencia de datos como cero.

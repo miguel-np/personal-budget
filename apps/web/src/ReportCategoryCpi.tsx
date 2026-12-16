@@ -18,8 +18,16 @@ const topics = {
     index: 'IPC oficial de electricidad',
     limit: 'El índice refleja precios en España, no tu tarifa ni el consumo o los cambios de contrato de tu factura.',
   },
+  'natural-gas': {
+    name: 'Gas natural de la vivienda principal',
+    category: 'Elige una categoría solo de gas natural',
+    matching: 'Usa una categoría que solo recoja gas natural de tu vivienda principal. No mezcles facturas de luz y gas, butano, propano ni otros combustibles.',
+    index: 'IPC oficial de gas natural',
+    limit: 'El índice refleja precios en España, no tu tarifa, tu consumo ni lo que debería costar tu factura.',
+  },
 } as const;
 type Topic = keyof typeof topics;
+function isTopic(value: string): value is Topic { return Object.hasOwn(topics, value); }
 type Comparison = 'month' | 'twelve-months';
 type Unavailable = 'incomplete-month' | 'missing-local' | 'missing-source' | 'stale-source' | 'unavailable-source' | 'not-comparable';
 interface Compared {
@@ -223,7 +231,7 @@ function CpiForm() {
     try {
       const response = await fetch('/api/v1/reports/category-cpi', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ categoryId, month, confirmed: true, ...(topic === 'electricity' ? { topic } : {}),
+        body: JSON.stringify({ categoryId, month, confirmed: true, ...(topic !== 'food' ? { topic } : {}),
           ...(comparison === 'twelve-months' ? { comparison } : {}) }), signal: controller.signal,
       });
       if (!response.ok) throw new Error();
@@ -245,12 +253,13 @@ function CpiForm() {
     <form className="report-cpi-form" onSubmit={(event) => void submit(event)}>
       <label>Índice oficial
         <select value={topic} onChange={(event) => {
+          const value = event.currentTarget.value;
+          if (!isTopic(value)) return;
           reset();
           setCategoryId('');
-          setTopic(event.currentTarget.value === 'electricity' ? 'electricity' : 'food');
+          setTopic(value);
         }}>
-          <option value="food">{topics.food.name}</option>
-          <option value="electricity">{topics.electricity.name}</option>
+          {Object.entries(topics).map(([id, details]) => <option key={id} value={id}>{details.name}</option>)}
         </select>
       </label>
       <label>Categoría de gasto
@@ -291,7 +300,7 @@ export function ReportCategoryCpi() {
   const [open, setOpen] = useState(false);
   return <details className="panel report-cpi" onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary>Comparar gasto con el IPC</summary>
-    <p>Pon en contexto el gasto en alimentación o electricidad con el IPC oficial: por mes o en dos periodos de doce meses.</p>
+    <p>Pon en contexto el gasto en alimentación, electricidad o gas natural con el IPC oficial: por mes o en dos periodos de doce meses.</p>
     {open ? <CpiForm /> : null}
   </details>;
 }

@@ -48,20 +48,23 @@ describe('EconomicDataGateway', () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
-  it('pins electricity to the national monthly index and its own table', async () => {
+  it.each([
+    ['ine-cpi-electricity', 'IPC291023', '76127', '0451', 115.283],
+    ['ine-cpi-natural-gas', 'IPC291843', '79184', '04521', 106.589],
+  ] as const)('pins %s to the national monthly index and its own table', async (id, seriesCode, table, group, value) => {
     const { gateway, fetcher } = harness();
     fetcher.mockResolvedValueOnce(Response.json({
-      COD: 'IPC291023', FK_Unidad: 133, FK_Escala: 1,
-      Data: [{ Anyo: 2026, FK_Periodo: 10, FK_TipoDato: 1, Valor: 115.283, Secreto: false }],
+      COD: seriesCode, FK_Unidad: 133, FK_Escala: 1,
+      Data: [{ Anyo: 2026, FK_Periodo: 10, FK_TipoDato: 1, Valor: value, Secreto: false }],
     }));
-    expect(await gateway.getSeries('ine-cpi-electricity')).toMatchObject({
+    expect(await gateway.getSeries(id)).toMatchObject({
       status: 'fresh', coverage: 'incomplete',
-      series: { table: '76127', seriesCode: 'IPC291023', indexBase: 2025, frequency: 'monthly', dimensions: { group: '0451' },
-        officialTableUrl: 'https://www.ine.es/jaxiT3/Tabla.htm?t=76127', attribution: expect.stringContaining('76127') },
-      observations: expect.arrayContaining([expect.objectContaining({ period: '2026-10', value: 115.283 })]),
+      series: { table, seriesCode, indexBase: 2025, frequency: 'monthly', dimensions: { group },
+        officialTableUrl: 'https://www.ine.es/jaxiT3/Tabla.htm?t=' + table, attribution: expect.stringContaining(table) },
+      observations: expect.arrayContaining([expect.objectContaining({ period: '2026-10', value })]),
     });
     expect(fetcher).toHaveBeenCalledExactlyOnceWith(
-      'https://servicios.ine.es/wstempus/js/ES/DATOS_SERIE/IPC291023?nult=36',
+      'https://servicios.ine.es/wstempus/js/ES/DATOS_SERIE/' + seriesCode + '?nult=36',
       { method: 'GET', headers: { accept: 'application/json' }, redirect: 'error', credentials: 'omit', signal: expect.any(AbortSignal) },
     );
   });
