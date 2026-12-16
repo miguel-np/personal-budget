@@ -126,7 +126,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
   }, fetch, (metric) => {
     app.log.info({ component: 'local-ai', ...metric }, 'Local AI request metrics.');
   });
-  const { aiProviderRegistry, reserveOpenAiRequest } = createAiProviderRuntime(config, localAi, dependencies.aiProviderRegistry);
+  const { aiProviderRegistry, reserveRemoteRequest } = createAiProviderRuntime(config, localAi, dependencies.aiProviderRegistry);
 
   const webSearchProvider = dependencies.webSearchProvider ?? new SearXNGSearchProvider({
     baseURL: config.webSearchBaseURL,
@@ -279,7 +279,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     repository,
     config,
     aiProviderRegistry,
-    reserveOpenAiRequest,
+    reserveRemoteRequest,
     webSearchProvider,
     currencyPreferences,
     accountScopePreference,

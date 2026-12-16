@@ -4,6 +4,12 @@
 
 Esta política define requisitos de diseño y operación. **No certifica que una versión esté libre de vulnerabilidades.** El carácter local-first reduce ciertas exposiciones, pero no protege frente a malware local, acceso al sistema operativo, dependencias comprometidas, pérdida de backups o errores de configuración.
 
+## Destinos de IA
+
+Solo el backend configura destinos, modelos y claves. Protege `.env` y comprueba el host de cada proveedor antes de asignarle una clave propia. La API rechaza redirecciones de los adaptadores de IA. La lista de destinos permitidos la administra quien controla la instalación. Una pasarela intermedia también puede ver, almacenar o reenviar solicitudes. El filtro de secretos e identificadores es complementario y no garantiza anonimato.
+
+Mantén el servidor Ollama en loopback con la nube desactivada. El backend rechaza etiquetas de nube conocidas y modelos que anuncian un origen remoto. No puede verificar que un servidor local modificado o un proxy cumplan esa promesa. Consulta la [configuración de proveedores](docs/configuration.md#proveedores-compatibles-con-chat-completions) y la [política de privacidad](docs/privacy.md).
+
 ## Auditoría focalizada más reciente — 1-dic-2026
 
 La revisión estática de dependencias, secretos, SSRF, XSS y CSRF sobre el commit [`2b4678f2bf7d596329551fbd079a8b9c855f2b27`](https://github.com/miguel-np/personal-budget/commit/2b4678f2bf7d596329551fbd079a8b9c855f2b27) está documentada en [docs/security-audit.md](docs/security-audit.md). No se confirmó una vulnerabilidad explotable en las rutas examinadas; se añadió una CSP específica al documento de impresión. Los resultados de CI, npm audit, Gitleaks y CodeQL deben consultarse para el SHA final de la PR. Esta revisión no equivale a pentest ni certifica que el historial Git esté libre de secretos.

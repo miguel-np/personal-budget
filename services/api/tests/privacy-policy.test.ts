@@ -24,7 +24,7 @@ describe('provider-independent privacy policy', () => {
         segment('Synthetic monthly expenses: 1200 EUR.', 'synthetic'),
       ],
     });
-    expect(decision).toMatchObject({ allowed: true, segmentCount: 2, untrustedSegmentCount: 0 });
+    expect(decision).toMatchObject({ allowed: true, segmentCount: 2, untrustedSegmentCount: 2 });
   });
 
   it.each([

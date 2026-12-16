@@ -83,6 +83,7 @@ describe('AI provider routes', () => {
       answer: 'Explicación pública sintética.',
     });
     expect(capturedRequest?.segments).toEqual([{
+      task: 'public-assistant', purpose: 'public-general-assistant',
       content: 'Explica públicamente la diferencia entre presupuesto y gasto.',
       classification: 'public',
       trust: 'untrusted',

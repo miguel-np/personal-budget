@@ -2,7 +2,7 @@ import type { PrivacySegment } from './privacy-policy.js';
 import type { PrivacyAuthorization } from './privacy-gateway.js';
 import type { AiProviderTaskRequest, AiProviderTaskResult } from './ai-provider-tasks.js';
 
-export type AiProviderId = 'ollama' | 'openai';
+export type AiProviderId = 'ollama' | 'openai' | `custom-${string}`;
 export type AiProviderAvailability = 'available' | 'configured' | 'disabled' | 'not_configured' | 'model_missing' | 'unavailable';
 
 export interface AiProviderCapabilities {

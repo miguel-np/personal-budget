@@ -1,3 +1,5 @@
+import type { AiTaskId } from './ai-provider-tasks.js';
+
 export type DataClassification = 'public' | 'synthetic' | 'personal' | 'financial' | 'restricted';
 export type ContentTrust = 'trusted' | 'untrusted';
 export type PrivacyDestination = 'local' | 'remote';
@@ -23,6 +25,7 @@ export interface PrivacySegment {
   readonly trust: ContentTrust;
   readonly source: PrivacySource;
   readonly purpose?: string;
+  readonly task?: AiTaskId;
   readonly derivedFrom?: readonly PrivacySource[];
 }
 
@@ -51,6 +54,10 @@ const MAX_SEGMENTS = 64;
 const MAX_CONTEXT_CHARS = 32_000;
 
 const SECRET_PATTERNS: readonly RegExp[] = [
+  /\b(?:api[ _-]?key|password|passwd|contraseña|token|secret|clave[ _-]?api)["']?\s*[:=]\s*["']?[^\s"']+/i,
+  /\b(?:bearer|basic)\s+[A-Za-z0-9._~+/-]{12,}={0,2}/i,
+  /\bhttps?:\/\/[^\s/:]+:[^\s/]+@/i,
+  /\bgithub_pat_[A-Za-z0-9_]{20,}/,
   /-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----/i,
   /\b[A-Z0-9_]*(?:API[_-]?KEY|ACCESS[_-]?TOKEN|REFRESH[_-]?TOKEN|CLIENT[_-]?SECRET|SERVER[_-]?PASSWORD|ACTUAL[_-]?SERVER[_-]?PASSWORD)\b\s*[:=]\s*["']?[^\s"']{8,}/i,
   /\b(?:authorization)\s*[:=]\s*bearer\s+[A-Za-z0-9._~+/-]{8,}/i,
@@ -195,6 +202,15 @@ function validatePrivacyRequest(candidate: unknown): ValidatedPrivacyRequest | u
   return { destination: input.destination, segments: input.segments };
 }
 
+const UNTRUSTED_SOURCES = new Set<PrivacySource>([
+  'user-input', 'document-metadata', 'document-extraction', 'ocr-extraction', 'external-result', 'unknown',
+]);
+
+export function effectiveTrust(segment: Pick<PrivacySegment, 'source' | 'derivedFrom' | 'trust'>): ContentTrust {
+  return segment.trust === 'trusted' && !UNTRUSTED_SOURCES.has(segment.source) &&
+    !segment.derivedFrom?.some(source => UNTRUSTED_SOURCES.has(source)) ? 'trusted' : 'untrusted';
+}
+
 function effectiveClassification(segment: PrivacySegment): DataClassification {
   return VALID_CLASSIFICATIONS.has(segment.classification ?? '')
     ? segment.classification!
@@ -238,7 +254,7 @@ export function evaluatePrivacyPolicy(request: PrivacyPolicyRequest): PrivacyPol
   let untrustedSegmentCount = 0;
   for (const segment of validated.segments) {
     totalChars += segment.content.length;
-    if (segment.trust === 'untrusted') untrustedSegmentCount += 1;
+    if (effectiveTrust(segment) === 'untrusted') untrustedSegmentCount += 1;
     evaluatePrivacySegment(segment, validated.destination, reasons);
   }
   if (totalChars > MAX_CONTEXT_CHARS) reasons.add('context_too_large');

@@ -61,7 +61,7 @@ type OpenAccountTransactions = (
 ) => Promise<OpenAccountTransactionsResult>;
 
 export interface BudgetInsightsRoutesDependencies {
-  readonly config: Pick<AppConfig, 'aiEnabled' | 'aiCategoryClassificationEnabled' | 'aiCategoryClassificationIncludePayee' | 'ollamaModel'>;
+  readonly config: Pick<AppConfig, 'aiEnabled' | 'aiCategoryClassificationEnabled' | 'aiCategoryClassificationIncludePayee' | 'ollamaModel' | 'ollamaTaskModels'>;
   readonly repository: BudgetRepository;
   readonly currencyPreferences: () => Promise<CurrencyPreferences>;
   readonly accountScopePreference: () => Promise<AccountScopePreference>;
@@ -315,7 +315,7 @@ function monthsBefore(date: string, months: number): string {
         aiEnabled: config.aiEnabled,
         aiCategoryClassificationEnabled: config.aiCategoryClassificationEnabled,
         includePayee: config.aiCategoryClassificationIncludePayee,
-        modelConfigured: Boolean(config.ollamaModel),
+        modelConfigured: Boolean(config.ollamaTaskModels?.['category-classification'] ?? config.ollamaModel),
         log: (fields, message) => app.log.info(fields, message),
       });
       return {

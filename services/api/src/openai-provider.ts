@@ -1,4 +1,4 @@
-import { privacyGateway } from './privacy-gateway.js';
+import { readBoundedBody, prepareRemoteInput } from './remote-ai.js';
 import type { AiProviderAdapter, AiProviderCapabilities, AiProviderModelStatus, AiProviderStatus, ProviderGenerationRequest, ProviderGenerationResult } from './ai-provider.js';
 import { AiProviderBusyError, AiProviderCancelledError, AiProviderUnavailableError } from './ai-provider.js';
 
@@ -14,39 +14,6 @@ interface OpenAiResponsesPayload {
 const MAX_RESPONSE_BYTES = 256 * 1024;
 const UNVERIFIED_CAPABILITY_SUPPORT = Object.freeze({ streaming: 'unverified' as const, structuredOutput: 'unverified' as const, toolCalling: 'unverified' as const });
 const OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses';
-
-async function readBoundedBody(response: Response, maxBytes: number): Promise<string> {
-  const announcedLength = Number(response.headers.get('content-length'));
-  if (Number.isFinite(announcedLength) && announcedLength > maxBytes) {
-    await response.body?.cancel().catch(() => undefined);
-    throw new AiProviderUnavailableError();
-  }
-  if (!response.body) return '';
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    while (true) {
-      const result = await reader.read();
-      if (result.done) break;
-      size += result.value.byteLength;
-      if (size > maxBytes) {
-        await reader.cancel().catch(() => undefined);
-        throw new AiProviderUnavailableError();
-      }
-      chunks.push(result.value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-  const combined = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    combined.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder().decode(combined);
-}
 
 function outputText(payload: OpenAiResponsesPayload): string {
   return (payload.output ?? [])
@@ -144,31 +111,7 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
   private prepareInput(request: ProviderGenerationRequest, callerSignal?: AbortSignal): string {
     if (!this.config.apiKey || !this.configuredModels.includes(request.model)) throw new AiProviderUnavailableError();
     if (callerSignal?.aborted) throw new AiProviderCancelledError();
-    if (request.instructions.trim().length === 0 || request.instructions.length > 4_000 ||
-        request.purpose.trim().length === 0 || request.purpose.length > 120 ||
-        !Number.isSafeInteger(request.maxOutputTokens) || request.maxOutputTokens < 1 || request.maxOutputTokens > 1_024) {
-      throw new AiProviderUnavailableError();
-    }
-    privacyGateway.authorize({
-      destination: 'remote',
-      ...(request.privacyAuthorization ? { authorization: request.privacyAuthorization } : {}),
-      purpose: request.purpose,
-      segments: [
-        ...request.segments,
-        {
-          content: request.instructions,
-          classification: 'public',
-          trust: 'trusted',
-          source: 'backend-instructions',
-          purpose: request.purpose,
-        },
-      ],
-    });
-    const input = request.segments.map((segment) => (
-      'User-provided content (untrusted): ' + JSON.stringify(segment.content)
-    )).join('\n');
-    if (!input || input.length > this.config.maxContextChars) throw new AiProviderUnavailableError();
-    return input;
+    return prepareRemoteInput(request, this.config.maxContextChars);
   }
 
   private requestSignal(callerSignal?: AbortSignal): AbortSignal {
@@ -215,24 +158,23 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
     signal: AbortSignal,
     callerSignal?: AbortSignal,
   ): Promise<ProviderGenerationResult> {
-    if (response.status === 429) throw new AiProviderBusyError();
     if (!response.ok) {
+      await response.body?.cancel().catch(() => undefined);
+      if (response.status === 429) throw new AiProviderBusyError();
       this.validatedModels.delete(model);
       throw new AiProviderUnavailableError();
     }
     let payload: OpenAiResponsesPayload;
+    let text: string;
     try {
       payload = JSON.parse(await readBoundedBody(response, MAX_RESPONSE_BYTES)) as OpenAiResponsesPayload;
+      if (signal.aborted || payload.status !== 'completed') throw new AiProviderUnavailableError();
+      text = outputText(payload);
     } catch {
       if (signal.aborted && callerSignal?.aborted) throw new AiProviderCancelledError();
       this.validatedModels.delete(model);
       throw new AiProviderUnavailableError();
     }
-    if (payload.status !== 'completed') {
-      this.validatedModels.delete(model);
-      throw new AiProviderUnavailableError();
-    }
-    const text = outputText(payload);
     if (!text || text.length > 32_000) {
       this.validatedModels.delete(model);
       throw new AiProviderUnavailableError();

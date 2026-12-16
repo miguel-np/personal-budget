@@ -1,3 +1,4 @@
+import { effectiveTrust } from './privacy-policy.js';
 import type { ContentTrust, DataClassification, PrivacySegment, PrivacySource } from './privacy-policy.js';
 
 const CLASSIFICATION_RANK: Readonly<Record<DataClassification, number>> = Object.freeze({
@@ -10,6 +11,7 @@ export interface PrivacySegmentInput {
   readonly trust: ContentTrust;
   readonly source: PrivacySource;
   readonly purpose: string;
+  readonly task?: PrivacySegment['task'];
   readonly derivedFrom?: readonly PrivacySource[];
 }
 
@@ -35,9 +37,10 @@ export function createPrivacySegment(input: PrivacySegmentInput): PrivacySegment
   return Object.freeze({
     content: input.content,
     classification: input.classification ?? 'personal',
-    trust: input.trust,
+    trust: effectiveTrust(input),
     source: input.source,
     purpose: input.purpose,
+    ...(input.task ? { task: input.task } : {}),
     ...(input.derivedFrom?.length
       ? { derivedFrom: Object.freeze([...new Set(input.derivedFrom)]) }
       : {}),
@@ -50,9 +53,14 @@ export function derivePrivacySegment(input: {
   readonly sources: readonly PrivacySegment[];
   readonly source?: PrivacySource;
   readonly purpose: string;
+  readonly task?: PrivacySegment['task'];
 }): PrivacySegment {
   if (input.sources.length === 0 || input.sources.length > 64) {
     throw new TypeError('Derived privacy segments require between 1 and 64 source segments.');
+  }
+  const task = input.task ?? input.sources.find(source => source.task)?.task;
+  if (input.sources.some(source => source.task && source.task !== task)) {
+    throw new TypeError('Derived privacy segments must belong to the same task.');
   }
   let classification: DataClassification = 'public';
   for (const segment of input.sources) {
@@ -61,7 +69,7 @@ export function derivePrivacySegment(input: {
       : 'personal';
     if (CLASSIFICATION_RANK[inherited] > CLASSIFICATION_RANK[classification]) classification = inherited;
   }
-  const trust: ContentTrust = input.sources.every((segment) => segment.trust === 'trusted')
+  const trust: ContentTrust = input.sources.every((segment) => effectiveTrust(segment) === 'trusted')
     ? 'trusted' : 'untrusted';
   const derivedFrom = input.sources.flatMap((segment) => [segment.source, ...(segment.derivedFrom ?? [])]);
   return createPrivacySegment({
@@ -70,6 +78,7 @@ export function derivePrivacySegment(input: {
     trust,
     source: input.source ?? 'backend-derived',
     purpose: input.purpose,
+    task,
     derivedFrom,
   });
 }
@@ -97,6 +106,7 @@ export function freezePrivacySegments(segments: readonly PrivacySegment[]): read
     }
     return Object.freeze({
       ...segment,
+      trust: effectiveTrust(segment),
       ...(segment.derivedFrom?.length
         ? { derivedFrom: Object.freeze([...new Set(segment.derivedFrom)]) }
         : {}),

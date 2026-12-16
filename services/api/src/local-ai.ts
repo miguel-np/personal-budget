@@ -111,6 +111,11 @@ export class LocalAiClient {
     this.baseURL = config.baseURL.endsWith('/') ? config.baseURL : config.baseURL + '/';
   }
 
+  public forModel(model: string): LocalAiClient {
+    if (model === this.config.model) return this;
+    return new LocalAiClient({ ...this.config, model }, this.fetcher, this.onMetric);
+  }
+
   public async status(callerSignal?: AbortSignal): Promise<LocalAiStatus> {
     if (callerSignal?.aborted) throw new LocalAiCancelledError();
     if (!this.config.enabled) return { enabled: false, status: 'disabled' };
@@ -184,7 +189,7 @@ export class LocalAiClient {
     try {
       const extracted = await this.runLimited(async () => {
         const response = await this.fetcher(urlWithPath(this.baseURL, 'api/chat'), {
-          method: 'POST',
+          method: 'POST', redirect: 'error',
           headers: { 'content-type': 'application/json', Accept: 'application/json' },
           signal,
           body: JSON.stringify({
@@ -290,7 +295,7 @@ export class LocalAiClient {
         classification: 'public',
         trust: 'untrusted',
         source: 'user-input',
-        purpose: 'explicit-web-search',
+        purpose: 'explicit-web-search', task: 'web-research',
       }],
     });
     return executeWebResearch(request, provider, domains, callerSignal, {
@@ -427,7 +432,7 @@ export class LocalAiClient {
     let response: Response;
     try {
       response = await this.fetcher(urlWithPath(this.baseURL, 'api/chat'), {
-        method: 'POST', headers: { 'content-type': 'application/json', Accept: 'application/json' },
+        method: 'POST', redirect: 'error', headers: { 'content-type': 'application/json', Accept: 'application/json' },
         signal,
         body: JSON.stringify({
           model: this.config.model, stream: false,

@@ -50,6 +50,24 @@ La IA está desactivada por defecto. Para activarla, instala Ollama, descarga un
 
 La URL remota de Ollama se rechaza. La clasificación híbrida requiere tanto `AI_ENABLED=true` como `AI_CATEGORY_CLASSIFICATION_ENABLED=true`. Desactivar la IA no desactiva los cálculos financieros deterministas.
 
+Puedes elegir un modelo local distinto para cada tarea con `OLLAMA_PLANNING_MODEL` (ahorro), `OLLAMA_CATEGORY_MODEL` (categorías) y `OLLAMA_RESEARCH_MODEL` (investigación). Los campos vacíos usan el modelo que hayas indicado en `OLLAMA_MODEL`. Si el modelo elegido falla, la aplicación no prueba otro. Mantén Ollama en loopback con modelos instalados localmente y configura `OLLAMA_NO_CLOUD=1` en el proceso de Ollama.
+
+## Proveedores compatibles con Chat Completions
+
+En el archivo local `.env`, sustituye los identificadores de modelo por los que ofrece tu cuenta e introduce cada clave en su variable. Reinicia la aplicación y abre **Asistente → Consulta al asistente**. Selecciona proveedor y modelo, revisa el destino y el texto y confirma el envío de una pregunta pública. Para comprobar un modelo sin exponer datos reales puedes preguntar «¿Qué significa TAE?».
+
+```dotenv
+AI_COMPATIBLE_PROVIDERS='[{"id":"custom-groq","endpoint":"https://api.groq.com/openai/v1/chat/completions","models":[{"id":"modelo-groq"}]},{"id":"custom-gemini","endpoint":"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions","models":[{"id":"modelo-gemini"}]}]'
+AI_GROQ_API_KEY=
+AI_GEMINI_API_KEY=
+```
+
+- Admite hasta 16 proveedores con 32 modelos únicos por proveedor. Usa un identificador `custom-` seguido de una letra minúscula y hasta 39 letras minúsculas, dígitos o guiones. Para `custom-mi-servicio` la clave se lee de `AI_MI_SERVICIO_API_KEY`. Sin clave, el proveedor aparece sin configurar.
+- El destino debe ser una URL HTTPS canónica terminada en `/chat/completions`, sin credenciales, parámetros ni fragmentos. Debe aceptar Bearer, mensajes `system` y `user`, `max_tokens` y `stream`. Para protocolos distintos usa una pasarela compatible de confianza o implementa un adaptador en la API. Revisa también los destinos posteriores y la retención de esa pasarela.
+- Cada modelo empieza con generación de texto. Solo si has verificado cada función para ese modelo y destino, declárala en su objeto, por ejemplo `{"id":"mi-modelo","verified":["streaming","structuredOutput","toolCalling"]}`. El contrato interno admite SSE con cierre `[DONE]`, JSON Schema y propuestas de funciones. La pantalla de chat solicita únicamente texto. Las capacidades avanzadas se declaran por configuración y no se sondean automáticamente.
+- `OPENAI_REQUEST_TIMEOUT_SECONDS` y `OPENAI_MAX_REQUESTS_PER_MINUTE` conservan sus nombres por compatibilidad y se aplican a todos los proveedores externos del chat. Comparten la cuota por proceso y el máximo de dos consultas simultáneas. Las tarifas y los límites de la cuenta del proveedor son independientes.
+- El modo **Solo local para esta consulta** limita el selector a Ollama. Para desactivar todo el chat remoto, deja vacías las claves y usa `AI_COMPATIBLE_PROVIDERS=[]`. La búsqueda web tiene un permiso separado.
+
 ## Proveedor cloud opcional: OpenAI API
 
 OpenAI no se selecciona automáticamente. Para habilitarlo, añade a `.env`:
@@ -60,9 +78,9 @@ OpenAI no se selecciona automáticamente. Para habilitarlo, añade a `.env`:
 | `OPENAI_MODEL` | Modelo OpenAI que queda incluido automáticamente en la allowlist | Vacío |
 | `OPENAI_MODELS` | Lista separada por comas de hasta 12 modelos OpenAI permitidos para selección explícita | Vacío; se combina con `OPENAI_MODEL` |
 | `OPENAI_REQUEST_TIMEOUT_SECONDS` | Timeout de la petición | `45` (entre `1` y `120`) |
-| `OPENAI_MAX_REQUESTS_PER_MINUTE` | Límite local de solicitudes OpenAI por proceso | `10` (entre `1` y `120`); máximo de dos simultáneas |
+| `OPENAI_MAX_REQUESTS_PER_MINUTE` | Límite compartido de solicitudes externas de chat por proceso | `10` (entre `1` y `120`); máximo de dos simultáneas |
 
-La interfaz exige seleccionar proveedor y modelo en cada consulta; no existe proveedor ni modelo predeterminado en el navegador. El backend solo acepta modelos incluidos en `OPENAI_MODEL` o `OPENAI_MODELS`. No se admite un endpoint configurable: el adaptador utiliza el endpoint oficial fijo de Responses API. El estado del proveedor se comprueba de forma pasiva al abrir el asistente; no se contacta con OpenAI hasta que selecciones ese proveedor y envíes una pregunta.
+La interfaz exige seleccionar proveedor y modelo en cada consulta; no existe proveedor ni modelo predeterminado en el navegador. Para OpenAI, el backend solo acepta modelos incluidos en `OPENAI_MODEL` o `OPENAI_MODELS`. El adaptador nativo utiliza el endpoint oficial fijo de Responses API. El estado del proveedor se comprueba de forma pasiva al abrir el asistente; no se contacta con OpenAI hasta que selecciones ese proveedor y envíes una pregunta.
 
 La ruta cloud solo admite una pregunta que declares pública o sintética; el adaptador añade directrices internas fijas y no financieras del backend, inspeccionadas también por Privacy Gateway. No consulta Actual ni envía movimientos, cuentas, saldos, agregados, objetivos, deudas, patrimonio, documentos o datos del proyecto. La política bloquea identificadores y secretos conocidos, pero la detección no garantiza anonimato ni reconoce todos los posibles datos sensibles. No pegues información personal, financiera o credenciales.
 

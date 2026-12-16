@@ -1,7 +1,8 @@
+import { compatibleProviderId } from './compatible-config.js';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
 import type { AiProviderRegistry } from './ai-provider-registry.js';
 import { AiProviderBusyError, AiProviderCancelledError, AiProviderUnavailableError } from './ai-provider.js';
-import { assertPrivacyPolicyAllows } from './privacy-policy.js';
+import { privacyGateway } from './privacy-gateway.js';
 import { calculateSummary, isIsoDate, normalizeTransactions } from '@personal-budget/finance-core';
 import type { BudgetRepository, BudgetTransaction } from '@personal-budget/finance-core';
 import { z } from 'zod';
@@ -46,7 +47,7 @@ export interface AssistantRoutesDependencies {
   ) => Promise<readonly BudgetTransaction[]>;
   readonly assertPeriod: (startDate: string, endDate: string) => void;
   readonly allowWebSearchRequest: () => boolean;
-  readonly reserveOpenAiRequest: () => { readonly allowed: false; readonly retryAfterSeconds: number } | { readonly allowed: true; readonly release: () => void };
+  readonly reserveRemoteRequest: () => { readonly allowed: false; readonly retryAfterSeconds: number } | { readonly allowed: true; readonly release: () => void };
   readonly sanitizedErrorResponse: (error: unknown) => AssistantErrorResponse;
 }
 
@@ -64,13 +65,13 @@ const LocalAssistantRequestSchema = z.object({
     context.addIssue({ code: 'custom', message: 'Both previous period dates must be supplied together.' });
   }
 });
-const OpenAiAssistantRequestSchema = z.object({
-  provider: z.literal('openai'),
+const RemoteAssistantRequestSchema = z.object({
+  provider: z.union([z.literal('openai'), compatibleProviderId]),
   model: z.string().trim().min(1).max(128),
   question: z.string().trim().min(1).max(2_000),
   publicDataConfirmed: z.literal(true),
 }).strict();
-const AssistantRequestSchema = z.union([LocalAssistantRequestSchema, OpenAiAssistantRequestSchema]);
+const AssistantRequestSchema = z.union([LocalAssistantRequestSchema, RemoteAssistantRequestSchema]);
 
 const WebResearchRequestSchema = z.object({
   consent: z.literal(true),
@@ -99,29 +100,27 @@ const WebResearchRequestSchema = z.object({
 
 
 type LocalAssistantRequest = z.infer<typeof LocalAssistantRequestSchema>;
-type OpenAiAssistantRequest = z.infer<typeof OpenAiAssistantRequestSchema>;
+type RemoteAssistantRequest = z.infer<typeof RemoteAssistantRequestSchema>;
 
-async function handleOpenAiAssistant(
-  query: OpenAiAssistantRequest,
+async function handleRemoteAssistant(
+  query: RemoteAssistantRequest,
   dependencies: AssistantRoutesDependencies,
   signal: AbortSignal,
   reply: FastifyReply,
 ) {
-  assertPrivacyPolicyAllows({
-    destination: 'remote',
-    purpose: 'public-general-assistant',
-    segments: [{
-      content: query.question,
-      classification: 'public',
-      trust: 'untrusted',
-      source: 'user-input',
-    }],
+  const purpose = 'public-general-assistant';
+  const segments = [{
+    content: query.question, classification: 'public', trust: 'untrusted', source: 'user-input',
+    purpose, task: 'public-assistant',
+  }] as const;
+  privacyGateway.authorize({
+    authorization: 'user-confirmed-public', destination: 'remote', purpose, segments,
   });
-  const provider = dependencies.aiProviderRegistry.getForTask('public-assistant', 'openai');
+  const provider = dependencies.aiProviderRegistry.getForTask('public-assistant', query.provider);
   const status = await provider.status(signal);
   if (!status.configured || status.status === 'unavailable' || status.status === 'not_configured') {
     return reply.code(503).send({
-      error: { code: 'AI_PROVIDER_UNAVAILABLE', message: 'OpenAI no está configurado o no se encuentra disponible. Comprueba el proveedor y el modelo en la configuración local.' },
+      error: { code: 'AI_PROVIDER_UNAVAILABLE', message: 'El proveedor no está configurado o no se encuentra disponible. Comprueba el proveedor y el modelo en la configuración local.' },
     });
   }
   const selectedModel = status.models.find((model) => model.id === query.model);
@@ -130,18 +129,18 @@ async function handleOpenAiAssistant(
   }
   if (selectedModel.status === 'unavailable' || selectedModel.status === 'model_missing') {
     return reply.code(503).send({
-      error: { code: 'AI_PROVIDER_UNAVAILABLE', message: 'OpenAI no está configurado o no se encuentra disponible. Comprueba el proveedor y el modelo en la configuración local.' },
+      error: { code: 'AI_PROVIDER_UNAVAILABLE', message: 'El proveedor no está configurado o no se encuentra disponible. Comprueba el proveedor y el modelo en la configuración local.' },
     });
   }
-  const admission = dependencies.reserveOpenAiRequest();
+  const admission = dependencies.reserveRemoteRequest();
   if (!admission.allowed) {
     return reply.code(429).header('retry-after', String(admission.retryAfterSeconds)).send({
-      error: { code: 'AI_PROVIDER_RATE_LIMITED', message: 'Se ha alcanzado el límite local de uso de OpenAI. Vuelve a intentarlo después del intervalo indicado.' },
+      error: { code: 'AI_PROVIDER_RATE_LIMITED', message: 'Se ha alcanzado el límite local de uso de IA externa. Vuelve a intentarlo después del intervalo indicado.' },
     });
   }
   try {
     const result = await provider.generateText({
-      purpose: 'public-general-assistant',
+      purpose,
       privacyAuthorization: 'user-confirmed-public',
       model: query.model,
       instructions: [
@@ -151,14 +150,10 @@ async function handleOpenAiAssistant(
         'Si la pregunta requiere datos privados, financieros o circunstancias personales, explica que debe utilizarse un proveedor local.',
         'No es asesoramiento financiero, fiscal, jurídico ni profesional.',
       ].join(' '),
-      segments: [{
-        content: query.question,
-        classification: 'public',
-        trust: 'untrusted',
-        source: 'user-input',
-      }],
+      segments,
       maxOutputTokens: 512,
     }, signal);
+    if (result.provider !== query.provider || result.model !== query.model) throw new AiProviderUnavailableError();
     return {
       data: {
         provider: result.provider,
@@ -314,6 +309,7 @@ export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependenci
     const local = providers.providers.find((provider) => provider.id === 'ollama');
     return {
       ...providers,
+      localTaskModels: config.ollamaTaskModels ?? {},
       openAiRequestLimitPerMinute: config.openAiMaxRequestsPerMinute,
       openAiMaxConcurrentRequests: 2,
       enabled: local?.configured ?? false,
@@ -337,8 +333,8 @@ export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependenci
     reply.raw.once('close', abortResponse);
     try {
       const query = AssistantRequestSchema.parse(request.body);
-      return query.provider === 'openai'
-        ? await handleOpenAiAssistant(query, dependencies, requestAbort.signal, reply)
+      return query.provider !== 'ollama'
+        ? await handleRemoteAssistant(query, dependencies, requestAbort.signal, reply)
         : await handleLocalAssistant(query, dependencies, requestAbort.signal, reply);
     } catch (error) {
       return handleAssistantError(error, request, reply, sanitizedErrorResponse);

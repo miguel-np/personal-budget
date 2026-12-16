@@ -1,15 +1,10 @@
 import type { AiProviderAdapter, AiProviderCapabilities, AiProviderId, AiProviderStatus, ProviderGenerationRequest, ProviderGenerationResult } from './ai-provider.js';
 import { AiProviderCancelledError, AiProviderCapabilityUnavailableError, AiProviderTaskUnavailableError, AiProviderUnavailableError } from './ai-provider.js';
-import type { AiProviderTaskRequest, AiProviderTaskResult } from './ai-provider-tasks.js';
+import type { AiProviderTaskRequest, AiProviderTaskResult, AiTaskId } from './ai-provider-tasks.js';
 import type { LocalAiClient } from './local-ai.js';
 import { generateLocalProviderText } from './local-ai-provider.js';
 
-export type AiTaskId =
-  | 'public-assistant'
-  | 'financial-assistant'
-  | 'savings-planning'
-  | 'category-classification'
-  | 'web-research';
+export type { AiTaskId } from './ai-provider-tasks.js';
 
 const TASK_PROVIDER_ALLOWLIST: Readonly<Record<AiTaskId, readonly AiProviderId[]>> = Object.freeze({
   'public-assistant': ['ollama', 'openai'],
@@ -33,7 +28,16 @@ export class OllamaProviderAdapter implements AiProviderAdapter {
   public readonly label = 'Ollama local';
   public readonly capabilities = LOCAL_CAPABILITIES;
 
-  public constructor(private readonly client: LocalAiClient) {}
+  private readonly taskClients = new Map<string, LocalAiClient>();
+
+  public constructor(private readonly client: LocalAiClient, models: Partial<Record<AiProviderTaskRequest['task'], string>> = {}) {
+    const clients = new Map<string, LocalAiClient>();
+    for (const [task, model] of Object.entries(models)) {
+      const selected = clients.get(model) ?? client.forModel(model);
+      clients.set(model, selected);
+      this.taskClients.set(task, selected);
+    }
+  }
 
   public async status(signal?: AbortSignal): Promise<AiProviderStatus> {
     const status = await this.client.status(signal);
@@ -60,13 +64,14 @@ export class OllamaProviderAdapter implements AiProviderAdapter {
   }
 
   public async executeTask(request: AiProviderTaskRequest, signal?: AbortSignal): Promise<AiProviderTaskResult> {
+    const client = this.taskClients.get(request.task) ?? this.client;
     switch (request.task) {
-      case 'financial-assistant': return { task: request.task, text: await this.client.explain(request.context, signal) };
-      case 'savings-planning': return { task: request.task, draft: await this.client.extractPlanningIntent(request.question, request.context, signal) };
-      case 'category-classification': return { task: request.task, raw: await this.client.classifyCategories(request.context, signal) };
+      case 'financial-assistant': return { task: request.task, text: await client.explain(request.context, signal) };
+      case 'savings-planning': return { task: request.task, draft: await client.extractPlanningIntent(request.question, request.context, signal) };
+      case 'category-classification': return { task: request.task, raw: await client.classifyCategories(request.context, signal) };
       case 'web-research': return {
         task: request.task,
-        result: await this.client.researchWithWebSearch(request.request, request.searchProvider, request.domains, signal),
+        result: await client.researchWithWebSearch(request.request, request.searchProvider, request.domains, signal),
       };
       default: throw new AiProviderTaskUnavailableError();
     }
@@ -98,7 +103,8 @@ export class AiProviderRegistry {
   }
 
   public getForTask(task: AiTaskId, provider: AiProviderId): AiProviderAdapter {
-    if (!TASK_PROVIDER_ALLOWLIST[task].includes(provider)) throw new AiProviderUnavailableError();
+    if (!(task === 'public-assistant' && provider.startsWith('custom-')) &&
+        !TASK_PROVIDER_ALLOWLIST[task].includes(provider)) throw new AiProviderUnavailableError();
     return this.get(provider);
   }
 
@@ -128,7 +134,8 @@ export class AiProviderRegistry {
     const method = capability === 'streaming' ? adapter.streamText
       : capability === 'structuredOutput' ? adapter.generateStructured
         : adapter.requestToolCalls;
-    if (!modelStatus || modelStatus.capabilitySupport[capability] !== 'supported' || !modelStatus.capabilities[capability] || !method) {
+    if (!status.configured || !modelStatus || !['available', 'configured'].includes(modelStatus.status) ||
+        modelStatus.capabilitySupport[capability] !== 'supported' || !modelStatus.capabilities[capability] || !method) {
       throw new AiProviderCapabilityUnavailableError(capability);
     }
     return adapter;

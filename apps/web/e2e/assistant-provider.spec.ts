@@ -244,6 +244,47 @@ test('rechecks Ollama without resending or losing the draft, with keyboard focus
   expect(submissions).toBe(0);
 });
 
+test('custom destinations isolate drafts and require fresh approval', async ({ page }) => {
+  const capabilities = { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false };
+  const capabilitySupport = { streaming: 'unverified', structuredOutput: 'unverified', toolCalling: 'unverified' };
+  const providers = ['one', 'two'].map(name => ({
+    id: 'custom-' + name, label: name + '.example', configured: true, status: 'configured', capabilities,
+    models: [{ id: 'demo', status: 'configured', capabilities, capabilitySupport }],
+  }));
+  await page.route('**/api/v1/assistant/status', route => route.fulfill({ json: { providers } }));
+  await page.route('**/api/v1/assistant/chat', route => route.fulfill({ json: {
+    data: { provider: 'custom-one', model: 'demo', answer: 'Respuesta sintética' },
+  } }));
+  await page.goto('/assistant');
+  const provider = page.getByLabel('Proveedor de IA');
+  const question = page.getByRole('textbox', { name: 'Pregunta', exact: true });
+  const confirmation = page.getByLabel(/Confirmo que este texto/);
+  await question.fill('Privado');
+  await provider.selectOption('custom-one');
+  await expect(question).toHaveValue('');
+  await page.getByLabel('Modelo').selectOption('demo');
+  await question.fill('Pregunta pública');
+  await confirmation.check();
+  await provider.selectOption('custom-two');
+  await expect(question).toHaveValue('');
+  await expect(confirmation).not.toBeChecked();
+  await provider.selectOption('custom-one');
+  await page.getByLabel('Modelo').selectOption('demo');
+  await expect(question).toHaveValue('Pregunta pública');
+  await expect(confirmation).not.toBeChecked();
+  await confirmation.check();
+  const request = page.waitForRequest('**/api/v1/assistant/chat');
+  await page.getByRole('button', { name: 'Enviar consulta a one.example' }).click();
+  expect((await request).postDataJSON()).toEqual({
+    provider: 'custom-one', model: 'demo', publicDataConfirmed: true, question: 'Pregunta pública',
+  });
+  await expect(page.getByRole('heading', { name: 'Respuesta de one.example' })).toBeVisible();
+  await page.getByLabel('Solo local para esta consulta').check();
+  await expect(provider).toHaveValue('');
+  await expect(provider.locator('option[value="custom-one"]')).toHaveCount(0);
+  await expect(question).toHaveValue('Privado');
+});
+
 test('explains only the local OpenAI limit and requires a new confirmation and send', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.route('**/api/v1/assistant/status', (route) => route.fulfill({ json: {
