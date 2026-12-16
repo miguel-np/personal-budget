@@ -107,3 +107,50 @@ for (const reason of ['missing', 'paused', 'scope', 'currency'] as const) {
     expect(calls).toEqual(['GET']);
   });
 }
+
+test('shows only an estimated contribution limited by cash, not the final amount needed to reach the goal', async ({ page }) => {
+  const plannedContributionMinor = 30000;
+  const row = (month: string, actualContributionMinor: number, projectedBalanceMinor: number, availableCashMinor: number) =>
+    ({ month, plannedContributionMinor, actualContributionMinor, projectedBalanceMinor, availableCashMinor });
+  const constrained = row('2027-03', 12000, 22000, 12000);
+  const terminal = row('2027-04', 28000, 50000, 49000);
+  const later = row('2027-05', 0, 50000, 43000);
+  const alreadyReached = { ...goal, id: 'reached', initialAmountMinor: 50000, name: 'Alcanzado' };
+  const makeGoal = (id: string, name: string, entries: ReturnType<typeof row>[]) => ({
+    ...goal, id, name, monthlyContributionMinor: plannedContributionMinor,
+    projection: { ...goal.projection, monthlyProjection: entries, targetDate: goal.targetDate },
+  });
+  const calls: string[] = [];
+  await page.route('**/api/v1/planning?month=*', (route) => {
+    calls.push(route.request().method());
+    return route.fulfill({ json: { data: planning([
+      makeGoal(targetId, 'Viaje', [constrained, terminal, later]),
+      { ...makeGoal(otherId, 'Mudanza', [terminal, later]), initialAmountMinor: 22000 },
+      makeGoal('invalid', 'Fecha inválida', [row('2027-13', 12000, 22000, 12000)]),
+      { ...alreadyReached, projection: { ...alreadyReached.projection, goalReachedInitially: true, monthlyProjection: [later] } },
+    ]) } });
+  });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/assistant');
+  const panel = page.getByRole('region', { name: 'Revisar un objetivo de ahorro' });
+  await page.getByRole('link', { name: 'Revisar objetivo', exact: true }).press('Enter');
+  await panel.getByRole('button', { name: 'Consultar objetivos' }).press('Enter');
+  const select = panel.getByRole('combobox', { name: 'Objetivo a revisar' });
+  await select.selectOption(targetId);
+  const note = panel.locator('p').filter({ hasText: /^Primera aportación limitada en la simulación:/u });
+  await expect(note).toContainText('marzo de 2027');
+  await expect(note).toContainText(/120,00\s*€ estimados frente a 300,00\s*€ previstos/u);
+  await expect(note).toContainText('No es una aportación registrada');
+  for (const theme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await note.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await expect(note).toBeInViewport({ ratio: 0.99 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+  for (const id of [otherId, 'invalid', 'reached']) {
+    await select.selectOption(id);
+    await expect(note).toHaveCount(0);
+  }
+  expect(calls).toEqual(['GET']);
+});

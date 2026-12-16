@@ -9,7 +9,7 @@ La sección **Objetivos** complementa Planificación con metas de ahorro y una a
 - Comparador de escenario personalizado por objetivo: permite probar otra aportación e ingresos/gastos alternativos contra el objetivo guardado; la simulación es efímera y no modifica el registro.
 - Compromisos manuales puntuales o recurrentes (mensuales, trimestrales y anuales), con fecha ancla, importe, entrada/salida y notas. Se pueden editar, pausar, reanudar y borrar.
 - Agenda con vistas de lista y calendario, generadas desde el mismo conjunto de elementos. La interfaz distingue compromisos manuales, movimientos futuros ya registrados en Actual y candidatos recurrentes no confirmados. Los importes de la agenda conservan su propia divisa; durante el cambio de mes no se muestran datos del mes anterior.
-- El Asistente permite consultar una meta activa compatible con las cuentas y la divisa vigentes, sin modificarla. Para probar otra aportación, utiliza el escenario personalizado en Objetivos.
+- El Asistente permite consultar una meta activa compatible con las cuentas y la divisa vigentes, sin modificarla. Si el efectivo disponible limita alguna aportación en la proyección, indica el primer mes y distingue la aportación prevista de la estimada. No es una aportación registrada ni una garantía. Para probar otra aportación, utiliza el escenario personalizado en Objetivos.
 - Resumen de objetivos en el dashboard, tabla mensual por objetivo, avisos de alcanzabilidad y acción explícita para borrar la planificación local.
 
 ## Modelo y seguridad de almacenamiento
