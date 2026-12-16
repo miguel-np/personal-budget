@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test.beforeEach(async ({ request }) => { await request.post('http://127.0.0.1:3000/__test__/reset'); });
 
-test('CPI requires separate consent and mapping for food and electricity', async ({ page }) => {
+test('CPI requires separate consent and mapping for each official series', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.clock.setFixedTime(new Date('2026-12-15T12:00:00Z'));
@@ -10,19 +10,21 @@ test('CPI requires separate consent and mapping for food and electricity', async
   await page.route('**/api/v1/categories', (route) => route.fulfill({ json: { data: [
     { id: 'food', name: 'Supermercado sintético', isIncome: false },
     { id: 'electricity', name: 'Luz sintética', isIncome: false },
+    { id: 'gas', name: 'Gas sintético', isIncome: false },
     { id: 'salary', name: 'Nómina sintética', isIncome: true },
   ] } }));
   await page.route('**/api/v1/reports/category-cpi', (route) => {
     const request = route.request().postDataJSON();
     requests.push(request);
     const electricity = request.topic === 'electricity';
-    const table = electricity ? '76127' : '76125';
+    const gas = request.topic === 'natural-gas';
+    const table = gas ? '79184' : electricity ? '76127' : '76125';
     return route.fulfill({ json: { data: {
       ...(request.comparison === 'twelve-months' ? { comparison: 'twelve-months', ...(electricity ? {} : { previousStartMonth: '2024-12', currentStartMonth: '2025-12' }) } : {}),
-      status: 'ready', category: electricity ? 'Luz sintética' : 'Supermercado sintético', month: '2026-11', previousMonth: '2025-11',
+      status: 'ready', category: gas ? 'Gas sintético' : electricity ? 'Luz sintética' : 'Supermercado sintético', month: '2026-11', previousMonth: '2025-11',
       previousExpenseMinor: 10_000, currentExpenseMinor: 12_000, scopeLabel: 'Cuentas incluidas', previousIndex: 100, currentIndex: 110,
       nominalPercent: 20, indexPercent: 10, adjustedPercent: 9.0909, downloadedAt: '2026-12-12', checkedAt: '2026-12-14',
-      series: { agency: 'INE', seriesCode: electricity ? 'IPC291023' : 'IPC290755', indexBase: 2025, table, attribution: 'Fuente: INE.',
+      series: { agency: 'INE', seriesCode: gas ? 'IPC291843' : electricity ? 'IPC291023' : 'IPC290755', indexBase: 2025, table, attribution: 'Fuente: INE.',
         officialTableUrl: 'https://www.ine.es/jaxiT3/Tabla.htm?t=' + table,
         methodologyUrl: 'https://www.ine.es/metodologia/t25/metodologia_IPC_base_2025.pdf',
         reuseTermsUrl: 'https://www.ine.es/aviso_legal/' },
@@ -107,10 +109,29 @@ test('CPI requires separate consent and mapping for food and electricity', async
   await expect(page.getByRole('heading', { name: 'Luz sintética: noviembre de 2026 frente a noviembre de 2025' })).toBeVisible();
   await expect(page.getByText('IPC oficial de electricidad', { exact: true })).toBeVisible();
   await expect(page.getByText('no tu tarifa ni el consumo', { exact: false })).toBeVisible();
-  await topic.selectOption('food');
+  await consent.check();
+  await topic.selectOption('natural-gas');
   await expect(page.getByText('IPC oficial de electricidad', { exact: true })).toHaveCount(0);
+  await expect(category).toHaveValue('');
+  await expect(consent).not.toBeChecked();
   await expect(button).toBeDisabled();
+  await expect(page.locator('#report-cpi-category-help')).toContainText('No mezcles facturas de luz y gas, butano, propano');
+  await category.selectOption('gas');
   expect(requests).toHaveLength(4);
+  await consent.check();
+  await button.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Gas sintético: noviembre de 2026 frente a noviembre de 2025' })).toBeVisible();
+  await expect(page.getByText('IPC oficial de gas natural', { exact: true })).toBeVisible();
+  await expect(page.getByText('no tu tarifa, tu consumo ni lo que debería costar tu factura', { exact: false })).toBeVisible();
+  expect(requests[4]).toEqual({ categoryId: 'gas', topic: 'natural-gas', month: '2026-11', confirmed: true });
+  for (const theme of ['dark', 'light']) {
+    await page.emulateMedia({ colorScheme: theme });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+  await topic.selectOption('food');
+  await expect(page.getByText('IPC oficial de gas natural', { exact: true })).toHaveCount(0);
+  await expect(button).toBeDisabled();
+  expect(requests).toHaveLength(5);
 });
 
 test('offers an earlier official month without changing the date or renewing consent for the user', async ({ page }) => {

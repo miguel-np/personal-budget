@@ -7,11 +7,17 @@ import type { BudgetInsightsRoutesDependencies } from './budget-insights-routes.
 import type { EconomicObservation } from './economic-data-contract.js';
 import { EconomicDataGateway } from './economic-data-gateway.js';
 
+const topicSeries = {
+  food: 'ine-cpi-food',
+  electricity: 'ine-cpi-electricity',
+  'natural-gas': 'ine-cpi-natural-gas',
+} as const;
+
 const selection = z.object({
   categoryId: z.string().trim().min(1).max(128),
   month: z.string().regex(/^[2-9]\d{3}-(0[1-9]|1[0-2])$/u),
   confirmed: z.literal(true),
-  topic: z.enum(['food', 'electricity']).default('food'),
+  topic: z.enum(['food', 'electricity', 'natural-gas']).default('food'),
   comparison: z.enum(['month', 'twelve-months']).default('month'),
 }).strict();
 
@@ -101,7 +107,7 @@ async function compareSelectedCategory(dependencies: Dependencies, gateway: Pick
   const [previousExpenseMinor, currentExpenseMinor] = await Promise.all([readSpend(previous), readSpend(current)]);
   if (typeof previousExpenseMinor !== 'number') return missingLocal(previousExpenseMinor);
   if (typeof currentExpenseMinor !== 'number') return missingLocal(currentExpenseMinor);
-  const source = await gateway.getSeries(topic === 'electricity' ? 'ine-cpi-electricity' : 'ine-cpi-food');
+  const source = await gateway.getSeries(topicSeries[topic]);
   if (source.status === 'stale') return { status: 'stale-source' };
   if (source.status !== 'fresh') return { status: 'unavailable-source' };
   const previousIndex = meanMonthlyCpi(previous.months, source.observations);

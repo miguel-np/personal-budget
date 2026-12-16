@@ -58,6 +58,7 @@ describe('category CPI route', () => {
     expect((await post({ ...options, topic: 'https://example.test' })).statusCode).toBe(400);
     expect((await post({ ...options, topic: 'ine-cpi-general' })).statusCode).toBe(400);
     expect((await post({ ...options, topic: 'electricity', confirmed: false })).statusCode).toBe(400);
+    expect((await post({ ...options, topic: 'natural-gas', confirmed: false })).statusCode).toBe(400);
     expect((await post({ ...options, month: '2026-12' })).json().data.status).toBe('incomplete-month');
     expect(getSeries).not.toHaveBeenCalled();
     expect(listCategories).not.toHaveBeenCalled();
@@ -69,6 +70,7 @@ describe('category CPI route', () => {
   ] as const)('never calls the gateway without comparable local spend (%s)', async (mode, reason) => {
     const { post, getSeries } = setup(mode);
     expect((await post(options)).json().data).toEqual({ status: 'missing-local', reason });
+    expect((await post({ ...options, topic: 'natural-gas' })).json().data).toEqual({ status: 'missing-local', reason });
     expect(getSeries).not.toHaveBeenCalled();
   });
 
@@ -92,17 +94,22 @@ describe('category CPI route', () => {
     ]);
   });
 
-  it('uses only the electricity series for an expressly confirmed monthly query', async () => {
+  it.each([
+    ['electricity', 'ine-cpi-electricity', 'IPC291023', '76127'],
+    ['natural-gas', 'ine-cpi-natural-gas', 'IPC291843', '79184'],
+  ] as const)('uses only the %s series for an expressly confirmed monthly query', async (topic, id, seriesCode, table) => {
     const { post, getSeries, sample } = setup();
-    getSeries.mockResolvedValue({ ...sample, series: ineMonthlyCpi.catalogue[2]! });
-    const result = await post({ ...options, topic: 'electricity' });
-    expect(result.json().data).toMatchObject({ status: 'ready', comparison: 'month', series: {
-      seriesCode: 'IPC291023', table: '76127',
-    } });
-    expect(getSeries.mock.calls).toEqual([['ine-cpi-electricity']]);
+    getSeries.mockResolvedValue({ ...sample, series: ineMonthlyCpi.catalogue.find((entry) => entry.id === id)! });
+    const result = await post({ ...options, topic });
+    expect(result.json().data).toMatchObject({ status: 'ready', comparison: 'month', series: { seriesCode, table } });
+    expect(getSeries.mock.calls).toEqual([[id]]);
   });
 
-  it.each(['food', 'electricity'] as const)('uses adjacent twelve-month windows for %s and only averages matching public months', async (topic) => {
+  it.each([
+    ['food', 'ine-cpi-food'],
+    ['electricity', 'ine-cpi-electricity'],
+    ['natural-gas', 'ine-cpi-natural-gas'],
+  ] as const)('uses adjacent twelve-month windows for %s and only averages matching public months', async (topic, id) => {
     const { post, getSeries, transactionsForAccounts, sample: data } = setup();
     const months = Array.from({ length: 24 }, (_, i) => new Date(Date.UTC(2024, 11 + i, 1)).toISOString().slice(0, 7));
     transactionsForAccounts.mockImplementation(async (_, start, end) => months
@@ -112,7 +119,7 @@ describe('category CPI route', () => {
         category: i === 0 ? 'private-category' : 'other',
         amount: start.startsWith('2024') ? -100 : -120,
       })));
-    getSeries.mockResolvedValue({ ...data, series: ineMonthlyCpi.catalogue[topic === 'food' ? 1 : 2]!, observations: months.map((period, i) => ({
+    getSeries.mockResolvedValue({ ...data, series: ineMonthlyCpi.catalogue.find((entry) => entry.id === id)!, observations: months.map((period, i) => ({
       period, value: i < 12 ? 90 + i : 94 + i, publicationDate: null, revision: 'unknown',
     })) });
     const payload = { ...options, comparison: 'twelve-months', topic };
@@ -123,7 +130,7 @@ describe('category CPI route', () => {
     expect(transactionsForAccounts.mock.calls.map((call) => call.slice(1, 3))).toEqual([
       ['2024-12-01', '2025-11-30'], ['2025-12-01', '2026-11-30'],
     ]);
-    expect(getSeries.mock.calls).toEqual([[topic === 'food' ? 'ine-cpi-food' : 'ine-cpi-electricity']]);
+    expect(getSeries.mock.calls).toEqual([[id]]);
     getSeries.mockClear();
     const allTransactions = transactionsForAccounts.getMockImplementation()!;
     transactionsForAccounts.mockImplementationOnce(async (accounts, start, end) => (
