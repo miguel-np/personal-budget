@@ -1,3 +1,4 @@
+import { localToday, spendingReturnHref, spendingReturnMonth } from './assistant-spending.js';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { formatAccountBalance } from './finance-format.js';
 
@@ -143,6 +144,7 @@ export function CurrencySettings({ preferences, accounts, saving, blocked, onSav
   const dirty = JSON.stringify(draft) !== JSON.stringify(draftFrom(preferences));
 
   const currencyHeading = useRef<HTMLHeadingElement>(null);
+  const spendingMonth = spendingReturnMonth(window.location.search, localToday());
   useEffect(() => {
     if (window.location.hash === '#settings-currency' && document.activeElement === document.body) {
       currencyHeading.current?.focus();
@@ -213,6 +215,7 @@ export function CurrencySettings({ preferences, accounts, saving, blocked, onSav
     <article className="panel settings-panel currency-settings">
       <h3 id="settings-currency" ref={currencyHeading} tabIndex={-1}>Divisa de análisis y conversiones</h3>
       <p className="setting-hint">La divisa de análisis cambia los agregados y su presentación, no los importes de Actual. Si no se conoce la divisa de origen o falta una tasa, el importe no se suma.</p>
+      {spendingMonth ? <p><a className="button secondary" href={spendingReturnHref('assistant', spendingMonth)}>Volver a comparar gasto</a></p> : null}
       <form onSubmit={(event) => { void save(event); }} noValidate>
         <fieldset className="settings-fields" disabled={saving || blocked}>
           <legend className="sr-only">Preferencias de divisa</legend>
