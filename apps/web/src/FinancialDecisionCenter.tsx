@@ -23,6 +23,7 @@ interface Finding {
   readonly impactMinor: number | null;
   readonly currency: string;
   readonly confidence: 'observed' | 'estimated' | 'candidate' | 'suggestion';
+  readonly metrics?: Readonly<Record<string, number | string | boolean | null>>;
   readonly evidence: readonly { readonly label: string; readonly value: string | number; readonly source: string; readonly rule: string }[];
   readonly relatedTransactions?: readonly { readonly transactionId: string }[];
   readonly limitations: readonly string[];
@@ -74,7 +75,13 @@ function date(value: string): string { return formatCivilDate(value); }
 function range(startDate: string, endDate: string): string {
   return startDate === endDate ? date(startDate) : date(startDate) + ' – ' + date(endDate);
 }
-function evidenceValue(value: string | number): string {
+function evidenceValue(finding: Finding, { value, label, source }: Finding['evidence'][number]): string {
+  const kind = finding.metrics?.anomalyKind;
+  const observedMinor = finding.metrics?.observedMinor;
+  if (finding.type === 'financial-anomaly' && (kind === 'new-payee' || kind === 'transaction-outlier') &&
+      source === 'finance-core.buildFinancialAnomalyFindings' && label === 'Importe observado' &&
+      typeof observedMinor === 'number' && Number.isSafeInteger(observedMinor) && observedMinor >= 0 &&
+      value === observedMinor) return money(observedMinor, finding.currency);
   return typeof value === 'number' ? new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 }).format(value) : value;
 }
 function navigationLabel(target: NavigationTarget): string {
@@ -98,7 +105,7 @@ function DecisionFinding({ finding, currency, onOpenFinding }: {
         <p className="decision-item-context"><strong>Periodo:</strong> {range(finding.period.startDate, finding.period.endDate)} <span aria-hidden="true">·</span> <strong>Ámbito:</strong> {finding.accountScope.label}</p>
         <p className="decision-priority-reason"><strong>Motivo de prioridad:</strong> {finding.priorityReason}</p>
         {finding.impactMinor !== null ? <div className="decision-impact"><span>Importe asociado a la señal</span><strong>{money(finding.impactMinor, finding.currency || currency)}</strong></div> : null}
-        <ul>{finding.evidence.map((item, index) => <li key={index}><strong>{item.label}:</strong> {evidenceValue(item.value)}<span>Fuente: {item.source}. {item.rule}</span></li>)}</ul>
+        <ul>{finding.evidence.map((item, index) => <li key={index}><strong>{item.label}:</strong> {evidenceValue(finding, item)}<span>Fuente: {item.source}. {item.rule}</span></li>)}</ul>
         {finding.limitations.length ? <p>Limitaciones: {finding.limitations.join(' ')}</p> : null}
       </details>
       <button type="button" className="button secondary" onClick={() => onOpenFinding(
