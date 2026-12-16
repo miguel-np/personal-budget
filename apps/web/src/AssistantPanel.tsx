@@ -491,7 +491,7 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
   const [localScopeChanged, setLocalScopeChanged] = useState(false);
   const staleResult = result?.revision != null && result.revision !== scopeRevision;
   const answer = staleResult ? null : result?.data ?? null;
-  const localRequest = useRef<{ revision: number; controller: AbortController } | null>(null);
+  const activeRequest = useRef<{ revision: number | null; controller: AbortController } | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const answerHeading = useRef<HTMLHeadingElement>(null);
@@ -509,10 +509,10 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
   }, [statusRevision]);
 
   useLayoutEffect(() => {
-    const active = localRequest.current;
-    const staleRequest = active && active.revision !== scopeRevision;
+    const active = activeRequest.current;
+    const staleRequest = active?.revision != null && active.revision !== scopeRevision;
     if (staleRequest) {
-      localRequest.current = null;
+      activeRequest.current = null;
       active.controller.abort();
       setBusy(false);
     }
@@ -522,7 +522,10 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
     setError('');
     setLocalScopeChanged(true);
   }, [scopeRevision, staleResult]);
-  useEffect(() => () => localRequest.current?.controller.abort(), []);
+  useEffect(() => () => {
+    activeRequest.current?.controller.abort();
+    activeRequest.current = null;
+  }, []);
 
   useEffect(() => {
     if (!answer || !shouldFocus.current) return;
@@ -567,25 +570,23 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
     if (!provider || !canSend({ busy, provider, model, ready, question, periods: selectedPeriods, publicDataConfirmed })) return;
     const body = assistantRequestBody(provider, model, question.trim(), selectedPeriods);
     if (!body) return;
-    const local = provider === 'ollama' ? { revision: scopeRevision, controller: new AbortController() } : null;
-    if (local) {
-      localRequest.current = local;
-      setLocalScopeChanged(false);
-    }
+    const request = { revision: provider === 'ollama' ? scopeRevision : null, controller: new AbortController() };
+    activeRequest.current = request;
+    if (request.revision !== null) setLocalScopeChanged(false);
     setBusy(true);
     setPublicDataConfirmed(false);
     setError('');
     setResult(null);
     try {
-      const data = await requestAssistant(body, provider, local?.controller.signal);
-      if (local?.controller.signal.aborted) return;
+      const data = await requestAssistant(body, provider, request.controller.signal);
+      if (request.controller.signal.aborted) return;
       shouldFocus.current = document.activeElement === document.body || Boolean(document.activeElement?.closest('.assistant-composer'));
-      setResult({ data, revision: local?.revision ?? null });
+      setResult({ data, revision: request.revision });
     } catch (caught) {
-      if (!local?.controller.signal.aborted) setError(caught instanceof Error ? caught.message : 'No se pudo completar la consulta.');
+      if (!request.controller.signal.aborted) setError(caught instanceof Error ? caught.message : 'No se pudo completar la consulta.');
     } finally {
-      if (!local || localRequest.current === local) {
-        localRequest.current = null;
+      if (activeRequest.current === request) {
+        activeRequest.current = null;
         setBusy(false);
       }
     }
