@@ -77,6 +77,8 @@ En **Planificación** puedes revisar posibles pagos recurrentes, sugerencias de 
 
 En **Simular ingresos extra**, puedes comparar hasta cinco ideas con tus propios supuestos en euros para un mismo mes típico. Añade las ideas que quieras explorar y estima cada una con los datos que conozcas. Las cifras son estimaciones antes de impuestos. Los campos vacíos no cuentan como cero; si introduces un coste inicial, solo afecta al resultado del primer mes. Las ideas no se guardan y la simulación no cambia Actual, el presupuesto ni el flujo de caja.
 
+En **Validar una idea en 30 días**, anota qué harás, cuánto gastarías como máximo, qué señal de demanda observarás y cuándo seguirás o descartarás la idea. Completa los campos para descargar un archivo de texto en tu dispositivo. Solo contiene lo que escribas en el plan: no incluye datos del simulador ni del presupuesto, y el borrador se pierde al salir o recargar.
+
 - Verifica manualmente cada pago recurrente candidato con el contrato o extracto correspondiente.
 - Comprueba la evidencia de una sugerencia de categoría antes de aplicarla.
 - Lee los supuestos y advertencias de una previsión antes de utilizarla para planificar.
