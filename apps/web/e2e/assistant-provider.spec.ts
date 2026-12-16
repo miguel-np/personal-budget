@@ -124,3 +124,42 @@ test('SearXNG preview keeps the query separate and invalidates affected consent'
   await expect(confirm).not.toBeChecked();
   await expect(page.getByRole('button', { name: 'Buscar y sintetizar fuentes' })).toBeDisabled();
 });
+
+test('an unavailable local model preserves the draft and explains how to retry manually', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const capabilities = { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false };
+  await page.route('**/api/v1/assistant/status', (route) => route.fulfill({ json: { providers: [{
+    id: 'ollama', label: 'Ollama local', status: 'available', configured: true, capabilities,
+    models: [{ id: 'synthetic-local', status: 'available', capabilities,
+      capabilitySupport: { streaming: 'unsupported', structuredOutput: 'unsupported', toolCalling: 'unsupported' } }],
+  }] } }));
+  const requests: unknown[] = [];
+  await page.route('**/api/v1/assistant/chat', async (route) => {
+    requests.push(route.request().postDataJSON());
+    if (requests.length === 1) return route.fulfill({ status: 503, json: {
+      error: { code: 'AI_UNAVAILABLE', message: 'Ollama no ha podido completar la explicación local.' },
+    } });
+    return route.fulfill({ json: { data: { provider: 'ollama', model: 'synthetic-local', answer: 'Respuesta local sintética.' } } });
+  });
+  await page.goto('/assistant');
+  const provider = page.getByLabel('Proveedor de IA');
+  const model = page.getByLabel('Modelo');
+  const question = page.getByRole('textbox', { name: 'Pregunta', exact: true });
+  const send = page.getByRole('button', { name: 'Consultar en local' });
+  await provider.selectOption('ollama');
+  await model.selectOption('synthetic-local');
+  await question.fill('¿Qué gastos registré?');
+  await send.press('Enter');
+  const alert = page.locator('.assistant-composer').getByRole('alert');
+  await expect(alert).toContainText('Comprueba que Ollama está en ejecución y que el modelo elegido está instalado');
+  await expect(alert).toContainText('Consultar en local');
+  await expect(question).toHaveValue('¿Qué gastos registré?');
+  await expect(provider).toHaveValue('ollama');
+  await expect(model).toHaveValue('synthetic-local');
+  await expect(send).toBeEnabled();
+  expect(requests).toHaveLength(1);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await send.press('Enter');
+  await expect(page.getByText('Respuesta local sintética.', { exact: true })).toBeVisible();
+  expect(requests).toEqual([requests[0], requests[0]]);
+});
