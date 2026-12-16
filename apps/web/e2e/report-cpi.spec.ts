@@ -18,7 +18,7 @@ test('CPI requires separate consent and mapping for food and electricity', async
     const electricity = request.topic === 'electricity';
     const table = electricity ? '76127' : '76125';
     return route.fulfill({ json: { data: {
-      ...(request.comparison === 'twelve-months' ? { comparison: 'twelve-months', previousStartMonth: '2024-12', currentStartMonth: '2025-12' } : {}),
+      ...(request.comparison === 'twelve-months' ? { comparison: 'twelve-months', ...(electricity ? {} : { previousStartMonth: '2024-12', currentStartMonth: '2025-12' }) } : {}),
       status: 'ready', category: electricity ? 'Luz sintética' : 'Supermercado sintético', month: '2026-11', previousMonth: '2025-11',
       previousExpenseMinor: 10_000, currentExpenseMinor: 12_000, scopeLabel: 'Cuentas incluidas', previousIndex: 100, currentIndex: 110,
       nominalPercent: 20, indexPercent: 10, adjustedPercent: 9.0909, downloadedAt: '2026-12-12', checkedAt: '2026-12-14',
@@ -37,9 +37,18 @@ test('CPI requires separate consent and mapping for food and electricity', async
   await expect(category).not.toContainText('Nómina sintética');
   await category.selectOption('food');
   expect(requests).toHaveLength(0);
+  const preview = page.locator('#report-cpi-period-preview');
+  const month = page.getByLabel('Mes cerrado');
+  await month.fill('2024-02');
+  await expect(preview).toContainText('1 feb 2024 a 29 feb 2024');
+  await expect(preview).toContainText('1 feb 2023 a 28 feb 2023');
+  await month.fill('2026-12');
+  await expect(preview).toHaveCount(0);
+  await month.fill('2026-11');
+  expect(requests).toHaveLength(0);
   await page.getByRole('checkbox', { name: /autorizo esta consulta al INE/ }).check();
   await button.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Supermercado sintético: 2026-11 frente a 2025-11' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Supermercado sintético: noviembre de 2026 frente a noviembre de 2025' })).toBeVisible();
   expect(requests).toEqual([{ categoryId: 'food', month: '2026-11', confirmed: true }]);
   await expect(button).toBeDisabled();
   await expect(page.getByText('Gasto neto registrado', { exact: true })).toBeVisible();
@@ -50,14 +59,23 @@ test('CPI requires separate consent and mapping for food and electricity', async
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   }
   await page.getByRole('combobox', { name: 'Comparación', exact: true }).selectOption('twelve-months');
+  const annualMonth = page.getByLabel('Último mes del periodo reciente');
+  await annualMonth.fill('2026-01');
+  await expect(preview).toContainText('1 feb 2025 a 31 ene 2026');
+  await expect(preview).toContainText('1 feb 2024 a 31 ene 2025');
+  await annualMonth.fill('2026-06');
+  await expect(preview).toContainText('1 jul 2025 a 30 jun 2026');
+  await expect(preview).toContainText('1 jul 2024 a 30 jun 2025');
+  await annualMonth.fill('2026-11');
+  expect(requests).toHaveLength(1);
   await expect(button).toBeDisabled();
   await page.getByRole('checkbox', { name: /autorizo esta consulta al INE/ }).check();
   await button.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Supermercado sintético: 2025-12 a 2026-11 frente a 2024-12 a 2025-11' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Supermercado sintético: diciembre de 2025 a noviembre de 2026 frente a diciembre de 2024 a noviembre de 2025' })).toBeVisible();
   expect(requests[1]).toEqual({ categoryId: 'food', month: '2026-11', confirmed: true, comparison: 'twelve-months' });
   await page.getByLabel('Último mes del periodo reciente').fill('2026-10');
-  await expect(page.getByRole('heading', { name: 'Supermercado sintético: 2025-12 a 2026-11 frente a 2024-12 a 2025-11' })).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Supermercado sintético: 2026-11 frente a 2025-11' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Supermercado sintético: diciembre de 2025 a noviembre de 2026 frente a diciembre de 2024 a noviembre de 2025' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Supermercado sintético: noviembre de 2026 frente a noviembre de 2025' })).toHaveCount(0);
   await expect(button).toBeDisabled();
   const consent = page.getByRole('checkbox', { name: /autorizo esta consulta al INE/ });
   await consent.check();
@@ -69,18 +87,30 @@ test('CPI requires separate consent and mapping for food and electricity', async
   await expect(page.getByText('No mezcles gas, agua', { exact: false })).toBeVisible();
   expect(requests).toHaveLength(2);
   await category.selectOption('electricity');
+  await expect(preview).toContainText('1 nov 2025 a 31 oct 2026');
+  await expect(preview).toContainText('1 nov 2024 a 31 oct 2025');
   expect(requests).toHaveLength(2);
   await consent.check();
   await button.press('Enter');
-  await expect(page.getByText('IPC oficial de electricidad', { exact: true })).toBeVisible();
-  await expect(page.getByText('no tu tarifa ni el consumo', { exact: false })).toBeVisible();
+  await expect(page.getByText('No se recibieron límites válidos para ambos periodos.')).toBeVisible();
+  await expect(page.getByText('Variación aproximada ajustada por IPC')).toHaveCount(0);
+  await expect(page.getByText('IPC oficial de electricidad', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Gasto neto registrado', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('+9,09 %', { exact: true })).toHaveCount(0);
   expect(requests[2]).toEqual({
     categoryId: 'electricity', topic: 'electricity', month: '2026-10', confirmed: true, comparison: 'twelve-months',
   });
+  await page.getByRole('combobox', { name: 'Comparación', exact: true }).selectOption('month');
+  await page.getByLabel('Mes cerrado').fill('2026-11');
+  await consent.check();
+  await button.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Luz sintética: noviembre de 2026 frente a noviembre de 2025' })).toBeVisible();
+  await expect(page.getByText('IPC oficial de electricidad', { exact: true })).toBeVisible();
+  await expect(page.getByText('no tu tarifa ni el consumo', { exact: false })).toBeVisible();
   await topic.selectOption('food');
   await expect(page.getByText('IPC oficial de electricidad', { exact: true })).toHaveCount(0);
   await expect(button).toBeDisabled();
-  expect(requests).toHaveLength(3);
+  expect(requests).toHaveLength(4);
 });
 
 test('offers an earlier official month without changing the date or renewing consent for the user', async ({ page }) => {
