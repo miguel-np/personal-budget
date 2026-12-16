@@ -163,3 +163,73 @@ test('financial review labels and values meet 4.5:1 on screen in both themes at 
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   }
 });
+
+test('review identifies comparison periods and monetary evidence when the summary and finding differ', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  let prior: string | undefined = '2026-03-31';
+  let priorEnd = '2026-04-30';
+  await page.route('**/api/v1/reviews/periodic', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const response = await route.fetch();
+    const payload = await response.json();
+    const review = payload.data;
+    const finding = review.findings[0];
+    const type = prior === undefined ? 'income-change' : 'expense-change';
+    review.run.items[0].findingType = type;
+    Object.assign(finding, {
+      type,
+      title: 'Variación sintética',
+      metrics: { previousStartDate: prior, previousEndDate: priorEnd },
+      evidence: [
+        ['Valor del periodo actual', 40000],
+        ['Valor del periodo comparable', 130000],
+        ['Variación absoluta', -90000],
+        ['Variación relativa (%)', -69.23],
+        ['Umbral de activación', 5000],
+      ].map(([label, value]) => ({ label, value, source: 'finance-core', rule: 'Evidencia sintética' })),
+    });
+    Object.assign(review.summary, { expenseMinor: 40000, transactionCount: 4, unconvertedTransactionCount: 0 });
+    review.comparison.period = { startDate: '2026-04-01', endDate: '2026-04-30' };
+    Object.assign(review.comparison.summary, { expenseMinor: 30000, transactionCount: 3, unconvertedTransactionCount: 0 });
+    await route.fulfill({ response, json: payload });
+  });
+  await page.goto('/review');
+  await page.getByLabel('Fecha de referencia de la revisión').fill('2026-05-18');
+  await page.getByRole('button', { name: 'Iniciar revisión' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Revisión mensual', exact: true })).toBeFocused();
+  const finding = page.locator('.intelligence-card').filter({ hasText: 'Variación sintética' });
+  await expect(finding).toContainText('Periodo de este hallazgo: 1 may 2026 – 31 may 2026');
+  const priorLine = finding.getByText('Periodo anterior del hallazgo: 31 mar 2026 – 30 abr 2026', { exact: true });
+  const control = finding.getByText('Ver evidencia y criterio');
+  await control.focus();
+  await control.press('Enter');
+  await expect(control).toBeFocused();
+  const values = finding.locator('.intelligence-evidence dd');
+  await expect(values).toHaveText([/400,00\s*€/, /1300,00\s*€/, /-900,00\s*€/, '-69.23', /50,00\s*€/]);
+  const summary = page.locator('.periodic-review-stats article').filter({ has: page.getByText('Gastos', { exact: true }) });
+  await expect(summary).toContainText(/400,00\s*€/);
+  await expect(summary).toContainText(/Periodo comparable: 300,00\s*€/);
+  const comparison = page.locator('.periodic-review-secondary article').filter({ hasText: 'Periodo anterior equivalente' });
+  await expect(comparison).toContainText('1 abr 2026 – 30 abr 2026');
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await priorLine.scrollIntoViewIfNeeded();
+    await expect(priorLine).toBeInViewport({ ratio: 1 });
+    const [foreground, background] = await priorLine.evaluate((element) =>
+      [getComputedStyle(element).color, getComputedStyle(element.closest('article')!).backgroundColor] as const,
+    );
+    const a = luminance(foreground);
+    const b = luminance(background);
+    expect((Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)).toBeGreaterThanOrEqual(4.5);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+  for (const [badStart, badEnd] of [['2026-02-31', '2026-04-30'], ['2026-05-01', '2026-04-30'], ['2026-03-31', '2026-05-01'], [undefined, '2026-04-30']] as const) {
+    prior = badStart;
+    priorEnd = badEnd;
+    await page.getByRole('button', { name: 'Volver a generar' }).press('Enter');
+    await expect(finding).toContainText('Periodo anterior del hallazgo: Fechas no disponibles');
+  }
+  await expect(finding).toContainText('Variación de ingresos');
+  await expect(values.nth(1)).toHaveText(/1300,00\s*€/);
+});

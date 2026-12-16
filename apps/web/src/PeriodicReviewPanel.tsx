@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import { formatCivilDate, formatMoney } from './finance-format.js';
+import { formatCivilDate, formatMoney, isCivilDate } from './finance-format.js';
 import { dateForMonthlyReview, monthInLocation } from './review-navigation.js';
 import { hasReportedAmounts, reportComparison } from './report-comparison.js';
 import './intelligence-editorial.css';
@@ -206,6 +206,19 @@ function openReviewEvidence(finding: Finding, open: OpenFinding): void {
   open(finding.navigationTarget, finding.period, ids, finding.type === 'pending-categorization' && ids.length === 0);
 }
 
+const changeEvidenceMoneyLabels = new Set([
+  'Valor del periodo actual', 'Valor del periodo comparable', 'Variación absoluta', 'Umbral de activación',
+]);
+
+function evidenceValue(finding: Finding, evidence: Finding['evidence'][number], isChange: boolean): string {
+  const monetary = isChange
+    ? changeEvidenceMoneyLabels.has(evidence.label)
+    : /importe|gasto|ingreso|presupuesto|saldo|brecha|exceso|mediana/i.test(evidence.label);
+  return typeof evidence.value === 'number' && monetary
+    ? formatMoney(evidence.value, finding.currency)
+    : String(evidence.value);
+}
+
 function ReviewFinding({ item, finding, disabled, saving, error, onNavigate, onUpdate }: {
   item: ReviewItem;
   finding: Finding;
@@ -215,17 +228,24 @@ function ReviewFinding({ item, finding, disabled, saving, error, onNavigate, onU
   onNavigate: OpenFinding;
   onUpdate: (item: ReviewItem, status: 'reviewed' | 'postponed') => void;
 }) {
+  const isChange = finding.type === 'expense-change' || finding.type === 'income-change';
+  const { previousStartDate, previousEndDate } = finding.metrics;
+  const previousRange = isChange && isCivilDate(previousStartDate) && isCivilDate(previousEndDate) && previousStartDate <= previousEndDate
+    && isCivilDate(finding.period.startDate) && previousEndDate < finding.period.startDate
+    ? dateRange(previousStartDate, previousEndDate)
+    : 'Fechas no disponibles';
   return (
     <article data-review-finding={item.findingId} className={'panel intelligence-card priority-' + finding.priority} key={item.findingId}>
       <div className="intelligence-card-heading"><div><h4 tabIndex={-1}>{finding.title}</h4><div className="intelligence-badges">
         <span className={'intelligence-priority ' + finding.priority}>Prioridad {PRIORITY_LABELS[finding.priority]}</span>
         <span className="intelligence-confidence">{CONFIDENCE_LABELS[finding.confidence]}</span>
         <span className="intelligence-type">{TYPE_LABELS[finding.type]}</span>
-      </div><p className="intelligence-card-period">{dateRange(finding.period.startDate, finding.period.endDate)} · {finding.currency}</p></div>
+      </div><p className="intelligence-card-period">{isChange ? 'Periodo de este hallazgo: ' : null}{dateRange(finding.period.startDate, finding.period.endDate)} · {finding.currency}</p>
+      {isChange ? <p className="intelligence-card-period">Periodo anterior del hallazgo: {previousRange}</p> : null}</div>
       <span className="intelligence-review-state">{item.status === 'reviewed' ? 'Revisado' : item.status === 'postponed' ? 'Aplazado hasta ' + (item.postponedUntil ? formatCivilDate(item.postponedUntil) : 'fecha pendiente') : 'Pendiente'}</span></div>
       <p className="intelligence-explanation">{finding.explanation}</p>
       <div className="intelligence-impact"><span>Importe asociado al punto</span><strong>{findingAmount(finding)}</strong></div>
-      <details className="intelligence-evidence"><summary>Ver evidencia y criterio</summary><dl>{finding.evidence.map((evidence, index) => <div key={evidence.label + '-' + index}><dt>{evidence.label}</dt><dd>{typeof evidence.value === 'number' && /importe|gasto|ingreso|presupuesto|saldo|brecha|exceso|mediana/i.test(evidence.label) ? formatMoney(evidence.value, finding.currency) : String(evidence.value)}</dd><small>{evidence.rule} · Fuente: {evidence.source}</small></div>)}</dl>
+      <details className="intelligence-evidence"><summary>Ver evidencia y criterio</summary><dl>{finding.evidence.map((evidence, index) => <div key={evidence.label + '-' + index}><dt>{evidence.label}</dt><dd>{evidenceValue(finding, evidence, isChange)}</dd><small>{evidence.rule} · Fuente: {evidence.source}</small></div>)}</dl>
         <p className="intelligence-priority-reason"><strong>Por qué esta prioridad:</strong> {finding.priorityReason}</p>
       </details>
       {finding.limitations.length ? <details className="intelligence-limitations"><summary>Limitaciones ({finding.limitations.length})</summary><ul>{finding.limitations.map((limitation, index) => <li key={index}>{limitation}</li>)}</ul></details> : null}
@@ -498,7 +518,7 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
             </dl>
             <details className="review-method">
               <summary>Cómo se hizo esta revisión</summary>
-              <p>La prioridad indica qué revisar primero, no la certeza. La revisión usa datos locales, no depende de la IA y registra solo tus decisiones. La comparación usa las fechas y la divisa que se muestran en el resumen.</p>
+              <p>La prioridad indica qué revisar primero, no la certeza. La revisión usa datos locales, no depende de la IA y registra solo tus decisiones. El resumen compara con la semana o el mes natural anterior, ajustando el tramo si el periodo sigue abierto. Los hallazgos de variación comparan periodos de la misma duración y muestran sus propias fechas.</p>
               <p>Zona horaria del corte: {payload.timeZone}. Generada el {new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeStyle: 'short', timeZone: payload.timeZone }).format(new Date(payload.calculatedAt))}.</p>
             </details>
             {!payload.period.complete ? <p className="setting-hint">Periodo abierto. Los resultados son provisionales hasta {formatCivilDate(payload.period.scheduledEndDate)}.</p> : null}

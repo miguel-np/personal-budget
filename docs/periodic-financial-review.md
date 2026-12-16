@@ -18,6 +18,8 @@ El resumen incluye ingresos, gastos, ahorro neto, tasa de ahorro cuando hay ingr
 
 El listado de acciones procede de hallazgos versionados del centro de inteligencia (#68) y de las reglas de anomalías (#69): variaciones entre periodos, anomalías, movimientos sin clasificar, desviaciones presupuestarias cuando se cumplen sus requisitos, objetivos, compromisos manuales y posibles recurrencias. Cada punto conserva su evidencia, regla, confianza, prioridad explicada, impacto conocido o desconocido y destino de navegación.
 
+Los hallazgos de variación de ingresos o gastos comparan con un periodo anterior de la misma duración. Cada hallazgo muestra sus propias fechas e importes; su referencia puede incluir días distintos de los del mes natural anterior que usa el resumen.
+
 Las desviaciones de presupuesto solo se presentan cuando los datos de Actual permiten una comparación válida: mes natural completo y cerrado, todas las cuentas y coincidencia de divisa con el presupuesto. Si faltan tasas, hay movimientos sin conversión, el periodo está incompleto o un proveedor no devuelve datos verificables, la API añade advertencias y no inventa cifras.
 
 La confianza (observed, estimated, candidate, suggestion) distingue hechos observados de proyecciones y candidatos. La prioridad (low, medium, high) ordena la revisión; no expresa probabilidad ni certeza. El impacto queda como desconocido si no se puede calcular.
