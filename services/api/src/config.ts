@@ -1,3 +1,4 @@
+import { compatibleProviders, type CompatibleProviderConfig } from './compatible-config.js';
 import { z } from 'zod';
 import { parseMagicDnsOrigin } from '@personal-budget/app-config';
 import { isAbsolute, resolve } from 'node:path';
@@ -99,6 +100,8 @@ function parseAllowedOrigins(value: string): readonly string[] {
   return [...new Set(origins)];
 }
 
+const localModel = z.preprocess(value => value === '' ? undefined : value, z.string().trim().min(1).max(128).optional());
+
 const EnvironmentSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   APP_HOST: z.string().default('127.0.0.1').refine((host) => LOCAL_HOSTS.has(host), {
@@ -112,7 +115,10 @@ const EnvironmentSchema = z.object({
   }),
   ACTUAL_SERVER_PASSWORD: z.string().optional(),
   OLLAMA_BASE_URL: z.string().url().default('http://127.0.0.1:11434').refine(isLoopbackUrl, { message: 'OLLAMA_BASE_URL must target a loopback host for local-only deployments.' }),
-  OLLAMA_MODEL: z.preprocess((value) => (value === '' ? undefined : value), z.string().trim().min(1).max(128).optional()),
+  OLLAMA_MODEL: localModel,
+  OLLAMA_PLANNING_MODEL: localModel,
+  OLLAMA_CATEGORY_MODEL: localModel,
+  OLLAMA_RESEARCH_MODEL: localModel,
   AI_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   AI_CATEGORY_CLASSIFICATION_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   AI_CATEGORY_CLASSIFICATION_INCLUDE_PAYEE: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
@@ -162,10 +168,12 @@ export interface AppConfig {
   readonly actualServerPassword?: string;
   readonly ollamaBaseURL: string;
   readonly ollamaModel?: string;
+  readonly ollamaTaskModels?: Partial<Record<'savings-planning' | 'category-classification' | 'web-research', string>>;
   readonly aiEnabled: boolean;
   readonly aiCategoryClassificationEnabled: boolean;
   readonly aiCategoryClassificationIncludePayee: boolean;
   readonly ollamaTimeoutMs: number;
+  readonly compatibleProviders?: readonly CompatibleProviderConfig[];
   readonly openAiApiKey?: string;
   readonly openAiModel?: string;
   readonly openAiModels?: readonly string[];
@@ -188,6 +196,14 @@ export interface AppConfig {
   readonly statementInboxFolders?: readonly string[];
 }
 
+function localTaskModels(parsed: z.infer<typeof EnvironmentSchema>) {
+  return {
+    ...(parsed.OLLAMA_PLANNING_MODEL ? { 'savings-planning': parsed.OLLAMA_PLANNING_MODEL } : {}),
+    ...(parsed.OLLAMA_CATEGORY_MODEL ? { 'category-classification': parsed.OLLAMA_CATEGORY_MODEL } : {}),
+    ...(parsed.OLLAMA_RESEARCH_MODEL ? { 'web-research': parsed.OLLAMA_RESEARCH_MODEL } : {}),
+  };
+}
+
 export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppConfig {
   const parsed = EnvironmentSchema.parse(environment);
   const normalizedBudgetId = parsed.ACTUAL_BUDGET_ID?.trim();
@@ -199,6 +215,7 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
 
   return {
     environment: parsed.NODE_ENV,
+    compatibleProviders: compatibleProviders(environment),
     host: parsed.APP_HOST,
     port: parsed.APP_PORT,
     apiMaxInFlightRequests: parsed.API_MAX_INFLIGHT_REQUESTS,
@@ -206,6 +223,7 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     actualServerURL: parsed.ACTUAL_SERVER_URL,
     ...(normalizedPassword ? { actualServerPassword: normalizedPassword } : {}),
     ollamaBaseURL: parsed.OLLAMA_BASE_URL,
+    ollamaTaskModels: localTaskModels(parsed),
     ...(normalizedModel ? { ollamaModel: normalizedModel } : {}),
     aiEnabled: parsed.AI_ENABLED,
     aiCategoryClassificationEnabled: parsed.AI_CATEGORY_CLASSIFICATION_ENABLED,

@@ -54,13 +54,20 @@ async function actualServiceState(): Promise<ServiceState> {
   }
 }
 
+function taskModelSummary(assistant: Record<string, unknown>): string {
+  const models = assistant.localTaskModels as Record<string, string> | undefined;
+  if (!models) return '';
+  const labels = { 'savings-planning': 'Ahorro', 'category-classification': 'Categorías', 'web-research': 'Investigación' };
+  return Object.entries(labels).filter(([id]) => models[id]).map(([id, label]) => ' ' + label + ' · ' + models[id] + '.').join('');
+}
+
 function localAssistantState(assistant: Record<string, unknown>, ollama?: Record<string, unknown>): ServiceState {
   const localEnabled = assistant.enabled === true;
   const localStatus = String(ollama?.status ?? assistant.status ?? 'unknown');
   const available = localStatus === 'available';
   return {
     label: 'Asistente local',
-    detail: !localEnabled ? 'Desactivado. La aplicación financiera funciona sin IA local.' : available ? 'Ollama y el modelo están disponibles en local.' : 'Ollama está activado, pero el modelo local no está disponible.',
+    detail: (!localEnabled ? 'Desactivado. La aplicación financiera funciona sin IA local.' : available ? 'Ollama y el modelo están disponibles en local.' : 'Ollama está activado, pero el modelo local no está disponible.') + taskModelSummary(assistant),
     state: !localEnabled ? 'disabled' : available ? 'ok' : 'error',
   };
 }
@@ -84,7 +91,14 @@ async function assistantServiceStates(): Promise<ServiceState[]> {
     const providers = Array.isArray(assistant.providers) ? assistant.providers as Array<Record<string, unknown>> : [];
     const ollama = providers.find((item) => item.id === 'ollama');
     const openai = providers.find((item) => item.id === 'openai');
-    return [localAssistantState(assistant, ollama), openAiAssistantState(assistant, openai)];
+    const compatible = providers.filter(item => String(item.id).startsWith('custom-')).map((item): ServiceState => ({
+      label: String(item.label),
+      state: item.status === 'available' ? 'ok' : item.status === 'configured' ? 'configured' : item.status === 'not_configured' ? 'warning' : 'error',
+      detail: item.status === 'available' ? 'Todos los modelos han respondido a consultas públicas.'
+        : item.status === 'configured' ? 'La conexión se comprueba al enviar una pregunta pública confirmada.'
+          : 'Revisa la clave y la configuración del proveedor en el servidor.',
+    }));
+    return [localAssistantState(assistant, ollama), openAiAssistantState(assistant, openai), ...compatible];
   } catch {
     return [
       { label: 'Asistente local', detail: 'No se pudo consultar el estado del asistente.', state: 'error' },

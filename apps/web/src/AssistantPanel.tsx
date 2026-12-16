@@ -4,7 +4,7 @@ import { formatCivilDate, formatMoney as sharedFormatMoney } from './finance-for
 import { localToday, spendingPeriods } from './assistant-spending.js';
 import { EmptyState } from './AsyncStates.js';
 import { AssistantLocalTasks } from './AssistantLocalTasks.js';
-import { ExternalSendPreview } from './ExternalSendPreview.js';
+import { ExternalGuidance } from './AssistantExternalGuidance.js';
 import { WebResearchPanel } from './WebResearchPanel.js';
 import './assistant-editorial.css';
 
@@ -21,8 +21,11 @@ const comparisonLimits: Record<ComparisonUnavailable, string> = {
   'no-activity': 'Al menos uno de los periodos no tiene ingresos o gastos registrados. Eso no significa que el gasto fuera cero.',
   'missing-conversions': 'Hay movimientos sin convertir en al menos uno de los periodos. No se comparan importes incompletos.',
 };
-type ProviderId = 'ollama' | 'openai';
-type Drafts = Record<'local' | 'external', string>;
+type ProviderId = 'ollama' | 'openai' | `custom-${string}`;
+function externalName(provider: ProviderStatus | undefined) {
+  return provider?.id === 'openai' ? 'OpenAI' : provider?.label ?? '';
+}
+type Drafts = Partial<Record<ProviderId, string>>;
 interface ProviderStatus {
   id: ProviderId;
   label: string;
@@ -40,6 +43,7 @@ interface ProviderStatus {
 interface AssistantResponse {
   data?: {
     provider: ProviderId;
+    destination?: string;
     model: string;
     answer: string;
     summary?: Summary;
@@ -83,7 +87,7 @@ async function requestAssistant(body: Record<string, unknown>, provider: Provide
 }
 
 function providerStatusLabel(status: ProviderStatus['status'], provider?: ProviderId): string {
-  if (status === 'available') return provider === 'openai' ? 'Verificado en esta instancia' : 'Disponible';
+  if (status === 'available') return provider !== 'ollama' ? 'Verificado en esta instancia' : 'Disponible';
   if (status === 'configured') return 'Configurado';
   if (status === 'not_configured') return 'Sin configurar';
   if (status === 'model_missing') return 'Modelo no instalado';
@@ -109,7 +113,7 @@ function assistantRequestBody(
   question: string,
   periods: ReturnType<typeof spendingPeriods>,
 ): Record<string, unknown> | null {
-  if (provider === 'openai') return { provider, model, publicDataConfirmed: true, question };
+  if (provider !== 'ollama') return { provider, model, publicDataConfirmed: true, question };
   if (!periods) return null;
   const { current, previous } = periods;
   return {
@@ -127,6 +131,7 @@ function availabilityMessage(
   selectedModel: ProviderModel | undefined,
 ): string {
   if (selectedProvider?.status === 'not_configured') {
+    if (provider.startsWith('custom-')) return 'Falta la clave de este proveedor en el servidor.';
     return provider === 'openai'
       ? 'OpenAI no está configurado. Añade OPENAI_API_KEY y OPENAI_MODEL o OPENAI_MODELS en .env; nunca compartas la clave.'
       : 'Activa AI_ENABLED, configura OLLAMA_MODEL y arranca Ollama en el mismo entorno local.';
@@ -204,7 +209,7 @@ function textCapabilityLabel(provider: ProviderStatus, model: ProviderModel): st
   if (!provider.configured) return support + ' El proveedor no está configurado o está desactivado.';
   switch (model.status) {
     case 'available':
-      return support + (provider.id === 'openai' ? ' El modelo ya respondió desde esta instancia de Personal Budget.'
+      return support + (provider.id !== 'ollama' ? ' El modelo ya respondió desde esta instancia de Personal Budget.'
         : ' El modelo está instalado; detectarlo no verifica que pueda responder.');
     case 'configured': return support + ' La generación se comprueba al consultar.';
     default: return support + ' El modelo no está disponible.';
@@ -238,39 +243,6 @@ function OllamaGuidance({ month, today, periods, onMonthChange }: {
   );
 }
 
-function OpenAiGuidance({
-  model, question, status, confirmed, onConfirm,
-}: {
-  model: string;
-  question: string;
-  status: AssistantStatus | null;
-  confirmed: boolean;
-  onConfirm: (value: boolean) => void;
-}) {
-  return (
-    <>
-      <ExternalSendPreview
-        destination="OpenAI"
-        purpose={'Responder una pregunta general con el modelo ' + (model || 'que selecciones') + '.'}
-        text={question}
-        additionalData="El modelo elegido y las instrucciones fijas del asistente. OpenAI es un servicio externo."
-        localOnly="Esta consulta no lee ni adjunta cuentas, movimientos, informes, documentos ni estado del proyecto."
-        caution="Usa solo información pública o sintética. La detección automática puede pasar por alto datos sensibles; no pegues datos personales, financieros ni credenciales."
-      >
-        <p id="assistant-openai-cost" className="section-footnote"><strong>Coste:</strong> OpenAI factura la API por separado de tu suscripción de ChatGPT. Personal Budget no estima el precio de esta consulta.</p>
-        <label className="field-label inline-field">
-          <input type="checkbox" checked={confirmed} aria-describedby="assistant-openai-cost" onChange={(event) => onConfirm(event.currentTarget.checked)} />
-          Confirmo que este texto es público o sintético y autorizo su envío a OpenAI.
-        </label>
-      </ExternalSendPreview>
-      <details className="assistant-model-details">
-        <summary>Límites de consulta</summary>
-        <p className="section-footnote">Límite local: {status?.openAiRequestLimitPerMinute ?? 10} consultas por minuto y {status?.openAiMaxConcurrentRequests ?? 2} simultáneas.</p>
-      </details>
-    </>
-  );
-}
-
 function AvailabilityNotice({
   provider, ready, selectedProvider, selectedModel,
 }: {
@@ -293,7 +265,7 @@ function canSend({ busy, provider, model, ready, question, periods, publicDataCo
   publicDataConfirmed: boolean;
 }): boolean {
   if (busy || !provider || !model || !ready || !question.trim()) return false;
-  return provider === 'openai' ? publicDataConfirmed : periods !== null;
+  return provider !== 'ollama' ? publicDataConfirmed : periods !== null;
 }
 
 function AssistantForm(props: {
@@ -320,6 +292,10 @@ function AssistantForm(props: {
   onQuestionChange: (value: string) => void;
   onConfirm: (value: boolean) => void;
 }) {
+  const [localOnly, setLocalOnly] = useState(false);
+  const choices = localOnly && props.status
+    ? { ...props.status, providers: props.status.providers.filter(item => item.id === 'ollama') }
+    : props.status;
   return (
     <article className="panel assistant-panel assistant-composer">
       <h3 id="assistant-consultation" tabIndex={-1}>Preparar una consulta</h3>
@@ -329,11 +305,18 @@ function AssistantForm(props: {
       <form onSubmit={props.onSubmit}>
         <fieldset className="assistant-fields" disabled={props.busy}>
           <legend className="sr-only">Datos de la consulta</legend>
+          <label className="field-label inline-field">
+            <input type="checkbox" checked={localOnly} onChange={(event) => {
+              setLocalOnly(event.target.checked);
+              if (event.target.checked && props.provider !== 'ollama') props.onProviderChange('');
+            }} />
+            Solo local para esta consulta
+          </label>
           <div className="assistant-provider-fields">
-            <ProviderSelector status={props.status} provider={props.provider} onChange={props.onProviderChange} disabled={props.status === null} />
+            <ProviderSelector status={choices} provider={props.provider} onChange={props.onProviderChange} disabled={props.status === null} />
             <ModelSelector provider={props.provider} selectedProvider={props.selectedProvider} model={props.model} onChange={props.onModelChange} busy={props.busy} />
           </div>
-          {props.provider === 'openai' ? <p className="assistant-privacy-note">Consulta externa para preguntas públicas. El borrador local no se copia en este campo.</p> : null}
+          {props.provider && props.provider !== 'ollama' ? <p className="assistant-privacy-note">Consulta externa para preguntas públicas. El borrador local no se copia en este campo.</p> : null}
           {props.selectedModel && props.selectedProvider ? <ModelCapabilities provider={props.selectedProvider} model={props.selectedModel} /> : null}
           {props.provider === 'ollama' ? <OllamaGuidance month={props.month} today={props.today} periods={props.periods} onMonthChange={props.onMonthChange} /> : null}
           <label className="field-label">Pregunta
@@ -341,8 +324,8 @@ function AssistantForm(props: {
               aria-describedby="assistant-question-hint" maxLength={2_000} rows={3} required />
           </label>
           <p id="assistant-question-hint" className="assistant-question-hint">Hasta 2.000 caracteres. No incluyas contraseñas ni claves.</p>
-          {props.provider === 'openai' ? (
-            <OpenAiGuidance model={props.model} question={props.question} status={props.status} confirmed={props.publicDataConfirmed} onConfirm={props.onConfirm} />
+          {props.provider && props.provider !== 'ollama' ? (
+            <ExternalGuidance destination={externalName(props.selectedProvider)} model={props.model} question={props.question} status={props.status} confirmed={props.publicDataConfirmed} onConfirm={props.onConfirm} />
           ) : null}
           {props.status ? <AvailabilityNotice provider={props.provider} ready={props.ready} selectedProvider={props.selectedProvider} selectedModel={props.selectedModel} /> : null}
           <button
@@ -350,7 +333,7 @@ function AssistantForm(props: {
             type="submit"
             disabled={!canSend(props)}
           >
-            {props.busy ? 'Consultando…' : props.provider === 'openai' ? 'Enviar consulta a OpenAI' : 'Consultar en local'}
+            {props.busy ? 'Consultando…' : props.provider && props.provider !== 'ollama' ? 'Enviar consulta a ' + externalName(props.selectedProvider) : 'Consultar en local'}
           </button>
         </fieldset>
       </form>
@@ -434,12 +417,12 @@ function FinancialSummary({ summary, comparison, comparisonUnavailable, currency
 function AssistantAnswer({ answer, headingRef }: { answer: NonNullable<AssistantResponse['data']>; headingRef: RefObject<HTMLHeadingElement | null> }) {
   return (
     <article className="panel assistant-answer">
-      <h3 ref={headingRef} id="assistant-answer-heading" tabIndex={-1}>{answer.provider === 'openai' ? 'Respuesta de OpenAI' : 'Explicación local'}</h3>
+      <h3 ref={headingRef} id="assistant-answer-heading" tabIndex={-1}>{answer.provider !== 'ollama' ? 'Respuesta de ' + answer.destination : 'Explicación local'}</h3>
       <p className="assistant-answer-text">{answer.answer}</p>
       <p className="section-footnote">Modelo que respondió: {answer.model}.</p>
       <p className="section-footnote">
-        {answer.provider === 'openai'
-          ? 'La pregunta pública confirmada y las instrucciones internas del asistente se enviaron a OpenAI; no se adjuntó contexto financiero ni documentos.'
+        {answer.provider !== 'ollama'
+          ? 'La pregunta pública confirmada y las instrucciones internas del asistente se enviaron a ' + answer.destination + '; no se adjuntó contexto financiero ni documentos.'
           : 'La respuesta explica los datos, pero no sustituye a los importes calculados que se muestran en esta consulta.'}
       </p>
       {answer.summary ? <p className="assistant-result-link"><a href="#assistant-financial-heading"
@@ -482,7 +465,7 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
   const today = localToday();
   const [month, setMonth] = useState(() => today.slice(0, 7));
   const periods = spendingPeriods(month, today);
-  const [drafts, setDrafts] = useState<Drafts>({ local: '', external: '' });
+  const [drafts, setDrafts] = useState<Drafts>({});
   const [provider, setProvider] = useState<ProviderId | ''>('');
   const [model, setModel] = useState('');
   const [publicDataConfirmed, setPublicDataConfirmed] = useState(false);
@@ -535,8 +518,8 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
   const selectedProvider = useMemo(() => status?.providers?.find((item) => item.id === provider), [provider, status]);
   const selectedModel = selectedProvider?.models.find((item) => item.id === model);
   const ready = providerIsReady(provider, selectedProvider, selectedModel);
-  const draftKey = provider === 'openai' ? 'external' : 'local';
-  const question = drafts[draftKey];
+  const draftKey = provider || 'ollama';
+  const question = drafts[draftKey] ?? '';
 
   useEffect(() => {
     if (!status || !provider) return;
@@ -582,7 +565,7 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
       const data = await requestAssistant(body, provider, local?.controller.signal);
       if (local?.controller.signal.aborted) return;
       shouldFocus.current = document.activeElement === document.body || Boolean(document.activeElement?.closest('.assistant-composer'));
-      setResult({ data, revision: local?.revision ?? null });
+      setResult({ data: { ...data, destination: externalName(selectedProvider) }, revision: local?.revision ?? null });
     } catch (caught) {
       if (!local?.controller.signal.aborted) setError(caught instanceof Error ? caught.message : 'No se pudo completar la consulta.');
     } finally {
@@ -594,7 +577,7 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
   }
 
   function changeProvider(value: string) {
-    setProvider(value === 'ollama' || value === 'openai' ? value : '');
+    setProvider(status?.providers.find(item => item.id === value)?.id ?? '');
     setModel('');
     setPublicDataConfirmed(false);
     setResult(null);

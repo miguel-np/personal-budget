@@ -13,6 +13,7 @@ flowchart TD
   B --> F[finance-core determinista]
   B --> PG[Privacy Gateway · clasificación y política de salida]
   PG --> O[Ollama local opcional · análisis financiero local]
+  PG --> CC[Chat Completions por HTTPS · pregunta pública confirmada]
   PG --> OA[OpenAI Responses API · pregunta pública confirmada]
   PG --> S[SearXNG configurado · solo consentimiento]
   S --> X[Motores upstream del buscador]
@@ -47,7 +48,7 @@ Después de validar la procedencia, un controlador en memoria admite como máxim
 | Frontend | Dashboard, formularios, gráficos, chat y confirmaciones | No guarda credenciales ni llama directamente a Actual/Ollama/SearXNG. |
 | Backend | Validación, ámbito, permisos, límites, cálculo coordinado y persistencia | Escucha en loopback por defecto. |
 | Privacy Gateway | Evalúa confidencialidad, confianza, procedencia, destino y finalidad antes de cada salida con contenido | Deniega por defecto; no garantiza anonimización ni sustituye la minimización. |
-| AI Provider Registry | Registra adaptadores Ollama/OpenAI, expone capacidades implementadas y exige selección explícita sin proveedor por defecto | No implica fallback ni equivalencia de privacidad/capacidades. |
+| AI Provider Registry | Registra adaptadores de Ollama, OpenAI y Chat Completions, expone capacidades implementadas y exige selección explícita sin proveedor por defecto | No implica fallback ni equivalencia de privacidad/capacidades. |
 | packages/app-config | Validación de configuración compartida entre API y herramientas web | No depende de capas de aplicación ni de servicios. |
 | packages/finance-core | Contratos de dominio y cálculos financieros deterministas | No conoce SDK ni transporte del proveedor. |
 | packages/statement-import | Análisis determinista de CSV y OFX compartido por frontend y API | No depende de workspaces de aplicación ni accede al libro. |
@@ -57,6 +58,7 @@ Después de validar la procedencia, un controlador en memoria admite como máxim
 | Asistente financiero | Explicación cualitativa de agregados calculados por backend | No recibe herramientas, filas de movimientos ni permisos de escritura. |
 | Investigación web | Buscar el texto explícito aprobado por el usuario y devolver fuentes acotadas | Una única herramienta backend; sin contexto financiero, navegación general ni fetch arbitrario de páginas. |
 | Ollama | Generación local y explicación de contexto financiero compacto | Solo loopback; el modelo no recibe herramientas financieras ni acceso directo a red. |
+| Chat Completions | Adaptador configurable para preguntas públicas | URL, clave y modelos por proveedor en el backend. La interfaz solo recibe el identificador, el host y los metadatos de los modelos. |
 | OpenAI Responses API | Generación de texto para pregunta pública/sintética confirmada | Endpoint fijo; no recibe contexto financiero, documentos, estado de proyecto ni credenciales distintas de la clave del adaptador. |
 | SearXNG | Adaptador de búsqueda configurado por el operador | Local loopback o remoto HTTPS; puede remitir la consulta a motores upstream. |
 | MCP | Herramientas revisadas para clientes locales | Transporte stdio, solo lectura y denegación por defecto; el operador concede nombres exactos de herramientas. El cliente puede reenviar las respuestas a un proveedor externo. |
@@ -79,7 +81,7 @@ El módulo `services/api/src/privacy-policy.ts` aplica una política de salida a
 
 ### Selección de proveedor y modelo
 
-No existe proveedor ni modelo predeterminado en la interfaz. `GET /api/v1/assistant/status` enumera proveedores, modelos configurados y capacidades por modelo sin realizar llamadas de diagnóstico a OpenAI. `configured` indica modelo permitido y clave disponible; `available` indica una respuesta completada con éxito durante el proceso actual, no una prueba de conectividad en tiempo real. La ruta de chat exige `provider` y `model` explícitos; el backend comprueba el modelo contra la allowlist de configuración y no hay fallback. Ollama procesa análisis financiero local con su modelo configurado. OpenAI solo acepta una pregunta pública confirmada y su ruta no consulta repositorios, Actual ni `finance-core`. En esta versión ambos adaptadores exponen generación de texto; streaming, salida estructurada y tool calling no están implementados en el contrato de ejecución ni se anuncian como disponibles. Los flujos locales de asistente financiero, planificación, clasificación, inteligencia e investigación se despachan mediante operaciones tipadas del registro. El registro aplica la allowlist por tarea y no ofrece fallback; cada operación local delega en el adaptador Ollama, donde siguen aplicándose los controles de contexto, cancelación y Privacy Gateway.
+No existe proveedor ni modelo predeterminado en la interfaz. `GET /api/v1/assistant/status` enumera proveedores, modelos configurados y capacidades por modelo sin realizar llamadas de diagnóstico a servicios externos. `configured` indica modelo permitido y clave disponible; `available` indica una respuesta completada con éxito durante el proceso actual, no una prueba de conectividad en tiempo real. La ruta de chat exige `provider` y `model` explícitos; el backend comprueba el modelo contra la allowlist de configuración y no hay fallback. Ollama procesa análisis financiero local con su modelo configurado. Cada proveedor externo solo acepta una pregunta pública confirmada y la ruta no consulta repositorios, Actual ni `finance-core`. Los adaptadores comparten un contrato de texto. El adaptador de Chat Completions admite streaming, salida estructurada y propuestas de herramientas según las capacidades verificadas que declara el operador para cada modelo. El backend valida los esquemas y no ejecuta las propuestas automáticamente. Los flujos locales de asistente financiero, planificación, clasificación, inteligencia e investigación se despachan mediante operaciones tipadas del registro. El registro aplica la allowlist por tarea y no ofrece fallback; cada operación local delega en el adaptador Ollama, donde siguen aplicándose los controles de contexto, cancelación y Privacy Gateway.
 
 ### Chat financiero
 
@@ -92,13 +94,13 @@ No existe proveedor ni modelo predeterminado en la interfaz. `GET /api/v1/assist
 
 El chat local no tiene herramientas. No puede consultar datos adicionales, navegar, escribir movimientos ni cambiar presupuestos. La disponibilidad de Ollama no condiciona las demás funciones financieras.
 
-### Pregunta pública a OpenAI
+### Pregunta pública a un proveedor externo
 
-1. La interfaz exige que la persona seleccione OpenAI y confirme que la pregunta solo contiene información pública/sintética.
-2. El backend recibe únicamente proveedor, confirmación y pregunta; no recibe mes, ámbito de cuentas ni adjuntos en esta ruta. El adaptador añade directrices fijas del backend, que también pasan por Privacy Gateway.
+1. La interfaz exige que la persona seleccione proveedor y modelo y confirme que la pregunta solo contiene información pública/sintética.
+2. El backend recibe únicamente proveedor, modelo, confirmación y pregunta; no recibe mes, ámbito de cuentas ni adjuntos en esta ruta. El adaptador añade directrices fijas del backend, que también pasan por Privacy Gateway.
 3. La ruta no invoca `BudgetRepository`, Actual, `finance-core` ni estado propio.
 4. Privacy Gateway exige confidencialidad pública/sintética, confianza/procedencia declaradas y comprobaciones de secretos/identificadores antes de contactar el proveedor.
-5. El adaptador usa el endpoint fijo Responses API, sin streaming ni herramientas, y establece `store:false`. La conexión se valida en la primera petición explícita, no al abrir la pantalla.
+5. El chat usa Responses API con `store:false` para OpenAI o el destino HTTPS de Chat Completions configurado para cada proveedor adicional. Solicita texto sin herramientas ni streaming. La conexión se valida en la primera petición explícita, no al abrir la pantalla.
 6. Se devuelve texto/uso del proveedor; no se persiste ni se registra el prompt/respuesta.
 
 `store:false` no es una garantía de retención cero. La política de datos del proveedor y sus condiciones vigentes siguen aplicando.

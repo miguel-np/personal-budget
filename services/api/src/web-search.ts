@@ -195,7 +195,7 @@ export class SearXNGSearchProvider implements WebSearchProvider {
         classification: 'public',
         trust: 'untrusted',
         source: 'user-input',
-        purpose: 'official-document-retrieval',
+        purpose: 'official-document-retrieval', task: 'web-research',
       }],
     });
     const candidates = search.sources.filter((source) => source.sourceAuthority !== 'external').slice(0, 3);
@@ -230,7 +230,7 @@ export class SearXNGSearchProvider implements WebSearchProvider {
         classification: 'public',
         trust: 'untrusted',
         source: 'user-input',
-        purpose: 'explicit-web-search',
+        purpose: 'explicit-web-search', task: 'web-research',
       }],
     });
 

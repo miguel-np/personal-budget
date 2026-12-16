@@ -1,3 +1,4 @@
+import { effectiveTrust } from './privacy-policy.js';
 import { createHash } from 'node:crypto';
 import { privacyGateway } from './privacy-gateway.js';
 import type { ProviderGenerationRequest, ProviderGenerationResult } from './ai-provider.js';
@@ -43,7 +44,7 @@ export async function generateLocalProviderText(
   });
   const contextJSON = JSON.stringify(request.segments.map((segment) => ({
     content: cleanBoundedText(segment.content, settings.maxContextChars),
-    trust: segment.trust,
+    trust: effectiveTrust(segment),
     source: segment.source,
   })));
   const userMessage = [

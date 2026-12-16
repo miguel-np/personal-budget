@@ -102,7 +102,7 @@ function createChatSender(dependencies: LocalAiResearchDependencies, signal: Abo
       let response: Response;
       try {
         response = await dependencies.fetcher(urlWithPath(dependencies.baseURL, 'api/chat'), {
-          method: 'POST',
+          method: 'POST', redirect: 'error',
           headers: { 'content-type': 'application/json', Accept: 'application/json' },
           signal,
           body: JSON.stringify(body),
@@ -140,7 +140,7 @@ function assertApprovedWebSearchCall(payload: OllamaChatPayload, query: string):
   if (Object.keys(argumentsObject).length !== 1 || argumentsObject.query !== query) {
     throw new LocalAiToolCallUnsupportedError();
   }
-  return toolCalls;
+  return [{ function: { name: 'web_search', arguments: { query } } }];
 }
 
 async function retrieveResearchSources(
@@ -305,7 +305,7 @@ export async function executeWebResearch(
       classification: 'personal',
       trust: 'untrusted',
       source: 'user-input',
-      purpose: 'web-research-request',
+      purpose: 'web-research-request', task: 'web-research',
     }],
   });
   const status = await dependencies.status(callerSignal);
@@ -334,11 +334,11 @@ export async function executeWebResearch(
     destination: 'local',
     purpose: 'web-research-synthesis',
     segments: [
-      { content: userMessage, classification: 'personal', trust: 'untrusted', source: 'user-input' },
-      { content: firstPayload.message?.content ?? '', classification: 'personal', trust: 'untrusted', source: 'external-result' },
+      { content: userMessage, classification: 'personal', trust: 'untrusted', source: 'user-input', purpose: 'web-research-synthesis', task: 'web-research' },
+      { content: firstPayload.message?.content ?? '', classification: 'personal', trust: 'untrusted', source: 'external-result', purpose: 'web-research-synthesis', task: 'web-research' },
       derivePrivacySegment({
         content: safeToolResult,
-        purpose: 'web-research-synthesis',
+        purpose: 'web-research-synthesis', task: 'web-research',
         sources: [{ content: safeToolResult, trust: 'untrusted', source: 'external-result' }],
       }),
     ],
