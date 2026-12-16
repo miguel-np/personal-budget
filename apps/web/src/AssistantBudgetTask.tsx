@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
+import { spendingMovementsLink } from './assistant-spending.js';
 import { formatCivilDate, formatMoney } from './finance-format.js';
 
 const endpoint = '/api/v1/budget-improvements';
@@ -67,12 +68,16 @@ function ScenarioResult({ scenario }: { scenario: Scenario }) {
   );
 }
 
-function ProposalDetail({ proposal, currency }: { proposal: Proposal; currency: string }) {
+function ProposalDetail({ proposal, baseline }: { proposal: Proposal; baseline: Baseline }) {
   return (
     <div className="assistant-spending-result">
       <h4>{proposal.categoryName}</h4>
       <p>{proposal.explanation}</p>
-      <p>Gasto medio observado: <strong>{formatMoney(proposal.observedMonthlyExpenseMinor, currency)} al mes</strong>.</p>
+      <p>Gasto medio observado: <strong>{formatMoney(proposal.observedMonthlyExpenseMinor, baseline.currency)} al mes</strong>.</p>
+      <p className="assistant-spending-detail">
+        <a href={spendingMovementsLink(baseline, proposal.categoryId)} aria-describedby="assistant-budget-movements-note">Ver movimientos de la categoría</a>
+      </p>
+      <p id="assistant-budget-movements-note" className="assistant-spending-scope">Se abre el periodo del diagnóstico con las cuentas y la divisa vigentes. El listado puede incluir operaciones que no cuentan en la media.</p>
       <details>
         <summary>Ver evidencia y límites</summary>
         <p>{proposal.evidence.transactionCount} movimientos · {proposal.evidence.periodMonths} meses · confianza {proposal.confidence === 'high' ? 'alta' : 'media'}.</p>
@@ -173,7 +178,7 @@ function BudgetOptions({ diagnosis, proposals, selectedId, selected, busy, perce
                 </select>
               </label>
               {selected ? <>
-                <ProposalDetail proposal={selected} currency={baseline.currency} />
+                <ProposalDetail proposal={selected} baseline={baseline} />
                 <label className="field-label">Reducción hipotética (%)
                   <input type="number" min={1} max={100} step={1} inputMode="numeric" value={percent}
                     disabled={busy} aria-invalid={invalidPercent} aria-describedby="assistant-budget-percent-help"
