@@ -129,3 +129,45 @@ test('scope changes do not reset public consent or interrupt public chat', async
   await saveScope(page);
   await expect(page.getByText('Respuesta pública sintética.', { exact: true })).toBeVisible();
 });
+
+test('leaving the assistant disconnects pending public chat without resending after return', async ({ page }) => {
+  const responseGate = deferred();
+  const began = deferred();
+  let requests = 0;
+  await page.route('**/api/v1/assistant/chat', async (route) => {
+    requests += 1;
+    began.resolve();
+    await responseGate.promise;
+    await route.fulfill({ json: { data: { provider: 'openai', model: 'public-synthetic', answer: 'Respuesta pública tardía.' } } })
+      .catch(() => undefined);
+  });
+  await startChat(page, 'openai');
+  await page.getByRole('textbox', { name: 'Pregunta', exact: true }).fill('¿Qué es un presupuesto?');
+  const consent = page.getByRole('region', { name: 'Antes de enviar a OpenAI' }).getByRole('checkbox');
+  await consent.press('Space');
+  await expect(consent).toBeChecked();
+  const send = page.getByRole('button', { name: 'Enviar consulta a OpenAI' });
+  await send.press('Enter');
+  await began.promise;
+  try {
+    const cancelled = page.waitForEvent('requestfailed', {
+      predicate: (request) => request.url().endsWith('/api/v1/assistant/chat'),
+    });
+    await page.getByRole('link', { name: 'Resumen', exact: true }).press('Enter');
+    await expect(page.getByRole('heading', { name: 'Asistente financiero', exact: true })).toHaveCount(0);
+    expect((await cancelled).failure()?.errorText).toContain('ERR_ABORTED');
+  } finally {
+    responseGate.resolve();
+  }
+  await page.getByRole('link', { name: 'Asistente', exact: true }).press('Enter');
+  const provider = page.getByLabel('Proveedor de IA');
+  await expect(provider).toHaveValue('');
+  await provider.selectOption('openai');
+  await page.getByLabel('Modelo').selectOption('public-synthetic');
+  await page.getByRole('textbox', { name: 'Pregunta', exact: true }).fill('¿Qué es un presupuesto?');
+  await expect(consent).not.toBeChecked();
+  await expect(send).toBeDisabled();
+  await expect(page.getByText('Respuesta pública tardía.', { exact: true })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect(requests).toBe(1);
+});

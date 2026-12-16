@@ -284,3 +284,73 @@ test('custom destinations isolate drafts and require fresh approval', async ({ p
   await expect(provider.locator('option[value="custom-one"]')).toHaveCount(0);
   await expect(question).toHaveValue('Privado');
 });
+
+test('explains only the local OpenAI limit and requires a new confirmation and send', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.route('**/api/v1/assistant/status', (route) => route.fulfill({ json: {
+    selectionRequired: true,
+    providers: [{
+      id: 'openai', label: 'OpenAI API', status: 'configured', configured: true,
+      models: [{ id: 'synthetic-model', status: 'configured', capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false }, capabilitySupport: { streaming: 'unsupported', structuredOutput: 'unsupported', toolCalling: 'unsupported' } }],
+    }],
+  } }));
+  const cases = [
+    { seconds: '22', text: 'Espera al menos 22 segundos.' },
+    { seconds: '1', text: 'Espera al menos 1 segundo.' },
+    { seconds: '60', text: 'Espera al menos 60 segundos.' },
+    { seconds: '61', text: 'Vuelve a intentarlo más tarde.' },
+    { seconds: '1.5', text: 'Vuelve a intentarlo más tarde.' },
+    { seconds: undefined, text: 'Vuelve a intentarlo más tarde.' },
+    { seconds: '22', code: 'AI_PROVIDER_REQUEST_FAILED', text: 'El servicio externo rechazó la consulta.' },
+  ];
+  const requests: unknown[] = [];
+  await page.route('**/api/v1/assistant/chat', async (route) => {
+    const current = cases[requests.length];
+    requests.push(route.request().postDataJSON());
+    if (!current) return route.fulfill({ json: {
+      data: { provider: 'openai', answer: 'Respuesta pública sintética', model: 'synthetic-model' },
+    } });
+    return route.fulfill({
+      status: 429, headers: current.seconds === undefined ? {} : { 'Retry-After': current.seconds }, json: {
+        error: {
+          code: current.code ?? 'AI_PROVIDER_RATE_LIMITED',
+          message: current.code ? current.text : 'Se ha alcanzado el límite local de uso de OpenAI. Vuelve a intentarlo después del intervalo indicado.',
+        },
+      },
+    });
+  });
+  await page.goto('/assistant');
+  const provider = page.getByLabel('Proveedor de IA');
+  const model = page.getByLabel('Modelo');
+  const question = page.getByRole('textbox', { name: 'Pregunta', exact: true });
+  const confirmation = page.getByRole('region', { name: 'Antes de enviar a OpenAI' }).getByRole('checkbox');
+  const send = page.getByRole('button', { name: 'Enviar consulta a OpenAI', exact: true });
+  const alert = page.locator('.assistant-composer').getByRole('alert');
+  await provider.selectOption('openai');
+  await model.selectOption('synthetic-model');
+  await question.fill('¿Qué es el ahorro?');
+
+  for (const [index, current] of cases.entries()) {
+    await confirmation.press('Space');
+    await expect(confirmation).toBeChecked();
+    expect(requests).toHaveLength(index);
+    await send.press('Enter');
+    await expect(alert).toContainText(current.text);
+    if (!current.code && !current.text.includes('segundo')) await expect(alert).not.toContainText(/\d/u);
+    if (current.code) await expect(alert).not.toContainText('límite local');
+    await expect(confirmation).not.toBeChecked();
+    await expect(send).toBeDisabled();
+    await expect(provider).toHaveValue('openai');
+    await expect(model).toHaveValue('synthetic-model');
+    await expect(question).toHaveValue('¿Qué es el ahorro?');
+    expect(requests).toHaveLength(index + 1);
+  }
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await confirmation.press('Space');
+  expect(requests).toHaveLength(cases.length);
+  await send.press('Enter');
+  await expect(page.getByText('Respuesta pública sintética')).toBeVisible();
+  expect(requests).toEqual(Array(cases.length + 1).fill({
+    provider: 'openai', model: 'synthetic-model', question: '¿Qué es el ahorro?', publicDataConfirmed: true,
+  }));
+});

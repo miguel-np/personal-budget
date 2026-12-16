@@ -90,7 +90,7 @@ En **Inteligencia financiera**, abre cada hallazgo y lee la regla, el periodo y 
 
 Desde **Resumen > Qué merece tu atención** puedes abrir las señales más prioritarias o preparar una revisión. Si el periodo de Resumen pertenece a un solo mes y ese mes ya ha empezado, el acceso preselecciona ese mes; no genera la revisión automáticamente.
 
-En **Revisión financiera**, selecciona una revisión semanal o mensual y comprueba si el periodo está completo. La revisión se genera bajo demanda; no crea recordatorios ni tareas en segundo plano.
+En **Revisión financiera**, selecciona una revisión semanal o mensual y comprueba si el periodo está completo. Si falta actividad registrada o alguna conversión, no se muestran variaciones. Los importes parciales se marcan y no se usan para mostrar una tasa de ahorro. La revisión se genera bajo demanda; no crea recordatorios ni tareas en segundo plano.
 
 ### 8. Objetivos y Patrimonio
 
@@ -102,9 +102,9 @@ En **Patrimonio y documentos**, registra activos, pasivos, valoraciones y justif
 
 En **Revisar objetivo**, elige un objetivo activo y abre **Comparar otro escenario** para probar una aportación distinta en ese mismo objetivo. Abrir el enlace no calcula ni guarda cambios. Si el objetivo ya no está disponible para las cuentas o la divisa actuales, volverás a la lista de objetivos.
 
-Para explorar un ajuste sin cambiar el presupuesto, abre **Revisar margen del presupuesto**. El diagnóstico usa seis meses completos y solo propone categorías que hayas marcado como flexibles o revisables en Planificación. Elige una de las propuestas, ajusta el porcentaje y compara el ahorro mensual observado con el escenario. No se guarda ni se aplica ningún cambio. Si faltan conversiones, abre «Revisar divisas y conversiones». Completa solo las divisas o los tipos de cambio que conozcas y vuelve a cargar el diagnóstico.
+Para explorar un ajuste sin cambiar el presupuesto, abre **Revisar margen del presupuesto**. El diagnóstico usa seis meses completos y solo propone categorías que hayas marcado como flexibles o revisables en Planificación. Puedes abrir los movimientos de la categoría durante el periodo del diagnóstico. El listado usa las cuentas y la divisa vigentes y puede incluir operaciones que no cuentan en la media. Para explorar la propuesta, ajusta el porcentaje y compara el ahorro mensual observado con el escenario. No se guarda ni se aplica ningún cambio. Si faltan conversiones, abre «Revisar divisas y conversiones». Completa solo las divisas o los tipos de cambio que conozcas y vuelve a cargar el diagnóstico.
 
-Desde **Revisar cargos recurrentes**, puedes abrir los movimientos del periodo o ir a **Ver pequeños gastos en Resumen**. Se conservan las fechas y se usan las cuentas incluidas en la configuración global vigente. En Resumen se agrupan cargos de bajo importe y se separan los reembolsos; no todos esos cargos se repiten ni se califican como innecesarios.
+Desde **Revisar cargos recurrentes**, abre las fechas de un patrón para consultar los movimientos de su categoría entre el primer y el último cargo observado, si están disponibles. El listado puede incluir otros movimientos de las cuentas incluidas y no filtra por comercio ni divisa. También puedes abrir todos los movimientos del periodo o ir a **Ver pequeños gastos en Resumen**. Se conservan las fechas y se usan las cuentas incluidas en la configuración global vigente. En Resumen se agrupan cargos de bajo importe y se separan los reembolsos; no todos esos cargos se repiten ni se califican como innecesarios.
 
 Desde **Planificar deudas**, abre el planificador de Planificación. Ten a mano el saldo pendiente y la divisa, el tipo nominal anual del contrato (no la TAE) y el pago mínimo mensual. Si falta un dato, consúltalo antes de simular. El enlace solo abre la sección: no registra deudas, no inicia una simulación y no realiza pagos.
 

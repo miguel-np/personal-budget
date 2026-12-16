@@ -1,3 +1,5 @@
+import { isCivilDate } from './finance-format.js';
+
 interface FindingNavigationOptions {
   setMode: (mode: 'day' | 'custom') => void;
   setAnchor: (date: string) => void;
@@ -26,7 +28,11 @@ export function createFindingNavigation(options: FindingNavigationOptions) {
     transactionIds: readonly string[] = [],
     uncategorized = false,
   ): void {
-    if (target === '/movements' || target === '/reports') {
+    const { startDate, endDate } = findingPeriod;
+    const reportPeriod = target === '/reports' && isCivilDate(startDate) && isCivilDate(endDate) && startDate <= endDate
+      ? new URLSearchParams({ startDate, endDate })
+      : null;
+    if (target === '/movements' || reportPeriod) {
       options.setMode('custom');
       options.setCustomStart(findingPeriod.startDate);
       options.setCustomEnd(findingPeriod.endDate);
@@ -35,6 +41,10 @@ export function createFindingNavigation(options: FindingNavigationOptions) {
       options.setFindingTransactionIds(target === '/movements' ? [...new Set(transactionIds)].slice(0, 50) : []);
     } else {
       options.setFindingTransactionIds([]);
+    }
+    if (reportPeriod) {
+      options.navigateTo('/reports?' + reportPeriod.toString());
+      return;
     }
     options.navigateTo(target === '/budgets' ? target + '?month=' + encodeURIComponent(findingPeriod.startDate.slice(0, 7)) : target);
   }

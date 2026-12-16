@@ -5,9 +5,14 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Cambiado
+- El Asistente muestra el primer mes en que el efectivo estimado limita la aportación prevista a un objetivo de ahorro.
+- El enlace a Informes desde un hallazgo conserva el periodo al volver a abrirlo, sin incluir las cuentas en la URL.
+- La revisión financiera muestra las fechas de comparación de cada hallazgo de variación de ingresos o gastos y presenta su evidencia monetaria en la divisa de la revisión.
 - El comparador del IPC permite contrastar dos periodos completos de doce meses y usar el índice oficial de electricidad de la vivienda principal, además del de alimentación. Si faltan índices, puede sugerir un mes anterior con cobertura oficial sin consultar de nuevo ni autorizar por ti.
 
 ### Añadido
+- Los posibles cargos recurrentes enlazan a los movimientos de su categoría entre el primer y el último cargo observado, cuando están disponibles.
+- Las propuestas de ajuste del Asistente enlazan a los movimientos de la categoría durante el periodo del diagnóstico.
 - La comparación de gasto del Asistente distingue los periodos elegidos de las primeras y últimas fechas con movimientos registrados.
 - La comparación de gasto del Asistente permite abrir los movimientos de una categoría en el mes en que registró más gasto.
 - El Asistente permite revisar un objetivo de ahorro activo, separando el ahorro registrado de la estimación y enlazando a su simulación sin modificarlo.
@@ -19,6 +24,10 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- Las filas de presupuesto y comparación de la revisión financiera mejoran su contraste en el tema claro.
+- La revisión financiera distingue la falta de datos de un importe cero y omite la variación cuando no hay cobertura comparable.
+- Al salir del Asistente, la aplicación deja de esperar una respuesta pendiente de OpenAI, sin reenviar la consulta.
+- El Asistente indica cuánto esperar cuando se alcanza el límite local de consultas a OpenAI y se conoce la espera.
 - El Asistente permite volver a comprobar Ollama sin recargar la página ni perder la pregunta escrita.
 - El comparador del IPC indica qué revisar cuando la selección o el historial local impiden comparar.
 - El comparador del IPC muestra las fechas de ambos periodos antes de autorizar y presenta los meses en un formato legible.

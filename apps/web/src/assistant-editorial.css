@@ -38,6 +38,11 @@
 :root[data-theme="light"] .assistant-editorial .page-subtitle {
   color: var(--assistant-muted); max-width: 67ch; font-size: .875rem; line-height: 1.55;
 }
+.assistant-editorial .assistant-composer .form-alert.error { color: var(--negative); }
+:root[data-theme="light"] .assistant-editorial .assistant-composer .form-alert.error {
+  border-color: #e6aaa1;
+  background: #fff3ef;
+}
 .assistant-editorial .assistant-fields {
   display: grid; align-items: start; gap: .75rem; min-inline-size: 0;
   margin: .85rem 0 0; padding: 0; border: 0;
@@ -137,6 +142,7 @@
 
 .assistant-recurring-list li { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
 .assistant-recurring-list details { grid-column: 1 / -1; overflow-wrap: anywhere; }
+.assistant-recurring-list details .assistant-spending-detail { margin-block: .7rem; }
 .assistant-recurring-list summary { min-block-size: 44px; align-content: center; cursor: pointer; }
 .assistant-recurring-list li > div { min-inline-size: 0; overflow-wrap: anywhere; }
 .assistant-recurring-amount { font-variant-numeric: tabular-nums; }
