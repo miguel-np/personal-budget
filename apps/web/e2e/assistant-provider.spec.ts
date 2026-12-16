@@ -163,3 +163,83 @@ test('an unavailable local model preserves the draft and explains how to retry m
   await expect(page.getByText('Respuesta local sintética.', { exact: true })).toBeVisible();
   expect(requests).toEqual([requests[0], requests[0]]);
 });
+
+test('rechecks Ollama without resending or losing the draft, with keyboard focus at 320px', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const capabilities = { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false };
+  const capabilitySupport = { streaming: 'unsupported', structuredOutput: 'unsupported', toolCalling: 'unsupported' };
+  let status = 'model_missing';
+  let fail = false;
+  let requestCount = 0;
+  let submissions = 0;
+  let modelId = 'synthetic-local';
+  let unlock: (() => void) | undefined;
+  await page.route('**/api/v1/assistant/chat', async (route) => { submissions++; await route.abort(); });
+  await page.route('**/api/v1/assistant/status', async (route) => {
+    expect(route.request().method()).toBe('GET');
+    requestCount++;
+    if (requestCount === 2) await new Promise<void>((resolve) => { unlock = resolve; });
+    if (fail) return route.fulfill({ status: 503, json: { error: { message: 'Estado local no disponible.' } } });
+    return route.fulfill({ json: { providers: [{
+      id: 'ollama', label: 'Ollama local', status, configured: true, capabilities,
+      models: [{ id: modelId, status, capabilities, capabilitySupport }],
+    }] } });
+  });
+
+  await page.goto('/assistant');
+  const composer = page.locator('.assistant-composer');
+  const provider = composer.getByLabel('Proveedor de IA');
+  const model = composer.locator('select').nth(1);
+  const question = composer.getByRole('textbox', { name: 'Pregunta', exact: true });
+  const month = composer.getByLabel('Mes a analizar');
+  const retry = composer.getByRole('button', { name: 'Volver a comprobar Ollama' });
+  const send = composer.getByRole('button', { name: 'Consultar en local' });
+  await provider.selectOption('ollama');
+  await model.selectOption('synthetic-local');
+  await month.fill('2026-03');
+  await question.fill('Borrador local sintético');
+  await expect(send).toBeDisabled();
+  await expect(composer.getByText('El modelo configurado no está instalado en Ollama.', { exact: false })).toBeVisible();
+
+  await retry.press('Enter');
+  await expect(retry).toBeFocused();
+  await expect(retry).toHaveAttribute('aria-disabled', 'true');
+  await expect(composer.getByText('Comprobando Ollama…', { exact: true })).toBeVisible();
+  await retry.press('Enter');
+  await expect.poll(() => requestCount).toBe(2);
+  await expect.poll(() => Boolean(unlock)).toBe(true);
+  unlock?.();
+  await expect(retry).toBeEnabled();
+  await expect(send).toBeDisabled();
+  await expect(retry).toBeFocused();
+
+  status = 'unavailable'; fail = true;
+  await retry.press('Enter');
+  await expect(composer.getByRole('alert')).toContainText('No se pudo consultar la disponibilidad de los proveedores');
+  await expect(composer.getByRole('button', { name: 'Reintentar proveedores' })).toHaveCount(0);
+  await expect(retry).toBeFocused();
+
+  fail = false;
+  await retry.press('Enter');
+  await expect(composer.getByText(/Ollama no está disponible/u)).toBeVisible();
+  await expect(send).toBeDisabled();
+
+  status = 'available';
+  await retry.press('Enter');
+  await expect(send).toBeEnabled();
+  await expect(composer.getByText('Ollama detecta el modelo seleccionado.', { exact: true })).toBeVisible();
+  await expect(retry).toBeFocused();
+  await expect(provider).toHaveValue('ollama');
+  await expect(model).toHaveValue('synthetic-local');
+  await expect(month).toHaveValue('2026-03');
+  await expect(question).toHaveValue('Borrador local sintético');
+
+  modelId = 'replacement';
+  await retry.press('Enter');
+  await expect(model).toHaveValue('');
+  await expect(send).toBeDisabled();
+  await expect(question).toHaveValue('Borrador local sintético');
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect(requestCount).toBe(6);
+  expect(submissions).toBe(0);
+});
