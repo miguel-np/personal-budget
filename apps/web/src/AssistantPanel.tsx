@@ -79,7 +79,7 @@ async function requestAssistant(body: Record<string, unknown>, provider: Provide
 }
 
 function providerStatusLabel(status: ProviderStatus['status'], provider?: ProviderId): string {
-  if (status === 'available') return provider === 'openai' ? 'Verificado en esta sesión' : 'Disponible';
+  if (status === 'available') return provider === 'openai' ? 'Verificado en esta instancia' : 'Disponible';
   if (status === 'configured') return 'Configurado';
   if (status === 'not_configured') return 'Sin configurar';
   if (status === 'model_missing') return 'Modelo no instalado';
@@ -192,11 +192,25 @@ function capabilityLabel(
   return 'sin verificar para este modelo';
 }
 
-function ModelCapabilities({ model }: { model: ProviderModel }) {
+function textCapabilityLabel(provider: ProviderStatus, model: ProviderModel): string {
+  if (!model.capabilities.textGeneration) return 'La integración no admite texto.';
+  const support = 'La integración admite texto.';
+  if (!provider.configured) return support + ' El proveedor no está configurado o está desactivado.';
+  switch (model.status) {
+    case 'available':
+      return support + (provider.id === 'openai' ? ' El modelo ya respondió desde esta instancia de Personal Budget.'
+        : ' El modelo está instalado; detectarlo no verifica que pueda responder.');
+    case 'configured': return support + ' La generación se comprueba al consultar.';
+    default: return support + ' El modelo no está disponible.';
+  }
+}
+
+function ModelCapabilities({ provider, model }: { provider: ProviderStatus; model: ProviderModel }) {
   return (
     <details className="assistant-model-details">
       <summary>Capacidades del modelo</summary>
-      <p className="section-footnote">Capacidades del modelo: texto {model.capabilities.textGeneration ? 'disponible' : 'no soportado'}; streaming {capabilityLabel(model.capabilitySupport.streaming, model.capabilities.streaming)}; salida estructurada {capabilityLabel(model.capabilitySupport.structuredOutput, model.capabilities.structuredOutput)}; herramientas {capabilityLabel(model.capabilitySupport.toolCalling, model.capabilities.toolCalling)}.</p>
+      <p className="section-footnote">{textCapabilityLabel(provider, model)}</p>
+      <p className="section-footnote">Streaming {capabilityLabel(model.capabilitySupport.streaming, model.capabilities.streaming)}; salida estructurada {capabilityLabel(model.capabilitySupport.structuredOutput, model.capabilities.structuredOutput)}; herramientas {capabilityLabel(model.capabilitySupport.toolCalling, model.capabilities.toolCalling)}.</p>
     </details>
   );
 }
@@ -327,7 +341,7 @@ function AssistantForm(props: {
             <ModelSelector provider={props.provider} selectedProvider={props.selectedProvider} model={props.model} onChange={props.onModelChange} busy={props.busy} />
           </div>
           {props.provider === 'openai' ? <p className="assistant-privacy-note">Consulta externa para preguntas públicas. El borrador local no se copia en este campo.</p> : null}
-          {props.selectedModel ? <ModelCapabilities model={props.selectedModel} /> : null}
+          {props.selectedModel && props.selectedProvider ? <ModelCapabilities provider={props.selectedProvider} model={props.selectedModel} /> : null}
           {props.provider === 'ollama' ? <OllamaGuidance month={props.month} today={props.today} periods={props.periods} onMonthChange={props.onMonthChange} /> : null}
           <label className="field-label">Pregunta
             <textarea value={props.question} onChange={(event) => props.onQuestionChange(event.currentTarget.value)}

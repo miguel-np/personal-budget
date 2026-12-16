@@ -25,6 +25,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - El chat local explica por qué no compara si falta actividad registrada o hay movimientos sin convertir en alguno de los periodos.
 - El chat local compara los mismos días al analizar el mes en curso; los meses cerrados se siguen comparando completos.
 - Los editores de cargos capitalizados y cambios programados de APR conservan el foco del teclado al añadir o quitar filas.
+- El Asistente separa la compatibilidad con texto de la configuración y la verificación del modelo elegido.
 
 ## [0.1.0] - 2026-12-15
 

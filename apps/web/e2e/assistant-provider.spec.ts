@@ -25,9 +25,47 @@ test('provider selection exposes model capabilities and requires cloud confirmat
   const capabilities = page.getByText('Capacidades del modelo', { exact: true });
   await capabilities.focus();
   await capabilities.press('Enter');
-  await expect(page.getByText('Capacidades del modelo: texto disponible; streaming no disponible en el adaptador; salida estructurada no disponible en el adaptador; herramientas no disponible en el adaptador.')).toBeVisible();
+  await expect(page.getByText('La integración admite texto. El proveedor no está configurado o está desactivado.', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Streaming no disponible en el adaptador/)).toBeVisible();
   await expect(page.getByLabel(/Confirmo que este texto es público o sintético/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Enviar consulta a OpenAI' })).toBeDisabled();
+});
+
+test('text capabilities distinguish configuration, successful generation and local detection', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const capabilities = { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false };
+  const capabilitySupport = { streaming: 'unverified', structuredOutput: 'unverified', toolCalling: 'unverified' };
+  let remoteCalls = 0;
+  await page.route('**/api/v1/assistant/chat', async (route) => {
+    remoteCalls += 1;
+    await route.abort();
+  });
+  await page.route('**/api/v1/assistant/status', (route) => route.fulfill({ json: { providers: [
+    { id: 'openai', label: 'OpenAI API', status: 'configured', configured: true, capabilities, models: [
+      { id: 'synthetic-pending', status: 'configured', capabilities, capabilitySupport },
+      { id: 'synthetic-verified', status: 'available', capabilities, capabilitySupport },
+    ] },
+    { id: 'ollama', label: 'Ollama local', status: 'available', configured: true, capabilities, models: [
+      { id: 'synthetic-local', status: 'available', capabilities, capabilitySupport },
+    ] },
+  ] } }));
+  await page.goto('/assistant');
+  const provider = page.getByLabel('Proveedor de IA');
+  await provider.selectOption('openai');
+  const model = page.getByLabel('Modelo');
+  await model.selectOption('synthetic-pending');
+  const details = page.locator('.assistant-model-details');
+  await details.getByText('Capacidades del modelo', { exact: true }).press('Enter');
+  await expect(details.getByText(/La generación se comprueba al consultar/)).toBeVisible();
+  await model.selectOption('synthetic-verified');
+  await expect(details.getByText(/ya respondió desde esta instancia de Personal Budget/)).toBeVisible();
+  await provider.selectOption('ollama');
+  await model.selectOption('synthetic-local');
+  await details.getByText('Capacidades del modelo', { exact: true }).press('Enter');
+  await expect(details.getByText(/detectarlo no verifica que pueda responder/)).toBeVisible();
+  await expect(details.getByText(/ya respondió desde esta instancia de Personal Budget/)).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect(remoteCalls).toBe(0);
 });
 
 test('OpenAI previews and sends the same text and requires fresh confirmation after editing', async ({ page }) => {
