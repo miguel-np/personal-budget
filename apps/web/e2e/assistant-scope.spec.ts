@@ -1,0 +1,131 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const capabilities = { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false };
+const capabilitySupport = { streaming: 'unsupported', structuredOutput: 'unsupported', toolCalling: 'unsupported' };
+const fixture = 'http://127.0.0.1:3000';
+const query = '¿Qué gastos registré?';
+const notice = 'Cambió el ámbito del análisis. Vuelve a consultar en local para ver las cifras vigentes.';
+
+test.beforeEach(async ({ request }) => { await request.post(fixture + '/__test__/reset'); });
+
+function localResult(answer: string, label: string) {
+  return { data: {
+    provider: 'ollama', model: 'local-synthetic', answer, accountScope: { label },
+    summary: { currency: 'EUR', startDate: '2026-09-01', endDate: '2026-09-30',
+      incomeMinor: 75000, expenseMinor: 50000, savingsMinor: 25000, savingsRatePercent: 33.3,
+      transactionCount: 6, excludedTransferCount: 2, unconvertedTransactionCount: 0, warnings: [], expensesByCategory: [] },
+  } };
+}
+
+async function startChat(page: Page, provider: 'ollama' | 'openai') {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.clock.setFixedTime(new Date('2026-12-14T12:00:00Z'));
+  await page.route('**/api/v1/assistant/status', (route) => route.fulfill({ json: { providers: [
+    { id: 'ollama', label: 'Ollama local', status: 'available', configured: true, capabilities,
+      models: [{ id: 'local-synthetic', status: 'available', capabilities, capabilitySupport }] },
+    { id: 'openai', label: 'OpenAI API', status: 'configured', configured: true, capabilities,
+      models: [{ id: 'public-synthetic', status: 'configured', capabilities, capabilitySupport }] },
+  ] } }));
+  await page.goto('/assistant');
+  await page.getByLabel('Proveedor de IA').selectOption(provider);
+  await page.getByLabel('Modelo').selectOption(provider === 'ollama' ? 'local-synthetic' : 'public-synthetic');
+}
+
+async function saveScope(page: Page, selected = true) {
+  await page.getByLabel(selected ? 'Seleccionar cuentas' : 'Todas las cuentas abiertas').check();
+  if (selected) {
+    await page.getByRole('group', { name: 'Cuentas seleccionadas para análisis' }).getByRole('checkbox', { name: 'Cuenta sintética secundaria' }).check();
+  }
+  await page.getByRole('button', { name: 'Guardar ámbito' }).click();
+  await expect(page.locator('.account-scope-panel')).toContainText(selected ? 'Cuentas seleccionadas: Cuenta sintética secundaria' : 'Todas las cuentas abiertas');
+  await expect(page.getByText('Ámbito de análisis guardado localmente.', { exact: true })).toBeVisible();
+}
+
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((complete) => { resolve = complete; });
+  return { promise, resolve };
+}
+
+test('saving another scope removes the displayed local result and keeps the month and draft', async ({ page }) => {
+  await page.route('**/api/v1/assistant/chat', (route) => route.fulfill({ json: localResult('Respuesta anterior.', 'Ámbito anterior') }));
+  await startChat(page, 'ollama');
+  const month = page.getByLabel('Mes a analizar');
+  await month.fill('2026-09');
+  const question = page.getByRole('textbox', { name: 'Pregunta', exact: true });
+  await question.fill(query);
+  await page.getByRole('button', { name: 'Consultar en local' }).press('Enter');
+  await expect(page.getByText('Respuesta anterior.', { exact: true })).toBeVisible();
+  await saveScope(page);
+  await expect(page.getByText('Respuesta anterior.', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Importes calculados por la aplicación' })).toHaveCount(0);
+  await expect(page.getByText(notice)).toBeVisible();
+  await expect(question).toHaveValue(query);
+  await expect(month).toHaveValue('2026-09');
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('saving another scope cancels a late local response and allows a new manual query', async ({ page }) => {
+  const responseGate = deferred();
+  const began = deferred();
+  const released = deferred();
+  let requests = 0;
+  await page.route('**/api/v1/assistant/chat', async (route) => {
+    requests += 1;
+    if (requests > 1) return route.fulfill({ json: localResult('Respuesta del ámbito nuevo.', 'Cuenta sintética secundaria') });
+    began.resolve();
+    await responseGate.promise;
+    await route.fulfill({ json: localResult('Respuesta tardía del ámbito anterior.', 'Ámbito anterior') }).catch(() => undefined);
+    released.resolve();
+  });
+  await startChat(page, 'ollama');
+  const question = page.getByRole('textbox', { name: 'Pregunta', exact: true });
+  await question.fill(query);
+  const send = page.getByRole('button', { name: 'Consultar en local' });
+  await send.press('Enter');
+  await began.promise;
+  const cancelled = page.waitForEvent('requestfailed', { predicate: (request) => request.url().endsWith('/api/v1/assistant/chat') });
+  await saveScope(page);
+  await expect(send).toBeEnabled();
+  await cancelled;
+  await question.focus();
+  responseGate.resolve();
+  await released.promise;
+  await expect(question).toBeFocused();
+  await expect(page.getByText('Respuesta tardía del ámbito anterior.', { exact: true })).toHaveCount(0);
+  expect(requests).toBe(1);
+  await send.press('Enter');
+  await expect(page.getByText('Respuesta del ámbito nuevo.', { exact: true })).toBeVisible();
+  await expect(page.getByText(notice)).toHaveCount(0);
+  expect(requests).toBe(2);
+});
+
+test('scope changes do not reset public consent or interrupt public chat', async ({ page }) => {
+  const responseGate = deferred();
+  const began = deferred();
+  let requests = 0;
+  await page.route('**/api/v1/assistant/chat', async (route) => {
+    requests += 1;
+    expect(route.request().postDataJSON()).toEqual({
+      provider: 'openai', model: 'public-synthetic', publicDataConfirmed: true, question: '¿Qué es un presupuesto?',
+    });
+    began.resolve();
+    await responseGate.promise;
+    return route.fulfill({ json: { data: { provider: 'openai', model: 'public-synthetic', answer: 'Respuesta pública sintética.' } } });
+  });
+  await startChat(page, 'openai');
+  await page.getByRole('textbox', { name: 'Pregunta', exact: true }).fill('¿Qué es un presupuesto?');
+  const consent = page.getByRole('region', { name: 'Antes de enviar a OpenAI' }).getByRole('checkbox');
+  await consent.check();
+  await saveScope(page);
+  await expect(consent).toBeChecked();
+  await page.getByRole('button', { name: 'Enviar consulta a OpenAI' }).press('Enter');
+  await began.promise;
+  await saveScope(page, false);
+  responseGate.resolve();
+  await expect(page.getByText('Respuesta pública sintética.', { exact: true })).toBeVisible();
+  await expect(page.getByText(notice)).toHaveCount(0);
+  expect(requests).toBe(1);
+  await saveScope(page);
+  await expect(page.getByText('Respuesta pública sintética.', { exact: true })).toBeVisible();
+});
