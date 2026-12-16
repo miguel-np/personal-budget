@@ -37,8 +37,8 @@ function SpendingEvidence({ result, headingRef }: {
   const title = comparison.state === 'unavailable' ? 'No se puede comparar el gasto' : 'Qué cambió en tu gasto';
   const sameContext = current.currency === previous.currency && current.accountScope.label === previous.accountScope.label;
   const metrics = [
-    { label: 'Mes elegido', period: current, link: 'Ver movimientos del mes elegido' },
-    { label: 'Mes anterior', period: previous, link: 'Ver movimientos del mes anterior' },
+    { key: 'current', label: 'Mes elegido', period: current, link: 'Ver movimientos del mes elegido' },
+    { key: 'previous', label: 'Mes anterior', period: previous, link: 'Ver movimientos del mes anterior' },
   ] as const;
   return (
     <div className="assistant-spending-result">
@@ -51,10 +51,15 @@ function SpendingEvidence({ result, headingRef }: {
           </p>}
       {sameContext ? <p className="assistant-financial-period">{current.accountScope.label} · {current.currency}</p> : null}
       <dl className="assistant-stats">
-        {metrics.map(({ label, period, link }) => (
+        {metrics.map(({ key, label, period, link }) => (
           <div key={label}>
             <dt>{label} · {periodLabel(period)}</dt>
             {comparison.state === 'ready' ? <dd>{formatMoney(period.expenseMinor, period.currency)}</dd> : null}
+            {comparison.state === 'unavailable' && comparison.onlyObserved ? (
+              comparison.onlyObserved === key
+                ? <dd>Gasto neto registrado: {formatMoney(period.expenseMinor, period.currency)}</dd>
+                : <dd className="assistant-spending-scope">Sin ingresos ni gastos registrados</dd>
+            ) : null}
             {!sameContext ? <dd className="assistant-spending-scope">{period.accountScope.label} · {period.currency}</dd> : null}
             <dd className="assistant-spending-detail"><a href={spendingMovementsLink(period)}>{link}</a></dd>
           </div>

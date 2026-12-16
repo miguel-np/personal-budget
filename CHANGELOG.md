@@ -5,6 +5,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Cambiado
+- El Asistente muestra el gasto neto registrado de un mes si el otro no tiene movimientos, sin calcular una diferencia ni presentar la ausencia de datos como cero.
 - El Asistente muestra el primer mes en que el efectivo estimado limita la aportación prevista a un objetivo de ahorro.
 - El enlace a Informes desde un hallazgo conserva el periodo al volver a abrirlo, sin incluir las cuentas en la URL.
 - La revisión financiera muestra las fechas de comparación de cada hallazgo de variación de ingresos o gastos y presenta su evidencia monetaria en la divisa de la revisión.
