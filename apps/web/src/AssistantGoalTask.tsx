@@ -1,9 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
-import { apiRequest, civilDate, comparableGoalProjection, goalScenarioHref, money, monthNow, type Goal, type GoalProjection, type PlanningData } from './goals-model.js';
+import { isCivilDate } from './finance-format.js';
+import { apiRequest, civilDate, comparableGoalProjection, goalScenarioHref, money, monthNow, monthTitle, type Goal, type GoalProjection, type PlanningData } from './goals-model.js';
+
+function firstCashLimitedMonth(goal: Goal, projection: GoalProjection) {
+  if (projection.goalReachedInitially || projection.targetAmountMinor !== goal.targetAmountMinor ||
+      projection.targetDate !== goal.targetDate || !isCivilDate(projection.asOfDate) ||
+      !isCivilDate(goal.targetDate) || !Array.isArray(projection.monthlyProjection)) return undefined;
+  // A lower contribution in the month the goal is reached can simply be the amount still needed.
+  return projection.monthlyProjection.find((row) =>
+    isCivilDate(row.month + '-01') && row.month > projection.asOfDate.slice(0, 7) && row.month <= goal.targetDate.slice(0, 7) &&
+    Number.isSafeInteger(row.actualContributionMinor) && row.actualContributionMinor >= 0 &&
+    Number.isSafeInteger(row.plannedContributionMinor) && row.plannedContributionMinor === goal.monthlyContributionMinor &&
+    row.actualContributionMinor < row.plannedContributionMinor &&
+    Number.isSafeInteger(row.availableCashMinor) && row.actualContributionMinor === Math.max(0, row.availableCashMinor) &&
+    Number.isSafeInteger(row.projectedBalanceMinor) && row.projectedBalanceMinor >= row.actualContributionMinor &&
+    row.projectedBalanceMinor < goal.targetAmountMinor,
+  );
+}
 
 function GoalReview({ goal, projection, data }: { goal: Goal; projection: GoalProjection; data: PlanningData }) {
   const required = projection.requiredMonthlyContributionMinor;
+  const limitedMonth = firstCashLimitedMonth(goal, projection);
   return (
     <div className="assistant-spending-result">
       <h4>{goal.name}</h4>
@@ -13,6 +31,7 @@ function GoalReview({ goal, projection, data }: { goal: Goal; projection: GoalPr
         <div><dt>Aportación mensual prevista</dt><dd>{money(goal.monthlyContributionMinor, goal.currency)}</dd></div>
         <div><dt>Ahorro estimado para la fecha objetivo</dt><dd>{money(projection.projectedBalanceMinor, goal.currency)}</dd></div>
       </dl>
+      {limitedMonth ? <p><strong>Primera aportación limitada en la simulación:</strong> {monthTitle(limitedMonth.month)}, {money(limitedMonth.actualContributionMinor, goal.currency)} estimados frente a {money(limitedMonth.plannedContributionMinor, goal.currency)} previstos. El efectivo estimado disponible limita esa aportación. No es una aportación registrada ni una garantía.</p> : null}
       {required !== null && !projection.goalReachedInitially ? <p>Aportación mensual necesaria estimada: {money(required, goal.currency)}. No implica que el flujo de caja permita aportarla.</p> : null}
       <p>Estimación al {civilDate(projection.asOfDate)}. El ahorro inicial lo indicaste tú; no se contrasta con el saldo de una cuenta. No se reserva ni se mueve dinero.</p>
       {goal.planningWarnings.length || projection.warnings.length || projection.assumptions.length ? <details>
