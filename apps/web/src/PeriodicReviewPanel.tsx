@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { formatCivilDate, formatMoney } from './finance-format.js';
 import { dateForMonthlyReview, monthInLocation } from './review-navigation.js';
+import { hasReportedAmounts, reportComparison } from './report-comparison.js';
 import './intelligence-editorial.css';
 import './periodic-review-editorial.css';
 
@@ -176,10 +177,17 @@ function findingAmount(finding: Finding): string {
   return finding.impactMinor === null ? 'Impacto no cuantificado' : formatMoney(finding.impactMinor, finding.currency);
 }
 
-function ReviewDeltas({ payload }: { payload: ReviewPayload }) {
+function reviewAmount(summary: FinancialSummary, amount: number): string {
+  return hasReportedAmounts(summary) ? formatMoney(amount, summary.currency) : 'No disponible';
+}
+
+function ReviewDeltas({ payload, coverage }: { payload: ReviewPayload; coverage: ReturnType<typeof reportComparison> }) {
   const { summary, comparison, currency } = payload;
-  if (summary.currency !== comparison.summary.currency) {
-    return <p className="setting-hint">No se muestra la variación: las divisas de los dos periodos son distintas.</p>;
+  if (coverage.notice) {
+    const note = coverage.reason === 'different-currencies'
+      ? 'No se muestra la variación: las divisas de los dos periodos son distintas.'
+      : coverage.previousNote ? 'Periodo anterior: ' + coverage.previousNote + ' No se calcula la variación.' : coverage.notice;
+    return <p className="setting-hint">{note}</p>;
   }
   return <>
     <div className="detail-line"><span>Ingresos</span><strong>{deltaText(summary.incomeMinor, comparison.summary.incomeMinor, currency)}</strong></div>
@@ -249,14 +257,23 @@ function ReviewFinancialSummary({ payload }: { payload: ReviewPayload }) {
     ? projectedGoalProgress.reduce((sum, value) => sum + value, 0) / projectedGoalProgress.length
     : null;
   const upcoming = payload.run.items.filter((item) => item.findingType === 'commitment-upcoming' || item.findingType === 'recurring-candidate-upcoming').length;
-  const unclassified = payload.summary.uncategorizedOutflowMinor;
+  const current = payload.summary;
+  const previous = payload.comparison.summary;
+  const coverage = reportComparison(current, previous);
+  const previousLabel = !coverage.reason ? 'Periodo comparable'
+    : previous.unconvertedTransactionCount > 0 && hasReportedAmounts(previous) ? 'Periodo anterior (parcial)' : 'Periodo anterior';
+  const previousAmount = (value: number) => previousLabel + ': ' + reviewAmount(previous, value);
+  const savingsRate = coverage.currentNote === null && current.savingsRatePercent !== null
+    ? new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(current.savingsRatePercent) + ' %'
+    : 'No disponible';
 
   return <>
     <h3 className="review-subheading" id="review-financial-summary" tabIndex={-1}>Resumen financiero</h3>
+    {coverage.currentNote ? <p className="setting-hint">{coverage.currentNote}</p> : null}
     <div className="stats-grid periodic-review-stats">
-      <article className="stat-card positive"><p>Ingresos</p><strong>{formatMoney(payload.summary.incomeMinor, payload.currency)}</strong><span>Periodo comparable: {formatMoney(payload.comparison.summary.incomeMinor, payload.comparison.summary.currency)}</span></article>
-      <article className="stat-card negative"><p>Gastos</p><strong>{formatMoney(payload.summary.expenseMinor, payload.currency)}</strong><span>Periodo comparable: {formatMoney(payload.comparison.summary.expenseMinor, payload.comparison.summary.currency)}</span></article>
-      <article className={'stat-card ' + (payload.summary.savingsMinor >= 0 ? 'positive' : 'negative')}><p>Ahorro neto</p><strong>{formatMoney(payload.summary.savingsMinor, payload.currency)}</strong><span>Tasa de ahorro: {payload.summary.savingsRatePercent === null ? 'No disponible' : new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(payload.summary.savingsRatePercent) + ' %'}</span></article>
+      <article className="stat-card positive"><p>Ingresos</p><strong>{reviewAmount(current, current.incomeMinor)}</strong><span>{previousAmount(previous.incomeMinor)}</span></article>
+      <article className="stat-card negative"><p>Gastos</p><strong>{reviewAmount(current, current.expenseMinor)}</strong><span>{previousAmount(previous.expenseMinor)}</span></article>
+      <article className={'stat-card ' + (current.savingsMinor >= 0 ? 'positive' : 'negative')}><p>Ahorro neto</p><strong>{reviewAmount(current, current.savingsMinor)}</strong><span>Tasa de ahorro: {savingsRate}</span></article>
     </div>
 
     <div className="two-column periodic-review-secondary">
@@ -274,12 +291,12 @@ function ReviewFinancialSummary({ payload }: { payload: ReviewPayload }) {
           {goalProjections.map((goal) => <div className="detail-line" key={goal.findingId}><span>{goal.title}<small>{goal.targetDate ? 'Fecha objetivo: ' + formatCivilDate(goal.targetDate) : 'Proyección estimada'}</small></span><strong>{goal.projectedProgressPercent === null ? 'No disponible' : new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(goal.projectedProgressPercent) + ' %'}</strong></div>)}
         </div> : null}
         <div className="detail-line"><span>Compromisos y recurrencias próximos</span><strong>{upcoming}</strong></div>
-        <div className="detail-line"><span>Importe de salidas sin categoría</span><strong>{formatMoney(unclassified, payload.currency)}</strong></div>
+        <div className="detail-line"><span>Importe de salidas sin categoría</span><strong>{reviewAmount(current, current.uncategorizedOutflowMinor)}</strong></div>
         <div className="detail-line"><span>Movimientos sin conversión</span><strong>{payload.summary.unconvertedTransactionCount}</strong></div>
       </article>
       <article className="panel"><div className="panel-heading"><div><h3>Periodo anterior equivalente</h3></div></div>
         <p className="setting-hint">{dateRange(payload.comparison.period.startDate, payload.comparison.period.endDate)}</p>
-        <ReviewDeltas payload={payload} />
+        <ReviewDeltas payload={payload} coverage={coverage} />
         <div className="divider" />
         <h4>Última revisión comparable</h4>
         {payload.comparisonToPreviousReview ? <>

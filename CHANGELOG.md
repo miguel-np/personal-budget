@@ -21,6 +21,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- La revisión financiera distingue la falta de datos de un importe cero y omite la variación cuando no hay cobertura comparable.
 - Al salir del Asistente, la aplicación deja de esperar una respuesta pendiente de OpenAI, sin reenviar la consulta.
 - El Asistente indica cuánto esperar cuando se alcanza el límite local de consultas a OpenAI y se conoce la espera.
 - El Asistente permite volver a comprobar Ollama sin recargar la página ni perder la pregunta escrita.
