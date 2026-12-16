@@ -183,3 +183,66 @@ test('opens the selected monthly review without generating it automatically', as
   await expect(page.getByRole('heading', { name: 'Revisión mensual', exact: true })).toBeVisible();
   expect(reviews).toMatchObject([{ periodType: 'monthly', anchorDate: '2026-11-01' }]);
 });
+
+test('shows only verified recorded spending when the other month has no activity', async ({ page }) => {
+  const cases = [
+    { current: 26000, prior: null, key: 'Mes elegido', amount: /^Gasto neto registrado: 260,00\s*€$/u },
+    { current: null, prior: 26000, key: 'Mes anterior', amount: /^Gasto neto registrado: 260,00\s*€$/u },
+    { current: 0, prior: null, key: 'Mes elegido', amount: /^Gasto neto registrado: 0,00\s*€$/u },
+    { current: 26000, prior: null, otherScope: true },
+    { current: 26000, prior: null, otherCurrency: true },
+    { current: 26000, prior: null, unconverted: 1 },
+    { current: null, prior: null },
+    { current: 26000, prior: null, activity: 1.5 },
+    { current: Number.MAX_SAFE_INTEGER + 1, prior: null },
+  ];
+  let scenario = cases[0]!;
+  const calls: string[] = [];
+  await page.route(query, async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const startDate = params.get('startDate');
+    const endDate = params.get('endDate');
+    if (endDate?.endsWith('-12')) calls.push(route.request().method() + ':' + startDate);
+    const isCurrent = startDate === '2027-03-01';
+    const value = isCurrent ? scenario.current : scenario.prior;
+    return route.fulfill({ json: { data: {
+      startDate, endDate, currency: !isCurrent && scenario.otherCurrency ? 'USD' : 'EUR',
+      expenseMinor: value ?? 0, transactionCount: value === null ? 0 : scenario.activity ?? 6,
+      unconvertedTransactionCount: isCurrent ? scenario.unconverted ?? 0 : 0,
+      accountScope: { accountIds: [!isCurrent && scenario.otherScope ? 'different' : 'synthetic'], label: 'Cuentas sintéticas' },
+      expensesByCategory: [],
+    } } });
+  });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/assistant');
+  const guide = page.getByRole('region', { name: '¿En qué cambió mi gasto?' });
+  const result = guide.locator('.assistant-spending-result');
+  const amount = result.getByText(/^Gasto neto registrado:/u);
+  const empty = result.getByText('Sin ingresos ni gastos registrados', { exact: true });
+  for (const candidate of cases) {
+    scenario = candidate;
+    calls.splice(0);
+    await guide.getByRole('button', { name: 'Comparar gasto' }).press('Enter');
+    await expect(result.getByRole('heading', { name: 'No se puede comparar el gasto' })).toBeFocused();
+    if (candidate.amount) {
+      const row = result.locator('.assistant-stats > div').filter({ has: page.getByText(new RegExp('^' + candidate.key)) });
+      await expect(row.getByText(/^Gasto neto registrado:/u)).toHaveText(candidate.amount);
+      await expect(amount).toHaveCount(1);
+      await expect(empty).toHaveCount(1);
+      await expect(row.getByText('Sin ingresos ni gastos registrados', { exact: true })).toHaveCount(0);
+      for (const theme of ['light', 'dark'] as const) {
+        await page.emulateMedia({ colorScheme: theme });
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+        await amount.evaluate((element) => element.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        await expect(amount).toBeInViewport({ ratio: 0.99 });
+        await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+      }
+    } else {
+      await expect(amount).toHaveCount(0);
+      await expect(empty).toHaveCount(0);
+    }
+    await expect(result.getByText('Categorías que más cambiaron', { exact: true })).toHaveCount(0);
+    expect(calls.sort()).toEqual(['GET:2027-02-01', 'GET:2027-03-01']);
+  }
+});
