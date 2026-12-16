@@ -100,3 +100,69 @@ test('does not focus the small-expense section on a normal summary visit or inva
     await expect(heading).not.toBeFocused();
   }
 });
+
+test('opens category movements for the observed dates without narrowing the account scope or leaking search terms', async ({ page, request }) => {
+  const accountIds = ['synthetic-account-1'];
+  await request.put('http://127.0.0.1:3000/api/v1/preferences/accounts', { data: { mode: 'selected', accountIds } });
+  await page.setViewportSize({ width: 320, height: 640 });
+  const calls: string[] = [];
+  let recurringReads = 0;
+  page.on('request', (req) => {
+    const url = new URL(req.url());
+    if (url.pathname.startsWith('/api/v1/') && (req.method() !== 'GET' || url.pathname === '/api/v1/assistant/chat')) calls.push(req.url());
+    if (url.pathname === '/api/v1/insights/recurring') recurringReads += 1;
+  });
+  const observed = {
+    payee: 'mercado', payeeVariants: ['Mercado sintético'], accountId: accountIds[0], categoryId: 'synthetic-food',
+    currencyCode: 'EUR', occurrenceCount: 3, firstDate: '2026-12-03', lastDate: '2027-02-03',
+    dates: ['2026-12-03', '2027-01-03', '2027-02-03'], meanAbsoluteAmountMinor: 2300,
+    estimatedIntervalDays: 31, refundsExcluded: 0,
+  };
+  await page.route('**/api/v1/insights/recurring?*', (route) => route.fulfill({ json: {
+    data: [
+      observed,
+      { ...observed, categoryId: null, currencyCode: 'GBP' },
+      { ...observed, categoryId: 'synthetic-restaurants', firstDate: '2026-09-01' },
+      { ...observed, categoryId: 99 },
+    ],
+    sourceRecords: 9, accountScope: { label: 'Cuentas seleccionadas: Cuenta sintética', accountIds, accountNames: ['Cuenta prueba'] },
+  } }));
+  await page.goto('/assistant');
+  const panel = page.getByRole('region', { name: 'Revisar cargos recurrentes' });
+  await panel.getByRole('button', { name: 'Buscar posibles recurrencias' }).press('Enter');
+  const disclosures = panel.getByText('Ver fechas de Mercado sintético', { exact: true });
+  await expect(disclosures).toHaveCount(4);
+  for (const summary of await disclosures.all()) await summary.press('Enter');
+  const link = panel.getByRole('link', { name: /^Ver movimientos de la categoría/u });
+  const filters = '/movements?startDate=2026-12-03&endDate=2027-02-03&categoryId=synthetic-food';
+  await expect(link).toHaveAccessibleName('Ver movimientos de la categoría · Mercado sintético · Cuenta prueba · EUR');
+  await expect(link).toHaveAttribute('href', filters);
+  await expect(panel).toContainText('Pueden aparecer otros movimientos; no se filtra por comercio ni divisa.');
+  await expect(panel.getByRole('link', { name: 'Ver todos los movimientos del periodo' }))
+    .toHaveAttribute('href', '/movements?startDate=2026-10-01&endDate=2027-03-12');
+  await disclosures.first().focus();
+  await page.keyboard.press('Tab');
+  await expect(link).toBeFocused();
+  for (const theme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: theme });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+  const movements = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === '/api/v1/transactions');
+  await page.keyboard.press('Enter');
+  const response = await movements;
+  expect(response.ok()).toBe(true);
+  await expect(page).toHaveURL(filters);
+  const params = new URL(response.url()).searchParams;
+  expect(params.get('startDate')).toBe('2026-12-03');
+  expect(params.get('endDate')).toBe('2027-02-03');
+  expect(params.get('categoryId')).toBe('synthetic-food');
+  expect(params.has('accountId')).toBe(false);
+  expect(params.has('search')).toBe(false);
+  const { data } = await response.json() as { data: { account: string; category: string }[] };
+  expect(data.length).toBeGreaterThan(0);
+  expect(data.every((entry) => entry.account === 'synthetic-account-1' && entry.category === 'synthetic-food')).toBe(true);
+  await expect(page.getByRole('heading', { name: 'Movimientos', level: 1 })).toBeFocused();
+  expect(recurringReads).toBe(1);
+  expect(calls).toEqual([]);
+});

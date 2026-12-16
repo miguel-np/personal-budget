@@ -8,6 +8,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - El comparador del IPC permite contrastar dos periodos completos de doce meses y usar el índice oficial de electricidad de la vivienda principal, además del de alimentación. Si faltan índices, puede sugerir un mes anterior con cobertura oficial sin consultar de nuevo ni autorizar por ti.
 
 ### Añadido
+- Los posibles cargos recurrentes enlazan a los movimientos de su categoría entre el primer y el último cargo observado, cuando están disponibles.
 - Las propuestas de ajuste del Asistente enlazan a los movimientos de la categoría durante el periodo del diagnóstico.
 - La comparación de gasto del Asistente distingue los periodos elegidos de las primeras y últimas fechas con movimientos registrados.
 - La comparación de gasto del Asistente permite abrir los movimientos de una categoría en el mes en que registró más gasto.
