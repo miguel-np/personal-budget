@@ -60,3 +60,12 @@ Publicados con `prompts/list` y `prompts/get` solo cuando todas sus herramientas
 ## Privacidad
 
 El asistente Ollama integrado en la aplicación sigue sin herramientas. Estas capacidades solo están disponibles para un cliente MCP externo que el usuario conecte expresamente. Los resultados se entregan a ese cliente y modelo cuando invoca una herramienta; el transporte local no garantiza que un modelo remoto procese la información localmente. Consulta [Privacidad](privacy.md) y [ADR-0003](decisions/0003-mcp-permissions.md).
+
+## Asistente de clientes stdio
+
+1. Desde la raíz ejecuta `npm run mcp:clients -- setup`. Asigna un alias distinto a cada cliente. Revisa el catálogo y la tabla anterior. Intro deja el perfil sin acceso.
+2. Confirma la selección y copia el objeto JSON en la entrada del servidor en tu cliente. Usa solo clientes locales de confianza. El cliente puede reenviar las respuestas a su proveedor.
+3. Con la API local iniciada, comprueba `tools/list` y `prompts/list`. Para reproducir la configuración sin asistente usa `npm run mcp:clients -- configure escritorio get_net_worth_summary`. Solo aparecerán esa herramienta y el prompt `wealth_review`.
+4. Usa `npm run mcp:clients -- status` para consultar la validez de la configuración, permisos, presencia reciente (tres segundos) y última llamada del perfil. Usa `npm run mcp:clients -- revoke escritorio` para invalidar el lanzamiento y desconectar los procesos en aproximadamente un segundo. Reconfigurar también invalida los comandos anteriores. Sustituye el comando del cliente para reconectar.
+
+El modo gestionado usa el perfil en lugar de la lista del entorno. Guarda permisos y última actividad en `~/.personal-budget/mcp-clients`, sin argumentos ni respuestas. Usa un perfil por proceso, pues sesiones simultáneas comparten el indicador de actividad. El alias identifica una configuración, no autentica procesos del mismo usuario. Quien pueda ejecutar programas locales también puede iniciar el servidor clásico, editar perfiles o consultar directamente la API. Revocar no recupera datos entregados.
