@@ -66,6 +66,20 @@ export async function discover(send: Send) {
 }
 
 type Profile = { revision:string, url:string, enabled:boolean, secret?:string, tools:Tool[], grants:string[] };
+type DiscoveryApproval = (preview: { alias: string; url: string; operation: 'discover'; bearer: true }) => Promise<boolean>;
+type ToolCall = {name:string, args:unknown, approve:(preview:object)=>Promise<boolean>};
+
+async function approveOperation(alias: string, profile: Profile, tool: Tool | undefined,
+ call: ToolCall | undefined, approveDiscovery: DiscoveryApproval | undefined) {
+ if (call) {
+  if (!profile.enabled || !tool?.supported || !profile.grants.includes(tool.name) || call.args === undefined) throw Error('Denied');
+  validate(tool.inputSchema, call.args);
+  if (!await call.approve({alias, url:profile.url, tool:tool.name, purpose:tool.description,
+   publicArguments:call.args, bearer:!!profile.secret})) throw Error('Cancelled');
+ } else if (profile.secret && !await approveDiscovery?.({alias, url:profile.url, operation:'discover', bearer:true})) {
+  throw Error('Cancelled');
+ }
+}
 export class Registry {
  private db: DatabaseSync;
  constructor(path: string) {
@@ -123,9 +137,7 @@ export class Registry {
   this.update(alias,before,profile);
   this.log(alias,action, action === 'grant' || action === 'revoke' ? name : '');
  }
- async run(alias:string, signal:AbortSignal, call?:{
-  name:string, args:unknown, approve:(preview:object)=>Promise<boolean>
- }, transport = connect) {
+ async run(alias:string, signal:AbortSignal, call?:ToolCall, transport = connect, approveDiscovery?: DiscoveryApproval) {
   const profile = this.get(alias);
   const before = JSON.stringify(profile);
   const owner = randomUUID();
@@ -135,12 +147,7 @@ export class Registry {
   };
   const tool = profile.tools.find(t => t.name === call?.name);
   try {
-   if (call) {
-    if (!profile.enabled || !tool?.supported || !profile.grants.includes(tool.name) || call.args === undefined) throw Error('Denied');
-    validate(tool.inputSchema, call.args);
-    if (!await call.approve({alias, url:profile.url, tool:tool.name, purpose:tool.description,
-     publicArguments:call.args, bearer:!!profile.secret})) throw Error('Cancelled');
-   }
+   await approveOperation(alias, profile, tool, call, approveDiscovery);
    current();
    const token = profile.secret ? process.env[profile.secret] : undefined;
    if (profile.secret && (!token || token.length > 2048)) throw Error('Secret');

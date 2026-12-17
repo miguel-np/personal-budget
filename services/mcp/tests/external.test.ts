@@ -89,7 +89,12 @@ it('rechecks authorization after approval and supports cancellation, token rotat
  await expect(registry.run('public',signal,undefined,transport())).rejects.toThrow();
  vi.stubEnv(key,'hidden-token');
  const spy = vi.fn(transport());
- await registry.run('public',signal,undefined,spy);
+ await expect(registry.run('public',signal,undefined,spy)).rejects.toThrow();
+ const decline = vi.fn(async () => false);
+ await expect(registry.run('public',signal,undefined,spy,decline)).rejects.toThrow();
+ expect(decline).toHaveBeenCalledWith({alias:'public',url,operation:'discover',bearer:true});
+ expect(spy).not.toHaveBeenCalled();
+ await registry.run('public',signal,undefined,spy,async () => true);
  expect(spy).toHaveBeenCalledWith(url,'hidden-token',expect.any(AbortSignal));
  expect(JSON.stringify(registry.audit())).not.toContain('hidden-token');
  registry.change('public','rotate');

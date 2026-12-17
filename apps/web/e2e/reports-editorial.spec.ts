@@ -172,7 +172,7 @@ test('report identifies an open calendar interval without changing selected date
   await expect(preview.getByText(note)).toHaveCount(0);
 });
 
-test('opening a finding in Reports preserves its dates on reload and direct navigation', async ({ context, page, request }) => {
+test('opening a finding in Reports preserves its dates across browser history and reload', async ({ context, page, request }) => {
   const instant = new Date('2026-12-14T12:00:00Z');
   await page.setViewportSize({ width: 320, height: 640 });
   await page.clock.setFixedTime(instant);
@@ -197,7 +197,9 @@ test('opening a finding in Reports preserves its dates on reload and direct navi
   const reportContext = page.locator('.report-context');
   await expect(reportContext).toContainText('1 dic 2026 a 31 dic 2026');
 
-  await page.goto('/review');
+  await page.goto('/reports?startDate=2026-04-01&endDate=2026-04-30');
+  await expect(reportContext).toContainText('1 abr 2026 a 30 abr 2026');
+  await page.getByRole('link', { name: 'Revisión financiera', exact: true }).click();
   await page.getByLabel('Fecha de referencia de la revisión').fill('2026-05-18');
   await page.getByRole('button', { name: 'Iniciar revisión' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Revisión mensual', exact: true })).toBeFocused();
@@ -206,6 +208,17 @@ test('opening a finding in Reports preserves its dates on reload and direct navi
   const dateLabels = ['1 may 2026 a 31 may 2026', '31 mar 2026 a 30 abr 2026'];
   const expectedScope = 'Cuentas seleccionadas: Cuenta sintética · EUR';
   await expect(reportContext.locator('dd')).toHaveText([...dateLabels, expectedScope]);
+
+  await page.goBack();
+  await expect(page).toHaveURL(/\/review$/u);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/reports\?startDate=2026-04-01&endDate=2026-04-30$/u);
+  await expect(reportContext.locator('dd').first()).toHaveText('1 abr 2026 a 30 abr 2026');
+  await page.goForward();
+  await expect(page).toHaveURL(/\/review$/u);
+  await page.goForward();
+  await expect(reportContext.locator('dd')).toHaveText([...dateLabels, expectedScope]);
+
   await page.reload();
   await expect(reportContext.locator('dd')).toHaveText([...dateLabels, expectedScope]);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);

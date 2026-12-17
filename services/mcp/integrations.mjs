@@ -45,7 +45,17 @@ async function manage(registry) {
    return;
   case 'audit': show(registry.audit()); return;
   case 'register': registry.register(alias,value); break;
-  case 'test': await registry.run(alias,signal); break;
+  case 'test':
+   await registry.run(alias, signal, undefined, undefined, async preview => {
+    if (!process.stdin.isTTY || !process.stdout.isTTY) return false;
+    console.log('La prueba contacta al servidor y usa una credencial Bearer, aunque el perfil esté deshabilitado.');
+    show(preview);
+    const ui = createInterface({input:process.stdin, output:process.stdout});
+    ui.once('SIGINT', () => controller.abort());
+    try { return await ui.question('Para autorizar esta prueba escribe PROBAR: ', {signal}) === 'PROBAR'; }
+    finally { ui.close(); }
+   });
+   break;
   case 'call': await call(registry,alias,value); return;
   case 'remove': registry.change(alias,action); return;
   case 'enable': case 'disable': case 'rotate': case 'anonymous': case 'grant': case 'revoke':

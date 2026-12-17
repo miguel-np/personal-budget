@@ -52,7 +52,7 @@ Este inventario facilita encontrar la documentación versionada. La ruta de entr
 
 - docs/local-ai.md — Ollama, contexto, privacidad y límites.
 - docs/web-search.md — borradores multiproveedor, consentimiento, SearXNG, fuentes oficiales y aceptación aislada.
-- docs/mcp.md — servidor MCP stdio: 12 herramientas de solo consulta, 5 prompts, límites y validación.
+- docs/mcp.md — perfiles de clientes y servidor MCP stdio: 12 herramientas de solo consulta, 5 prompts, límites y validación.
 - docs/ai-workflows.md — workflows MCP y seis Skills de IA (`.agents/skills/`), con parámetros y reglas de uso.
 - docs/legal-tax-corpus.md — corpus de regresión jurídico-fiscal.
 
