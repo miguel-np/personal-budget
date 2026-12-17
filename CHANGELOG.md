@@ -5,6 +5,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Añadido
+- El asistente local puede seleccionar operaciones en un primer turno y elegir referencias de evidencia en el segundo. La respuesta muestra solo cifras calculadas por la aplicación.
 - El selector de Ollama permite elegir entre varios modelos locales configurados y muestra cuáles detecta Ollama.
 - La base interna del análisis privado limita lecturas y turnos al ámbito autorizado y comprueba el destino antes de cada turno.
 - MCP permite configurar perfiles de clientes stdio, consultar actividad y revocar sesiones desde la terminal.

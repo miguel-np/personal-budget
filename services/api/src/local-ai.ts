@@ -149,7 +149,7 @@ export class LocalAiClient {
   public inferProviderGeneration(
     prompt: BoundedPrompt, key: string, signal: AbortSignal | undefined, instructions: string, maxOutputTokens: number,
   ): Promise<string> {
-    return this.infer(prompt, key, signal, instructions, maxOutputTokens, prompt.question === 'public-search-draft' ? 'search-draft' : 'narrative');
+    return this.infer(prompt, key, signal, instructions, maxOutputTokens, prompt.question === 'financial-explanation' && instructions.startsWith('Devuelve únicamente JSON') ? 'json' : prompt.question === 'public-search-draft' ? 'search-draft' : 'narrative');
   }
 
 

@@ -1,3 +1,4 @@
+import { runAnalysis } from './analysis-runtime.js';
 import { draftSearchQuery } from './search-query-draft.js';
 import { compatibleProviderId } from './compatible-config.js';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
@@ -53,6 +54,7 @@ export interface AssistantRoutesDependencies {
 }
 
 const LocalAssistantRequestSchema = z.object({
+  analysis: z.literal(true).optional(),
   provider: z.literal('ollama'),
   model: z.string().trim().min(1).max(128),
   question: z.string().trim().min(1).max(2_000),
@@ -274,6 +276,7 @@ async function handleLocalAssistant(
   if (status.models.length ? !status.models.some(item => item.id === query.model && item.status === 'available') : query.model !== status.model) {
     return reply.code(400).send({ error: { code: 'AI_MODEL_NOT_ALLOWED', message: 'El modelo local seleccionado no coincide con el modelo configurado.' } });
   }
+  if (query.analysis) return runAnalysis(query, dependencies, signal);
   const { context, summary, comparison, comparisonUnavailable, accountScope } = await buildLocalAssistantContext(query, dependencies);
   const execution = await dependencies.aiProviderRegistry.runTask('ollama', { task: 'financial-assistant', model: query.model, context }, signal);
   const answer = execution.text;
