@@ -5,6 +5,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Añadido
+- Se pueden revisar planes públicos de OpenAI y aplicar sus operaciones a los datos locales con confirmación separada.
 - El Asistente muestra de qué cuentas y periodos salen las cifras y permite cancelar la consulta en curso.
 - El asistente local puede seleccionar operaciones en un primer turno y elegir referencias de evidencia en el segundo. La respuesta muestra solo cifras calculadas por la aplicación.
 - El selector de Ollama permite elegir entre varios modelos locales configurados y muestra cuáles detecta Ollama.

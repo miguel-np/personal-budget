@@ -149,3 +149,13 @@
 
 .assistant-provider-recheck { margin-block-end: .75rem; }
 .assistant-provider-recheck [aria-disabled="true"] { opacity: .68; cursor: progress; }
+
+.assistant-hybrid fieldset { min-inline-size: 0; }
+.assistant-hybrid :is(legend, dd, li, pre) { overflow-wrap: anywhere; }
+.assistant-hybrid .assistant-scope-preview {
+  display: grid;
+  gap: var(--space-2, .5rem);
+}
+.assistant-hybrid .assistant-scope-preview dt { font-weight: 600; }
+.assistant-hybrid .assistant-scope-preview dd { margin-inline-start: 0; }
+.assistant-hybrid > [role="status"]:empty { margin: 0; }

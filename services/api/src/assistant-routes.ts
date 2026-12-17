@@ -1,3 +1,4 @@
+import { registerHybrid } from './hybrid-analysis.js';
 import { runAnalysis } from './analysis-runtime.js';
 import { draftSearchQuery } from './search-query-draft.js';
 import { compatibleProviderId } from './compatible-config.js';
@@ -326,6 +327,7 @@ function handleAssistantError(
 }
 
 export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependencies> = async (app, dependencies) => {
+  registerHybrid(app, dependencies);
   const {
     config,
     aiProviderRegistry,
