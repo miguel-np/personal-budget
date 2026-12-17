@@ -148,3 +148,33 @@ it('lists additional local models independently and rejects unknown selections',
     model: 'unknown', purpose: 'public-general-assistant', instructions: 'test', segments: [], maxOutputTokens: 10,
   })).toThrow(AiProviderUnavailableError);
 });
+
+it.each([200, 503])('dispatches the selected Ollama alternative exactly once without fallback (HTTP %i)', async (statusCode) => {
+  const { LocalAiClient } = await import('../src/local-ai.js');
+  const { OllamaProviderAdapter } = await import('../src/ai-provider-registry.js');
+  const sent: { model: string; url: string }[] = [];
+  const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+    const url = String(input);
+    if (url === 'http://127.0.0.1:11434/api/tags') return Response.json({ models: [{ name: 'one' }, { name: 'two' }] });
+    if (url !== 'http://127.0.0.1:11434/api/chat' || init?.method !== 'POST' || typeof init.body !== 'string') {
+      throw new Error('Unexpected mocked request.');
+    }
+    const { model } = JSON.parse(init.body) as { model: string };
+    sent.push({ model, url });
+    return Response.json({ message: { content: 'Respuesta sintética.' } }, { status: statusCode });
+  });
+  const primary = new LocalAiClient({ enabled: true, baseURL: 'http://127.0.0.1:11434', model: 'one',
+    timeoutMs: 1_000, maxContextChars: 2_000 }, fetcher);
+  const remote = adapter('openai');
+  const registry = new AiProviderRegistry([new OllamaProviderAdapter(primary, {}, ['two']), remote]);
+  const result = registry.runTask('ollama', { task: 'financial-assistant', model: 'two', context: {
+    question: 'Explica el gasto sintético.',
+    summary: { currency: 'EUR', startDate: '2026-01-01', endDate: '2026-01-31', incomeMinor: 0, expenseMinor: 0,
+      savingsMinor: 0, savingsRatePercent: null, transactionCount: 0, excludedTransferCount: 0, unconvertedTransactionCount: 0, warnings: [] },
+    expensesByCategory: [],
+  } });
+  if (statusCode === 200) await expect(result).resolves.toMatchObject({ task: 'financial-assistant', text: 'Respuesta sintética.' });
+  else await expect(result).rejects.toThrow();
+  expect(sent).toEqual([{ model: 'two', url: 'http://127.0.0.1:11434/api/chat' }]);
+  expect(remote.generateText).not.toHaveBeenCalled();
+});

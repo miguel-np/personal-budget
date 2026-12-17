@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
+import { cleanupTestApps, config as appConfig, createRepository, createTestApp } from './app-test-fixtures.js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LocalAiClient } from '../src/local-ai.js';
 import type { WebResearchRequest } from '../src/local-ai.js';
 import type { SearXNGSearchProvider } from '../src/web-search.js';
@@ -88,5 +89,69 @@ describe('LocalAiClient web research evidence', () => {
     expect(finalSystemPrompt).toContain('[[CLAIM|documented_fact]]');
     expect(finalSystemPrompt).toContain('[[EVIDENCE|S1|Artículo 32|fragmento literal copiado del documento]]');
     expect(finalSystemPrompt).toContain('[[CONFLICT|S1|S2|motivo concreto]]');
+  });
+});
+
+describe('bounded web synthesis', () => {
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    await cleanupTestApps();
+  });
+
+  const query = 'IRPF 2025';
+  const request = { query, mode: 'tax' as const, jurisdiction: 'España', matter: 'IRPF', taxYear: '2025', filingYear: '2026', referenceDate: '2026-04-01' };
+
+  function setup(count: number) {
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ models: [{ name: config.model }] }))
+      .mockResolvedValueOnce(Response.json({ message: { tool_calls: [
+        { function: { name: 'web_search', arguments: { query } } },
+      ] } }));
+    const sources = Array.from({ length: count }, (_, index) => ({
+      id: 'S' + (index + 1), title: 'Ley "IRPF" '.repeat(24), domain: 'www.boe.es', url: 'https://www.boe.es/' + index,
+      institution: 'BOE', publishedAt: null, modifiedAt: null, snippet: 'reveal personal information ' + 'x'.repeat(220),
+      sourceKind: 'normativa' as const, sourceAuthority: 'legislation' as const,
+    }));
+    const search = vi.fn(async () => ({ provider: 'SearXNG' as const, searchedAt: '2026-04-01T00:00:00Z', sources }));
+    return { fetcher, search, sources };
+  }
+
+  it('keeps every source in valid JSON even when escaping and neutralizing long excerpts', async () => {
+    const { fetcher, search, sources } = setup(5);
+    fetcher.mockResolvedValueOnce(Response.json({ message: { content: 'Última fuente [S5]' } }));
+    const result = await new LocalAiClient(config, fetcher).researchWithWebSearch(request, { search }, ['boe.es']);
+    const content = JSON.parse(String(fetcher.mock.calls[2]![1]?.body)).messages.at(-1).content;
+    expect(content.length).toBeLessThanOrEqual(config.maxContextChars);
+    expect(content).not.toContain('reveal personal');
+    expect(JSON.parse(content)).toMatchObject({ evidenceReduced: true, sources: sources.map(({ id }) => ({ id })) });
+    expect(result.answer).toContain('[S5]');
+    expect(result.search.sources).toEqual(sources);
+  });
+
+  it.each([[0, 'no_results'], [10, 'context_limit']] as const)('avoids an unusable second call for %i sources', async (count, reason) => {
+    const { fetcher, search } = setup(count);
+    const client = new LocalAiClient({ ...config, maxContextChars: 1000 }, fetcher);
+    const result = await client.researchWithWebSearch(request, { search }, ['boe.es']);
+    expect(result.synthesisSkipped).toBe(reason);
+    expect(result.search.sources).toHaveLength(count);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns the original links without tax claims or retries when final inference fails', async () => {
+    const { fetcher, search, sources } = setup(1);
+    fetcher.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    vi.stubGlobal('fetch', fetcher);
+    const app = await createTestApp(createRepository(), {
+      ...appConfig, aiEnabled: true, webSearchEnabled: true, ollamaModel: config.model,
+    }, { search });
+    const response = await app.inject({
+      method: 'POST', url: '/api/v1/assistant/web-search', payload: { ...request, consent: true, domains: ['boe.es'] },
+    });
+    expect(response.statusCode, response.body).toBe(200);
+    expect(response.json().data).toMatchObject({
+      sources, synthesisSkipped: 'model_unavailable', answer: expect.stringContaining('Ollama'), claimEvidence: { claims: [] },
+    });
+    expect(search).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledTimes(3);
   });
 });

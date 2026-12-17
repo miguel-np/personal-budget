@@ -35,7 +35,7 @@ async function api(path, options = {}) {
  const method = options.method ?? 'GET';
  const headers = { Accept: 'application/json' };
  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
- const r=await fetch(u,{method,headers,body:options.body === undefined ? undefined : JSON.stringify(options.body),signal:AbortSignal.timeout(TIMEOUT)});
+ const r=await fetch(u,{method,headers,redirect:'error',body:options.body === undefined ? undefined : JSON.stringify(options.body),signal:AbortSignal.timeout(TIMEOUT)});
  if(!r.ok) {
   await r.body?.cancel().catch(() => undefined);
   throw Error('Local finance API request failed.');
