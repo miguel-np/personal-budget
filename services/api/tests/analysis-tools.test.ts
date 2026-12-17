@@ -8,7 +8,7 @@ const summary = Object.freeze({
   expenseMinor: 125, incomeMinor: 200, savingsMinor: 75, transactionCount: 1,
 });
 const previous = { ...summary, startDate: '2026-01-01', endDate: '2026-01-31', expenseMinor: 100 };
-const plan = { operations: analysisOperations };
+const plan = { operations: analysisOperations.slice(0, 4) };
 
 it('projects only selected metrics and compares amounts in minor units', () => {
   expect(executeAnalysisPlan(plan, summary, previous, today).metrics).toEqual([
@@ -28,4 +28,21 @@ it('rejects duplicate, excessive, unknown and parameterized operations', () => {
     { operations: ['write'] }, { operations: [...analysisOperations, 'trend'] }, { operations: [] }]) {
     expect(() => executeAnalysisPlan(input, summary, previous, today)).toThrow();
   }
+});
+
+it('bounds category output and runs deterministic signals without passing account names', () => {
+  const source = {
+    accountScope: { mode: 'all' as const, label: 'private-marker', accountIds: ['a'], accountNames: ['private-marker'] },
+    transactions: [{ id: 'one', account: 'a', amount: -125, date: '2026-02-02', currencyCode: 'EUR' }],
+    categories: [],
+  };
+  const expensesByCategory = Array.from({ length: 11 }, (_, i) => ({
+    categoryName: String(i), categoryId: String(i), amountMinor: 10, transactionCount: 1,
+  }));
+  const result = executeAnalysisPlan({ operations: analysisOperations.slice(4) },
+    { ...summary, expensesByCategory }, undefined, today, source);
+  expect(result.metrics).toMatchObject([
+    { omitted: 1 }, { candidateCount: 0 }, { possibleFindingCount: 0 }, { monthlyNetMinor: -125 },
+  ]);
+  expect(JSON.stringify(result)).not.toContain('private-marker');
 });

@@ -3,6 +3,7 @@ import { AnalysisEvidence, type Evidence } from './AnalysisEvidence.js';
 import { localToday, spendingPeriods } from './assistant-spending.js';
 
 const labels = {
+  categories: 'Categorías', recurring: 'Recurrencias', alerts: 'Indicios de cargos repetidos', 'cash-flow': 'Flujo mensual estimado',
   spending: 'Gastos', trend: 'Variación del gasto', 'reduce-spending-10': 'Reducir el gasto un 10 %', summary: 'Resumen',
 };
 interface Recipe { version: 1; operations: (keyof typeof labels)[] }
