@@ -5,6 +5,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Añadido
+- Las preguntas públicas de OpenAI admiten niveles de razonamiento verificados mediante una prueba sintética voluntaria.
 - El análisis incluye gastos por categoría, recurrencias, posibles cargos duplicados y estimación de flujo mensual.
 - Se pueden revisar planes públicos de OpenAI y aplicar sus operaciones a los datos locales con confirmación separada.
 - El Asistente muestra evidencia calculada y permite cancelar la consulta en curso.

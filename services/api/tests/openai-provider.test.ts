@@ -246,3 +246,19 @@ describe('OpenAI Responses provider', () => {
     await expect(provider.generateText(publicRequest)).rejects.toBeInstanceOf(AiProviderUnavailableError);
   });
 });
+
+it('requires a synthetic response confirming the exact effort before use', async () => {
+  const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+    expect(JSON.parse(String(init?.body)).reasoning).toEqual({ effort: 'low' });
+    return Response.json({ ...await modelResponse().json(), reasoning: { effort: 'low' } });
+  });
+  const provider = new OpenAiResponsesProvider(config, fetcher);
+  const request = { ...publicRequest, options: { effort: 'low' as const } };
+  await expect(provider.generateText(request)).rejects.toThrow();
+  expect(fetcher).not.toHaveBeenCalled();
+  await provider.probeEffort(request.model, 'low', new AbortController().signal);
+  expect((await provider.status()).models[0]?.reasoning?.[0]?.effort).toBe('low');
+  await provider.generateText(request);
+  await expect(provider.generateText({ ...request, options: { effort: 'high' } })).rejects.toThrow();
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});

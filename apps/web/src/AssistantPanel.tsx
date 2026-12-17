@@ -1,3 +1,4 @@
+import { ReasoningOptions } from './ReasoningOptions.js';
 import { HybridAnalysis } from './HybridAnalysis.js';
 import { AnalysisEvidence, type Evidence } from './AnalysisEvidence.js';
 import { assistantRequestError } from './assistant-request-error.js';
@@ -324,6 +325,7 @@ function AssistantForm(props: {
           </div>
           {props.provider && props.provider !== 'ollama' ? <p className="assistant-privacy-note">Consulta externa para preguntas públicas. El borrador local no se copia en este campo.</p> : null}
           {props.selectedModel && props.selectedProvider ? <ModelCapabilities provider={props.selectedProvider} model={props.selectedModel} /> : null}
+          {props.provider === 'openai' && <ReasoningOptions ready={props.ready} key={props.model} model={props.model} revoke={() => props.onConfirm(false)} />}
           {props.provider === 'ollama' ? <OllamaGuidance month={props.month} today={props.today} periods={props.periods} onMonthChange={props.onMonthChange} /> : null}
           <label className="field-label">Pregunta
             <textarea value={props.question} onChange={(event) => props.onQuestionChange(event.currentTarget.value)}
@@ -567,6 +569,8 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
     if (!provider || !canSend({ busy, provider, model, ready, question, periods: selectedPeriods, publicDataConfirmed })) return;
     const body = assistantRequestBody(provider, model, question.trim(), selectedPeriods);
     if (!body) return;
+    const effort = new FormData(event.currentTarget).get('effort');
+    if (provider === 'openai' && effort) body.effort = effort;
     if (provider === 'ollama' && new FormData(event.currentTarget).has('analysis')) body.analysis = true;
     const request = { revision: provider === 'ollama' ? scopeRevision : null, controller: new AbortController() };
     activeRequest.current = request;
