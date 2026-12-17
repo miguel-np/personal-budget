@@ -10,9 +10,9 @@ interface Interval { startDate: string; endDate: string }
 export interface AnalysisQuery extends Interval {
   model: string;
   question: string;
-  previousStartDate?: string;
-  previousEndDate?: string;
-  accountId?: string;
+  previousStartDate?: string | undefined;
+  previousEndDate?: string | undefined;
+  accountId?: string | undefined;
 }
 
 export const planInstructions = 'Devuelve únicamente JSON {"operations":["summary"]}. Elige una o varias operaciones sin repetir: summary (ingresos, gastos y ahorro), spending (gasto), trend (variación frente al periodo anterior), reduce-spending-10 (simular reducir el gasto un 10 %). No añadas argumentos.';
