@@ -16,7 +16,7 @@ export interface AnalysisQuery extends Interval {
   accountId?: string | undefined;
 }
 
-export const planInstructions = 'Devuelve únicamente JSON {"operations":["summary"]}. Elige una o varias operaciones sin repetir: summary (ingresos, gastos y ahorro), spending (gasto), trend (variación frente al periodo anterior), reduce-spending-10 (simular reducir el gasto un 10 %). No añadas argumentos.';
+export const planInstructions = 'Devuelve únicamente JSON {"operations":["summary"]}. Elige de una a cuatro operaciones sin repetir: categories (gastos por categoría), recurring (candidatos recurrentes), alerts (posibles duplicados y cargos menores repetidos), cash-flow (estimación mensual), summary (ingresos, gastos y ahorro), spending (gasto), trend (variación frente al periodo anterior), reduce-spending-10 (simular reducir el gasto un 10 %). No añadas argumentos.';
 
 export function parsePlan(text: string) {
   try {
@@ -81,22 +81,30 @@ export async function runAnalysis(
     return run.read('summary', async () => {
       const categories = await deps.repository.listCategories();
       await refresh();
-      const transactions = await deps.transactionsForAccounts(scope.accounts, startDate, endDate, preferences);
+      const rows = await deps.transactionsForAccounts(scope.accounts, startDate, endDate, preferences);
       await refresh();
-      if (transactions.length > 50_000) throw new AiProviderUnavailableError();
-      return calculateSummary(normalizeTransactions(transactions), categories, {
+      if (rows.length > 50_000) throw new AiProviderUnavailableError();
+      const transactions = rows.filter(row => row.date >= startDate && row.date <= endDate);
+      const entries = normalizeTransactions(transactions);
+      const accounts = new Set(grant.accountIds);
+      if (entries.length > 50_000 || entries.some(entry =>
+        !accounts.has(entry.accountId) || entry.date < startDate || entry.date > endDate)) {
+        throw new AiProviderUnavailableError();
+      }
+      const summary = calculateSummary(entries, categories, {
         startDate, endDate, currency: grant.currency, exchangeRates: preferences.exchangeRates,
       });
+      return { summary, source: { transactions, categories, accountScope: scope.metadata } };
     });
   }
   try {
     const provider = confirmed ? undefined : deps.aiProviderRegistry.getForTask('financial-assistant', 'ollama');
     const plan = confirmed?.plan ?? (provider && parsePlan(await run.turn(provider, query.question, planInstructions)));
     if (!plan) throw new AiProviderUnavailableError();
-    const summary = await read(query);
+    const { summary, source } = await read(query);
     const previous = plan.operations.includes('trend') && query.previousStartDate && query.previousEndDate
       ? await read({ startDate: query.previousStartDate, endDate: query.previousEndDate }) : undefined;
-    const evidence = executeAnalysisPlan(plan, summary, previous, new Date().toISOString().slice(0, 10));
+    const evidence = executeAnalysisPlan(plan, summary, previous?.summary, new Date().toISOString().slice(0, 10), source);
     await refresh();
     if (!provider) return { data: { evidence, accountScope: scope.metadata } };
     const proposedAnswer = await run.turn(provider, query.question, answerInstructions, JSON.stringify(evidence));

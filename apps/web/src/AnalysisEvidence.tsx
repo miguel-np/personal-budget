@@ -1,6 +1,7 @@
 import { formatCivilDate, formatMoney } from './finance-format.js';
 
 const labels = {
+  monthlyNetMinor: 'Referencia mensual: ingresos medianos menos gastos medianos (gastos no negativos)',
   incomeMinor: 'Ingresos', expenseMinor: 'Gastos', savingsMinor: 'Ahorro',
   priorExpenseMinor: 'Gasto anterior', expenseChangeMinor: 'Variación del gasto',
   reductionMinor: 'Reducción hipotética del 10 %', simulatedSavingsMinor: 'Ahorro simulado',
@@ -9,6 +10,10 @@ const unavailableLabels: Readonly<Record<string, string | undefined>> = {
   'no-observations': 'El periodo no tiene ingresos o gastos registrados.',
   'incomplete-conversions': 'Hay movimientos pendientes de conversión en el periodo.',
   'unclassified-inflow': 'Hay entradas pendientes de clasificación en el periodo.',
+  'cash-flow-period': 'La referencia mensual necesita meses naturales completos y cerrados.',
+  'cash-flow-empty-months': 'Faltan movimientos en algún mes. No se toma ese mes como cero.',
+  'native-currency-required': 'Este cálculo requiere movimientos en la divisa del informe.',
+  'missing-source': 'No está disponible el detalle necesario.',
   'missing-comparison': 'No hay cifras comparables del periodo anterior.',
 };
 interface Period { startDate: string; endDate: string; temporalStatus: 'open' | 'ended' }
@@ -19,7 +24,9 @@ export interface Evidence {
   currency: string;
   coverage: Coverage;
   previousCoverage?: Coverage;
-  metrics: (Partial<Record<keyof typeof labels, number>> & { operation: string; unavailable?: readonly string[] })[];
+  metrics: (Partial<Record<keyof typeof labels, number>> & { operation: string; unavailable?: readonly string[];
+    candidateCount?: number; possibleFindingCount?: number; warnings?: string[]; omitted?: number;
+    categories?: { label: string; amountMinor: number }[] })[];
 }
 
 function EvidencePeriod({ label, period, coverage }: { label: string; period: Period; coverage?: Coverage | undefined }) {
@@ -37,6 +44,12 @@ export function AnalysisEvidence({ evidence, scope }: { evidence: Evidence; scop
     <EvidencePeriod label="Periodo analizado" period={period} coverage={coverage} />
     {previousPeriod && <EvidencePeriod label="Periodo anterior" period={previousPeriod} coverage={previousCoverage} />}
     {evidence.metrics.map(item => <div key={item.operation}>
+      {item.candidateCount !== undefined && <p>Posibles recurrencias en el periodo: {item.candidateCount}. El historial corto limita la detección.</p>}
+      {item.possibleFindingCount !== undefined && <p>Indicios de duplicados o pequeños cargos repetidos: {item.possibleFindingCount}.</p>}
+      {item.warnings?.map(warning => <p key={warning}>{warning}</p>)}
+      {item.categories && <><h5>Gasto por categoría</h5>
+        <ul>{item.categories.map((row, index) => <li key={index}>{row.label} · {formatMoney(row.amountMinor, evidence.currency)}</li>)}</ul>
+        <p>Categorías omitidas: {item.omitted}</p></>}
       {item.unavailable ? <p>{item.operation === 'trend' ? 'Comparación no disponible.' : 'Cálculo no disponible.'}{' '}
         {item.unavailable.map(reason => Object.hasOwn(unavailableLabels, reason) ? unavailableLabels[reason] : undefined).filter(Boolean).join(' ')}</p> :
         <dl>{(Object.keys(labels) as (keyof typeof labels)[]).map(key => {

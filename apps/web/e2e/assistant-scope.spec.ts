@@ -243,3 +243,24 @@ test('cancelling local analysis returns keyboard focus and clears the one-time c
   expect(requests[1]).not.toHaveProperty('analysis');
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test('a missing monthly reference is not shown as zero or as a balance forecast', async ({ page }) => {
+  await page.route('**/api/v1/assistant/chat', route => route.fulfill({ json: { data: {
+    provider: 'ollama', model: 'local-synthetic',
+    answer: 'No hay evidencia suficiente para responder a esta pregunta.',
+    accountScope: { label: 'Cuenta sintética A' },
+    evidence: {
+      currency: 'EUR', period: { startDate: '2026-12-01', endDate: '2026-12-14', temporalStatus: 'open' },
+      coverage: { nonTransferCount: 2, excludedTransferCount: 0, unconvertedCount: 0 },
+      metrics: [{ operation: 'cash-flow', unavailable: ['cash-flow-period'] }],
+    },
+  } } }));
+  await startChat(page, 'ollama');
+  await page.getByRole('textbox', { name: 'Pregunta', exact: true }).fill('¿Cuál es mi referencia mensual?');
+  await page.getByRole('checkbox', { name: 'Análisis libre en dos turnos' }).check();
+  await page.getByRole('button', { name: 'Consultar en local' }).press('Enter');
+  const evidence = page.getByRole('region', { name: 'Evidencia financiera' });
+  await expect(evidence).toContainText('La referencia mensual necesita meses naturales completos y cerrados.');
+  await expect(evidence).not.toContainText('€');
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});

@@ -1,8 +1,9 @@
+import { additionalMetric, type AnalysisSource } from './analysis-insights.js';
 import { z } from 'zod';
 import type { FinancialSummary } from '@personal-budget/finance-core';
 import { projectLocalFinancialToolResult } from './local-financial-tool-catalog.js';
 
-export const analysisOperations = ['summary', 'spending', 'trend', 'reduce-spending-10'] as const;
+export const analysisOperations = ['summary', 'spending', 'trend', 'reduce-spending-10', 'categories', 'recurring', 'alerts', 'cash-flow'] as const;
 export type AnalysisOperation = typeof analysisOperations[number];
 export const planSchema = z.strictObject({
   operations: z.array(z.enum(analysisOperations)).min(1).max(4)
@@ -27,7 +28,7 @@ function safe(value: number) {
 
 /** Backend snapshots only. No account, period, expression or amount is supplied by the model. */
 export function executeAnalysisPlan(
-  input: unknown, summary: FinancialSummary, previous: FinancialSummary | undefined, today: string,
+  input: unknown, summary: FinancialSummary, previous: FinancialSummary | undefined, today: string, source?: AnalysisSource,
 ) {
   const { operations } = planSchema.parse(input);
   const current = project(summary, today);
@@ -39,6 +40,10 @@ export function executeAnalysisPlan(
     const amounts = current.amounts;
     if (amounts.state !== 'observed') return { operation, unavailable: amounts.reasons };
     switch (operation) {
+      case 'categories':
+      case 'recurring':
+      case 'alerts':
+      case 'cash-flow': return additionalMetric(operation, summary, source, today);
       case 'summary': return { operation, incomeMinor: amounts.incomeMinor, savingsMinor: amounts.savingsMinor,
         expenseMinor: amounts.expenseMinor };
       case 'spending': return { operation, expenseMinor: amounts.expenseMinor };

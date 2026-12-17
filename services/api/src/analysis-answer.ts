@@ -27,16 +27,26 @@ export function validatedAnalysisAnswer(text: string, evidence: Evidence): strin
   const money = new Intl.NumberFormat('es-ES', { style: 'currency', currency: evidence.currency, maximumFractionDigits: 2 });
   const amount = (minor: number) => money.format(minor / 100);
   return selected.map(metric => {
-    if (metric?.incomeMinor !== undefined && metric.savingsMinor !== undefined && metric.expenseMinor !== undefined) {
+    if (!metric) return abstention;
+    if ('incomeMinor' in metric && metric.incomeMinor !== undefined) {
       return 'Ingresos registrados: ' + amount(metric.incomeMinor) + '. Gasto neto registrado: ' +
         amount(metric.expenseMinor) + '. Ahorro neto: ' + amount(metric.savingsMinor) + '.';
     }
-    if (metric?.expenseMinor !== undefined) return 'Gasto neto registrado: ' + amount(metric.expenseMinor) + '.';
-    if (metric?.expenseChangeMinor !== undefined) return 'Diferencia de gasto neto entre las fechas analizadas: ' + amount(metric.expenseChangeMinor) + '.';
-    if (metric?.reductionMinor !== undefined && metric.simulatedSavingsMinor !== undefined) {
+    if ('expenseMinor' in metric && metric.expenseMinor !== undefined) return 'Gasto neto registrado: ' + amount(metric.expenseMinor) + '.';
+    if ('expenseChangeMinor' in metric && metric.expenseChangeMinor !== undefined) {
+      return 'Diferencia de gasto neto entre las fechas analizadas: ' + amount(metric.expenseChangeMinor) + '.';
+    }
+    if ('reductionMinor' in metric && metric.reductionMinor !== undefined) {
       return 'Simulación sin cambios guardados: con un gasto ' + amount(metric.reductionMinor) +
         ' menor, el ahorro neto habría sido de ' + amount(metric.simulatedSavingsMinor) + '.';
     }
+    if ('categories' in metric && metric.categories) return metric.categories.length
+      ? 'El detalle muestra el gasto de ' + metric.categories.length + ' categorías.'
+      : 'No hay categorías de gasto para mostrar.';
+    if ('candidateCount' in metric && metric.candidateCount !== undefined) return 'Patrones recurrentes candidatos: ' + metric.candidateCount + '. No son cargos confirmados.';
+    if ('possibleFindingCount' in metric && metric.possibleFindingCount !== undefined) return 'Indicios de duplicados o pequeños cargos repetidos: ' + metric.possibleFindingCount + '.';
+    if ('monthlyNetMinor' in metric && metric.monthlyNetMinor !== undefined) return 'Referencia mensual del periodo: ' + amount(metric.monthlyNetMinor) +
+      '. Es la mediana de ingresos menos la mediana no negativa de gastos, no una previsión.';
     return abstention;
   }).join(' ');
 }
