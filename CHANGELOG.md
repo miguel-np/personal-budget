@@ -38,6 +38,8 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- El asistente conserva los enlaces si falla la síntesis local, evita cortar los resultados a mitad de un documento JSON y rechaza borradores de búsqueda que alteran las cifras del tema.
+- Informes recupera las fechas de la entrada al retroceder o avanzar por el historial del navegador cuando el enlace incluye un periodo.
 - La investigación muestra el host de cada descarga oficial. La aceptación distingue el host del resultado del que sirvió el documento y detecta resultados que incumplen el filtro.
 - Las filas de presupuesto y comparación de la revisión financiera mejoran su contraste en el tema claro.
 - La revisión financiera distingue la falta de datos de un importe cero y omite la variación cuando no hay cobertura comparable.

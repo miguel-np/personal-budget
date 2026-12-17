@@ -64,12 +64,6 @@ function serve(client, generation) {
  function record() {
   writeFileSync(activity, JSON.stringify({ generation, seen: Date.now(), ...last }), { mode: 0o600 });
  }
- record();
- const timer = setInterval(() => {
-  if (!active()) process.exit(0);
-  record();
- }, 1000);
- timer.unref();
  const input = startMcpStdio({ handler: async message => {
   if (!active()) process.exit(0);
   const response = await handle(message);
@@ -82,7 +76,14 @@ function serve(client, generation) {
   }
   return response;
  } });
- input?.on('close', () => {
+ if (!input) return;
+ record();
+ const timer = setInterval(() => {
+  if (!active()) process.exit(0);
+  record();
+ }, 1000);
+ timer.unref();
+ input.on('close', () => {
   clearInterval(timer);
   if (active()) writeFileSync(activity, JSON.stringify({ generation, seen: 0, ...last }), { mode: 0o600 });
  });
