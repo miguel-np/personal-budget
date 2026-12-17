@@ -145,6 +145,18 @@ export function IncomeScenarioPanel() {
   const removalButton = useRef<HTMLButtonElement>(null);
   const keepButton = useRef<HTMLButtonElement>(null);
   const pendingFocus = useRef<'name' | 'select' | null>(null);
+  const disclosure = useRef<HTMLDetailsElement>(null);
+  const summary = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const target = disclosure.current;
+    const active = document.activeElement;
+    if (target && window.location.hash === '#planning-extra-income' && (active === document.body || active === target)) {
+      target.open = true;
+      summary.current?.focus();
+    }
+  }, []);
+
   const selectedIndex = ideas.findIndex((idea) => idea.id === selectedId);
   const selected = ideas[selectedIndex]!;
 
@@ -176,8 +188,8 @@ export function IncomeScenarioPanel() {
     setConfirmRemoval(false);
   }
 
-  return <details className="panel income-scenario" id="planning-extra-income">
-    <summary>Simular ingresos extra</summary>
+  return <details className="panel income-scenario" id="planning-extra-income" ref={disclosure}>
+    <summary ref={summary}>Simular ingresos extra</summary>
     <p>Explora y compara hasta cinco ideas para un mes típico, en euros, con tus propios supuestos. No se guardan ni se añaden al presupuesto o al flujo de caja.</p>
     <div className="income-scenario-toolbar">
       <label className="field-label">

@@ -112,6 +112,8 @@ Desde **Revisar cargos recurrentes**, abre las fechas de un patrón para consult
 
 Desde **Planificar deudas**, abre el planificador de Planificación. Ten a mano el saldo pendiente y la divisa, el tipo nominal anual del contrato (no la TAE) y el pago mínimo mensual. Si falta un dato, consúltalo antes de simular. El enlace solo abre la sección: no registra deudas, no inicia una simulación y no realiza pagos.
 
+Desde **Explorar ingresos extra** puedes abrir el simulador de Planificación, sin IA ni cambios en el presupuesto. El enlace no inicia una estimación; introduces tus propios supuestos cuando estés listo.
+
 El **Asistente** es opcional. Selecciona un proveedor y un modelo disponibles para cada consulta. Para explicar resultados del presupuesto, usa una opción local: los datos financieros no salen del equipo. Si eliges un servicio externo para una pregunta general, revisa qué se enviará y confirma solo si el texto es público o sintético. No hay proveedor predeterminado; las funciones financieras funcionan sin IA.
 
 La investigación web es independiente y requiere consentimiento por consulta. MCP requiere un cliente compatible y expone herramientas de lectura/simulación. Lee [privacidad](privacy.md), [IA local](local-ai.md), [búsqueda web](web-search.md) y [MCP](mcp.md) antes de activarlos.

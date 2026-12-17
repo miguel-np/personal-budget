@@ -146,6 +146,19 @@ function DebtPlanningTask() {
   );
 }
 
+function ExtraIncomeTask() {
+  return (
+    <section className="panel assistant-panel assistant-review-task" aria-labelledby="assistant-extra-income-heading">
+      <div>
+        <h3 id="assistant-extra-income-heading" tabIndex={-1}>Explorar ingresos extra</h3>
+        <p>Compara ideas con tus propios supuestos de ventas y costes. Puedes empezar con lo que sepas: un dato pendiente no cuenta como cero.</p>
+        <p>Son estimaciones, no ingresos del presupuesto. Abrir el simulador no añade datos ni inicia ningún cálculo.</p>
+      </div>
+      <a className="button secondary" href="/planning#planning-extra-income">Abrir simulador de ingresos</a>
+    </section>
+  );
+}
+
 export function AssistantLocalTasks() {
   const today = localToday();
   const [month, setMonth] = useState(() => spendingReturnMonth(window.location.search, today) ?? today.slice(0, 7));
@@ -233,6 +246,7 @@ export function AssistantLocalTasks() {
       <AssistantBudgetTask />
       <AssistantGoalTask />
       <DebtPlanningTask />
+      <ExtraIncomeTask />
     </>
   );
 }
