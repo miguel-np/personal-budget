@@ -51,6 +51,7 @@
     "test:planning-ai:acceptance": "vitest run services/api/tests/planning-intent-live-acceptance.test.ts",
     "benchmark:api": "npm run build:libs && npm run build --workspace=@personal-budget/api && node scripts/api-load-benchmark.mjs",
     "benchmark:debt": "npm run build --workspace=@personal-budget/finance-core && node scripts/debt-planner-benchmark.mjs",
+    "benchmark:privacy": "node --import tsx scripts/privacy-gateway-benchmark.ts",
     "acceptance:web-search": "node scripts/web-search-live-acceptance.mjs",
     "quality:repo": "node scripts/quality/repository-checks.mjs",
     "quality:repo:test": "node --test scripts/quality/repository-checks.test.mjs",
