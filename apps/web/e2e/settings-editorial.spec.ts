@@ -138,3 +138,53 @@ test('model evidence in Settings distinguishes local detection from past respons
   expect(traffic.filter(({ url, method }) => new URL(url).hostname !== '127.0.0.1' ||
     (new URL(url).pathname.includes('/assistant/') && method !== 'GET'))).toEqual([]);
 });
+
+test('keyboard refresh retains focus and distinguishes unknown status from a failed provider', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  let calls = 0;
+  let finishRefresh = () => {};
+  const waitForRefresh = new Promise<void>((resolve) => { finishRefresh = resolve; });
+  const healthy = { enabled: true, providers: [
+    { id: 'ollama', status: 'available', models: [{ id: 'modelo-local', status: 'available' }] },
+    { id: 'openai', status: 'configured', models: [{ id: 'modelo-remoto', status: 'configured' }] },
+  ] };
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('/api/v1/assistant/') && request.method() !== 'GET') writes.push(request.method());
+  });
+  await page.route('**/api/v1/assistant/status', async (route) => {
+    calls += 1;
+    if (calls === 2) {
+      await waitForRefresh;
+      return route.fulfill({ status: 503, json: { error: { message: 'No disponible' } } });
+    }
+    return route.fulfill({ json: healthy });
+  });
+  await page.goto('/settings');
+  const services = page.getByRole('article', { name: 'Estado de los servicios' });
+  const refresh = services.getByRole('button', { name: 'Actualizar diagnóstico' });
+  const local = services.locator('.settings-service-row').filter({ hasText: 'Asistente local' });
+  try {
+    await expect(local.getByText('Disponible', { exact: true })).toBeVisible();
+    await refresh.press('Enter');
+    await expect(services.getByText(/se muestran los estados anteriores/u)).toBeVisible();
+    await expect(refresh).toBeFocused();
+    await expect(refresh).toHaveAttribute('aria-disabled', 'true');
+    await refresh.press('Enter');
+    expect(calls).toBe(2);
+  } finally { finishRefresh(); }
+  await expect(services.getByText('Sin comprobar', { exact: true })).toHaveCount(2);
+  await expect(services.getByText(/Esto no confirma un fallo de la conexión externa/u)).toBeVisible();
+  await expect(services.getByText(/No se pudo comprobar el estado de todos los servicios/u)).toBeVisible();
+  await expect(refresh).toBeFocused();
+  await refresh.press('Enter');
+  await expect(local.getByText('Disponible', { exact: true })).toBeVisible();
+  await expect(services.getByText('Sin comprobar', { exact: true })).toHaveCount(0);
+  expect(calls).toBe(3);
+  expect(writes).toEqual([]);
+  for (const theme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme: theme });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+});

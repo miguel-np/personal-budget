@@ -6,7 +6,7 @@ export interface AppPreferences {
   theme: 'system' | 'dark' | 'light';
   locale: 'es-ES' | 'en-GB';
 }
-interface ServiceState { label: string; detail: string; models?: ModelEvidence[]; state: 'checking' | 'configured' | 'ok' | 'warning' | 'error' | 'disabled' }
+interface ServiceState { label: string; detail: string; models?: ModelEvidence[]; state: 'checking' | 'configured' | 'ok' | 'warning' | 'error' | 'disabled' | 'unverified' }
 interface SettingsCenterProps {
   preferences: AppPreferences;
   onSave: (preferences: AppPreferences) => void;
@@ -33,7 +33,7 @@ async function readStatus(url: string): Promise<Record<string, unknown>> {
   return data;
 }
 function statusIcon(state: ServiceState['state']): string {
-  const labels = { ok: 'Disponible', configured: 'Configurado', warning: 'Sin configurar', error: 'No disponible', disabled: 'Desactivado', checking: 'Comprobando…' };
+  const labels = { ok: 'Disponible', configured: 'Configurado', warning: 'Sin configurar', error: 'No disponible', disabled: 'Desactivado', checking: 'Comprobando…', unverified: 'Sin comprobar' };
   return labels[state];
 }
 
@@ -111,8 +111,8 @@ async function assistantServiceStates(): Promise<ServiceState[]> {
     return [localAssistantState(assistant, ollama), openAiAssistantState(assistant, openai), ...compatible];
   } catch {
     return [
-      { label: 'Asistente local', detail: 'No se pudo consultar el estado del asistente.', state: 'error' },
-      { label: 'OpenAI API', detail: 'No se pudo consultar el estado del proveedor externo.', state: 'error' },
+      { label: 'Asistente local', detail: 'La aplicación no pudo consultar su estado. Puedes actualizar el diagnóstico.', state: 'unverified' },
+      { label: 'OpenAI API', detail: 'La aplicación no pudo consultar su estado. Esto no confirma un fallo de la conexión externa.', state: 'unverified' },
     ];
   }
 }
@@ -269,22 +269,32 @@ function ServiceModelEvidence({ models }: { models: readonly ModelEvidence[] }) 
 function ServiceDiagnostics() {
   const [services, setServices] = useState<ServiceState[]>([]);
   const [checking, setChecking] = useState(true);
+  const refreshing = useRef(false);
   const refreshServices = useCallback(async () => {
+    if (refreshing.current) return;
+    refreshing.current = true;
     setChecking(true);
-    setServices(await collectServiceStates());
-    setChecking(false);
+    try {
+      setServices(await collectServiceStates());
+    } finally {
+      refreshing.current = false;
+      setChecking(false);
+    }
   }, []);
 
   useEffect(() => { void refreshServices(); }, [refreshServices]);
+  const checkMessage = services.some((service) => service.state === 'unverified')
+    ? 'No se pudo comprobar el estado de todos los servicios. Puedes volver a intentarlo sin enviar preguntas.'
+    : 'Diagnóstico actualizado. «Configurado» no significa que se haya comprobado una consulta externa.';
   return (
     <article className="panel settings-panel settings-services" aria-labelledby="settings-services">
       <div className="panel-heading">
         <h3 id="settings-services" tabIndex={-1}>Estado de los servicios</h3>
-        <button className="button secondary" type="button" disabled={checking} onClick={() => { void refreshServices(); }}>Actualizar diagnóstico</button>
+        <button className="button secondary" type="button" aria-disabled={checking} onClick={() => { void refreshServices(); }}>Actualizar diagnóstico</button>
       </div>
       <p className="setting-hint">El diagnóstico consulta la aplicación local. No envía preguntas a proveedores externos ni muestra claves o rutas privadas.</p>
       <p className="setting-hint settings-diagnostic-note" aria-live="polite">
-        {checking ? 'Comprobando los servicios…' : 'Diagnóstico actualizado. «Configurado» no significa que se haya comprobado una consulta externa.'}
+        {checking ? (services.length ? 'Comprobando los servicios… Mientras tanto, se muestran los estados anteriores.' : 'Comprobando los servicios…') : checkMessage}
       </p>
       <ul className="settings-service-list">
         {services.map((service) => (
