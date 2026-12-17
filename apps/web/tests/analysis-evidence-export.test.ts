@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCitedEvidenceCsv } from '../src/analysis-evidence-export.js';
+import { buildCitedEvidenceCsv, buildCitedEvidencePrint } from '../src/analysis-evidence-export.js';
 import type { Evidence } from '../src/analysis-evidence.js';
 
 const spending = '7d9cec91-e554-4de6-bf09-d1e5ab236eab';
@@ -37,6 +37,23 @@ describe('local assistant evidence CSV', () => {
     expect(report?.rowCount).toBe(1);
     expect(report?.csv).toContain('"\' =3+3";"0,00";"EUR";"registrado"');
     expect(report?.csv).not.toContain('2026-11-01');
+  });
+
+  it('builds a print view from the same values and escapes category names', () => {
+    const evidence = { ...sample, metrics: [
+      ...sample.metrics.filter(metric => metric.evidenceId !== categories),
+      { operation: 'categories', evidenceId: categories, categories: [{ label: 'Casa <nuevo> & otros', amountMinor: 12500 }] },
+    ] };
+    const printable = buildCitedEvidencePrint(evidence, [categories, trend, unavailable]);
+    expect(printable?.body).toContain('Casa &lt;nuevo&gt; &amp; otros');
+    expect(printable?.body).toContain('125,00 EUR');
+    expect(printable?.body).toContain('-12,50 EUR');
+    expect(printable?.body).toContain('Periodo anterior');
+    expect(printable?.body).toContain('Cobertura sin verificar');
+    expect(printable?.body).not.toContain('Casa <nuevo>');
+    expect(printable?.body).not.toContain(spending);
+    expect(printable?.body).not.toContain(unavailable);
+    expect(buildCitedEvidencePrint(evidence, [unavailable])).toBeNull();
   });
 
   it('does not export absent evidence, a malformed scope or overlapping comparison dates', () => {

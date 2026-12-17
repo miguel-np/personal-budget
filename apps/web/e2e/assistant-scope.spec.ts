@@ -212,7 +212,7 @@ test('keyboard opts into local analysis and reads deterministic evidence', async
   await link.press('Enter');
   await expect(evidence.getByRole('heading', { name: 'Gasto neto', exact: true })).toBeFocused();
   expect(new URL(page.url()).hash).toBe('');
-  await page.getByText('Descargar cifras citadas', { exact: true }).click();
+  await page.getByText('Descargar o imprimir cifras citadas', { exact: true }).click();
   await expect(page.getByText(/Contiene cifras privadas/)).toBeVisible();
   expect(downloads).toBe(0);
   const started = page.waitForEvent('download');
@@ -228,6 +228,17 @@ test('keyboard opts into local analysis and reads deterministic evidence', async
   expect(csv).not.toContain(query);
   expect(requests).toBe(1);
   await expect(downloadButton).toBeFocused();
+  const printButton = page.getByRole('button', { name: 'Imprimir / Guardar como PDF' });
+  const [printView] = await Promise.all([page.waitForEvent('popup'), printButton.press('Enter')]);
+  await expect(printView.getByRole('heading', { name: 'Cifras citadas por el Asistente' })).toBeVisible();
+  await expect(printView.getByRole('cell', { name: '125,00 EUR' })).toBeVisible();
+  await expect(printView.getByText('Cuenta sintética secundaria', { exact: false })).toHaveCount(0);
+  await expect(printView.getByText(query, { exact: true })).toHaveCount(0);
+  expect(printView.url()).toBe('about:blank');
+  expect(requests).toBe(1);
+  await printView.close();
+  await expect(printButton).toBeFocused();
+
 
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });

@@ -8,6 +8,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Fastify 5.12.10 incorpora el [parche preventivo de seguridad](https://github.com/fastify/fastify/security/advisories/GHSA-7qrp-hgc9-5878), sin habilitar HTTP/2.
 
 ### Añadido
+- Las cifras citadas por el Asistente se pueden imprimir o guardar como PDF desde el navegador.
 - El Asistente muestra las cuentas guardadas y las fechas antes de consultar en local.
 - El Asistente permite descargar un CSV local con las cifras citadas, sus periodos y su cobertura.
 - La explicación local del Asistente enlaza los cálculos concretos que respaldan la respuesta.
