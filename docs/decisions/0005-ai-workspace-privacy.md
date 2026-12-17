@@ -1,6 +1,6 @@
 # ADR-0005: ámbito y privacidad de AI Workspace
 
-**Estado: propuesta para [#333](https://github.com/miguel-np/personal-budget/issues/333).** Este documento describe la frontera vigente y propone un contrato para futuras ejecuciones. No modifica la política, los flujos existentes ni los destinos permitidos; tampoco acredita que el nuevo contrato esté implementado.
+**Estado: aplicado por etapas; [#333](https://github.com/miguel-np/personal-budget/issues/333) sigue abierta.** Ya existen el análisis privado acotado y la aplicación local de un plan público. Este documento distingue las garantías vigentes del contrato que queda por completar. No autoriza nuevos destinos.
 
 ## Frontera vigente
 
@@ -21,6 +21,8 @@ La política y la autorización de las operaciones modeladas se comprueban en [P
 | --- | --- | --- | --- |
 | Pregunta financiera y agregados mínimos de Actual/finance-core | Personal o financiera; pregunta no confiable | Explicar datos propios con Ollama en loopback | Sin filas completas del libro ni salida a IA remota. |
 | Pregunta pública o tema público para preparar una búsqueda | Público o sintético; aportación no confiable | Chat general o borrador con el modelo seleccionado; remoto solo por la vía confirmada | Pregunta explícita y directrices fijas. No se adjuntan cuentas, ámbito, historial, documentos ni resultados privados. Preparar la consulta no la ejecuta. |
+| Objetivo genérico elegido para preparar un plan | Público; instrucción fija del backend | OpenAI, tras mostrar el contenido y pedir confirmación | Solo sale una plantilla pública. La revisión de cuentas, fechas y divisa y la ejecución del plan se hacen en local; las cifras y los errores de ejecución no vuelven al proveedor. |
+| Comprobación opcional del esfuerzo de razonamiento | Sintético; texto e instrucciones fijos | OpenAI, únicamente al pulsar el botón de envío de la comprobación | No incluye el texto de la pregunta ni datos financieros. Puede tener coste. El nivel comprobado caduca; no constituye un permiso de envío. |
 | Consulta pública confirmada y referencia pública seleccionada para recuperación oficial | Público, no confiable | Búsqueda controlada mediante SearXNG y recuperación de documentos de hosts oficiales permitidos | Autorización separada del chat. SearXNG puede reenviar a sus motores; los campos fiscales de síntesis no se incorporan a la búsqueda ni a las peticiones a organismos. Los resultados se tratan como datos y la síntesis permanece local. |
 | Identificador de una serie del catálogo INE y número fijo de observaciones | Público, definido por el backend | Solicitar una serie pública para una comparación local | La pasarela económica no recibe la categoría de Actual, el periodo elegido ni importes. No es una herramienta del modelo. |
 | Resultado de una herramienta financiera MCP habilitada por el operador | Puede ser personal o financiero | Entrega al cliente MCP autorizado por stdio | MCP usa una lista propia de herramientas, vacía por defecto. El programa cliente es otra frontera; Personal Budget no controla qué hace con los datos que ya recibió. |
@@ -29,17 +31,25 @@ La política y la autorización de las operaciones modeladas se comprueban en [P
 
 Esta tabla abarca flujos relevantes para el análisis. No pretende ser un inventario de red del equipo, de Actual, de motores SearXNG o de clientes de terceros. Véanse la [política operativa](../privacy.md), la [búsqueda controlada](../web-search.md), la [pasarela económica](../economic-data-gateway.md) y [MCP](../mcp.md).
 
-## Contrato propuesto por ejecución
+## Contrato por ejecución
 
 1. **Fijar el ámbito en el backend.** Usar una referencia de ejecución opaca y ligada al presupuesto activo, al ámbito efectivo de cuentas, al intervalo, a la divisa cuando corresponda, a la finalidad, a las herramientas permitidas y a la conexión y modelo seleccionados. Definir desde el inicio la caducidad y los límites de rondas, volumen y tiempo. Ni el navegador ni el modelo emiten permisos válidos por sí mismos.
 2. **Minimizar antes de inferir.** Preferir salidas tipadas, con unidades y procedencia, limitadas a lo que necesita cada tarea. Una operación que solicite salir de ese ámbito se rechaza; no se amplían fechas o cuentas por iniciativa del modelo. Las etiquetas viajan con argumentos, resultados y representaciones derivadas.
-3. **Separar modalidades.** La ejecución privada usa únicamente un modelo local dentro de su ámbito. Una ejecución pública o sintética requiere linaje público o sintético y, cuando haya salida remota, confirmación del contenido y del destino. Un modo híbrido futuro solo podría pedir un plan declarativo sobre métricas genéricas: la recomposición y los resultados reales quedarían en el equipo, sin retorno al proveedor. No se habilita con esta propuesta.
+3. **Separar modalidades.** La ejecución privada usa únicamente un modelo local dentro de su ámbito. Una ejecución pública o sintética requiere linaje público o sintético y, cuando haya salida remota, confirmación del contenido y del destino. El modo híbrido vigente pide solo un plan declarativo de métricas genéricas. La recomposición y los resultados quedan en el equipo. Cualquier otro modo híbrido debe conservar esa separación.
 4. **Autorizar cada cruce de frontera.** Mostrar antes de una salida qué se enviará, para qué y a quién. El permiso no se transfiere entre sesiones, herramientas, finalidades, modelos o destinos. Comprobar el ámbito y la política cerca de cada lectura y transporte, también en siguientes rondas, argumentos, resultados, historial, metadatos y estados opacos. Un estado de proveedor no clasificado no se reenvía.
 5. **Invalidar y fallar de forma cerrada.** Cambiar presupuesto, cuentas, periodo, finalidad, contexto autorizado, conexión o modelo invalida el permiso correspondiente. Cancelación, caducidad, falta de clasificación o fallo de un control detienen el cruce; no hay reintento automático con otro destino. Una revocación impide envíos futuros, pero no recupera lo ya enviado. Los diagnósticos no deben registrar contenido ni identificadores financieros.
 
-La [pieza interna de permiso de lectura](../../services/api/src/local-analysis-permission.ts) materializa parte de este contrato: admite únicamente un ámbito local emitido por el backend, con operaciones acotadas, caducidad y revocación. Una lectura asíncrona consume su cupo al iniciarse. Antes de usar el resultado, se confirma una sola vez que el ámbito actual del backend sigue siendo el mismo y que el permiso continúa vigente. Una lectura rechazada al terminar no recupera cupo. Todavía no está conectada a rutas ni a proveedores y no autoriza envíos. No cambia el comportamiento del Asistente actual.
+La [pieza interna de permiso de lectura](../../services/api/src/local-analysis-permission.ts) materializa parte de este contrato: admite únicamente un ámbito local emitido por el backend, con operaciones acotadas, caducidad y revocación. Una lectura asíncrona consume su cupo al iniciarse. Antes de usar el resultado, se confirma una sola vez que el ámbito actual del backend sigue siendo el mismo y que el permiso continúa vigente. Una lectura rechazada al terminar no recupera cupo. El [runtime de análisis](../../services/api/src/analysis-runtime.ts) la aplica al análisis opcional de Ollama y al cálculo local del plan público. No autoriza salidas remotas.
 
-## Riesgos y límites de la propuesta
+### Qué se aplica ahora
+
+- En el análisis opcional de Ollama el primer turno elige hasta cuatro operaciones permitidas. El segundo recibe evidencia agregada y solo devuelve referencias a esa consulta o se abstiene. La aplicación redacta las cantidades calculadas. Las referencias no conceden acceso a filas ni a otros resultados.
+- Al ejecutar un plan público se revisan las cuentas, el periodo y la divisa antes de calcular. Si cambian las condiciones revisadas, se vuelve a pedir la confirmación local. Para calcular no se consulta a OpenAI ni a Ollama.
+- La vista de los importes, el CSV y la impresión parten de evidencia calculada. La descarga o impresión requiere una acción del usuario; la aplicación no envía esos archivos. No se guardan automáticamente los resultados.
+
+Quedan por completar el inventario general de operaciones y mediciones, la revocación en las demás modalidades y la evaluación aislada de posibles detectores adicionales.
+
+## Riesgos y límites
 
 | Riesgo | Decisión de diseño |
 | --- | --- |
@@ -53,7 +63,7 @@ Las reglas actuales y una posible evaluación de Presidio local se consideran de
 
 ## Comprobación por turno y evaluación sintética
 
-El módulo interno private-analysis une el permiso y la pasarela para Ollama. Cada ejecución admite cuatro lecturas, cuatro turnos y 60 segundos de vigencia. Se comprueba el ámbito al iniciar y terminar cada operación. El llamante proporciona la instantánea vigente del servidor. No hay campos para estado opaco, historial del proveedor ni herramientas remotas.
+El módulo interno private-analysis une el permiso y la pasarela para Ollama. El módulo limita una ejecución a cuatro lecturas, cuatro turnos y 60 segundos; la ruta de Ollama utiliza solo dos turnos. Se comprueba el ámbito al iniciar y terminar cada operación. El llamante proporciona la instantánea vigente del servidor. No hay campos para estado opaco, historial del proveedor ni herramientas remotas.
 
 En una evaluación sintética de ocho ejemplos en español e inglés, las reglas detectaron cuatro de seis casos sensibles y no marcaron ninguno de los dos controles públicos. No detectaron nombres de personas o empresas. Esta muestra no mide la cobertura en producción ni acredita anonimización.
 
