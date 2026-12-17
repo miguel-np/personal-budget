@@ -35,6 +35,7 @@
     "restore:actual": "tsx scripts/actual-backup.ts restore",
     "mcp:clients": "node services/mcp/clients.mjs",
     "mcp:serve": "node services/mcp/server.mjs",
+    "mcp:integrations": "node services/mcp/integrations.mjs",
     "test:ollama:acceptance": "vitest run services/api/tests/local-ai-live-acceptance.test.ts",
     "start": "npm run start:local",
     "start:local": "npm run build && node scripts/local-runtime.mjs",
