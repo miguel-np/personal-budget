@@ -1,3 +1,4 @@
+import { consumeLocalAnalysisOption, LocalAnalysisOption, OllamaGuidance } from './AssistantLocalChat.js';
 import { AnalysisEvidence, type Evidence } from './AnalysisEvidence.js';
 import { assistantRequestError } from './assistant-request-error.js';
 import { ProviderAvailability } from './AssistantProviderAvailability.js';
@@ -226,23 +227,6 @@ function ModelCapabilities({ provider, model }: { provider: ProviderStatus; mode
   );
 }
 
-function OllamaGuidance({ month, today, periods, onMonthChange }: {
-  month: string; today: string; periods: ReturnType<typeof spendingPeriods>; onMonthChange: (value: string) => void;
-}) {
-  const cutoff = periods && month === today.slice(0, 7) ? Number(periods.current.endDate.slice(8)) : null;
-  return (
-    <>
-      <p className="assistant-privacy-note">La consulta usa en local solo los datos financieros necesarios de las <a href="#account-scope-heading" onClick={() => document.getElementById('account-scope-heading')?.focus()}>cuentas del análisis</a>. No se envían a proveedores externos.</p>
-      <label className="field-label">Mes a analizar
-        <input type="month" min="1000-02" max={today.slice(0, 7)} aria-describedby="assistant-local-month-help" value={month} onChange={(event) => onMonthChange(event.currentTarget.value)} required />
-      </label>
-      <p className="assistant-question-hint" id="assistant-local-month-help">{cutoff
-        ? 'Mes en curso: se comparan los mismos días en ambos meses, hasta el ' + cutoff + '.'
-        : 'Elige el mes en curso o un mes anterior. Los meses cerrados se comparan completos.'}</p>
-    </>
-  );
-}
-
 function AvailabilityNotice({
   provider, ready, selectedProvider, selectedModel,
 }: {
@@ -288,6 +272,7 @@ function AssistantForm(props: {
   error: string;
   statusError: string;
   localScopeChanged: boolean;
+  scopeRevision: number;
   onCancel: () => void;
   onRetry: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
@@ -298,6 +283,14 @@ function AssistantForm(props: {
   onConfirm: (value: boolean) => void;
 }) {
   const [localOnly, setLocalOnly] = useState(false);
+  const [cancelled, setCancelled] = useState(false);
+  const questionRef = useRef<HTMLTextAreaElement>(null);
+  const restoreQuestionFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (props.busy || !restoreQuestionFocus.current) return;
+    restoreQuestionFocus.current = false;
+    questionRef.current?.focus();
+  }, [props.busy]);
   const choices = localOnly && props.status
     ? { ...props.status, providers: props.status.providers.filter(item => item.id === 'ollama') }
     : props.status;
@@ -307,7 +300,10 @@ function AssistantForm(props: {
       <p>Elige el proveedor y el modelo. Si uno falla, la app no envía la consulta a otro.</p>
       <ProviderAvailability checked={props.status !== null} hasProviders={Boolean(props.status?.providers?.length)} error={props.statusError}
         localSelected={props.provider === 'ollama'} ready={props.ready} busy={props.busy} onRetry={props.onRetry} />
-      <form onSubmit={props.onSubmit}>
+      <form onChange={() => setCancelled(false)} onSubmit={(event) => {
+        setCancelled(false);
+        props.onSubmit(event);
+      }}>
         <fieldset className="assistant-fields" disabled={props.busy}>
           <legend className="sr-only">Datos de la consulta</legend>
           <label className="field-label inline-field">
@@ -325,17 +321,14 @@ function AssistantForm(props: {
           {props.selectedModel && props.selectedProvider ? <ModelCapabilities provider={props.selectedProvider} model={props.selectedModel} /> : null}
           {props.provider === 'ollama' ? <OllamaGuidance month={props.month} today={props.today} periods={props.periods} onMonthChange={props.onMonthChange} /> : null}
           <label className="field-label">Pregunta
-            <textarea value={props.question} onChange={(event) => props.onQuestionChange(event.currentTarget.value)}
+            <textarea ref={questionRef} value={props.question} onChange={(event) => props.onQuestionChange(event.currentTarget.value)}
               aria-describedby="assistant-question-hint" maxLength={2_000} rows={3} required />
           </label>
           <p id="assistant-question-hint" className="assistant-question-hint">Hasta 2.000 caracteres. No incluyas contraseñas ni claves.</p>
           {props.provider && props.provider !== 'ollama' ? (
             <ExternalGuidance destination={externalName(props.selectedProvider)} model={props.model} question={props.question} status={props.status} confirmed={props.publicDataConfirmed} onConfirm={props.onConfirm} />
           ) : null}
-          {props.provider === 'ollama' && <label className="checkbox-row">
-            <input type="checkbox" name="analysis" />
-            Análisis libre en dos turnos. Ollama elige los cálculos y recibe los resultados de las cuentas seleccionadas en local.
-          </label>}
+          {props.provider === 'ollama' && <LocalAnalysisOption key={JSON.stringify([props.scopeRevision, props.model, props.month])} />}
           {props.status ? <AvailabilityNotice provider={props.provider} ready={props.ready} selectedProvider={props.selectedProvider} selectedModel={props.selectedModel} /> : null}
           <button
             className="button primary"
@@ -345,10 +338,16 @@ function AssistantForm(props: {
             {submitLabel(props)}
           </button>
         </fieldset>
-        {props.busy && <button className="button" type="button" onClick={props.onCancel}>Cancelar consulta</button>}
+        {props.busy && <button className="button" type="button" onClick={() => {
+          restoreQuestionFocus.current = true;
+          setCancelled(true);
+          props.onCancel();
+        }}>Cancelar consulta</button>}
       </form>
       {props.provider === 'ollama' && props.localScopeChanged ? <p className="form-alert" role="status">Cambió el ámbito del análisis. Vuelve a consultar en local para ver las cifras vigentes.</p> : null}
-      {props.busy ? <p className="muted-copy" role="status">Esperando la respuesta del proveedor elegido…</p> : null}
+      <div role="status" className="muted-copy">
+        {props.busy ? 'Esperando la respuesta del proveedor elegido…' : cancelled ? 'Consulta cancelada. El borrador se conserva.' : ''}
+      </div>
       {props.error ? <p className="form-alert error" role="alert">{props.error}</p> : null}
     </article>
   );
@@ -435,7 +434,7 @@ function AssistantAnswer({ answer, headingRef }: { answer: NonNullable<Assistant
           ? 'La pregunta pública confirmada y las instrucciones internas del asistente se enviaron a ' + answer.destination + '; no se adjuntó contexto financiero ni documentos.'
           : 'La respuesta explica los datos, pero no sustituye a los importes calculados que se muestran en esta consulta.'}
       </p>
-      {answer.evidence && <AnalysisEvidence evidence={answer.evidence} />}
+      {answer.evidence && <AnalysisEvidence evidence={answer.evidence} scope={answer.accountScope?.label} />}
       {answer.summary ? <p className="assistant-result-link"><a href="#assistant-financial-heading"
         onClick={() => document.getElementById('assistant-financial-heading')?.focus()}>Ver importes calculados</a></p> : null}
       {answer.usage ? <p className="section-footnote">Uso informado por el proveedor: {answer.usage.inputTokens} tokens de entrada y {answer.usage.outputTokens} de salida. No es una estimación de coste.</p> : null}
@@ -566,7 +565,7 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
     if (!provider || !canSend({ busy, provider, model, ready, question, periods: selectedPeriods, publicDataConfirmed })) return;
     const body = assistantRequestBody(provider, model, question.trim(), selectedPeriods);
     if (!body) return;
-    if (provider === 'ollama' && new FormData(event.currentTarget).has('analysis')) body.analysis = true;
+    if (provider === 'ollama' && consumeLocalAnalysisOption(event.currentTarget)) body.analysis = true;
     const request = { revision: provider === 'ollama' ? scopeRevision : null, controller: new AbortController() };
     activeRequest.current = request;
     if (request.revision !== null) setLocalScopeChanged(false);
@@ -626,12 +625,12 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
       <AssistantForm
         status={status} provider={provider} selectedProvider={selectedProvider} selectedModel={selectedModel}
         model={model} month={month} today={today} periods={periods} question={question} publicDataConfirmed={publicDataConfirmed}
-        busy={busy} ready={ready} error={error} statusError={statusError} localScopeChanged={localScopeChanged} onRetry={retryProviders} onSubmit={submit}
+        busy={busy} ready={ready} error={error} statusError={statusError} localScopeChanged={localScopeChanged} scopeRevision={scopeRevision} onRetry={retryProviders} onSubmit={submit}
         onCancel={() => {
           activeRequest.current?.controller.abort();
           activeRequest.current = null;
           setBusy(false);
-          setError('Consulta cancelada.');
+          setError('');
         }}
         onProviderChange={changeProvider} onModelChange={changeModel}
         onMonthChange={changeMonth} onQuestionChange={changeQuestion} onConfirm={setPublicDataConfirmed}

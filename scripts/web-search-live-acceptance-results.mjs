@@ -178,3 +178,8 @@ export function evaluateHostGroup(group, rows) {
   if (rows.some(row => row.acceptanceStatus === 'partial')) return 'partial';
   return rows.some(row => row.sourceObserved) ? 'document_not_accepted' : 'not_observed';
 }
+
+export function usableSearchResponse(data) {
+  if (data?.provider !== 'SearXNG' || !Array.isArray(data.sources)) return false;
+  return data.synthesisSkipped === undefined || (data.synthesisSkipped === 'no_results' && data.sources.length === 0);
+}
