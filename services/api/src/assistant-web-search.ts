@@ -1,3 +1,4 @@
+import { researchLimitations } from './ai-provider-tasks.js';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { AiProviderRegistry } from './ai-provider-registry.js';
 import type { AiWebResearchResult } from './ai-provider-tasks.js';
@@ -114,7 +115,10 @@ function buildSearchResponse(query: ParsedWebResearchRequest, researched: AiWebR
   );
   const shouldAbstain = query.mode === 'tax' && shouldAbstainFromTaxConclusion(claimEvidence);
   return { data: {
-    answer: shouldAbstain ? TAX_RESEARCH_ABSTENTION_ANSWER : researched.answer,
+    synthesisSkipped: researched.synthesisSkipped,
+    answer: researched.synthesisSkipped
+      ? researchLimitations[researched.synthesisSkipped]
+      : shouldAbstain ? TAX_RESEARCH_ABSTENTION_ANSWER : researched.answer,
     claimEvidence,
     provider: researched.search.provider,
     searchedAt: researched.search.searchedAt,
