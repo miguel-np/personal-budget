@@ -70,7 +70,8 @@ export function AnalysisEvidence({ evidence, scope }: { evidence: Evidence; scop
       {item.possibleFindingCount !== undefined && <p>Indicios de duplicados o pequeños cargos repetidos: {item.possibleFindingCount}.</p>}
       {item.warnings?.map(warning => <p key={warning}>{warning}</p>)}
       {item.categories && <>{!item.evidenceId && <h5>Gasto por categoría</h5>}
-        <AnalysisCategoryEvidence categories={item.categories} currency={evidence.currency} omitted={item.omitted} /></>}
+        <AnalysisCategoryEvidence categories={item.categories} currency={evidence.currency} omitted={item.omitted}
+          movementPeriod={currentHref ? period : undefined} movementHint={linkHint} /></>}
       {item.unavailable ? <p>{item.operation === 'trend' ? 'Comparación no disponible.' : 'Cálculo no disponible.'}{' '}
         {item.unavailable.map(reason => Object.hasOwn(unavailableLabels, reason) ? unavailableLabels[reason] : undefined).filter(Boolean).join(' ')}</p> :
         <dl>{(Object.keys(evidenceMoneyLabels) as (keyof typeof evidenceMoneyLabels)[]).map(key => {

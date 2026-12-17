@@ -14,7 +14,7 @@ export interface Evidence {
   previousCoverage?: EvidenceCoverage;
   metrics: (Partial<Record<keyof typeof evidenceMoneyLabels, number>> & { operation: string; evidenceId?: string; unavailable?: readonly string[];
     candidateCount?: number; possibleFindingCount?: number; warnings?: string[]; omitted?: number;
-    categories?: { label: string; amountMinor: number }[] })[];
+    categories?: { label: string; amountMinor: number; movementCategoryId?: string }[] })[];
 }
 
 const operationLabels: Readonly<Record<string, string | undefined>> = {

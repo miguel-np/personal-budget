@@ -12,7 +12,7 @@ it('plans locally, reads scoped summaries and explains only validated evidence',
     const evidence = request.segments[1]?.content;
     const ids = evidence ? [JSON.parse(evidence).metrics[0].evidenceId] : [];
     return { provider: 'ollama', model: request.model,
-      text: evidence ? JSON.stringify({ references: ids }) : '{"operations":["spending","trend"]}' };
+      text: evidence ? JSON.stringify({ references: ids }) : '{"operations":["spending","trend","categories"]}' };
   });
   const provider: AiProviderAdapter = {
     id: 'ollama', label: 'Ollama',
@@ -36,7 +36,12 @@ it('plans locally, reads scoped summaries and explains only validated evidence',
   expect(second.statusCode).toBe(200);
   const a = first.json().data;
   const b = second.json().data;
-  expect(a.evidence.metrics).toHaveLength(2);
+  expect(a.evidence.metrics).toHaveLength(3);
+  const localCategory = a.evidence.metrics.find((metric: { operation: string }) => metric.operation === 'categories');
+  expect(localCategory.categories).toEqual([{ label: 'Alimentación', amountMinor: 10_000, movementCategoryId: 'food' }]);
+  const modelEvidence = generateText.mock.calls[1]?.[0].segments[1]?.content ?? '';
+  expect(JSON.parse(modelEvidence).metrics[2].categories).toEqual([{ label: 'Alimentación', amountMinor: 10_000 }]);
+  expect(modelEvidence).not.toContain('movementCategoryId');
   expect(a.answer).toMatch(/^Gasto neto registrado:/u);
   expect(a.answerEvidenceIds).toEqual([a.evidence.metrics[0].evidenceId]);
   expect(b.answerEvidenceIds).toEqual([b.evidence.metrics[0].evidenceId]);
