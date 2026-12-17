@@ -118,3 +118,9 @@ Para ampliar el selector de Ollama, define `OLLAMA_MODELS=modelo-a:1,modelo-b:2`
 El análisis opcional de Ollama usa dos turnos. El primero selecciona operaciones y el segundo explica la evidencia local. Un plan inválido termina la ejecución. Los resultados no se guardan ni se reenvían.
 
 En Asistente, elige Ollama y un modelo disponible, revisa el mes y las cuentas, escribe la pregunta y activa Análisis libre en dos turnos. La respuesta distingue explicación e importes calculados. Cancelar descarta la respuesta pendiente.
+
+### Plan público y ejecución local
+
+Con un modelo OpenAI configurado, despliega la opción de plan público. Elige un objetivo entre gasto, tendencia y recorte hipotético del 10 %. La previsualización se prepara sin llamar a OpenAI. Muestra el cuerpo JSON del envío, sin cabeceras ni credenciales. Al confirmar, el servidor reconstruye el mensaje a partir de plantillas fijas. El proveedor conoce el objetivo elegido y recibe los identificadores públicos de las operaciones. No recibe tu borrador ni el periodo.
+
+Revisa la lista propuesta antes de confirmar el cálculo local para las cuentas del ámbito activo. Solo se admiten planes de versión 1 con hasta cuatro operaciones distintas y sin parámetros. La aplicación calcula las cifras sin enviar resultados, errores ni preguntas de seguimiento al proveedor. Los cálculos no implican asesoramiento del modelo sobre tus cifras. Si el proveedor devuelve un plan inválido, no hay reintento automático.

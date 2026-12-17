@@ -1,3 +1,4 @@
+import { HybridAnalysis } from './HybridAnalysis.js';
 import { AnalysisEvidence, type Evidence } from './AnalysisEvidence.js';
 import { assistantRequestError } from './assistant-request-error.js';
 import { ProviderAvailability } from './AssistantProviderAvailability.js';
@@ -636,6 +637,7 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
         onProviderChange={changeProvider} onModelChange={changeModel}
         onMonthChange={changeMonth} onQuestionChange={changeQuestion} onConfirm={setPublicDataConfirmed}
       />
+      {provider === "openai" && ready && !busy && <HybridAnalysis key={JSON.stringify([scopeRevision, model])} model={model} />}
       <AssistantResults answer={answer} currency={currency} headingRef={answerHeading} />
       <WebResearchPanel providers={status?.providers ?? []} />
     </section>
