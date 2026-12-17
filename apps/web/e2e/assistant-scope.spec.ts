@@ -171,3 +171,23 @@ test('leaving the assistant disconnects pending public chat without resending af
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   expect(requests).toBe(1);
 });
+
+test('keyboard opts into local analysis and reads deterministic evidence', async ({ page }) => {
+  await startChat(page, 'ollama');
+  await page.route('**/api/v1/assistant/chat', async route => {
+    expect(route.request().postDataJSON()).toMatchObject({ provider: 'ollama', analysis: true });
+    await route.fulfill({ json: { data: {
+      provider: 'ollama', model: 'local-synthetic', answer: 'Gasto observado.',
+      evidence: {
+        currency: 'EUR', period: { startDate: '2026-12-01', endDate: '2026-12-14', temporalStatus: 'open' },
+        coverage: { nonTransferCount: 2, excludedTransferCount: 1, unconvertedCount: 0 },
+        metrics: [{ operation: 'spending', expenseMinor: 12500 }],
+      },
+    } } });
+  });
+  await page.getByRole('textbox', { name: 'Pregunta', exact: true }).fill(query);
+  await page.getByRole('checkbox', { name: /Análisis libre/ }).press('Space');
+  await page.getByRole('button', { name: 'Consultar en local' }).press('Enter');
+  await expect(page.getByRole('region', { name: 'Evidencia financiera' })).toContainText('125');
+  await expect(page.getByRole('heading', { name: 'Explicación local' })).toBeFocused();
+});

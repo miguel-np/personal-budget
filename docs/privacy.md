@@ -116,3 +116,5 @@ El catálogo de análisis privado admite hasta cuatro operaciones distintas por 
 Para ampliar el selector de Ollama, define `OLLAMA_MODELS=modelo-a:1,modelo-b:2` (hasta doce identificadores distintos) y reinicia. Se comprueba cada opción local y se exige selección explícita. OLLAMA_MODEL conserva su función en tareas guiadas. No se infieren capacidades avanzadas del nombre.
 
 El análisis opcional de Ollama usa dos turnos. El primero selecciona operaciones y el segundo explica la evidencia local. Un plan inválido termina la ejecución. Los resultados no se guardan ni se reenvían.
+
+En Asistente, elige Ollama y un modelo disponible, revisa el mes y las cuentas, escribe la pregunta y activa Análisis libre en dos turnos. La respuesta distingue explicación e importes calculados. Cancelar descarta la respuesta pendiente.
