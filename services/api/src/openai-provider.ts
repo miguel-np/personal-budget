@@ -1,8 +1,9 @@
 import { readBoundedBody, prepareRemoteInput } from './remote-ai.js';
-import type { AiProviderAdapter, AiProviderCapabilities, AiProviderModelStatus, AiProviderStatus, ProviderGenerationRequest, ProviderGenerationResult } from './ai-provider.js';
+import type { ReasoningEffort, AiProviderAdapter, AiProviderCapabilities, AiProviderModelStatus, AiProviderStatus, ProviderGenerationRequest, ProviderGenerationResult } from './ai-provider.js';
 import { AiProviderBusyError, AiProviderCancelledError, AiProviderUnavailableError } from './ai-provider.js';
 
 interface OpenAiResponsesPayload {
+  readonly reasoning?: { effort?: string };
   readonly status?: string;
   readonly output?: readonly {
     readonly type?: string;
@@ -52,6 +53,7 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
   };
 
   private readonly fetcher: typeof fetch;
+  private readonly verified = new Map<string, Map<ReasoningEffort, number>>();
   private readonly validatedModels = new Set<string>();
 
   private get configuredModels(): readonly string[] {
@@ -68,6 +70,28 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
     }
   }
 
+  private verifiedEfforts(model: string) {
+    return [...(this.verified.get(model) ?? [])].map(([effort, verifiedAt]) =>
+      ({ effort, verifiedAt, expiresAt: verifiedAt + 3_600_000 })).filter(item => item.expiresAt > Date.now());
+  }
+
+  public async probeEffort(model: string, effort: ReasoningEffort, callerSignal: AbortSignal) {
+    const request: ProviderGenerationRequest = {
+      model, purpose: 'public-general-assistant', privacyAuthorization: 'user-confirmed-public',
+      instructions: 'Reply with OK.', maxOutputTokens: 512, options: { effort },
+      segments: [{ content: 'Synthetic capability check', classification: 'synthetic', source: 'user-input', trust: 'untrusted' }],
+    };
+    this.verified.get(model)?.delete(effort);
+    const input = this.prepareInput(request, callerSignal);
+    const signal = this.requestSignal(callerSignal);
+    const response = await this.sendRequest(request, input, signal, callerSignal);
+    await this.parseResponse(response, model, signal, callerSignal, effort);
+    callerSignal.throwIfAborted();
+    const levels = this.verified.get(model) ?? new Map<ReasoningEffort, number>();
+    levels.set(effort, Date.now());
+    this.verified.set(model, levels);
+  }
+
   public async status(callerSignal?: AbortSignal): Promise<AiProviderStatus> {
     if (callerSignal?.aborted) throw new AiProviderCancelledError();
     const models = this.configuredModels;
@@ -82,6 +106,7 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
     // the user selects this provider/model and submits an explicitly public question.
     const modelStatuses: AiProviderModelStatus[] = models.map((id) => ({
       id,
+      ...(this.verifiedEfforts(id).length ? { reasoning: this.verifiedEfforts(id) } : {}),
       status: this.validatedModels.has(id) ? 'available' : 'configured',
       capabilities: this.capabilities,
       capabilitySupport: UNVERIFIED_CAPABILITY_SUPPORT,
@@ -102,10 +127,13 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
     callerSignal?: AbortSignal,
   ): Promise<ProviderGenerationResult> {
     const model = request.model;
+    if (request.options && !this.verifiedEfforts(model).some(item => item.effort === request.options?.effort)) {
+      throw new AiProviderUnavailableError();
+    }
     const input = this.prepareInput(request, callerSignal);
     const signal = this.requestSignal(callerSignal);
     const response = await this.sendRequest(request, input, signal, callerSignal);
-    return this.parseResponse(response, model, signal, callerSignal);
+    return this.parseResponse(response, model, signal, callerSignal, request.options?.effort);
   }
 
   private prepareInput(request: ProviderGenerationRequest, callerSignal?: AbortSignal): string {
@@ -138,6 +166,7 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
         signal,
         body: JSON.stringify({
           model: request.model,
+          ...(request.options ? { reasoning: { effort: request.options.effort } } : {}),
           instructions: request.instructions,
           input,
           max_output_tokens: request.maxOutputTokens,
@@ -157,10 +186,12 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
     model: string,
     signal: AbortSignal,
     callerSignal?: AbortSignal,
+    effort?: ReasoningEffort,
   ): Promise<ProviderGenerationResult> {
     if (!response.ok) {
       await response.body?.cancel().catch(() => undefined);
       if (response.status === 429) throw new AiProviderBusyError();
+      this.verified.delete(model);
       this.validatedModels.delete(model);
       throw new AiProviderUnavailableError();
     }
@@ -169,13 +200,16 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
     try {
       payload = JSON.parse(await readBoundedBody(response, MAX_RESPONSE_BYTES)) as OpenAiResponsesPayload;
       if (signal.aborted || payload.status !== 'completed') throw new AiProviderUnavailableError();
+      if (effort && payload.reasoning?.effort !== effort) throw new AiProviderUnavailableError();
       text = outputText(payload);
     } catch {
       if (signal.aborted && callerSignal?.aborted) throw new AiProviderCancelledError();
+      this.verified.delete(model);
       this.validatedModels.delete(model);
       throw new AiProviderUnavailableError();
     }
     if (!text || text.length > 32_000) {
+      this.verified.delete(model);
       this.validatedModels.delete(model);
       throw new AiProviderUnavailableError();
     }

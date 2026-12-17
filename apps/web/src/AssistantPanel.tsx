@@ -1,3 +1,6 @@
+import type { ProviderId, ProviderModel, ProviderStatus } from './assistant-provider-types.js';
+import { ModelCapabilities } from './AssistantModelCapabilities.js';
+import { ReasoningOptions, type ReasoningChoice } from './ReasoningOptions.js';
 import { HybridAnalysis } from './HybridAnalysis.js';
 import { consumeLocalAnalysisOption, LocalAnalysisOption, OllamaGuidance } from './AssistantLocalChat.js';
 import { AnalysisEvidence, type Evidence } from './AnalysisEvidence.js';
@@ -25,25 +28,10 @@ const comparisonLimits: Record<ComparisonUnavailable, string> = {
   'no-activity': 'Al menos uno de los periodos no tiene ingresos o gastos registrados. Eso no significa que el gasto fuera cero.',
   'missing-conversions': 'Hay movimientos sin convertir en al menos uno de los periodos. No se comparan importes incompletos.',
 };
-type ProviderId = 'ollama' | 'openai' | `custom-${string}`;
 function externalName(provider: ProviderStatus | undefined) {
   return provider?.id === 'openai' ? 'OpenAI' : provider?.label ?? '';
 }
 type Drafts = Partial<Record<ProviderId, string>>;
-interface ProviderStatus {
-  id: ProviderId;
-  label: string;
-  status: 'available' | 'configured' | 'disabled' | 'not_configured' | 'model_missing' | 'unavailable';
-  configured: boolean;
-  model?: string;
-  models: readonly { id: string; status: 'available' | 'configured' | 'model_missing' | 'unavailable'; capabilities: { textGeneration: boolean; streaming: boolean; structuredOutput: boolean; toolCalling: boolean }; capabilitySupport: { streaming: 'supported' | 'unsupported' | 'unverified'; structuredOutput: 'supported' | 'unsupported' | 'unverified'; toolCalling: 'supported' | 'unsupported' | 'unverified' } }[];
-  capabilities: {
-    textGeneration: boolean;
-    streaming: boolean;
-    structuredOutput: boolean;
-    toolCalling: boolean;
-  };
-}
 interface AssistantResponse {
   data?: {
     provider: ProviderId;
@@ -96,7 +84,6 @@ function providerStatusLabel(status: ProviderStatus['status'], provider?: Provid
   if (status === 'disabled') return 'Desactivado';
   return 'No disponible';
 }
-type ProviderModel = ProviderStatus['models'][number];
 
 function providerIsReady(
   provider: ProviderId | '',
@@ -196,38 +183,6 @@ function ModelSelector({
   );
 }
 
-function capabilityLabel(
-  support: 'supported' | 'unsupported' | 'unverified',
-  implemented: boolean,
-): string {
-  if (support === 'supported' && implemented) return 'disponible y verificada';
-  if (support === 'unsupported' || !implemented) return 'no disponible en el adaptador';
-  return 'sin verificar para este modelo';
-}
-
-function textCapabilityLabel(provider: ProviderStatus, model: ProviderModel): string {
-  if (!model.capabilities.textGeneration) return 'La integración no admite texto.';
-  const support = 'La integración admite texto.';
-  if (!provider.configured) return support + ' El proveedor no está configurado o está desactivado.';
-  switch (model.status) {
-    case 'available':
-      return support + (provider.id !== 'ollama' ? ' El modelo ya respondió desde esta instancia de Personal Budget.'
-        : ' El modelo está instalado; detectarlo no verifica que pueda responder.');
-    case 'configured': return support + ' La generación se comprueba al consultar.';
-    default: return support + ' El modelo no está disponible.';
-  }
-}
-
-function ModelCapabilities({ provider, model }: { provider: ProviderStatus; model: ProviderModel }) {
-  return (
-    <details className="assistant-model-details">
-      <summary>Capacidades del modelo</summary>
-      <p className="section-footnote">{textCapabilityLabel(provider, model)}</p>
-      <p className="section-footnote">Streaming {capabilityLabel(model.capabilitySupport.streaming, model.capabilities.streaming)}; salida estructurada {capabilityLabel(model.capabilitySupport.structuredOutput, model.capabilities.structuredOutput)}; herramientas {capabilityLabel(model.capabilitySupport.toolCalling, model.capabilities.toolCalling)}.</p>
-    </details>
-  );
-}
-
 function AvailabilityNotice({
   provider, ready, selectedProvider, selectedModel,
 }: {
@@ -268,6 +223,8 @@ function AssistantForm(props: {
   periods: ReturnType<typeof spendingPeriods>;
   question: string;
   publicDataConfirmed: boolean;
+  reasoning: ReasoningChoice | null;
+  onReasoningChange: (choice: ReasoningChoice | null) => void;
   busy: boolean;
   ready: boolean;
   error: string;
@@ -292,6 +249,7 @@ function AssistantForm(props: {
     restoreQuestionFocus.current = false;
     questionRef.current?.focus();
   }, [props.busy]);
+  const external = props.provider && props.provider !== 'ollama';
   const choices = localOnly && props.status
     ? { ...props.status, providers: props.status.providers.filter(item => item.id === 'ollama') }
     : props.status;
@@ -318,16 +276,17 @@ function AssistantForm(props: {
             <ProviderSelector status={choices} provider={props.provider} onChange={props.onProviderChange} disabled={props.status === null} />
             <ModelSelector provider={props.provider} selectedProvider={props.selectedProvider} model={props.model} onChange={props.onModelChange} busy={props.busy} />
           </div>
-          {props.provider && props.provider !== 'ollama' ? <p className="assistant-privacy-note">Consulta externa para preguntas públicas. El borrador local no se copia en este campo.</p> : null}
-          {props.selectedModel && props.selectedProvider ? <ModelCapabilities provider={props.selectedProvider} model={props.selectedModel} /> : null}
+          {external ? <p className="assistant-privacy-note">Consulta externa para preguntas públicas. El borrador local no se copia en este campo.</p> : null}
+          <ModelCapabilities provider={props.selectedProvider} model={props.selectedModel} />
+          {props.provider === 'openai' && <ReasoningOptions ready={props.ready} key={props.model} model={props.model} choice={props.reasoning} onChange={props.onReasoningChange} />}
           {props.provider === 'ollama' ? <OllamaGuidance month={props.month} today={props.today} periods={props.periods} onMonthChange={props.onMonthChange} /> : null}
           <label className="field-label">Pregunta
             <textarea ref={questionRef} value={props.question} onChange={(event) => props.onQuestionChange(event.currentTarget.value)}
               aria-describedby="assistant-question-hint" maxLength={2_000} rows={3} required />
           </label>
           <p id="assistant-question-hint" className="assistant-question-hint">Hasta 2.000 caracteres. No incluyas contraseñas ni claves.</p>
-          {props.provider && props.provider !== 'ollama' ? (
-            <ExternalGuidance destination={externalName(props.selectedProvider)} model={props.model} question={props.question} status={props.status} confirmed={props.publicDataConfirmed} onConfirm={props.onConfirm} />
+          {external ? (
+            <ExternalGuidance destination={externalName(props.selectedProvider)} model={props.model} effort={props.reasoning?.effort} question={props.question} status={props.status} confirmed={props.publicDataConfirmed} onConfirm={props.onConfirm} />
           ) : null}
           {props.provider === 'ollama' && <LocalAnalysisOption key={JSON.stringify([props.scopeRevision, props.model, props.month])} />}
           {props.status ? <AvailabilityNotice provider={props.provider} ready={props.ready} selectedProvider={props.selectedProvider} selectedModel={props.selectedModel} /> : null}
@@ -480,6 +439,7 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
   const [provider, setProvider] = useState<ProviderId | ''>('');
   const [model, setModel] = useState('');
   const [publicDataConfirmed, setPublicDataConfirmed] = useState(false);
+  const [reasoning, setReasoning] = useState<ReasoningChoice | null>(null);
   const [status, setStatus] = useState<AssistantStatus | null>(null);
   const [statusError, setStatusError] = useState('');
   const [statusRevision, setStatusRevision] = useState(0);
@@ -543,7 +503,7 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
 
   function retryProviders() {
     if (busy || (!status && !statusError)) return;
-    setStatus(null); setStatusError(''); setPublicDataConfirmed(false);
+    setStatus(null); setStatusError(''); setPublicDataConfirmed(false); setReasoning(null);
     setStatusRevision((value) => value + 1);
   }
 
@@ -566,6 +526,14 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
     if (!provider || !canSend({ busy, provider, model, ready, question, periods: selectedPeriods, publicDataConfirmed })) return;
     const body = assistantRequestBody(provider, model, question.trim(), selectedPeriods);
     if (!body) return;
+    if (provider === 'openai' && reasoning) {
+      if (reasoning.model !== model || reasoning.expiresAt <= Date.now()) {
+        changeReasoning(null);
+        setError('Caducó la comprobación de este nivel. Revisa la vista previa antes de enviar.');
+        return;
+      }
+      body.effort = reasoning.effort;
+    }
     if (provider === 'ollama' && consumeLocalAnalysisOption(event.currentTarget)) body.analysis = true;
     const request = { revision: provider === 'ollama' ? scopeRevision : null, controller: new AbortController() };
     activeRequest.current = request;
@@ -589,7 +557,13 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
     }
   }
 
+  function changeReasoning(choice: ReasoningChoice | null) {
+    setReasoning(choice);
+    setPublicDataConfirmed(false);
+  }
+
   function changeProvider(value: string) {
+    setReasoning(null);
     setProvider(status?.providers.find(item => item.id === value)?.id ?? '');
     setModel('');
     setPublicDataConfirmed(false);
@@ -598,6 +572,7 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
   }
 
   function changeModel(value: string) {
+    setReasoning(null);
     setModel(value);
     setPublicDataConfirmed(false);
     setResult(null);
@@ -626,6 +601,7 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
       <AssistantForm
         status={status} provider={provider} selectedProvider={selectedProvider} selectedModel={selectedModel}
         model={model} month={month} today={today} periods={periods} question={question} publicDataConfirmed={publicDataConfirmed}
+        reasoning={reasoning?.model === model ? reasoning : null} onReasoningChange={changeReasoning}
         busy={busy} ready={ready} error={error} statusError={statusError} localScopeChanged={localScopeChanged} scopeRevision={scopeRevision} onRetry={retryProviders} onSubmit={submit}
         onCancel={() => {
           activeRequest.current?.controller.abort();

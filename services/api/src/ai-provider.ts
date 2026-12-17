@@ -20,7 +20,11 @@ export interface AiCapabilityVerification {
   readonly toolCalling: AiCapabilitySupport;
 }
 
+export type ReasoningEffort = 'low' | 'medium' | 'high';
+export interface GenerationOptions { readonly effort: ReasoningEffort }
+
 export interface AiProviderModelStatus {
+  readonly reasoning?: readonly { effort: ReasoningEffort; verifiedAt: number; expiresAt: number }[];
   readonly id: string;
   readonly status: 'available' | 'configured' | 'model_missing' | 'unavailable';
   /** True only after a capability has been verified for this model. */
@@ -39,6 +43,7 @@ export interface AiProviderStatus {
 }
 
 export interface ProviderGenerationRequest {
+  readonly options?: GenerationOptions;
   /** Stable internal purpose identifier, not arbitrary instructions from the user. */
   readonly purpose: string;
   /** Explicitly selected model from the provider's configured allowlist. */
@@ -105,6 +110,7 @@ export interface AiProviderAdapter {
   readonly id: AiProviderId;
   readonly label: string;
   readonly capabilities: AiProviderCapabilities;
+  probeEffort?(model: string, effort: ReasoningEffort, signal: AbortSignal): Promise<void>;
   status(signal?: AbortSignal): Promise<AiProviderStatus>;
   generateText(request: ProviderGenerationRequest, signal?: AbortSignal): Promise<ProviderGenerationResult>;
   /** Typed backend task port; adapters must not expose arbitrary tools or ambient access. */

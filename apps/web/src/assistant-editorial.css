@@ -159,3 +159,5 @@
 .assistant-hybrid .assistant-scope-preview dt { font-weight: 600; }
 .assistant-hybrid .assistant-scope-preview dd { margin-inline-start: 0; }
 .assistant-hybrid > [role="status"]:empty { margin: 0; }
+
+.assistant-editorial .external-send-preview { overflow-wrap: anywhere; }

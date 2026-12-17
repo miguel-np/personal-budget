@@ -1,3 +1,4 @@
+import { effortSchema, registerEffortProbe } from './reasoning-probe.js';
 import { registerHybrid } from './hybrid-analysis.js';
 import { runAnalysis } from './analysis-runtime.js';
 import { draftSearchQuery } from './search-query-draft.js';
@@ -70,12 +71,13 @@ const LocalAssistantRequestSchema = z.object({
   }
 });
 const RemoteAssistantRequestSchema = z.object({
+  effort: effortSchema.optional(),
   provider: z.union([z.literal('openai'), compatibleProviderId]),
   model: z.string().trim().min(1).max(128),
   question: z.string().trim().min(1).max(2_000),
   publicDataConfirmed: z.literal(true),
 }).strict();
-const RemoteDraftSchema = RemoteAssistantRequestSchema.extend({
+const RemoteDraftSchema = RemoteAssistantRequestSchema.omit({ effort: true }).extend({
   intent: z.literal('web-search-draft'),
   question: z.string().trim().min(2).max(500),
 });
@@ -116,6 +118,12 @@ type RemoteAssistantRequest = z.infer<typeof RemoteAssistantRequestSchema>;
 
 function webSearchEnabled(config: AppConfig) {
   return config.aiEnabled && config.webSearchEnabled;
+}
+
+function generationOptions(query: RemoteAssistantRequest) {
+  if (!query.effort) return {};
+  if (query.provider !== 'openai') throw new AiProviderUnavailableError();
+  return { options: { effort: query.effort } };
 }
 
 async function handlePublicAssistant(
@@ -170,6 +178,7 @@ async function handlePublicAssistant(
       return { data: { provider: query.provider, model: query.model, suggestion } };
     }
     const result = await provider.generateText({
+      ...generationOptions(query),
       purpose,
       privacyAuthorization: 'user-confirmed-public',
       model: query.model,
@@ -328,6 +337,7 @@ function handleAssistantError(
 
 export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependencies> = async (app, dependencies) => {
   registerHybrid(app, dependencies);
+  registerEffortProbe(app, dependencies);
   const {
     config,
     aiProviderRegistry,
