@@ -268,6 +268,10 @@ function canSend({ busy, provider, model, ready, question, periods, publicDataCo
   return provider !== 'ollama' ? publicDataConfirmed : periods !== null;
 }
 
+function submitLabel(props: { busy: boolean; provider: ProviderId | ''; selectedProvider: ProviderStatus | undefined }) {
+  return props.busy ? 'Consultando…' : props.provider && props.provider !== 'ollama' ? 'Enviar consulta a ' + externalName(props.selectedProvider) : 'Consultar en local';
+}
+
 function AssistantForm(props: {
   status: AssistantStatus | null;
   provider: ProviderId | '';
@@ -338,7 +342,7 @@ function AssistantForm(props: {
             type="submit"
             disabled={!canSend(props)}
           >
-            {props.busy ? 'Consultando…' : props.provider && props.provider !== 'ollama' ? 'Enviar consulta a ' + externalName(props.selectedProvider) : 'Consultar en local'}
+            {submitLabel(props)}
           </button>
         </fieldset>
         {props.busy && <button className="button" type="button" onClick={props.onCancel}>Cancelar consulta</button>}
