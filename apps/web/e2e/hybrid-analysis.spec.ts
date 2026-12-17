@@ -28,7 +28,9 @@ test('confirms public planning and local calculation separately at 320px', async
       await route.fulfill({ json: { data: { accountScope, evidence: {
         currency: 'EUR', period: { startDate: body.startDate, endDate: body.endDate, temporalStatus: 'ended' },
         coverage: { nonTransferCount: 2, excludedTransferCount: 0, unconvertedCount: 0 },
-        metrics: [{ operation: 'trend', expenseChangeMinor: 12500 }],
+        previousPeriod: { startDate: body.previousStartDate, endDate: body.previousEndDate, temporalStatus: 'ended' },
+        previousCoverage: { nonTransferCount: 2, excludedTransferCount: 0, unconvertedCount: 0 },
+        metrics: [{ operation: 'trend', currentExpenseMinor: 22500, priorExpenseMinor: 10000, expenseChangeMinor: 12500 }],
       } } } });
     }
   });
@@ -57,7 +59,12 @@ test('confirms public planning and local calculation separately at 320px', async
   await page.getByRole('button', { name: 'Confirmar y calcular en local' }).press('Enter');
   const evidence = page.getByRole('region', { name: 'Evidencia financiera' });
   await expect(evidence).toContainText('Cuenta sintética A');
-  await expect(evidence).toContainText('125');
+  await expect(evidence).toContainText('Gasto neto del periodo analizado');
+  await expect(evidence).toContainText(/225,00\s*€/u);
+  await expect(evidence).toContainText('Gasto neto del periodo anterior');
+  await expect(evidence).toContainText(/100,00\s*€/u);
+  await expect(evidence).toContainText(/125,00\s*€/u);
+  await expect(evidence).toContainText('No se ajusta por el número de días.');
   expect(localRequests[2]).toMatchObject({ confirmed: true, revision: 'a'.repeat(64), startDate: '2026-11-01' });
   expect(publicRequests).toHaveLength(2);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
