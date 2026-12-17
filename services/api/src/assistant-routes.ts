@@ -271,7 +271,7 @@ async function handleLocalAssistant(
   if (status.status !== 'available') {
     return reply.code(503).send({ error: { code: 'AI_UNAVAILABLE', message: 'Ollama o el modelo configurado no están disponibles en local.' } });
   }
-  if (!status.models.some(item => item.id === query.model && item.status === 'available')) {
+  if (status.models.length ? !status.models.some(item => item.id === query.model && item.status === 'available') : query.model !== status.model) {
     return reply.code(400).send({ error: { code: 'AI_MODEL_NOT_ALLOWED', message: 'El modelo local seleccionado no coincide con el modelo configurado.' } });
   }
   const { context, summary, comparison, comparisonUnavailable, accountScope } = await buildLocalAssistantContext(query, dependencies);
