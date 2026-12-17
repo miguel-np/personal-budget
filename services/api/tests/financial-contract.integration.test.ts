@@ -6,6 +6,7 @@ import { conformanceFixture } from '@personal-budget/finance-core';
 import type { BudgetRepository } from '@personal-budget/finance-core';
 import { buildApp } from '../src/app.js';
 import type { AppConfig } from '../src/config.js';
+import { projectLocalSummaryEvidence } from '../src/local-summary-evidence.js';
 
 const config: AppConfig = {
   environment: 'test',
@@ -80,5 +81,23 @@ describe('financial contract integration', () => {
     expect(response.json().data.expensesByCategory).toEqual([
       { categoryId: 'food', categoryName: 'Alimentación', amountMinor: 11_233, transactionCount: 3 },
     ]);
+
+    const report = response.json().data;
+    expect(projectLocalSummaryEvidence(report, report.coverage.period)).toStrictEqual({
+      schemaVersion: 1,
+      kind: 'observed-financial-summary',
+      classification: 'financial',
+      origin: 'finance-core',
+      lineage: ['actual-budget', 'finance-core'],
+      period: {
+        startDate: '2026-10-01', endDate: '2026-10-31',
+        temporalStatus: '2026-10-31' >= new Date().toISOString().slice(0, 10) ? 'open' : 'ended',
+        completeness: 'not_verified',
+      },
+      currency: 'EUR',
+      unit: 'minor',
+      coverage: { nonTransferCount: 4, unconvertedCount: 0, excludedTransferCount: 2 },
+      amounts: { state: 'observed', incomeMinor: 250_000, expenseMinor: 11_233, savingsMinor: 238_767 },
+    });
   });
 });
