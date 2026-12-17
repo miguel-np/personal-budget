@@ -337,3 +337,36 @@ test('shows saved accounts and both dates before a local request without sending
   await expect(scope).toHaveCount(0);
   expect(requests).toBe(0);
 });
+
+test('category evidence compares positive amounts without hiding zero or negative values', async ({ page }) => {
+  await startChat(page, 'ollama');
+  await page.route('**/api/v1/assistant/chat', route => route.fulfill({ json: { data: {
+    provider: 'ollama', model: 'local-synthetic', answer: 'Gastos agrupados.',
+    accountScope: { label: 'Cuenta sintética A' },
+    evidence: {
+      currency: 'EUR', period: { startDate: '2026-12-01', endDate: '2026-12-14', temporalStatus: 'open' },
+      coverage: { nonTransferCount: 6, excludedTransferCount: 0, unconvertedCount: 0 },
+      metrics: [{ operation: 'categories', omitted: 1, categories: [
+        { label: 'Alimentación', amountMinor: 20000 }, { label: 'Transporte', amountMinor: 5000 },
+        { label: 'Ocio', amountMinor: 0 }, { label: 'Ajustes', amountMinor: -2500 },
+      ] }],
+    },
+  } } }));
+  await page.getByRole('textbox', { name: 'Pregunta', exact: true }).fill('Ver el gasto por categoría');
+  await page.getByRole('checkbox', { name: 'Análisis libre en dos turnos' }).check();
+  await page.getByRole('button', { name: 'Consultar en local' }).press('Enter');
+  const list = page.getByRole('list', { name: 'Importes por categoría' });
+  await expect(list.getByRole('listitem')).toHaveCount(4);
+  await expect(list.getByRole('listitem').filter({ hasText: 'Ocio' }).getByText('0,00 €', { exact: true })).toBeVisible();
+  await expect(list.getByRole('listitem').filter({ hasText: 'Ajustes' }).getByText('-25,00 €', { exact: true })).toBeVisible();
+  const bars = list.locator('.analysis-category-bar');
+  await expect(bars).toHaveCount(2);
+  await expect(bars.nth(0)).toHaveAttribute('style', 'width: 100%;');
+  await expect(bars.nth(1)).toHaveAttribute('style', 'width: 25%;');
+  await expect(page.getByText('Queda 1 categoría sin mostrar.')).toBeVisible();
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+});

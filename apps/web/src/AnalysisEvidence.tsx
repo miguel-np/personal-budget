@@ -1,3 +1,4 @@
+import { AnalysisCategoryEvidence } from './AnalysisCategoryEvidence.js';
 import { formatCivilDate, formatMoney } from './finance-format.js';
 import { citedAnalysisMetrics, evidenceMoneyLabels, isAnalysisEvidenceId, operationLabel,
   type Evidence, type EvidenceCoverage, type EvidencePeriodSnapshot } from './analysis-evidence.js';
@@ -48,8 +49,7 @@ export function AnalysisEvidence({ evidence, scope }: { evidence: Evidence; scop
       {item.possibleFindingCount !== undefined && <p>Indicios de duplicados o pequeños cargos repetidos: {item.possibleFindingCount}.</p>}
       {item.warnings?.map(warning => <p key={warning}>{warning}</p>)}
       {item.categories && <>{!item.evidenceId && <h5>Gasto por categoría</h5>}
-        <ul>{item.categories.map((row, index) => <li key={index}>{row.label} · {formatMoney(row.amountMinor, evidence.currency)}</li>)}</ul>
-        <p>Categorías omitidas: {item.omitted}</p></>}
+        <AnalysisCategoryEvidence categories={item.categories} currency={evidence.currency} omitted={item.omitted} /></>}
       {item.unavailable ? <p>{item.operation === 'trend' ? 'Comparación no disponible.' : 'Cálculo no disponible.'}{' '}
         {item.unavailable.map(reason => Object.hasOwn(unavailableLabels, reason) ? unavailableLabels[reason] : undefined).filter(Boolean).join(' ')}</p> :
         <dl>{(Object.keys(evidenceMoneyLabels) as (keyof typeof evidenceMoneyLabels)[]).map(key => {
