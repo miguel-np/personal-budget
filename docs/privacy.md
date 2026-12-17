@@ -72,6 +72,7 @@ El servidor MCP utiliza transporte stdio local y **no entrega datos financieros 
 Autorizar una herramienta permite que su respuesta financiera llegue al cliente que la invoca. El cliente puede utilizar un modelo local o reenviar la información a un proveedor remoto; Personal Budget no puede observar ni imponer el tratamiento posterior. Antes de conceder permisos, revisa el cliente, el modelo y su proveedor, y limita la lista a las herramientas necesarias. Eliminar la variable y reiniciar el cliente revoca nuevas entregas, pero no recupera datos ya transmitidos.
 
 ### Otras conexiones externas
+El [cliente de integraciones MCP](external-mcp.md) aislado admite consultas manuales con argumentos públicos. El servidor elegido recibe la IP, los metadatos de protocolo y, si se configura, su credencial. No hay acceso a Actual ni al Asistente. El operador revisa los argumentos antes de enviarlos y debe excluir datos privados. El catálogo remoto queda almacenado localmente y se considera no confiable.
 
 El software puede establecer conexiones para descargar dependencias, imágenes de contenedor, actualizaciones y modelos. Revisa los endpoints y motores upstream que configures. Una garantía más fuerte requiere firewall con política de salida restringida después de instalar dependencias y modelos.
 

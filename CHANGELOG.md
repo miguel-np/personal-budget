@@ -7,6 +7,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ### Añadido
 - Planificación permite simular y comparar hasta cinco ideas de ingresos extra sin guardarlas ni incorporarlas al presupuesto.
 - Planificación permite preparar y descargar un plan de 30 días para validar una idea, sin guardar el borrador ni tocar el presupuesto.
+- La terminal permite registrar servidores MCP para consultas públicas por HTTPS con permisos revocables y confirmación por llamada.
 
 ### Cambiado
 - Ajustes distingue un estado sin comprobar de una conexión no disponible y mantiene el foco al actualizar el diagnóstico.
