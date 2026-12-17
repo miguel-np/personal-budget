@@ -79,6 +79,7 @@
 }
 .currency-rate-editor legend { padding-inline: .35rem; font-weight: 650; }
 .currency-rate-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)); gap: .45rem .65rem; }
+.settings-services .button[aria-disabled="true"] { cursor: progress; }
 .settings-center .settings-service-list { list-style: none; margin: 0; padding: 0; }
 .settings-center .settings-service-row { border-color: var(--settings-border); }
 .settings-center .settings-service-state,
