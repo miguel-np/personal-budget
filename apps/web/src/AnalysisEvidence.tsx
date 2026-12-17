@@ -1,5 +1,7 @@
+import { useId } from 'react';
+import { spendingMovementsLink } from './assistant-spending.js';
 import { AnalysisCategoryEvidence } from './AnalysisCategoryEvidence.js';
-import { formatCivilDate, formatMoney } from './finance-format.js';
+import { formatCivilDate, formatMoney, isCivilDate } from './finance-format.js';
 import { citedAnalysisMetrics, evidenceMoneyLabels, isAnalysisEvidenceId, operationLabel,
   type Evidence, type EvidenceCoverage, type EvidencePeriodSnapshot } from './analysis-evidence.js';
 export type { Evidence } from './analysis-evidence.js';
@@ -29,20 +31,39 @@ export function AnswerEvidenceLinks({ evidence, ids }: { evidence: Evidence; ids
   </div>;
 }
 
-function EvidencePeriod({ label, period, coverage }: { label: string; period: EvidencePeriodSnapshot; coverage?: EvidenceCoverage | undefined }) {
+function observedPeriodHref(period: EvidencePeriodSnapshot | undefined, coverage: EvidenceCoverage | undefined) {
+  if (!period || !coverage || !Number.isSafeInteger(coverage.nonTransferCount) || coverage.nonTransferCount <= 0 ||
+    !isCivilDate(period.startDate) || !isCivilDate(period.endDate) || period.startDate > period.endDate) return undefined;
+  return spendingMovementsLink(period);
+}
+
+function EvidencePeriod({ label, period, coverage, href, linkLabel, linkHint }: {
+  label: string; period: EvidencePeriodSnapshot; coverage?: EvidenceCoverage | undefined;
+  href: string | undefined; linkLabel: string; linkHint: string;
+}) {
   return <>
     <p>{label}: {formatCivilDate(period.startDate)} a {formatCivilDate(period.endDate)}{period.temporalStatus === 'open' ? ' · periodo abierto' : ''}</p>
     {coverage && <p>{coverage.nonTransferCount} movimientos · {coverage.excludedTransferCount} traspasos excluidos · {coverage.unconvertedCount} sin convertir. Cobertura sin verificar.</p>}
+    {href && <p className="assistant-result-link"><a href={href} target="_blank" rel="noopener noreferrer"
+      aria-describedby={linkHint}>{linkLabel}</a></p>}
   </>;
 }
 
 export function AnalysisEvidence({ evidence, scope }: { evidence: Evidence; scope?: string | undefined }) {
   const { period, previousPeriod, coverage, previousCoverage } = evidence;
+  const linkHint = useId();
+  const currentHref = observedPeriodHref(period, coverage);
+  const previousHref = observedPeriodHref(previousPeriod, previousCoverage);
   return <section aria-label="Evidencia financiera">
     <h4>Importes calculados en este dispositivo</h4>
     <p>Cuentas del análisis: {scope || 'ámbito no indicado'}. Divisa: {evidence.currency}.</p>
-    <EvidencePeriod label="Periodo analizado" period={period} coverage={coverage} />
-    {previousPeriod && <EvidencePeriod label="Periodo anterior" period={previousPeriod} coverage={previousCoverage} />}
+    <EvidencePeriod label="Periodo analizado" period={period} coverage={coverage}
+      href={currentHref} linkLabel="Revisar movimientos del periodo" linkHint={linkHint} />
+    {previousPeriod && <EvidencePeriod label="Periodo anterior" period={previousPeriod} coverage={previousCoverage}
+      href={previousHref} linkLabel="Revisar movimientos del periodo anterior" linkHint={linkHint} />}
+    {(currentHref || previousHref) && <p id={linkHint} className="section-footnote">
+      Se abre en otra pestaña con las cuentas guardadas en ese momento. La lista puede incluir traspasos y otras operaciones no usadas en el cálculo.
+    </p>}
     {evidence.metrics.map(item => <div key={item.evidenceId ?? item.operation}>
       {item.evidenceId && <h5 id={evidenceHeading(item.evidenceId)} tabIndex={-1}>{operationLabel(item.operation)}</h5>}
       {item.candidateCount !== undefined && <p>Posibles recurrencias en el periodo: {item.candidateCount}. El historial corto limita la detección.</p>}

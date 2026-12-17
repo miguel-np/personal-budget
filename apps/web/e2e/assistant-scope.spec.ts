@@ -238,6 +238,18 @@ test('keyboard opts into local analysis and reads deterministic evidence', async
   expect(requests).toBe(1);
   await printView.close();
   await expect(printButton).toBeFocused();
+  const movements = evidence.getByRole('link', { name: 'Revisar movimientos del periodo', exact: true });
+  await expect(movements).toHaveAttribute('href', '/movements?startDate=2026-12-01&endDate=2026-12-14');
+  await expect(movements).toHaveAccessibleDescription(/otra pestaña.*traspasos/u);
+  await expect(evidence.getByRole('link', { name: 'Revisar movimientos del periodo anterior', exact: true })).toHaveCount(0);
+  const [detail] = await Promise.all([page.waitForEvent('popup'), movements.press('Enter')]);
+  await expect(detail.getByRole('heading', { name: 'Movimientos', exact: true })).toBeVisible();
+  expect(new URL(detail.url()).pathname).toBe('/movements');
+  expect(new URL(page.url()).pathname).toBe('/assistant');
+  await expect(evidence.getByRole('heading', { name: 'Gasto neto', exact: true })).toBeVisible();
+  expect(requests).toBe(1);
+  await detail.close();
+
 
 
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
