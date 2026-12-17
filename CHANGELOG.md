@@ -5,9 +5,11 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Añadido
-- El análisis privado limita lecturas y rondas por ámbito y comprueba el destino antes de cada turno.
+- La base interna del análisis privado limita lecturas y turnos al ámbito autorizado y comprueba el destino antes de cada turno.
+- MCP permite configurar perfiles de clientes stdio, consultar actividad y revocar sesiones desde la terminal.
 - Planificación permite simular y comparar hasta cinco ideas de ingresos extra sin guardarlas ni incorporarlas al presupuesto.
 - Planificación permite preparar y descargar un plan de 30 días para validar una idea, sin guardar el borrador ni tocar el presupuesto.
+- La terminal permite registrar servidores MCP para consultas públicas por HTTPS con permisos revocables y confirmación por llamada.
 
 ### Cambiado
 - Ajustes distingue un estado sin comprobar de una conexión no disponible y mantiene el foco al actualizar el diagnóstico.
@@ -38,6 +40,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- El asistente conserva los enlaces si falla la síntesis local, evita cortar los resultados a mitad de un documento JSON y rechaza borradores de búsqueda que alteran las cifras del tema.
 - Informes recupera las fechas de la entrada al retroceder o avanzar por el historial del navegador cuando el enlace incluye un periodo.
 - La investigación muestra el host de cada descarga oficial. La aceptación distingue el host del resultado del que sirvió el documento y detecta resultados que incumplen el filtro.
 - Las filas de presupuesto y comparación de la revisión financiera mejoran su contraste en el tema claro.

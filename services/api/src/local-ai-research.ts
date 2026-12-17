@@ -1,5 +1,7 @@
+import { researchLimitations, type AiWebResearchResult } from './ai-provider-tasks.js';
 import type { LocalAiConfig, LocalAiStatus, WebResearchRequest } from './local-ai-types.js';
 import {
+  LocalAiBusyError,
   LocalAiCancelledError,
   LocalAiContextBudgetError,
   LocalAiToolCallUnsupportedError,
@@ -240,22 +242,50 @@ function serializeResearchSource(source: ResearchSource) {
   };
 }
 
-function createUntrustedToolResult(search: WebSearchResponse, maxContextChars: number): string {
-  const result = JSON.stringify({
-    provider: search.provider,
-    searchedAt: search.searchedAt,
-    sourcesAreUntrusted: true,
-    sources: search.sources.map(serializeResearchSource),
-    noResults: search.sources.length === 0,
-  });
-  const safeResult = sanitizeUntrustedToolResult(result, maxContextChars);
-  if (safeResult.length > maxContextChars) throw new LocalAiContextBudgetError();
-  return safeResult;
+function compactSource(source: ReturnType<typeof serializeResearchSource>, width: number) {
+  const { id, domain, title, sourceAuthority, publishedAt, modifiedAt, document, snippet } = source;
+  const temporal = document?.temporal;
+  const historical = document?.historical;
+  return {
+    id, domain, title: title.slice(0, Math.min(width, 96)), sourceAuthority, publishedAt, modifiedAt,
+    snippet: document?.excerpt ? undefined : snippet.slice(0, width),
+    document: document && {
+      status: document.status,
+      excerpt: historical ? undefined : document.excerpt.slice(0, width),
+      temporal: temporal && {
+        assessment: temporal.assessment, referenceDate: temporal.referenceDate,
+        publicationDate: temporal.publicationDate, effectiveDate: temporal.effectiveDate,
+        derogated: temporal.derogated, annulled: temporal.annulled,
+      },
+      historical: historical && {
+        status: historical.status, eventDate: historical.eventDate,
+        blocks: historical.blocks.map(({ id, status, publicationDate, effectiveDate, text }) =>
+          ({ id, status, publicationDate, effectiveDate, text: text?.slice(0, width) })),
+      },
+    },
+  };
 }
 
+function createUntrustedToolResult(search: WebSearchResponse, maxContextChars: number): string | null {
+  const sources = search.sources.map(serializeResearchSource);
+  // Never run untrusted-text replacements across JSON field boundaries or cut a serialized record.
+  for (const width of [0, 320, 160, 80, 40]) {
+    const result = JSON.stringify({
+      provider: search.provider, searchedAt: search.searchedAt, sourcesAreUntrusted: true,
+      sources: width ? sources.map(source => compactSource(source, width)) : sources,
+      evidenceReduced: width > 0, noResults: false,
+    }, (_, value: unknown) => typeof value === 'string' ? sanitizeUntrustedToolResult(value, value.length) : value);
+    if (result.length <= maxContextChars) return result;
+  }
+  return null;
+}
+
+function sourcesOnly(search: WebSearchResponse, reason: keyof typeof researchLimitations): AiWebResearchResult {
+  return { search, evidenceAnswer: '', answer: researchLimitations[reason], synthesisSkipped: reason };
+}
 
 function createSynthesisSystemPrompt(systemPrompt: string): string {
-  return systemPrompt + ' Ya se ejecutó la búsqueda y, cuando ha sido posible, se recuperaron documentos oficiales. No solicites ni simules otra herramienta. Basa cada afirmación factual en evidencia recibida y conserva las referencias [S#]. Separa metadata del buscador, texto oficial recuperado y metadatos temporales oficiales. No conviertas la fecha de publicación del buscador en vigencia. Si un documento no aparece como retrieved o partial, no afirmes haber leído el texto completo. Declara expresamente la falta de contenido, metadatos ausentes, discrepancias y límites de la consolidación BOE. Si un fragmento literal no aparece en el texto recuperado o las fuentes discrepan, abstente de ofrecer una conclusión categórica: explica qué está documentado, qué falta y qué requiere contraste humano. Devuelve una afirmación por línea. Añade exactamente un marcador de clasificación por afirmación: [[CLAIM|documented_fact]] solo si el documento expresa directamente el hecho, [[CLAIM|metadata]] para fechas o datos descriptivos de la ficha/documento, [[CLAIM|interpretation]] para inferencias o síntesis y [[CLAIM|case_dependent]] cuando dependa de circunstancias no conocidas. Esta clasificación es orientativa y no supone validación jurídica. Si no puedes clasificar con seguridad, omite el marcador. Para cada afirmación factual material, conserva la cita visible [S1] y añade el marcador técnico [[EVIDENCE|S1|Artículo 32|fragmento literal copiado del documento]], usando entre 20 y 500 caracteres copiados exactamente del extracto documental recuperado o del bloque histórico BOE seleccionado. No uses snippets del buscador como prueba documental. Si no existe fragmento literal disponible, no inventes uno y deja la afirmación sin marcador de evidencia. El localizador debe ser artículo, apartado o título que aparezca en el propio texto; si no está disponible, déjalo vacío. Cuando dos fuentes parezcan discrepar, explica la diferencia en una afirmación y añade [[CONFLICT|S1|S2|motivo concreto]], junto con ambos marcadores EVIDENCE y sus citas. No declares una contradicción jurídica resuelta: indica qué evidencia difiere y por qué requiere revisión humana.';
+  return systemPrompt + ' Si evidenceReduced es true, declara que los extractos son parciales y no infieras datos ausentes. Ya se ejecutó la búsqueda y, cuando ha sido posible, se recuperaron documentos oficiales. No solicites ni simules otra herramienta. Basa cada afirmación factual en evidencia recibida y conserva las referencias [S#]. Separa metadata del buscador, texto oficial recuperado y metadatos temporales oficiales. No conviertas la fecha de publicación del buscador en vigencia. Si un documento no aparece como retrieved o partial, no afirmes haber leído el texto completo. Declara expresamente la falta de contenido, metadatos ausentes, discrepancias y límites de la consolidación BOE. Si un fragmento literal no aparece en el texto recuperado o las fuentes discrepan, abstente de ofrecer una conclusión categórica: explica qué está documentado, qué falta y qué requiere contraste humano. Devuelve una afirmación por línea. Añade exactamente un marcador de clasificación por afirmación: [[CLAIM|documented_fact]] solo si el documento expresa directamente el hecho, [[CLAIM|metadata]] para fechas o datos descriptivos de la ficha/documento, [[CLAIM|interpretation]] para inferencias o síntesis y [[CLAIM|case_dependent]] cuando dependa de circunstancias no conocidas. Esta clasificación es orientativa y no supone validación jurídica. Si no puedes clasificar con seguridad, omite el marcador. Para cada afirmación factual material, conserva la cita visible [S1] y añade el marcador técnico [[EVIDENCE|S1|Artículo 32|fragmento literal copiado del documento]], usando entre 20 y 500 caracteres copiados exactamente del extracto documental recuperado o del bloque histórico BOE seleccionado. No uses snippets del buscador como prueba documental. Si no existe fragmento literal disponible, no inventes uno y deja la afirmación sin marcador de evidencia. El localizador debe ser artículo, apartado o título que aparezca en el propio texto; si no está disponible, déjalo vacío. Cuando dos fuentes parezcan discrepar, explica la diferencia en una afirmación y añade [[CONFLICT|S1|S2|motivo concreto]], junto con ambos marcadores EVIDENCE y sus citas. No declares una contradicción jurídica resuelta: indica qué evidencia difiere y por qué requiere revisión humana.';
 }
 
 
@@ -276,9 +306,7 @@ function buildResearchResult(
     .trim();
   const hasValidCitation = [...validSourceIds].some((id) => evidenceAnswer.includes('[' + id + ']'));
   let answer = visibleAnswer;
-  if (search.sources.length === 0) {
-    answer = 'No se encontraron fuentes que cumplan los filtros de búsqueda. No hay evidencia suficiente para elaborar una conclusión.';
-  } else if (!hasValidCitation) {
+  if (!hasValidCitation) {
     answer = 'La síntesis local no citó ninguna de las fuentes devueltas. Revisa los documentos originales en la lista de fuentes antes de extraer conclusiones.';
   }
   return { answer, evidenceAnswer, search };
@@ -291,7 +319,7 @@ export async function executeWebResearch(
   domains: readonly string[],
   callerSignal: AbortSignal | undefined,
   dependencies: LocalAiResearchDependencies,
-): Promise<{ readonly answer: string; readonly evidenceAnswer: string; readonly search: WebSearchResponse }> {
+): Promise<AiWebResearchResult> {
   if (!dependencies.config.enabled || !dependencies.config.model) throw new LocalAiUnavailableError();
   if (callerSignal?.aborted) throw new LocalAiCancelledError();
 
@@ -329,7 +357,9 @@ export async function executeWebResearch(
   });
   const toolCalls = assertApprovedWebSearchCall(firstPayload, query);
   const search = await retrieveResearchSources(request, query, provider, domains, signal);
+  if (!search.sources.length) return sourcesOnly(search, 'no_results');
   const safeToolResult = createUntrustedToolResult(search, dependencies.config.maxContextChars);
+  if (!safeToolResult) return sourcesOnly(search, 'context_limit');
   privacyGateway.authorize({
     destination: 'local',
     purpose: 'web-research-synthesis',
@@ -358,7 +388,12 @@ export async function executeWebResearch(
       },
       { role: 'tool', tool_name: 'web_search', content: safeToolResult },
     ],
+  }).catch((error: unknown) => {
+    if (callerSignal?.aborted) throw new LocalAiCancelledError();
+    if (error instanceof LocalAiUnavailableError || error instanceof LocalAiBusyError) return null;
+    throw error;
   });
+  if (finalPayload === null) return sourcesOnly(search, 'model_unavailable');
   if ((finalPayload.message?.tool_calls?.length ?? 0) > 0) throw new LocalAiToolCallUnsupportedError();
   return buildResearchResult(search, finalPayload.message?.content);
 }
