@@ -28,9 +28,13 @@ export class OllamaProviderAdapter implements AiProviderAdapter {
   public readonly label = 'Ollama local';
   public readonly capabilities = LOCAL_CAPABILITIES;
 
+  private readonly alternatives = new Map<string, LocalAiClient>();
   private readonly taskClients = new Map<string, LocalAiClient>();
 
-  public constructor(private readonly client: LocalAiClient, models: Partial<Record<AiProviderTaskRequest['task'], string>> = {}) {
+  public constructor(private readonly client: LocalAiClient, models: Partial<Record<AiProviderTaskRequest['task'], string>> = {}, additional: readonly string[] = []) {
+    for (const id of new Set(additional)) {
+      if (id !== client.providerGenerationSettings.model) this.alternatives.set(id, client.forModel(id));
+    }
     const clients = new Map<string, LocalAiClient>();
     for (const [task, model] of Object.entries(models)) {
       const selected = clients.get(model) ?? client.forModel(model);
@@ -40,33 +44,42 @@ export class OllamaProviderAdapter implements AiProviderAdapter {
   }
 
   public async status(signal?: AbortSignal): Promise<AiProviderStatus> {
-    const status = await this.client.status(signal);
+    const primary = await this.client.status(signal);
+    const statuses = [primary, ...await Promise.all([...this.alternatives.values()].map(item => item.status(signal)))];
+    const active = statuses.find(item => item.status === 'available') ?? primary;
     return {
       id: this.id,
       label: this.label,
-      status: status.status,
-      configured: status.enabled && status.status !== 'not_configured',
-      ...(status.model ? { model: status.model } : {}),
-      models: status.model ? [{
+      status: active.status,
+      configured: active.enabled && active.status !== 'not_configured',
+      ...(primary.model ? { model: primary.model } : {}),
+      models: statuses.flatMap((status): AiProviderStatus['models'] => status.model ? [{
         id: status.model,
         status: status.status === 'model_missing' || status.status === 'unavailable'
           ? status.status
           : status.status === 'available' ? 'available' : 'configured',
         capabilities: this.capabilities,
         capabilitySupport: LOCAL_CAPABILITY_SUPPORT,
-      }] : [],
+      }] : []),
       capabilities: this.capabilities,
     };
   }
 
+  private selected(model: string) {
+    if (model === this.client.providerGenerationSettings.model) return this.client;
+    const client = this.alternatives.get(model);
+    if (!client) throw new AiProviderUnavailableError();
+    return client;
+  }
+
   public generateText(request: ProviderGenerationRequest, signal?: AbortSignal): Promise<ProviderGenerationResult> {
-    return generateLocalProviderText(this.client, request, signal);
+    return generateLocalProviderText(this.selected(request.model), request, signal);
   }
 
   public async executeTask(request: AiProviderTaskRequest, signal?: AbortSignal): Promise<AiProviderTaskResult> {
     const client = this.taskClients.get(request.task) ?? this.client;
     switch (request.task) {
-      case 'financial-assistant': return { task: request.task, text: await client.explain(request.context, signal) };
+      case 'financial-assistant': return { task: request.task, text: await (request.model ? this.selected(request.model) : client).explain(request.context, signal) };
       case 'savings-planning': return { task: request.task, draft: await client.extractPlanningIntent(request.question, request.context, signal) };
       case 'category-classification': return { task: request.task, raw: await client.classifyCategories(request.context, signal) };
       case 'web-research': return {

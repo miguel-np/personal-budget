@@ -5,6 +5,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Añadido
+- El selector de Ollama permite elegir entre varios modelos locales configurados y muestra cuáles detecta Ollama.
 - La base interna del análisis privado limita lecturas y turnos al ámbito autorizado y comprueba el destino antes de cada turno.
 - MCP permite configurar perfiles de clientes stdio, consultar actividad y revocar sesiones desde la terminal.
 - Planificación permite simular y comparar hasta cinco ideas de ingresos extra sin guardarlas ni incorporarlas al presupuesto.

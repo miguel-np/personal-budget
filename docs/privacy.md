@@ -112,3 +112,5 @@ La aplicación no está aislada frente a malware, extensiones privilegiadas ni p
 La política de salida no garantiza anonimización ni detección completa: los patrones automáticos pueden producir falsos positivos y falsos negativos, y no interpretan todo el contexto semántico de documentos o imágenes. No se debe marcar manualmente un contexto como público solo porque se hayan quitado nombres o identificadores.
 
 «Local» no equivale a «cifrado automáticamente». Los ficheros locales pueden ser leídos por otros procesos o usuarios con acceso al sistema. Protege la cuenta del sistema operativo y el disco, conserva la clave de backup en un lugar seguro y revisa las políticas de Docker Desktop, Windows, WSL y los proveedores de modelos/búsqueda.
+
+Para ampliar el selector de Ollama, define `OLLAMA_MODELS=modelo-a:1,modelo-b:2` (hasta doce identificadores distintos) y reinicia. Se comprueba cada opción local y se exige selección explícita. OLLAMA_MODEL conserva su función en tareas guiadas. No se infieren capacidades avanzadas del nombre.

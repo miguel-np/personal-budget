@@ -83,7 +83,7 @@ function parseModelNames(value: string, context: z.RefinementCtx): string[] {
     new Set(models).size === models.length &&
     models.every((model) => /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/.test(model));
   if (!valid) {
-    context.addIssue({ code: 'custom', message: 'OPENAI_MODELS must contain at most 12 unique model identifiers.' });
+    context.addIssue({ code: 'custom', message: 'Model lists must contain at most 12 unique model identifiers.' });
     return z.NEVER;
   }
   return models;
@@ -116,6 +116,7 @@ const EnvironmentSchema = z.object({
   ACTUAL_SERVER_PASSWORD: z.string().optional(),
   OLLAMA_BASE_URL: z.string().url().default('http://127.0.0.1:11434').refine(isLoopbackUrl, { message: 'OLLAMA_BASE_URL must target a loopback host for local-only deployments.' }),
   OLLAMA_MODEL: localModel,
+  OLLAMA_MODELS: z.string().max(2048).default('').transform(parseModelNames),
   OLLAMA_PLANNING_MODEL: localModel,
   OLLAMA_CATEGORY_MODEL: localModel,
   OLLAMA_RESEARCH_MODEL: localModel,
@@ -168,6 +169,7 @@ export interface AppConfig {
   readonly actualServerPassword?: string;
   readonly ollamaBaseURL: string;
   readonly ollamaModel?: string;
+  readonly ollamaModels?: readonly string[];
   readonly ollamaTaskModels?: Partial<Record<'savings-planning' | 'category-classification' | 'web-research', string>>;
   readonly aiEnabled: boolean;
   readonly aiCategoryClassificationEnabled: boolean;
@@ -225,6 +227,7 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     ollamaBaseURL: parsed.OLLAMA_BASE_URL,
     ollamaTaskModels: localTaskModels(parsed),
     ...(normalizedModel ? { ollamaModel: normalizedModel } : {}),
+    ...(parsed.OLLAMA_MODELS.length ? { ollamaModels: parsed.OLLAMA_MODELS } : {}),
     aiEnabled: parsed.AI_ENABLED,
     aiCategoryClassificationEnabled: parsed.AI_CATEGORY_CLASSIFICATION_ENABLED,
     aiCategoryClassificationIncludePayee: parsed.AI_CATEGORY_CLASSIFICATION_INCLUDE_PAYEE,
