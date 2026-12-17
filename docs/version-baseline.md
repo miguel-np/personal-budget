@@ -10,7 +10,7 @@
 | npm CLI | 12.2.3 | [Changelog oficial](https://docs.npmjs.com/cli/using-npm/changelog/) · [Requisitos Node.js](https://github.com/npm/cli/blob/latest/CHANGELOG.md) |
 | Actual Budget server | 26.12.0 | [Release](https://github.com/actualbudget/actual/releases/tag/v26.12.0) |
 | @actual-app/api | 26.12.0 | [API oficial](https://actualbudget.org/docs/api/) |
-| Fastify | 5.12.9 | [Release de seguridad](https://github.com/fastify/fastify/releases/tag/v5.12.9) · [Política LTS](https://fastify.dev/docs/latest/Reference/LTS/) |
+| Fastify | 5.12.10 | [Aviso de seguridad](https://github.com/fastify/fastify/security/advisories/GHSA-7qrp-hgc9-5878) · [Política LTS](https://fastify.dev/docs/latest/Reference/LTS/) |
 | @fastify/helmet | 13.2.1 | [NPM](https://www.npmjs.com/package/@fastify/helmet) |
 | Zod | 4.6.7 | [NPM](https://www.npmjs.com/package/zod) |
 | React / React DOM | 19.3.1 | [Versiones React](https://react.dev/versions) |
@@ -36,7 +36,7 @@
 
 - **Node.js 26.15.0** es la versión fijada de la rama LTS 26. Incluye npm 11.21.3, pero el proyecto fija npm CLI 12.2.3 por separado; npm 12 admite Node `>=26.0.0`. [Release Node](https://nodejs.org/en/blog/release/v26.15.0) · [Changelog npm](https://docs.npmjs.com/cli/using-npm/changelog/).
 - **npm 12.2.3** es la versión estable fijada para desarrollo y CI. npm 12 bloquea scripts de instalación de dependencias salvo aprobación explícita en `allowScripts`, y deniega dependencias Git y tarballs remotos por defecto. El lockfile usa el registro npm oficial; `allowScripts` autoriza `better-sqlite3`, `esbuild` y `fsevents`, y `.npmrc` mantiene `strict-allow-scripts=true`. [Changelog](https://docs.npmjs.com/cli/using-npm/changelog/) · [Política de scripts](https://docs.npmjs.com/cli/commands/npm-install-scripts/).
-- **Fastify 5.12.9** incluye las correcciones de la [release de seguridad del 11 de diciembre](https://github.com/fastify/fastify/releases/tag/v5.12.9). El parche se aplica tanto en el manifiesto raíz como en el de la API. La API sigue enlazada a la interfaz local.
+- **Fastify 5.12.10** incluye la corrección del [aviso GHSA-7qrp-hgc9-5878](https://github.com/fastify/fastify/security/advisories/GHSA-7qrp-hgc9-5878). La actualización preventiva no cambia el enlace local de la API ni habilita HTTP/2.
 - **Vite 8.4.4** incluye la corrección que se publicó en 8.3.8 para [GHSA-p4f5-76q4-ffq7](https://github.com/vitejs/vite/security/advisories/GHSA-p4f5-76q4-ffq7). El servidor de desarrollo se enlaza a `127.0.0.1`.
 
 Se selecciona TypeScript 6.0.3, no la versión 7.0.2, porque la versión estable de typescript-eslint fijada en este proyecto declara compatibilidad de TypeScript menor que 6.1.0. Evitamos forzar peer dependencies incompatibles.
