@@ -1,7 +1,7 @@
 import { citedAnalysisMetrics, evidenceMoneyLabels, operationLabel,
   type Evidence, type EvidenceCoverage, type EvidencePeriodSnapshot } from './analysis-evidence.js';
-import { serializeCsv } from './export-utils.js';
-import { isCivilDate } from './finance-format.js';
+import { escapeHtml, serializeCsv } from './export-utils.js';
+import { formatCivilDate, isCivilDate } from './finance-format.js';
 
 const headers = [
   'referencia', 'cálculo', 'medida', 'categoría', 'valor', 'unidad', 'tipo',
@@ -64,21 +64,65 @@ function measureRows(metric: CitedMetric, currency: string): Measure[] {
 
 const noComparison: PeriodColumns = ['', '', '', '', '', ''];
 
-export function buildCitedEvidenceCsv(evidence: Evidence, ids?: readonly string[]) {
+interface EvidenceReportRow extends Measure {
+  evidenceId: string;
+  operation: string;
+  previous: PeriodColumns | null;
+}
+
+function buildEvidenceReport(evidence: Evidence, ids?: readonly string[]) {
   const current = columns(evidence.period, evidence.coverage);
   if (!current || !/^[A-Z]{3}$/u.test(evidence.currency)) return null;
   const previous = columns(evidence.previousPeriod, evidence.previousCoverage);
-  const rows = citedAnalysisMetrics(evidence, ids).flatMap(metric => {
+  const rows: EvidenceReportRow[] = citedAnalysisMetrics(evidence, ids).flatMap(metric => {
     const comparison = metric.operation === 'trend';
     if (comparison && (!previous || previous[1] >= current[0])) return [];
-    return measureRows(metric, evidence.currency).map(measure => [
-      metric.evidenceId, operationLabel(metric.operation), measure.label, measure.category ?? '', measure.value, measure.unit, measure.kind,
-      ...current, ...(comparison ? previous ?? noComparison : noComparison), 'Sin verificar', measure.note ?? '',
-    ]);
+    return measureRows(metric, evidence.currency).map(measure => ({
+      ...measure, evidenceId: metric.evidenceId, operation: operationLabel(metric.operation), previous: comparison ? previous : null,
+    }));
   });
-  if (!rows.length) return null;
-  return {
-    filename: 'personal-budget-evidencia-' + current[0] + '_a_' + current[1] + '.csv',
-    rowCount: rows.length, csv: serializeCsv(headers, rows, [3]),
-  };
+  return rows.length ? { current, previous: rows.some(row => row.previous) ? previous : null, rows } : null;
+}
+
+export function buildCitedEvidenceCsv(evidence: Evidence, ids?: readonly string[]) {
+  const report = buildEvidenceReport(evidence, ids);
+  if (!report) return null;
+  const { current, rows } = report;
+  const csv = serializeCsv(headers, rows.map(row => [
+    row.evidenceId, row.operation, row.label, row.category ?? '', row.value, row.unit, row.kind,
+    ...current, ...(row.previous ?? noComparison), 'Sin verificar', row.note ?? '',
+  ]), [3]);
+  return { filename: 'personal-budget-evidencia-' + current[0] + '_a_' + current[1] + '.csv', rowCount: rows.length, csv };
+}
+
+function printPeriod(label: string, period: PeriodColumns): string {
+  const [start, end, open, movements, unconverted, transfers] = period;
+  const dates = formatCivilDate(start) + ' a ' + formatCivilDate(end);
+  return '<div><strong>' + escapeHtml(label) + ':</strong> ' + escapeHtml(dates) +
+    (open === 'Sí' ? ' · periodo abierto' : '') + '<br>' +
+    escapeHtml(movements) + ' movimientos · ' + escapeHtml(unconverted) + ' sin convertir · ' +
+    escapeHtml(transfers) + ' traspasos excluidos.</div>';
+}
+
+function printMeasure(row: EvidenceReportRow): string {
+  const label = row.category ? row.label + ': ' + row.category : row.label;
+  const note = row.note ? '<br><small>' + escapeHtml(row.note) + '</small>' : '';
+  return '<tr><th scope="row">' + escapeHtml(label) + note + '</th><td>' + escapeHtml(row.operation) +
+    '<br><small>' + escapeHtml(row.evidenceId) + '</small></td><td>' + escapeHtml(row.kind) +
+    '</td><td class="numeric">' + escapeHtml(row.value) + ' ' + escapeHtml(row.unit) + '</td></tr>';
+}
+
+export function buildCitedEvidencePrint(evidence: Evidence, ids?: readonly string[]) {
+  const report = buildEvidenceReport(evidence, ids);
+  if (!report) return null;
+  const title = 'Cifras citadas por el Asistente';
+  const comparison = report.previous ? printPeriod('Periodo anterior', report.previous) : '';
+  const body = '<h1>' + title + '</h1><p class="muted">Personal Budget · Divisa de análisis: ' +
+    escapeHtml(evidence.currency) + '</p><div class="metadata">' + printPeriod('Periodo analizado', report.current) +
+    comparison + '</div><p class="notice">Cobertura sin verificar. La ausencia de una cifra no significa que sea cero.</p>' +
+    '<table><caption>Cálculos citados en la respuesta</caption><thead><tr><th scope="col">Medida</th>' +
+    '<th scope="col">Cálculo y referencia</th><th scope="col">Tipo de cifra</th><th scope="col">Valor</th>' +
+    '</tr></thead><tbody>' + report.rows.map(printMeasure).join('') + '</tbody></table>' +
+    '<p class="footer">Contiene cifras privadas. No incluye cuentas, movimientos ni el texto de la consulta.</p>';
+  return { title, body };
 }
