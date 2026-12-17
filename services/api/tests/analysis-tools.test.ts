@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { calculateSummary } from '@personal-budget/finance-core';
+import { validatedAnalysisAnswer } from '../src/analysis-answer.js';
 import { analysisOperations, executeAnalysisPlan } from '../src/analysis-tools.js';
 
 const today = '2026-03-01';
@@ -45,4 +46,29 @@ it('bounds category output and runs deterministic signals without passing accoun
     { omitted: 1 }, { candidateCount: 0 }, { possibleFindingCount: 0 }, { monthlyNetMinor: -125 },
   ]);
   expect(JSON.stringify(result)).not.toContain('private-marker');
+});
+
+
+it('does not turn a partial, open or unobserved month into a monthly baseline', () => {
+  const operations = { operations: ['cash-flow'] };
+  const source = {
+    accountScope: { mode: 'all' as const, label: '', accountIds: ['a'], accountNames: ['Ejemplo'] },
+    transactions: [{ id: 'one', account: 'a', amount: -125, date: '2026-02-02', currencyCode: 'EUR' }],
+    categories: [],
+  };
+  for (const [period, now] of [
+    [{ ...summary, startDate: '2026-02-02' }, today],
+    [{ ...summary, endDate: '2026-02-27' }, today],
+    [summary, '2026-02-28'],
+  ] as const) {
+    expect(executeAnalysisPlan(operations, period, undefined, now, source).metrics)
+      .toEqual([{ operation: 'cash-flow', unavailable: ['cash-flow-period'] }]);
+  }
+  expect(executeAnalysisPlan(operations, { ...summary, startDate: '2026-01-01' }, undefined, today, source).metrics)
+    .toEqual([{ operation: 'cash-flow', unavailable: ['cash-flow-empty-months'] }]);
+  const mixed = { ...source, transactions: [{ ...source.transactions[0]!, currencyCode: 'USD' }] };
+  expect(executeAnalysisPlan(operations, summary, undefined, today, mixed).metrics)
+    .toEqual([{ operation: 'cash-flow', unavailable: ['native-currency-required'] }]);
+  const evidence = executeAnalysisPlan(operations, summary, undefined, today, source);
+  expect(validatedAnalysisAnswer('{"references":["cash-flow"]}', evidence)).toMatch(/-1,25.*no una previsión/);
 });

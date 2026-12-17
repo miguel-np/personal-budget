@@ -26,6 +26,7 @@ export default defineConfig({
         'services/actual-adapter/src/**/*.ts',
         'services/api/src/**/*.ts',
         'services/mcp/server.mjs',
+        'services/mcp/external*.ts',
         'services/mcp/runtime-config.mjs',
         'services/mcp/tool-definitions.mjs',
         'services/mcp/tool-executors.mjs',

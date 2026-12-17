@@ -14,7 +14,13 @@ La búsqueda es un flujo independiente de las consultas al asistente:
 
 Puedes escribir la consulta directamente o abrir **Preparar una consulta con IA**. Elige un proveedor y un modelo disponibles y escribe un tema público. El campo empieza vacío y se limpia al cambiar de modelo o proveedor. Ollama utiliza el modelo local de chat. Para OpenAI o un proveedor compatible, revisa el destino y el texto y confirma cada envío. El proveedor puede cobrar por la petición y aplicar su política de conservación.
 
-**Proponer consulta** genera un borrador sin buscar. Comprueba especialmente los años, la jurisdicción y los términos que pueda haber añadido el modelo. **Usar propuesta sin buscar** copia el texto al campo editable y retira cualquier autorización anterior de SearXNG. Solo **Buscar y sintetizar fuentes** con una nueva autorización inicia la investigación. El modelo que preparó la propuesta carece de acceso a los resultados y al contexto fiscal durante la redacción.
+**Proponer consulta** genera un borrador sin buscar. La API rechaza borradores que añadan, eliminen, cambien o reordenen los grupos de dígitos del tema. Esta comprobación no valida el significado de las cifras. Comprueba especialmente los años, la jurisdicción y los términos que pueda haber añadido el modelo. **Usar propuesta sin buscar** copia el texto al campo editable y retira cualquier autorización anterior de SearXNG. Solo **Buscar y sintetizar fuentes** con una nueva autorización inicia la investigación. El modelo que preparó la propuesta carece de acceso a los resultados y al contexto fiscal durante la redacción.
+
+## Si falta la síntesis
+
+El backend neutraliza cada texto externo por separado. Cuando el conjunto completo supera el límite de contexto, reduce los extractos de todas las fuentes y señala a Ollama que son parciales. Conserva los identificadores de cita y entrega JSON completo. Los enlaces y documentos que se muestran en pantalla conservan el contenido acotado original.
+
+La respuesta de búsqueda puede incluir `synthesisSkipped`. Si no hay resultados (`no_results`) o los datos reducidos aún superan el límite (`context_limit`), se omite la segunda llamada. Si Ollama deja de estar disponible durante la síntesis (`model_unavailable`), se conservan las fuentes. En los tres casos se muestra una explicación sin conclusiones fiscales. No se repite la búsqueda ni se recurre a un modelo remoto. El barrido de aceptación rechaza los fallos de síntesis y solo permite `no_results` cuando la lista está vacía, sujeta a las comprobaciones de cada prueba.
 
 ## Activación, consentimiento y privacidad de salida
 

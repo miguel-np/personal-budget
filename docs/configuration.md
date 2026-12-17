@@ -45,6 +45,7 @@ La IA está desactivada por defecto. Para activarla, instala Ollama, descarga un
 | `AI_ENABLED` | Habilita funciones de IA local | `false` |
 | `OLLAMA_BASE_URL` | Endpoint de Ollama | `http://127.0.0.1:11434` |
 | `OLLAMA_MODEL` | Nombre exacto del modelo instalado | Vacío hasta configurarlo |
+| `OLLAMA_MODELS` | Hasta 12 nombres adicionales separados por comas para elegir en el Asistente. La detección no verifica que puedan generar texto. | Vacío |
 | `OLLAMA_REQUEST_TIMEOUT_SECONDS` | Tiempo máximo de inferencia | `120` |
 | `AI_MAX_CONTEXT_CHARS` | Límite de contexto | `4000` |
 | `AI_CATEGORY_CLASSIFICATION_ENABLED` | Activa clasificación híbrida | `false` |

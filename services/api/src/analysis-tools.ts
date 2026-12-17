@@ -43,7 +43,7 @@ export function executeAnalysisPlan(
       case 'categories':
       case 'recurring':
       case 'alerts':
-      case 'cash-flow': return additionalMetric(operation, summary, source);
+      case 'cash-flow': return additionalMetric(operation, summary, source, today);
       case 'summary': return { operation, incomeMinor: amounts.incomeMinor, savingsMinor: amounts.savingsMinor,
         expenseMinor: amounts.expenseMinor };
       case 'spending': return { operation, expenseMinor: amounts.expenseMinor };
