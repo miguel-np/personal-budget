@@ -1,3 +1,4 @@
+import { projectBrowserAnalysisEvidence } from '../src/analysis-browser-evidence.js';
 import { expect, it } from 'vitest';
 import { calculateSummary } from '@personal-budget/finance-core';
 import { identifyAnalysisEvidence, validatedAnalysisAnswer } from '../src/analysis-answer.js';
@@ -72,4 +73,23 @@ it('does not turn a partial, open or unobserved month into a monthly baseline', 
   const evidence = identifyAnalysisEvidence(executeAnalysisPlan(operations, summary, undefined, today, source));
   const result = validatedAnalysisAnswer(JSON.stringify({ references: [evidence.metrics[0]!.evidenceId] }), evidence);
   expect(result.answer).toMatch(/-1,25.*no una previsión/);
+});
+
+it('connects each displayed category to its own local identifier without modifying model evidence', () => {
+  const withSameLabels = { ...summary, expensesByCategory: [
+    { categoryId: 'first', categoryName: 'Mismo nombre', amountMinor: 125, transactionCount: 1 },
+    { categoryId: 'different', categoryName: 'Mismo nombre', amountMinor: 125, transactionCount: 1 },
+    { categoryId: null, categoryName: 'Sin categoría', amountMinor: 0, transactionCount: 1 },
+  ] };
+  const input = identifyAnalysisEvidence(executeAnalysisPlan({ operations: ['categories'] }, withSameLabels, undefined, today));
+  const result = projectBrowserAnalysisEvidence(input, withSameLabels, [
+    { id: 'first', name: 'Mismo nombre', groupId: 'test', isIncome: false },
+  ]);
+  expect(result.metrics).toMatchObject([{ categories: [
+    { label: 'Mismo nombre', movementCategoryId: 'first' },
+    { label: 'Mismo nombre', amountMinor: 125 },
+    { label: 'Sin categoría', amountMinor: 0 },
+  ] }]);
+  expect(JSON.stringify(result)).not.toContain('different');
+  expect(JSON.stringify(input)).not.toContain('movementCategoryId');
 });

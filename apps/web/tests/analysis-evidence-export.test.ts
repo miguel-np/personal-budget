@@ -14,7 +14,7 @@ const sample: Evidence = {
   previousCoverage: { nonTransferCount: 1, unconvertedCount: 0, excludedTransferCount: 0 },
   metrics: [
     { operation: 'spending', evidenceId: spending, expenseMinor: Number.MAX_SAFE_INTEGER },
-    { operation: 'categories', evidenceId: categories, categories: [{ label: ' =3+3', amountMinor: 0 }] },
+    { operation: 'categories', evidenceId: categories, categories: [{ label: ' =3+3', amountMinor: 0, movementCategoryId: 'marker-local-id' }] },
     { operation: 'trend', evidenceId: trend, priorExpenseMinor: 2500, expenseChangeMinor: -1250 },
     { operation: 'cash-flow', evidenceId: unavailable, unavailable: ['cash-flow-period'] },
   ],
@@ -37,12 +37,13 @@ describe('local assistant evidence CSV', () => {
     expect(report?.rowCount).toBe(1);
     expect(report?.csv).toContain('"\' =3+3";"0,00";"EUR";"registrado"');
     expect(report?.csv).not.toContain('2026-11-01');
+    expect(report?.csv).not.toContain('marker-local-id');
   });
 
   it('builds a print view from the same values and escapes category names', () => {
     const evidence = { ...sample, metrics: [
       ...sample.metrics.filter(metric => metric.evidenceId !== categories),
-      { operation: 'categories', evidenceId: categories, categories: [{ label: 'Casa <nuevo> & otros', amountMinor: 12500 }] },
+      { operation: 'categories', evidenceId: categories, categories: [{ label: 'Casa <nuevo> & otros', amountMinor: 12500, movementCategoryId: 'marker-local-id' }] },
     ] };
     const printable = buildCitedEvidencePrint(evidence, [categories, trend, unavailable]);
     expect(printable?.body).toContain('Casa &lt;nuevo&gt; &amp; otros');
@@ -51,6 +52,7 @@ describe('local assistant evidence CSV', () => {
     expect(printable?.body).toContain('Periodo anterior');
     expect(printable?.body).toContain('Cobertura sin verificar');
     expect(printable?.body).not.toContain('Casa <nuevo>');
+    expect(printable?.body).not.toContain('marker-local-id');
     expect(printable?.body).not.toContain(spending);
     expect(printable?.body).not.toContain(unavailable);
     expect(buildCitedEvidencePrint(evidence, [unavailable])).toBeNull();

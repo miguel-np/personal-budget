@@ -1,3 +1,4 @@
+import { projectBrowserAnalysisEvidence } from './analysis-browser-evidence.js';
 import { answerInstructions, identifyAnalysisEvidence, validatedAnalysisAnswer } from './analysis-answer.js';
 import { createHash } from 'node:crypto';
 import { calculateSummary, normalizeTransactions } from '@personal-budget/finance-core';
@@ -107,11 +108,14 @@ export async function runAnalysis(
     const evidence = identifyAnalysisEvidence(executeAnalysisPlan(plan, summary, previous?.summary,
       new Date().toISOString().slice(0, 10), source));
     await refresh();
-    if (!provider) return { data: { evidence, accountScope: scope.metadata } };
+    const browserResult = () => ({
+      evidence: projectBrowserAnalysisEvidence(evidence, summary, source.categories), accountScope: scope.metadata,
+    });
+    if (!provider) return { data: browserResult() };
     const proposedAnswer = await run.turn(provider, query.question, answerInstructions, JSON.stringify(evidence));
     const validated = validatedAnalysisAnswer(proposedAnswer, evidence);
     await refresh();
-    return { data: { provider: provider.id, model: query.model, evidence, ...validated, accountScope: scope.metadata } };
+    return { data: { provider: provider.id, model: query.model, ...browserResult(), ...validated } };
   } finally {
     run.revoke();
   }

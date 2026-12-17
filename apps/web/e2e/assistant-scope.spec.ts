@@ -359,7 +359,7 @@ test('category evidence compares positive amounts without hiding zero or negativ
       currency: 'EUR', period: { startDate: '2026-12-01', endDate: '2026-12-14', temporalStatus: 'open' },
       coverage: { nonTransferCount: 6, excludedTransferCount: 0, unconvertedCount: 0 },
       metrics: [{ operation: 'categories', omitted: 1, categories: [
-        { label: 'Alimentación', amountMinor: 20000 }, { label: 'Transporte', amountMinor: 5000 },
+        { label: 'Alimentación', amountMinor: 20000, movementCategoryId: 'synthetic-food' }, { label: 'Transporte', amountMinor: 5000 },
         { label: 'Ocio', amountMinor: 0 }, { label: 'Ajustes', amountMinor: -2500 },
       ] }],
     },
@@ -376,6 +376,14 @@ test('category evidence compares positive amounts without hiding zero or negativ
   await expect(bars.nth(0)).toHaveAttribute('style', 'width: 100%;');
   await expect(bars.nth(1)).toHaveAttribute('style', 'width: 25%;');
   await expect(page.getByText('Queda 1 categoría sin mostrar.')).toBeVisible();
+  const categoryLink = list.getByRole('link', { name: 'Revisar movimientos: Alimentación', exact: true });
+  await expect(categoryLink).toHaveAttribute('href', '/movements?startDate=2026-12-01&endDate=2026-12-14&categoryId=synthetic-food');
+  await expect(list.getByRole('link', { name: 'Revisar movimientos: Transporte', exact: true })).toHaveCount(0);
+  const [detail] = await Promise.all([page.waitForEvent('popup'), categoryLink.press('Enter')]);
+  await expect(detail.getByRole('heading', { name: 'Movimientos', exact: true })).toBeVisible();
+  expect(new URL(detail.url()).searchParams.get('categoryId')).toBe('synthetic-food');
+  await expect(list).toBeVisible();
+  await detail.close();
   for (const colorScheme of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme });
     await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);

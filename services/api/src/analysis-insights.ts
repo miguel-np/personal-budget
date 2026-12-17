@@ -10,13 +10,17 @@ export interface AnalysisSource {
   accountScope: AccountScopeMetadata;
 }
 
+export function selectedExpenseCategories(summary: Pick<FinancialSummary, 'expensesByCategory'>) {
+  return summary.expensesByCategory.slice(0, 10);
+}
+
 export function additionalMetric(
   operation: 'categories' | 'recurring' | 'alerts' | 'cash-flow',
   summary: FinancialSummary, source: AnalysisSource | undefined, today: string,
 ) {
   const { startDate, endDate, currency } = summary;
   if (operation === 'categories') {
-    const categories = summary.expensesByCategory.slice(0, 10).map(item => ({
+    const categories = selectedExpenseCategories(summary).map(item => ({
       label: item.categoryName.slice(0, 80), amountMinor: item.amountMinor,
     }));
     return { operation, categories, omitted: summary.expensesByCategory.length - categories.length };
