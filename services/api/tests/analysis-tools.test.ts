@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { calculateSummary } from '@personal-budget/finance-core';
-import { validatedAnalysisAnswer } from '../src/analysis-answer.js';
+import { identifyAnalysisEvidence, validatedAnalysisAnswer } from '../src/analysis-answer.js';
 import { analysisOperations, executeAnalysisPlan } from '../src/analysis-tools.js';
 
 const today = '2026-03-01';
@@ -69,6 +69,7 @@ it('does not turn a partial, open or unobserved month into a monthly baseline', 
   const mixed = { ...source, transactions: [{ ...source.transactions[0]!, currencyCode: 'USD' }] };
   expect(executeAnalysisPlan(operations, summary, undefined, today, mixed).metrics)
     .toEqual([{ operation: 'cash-flow', unavailable: ['native-currency-required'] }]);
-  const evidence = executeAnalysisPlan(operations, summary, undefined, today, source);
-  expect(validatedAnalysisAnswer('{"references":["cash-flow"]}', evidence)).toMatch(/-1,25.*no una previsión/);
+  const evidence = identifyAnalysisEvidence(executeAnalysisPlan(operations, summary, undefined, today, source));
+  const result = validatedAnalysisAnswer(JSON.stringify({ references: [evidence.metrics[0]!.evidenceId] }), evidence);
+  expect(result.answer).toMatch(/-1,25.*no una previsión/);
 });

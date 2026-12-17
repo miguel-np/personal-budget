@@ -161,3 +161,10 @@
 .assistant-hybrid > [role="status"]:empty { margin: 0; }
 
 .assistant-editorial .external-send-preview { overflow-wrap: anywhere; }
+
+.assistant-evidence-links { display: flex; flex-wrap: wrap; gap: .5rem; margin-block: .75rem; }
+.assistant-editorial [id^="assistant-evidence-"]:focus-visible {
+  outline: 2px solid var(--assistant-ink);
+  outline-offset: .2rem;
+  scroll-margin-block: 1rem;
+}

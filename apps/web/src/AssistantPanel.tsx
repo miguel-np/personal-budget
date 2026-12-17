@@ -3,7 +3,7 @@ import { ModelCapabilities } from './AssistantModelCapabilities.js';
 import { ReasoningOptions, type ReasoningChoice } from './ReasoningOptions.js';
 import { HybridAnalysis } from './HybridAnalysis.js';
 import { consumeLocalAnalysisOption, LocalAnalysisOption, OllamaGuidance } from './AssistantLocalChat.js';
-import { AnalysisEvidence, type Evidence } from './AnalysisEvidence.js';
+import { AnalysisEvidence, AnswerEvidenceLinks, type Evidence } from './AnalysisEvidence.js';
 import { assistantRequestError } from './assistant-request-error.js';
 import { ProviderAvailability } from './AssistantProviderAvailability.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
@@ -40,6 +40,7 @@ interface AssistantResponse {
     answer: string;
     summary?: Summary;
     evidence?: Evidence;
+    answerEvidenceIds?: readonly string[];
     comparison?: Comparison;
     comparisonUnavailable?: ComparisonUnavailable;
     accountScope?: { label: string };
@@ -394,7 +395,10 @@ function AssistantAnswer({ answer, headingRef }: { answer: NonNullable<Assistant
           ? 'La pregunta pública confirmada y las instrucciones internas del asistente se enviaron a ' + answer.destination + '; no se adjuntó contexto financiero ni documentos.'
           : 'La respuesta explica los datos, pero no sustituye a los importes calculados que se muestran en esta consulta.'}
       </p>
-      {answer.evidence && <AnalysisEvidence evidence={answer.evidence} scope={answer.accountScope?.label} />}
+      {answer.evidence && <>
+        <AnswerEvidenceLinks evidence={answer.evidence} ids={answer.answerEvidenceIds} />
+        <AnalysisEvidence evidence={answer.evidence} scope={answer.accountScope?.label} />
+      </>}
       {answer.summary ? <p className="assistant-result-link"><a href="#assistant-financial-heading"
         onClick={() => document.getElementById('assistant-financial-heading')?.focus()}>Ver importes calculados</a></p> : null}
       {answer.usage ? <p className="section-footnote">Uso informado por el proveedor: {answer.usage.inputTokens} tokens de entrada y {answer.usage.outputTokens} de salida. No es una estimación de coste.</p> : null}

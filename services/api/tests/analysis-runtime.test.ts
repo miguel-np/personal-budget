@@ -2,16 +2,18 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { AiProviderRegistry } from '../src/ai-provider-registry.js';
 import type { AiProviderAdapter } from '../src/ai-provider.js';
 import { cleanupTestApps, config, createRepository, createTestApp } from './app-test-fixtures.js';
-import { validatedAnalysisAnswer } from '../src/analysis-answer.js';
+import { identifyAnalysisEvidence, validatedAnalysisAnswer } from '../src/analysis-answer.js';
 import { parsePlan } from '../src/analysis-runtime.js';
 
 afterEach(cleanupTestApps);
 
 it('plans locally, reads scoped summaries and explains only validated evidence', async () => {
-  const generateText = vi.fn<AiProviderAdapter['generateText']>(async request => ({
-    provider: 'ollama', model: request.model,
-    text: request.segments.length === 1 ? '{"operations":["spending","trend"]}' : '{"references":["spending"]}',
-  }));
+  const generateText = vi.fn<AiProviderAdapter['generateText']>(async request => {
+    const evidence = request.segments[1]?.content;
+    const ids = evidence ? [JSON.parse(evidence).metrics[0].evidenceId] : [];
+    return { provider: 'ollama', model: request.model,
+      text: evidence ? JSON.stringify({ references: ids }) : '{"operations":["spending","trend"]}' };
+  });
   const provider: AiProviderAdapter = {
     id: 'ollama', label: 'Ollama',
     capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
@@ -21,17 +23,25 @@ it('plans locally, reads scoped summaries and explains only validated evidence',
   };
   const app = await createTestApp(createRepository(), { ...config, aiEnabled: true },
     undefined, new AiProviderRegistry([provider]));
-  const response = await app.inject({
+  const request = () => app.inject({
     method: 'POST', url: '/api/v1/assistant/chat',
     payload: {
       provider: 'ollama', model: 'demo', question: 'Compara periodos', analysis: true,
       startDate: '2026-10-01', endDate: '2026-10-31', previousStartDate: '2026-09-01', previousEndDate: '2026-09-30',
     },
   });
-  expect(response.statusCode).toBe(200);
-  expect(response.json().data.evidence.metrics).toHaveLength(2);
-  expect(response.json().data.answer).toMatch(/^Gasto neto registrado:/u);
-  expect(generateText).toHaveBeenCalledTimes(2);
+  const first = await request();
+  const second = await request();
+  expect(first.statusCode).toBe(200);
+  expect(second.statusCode).toBe(200);
+  const a = first.json().data;
+  const b = second.json().data;
+  expect(a.evidence.metrics).toHaveLength(2);
+  expect(a.answer).toMatch(/^Gasto neto registrado:/u);
+  expect(a.answerEvidenceIds).toEqual([a.evidence.metrics[0].evidenceId]);
+  expect(b.answerEvidenceIds).toEqual([b.evidence.metrics[0].evidenceId]);
+  expect(a.answerEvidenceIds[0]).not.toBe(b.answerEvidenceIds[0]);
+  expect(generateText).toHaveBeenCalledTimes(4);
   expect(generateText.mock.calls[1]?.[0].segments[1]?.classification).toBe('financial');
 });
 
@@ -42,14 +52,22 @@ it('rejects malformed or oversized plans without reflecting provider content', (
 });
 
 it('returns only backend amounts and abstains on invented, unavailable or malformed references', () => {
-  const evidence = {
+  const source = {
     currency: 'GBP',
     metrics: [{ operation: 'spending', expenseMinor: 12345 }, { operation: 'trend', unavailable: ['missing-comparison'] }],
-  } as Parameters<typeof validatedAnalysisAnswer>[1];
-  expect(validatedAnalysisAnswer('{"references":["spending"]}', evidence)).toMatch(/^Gasto neto registrado: 123,45\s*GBP\.$/u);
+  } as Parameters<typeof identifyAnalysisEvidence>[0];
+  const evidence = identifyAnalysisEvidence(source);
+  const id = evidence.metrics[0]!.evidenceId;
+  const unavailable = evidence.metrics[1]!.evidenceId;
+  const foreign = identifyAnalysisEvidence(source).metrics[0]!.evidenceId;
+  const result = validatedAnalysisAnswer(JSON.stringify({ references: [id] }), evidence);
+  expect(result.answer).toMatch(/^Gasto neto registrado: 123,45\s*GBP\.$/u);
+  expect(result.answerEvidenceIds).toEqual([id]);
   for (const invalid of [
-    '{"abstain":true}', 'el gasto fue de 9999 libras', '{"references":["spending"],"amountMinor":9999}',
-    '{"references":["summary"]}', '{"references":["trend"]}', '{"references":["spending","trend"]}',
-    '{"references":["spending","spending"]}', ' '.repeat(513),
-  ]) expect(validatedAnalysisAnswer(invalid, evidence)).toBe('No hay evidencia suficiente para responder a esta pregunta.');
+    '{"abstain":true}', 'el gasto fue de 9999 libras', JSON.stringify({ references: [id], amountMinor: 9999 }),
+    '{"references":["spending"]}', JSON.stringify({ references: [unavailable] }), JSON.stringify({ references: [id, foreign] }),
+    JSON.stringify({ references: [id, id] }), ' '.repeat(513),
+  ]) expect(validatedAnalysisAnswer(invalid, evidence)).toEqual({
+    answer: 'No hay evidencia suficiente para responder a esta pregunta.', answerEvidenceIds: [],
+  });
 });
