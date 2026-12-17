@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { AiProviderBusyError } from './ai-provider.js';
 import type { FastifyInstance } from 'fastify';
 import type { AssistantRoutesDependencies } from './assistant-routes.js';
 
@@ -19,8 +20,8 @@ export function registerEffortProbe(app: FastifyInstance, deps: AssistantRoutesD
       await provider.probeEffort(model, effort, controller.signal);
       const status = await provider.status(controller.signal);
       return { levels: status.models.find(item => item.id === model)?.reasoning ?? [] };
-    } catch {
-      return reply.code(422).send({});
+    } catch (error) {
+      return reply.code(error instanceof AiProviderBusyError ? 429 : 422).send({});
     } finally {
       admission.release();
     }

@@ -12,7 +12,7 @@ export interface AnalysisSource {
 
 export function additionalMetric(
   operation: 'categories' | 'recurring' | 'alerts' | 'cash-flow',
-  summary: FinancialSummary, source: AnalysisSource | undefined,
+  summary: FinancialSummary, source: AnalysisSource | undefined, today: string,
 ) {
   const { startDate, endDate, currency } = summary;
   if (operation === 'categories') {
@@ -38,8 +38,14 @@ export function additionalMetric(
     });
     return { operation, possibleFindingCount: result.findings.length };
   }
+  const lastDay = new Date(endDate + 'T00:00:00Z');
+  lastDay.setUTCDate(lastDay.getUTCDate() + 1);
+  if (!startDate.endsWith('-01') || lastDay.getUTCDate() !== 1 || endDate >= today) {
+    return { operation, unavailable: ['cash-flow-period'] };
+  }
   const estimate = estimatePlanningCashFlow(transactions, categories, { currency, ...period });
-  const monthlyNetMinor = estimate.monthlyIncomeMinor - estimate.monthlyExpenseMinor;
+  if (estimate.emptyMonths > 0) return { operation, unavailable: ['cash-flow-empty-months'] };
+  const monthlyNetMinor = estimate.monthlySavingsMinor;
   if (!Number.isSafeInteger(monthlyNetMinor)) throw new RangeError('Invalid estimate');
   return { operation, monthlyNetMinor, warnings: estimate.warnings };
 }

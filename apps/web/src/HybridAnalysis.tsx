@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnalysisEvidence, type Evidence } from './AnalysisEvidence.js';
+import { formatCivilDate } from './finance-format.js';
 import { localToday, spendingPeriods } from './assistant-spending.js';
 
 const labels = {
@@ -7,55 +8,97 @@ const labels = {
   spending: 'Gastos', trend: 'Variación del gasto', 'reduce-spending-10': 'Reducir el gasto un 10 %', summary: 'Resumen',
 };
 interface Recipe { version: 1; operations: (keyof typeof labels)[] }
+interface Scope { label: string; mode: 'all' | 'selected'; accountNames: string[]; accountIds: string[] }
+interface LocalPreview { accountScope: Scope; currency: string; revision: string }
+interface Result { evidence: Evidence; accountScope: Scope }
+interface Reply { preview?: object; plan?: Recipe; localPreview?: LocalPreview; data?: Result }
 
 export function HybridAnalysis({ model }: { model: string }) {
   const [goal, setGoal] = useState('spending');
   const [month, setMonth] = useState(localToday().slice(0, 7));
   const [preview, setPreview] = useState('');
   const [plan, setPlan] = useState<Recipe>();
-  const [result, setResult] = useState<Evidence>();
-  const [error, setError] = useState(false);
+  const [localPreview, setLocalPreview] = useState<LocalPreview>();
+  const [result, setResult] = useState<Result>();
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const submitButton = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
   const periods = spendingPeriods(month, localToday());
+  useEffect(() => {
+    if (!busy && restoreFocus.current) {
+      restoreFocus.current = false;
+      submitButton.current?.focus();
+    }
+  }, [busy]);
 
   async function submit() {
-    if (busy || (plan && !periods)) return;
+    if (active.current || (plan && !periods)) return;
     const controller = new AbortController();
     active.current = controller;
     setBusy(true);
-    setError(false);
+    setError('');
+    setNotice('');
     try {
       const body = plan && periods ? {
-        plan, confirmed: true, ...periods.current,
+        plan, confirmed: Boolean(localPreview), ...periods.current,
+        ...(localPreview ? { revision: localPreview.revision } : {}),
         previousStartDate: periods.previous.startDate, previousEndDate: periods.previous.endDate,
       } : { provider: 'openai', model, goal, confirmed: Boolean(preview) };
       const response = await fetch('/api/v1/assistant/' + (plan ? 'apply-plan' : 'plan'), {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body), signal: controller.signal,
       });
+      if (response.status === 409 && plan && !controller.signal.aborted) {
+        setLocalPreview(undefined);
+        setResult(undefined);
+        setError('Las cuentas o la divisa han cambiado. Revisa de nuevo el alcance antes de calcular.');
+        return;
+      }
       if (!response.ok) throw new Error();
-      const payload = await response.json() as { preview?: object; plan?: Recipe; data?: { evidence: Evidence } };
+      const payload = await response.json() as Reply;
       if (controller.signal.aborted) return;
       if (payload.preview) setPreview(JSON.stringify(payload.preview, null, 2));
       if (payload.plan) setPlan(payload.plan);
-      if (payload.data) setResult(payload.data.evidence);
+      if (payload.localPreview) setLocalPreview(payload.localPreview);
+      if (payload.data) {
+        setResult(payload.data);
+        setLocalPreview(undefined);
+        setNotice('Cálculo local terminado.');
+      }
     } catch {
-      if (!controller.signal.aborted) setError(true);
+      if (!controller.signal.aborted) setError('No se pudo completar la operación. Revisa la selección o el plan.');
     } finally {
-      if (active.current === controller) setBusy(false);
+      if (active.current === controller) {
+        active.current = null;
+        setBusy(false);
+      }
     }
   }
 
-  return <details className="panel">
+  function cancel() {
+    active.current?.abort();
+    active.current = null;
+    restoreFocus.current = true;
+    setBusy(false);
+    setLocalPreview(undefined);
+    setNotice(preview && !plan
+      ? 'Se dejó de esperar. Si ya se envió a OpenAI, no se puede retirar.'
+      : 'Operación cancelada.');
+  }
+
+  return <details className="panel assistant-hybrid">
     <summary>Preparar un plan público con OpenAI y calcular en local</summary>
-    <p>OpenAI propone operaciones genéricas. La pregunta del asistente, tus cuentas y las cifras no se envían. El cálculo usa el ámbito guardado.</p>
+    <p>OpenAI propone operaciones genéricas. La pregunta del asistente, tus cuentas y las cifras no se envían. Antes de calcular podrás revisar las cuentas, las fechas y la divisa.</p>
     <fieldset disabled={busy}>
       <legend>Objetivo público para {model}</legend>
       <label>Operación de interés
         <select value={goal} onChange={event => {
-          setGoal(event.target.value); setPreview(''); setPlan(undefined); setResult(undefined); setError(false);
+          setGoal(event.target.value); setPreview(''); setPlan(undefined); setResult(undefined);
+          setLocalPreview(undefined); setNotice(''); setError('');
         }}>
           <option value="spending">Gastos</option><option value="trend">Tendencia</option>
           <option value="reduce-spending-10">Simular un recorte del 10 %</option>
@@ -67,14 +110,29 @@ export function HybridAnalysis({ model }: { model: string }) {
         <p>Operaciones propuestas por OpenAI</p>
         <ul>{plan.operations.map(id => <li key={id}>{labels[id]}</li>)}</ul>
         <label>Mes de cálculo local<input type="month" value={month} max={localToday().slice(0, 7)}
-          onChange={event => { setMonth(event.target.value); setResult(undefined); }} /></label>
+          onChange={event => {
+            setMonth(event.target.value); setLocalPreview(undefined); setResult(undefined); setError(''); setNotice('');
+          }} /></label>
+        {localPreview && periods && <dl className="assistant-scope-preview" aria-label="Alcance del cálculo local">
+          <dt>Cuentas del análisis</dt><dd>{localPreview.accountScope.mode === 'all'
+            ? localPreview.accountScope.label : 'Cuentas seleccionadas: ' + localPreview.accountScope.accountNames.length}</dd>
+          {localPreview.accountScope.accountNames.length > 0 && <dd>
+            <ul>{localPreview.accountScope.accountNames.map((name, index) => <li key={localPreview.accountScope.accountIds[index]}>{name}</li>)}</ul>
+          </dd>}
+          <dt>Divisa</dt><dd>{localPreview.currency}</dd>
+          <dt>Periodo local</dt><dd>{formatCivilDate(periods.current.startDate)} a {formatCivilDate(periods.current.endDate)}</dd>
+          {plan.operations.includes('trend') && <>
+            <dt>Periodo anterior</dt><dd>{formatCivilDate(periods.previous.startDate)} a {formatCivilDate(periods.previous.endDate)}</dd>
+          </>}
+        </dl>}
       </>}
-      <button type="button" className="button" disabled={Boolean(plan && !periods)} onClick={() => void submit()}>
-        {plan ? 'Confirmar y calcular en local' : preview ? 'Confirmar y enviar a OpenAI' : 'Ver contenido antes de enviar'}
+      <button ref={submitButton} type="button" className="button" disabled={Boolean(plan && !periods)} onClick={() => void submit()}>
+        {plan ? localPreview ? 'Confirmar y calcular en local' : 'Revisar cuentas y fechas' : preview ? 'Confirmar y enviar a OpenAI' : 'Ver contenido antes de enviar'}
       </button>
     </fieldset>
-    {busy && <button type="button" onClick={() => { active.current?.abort(); setBusy(false); }}>Cancelar operación</button>}
-    {error && <p role="alert">No se pudo completar la operación. Revisa la selección o el plan.</p>}
-    <div role="status">{result && <AnalysisEvidence evidence={result} />}</div>
+    {busy && <button type="button" className="button" onClick={cancel}>Cancelar operación</button>}
+    <p role="status">{busy ? 'Operación en curso.' : notice}</p>
+    {error && <p role="alert">{error}</p>}
+    {result && <AnalysisEvidence evidence={result.evidence} scope={result.accountScope.label} />}
   </details>;
 }

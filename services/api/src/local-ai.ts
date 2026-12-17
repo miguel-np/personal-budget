@@ -1,3 +1,4 @@
+import type { AiWebResearchResult } from './ai-provider-tasks.js';
 export type {
   AssistantContext,
   LocalAiConfig,
@@ -37,7 +38,7 @@ import {
   LocalAiContextBudgetError,
   LocalAiUnavailableError,
 } from './local-ai-types.js';
-import type { WebSearchProvider, WebSearchResponse } from './web-search.js';
+import type { WebSearchProvider } from './web-search.js';
 import {
   cleanBoundedText,
   errorForAbort,
@@ -287,7 +288,7 @@ export class LocalAiClient {
     provider: WebSearchProvider,
     domains: readonly string[],
     callerSignal?: AbortSignal,
-  ): Promise<{ readonly answer: string; readonly evidenceAnswer: string; readonly search: WebSearchResponse }> {
+  ): Promise<AiWebResearchResult> {
     privacyGateway.authorize({
       destination: 'remote',
       authorization: 'explicit-web-query',

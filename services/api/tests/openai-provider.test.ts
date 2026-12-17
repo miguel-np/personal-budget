@@ -262,3 +262,32 @@ it('requires a synthetic response confirming the exact effort before use', async
   await expect(provider.generateText({ ...request, options: { effort: 'high' } })).rejects.toThrow();
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
+
+it('does not transfer a verified level to another model or use it after expiry', async () => {
+  const fetcher = vi.fn<typeof fetch>(async () =>
+    Response.json({ ...await modelResponse().json(), reasoning: { effort: 'low' } }));
+  const provider = new OpenAiResponsesProvider({ ...config, models: [publicRequest.model, 'another-model'] }, fetcher);
+  const request = { ...publicRequest, options: { effort: 'low' as const } };
+  const time = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+  try {
+    await provider.probeEffort(request.model, 'low', new AbortController().signal);
+    await expect(provider.generateText({ ...request, model: 'another-model' })).rejects.toBeInstanceOf(AiProviderUnavailableError);
+    time.mockReturnValue(1_800_003_600_000);
+    await expect(provider.generateText(request)).rejects.toBeInstanceOf(AiProviderUnavailableError);
+    expect((await provider.status()).models.every(model => !model.reasoning)).toBe(true);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  } finally {
+    time.mockRestore();
+  }
+});
+
+it('does not mark a level verified when the synthetic response reports a different effort', async () => {
+  const fetcher = vi.fn<typeof fetch>(async () =>
+    Response.json({ ...await modelResponse().json(), reasoning: { effort: 'medium' } }));
+  const provider = new OpenAiResponsesProvider(config, fetcher);
+  await expect(provider.probeEffort(publicRequest.model, 'low', new AbortController().signal))
+    .rejects.toBeInstanceOf(AiProviderUnavailableError);
+  await expect(provider.generateText({ ...publicRequest, options: { effort: 'low' } }))
+    .rejects.toBeInstanceOf(AiProviderUnavailableError);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});

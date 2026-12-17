@@ -1,10 +1,12 @@
+import { reasoningLabels, type ReasoningChoice } from './ReasoningOptions.js';
 import { ExternalSendPreview } from './ExternalSendPreview.js';
 
 export function ExternalGuidance({
-  destination, model, question, status, confirmed, onConfirm,
+  destination, model, effort, question, status, confirmed, onConfirm,
 }: {
   destination: string;
   model: string;
+  effort?: ReasoningChoice['effort'] | undefined;
   question: string;
   status: { openAiRequestLimitPerMinute?: number; openAiMaxConcurrentRequests?: number } | null;
   confirmed: boolean;
@@ -16,7 +18,7 @@ export function ExternalGuidance({
         destination={destination}
         purpose={'Responder una pregunta general con el modelo ' + (model || 'que selecciones') + '.'}
         text={question}
-        additionalData={`El modelo elegido y las instrucciones fijas del asistente. ${destination} es un servicio externo.`}
+        additionalData={`El modelo elegido y las instrucciones fijas del asistente.${effort ? ' Esfuerzo enviado: ' + reasoningLabels[effort] + ' (' + effort + ').' : ''} ${destination} es un servicio externo.`}
         localOnly="Esta consulta no lee ni adjunta cuentas, movimientos, informes, documentos ni estado del proyecto."
         caution="Usa solo información pública o sintética. La detección automática puede pasar por alto datos sensibles; no pegues datos personales, financieros ni credenciales."
       >

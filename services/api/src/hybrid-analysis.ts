@@ -3,7 +3,7 @@ import { isIsoDate } from '@personal-budget/finance-core';
 import type { FastifyInstance } from 'fastify';
 import type { AssistantRoutesDependencies } from './assistant-routes.js';
 import { AiProviderUnavailableError, type ProviderGenerationRequest } from './ai-provider.js';
-import { planInstructions, runAnalysis } from './analysis-runtime.js';
+import { AnalysisScopeChangedError, planInstructions, previewAnalysis, runAnalysis } from './analysis-runtime.js';
 import { planSchema } from './analysis-tools.js';
 import { prepareRemoteInput } from './remote-ai.js';
 
@@ -17,10 +17,13 @@ const publicSelection = z.strictObject({
 });
 const recipe = planSchema.extend({ version: z.literal(1) });
 const date = z.string().refine(isIsoDate);
-const localExecution = z.strictObject({
-  plan: recipe, confirmed: z.literal(true), startDate: date, endDate: date,
-  previousStartDate: date, previousEndDate: date,
-}).refine(value => value.previousEndDate < value.startDate);
+const localFields = {
+  plan: recipe, startDate: date, endDate: date, previousStartDate: date, previousEndDate: date,
+};
+const localExecution = z.discriminatedUnion('confirmed', [
+  z.strictObject({ ...localFields, confirmed: z.literal(false) }),
+  z.strictObject({ ...localFields, confirmed: z.literal(true), revision: z.string().regex(/^[0-9a-f]{64}$/u) }),
+]).refine(value => value.previousEndDate < value.startDate);
 
 function proposal(selection: z.infer<typeof publicSelection>): ProviderGenerationRequest {
   return {
@@ -78,8 +81,18 @@ export function registerHybrid(app: FastifyInstance, deps: AssistantRoutesDepend
     const query = localExecution.parse(request.body);
     deps.assertPeriod(query.startDate, query.endDate);
     deps.assertPeriod(query.previousStartDate, query.previousEndDate);
+    const analysis = { ...query, model: 'local-calculation', question: '' };
+    const plan = { operations: query.plan.operations };
+    if (!query.confirmed) return { localPreview: await previewAnalysis(analysis, deps, plan) };
     const controller = new AbortController();
     reply.raw.once('close', () => controller.abort());
-    return runAnalysis({ ...query, model: 'local-calculation', question: '' }, deps, controller.signal, { operations: query.plan.operations });
+    try {
+      return await runAnalysis(analysis, deps, controller.signal, { plan, revision: query.revision });
+    } catch (error) {
+      if (error instanceof AnalysisScopeChangedError) {
+        return reply.code(409).send({ error: { code: 'ANALYSIS_SCOPE_CHANGED' } });
+      }
+      throw error;
+    }
   });
 }

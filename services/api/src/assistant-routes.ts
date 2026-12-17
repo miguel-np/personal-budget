@@ -173,7 +173,7 @@ async function handlePublicAssistant(
         ...(query.provider === 'ollama' ? {} : { privacyAuthorization: 'user-confirmed-public' }),
       }, dependencies.config.webSearchMaxQueryChars, signal);
       if (!suggestion) return reply.code(422).send({
-        error: { code: 'INVALID_SEARCH_DRAFT', message: 'El modelo no propuso una consulta pública válida. Puedes escribirla manualmente.' },
+        error: { code: 'INVALID_SEARCH_DRAFT', message: 'El modelo no propuso una consulta pública válida. Comprueba los años y las cifras o escribe la consulta manualmente.' },
       });
       return { data: { provider: query.provider, model: query.model, suggestion } };
     }
