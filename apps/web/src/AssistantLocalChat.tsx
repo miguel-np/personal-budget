@@ -1,12 +1,22 @@
+import { formatCivilDate } from './finance-format.js';
 import type { spendingPeriods } from './assistant-spending.js';
 
-export function OllamaGuidance({ month, today, periods, onMonthChange }: {
-  month: string; today: string; periods: ReturnType<typeof spendingPeriods>; onMonthChange: (value: string) => void;
+export function OllamaGuidance({ month, today, periods, scopeLabel, onMonthChange }: {
+  month: string; today: string; periods: ReturnType<typeof spendingPeriods>; scopeLabel: string | undefined;
+  onMonthChange: (value: string) => void;
 }) {
   const cutoff = periods && month === today.slice(0, 7) ? Number(periods.current.endDate.slice(8)) : null;
   return (
     <>
-      <p className="assistant-privacy-note">La consulta usa en local solo los datos financieros necesarios de las <a href="#account-scope-heading" onClick={() => document.getElementById('account-scope-heading')?.focus()}>cuentas del análisis</a>. No se envían a proveedores externos.</p>
+      <div className="assistant-privacy-note assistant-local-scope" role="group" aria-label="Datos que se consultan en local">
+        <p><strong>Cuentas guardadas:</strong> {scopeLabel || 'Ámbito no disponible todavía.'} <a href="#account-scope-heading"
+          onClick={() => document.getElementById('account-scope-heading')?.focus()}>Revisar cuentas</a></p>
+        {periods && <>
+          <p><strong>Periodo:</strong> {formatCivilDate(periods.current.startDate)} a {formatCivilDate(periods.current.endDate)}.</p>
+          <p><strong>Si se compara:</strong> {formatCivilDate(periods.previous.startDate)} a {formatCivilDate(periods.previous.endDate)}.</p>
+        </>}
+        <p>La consulta usa estos datos solo en local. No se envían a proveedores externos.</p>
+      </div>
       <label className="field-label">Mes a analizar
         <input type="month" min="1000-02" max={today.slice(0, 7)} aria-describedby="assistant-local-month-help" value={month} onChange={(event) => onMonthChange(event.currentTarget.value)} required />
       </label>

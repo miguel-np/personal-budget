@@ -119,7 +119,7 @@ El catálogo de análisis privado admite hasta cuatro operaciones distintas por 
 
 El análisis opcional de Ollama usa dos turnos. El primero selecciona operaciones y el segundo elige referencias a la evidencia local o se abstiene. El servidor redacta la respuesta usando solo importes calculados; nunca muestra texto ni cifras propuestos por el modelo en este flujo. «Ver evidencia» lleva al cálculo citado. Las referencias solo valen para esa consulta, no incluyen datos de la cuenta y no se guardan automáticamente. Si eliges «Descargar cifras citadas», el CSV local incluye estas referencias, los valores y sus periodos, y puede incluir nombres de categorías. No incluye nombres de cuentas, movimientos ni el texto de la consulta. Contiene cifras privadas; revisa con quién lo compartes. Un plan inválido termina la ejecución y las referencias inválidas devuelven un aviso de falta de evidencia. Los resultados no se guardan ni se reenvían.
 
-En Asistente, elige Ollama y un modelo disponible, revisa el mes y las cuentas, escribe la pregunta y activa «Análisis libre en dos turnos» para esa consulta. La respuesta muestra las cuentas, los periodos y las cifras calculadas. Cancelar descarta la respuesta pendiente y conserva tu pregunta.
+En Asistente, elige Ollama y un modelo disponible, revisa las cuentas guardadas y el periodo que aparece antes de la consulta, escribe la pregunta y activa «Análisis libre en dos turnos» para esa consulta. La respuesta muestra las cuentas, los periodos y las cifras calculadas. Cancelar descarta la respuesta pendiente y conserva tu pregunta.
 
 ### Plan público y ejecución local
 

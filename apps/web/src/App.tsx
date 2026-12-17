@@ -1,3 +1,4 @@
+import { AssistantRoute } from './AssistantRoute.js';
 import { MovementFilters } from './MovementFilters.js';
 import { SummaryNavigation } from './SummaryNavigation.js';
 import { NAV_ITEMS } from './app-navigation.js';
@@ -21,7 +22,6 @@ import type { CurrencyPreferences } from './CurrencySettings.js';
 
 const CurrencySettings = lazy(() => import('./CurrencySettings.js').then(({ CurrencySettings }) => ({ default: CurrencySettings })));
 const AccountsPanel = lazy(() => import('./AccountsPanel.js').then((module) => ({ default: module.AccountsPanel })));
-const AssistantPanel = lazy(() => import('./AssistantPanel.js').then((module) => ({ default: module.AssistantPanel })));
 const BudgetPanel = lazy(() => import('./BudgetPanel.js').then((module) => ({ default: module.BudgetPanel })));
 const FinancialIntelligencePanel = lazy(() => import('./FinancialIntelligencePanel.js').then((module) => ({ default: module.FinancialIntelligencePanel })));
 const GoalsPanel = lazy(() => import('./GoalsPanel.js').then(({ GoalsPanel }) => ({ default: GoalsPanel })));
@@ -773,7 +773,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
               </Suspense>
             )}
 
-            {route === '/assistant' && <Suspense fallback={<LoadingState />}><AssistantPanel currency={currency} scopeRevision={refreshKey} /></Suspense>}
+            {route === '/assistant' && <AssistantRoute currency={currency} revision={refreshKey} scope={accountScope} />}
             {route === '/planning' && <>
               <a className="button secondary planning-scope-link" href="#account-scope-heading">Cambiar cuentas del análisis</a>
               <Suspense fallback={<LoadingState />}><PlanningPanel currency={currency} /></Suspense>

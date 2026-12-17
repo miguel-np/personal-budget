@@ -233,6 +233,7 @@ function AssistantForm(props: {
   statusError: string;
   localScopeChanged: boolean;
   scopeRevision: number;
+  scopeLabel: string | undefined;
   onCancel: () => void;
   onRetry: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
@@ -281,7 +282,7 @@ function AssistantForm(props: {
           {external ? <p className="assistant-privacy-note">Consulta externa para preguntas públicas. El borrador local no se copia en este campo.</p> : null}
           <ModelCapabilities provider={props.selectedProvider} model={props.selectedModel} />
           {props.provider === 'openai' && <ReasoningOptions ready={props.ready} key={props.model} model={props.model} choice={props.reasoning} onChange={props.onReasoningChange} />}
-          {props.provider === 'ollama' ? <OllamaGuidance month={props.month} today={props.today} periods={props.periods} onMonthChange={props.onMonthChange} /> : null}
+          {props.provider === 'ollama' ? <OllamaGuidance month={props.month} today={props.today} periods={props.periods} scopeLabel={props.scopeLabel} onMonthChange={props.onMonthChange} /> : null}
           <label className="field-label">Pregunta
             <textarea ref={questionRef} value={props.question} onChange={(event) => props.onQuestionChange(event.currentTarget.value)}
               aria-describedby="assistant-question-hint" maxLength={2_000} rows={3} required />
@@ -437,7 +438,7 @@ function AssistantResults({ answer, currency, headingRef }: { answer: AssistantR
   );
 }
 
-export function AssistantPanel({ currency, scopeRevision }: { currency: string; scopeRevision: number }) {
+export function AssistantPanel({ currency, scopeRevision, scopeLabel }: { currency: string; scopeRevision: number; scopeLabel: string | undefined }) {
   const today = localToday();
   const [month, setMonth] = useState(() => today.slice(0, 7));
   const periods = spendingPeriods(month, today);
@@ -608,7 +609,7 @@ export function AssistantPanel({ currency, scopeRevision }: { currency: string; 
         status={status} provider={provider} selectedProvider={selectedProvider} selectedModel={selectedModel}
         model={model} month={month} today={today} periods={periods} question={question} publicDataConfirmed={publicDataConfirmed}
         reasoning={reasoning?.model === model ? reasoning : null} onReasoningChange={changeReasoning}
-        busy={busy} ready={ready} error={error} statusError={statusError} localScopeChanged={localScopeChanged} scopeRevision={scopeRevision} onRetry={retryProviders} onSubmit={submit}
+        busy={busy} ready={ready} error={error} statusError={statusError} localScopeChanged={localScopeChanged} scopeRevision={scopeRevision} scopeLabel={scopeLabel} onRetry={retryProviders} onSubmit={submit}
         onCancel={() => {
           activeRequest.current?.controller.abort();
           activeRequest.current = null;

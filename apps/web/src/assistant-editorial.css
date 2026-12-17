@@ -168,3 +168,6 @@
   outline-offset: .2rem;
   scroll-margin-block: 1rem;
 }
+
+.assistant-local-scope { display: grid; gap: .35rem; }
+.assistant-editorial .assistant-local-scope p { margin: 0; }
