@@ -15,6 +15,7 @@ import { PeriodPanel, type PeriodMode } from './PeriodPanel.js';
 import { createDashboardNavigation } from './small-expense-navigation.js';
 import { focusMovementRoute, movementCategoryFromLocation } from './movement-category-link.js';
 import { formatMoney, setFinanceLocale, urlPeriod as p } from './finance-format.js';
+import { useReportHistorySync } from './use-report-history-sync.js';
 import type { AppPreferences } from './SettingsCenter.js';
 import type { CurrencyPreferences } from './CurrencySettings.js';
 
@@ -318,11 +319,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     return undefined;
   }, [appPreferences]);
 
-  useEffect(() => {
-    const syncRoute = () => setRoute(window.location.pathname.replace(/\/+$/, '') || '/');
-    window.addEventListener('popstate', syncRoute);
-    return () => window.removeEventListener('popstate', syncRoute);
-  }, []);
+  useReportHistorySync(setRoute, setMode, setCustomStart, setCustomEnd);
 
   useEffect(() => focusMovementRoute(route, previousRoute), [route]);
 
