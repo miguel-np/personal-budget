@@ -26,7 +26,7 @@ afterEach(() => { registry.close(); vi.unstubAllEnvs(); });
 it('rejects private or mixed DNS, credentials, non-TLS and alternate destinations', () => {
  for (const raw of ['http://example.org/', 'https://127.1/', 'https://[::1]/', 'https://user@example.com/',
   url+'?token=x', 'https://example.com:8443/']) expect(() => endpoint(raw)).toThrow();
- for (const ip of ['10.0.0.1','169.254.169.254','127.0.0.1','172.31.0.1','192.168.1.1','::1','100.64.1.1','224.1.2.3']) {
+ for (const ip of ['10.0.0.1','168.63.129.16','169.254.169.254','127.0.0.1','172.31.0.1','192.168.1.1','::1','100.64.1.1','224.1.2.3']) {
   expect(() => pin(['8.8.8.8',ip])).toThrow();
  }
  expect(pin(['8.8.8.8'])).toBe('8.8.8.8');
@@ -81,6 +81,7 @@ it('rechecks authorization after approval and supports cancellation, token rotat
  await authorize();
  await expect(registry.run('public',signal,{...call,approve:async () => {
   registry.change('public','revoke','weather');
+  registry.change('public','grant','weather');
   return true;
  }},transport())).rejects.toThrow();
  registry.change('public','rotate');

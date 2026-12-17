@@ -65,7 +65,7 @@ export async function discover(send: Send) {
  return tools;
 }
 
-type Profile = { url:string, enabled:boolean, secret?:string, tools:Tool[], grants:string[] };
+type Profile = { revision:string, url:string, enabled:boolean, secret?:string, tools:Tool[], grants:string[] };
 export class Registry {
  private db: DatabaseSync;
  constructor(path: string) {
@@ -85,7 +85,7 @@ export class Registry {
  register(alias:string, url:string) {
   identifier(alias);
   endpoint(url);
-  const profile:Profile = {url, enabled:false, tools:[], grants:[]};
+  const profile:Profile = {revision:randomUUID(),url, enabled:false, tools:[], grants:[]};
   this.db.prepare('INSERT INTO profiles VALUES(?,?)').run(alias,JSON.stringify(profile));
   this.log(alias,'register');
  }
@@ -97,6 +97,7 @@ export class Registry {
   return JSON.parse(String(row.config));
  }
  private update(alias:string, before:string, profile:Profile) {
+  profile.revision = randomUUID();
   if (!this.db.prepare('UPDATE profiles SET config=? WHERE alias=? AND config=?')
    .run(JSON.stringify(profile),alias,before).changes) throw Error('Changed');
  }
