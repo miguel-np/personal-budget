@@ -102,6 +102,8 @@ La [proyección de resumen](../services/api/src/local-summary-evidence.ts) recog
 
 La proyección no lee el libro, no expone cuentas, categorías ni movimientos y conserva la clasificación financiera. No está conectada a rutas, MCP o modelos. Cualquier uso futuro debe resolver el ámbito y validar el permiso de lectura antes de acceder a los datos; la proyección por sí sola no concede un permiso ni autoriza su envío.
 
+El [catálogo financiero interno](../services/api/src/local-financial-tool-catalog.ts) admite una operación versionada de resumen observado. Solo proyecta un informe ya calculado; la selección de la operación no admite periodos ni cuentas alternativos. No hay acceso al catálogo desde el Asistente, MCP o un proveedor.
+
 ### Pregunta pública a un proveedor externo
 
 1. La interfaz exige que la persona seleccione proveedor y modelo y confirme que la pregunta solo contiene información pública/sintética.
