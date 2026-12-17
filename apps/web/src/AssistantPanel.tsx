@@ -1,3 +1,4 @@
+import { AnalysisEvidenceDownload } from './AnalysisEvidenceDownload.js';
 import type { ProviderId, ProviderModel, ProviderStatus } from './assistant-provider-types.js';
 import { ModelCapabilities } from './AssistantModelCapabilities.js';
 import { ReasoningOptions, type ReasoningChoice } from './ReasoningOptions.js';
@@ -398,6 +399,7 @@ function AssistantAnswer({ answer, headingRef }: { answer: NonNullable<Assistant
       {answer.evidence && <>
         <AnswerEvidenceLinks evidence={answer.evidence} ids={answer.answerEvidenceIds} />
         <AnalysisEvidence evidence={answer.evidence} scope={answer.accountScope?.label} />
+        {answer.provider === 'ollama' && <AnalysisEvidenceDownload key={answer.answerEvidenceIds?.[0]} evidence={answer.evidence} ids={answer.answerEvidenceIds} />}
       </>}
       {answer.summary ? <p className="assistant-result-link"><a href="#assistant-financial-heading"
         onClick={() => document.getElementById('assistant-financial-heading')?.focus()}>Ver importes calculados</a></p> : null}

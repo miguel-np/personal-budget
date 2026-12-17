@@ -8,6 +8,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Fastify 5.12.10 incorpora el [parche preventivo de seguridad](https://github.com/fastify/fastify/security/advisories/GHSA-7qrp-hgc9-5878), sin habilitar HTTP/2.
 
 ### Añadido
+- El Asistente permite descargar un CSV local con las cifras citadas, sus periodos y su cobertura.
 - La explicación local del Asistente enlaza los cálculos concretos que respaldan la respuesta.
 - Las preguntas públicas de OpenAI admiten niveles de razonamiento verificados mediante una prueba sintética voluntaria.
 - El análisis incluye gastos por categoría, recurrencias, posibles cargos duplicados y estimación de flujo mensual.

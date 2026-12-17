@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 
 const capabilities = { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false };
@@ -173,10 +174,14 @@ test('leaving the assistant disconnects pending public chat without resending af
 });
 
 test('keyboard opts into local analysis and reads deterministic evidence', async ({ page }) => {
+  let requests = 0;
+  let downloads = 0;
+  page.on('download', () => { downloads += 1; });
   const spendingEvidence = '7d9cec91-e554-4de6-bf09-d1e5ab236eab';
   const unavailableEvidence = '1a8dd8a7-b559-45f2-a4a0-308b206c90f8';
   await startChat(page, 'ollama');
   await page.route('**/api/v1/assistant/chat', async route => {
+    requests += 1;
     expect(route.request().postDataJSON()).toMatchObject({ provider: 'ollama', analysis: true });
     await route.fulfill({ json: { data: {
       provider: 'ollama', model: 'local-synthetic', answer: 'Gasto observado.',
@@ -207,6 +212,23 @@ test('keyboard opts into local analysis and reads deterministic evidence', async
   await link.press('Enter');
   await expect(evidence.getByRole('heading', { name: 'Gasto neto', exact: true })).toBeFocused();
   expect(new URL(page.url()).hash).toBe('');
+  await page.getByText('Descargar cifras citadas', { exact: true }).click();
+  await expect(page.getByText(/Contiene cifras privadas/)).toBeVisible();
+  expect(downloads).toBe(0);
+  const started = page.waitForEvent('download');
+  const downloadButton = page.getByRole('button', { name: 'Descargar CSV de evidencia' });
+  await downloadButton.press('Enter');
+  const download = await started;
+  expect(download.suggestedFilename()).toBe('personal-budget-evidencia-2026-12-01_a_2026-12-14.csv');
+  const csv = await readFile(await download.path(), 'utf8');
+  expect(csv).toContain('"125,00";"EUR";"registrado"');
+  expect(csv).toContain(spendingEvidence);
+  expect(csv).not.toContain(unavailableEvidence);
+  expect(csv).not.toContain('Cuenta sintética secundaria');
+  expect(csv).not.toContain(query);
+  expect(requests).toBe(1);
+  await expect(downloadButton).toBeFocused();
+
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
