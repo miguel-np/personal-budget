@@ -7,6 +7,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ### Añadido
 - Planificación permite simular y comparar hasta cinco ideas de ingresos extra sin guardarlas ni incorporarlas al presupuesto.
 - Planificación permite preparar y descargar un plan de 30 días para validar una idea, sin guardar el borrador ni tocar el presupuesto.
+- El catálogo interno calcula gastos, diferencias y ahorro hipotético sobre resúmenes locales.
 
 ### Cambiado
 - Ajustes distingue un estado sin comprobar de una conexión no disponible y mantiene el foco al actualizar el diagnóstico.
