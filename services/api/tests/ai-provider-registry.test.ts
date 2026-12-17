@@ -131,3 +131,20 @@ describe('AI provider registry', () => {
     expect(JSON.stringify(status)).not.toContain('synthetic-secret-provider-detail');
   });
 });
+
+it('lists additional local models independently and rejects unknown selections', async () => {
+  const { OllamaProviderAdapter } = await import('../src/ai-provider-registry.js');
+  const client = (model: string): unknown => ({
+    providerGenerationSettings: { model },
+    status: async () => ({ model, enabled: true, status: model === 'one' ? 'model_missing' : 'available' }),
+    forModel: client,
+  });
+  const provider = new OllamaProviderAdapter(client('one') as ConstructorParameters<typeof OllamaProviderAdapter>[0],
+    {}, ['one', 'two', 'two']);
+  expect(await provider.status()).toMatchObject({
+    status: 'available', models: [{ id: 'one', status: 'model_missing' }, { id: 'two', status: 'available' }],
+  });
+  expect(() => provider.generateText({
+    model: 'unknown', purpose: 'public-general-assistant', instructions: 'test', segments: [], maxOutputTokens: 10,
+  })).toThrow(AiProviderUnavailableError);
+});
