@@ -6,6 +6,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ### Añadido
 - El análisis privado limita lecturas y rondas por ámbito y comprueba el destino antes de cada turno.
+- El selector de Ollama permite comprobar y elegir varios modelos locales configurados.
 - Planificación permite simular y comparar hasta cinco ideas de ingresos extra sin guardarlas ni incorporarlas al presupuesto.
 - Planificación permite preparar y descargar un plan de 30 días para validar una idea, sin guardar el borrador ni tocar el presupuesto.
 - El catálogo interno calcula gastos, diferencias y ahorro hipotético sobre resúmenes locales.

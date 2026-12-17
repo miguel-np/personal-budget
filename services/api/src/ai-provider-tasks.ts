@@ -13,7 +13,7 @@ export interface AiWebResearchResult {
 }
 
 export type AiProviderTaskRequest =
-  | { readonly task: 'financial-assistant'; readonly context: AssistantContext }
+  | { readonly task: 'financial-assistant'; readonly model?: string; readonly context: AssistantContext }
   | { readonly task: 'savings-planning'; readonly question: string; readonly context: PlanningExtractionContext }
   | { readonly task: 'category-classification'; readonly context: LocalCategoryClassificationContext }
   | {
