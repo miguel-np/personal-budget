@@ -67,11 +67,12 @@ La aplicación no persiste consultas, documentos ni extractos. El texto consolid
 
 ### MCP y clientes externos
 
-El servidor MCP utiliza transporte stdio local y **no entrega datos financieros por defecto**. El proceso solo publica y ejecuta las herramientas incluidas expresamente en `PERSONAL_BUDGET_MCP_ALLOWED_TOOLS`; una configuración ausente o vacía no autoriza herramientas ni prompts. Esta lista se configura en el entorno del proceso lanzado por el cliente MCP, no debe confundirse con un permiso de red.
+El servidor MCP utiliza transporte stdio local y **no entrega datos financieros por defecto**. En el arranque clásico, el proceso solo publica y ejecuta las herramientas incluidas expresamente en `PERSONAL_BUDGET_MCP_ALLOWED_TOOLS`; una configuración ausente o vacía no autoriza herramientas ni prompts. Esta lista se configura en el entorno del proceso lanzado por el cliente MCP, no debe confundirse con un permiso de red.
 
 Autorizar una herramienta permite que su respuesta financiera llegue al cliente que la invoca. El cliente puede utilizar un modelo local o reenviar la información a un proveedor remoto; Personal Budget no puede observar ni imponer el tratamiento posterior. Antes de conceder permisos, revisa el cliente, el modelo y su proveedor, y limita la lista a las herramientas necesarias. Eliminar la variable y reiniciar el cliente revoca nuevas entregas, pero no recupera datos ya transmitidos.
 
 ### Otras conexiones externas
+El [cliente de integraciones MCP](external-mcp.md) aislado admite consultas manuales con argumentos públicos. El servidor elegido recibe la IP, los metadatos de protocolo y, si se configura, su credencial. No hay acceso a Actual ni al Asistente. El operador revisa los argumentos antes de enviarlos y debe excluir datos privados. El catálogo remoto queda almacenado localmente y se considera no confiable.
 
 El software puede establecer conexiones para descargar dependencias, imágenes de contenedor, actualizaciones y modelos. Revisa los endpoints y motores upstream que configures. Una garantía más fuerte requiere firewall con política de salida restringida después de instalar dependencias y modelos.
 
@@ -112,7 +113,8 @@ La política de salida no garantiza anonimización ni detección completa: los p
 
 «Local» no equivale a «cifrado automáticamente». Los ficheros locales pueden ser leídos por otros procesos o usuarios con acceso al sistema. Protege la cuenta del sistema operativo y el disco, conserva la clave de backup en un lugar seguro y revisa las políticas de Docker Desktop, Windows, WSL y los proveedores de modelos/búsqueda.
 
-El catálogo de análisis privado admite hasta cuatro operaciones distintas por plan. summary muestra ingresos, gastos y ahorro, spending solo el gasto, trend la diferencia absoluta con el periodo anterior y reduce-spending-10 simula reducir un 10 % los gastos positivos redondeando a la unidad monetaria menor. Son lecturas sobre resúmenes ya calculados. No conceden acceso a cuentas ni permiten guardar cambios. Los periodos pueden tener distinta duración.
 Para ampliar el selector de Ollama, define `OLLAMA_MODELS=modelo-a:1,modelo-b:2` (hasta doce identificadores distintos) y reinicia. Se comprueba cada opción local y se exige selección explícita. OLLAMA_MODEL conserva su función en tareas guiadas. No se infieren capacidades avanzadas del nombre.
 
-El análisis opcional de Ollama usa dos turnos. El primero selecciona operaciones y el segundo explica la evidencia local. Un plan inválido termina la ejecución. Los resultados no se guardan ni se reenvían.
+El catálogo de análisis privado admite hasta cuatro operaciones distintas por plan. summary muestra ingresos, gastos y ahorro, spending solo el gasto, trend la diferencia absoluta con el periodo anterior y reduce-spending-10 simula reducir un 10 % los gastos positivos redondeando a la unidad monetaria menor. Son lecturas sobre resúmenes ya calculados. No conceden acceso a cuentas ni permiten guardar cambios. La diferencia entre periodos es absoluta; no se ajusta por número de días ni presupone que los periodos sean equivalentes.
+
+El análisis opcional de Ollama usa dos turnos. El primero selecciona operaciones y el segundo elige referencias a la evidencia local o se abstiene. El servidor redacta la respuesta usando solo importes calculados; nunca muestra texto ni cifras propuestos por el modelo en este flujo. Un plan inválido termina la ejecución y las referencias inválidas devuelven un aviso de falta de evidencia. Los resultados no se guardan ni se reenvían.

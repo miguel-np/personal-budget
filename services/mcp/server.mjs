@@ -185,7 +185,7 @@ export function startMcpStdio({
   process.exitCode = 2;
   return null;
  }
- if (!configuredPermissions.valid) {
+ if (handler == null && !configuredPermissions.valid) {
   errorStream.write('PERSONAL_BUDGET_MCP_ALLOWED_TOOLS contains an unknown, duplicate or invalid tool name.\n');
   process.exitCode = 2;
   return null;

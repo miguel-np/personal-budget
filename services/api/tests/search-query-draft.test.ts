@@ -59,6 +59,17 @@ describe('public search drafting', () => {
     expect(repository.listAccounts).not.toHaveBeenCalled();
   });
 
+  it.each(['IRPF 2024 2026', 'IRPF 2025', 'IRPF 2026 2025', 'IRPF 2025 2026 artículo 32'])(
+    'rejects changed, missing, reordered or invented numbers in %s without searching', async text => {
+      const { fetcher, draft, search } = await setup();
+      fetcher.mockResolvedValueOnce(completion(text));
+      const result = await draft({ question: 'IRPF ejercicio 2025 presentación 2026' });
+      expect(result.statusCode).toBe(422);
+      expect(result.json().error.code).toBe('INVALID_SEARCH_DRAFT');
+      expect(search).not.toHaveBeenCalled();
+    },
+  );
+
   it('uses verified structured output and never retries invalid JSON on a different provider', async () => {
     const { fetcher, draft } = await setup();
     const model = { provider: 'custom-demo', model: 'structured' };
