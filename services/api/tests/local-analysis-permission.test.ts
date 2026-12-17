@@ -81,3 +81,49 @@ describe('local analysis permission', () => {
     }
   });
 });
+
+describe('local asynchronous read permission', () => {
+  function startRead(permission: NonNullable<ReturnType<typeof issueLocalAnalysisPermission>>) {
+    const attempt = permission.beginRead(scope, 'read-summary');
+    if (!attempt.allowed) throw new Error('Expected the synthetic read to start.');
+    return attempt;
+  }
+
+  it('charges on start and allows completion once without charging again', () => {
+    const permission = issueLocalAnalysisPermission({ ...issue, maxReads: 1 }, () => 10)!;
+    expect(permission.beginRead(scope, 'unassigned')).toEqual({ allowed: false, reason: 'tool-not-allowed' });
+    const read = startRead(permission);
+    expect(permission.beginRead(scope, 'read-summary')).toEqual({ allowed: false, reason: 'limit-reached' });
+    expect(read.finish({ ...scope, accountIds: ['account-b', 'account-a'] })).toEqual({ accepted: true });
+    expect(read.finish(scope)).toEqual({ accepted: false, reason: 'already-finished' });
+    expect(permission.consumeRead(scope, 'read-summary')).toEqual({ allowed: false, reason: 'limit-reached' });
+  });
+
+  it.each([
+    { budgetKey: 'switched-budget' }, { accountIds: ['account-a'] }, { scopeRevision: 'next-revision' },
+    { connectionId: 'other-connection' }, { modelId: 'another-model' }, { destination: 'remote' },
+  ])('discards delayed results on an effective scope change: %j', (change) => {
+    const permission = issueLocalAnalysisPermission(issue, () => 10)!;
+    const read = startRead(permission);
+    const parallel = startRead(permission);
+    expect(read.finish({ ...scope, ...change })).toEqual({ accepted: false, reason: 'context-changed' });
+    expect(parallel.finish(scope)).toEqual({ accepted: false, reason: 'inactive' });
+    expect(permission.beginRead(scope, 'read-summary')).toEqual({ allowed: false, reason: 'inactive' });
+  });
+
+  it('discards delayed results after expiry, revocation or a backwards clock', () => {
+    let now = 10;
+    const expired = startRead(issueLocalAnalysisPermission(issue, () => now)!);
+    now = 2010;
+    expect(expired.finish(scope)).toEqual({ accepted: false, reason: 'inactive' });
+
+    const permission = issueLocalAnalysisPermission(issue, () => now)!;
+    const revoked = startRead(permission);
+    permission.revoke();
+    expect(revoked.finish(scope)).toEqual({ accepted: false, reason: 'inactive' });
+
+    const reversed = startRead(issueLocalAnalysisPermission(issue, () => now)!);
+    now -= 1;
+    expect(reversed.finish(scope)).toEqual({ accepted: false, reason: 'inactive' });
+  });
+});
