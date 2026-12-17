@@ -1,0 +1,65 @@
+import { issueLocalAnalysisPermission } from './local-analysis-permission.js';
+import { privacyGateway } from './privacy-gateway.js';
+import { PrivacyPolicyViolationError } from './privacy-policy.js';
+import type { AiProviderAdapter } from './ai-provider.js';
+
+export interface AnalysisScope {
+  budgetKey: string;
+  accountIds: readonly string[];
+  currency: string;
+  startDate: string;
+  endDate: string;
+  scopeRevision: string;
+  modelId: string;
+}
+
+const purpose = 'financial-explanation';
+const snapshot = (scope: AnalysisScope) => ({
+  ...scope, purpose, origin: 'backend-effective-scope', destination: 'local', connectionId: 'ollama',
+});
+
+export function privateAnalysis(
+  current: () => AnalysisScope, tools: readonly string[], signal: AbortSignal,
+) {
+  const scope = snapshot(current());
+  const grant = issueLocalAnalysisPermission({ scope, tools, lifetimeMs: 60_000, maxReads: 4 });
+  function deny(): never {
+    grant?.revoke();
+    throw new PrivacyPolicyViolationError(['invalid_context']);
+  }
+  function check() {
+    if (signal.aborted || !grant?.validFor(snapshot(current()))) deny();
+  }
+  let remaining = 4;
+  return {
+    revoke: () => grant?.revoke(),
+    async read<T>(tool: string, operation: () => Promise<T>) {
+      check();
+      const read = grant?.beginRead(snapshot(current()), tool);
+      if (!read?.allowed) return deny();
+      const value = await operation();
+      if (signal.aborted || !read.finish(snapshot(current())).accepted) deny();
+      return value;
+    },
+    async turn(provider: AiProviderAdapter, question: string, instructions: string, evidence?: string) {
+      check();
+      if (provider.id !== 'ollama' || --remaining < 0) deny();
+      const segments = [
+        { content: question, classification: 'personal', trust: 'untrusted', source: 'user-input' },
+        ...(evidence ? [{
+          content: evidence, classification: 'financial', trust: 'untrusted', source: 'finance-core',
+        } as const] : []),
+      ] as const;
+      const result = await privacyGateway.execute({
+        destination: 'local', purpose, segments: [...segments, {
+          content: instructions, source: 'backend-instructions', classification: 'public', trust: 'trusted',
+        }],
+      }, () => provider.generateText({
+        model: scope.modelId, purpose, instructions, segments, maxOutputTokens: 256,
+      }, signal));
+      check();
+      if (result.provider !== 'ollama' || result.model !== scope.modelId) deny();
+      return result.text;
+    },
+  };
+}
