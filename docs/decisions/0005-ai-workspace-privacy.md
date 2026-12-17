@@ -68,3 +68,15 @@ El módulo interno private-analysis une el permiso y la pasarela para Ollama. El
 En una evaluación sintética de ocho ejemplos en español e inglés, las reglas detectaron cuatro de seis casos sensibles y no marcaron ninguno de los dos controles públicos. No detectaron nombres de personas o empresas. Esta muestra no mide la cobertura en producción ni acredita anonimización.
 
 Se mantienen las reglas TypeScript. [Presidio Analyzer](https://github.com/microsoft/presidio) (MIT) añade Python, modelos lingüísticos ES/EN con licencias y ciclos de actualización propios, memoria y tiempo de arranque. No está instalado y no se atribuyen cifras de detección ni consumo sin medición. Una evaluación externa aislada debería repetir el corpus por idioma, registrar versiones, falsos positivos y negativos, RSS máximo y latencia en frío y caliente. Un fallo del detector obligatorio debe bloquear el envío. Ninguna mejora en reconocimiento autoriza salida privada.
+
+### Benchmark de autorización de salida
+
+`npm run benchmark:privacy` ejecuta 46 casos ficticios, mitad en español y mitad en inglés. La pasarela decide si permitiría una salida remota; en lugar de conectar a un servicio, el benchmark registra si se invoca una función local en memoria. Solo publica recuentos.
+
+| Idioma | Casos | Permitidos con confirmación pública | Bloqueados |
+| --- | ---: | ---: | ---: |
+| Español | 23 | 6 | 17 |
+| Inglés | 23 | 6 | 17 |
+| Total | 46 | 12 | 34 |
+
+Se bloquearon todos los casos financieros (12) y personales (8), los resúmenes de procedencia privada (6) y las consultas públicas sin confirmación (8). No hubo discrepancias con el resultado esperado. La muestra comprueba la autorización y la procedencia cuando están etiquetadas; no mide cuánto texto sensible detectan las reglas, ni garantiza anonimización o cobertura en producción.
