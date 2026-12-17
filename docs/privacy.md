@@ -114,3 +114,5 @@ La política de salida no garantiza anonimización ni detección completa: los p
 
 El catálogo de análisis privado admite hasta cuatro operaciones distintas por plan. summary muestra ingresos, gastos y ahorro, spending solo el gasto, trend la diferencia absoluta con el periodo anterior y reduce-spending-10 simula reducir un 10 % los gastos positivos redondeando a la unidad monetaria menor. Son lecturas sobre resúmenes ya calculados. No conceden acceso a cuentas ni permiten guardar cambios. Los periodos pueden tener distinta duración.
 Para ampliar el selector de Ollama, define `OLLAMA_MODELS=modelo-a:1,modelo-b:2` (hasta doce identificadores distintos) y reinicia. Se comprueba cada opción local y se exige selección explícita. OLLAMA_MODEL conserva su función en tareas guiadas. No se infieren capacidades avanzadas del nombre.
+
+El análisis opcional de Ollama usa dos turnos. El primero selecciona operaciones y el segundo explica la evidencia local. Un plan inválido termina la ejecución. Los resultados no se guardan ni se reenvían.

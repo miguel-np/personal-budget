@@ -5,6 +5,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Añadido
+- El asistente local puede seleccionar operaciones en un primer turno y explicar la evidencia en el segundo.
 - El análisis privado limita lecturas y rondas por ámbito y comprueba el destino antes de cada turno.
 - El selector de Ollama permite comprobar y elegir varios modelos locales configurados.
 - Planificación permite simular y comparar hasta cinco ideas de ingresos extra sin guardarlas ni incorporarlas al presupuesto.
