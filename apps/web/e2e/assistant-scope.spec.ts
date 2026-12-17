@@ -171,3 +171,75 @@ test('leaving the assistant disconnects pending public chat without resending af
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   expect(requests).toBe(1);
 });
+
+test('keyboard opts into local analysis and reads deterministic evidence', async ({ page }) => {
+  await startChat(page, 'ollama');
+  await page.route('**/api/v1/assistant/chat', async route => {
+    expect(route.request().postDataJSON()).toMatchObject({ provider: 'ollama', analysis: true });
+    await route.fulfill({ json: { data: {
+      provider: 'ollama', model: 'local-synthetic', answer: 'Gasto observado.',
+      accountScope: { label: 'Cuentas seleccionadas: Cuenta sintética secundaria' },
+      evidence: {
+        currency: 'EUR', period: { startDate: '2026-12-01', endDate: '2026-12-14', temporalStatus: 'open' },
+        coverage: { nonTransferCount: 2, excludedTransferCount: 1, unconvertedCount: 0 },
+        previousPeriod: { startDate: '2026-11-01', endDate: '2026-11-14', temporalStatus: 'ended' },
+        previousCoverage: { nonTransferCount: 0, excludedTransferCount: 3, unconvertedCount: 0 },
+        metrics: [{ operation: 'spending', expenseMinor: 12500 }, { operation: 'trend', unavailable: ['missing-comparison'] }],
+      },
+    } } });
+  });
+  await page.getByRole('textbox', { name: 'Pregunta', exact: true }).fill(query);
+  await page.getByRole('checkbox', { name: /Análisis libre/ }).press('Space');
+  await page.getByRole('button', { name: 'Consultar en local' }).press('Enter');
+  const evidence = page.getByRole('region', { name: 'Evidencia financiera' });
+  await expect(evidence).toContainText('125');
+  await expect(evidence).toContainText('Cuentas seleccionadas: Cuenta sintética secundaria');
+  await expect(evidence).toContainText('3 traspasos excluidos');
+  await expect(evidence).toContainText('No hay cifras comparables del periodo anterior.');
+  await expect(evidence).not.toContainText('pendientes de conversión');
+  await expect(page.getByRole('heading', { name: 'Explicación local' })).toBeFocused();
+});
+
+test('cancelling local analysis returns keyboard focus and clears the one-time choice', async ({ page }) => {
+  const began = deferred();
+  const responseGate = deferred();
+  const requests: Record<string, unknown>[] = [];
+  await page.route('**/api/v1/assistant/chat', async (route) => {
+    requests.push(route.request().postDataJSON());
+    if (requests.length === 1) {
+      began.resolve();
+      await responseGate.promise;
+    }
+    await route.fulfill({ json: localResult('Respuesta local.', 'Ámbito actual') }).catch(() => undefined);
+  });
+  await startChat(page, 'ollama');
+  const question = page.getByRole('textbox', { name: 'Pregunta', exact: true });
+  const optIn = page.getByRole('checkbox', { name: 'Análisis libre en dos turnos' });
+  await question.fill(query);
+  await optIn.press('Space');
+  const submit = page.getByRole('button', { name: 'Consultar en local' });
+  await submit.press('Enter');
+  await began.promise;
+  try {
+    const aborted = page.waitForEvent('requestfailed', {
+      predicate: (request) => request.url().endsWith('/api/v1/assistant/chat'),
+    });
+    await page.getByRole('button', { name: 'Cancelar consulta' }).press('Enter');
+    expect((await aborted).failure()?.errorText).toContain('ERR_ABORTED');
+    await expect(question).toBeFocused();
+    await expect(question).toHaveValue(query);
+    await expect(optIn).not.toBeChecked();
+    await expect(page.locator('.assistant-composer').getByRole('status').filter({ hasText: 'Consulta cancelada.' })).toContainText('El borrador se conserva.');
+    expect(requests).toHaveLength(1);
+  } finally {
+    responseGate.resolve();
+  }
+  await expect(page.getByRole('heading', { name: 'Explicación local' })).toHaveCount(0);
+  await submit.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Explicación local' })).toBeVisible();
+  expect(requests).toHaveLength(2);
+  expect(requests[0]).toMatchObject({ provider: 'ollama', analysis: true });
+  expect(requests[1]).toMatchObject({ provider: 'ollama' });
+  expect(requests[1]).not.toHaveProperty('analysis');
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
