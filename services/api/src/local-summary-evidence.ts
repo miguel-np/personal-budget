@@ -5,7 +5,7 @@ type SummaryFields = Pick<FinancialSummary,
   'transactionCount' | 'unconvertedTransactionCount' | 'excludedTransferCount' | 'unclassifiedInflowMinor'
 >;
 
-interface SummaryPeriodEvidence {
+export interface SummaryPeriodEvidence {
   readonly startDate: string;
   readonly endDate: string;
   readonly temporalStatus: 'open' | 'ended';
