@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { evaluateHostGroup, buildSourceAcceptanceEvidence, sanitizePublicSourceUrl } from './web-search-live-acceptance-results.mjs';
+import { usableSearchResponse, evaluateHostGroup, buildSourceAcceptanceEvidence, sanitizePublicSourceUrl } from './web-search-live-acceptance-results.mjs';
 
 function source(overrides = {}) {
   return {
@@ -136,4 +136,13 @@ test('one accepted result cannot hide an out-of-filter or unapproved sibling hos
   for (const host of ['other.boe.es', 'www.xunta.gal', null]) {
     assert.equal(evaluateHostGroup(group, [accepted, { ...accepted, host }]), 'rejected');
   }
+});
+
+test('does not count a failed synthesis as a successful host or filter probe', () => {
+  const data = { provider: 'SearXNG', sources: [source()] };
+  assert.equal(usableSearchResponse(data), true);
+  for (const synthesisSkipped of ['no_results', 'context_limit', 'model_unavailable']) {
+    assert.equal(usableSearchResponse({ ...data, synthesisSkipped }), false);
+  }
+  assert.equal(usableSearchResponse({ ...data, sources: [], synthesisSkipped: 'no_results' }), true);
 });
