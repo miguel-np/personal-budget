@@ -28,12 +28,23 @@ const issueSchema = z.strictObject({
 
 type Scope = z.output<typeof scopeSchema>;
 
+type ScopeDenial = 'inactive' | 'context-changed';
+
 export type LocalReadDecision =
   | { readonly allowed: true }
-  | { readonly allowed: false; readonly reason: 'inactive' | 'context-changed' | 'tool-not-allowed' | 'limit-reached' };
+  | { readonly allowed: false; readonly reason: ScopeDenial | 'tool-not-allowed' | 'limit-reached' };
+
+type LocalReadCompletion =
+  | { readonly accepted: true }
+  | { readonly accepted: false; readonly reason: ScopeDenial | 'already-finished' };
+
+type LocalReadStart =
+  | { readonly allowed: true; finish(currentEffectiveScope: unknown): LocalReadCompletion }
+  | Extract<LocalReadDecision, { allowed: false }>;
 
 interface LocalAnalysisPermission {
   consumeRead(currentEffectiveScope: unknown, toolId: unknown): LocalReadDecision;
+  beginRead(currentEffectiveScope: unknown, toolId: unknown): LocalReadStart;
   revoke(): void;
 }
 
@@ -62,28 +73,51 @@ export function issueLocalAnalysisPermission(
   const allowedTools = new Set(tools);
   const revoke = () => { state.activeScope = undefined; };
 
+  function scopeDenial(currentEffectiveScope: unknown): ScopeDenial | undefined {
+    const activeScope = state.activeScope;
+    if (!activeScope) return 'inactive';
+    const now = clock();
+    if (!Number.isFinite(now) || now < state.previousTime || now >= expiresAt) {
+      revoke();
+      return 'inactive';
+    }
+    state.previousTime = now;
+    const current = scopeSchema.safeParse(currentEffectiveScope);
+    if (!current.success || !sameScope(activeScope, current.data)) {
+      revoke();
+      return 'context-changed';
+    }
+    return undefined;
+  }
+
+  function consumeRead(currentEffectiveScope: unknown, toolId: unknown): LocalReadDecision {
+    const denied = scopeDenial(currentEffectiveScope);
+    if (denied) return { allowed: false, reason: denied };
+    if (typeof toolId !== 'string' || !allowedTools.has(toolId)) {
+      return { allowed: false, reason: 'tool-not-allowed' };
+    }
+    if (state.reads >= maxReads) return { allowed: false, reason: 'limit-reached' };
+    state.reads += 1;
+    return { allowed: true };
+  }
+
   return Object.freeze({
     revoke,
-    consumeRead(currentEffectiveScope: unknown, toolId: unknown): LocalReadDecision {
-      const activeScope = state.activeScope;
-      if (!activeScope) return { allowed: false, reason: 'inactive' };
-      const now = clock();
-      if (!Number.isFinite(now) || now < state.previousTime || now >= expiresAt) {
-        revoke();
-        return { allowed: false, reason: 'inactive' };
-      }
-      state.previousTime = now;
-      const current = scopeSchema.safeParse(currentEffectiveScope);
-      if (!current.success || !sameScope(activeScope, current.data)) {
-        revoke();
-        return { allowed: false, reason: 'context-changed' };
-      }
-      if (typeof toolId !== 'string' || !allowedTools.has(toolId)) {
-        return { allowed: false, reason: 'tool-not-allowed' };
-      }
-      if (state.reads >= maxReads) return { allowed: false, reason: 'limit-reached' };
-      state.reads += 1;
-      return { allowed: true };
+    consumeRead,
+    // For asynchronous reads, finish once against a fresh backend snapshot before using the result.
+    beginRead(currentEffectiveScope: unknown, toolId: unknown): LocalReadStart {
+      const decision = consumeRead(currentEffectiveScope, toolId);
+      if (!decision.allowed) return decision;
+      let finished = false;
+      return Object.freeze({
+        allowed: true,
+        finish(currentScopeAfterRead: unknown): LocalReadCompletion {
+          if (finished) return { accepted: false, reason: 'already-finished' };
+          finished = true;
+          const denied = scopeDenial(currentScopeAfterRead);
+          return denied ? { accepted: false, reason: denied } : { accepted: true };
+        },
+      });
     },
   });
 }
