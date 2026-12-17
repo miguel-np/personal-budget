@@ -50,3 +50,11 @@ La [pieza interna de permiso de lectura](../../services/api/src/local-analysis-p
 | Detector ausente o con falsos positivos o negativos | Aplicar primero minimización, tipado y linaje. No inferir que un contenido es público porque no haya coincidencias; si falla un control obligatorio, no enviar. |
 
 Las reglas actuales y una posible evaluación de Presidio local se consideran defensa adicional, no un mecanismo para reclasificar datos. La comparación reproducible y cualquier decisión sobre dependencias quedan fuera de esta entrega; no se instala ni se habilita un detector nuevo. Cualquier futura ampliación de la salida exige una decisión independiente del propietario y evidencia de privacidad. Si no puede acreditarse, el análisis de información real permanece exclusivamente local.
+
+## Comprobación por turno y evaluación sintética
+
+El módulo interno private-analysis une el permiso y la pasarela para Ollama. Cada ejecución admite cuatro lecturas, cuatro turnos y 60 segundos de vigencia. Se comprueba el ámbito al iniciar y terminar cada operación. El llamante proporciona la instantánea vigente del servidor. No hay campos para estado opaco, historial del proveedor ni herramientas remotas.
+
+En una evaluación sintética de ocho ejemplos en español e inglés, las reglas detectaron cuatro de seis casos sensibles y no marcaron ninguno de los dos controles públicos. No detectaron nombres de personas o empresas. Esta muestra no mide la cobertura en producción ni acredita anonimización.
+
+Se mantienen las reglas TypeScript. [Presidio Analyzer](https://github.com/microsoft/presidio) (MIT) añade Python, modelos lingüísticos ES/EN con licencias y ciclos de actualización propios, memoria y tiempo de arranque. No está instalado y no se atribuyen cifras de detección ni consumo sin medición. Una evaluación externa aislada debería repetir el corpus por idioma, registrar versiones, falsos positivos y negativos, RSS máximo y latencia en frío y caliente. Un fallo del detector obligatorio debe bloquear el envío. Ninguna mejora en reconocimiento autoriza salida privada.

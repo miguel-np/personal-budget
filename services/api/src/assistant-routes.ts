@@ -162,7 +162,7 @@ async function handlePublicAssistant(
         ...(query.provider === 'ollama' ? {} : { privacyAuthorization: 'user-confirmed-public' }),
       }, dependencies.config.webSearchMaxQueryChars, signal);
       if (!suggestion) return reply.code(422).send({
-        error: { code: 'INVALID_SEARCH_DRAFT', message: 'El modelo no propuso una consulta pública válida. Puedes escribirla manualmente.' },
+        error: { code: 'INVALID_SEARCH_DRAFT', message: 'El modelo no propuso una consulta pública válida. Comprueba los años y las cifras o escribe la consulta manualmente.' },
       });
       return { data: { provider: query.provider, model: query.model, suggestion } };
     }
@@ -271,16 +271,16 @@ async function handleLocalAssistant(
   if (status.status !== 'available') {
     return reply.code(503).send({ error: { code: 'AI_UNAVAILABLE', message: 'Ollama o el modelo configurado no están disponibles en local.' } });
   }
-  if (query.model !== status.model) {
+  if (status.models.length ? !status.models.some(item => item.id === query.model && item.status === 'available') : query.model !== status.model) {
     return reply.code(400).send({ error: { code: 'AI_MODEL_NOT_ALLOWED', message: 'El modelo local seleccionado no coincide con el modelo configurado.' } });
   }
   const { context, summary, comparison, comparisonUnavailable, accountScope } = await buildLocalAssistantContext(query, dependencies);
-  const execution = await dependencies.aiProviderRegistry.runTask('ollama', { task: 'financial-assistant', context }, signal);
+  const execution = await dependencies.aiProviderRegistry.runTask('ollama', { task: 'financial-assistant', model: query.model, context }, signal);
   const answer = execution.text;
   return {
     data: {
       provider: 'ollama',
-      model: status.model,
+      model: query.model,
       summary,
       ...(comparison ? { comparison } : {}),
       ...(comparisonUnavailable ? { comparisonUnavailable } : {}),

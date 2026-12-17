@@ -2,13 +2,14 @@
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "allowJs": true,
     "checkJs": true,
     "noImplicitAny": false,
     "exactOptionalPropertyTypes": false
   },
   "include": [
-    "*.mjs"
+    "*.mjs", "*.ts"
   ],
   "exclude": [
     "*.d.mts",

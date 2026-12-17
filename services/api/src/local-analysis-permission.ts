@@ -43,6 +43,7 @@ type LocalReadStart =
   | Extract<LocalReadDecision, { allowed: false }>;
 
 interface LocalAnalysisPermission {
+  validFor(currentEffectiveScope: unknown): boolean;
   consumeRead(currentEffectiveScope: unknown, toolId: unknown): LocalReadDecision;
   beginRead(currentEffectiveScope: unknown, toolId: unknown): LocalReadStart;
   revoke(): void;
@@ -103,6 +104,7 @@ export function issueLocalAnalysisPermission(
 
   return Object.freeze({
     revoke,
+    validFor: (current: unknown) => !scopeDenial(current),
     consumeRead,
     // For asynchronous reads, finish once against a fresh backend snapshot before using the result.
     beginRead(currentEffectiveScope: unknown, toolId: unknown): LocalReadStart {

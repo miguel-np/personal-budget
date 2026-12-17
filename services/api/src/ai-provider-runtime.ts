@@ -18,7 +18,7 @@ export function createAiProviderRuntime(
   readonly reserveRemoteRequest: () => RemoteAdmission;
 } {
   const aiProviderRegistry = override ?? new AiProviderRegistry([
-    new OllamaProviderAdapter(localAi, config.ollamaTaskModels),
+    new OllamaProviderAdapter(localAi, config.ollamaTaskModels, config.ollamaModels),
     new OpenAiResponsesProvider({
       ...(config.openAiApiKey ? { apiKey: config.openAiApiKey } : {}),
       ...(config.openAiModel ? { model: config.openAiModel } : {}),
