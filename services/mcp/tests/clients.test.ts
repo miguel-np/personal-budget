@@ -7,7 +7,7 @@ import { expect, it } from 'vitest';
 
 it('isolates stdio profiles, redacts diagnostics and disconnects revoked sessions', async () => {
  const home = mkdtempSync(join(tmpdir(), 'profiles-'));
- const env = { ...process.env, HOME: home, PERSONAL_BUDGET_MCP_ALLOWED_TOOLS: 'get_monthly_summary' };
+ const env = { ...process.env, HOME: home, USERPROFILE: home, PERSONAL_BUDGET_MCP_ALLOWED_TOOLS: 'get_monthly_summary' };
  const cli = (...args: string[]) => spawnSync(process.execPath, ['services/mcp/clients.mjs', ...args], {env, encoding:'utf8'});
  const setup = (alias: string, selection = '') => {
   const output = cli('configure', alias, selection).stdout;
