@@ -296,3 +296,33 @@ test('a missing monthly reference is not shown as zero or as a balance forecast'
   await expect(evidence).not.toContainText('€');
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test('shows saved accounts and both dates before a local request without sending automatically', async ({ page }) => {
+  let requests = 0;
+  await page.route('**/api/v1/assistant/chat', async route => {
+    requests += 1;
+    await route.abort();
+  });
+  await startChat(page, 'ollama');
+  const scope = page.getByRole('group', { name: 'Datos que se consultan en local' });
+  await expect(scope).toContainText('Todas las cuentas abiertas');
+  await expect(scope).toContainText('1 dic 2026 a 14 dic 2026');
+  await expect(scope).toContainText('1 nov 2026 a 14 nov 2026');
+  await page.getByRole('link', { name: 'Revisar cuentas', exact: true }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Cuentas incluidas', exact: true })).toBeFocused();
+  await saveScope(page);
+  await expect(scope).toContainText('Cuenta sintética secundaria');
+  await page.getByLabel('Mes a analizar').fill('2026-10');
+  await expect(scope).toContainText('1 oct 2026 a 31 oct 2026');
+  await expect(scope).toContainText('1 sept 2026 a 30 sept 2026');
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+    await expect(scope).toBeVisible();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+  expect(requests).toBe(0);
+  await page.getByLabel('Proveedor de IA').selectOption('openai');
+  await expect(scope).toHaveCount(0);
+  expect(requests).toBe(0);
+});
