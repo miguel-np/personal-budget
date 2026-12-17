@@ -319,7 +319,18 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
   }, [appPreferences]);
 
   useEffect(() => {
-    const syncRoute = () => setRoute(window.location.pathname.replace(/\/+$/, '') || '/');
+    const syncRoute = () => {
+      const nextRoute = window.location.pathname.replace(/\/+$/, '') || '/';
+      if (nextRoute === '/reports') {
+        const reportPeriod = p();
+        if (reportPeriod.mode === 'custom') {
+          setMode(reportPeriod.mode);
+          setCustomStart(reportPeriod.startDate);
+          setCustomEnd(reportPeriod.endDate);
+        }
+      }
+      setRoute(nextRoute);
+    };
     window.addEventListener('popstate', syncRoute);
     return () => window.removeEventListener('popstate', syncRoute);
   }, []);
