@@ -94,6 +94,12 @@ No existe proveedor ni modelo predeterminado en la interfaz. `GET /api/v1/assist
 
 El chat local no tiene herramientas. No puede consultar datos adicionales, navegar, escribir movimientos ni cambiar presupuestos. La disponibilidad de Ollama no condiciona las demás funciones financieras.
 
+### Evidencia interna de solo lectura
+
+La [proyección de resumen](../services/api/src/local-summary-evidence.ts) recoge resultados ya calculados por finance-core a partir de Actual Budget. Conserva el origen, el periodo y su cobertura no verificada, la divisa, la unidad y los recuentos de conversiones pendientes y traspasos excluidos. Distingue un cero observado de la falta de observaciones. Si faltan conversiones o hay entradas pendientes de clasificar, no presenta los totales como evidencia. En un periodo abierto, los importes disponibles siguen siendo observados, no proyecciones ni confirmación de cobertura completa.
+
+La proyección no lee el libro, no expone cuentas, categorías ni movimientos y conserva la clasificación financiera. No está conectada a rutas, MCP o modelos. Cualquier uso futuro debe resolver el ámbito y validar el permiso de lectura antes de acceder a los datos; la proyección por sí sola no concede un permiso ni autoriza su envío.
+
 ### Pregunta pública a un proveedor externo
 
 1. La interfaz exige que la persona seleccione proveedor y modelo y confirme que la pregunta solo contiene información pública/sintética.
