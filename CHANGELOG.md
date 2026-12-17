@@ -8,6 +8,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Fastify 5.12.10 incorpora el [parche preventivo de seguridad](https://github.com/fastify/fastify/security/advisories/GHSA-7qrp-hgc9-5878), sin habilitar HTTP/2.
 
 ### Añadido
+- La evidencia del Asistente permite revisar los movimientos del periodo en otra pestaña.
 - La evidencia de gasto por categoría compara importes con barras y conserva todos los valores visibles.
 - Las cifras citadas por el Asistente se pueden imprimir o guardar como PDF desde el navegador.
 - El Asistente muestra las cuentas guardadas y las fechas antes de consultar en local.
