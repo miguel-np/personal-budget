@@ -1,33 +1,38 @@
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
-import { analysisOperations, type executeAnalysisPlan } from './analysis-tools.js';
+import type { executeAnalysisPlan } from './analysis-tools.js';
 
-type Evidence = ReturnType<typeof executeAnalysisPlan>;
-const references = z.array(z.enum(analysisOperations)).min(1).max(4)
+export function identifyAnalysisEvidence(evidence: ReturnType<typeof executeAnalysisPlan>) {
+  return { ...evidence, metrics: evidence.metrics.map(metric => ({ ...metric, evidenceId: randomUUID() })) };
+}
+
+type Evidence = ReturnType<typeof identifyAnalysisEvidence>;
+const references = z.array(z.uuidv4()).min(1).max(4)
   .refine(items => new Set(items).size === items.length);
 const answerSchema = z.union([
   z.strictObject({ references }),
   z.strictObject({ abstain: z.literal(true) }),
 ]);
-const abstention = 'No hay evidencia suficiente para responder a esta pregunta.';
+const noEvidence = { answer: 'No hay evidencia suficiente para responder a esta pregunta.', answerEvidenceIds: [] };
 export const answerInstructions =
-  'Devuelve únicamente JSON: {"references":["spending"]} con operaciones de la evidencia que respondan a la pregunta, o {"abstain":true}. No incluyas texto, importes ni otros campos. No elijas operaciones sin datos.';
+  'Devuelve únicamente JSON con "references": una lista de los valores evidenceId exactos de la evidencia que respondan a la pregunta. Si no basta, devuelve {"abstain":true}. No incluyas texto, importes ni otros campos. No elijas métricas sin datos.';
 
-export function validatedAnalysisAnswer(text: string, evidence: Evidence): string {
-  if (Buffer.byteLength(text) > 512) return abstention;
+export function validatedAnalysisAnswer(text: string, evidence: Evidence) {
+  if (Buffer.byteLength(text) > 512) return noEvidence;
   let parsed: z.infer<typeof answerSchema>;
   try {
     parsed = answerSchema.parse(JSON.parse(text));
   } catch {
-    return abstention;
+    return noEvidence;
   }
-  if ('abstain' in parsed) return abstention;
-  const selected = parsed.references.map(operation => evidence.metrics.find(metric => metric.operation === operation));
-  if (selected.some(metric => !metric || metric.unavailable)) return abstention;
+  if ('abstain' in parsed) return noEvidence;
+  const selected = parsed.references.map(id => evidence.metrics.find(metric => metric.evidenceId === id));
+  if (selected.some(metric => !metric || metric.unavailable)) return noEvidence;
 
   const money = new Intl.NumberFormat('es-ES', { style: 'currency', currency: evidence.currency, maximumFractionDigits: 2 });
   const amount = (minor: number) => money.format(minor / 100);
-  return selected.map(metric => {
-    if (!metric) return abstention;
+  const phrases = selected.map(metric => {
+    if (!metric) return null;
     if ('incomeMinor' in metric && metric.incomeMinor !== undefined) {
       return 'Ingresos registrados: ' + amount(metric.incomeMinor) + '. Gasto neto registrado: ' +
         amount(metric.expenseMinor) + '. Ahorro neto: ' + amount(metric.savingsMinor) + '.';
@@ -47,6 +52,8 @@ export function validatedAnalysisAnswer(text: string, evidence: Evidence): strin
     if ('possibleFindingCount' in metric && metric.possibleFindingCount !== undefined) return 'Indicios de duplicados o pequeños cargos repetidos: ' + metric.possibleFindingCount + '.';
     if ('monthlyNetMinor' in metric && metric.monthlyNetMinor !== undefined) return 'Referencia mensual del periodo: ' + amount(metric.monthlyNetMinor) +
       '. Es la mediana de ingresos menos la mediana no negativa de gastos, no una previsión.';
-    return abstention;
-  }).join(' ');
+    return null;
+  });
+  if (phrases.includes(null)) return noEvidence;
+  return { answer: phrases.join(' '), answerEvidenceIds: parsed.references };
 }

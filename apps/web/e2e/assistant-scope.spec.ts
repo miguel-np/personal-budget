@@ -173,18 +173,22 @@ test('leaving the assistant disconnects pending public chat without resending af
 });
 
 test('keyboard opts into local analysis and reads deterministic evidence', async ({ page }) => {
+  const spendingEvidence = '7d9cec91-e554-4de6-bf09-d1e5ab236eab';
+  const unavailableEvidence = '1a8dd8a7-b559-45f2-a4a0-308b206c90f8';
   await startChat(page, 'ollama');
   await page.route('**/api/v1/assistant/chat', async route => {
     expect(route.request().postDataJSON()).toMatchObject({ provider: 'ollama', analysis: true });
     await route.fulfill({ json: { data: {
       provider: 'ollama', model: 'local-synthetic', answer: 'Gasto observado.',
+      answerEvidenceIds: [spendingEvidence, unavailableEvidence],
       accountScope: { label: 'Cuentas seleccionadas: Cuenta sintética secundaria' },
       evidence: {
         currency: 'EUR', period: { startDate: '2026-12-01', endDate: '2026-12-14', temporalStatus: 'open' },
         coverage: { nonTransferCount: 2, excludedTransferCount: 1, unconvertedCount: 0 },
         previousPeriod: { startDate: '2026-11-01', endDate: '2026-11-14', temporalStatus: 'ended' },
         previousCoverage: { nonTransferCount: 0, excludedTransferCount: 3, unconvertedCount: 0 },
-        metrics: [{ operation: 'spending', expenseMinor: 12500 }, { operation: 'trend', unavailable: ['missing-comparison'] }],
+        metrics: [{ operation: 'spending', expenseMinor: 12500, evidenceId: spendingEvidence },
+          { operation: 'trend', unavailable: ['missing-comparison'], evidenceId: unavailableEvidence }],
       },
     } } });
   });
@@ -198,6 +202,12 @@ test('keyboard opts into local analysis and reads deterministic evidence', async
   await expect(evidence).toContainText('No hay cifras comparables del periodo anterior.');
   await expect(evidence).not.toContainText('pendientes de conversión');
   await expect(page.getByRole('heading', { name: 'Explicación local' })).toBeFocused();
+  const link = page.getByRole('button', { name: 'Ver evidencia: Gasto neto' });
+  await expect(page.getByRole('button', { name: 'Ver evidencia: Comparación de gasto' })).toHaveCount(0);
+  await link.press('Enter');
+  await expect(evidence.getByRole('heading', { name: 'Gasto neto', exact: true })).toBeFocused();
+  expect(new URL(page.url()).hash).toBe('');
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
 test('cancelling local analysis returns keyboard focus and clears the one-time choice', async ({ page }) => {

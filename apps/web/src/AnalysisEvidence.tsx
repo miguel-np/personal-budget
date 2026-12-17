@@ -24,9 +24,35 @@ export interface Evidence {
   currency: string;
   coverage: Coverage;
   previousCoverage?: Coverage;
-  metrics: (Partial<Record<keyof typeof labels, number>> & { operation: string; unavailable?: readonly string[];
+  metrics: (Partial<Record<keyof typeof labels, number>> & { operation: string; evidenceId?: string; unavailable?: readonly string[];
     candidateCount?: number; possibleFindingCount?: number; warnings?: string[]; omitted?: number;
     categories?: { label: string; amountMinor: number }[] })[];
+}
+
+const operationLabels: Readonly<Record<string, string | undefined>> = {
+  summary: 'Resumen del periodo', spending: 'Gasto neto', trend: 'Comparación de gasto', 'reduce-spending-10': 'Simulación de reducción',
+  categories: 'Gasto por categoría', recurring: 'Posibles recurrencias', alerts: 'Indicios de cargos repetidos', 'cash-flow': 'Referencia mensual',
+};
+function operationLabel(operation: string) {
+  return Object.hasOwn(operationLabels, operation) ? operationLabels[operation] ?? 'Cálculo' : 'Cálculo';
+}
+function evidenceHeading(id: string | undefined) {
+  return id && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u.test(id)
+    ? 'assistant-evidence-' + id : undefined;
+}
+
+export function AnswerEvidenceLinks({ evidence, ids }: { evidence: Evidence; ids?: readonly string[] | undefined }) {
+  const links = [...new Set(ids?.slice(0, 4) ?? [])].flatMap(id => {
+    const metric = evidence.metrics.find(item => item.evidenceId === id && !item.unavailable);
+    if (!metric) return [];
+    const heading = evidenceHeading(metric.evidenceId);
+    return heading ? [{ heading, name: operationLabel(metric.operation) }] : [];
+  });
+  if (!links.length) return null;
+  return <div className="assistant-evidence-links" role="group" aria-label="Cálculos citados en la respuesta">
+    {links.map(link => <button key={link.heading} className="button secondary" type="button"
+      onClick={() => document.getElementById(link.heading)?.focus()}>Ver evidencia: {link.name}</button>)}
+  </div>;
 }
 
 function EvidencePeriod({ label, period, coverage }: { label: string; period: Period; coverage?: Coverage | undefined }) {
@@ -43,11 +69,12 @@ export function AnalysisEvidence({ evidence, scope }: { evidence: Evidence; scop
     <p>Cuentas del análisis: {scope || 'ámbito no indicado'}. Divisa: {evidence.currency}.</p>
     <EvidencePeriod label="Periodo analizado" period={period} coverage={coverage} />
     {previousPeriod && <EvidencePeriod label="Periodo anterior" period={previousPeriod} coverage={previousCoverage} />}
-    {evidence.metrics.map(item => <div key={item.operation}>
+    {evidence.metrics.map(item => <div key={item.evidenceId ?? item.operation}>
+      {item.evidenceId && <h5 id={evidenceHeading(item.evidenceId)} tabIndex={-1}>{operationLabel(item.operation)}</h5>}
       {item.candidateCount !== undefined && <p>Posibles recurrencias en el periodo: {item.candidateCount}. El historial corto limita la detección.</p>}
       {item.possibleFindingCount !== undefined && <p>Indicios de duplicados o pequeños cargos repetidos: {item.possibleFindingCount}.</p>}
       {item.warnings?.map(warning => <p key={warning}>{warning}</p>)}
-      {item.categories && <><h5>Gasto por categoría</h5>
+      {item.categories && <>{!item.evidenceId && <h5>Gasto por categoría</h5>}
         <ul>{item.categories.map((row, index) => <li key={index}>{row.label} · {formatMoney(row.amountMinor, evidence.currency)}</li>)}</ul>
         <p>Categorías omitidas: {item.omitted}</p></>}
       {item.unavailable ? <p>{item.operation === 'trend' ? 'Comparación no disponible.' : 'Cálculo no disponible.'}{' '}
