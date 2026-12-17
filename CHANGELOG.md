@@ -9,6 +9,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Planificación permite preparar y descargar un plan de 30 días para validar una idea, sin guardar el borrador ni tocar el presupuesto.
 
 ### Cambiado
+- El Asistente enlaza con el simulador de ingresos extra sin realizar cálculos ni añadir datos al presupuesto.
 - Ajustes distingue un modelo configurado, uno detectado por Ollama y uno que ya respondió en una conexión remota, sin enviar preguntas para comprobarlo.
 - El comparador del IPC admite el gas natural de la vivienda principal si se registra en una categoría separada de otros suministros.
 - En Resumen, la evidencia de un comercio nuevo o un importe inusual muestra el importe observado en la divisa del hallazgo.

@@ -130,3 +130,36 @@ test('compares isolated ideas without counting unknown costs as zero or retainin
   await expect(name).toHaveValue('');
   await expect(compare).toHaveCount(0);
 });
+
+test('the Assistant opens income planning by keyboard without estimating or writing', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const actions: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (/^https?:/u.test(url.protocol) && (url.hostname !== '127.0.0.1' ||
+        (url.pathname.startsWith('/api/v1/') && request.method() !== 'GET'))) actions.push(url.pathname);
+  });
+  await page.goto('/assistant');
+  await page.getByRole('link', { name: 'Explorar ingresos extra', exact: true }).press('Enter');
+  const task = page.getByRole('region', { name: 'Explorar ingresos extra' });
+  await expect(task.getByRole('heading', { name: 'Explorar ingresos extra' })).toBeFocused();
+  await expect(task).toContainText('un dato pendiente no cuenta como cero');
+  for (const theme of ['dark', 'light']) {
+    await page.emulateMedia({ colorScheme: theme });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+  await task.getByRole('link', { name: 'Abrir simulador de ingresos' }).press('Enter');
+  await expect(page).toHaveURL(/\/planning#planning-extra-income$/u);
+  const panel = page.locator('#planning-extra-income');
+  const summary = panel.getByText('Simular ingresos extra', { exact: true });
+  await expect(summary).toBeFocused();
+  await expect(summary).toBeInViewport();
+  await expect(panel.getByLabel('Precio por venta (€)')).toHaveValue('');
+  await expect(panel.getByRole('button', { name: 'Estimar sin guardar' })).toBeDisabled();
+  await expect(panel.getByRole('heading', { name: 'Estimación antes de impuestos' })).toHaveCount(0);
+
+  await page.goto('/planning');
+  await expect(page.locator('#planning-extra-income')).not.toHaveAttribute('open', '');
+  expect(actions).toEqual([]);
+});
