@@ -49,3 +49,21 @@ test('distinguishes an unreachable series from an unverified copy', async ({ pag
   await expect(page.getByText('Copia sin revalidar; no se usa')).toBeVisible();
   await expect(page.getByText('Sin dato utilizable para este mes')).toHaveCount(0);
 });
+
+test('does not present a different month or country as the requested comparison', async ({ page, request }) => {
+  await request.post('http://127.0.0.1:3000/__test__/reset');
+  await page.route('**/api/v1/reports/hicp', route => route.fulfill({ json: { data: {
+    month: '2025-10', comparable: true, rows: [
+      { country: 'PT', value: 34, status: 'available' },
+      { country: 'FR', value: 56, status: 'available' },
+    ],
+  } } }));
+  await page.goto('/reports');
+  await page.getByText('Comparar inflación histórica entre países').click();
+  await page.getByLabel('Mes histórico').fill('2025-12');
+  await page.getByLabel('Portugal', { exact: true }).check();
+  await page.getByLabel('España', { exact: true }).check();
+  await page.getByRole('button', { name: /Autorizar esta consulta a Eurostat/ }).click();
+  await expect(page.getByText('Consulta no disponible.')).toBeVisible();
+  await expect(page.getByText(/IPCA general · 2025-10/)).toHaveCount(0);
+});

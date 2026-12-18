@@ -46,3 +46,34 @@ it('requires explicit consent and matching periods, caches fixed public slices',
   expect(fetcher.mock.calls[0]![0]).toBe('https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_manr?freq=M&unit=RCH_A&coicop=CP00&geo=ES&sinceTimePeriod=2023-01&untilTimePeriod=2025-12');
   await app.close();
 });
+
+it('accepts dense JSON-stat cells only at the declared size and checks the archive identity', () => {
+  const dense = { ...fixture(), extension: { id: 'PRC_HICP_MANR' }, value: [null, 1.5], status: [null, 'r'] };
+  expect(decode(dense).observations).toMatchObject([{ value: null }, { value: 1.5, revision: 'revised' }]);
+  for (const change of [{ value: [-101, 2] }, { value: [0] }, { status: ['p'] }, { extension: { id: 'other' } },
+    { dimension: { ...dense.dimension, other: axis('X') } }]) expect(() => decode({ ...dense, ...change })).toThrow();
+});
+
+it('limits partial failures to the affected country', async () => {
+  const app = Fastify();
+  registerHicpRoute(app, async url => Response.json(fixture(new URL(String(url)).searchParams.get('geo') === 'PT' ? 'FR' : 'ES')));
+  try {
+    const response = await app.inject({ method: 'POST', url: '/api/v1/reports/hicp',
+      payload: { month: '2025-01', confirmed: true, countries: ['PT', 'ES'] } });
+    expect(response.json().data).toMatchObject({ comparable: false, rows: [
+      { country: 'PT', status: 'unavailable', value: null }, { country: 'ES', value: -1 },
+    ] });
+  } finally { await app.close(); }
+});
+
+it.skipIf(process.env.PERSONAL_BUDGET_RUN_HICP_ACCEPTANCE !== '1')('checks the public archive across all three countries', async () => {
+  const app = Fastify();
+  registerHicpRoute(app);
+  try {
+    const response = await app.inject({ method: 'POST', url: '/api/v1/reports/hicp',
+      payload: { month: '2025-12', confirmed: true, countries: ['ES', 'FR', 'PT'] } });
+    expect(response.json().data).toMatchObject({ comparable: true, rows: ['ES', 'FR', 'PT'].map(country => ({
+      country, latest: '2025-12', value: expect.any(Number), series: { dataset: 'prc_hicp_manr', dimensions: { geo: country } },
+    })) });
+  } finally { await app.close(); }
+}, 35000);

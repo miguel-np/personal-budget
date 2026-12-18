@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const countries = { ES: 'España', FR: 'Francia', PT: 'Portugal' };
 type Country = keyof typeof countries;
@@ -8,6 +8,16 @@ type Row = {
   revision?: string; downloadedAt?: string;
 };
 type Result = { comparable: boolean; rows: Row[]; month: string };
+
+function matchesSelection(data: Result, selected: Country[], month: string) {
+  return data?.month === month && Array.isArray(data.rows) && data.rows.length === selected.length &&
+    data.rows.every((row, i) => row?.country === selected[i] &&
+      (row.status === 'available' ? Number.isFinite(row.value) :
+        row.value === null && ['missing', 'unavailable', 'stale', 'disabled', 'unknown-series'].includes(row.status)) &&
+      (row.latest == null || /^202[345]-(0[1-9]|1[0-2])$/u.test(row.latest)) &&
+      (row.downloadedAt === undefined || (typeof row.downloadedAt === 'string' && Number.isFinite(Date.parse(row.downloadedAt))))) &&
+    data.comparable === data.rows.every(row => row.status === 'available');
+}
 
 function unavailableLabel(status: RowStatus) {
   if (status === 'missing') return 'Sin dato utilizable para este mes';
@@ -22,6 +32,9 @@ export function ReportHicp() {
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
 
+  const active = useRef<AbortController | null>(null);
+  useEffect(() => () => active.current?.abort(), []);
+
   function clear() {
     setFailed(false);
     setResult(null);
@@ -29,22 +42,28 @@ export function ReportHicp() {
 
   async function compare() {
     clear();
+    active.current?.abort();
+    const controller = new AbortController();
+    active.current = controller;
     setPending(true);
     try {
       const response = await fetch('/api/v1/reports/hicp', {
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]),
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ month, countries: selected, confirmed: true }),
       });
       if (!response.ok) throw new Error();
       const { data } = await response.json() as { data: Result };
-      setResult(data);
-    } catch { setFailed(true); }
-    finally { setPending(false); }
+      if (!matchesSelection(data, selected, month)) throw new Error();
+      if (!controller.signal.aborted) setResult(data);
+    } catch { if (!controller.signal.aborted) setFailed(true); }
+    finally { if (!controller.signal.aborted) setPending(false); }
   }
 
   return <details className="panel">
     <summary>Comparar inflación histórica entre países</summary>
     <p>El IPCA mide cuánto variaron los precios respecto al mismo mes del año anterior. Esta consulta usa el archivo de Eurostat de 2023 a 2025: no muestra inflación actual ni permite saber en qué país era más caro comprar.</p>
+    <p>El índice armonizado y el IPC nacional tienen coberturas distintas. Compara solo tasas armonizadas del mismo mes.</p>
     <fieldset disabled={pending}>
       <legend>Elige al menos dos países</legend>
       {(Object.keys(countries) as Country[]).map(code => <label key={code}>
@@ -61,6 +80,10 @@ export function ReportHicp() {
       <button type="button" className="button secondary" onClick={compare}
         disabled={selected.length < 2 || !/^202[345]-(0[1-9]|1[0-2])$/u.test(month)}>Autorizar esta consulta a Eurostat</button>
     </fieldset>
+    {pending && <button className="button secondary" type="button" onClick={() => {
+      active.current?.abort();
+      setPending(false);
+    }}>Dejar de esperar</button>}
     <div role="status">
       {pending && 'Consultando Eurostat…'}
       {failed && 'Consulta no disponible.'}
