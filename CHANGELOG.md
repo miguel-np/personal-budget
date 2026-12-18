@@ -68,6 +68,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- Los controles de evidencia, previsión y tabla del Resumen tienen un área más amplia para el uso táctil y un foco de teclado visible.
 - Si falla el cambio de mes en Objetivos, la agenda ofrece un único reintento sin mostrar movimientos del mes anterior.
 - Configuración distingue una búsqueda pública sin comprobar de una búsqueda desactivada.
 - La configuración inicial respeta el tema del sistema o el tema guardado en el presupuesto activo.
