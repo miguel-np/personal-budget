@@ -80,10 +80,11 @@ export function SalaryConversationPanel() {
       {salaryFields.map(({ id, label, limit }) => {
         const inputId = 'salary-' + id;
         const required = id === 'fact' || id === 'goal';
+        const description = invalid === id ? inputId + '-error' : id === 'alternative' ? inputId + '-help' : undefined;
         return <div key={id} className="income-validation-long">
           <label className="field-label" htmlFor={inputId}>{label}
             <textarea id={inputId} value={draft[id]} autoComplete="off" spellCheck={false} maxLength={limit} rows={id === 'fact' ? 3 : 2}
-              required={required} aria-invalid={invalid === id || undefined} aria-describedby={invalid === id ? inputId + '-error' : undefined}
+              required={required} aria-invalid={invalid === id || undefined} aria-describedby={description}
               onChange={event => {
                 const value = event.currentTarget.value;
                 setDraft(current => ({ ...current, [id]: value }));
@@ -91,6 +92,9 @@ export function SalaryConversationPanel() {
                 setConversation(null);
               }} />
           </label>
+          {id === 'alternative' && <p className="income-validation-help" id={inputId + '-help'}>
+            Se incluye en el guion y en la descarga. No escribas aquí tu mínimo privado.
+          </p>}
           {invalid === id && <p className="warning-text income-validation-help" id={inputId + '-error'}>
             {id === 'fact' ? 'Añade un hecho concreto, como un logro o una responsabilidad.' : 'Escribe qué quieres pedir.'}
           </p>}
