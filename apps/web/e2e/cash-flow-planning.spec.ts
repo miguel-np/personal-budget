@@ -240,3 +240,73 @@ for (const { currency, amount, reserveMinor, scenarioAmount, scenarioMinor } of 
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   });
 }
+
+test('keeps the previous projection separate until an explicit horizon update', async ({ page, request }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const calls: { horizonDays: number; reserveMinor: number; recurringCandidateIds: string[]; scenario?: { date: string; amountMinor: number } }[] = [];
+  let releaseRefresh: () => void = () => undefined;
+  const refresh = new Promise<void>(resolve => { releaseRefresh = resolve; });
+  await page.route('**/api/v1/cash-flow/project', async route => {
+    const body = route.request().postDataJSON() as typeof calls[number];
+    calls.push(body);
+    if (calls.length === 2) await refresh;
+    const dates = { asOfDate: '2027-01-01', endDate: body.horizonDays === 7 ? '2027-01-07' : '2027-03-31' };
+    await route.fulfill({ json: { data: {
+      ...dates, currency: 'EUR', unknownOpeningAccounts: [], actualEvents: [], manualEvents: [], scenarioEvents: [],
+      duplicateCommitmentIds: [], possibleDuplicateCommitments: [], notes: [],
+      recurringCandidates: [{ id: 'candidate', payee: 'Suscripción sintética', occurrenceCount: 4, upcomingEventsCount: 1, warnings: [] }],
+      projection: { ...dates, openingBalanceMinor: 70700, endingBalanceMinor: 70700, minimumProjectedBalanceMinor: 70700,
+        reserveMinor: body.reserveMinor, totalInflowMinor: 0, totalOutflowMinor: 0, netChangeMinor: 0,
+        warnings: [], assumptions: [], timeline: [], sourceTotals: {} },
+    } } });
+  });
+
+  await page.goto('/planning');
+  const panel = page.locator('#planning-cash-flow');
+  const horizon = panel.getByLabel('Horizonte');
+  const calculate = panel.getByRole('button', { name: 'Calcular flujo de caja' });
+  const candidate = panel.getByRole('checkbox', { name: 'Incluir Suscripción sintética como hipótesis' });
+  const simulate = panel.getByRole('button', { name: 'Simular sin guardar' });
+  const date = panel.getByLabel('Fecha', { exact: true });
+  const amount = panel.getByLabel('Importe (EUR)', { exact: true });
+  const dates = panel.locator('.cash-flow-result-header');
+  await horizon.selectOption('90');
+  await panel.getByLabel('Reserva mínima opcional (EUR)').fill('10');
+  await calculate.press('Enter');
+  await expect(dates).toContainText('2027-03-31');
+  await candidate.check();
+  await date.fill('2027-02-10');
+  await amount.fill('8');
+
+  await horizon.selectOption('7');
+  await expect(horizon).toHaveAccessibleDescription(/Ves el cálculo anterior/u);
+  await expect(dates).toContainText('2027-03-31');
+  await expect(simulate).toBeDisabled();
+  await expect(date).toBeDisabled();
+  await expect(candidate).toBeDisabled();
+  await expect(panel.getByRole('button', { name: 'Recalcular con las recurrencias seleccionadas' })).toBeDisabled();
+  expect(calls).toHaveLength(1);
+  try {
+    await calculate.press('Enter');
+    await expect.poll(() => calls[1]).toEqual({ horizonDays: 7, reserveMinor: 1000, recurringCandidateIds: [] });
+    await expect(simulate).toBeDisabled();
+    await expect(dates).toContainText('2027-03-31');
+  } finally {
+    releaseRefresh();
+  }
+  await expect(date).toHaveAttribute('max', '2027-01-07');
+  await expect(date).toHaveValue('2027-02-10');
+  await expect(amount).toHaveValue('8');
+  await expect(candidate).not.toBeChecked();
+  await expect(simulate).toBeEnabled();
+  await simulate.press('Enter');
+  await expect(panel.getByRole('alert')).toContainText('Elige una fecha del escenario dentro de la proyección calculada.');
+  expect(calls).toHaveLength(2);
+  await date.fill('2027-01-07');
+  await simulate.press('Enter');
+  await expect.poll(() => calls[2]).toMatchObject({ horizonDays: 7, scenario: { date: '2027-01-07', amountMinor: 800 } });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  const state = await (await request.get(fixtureApi + '/__test__/state')).json();
+  expect(state.transactionWrites).toBe(0);
+  expect(state.commitCount).toBe(0);
+});
