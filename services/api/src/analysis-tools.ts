@@ -48,7 +48,7 @@ export function executeAnalysisPlan(
         expenseMinor: amounts.expenseMinor };
       case 'spending': return { operation, expenseMinor: amounts.expenseMinor };
       case 'trend': return prior?.amounts.state === 'observed'
-        ? { operation, priorExpenseMinor: prior.amounts.expenseMinor,
+        ? { operation, currentExpenseMinor: amounts.expenseMinor, priorExpenseMinor: prior.amounts.expenseMinor,
           expenseChangeMinor: safe(amounts.expenseMinor - prior.amounts.expenseMinor) }
         : { operation, unavailable: ['missing-comparison'] };
       case 'reduce-spending-10': {

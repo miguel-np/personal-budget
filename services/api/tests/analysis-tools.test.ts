@@ -16,7 +16,7 @@ it('projects only selected metrics and compares amounts in minor units', () => {
   expect(executeAnalysisPlan(plan, summary, previous, today).metrics).toEqual([
     { operation: 'summary', expenseMinor: 125, incomeMinor: 200, savingsMinor: 75 },
     { operation: 'spending', expenseMinor: 125 },
-    { operation: 'trend', priorExpenseMinor: 100, expenseChangeMinor: 25 },
+    { operation: 'trend', currentExpenseMinor: 125, priorExpenseMinor: 100, expenseChangeMinor: 25 },
     { operation: 'reduce-spending-10', reductionMinor: 13, simulatedSavingsMinor: 88 },
   ]);
   expect(executeAnalysisPlan(plan, { ...summary, unconvertedTransactionCount: 1 }, previous, today)
@@ -92,4 +92,17 @@ it('connects each displayed category to its own local identifier without modifyi
   ] }]);
   expect(JSON.stringify(result)).not.toContain('different');
   expect(JSON.stringify(input)).not.toContain('movementCategoryId');
+});
+
+
+it('retains a real zero in a comparison and omits the pair when a period has no observations', () => {
+  const trend = { operations: ['trend'] };
+  const zero = { ...summary, expenseMinor: 0, savingsMinor: 200 };
+  const ready = identifyAnalysisEvidence(executeAnalysisPlan(trend, zero, previous, today));
+  expect(ready.metrics).toMatchObject([{ operation: 'trend', currentExpenseMinor: 0,
+    priorExpenseMinor: 100, expenseChangeMinor: -100 }]);
+  const answer = validatedAnalysisAnswer(JSON.stringify({ references: [ready.metrics[0]!.evidenceId] }), ready).answer;
+  expect(answer).toMatch(/periodo analizado: 0,00\s*€.*periodo anterior: 1,00\s*€.*-1,00\s*€/u);
+  const empty = { ...previous, transactionCount: 0 };
+  expect(executeAnalysisPlan(trend, zero, empty, today).metrics).toEqual([{ operation: 'trend', unavailable: ['missing-comparison'] }]);
 });

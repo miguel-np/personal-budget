@@ -39,7 +39,9 @@ export function validatedAnalysisAnswer(text: string, evidence: Evidence) {
     }
     if ('expenseMinor' in metric && metric.expenseMinor !== undefined) return 'Gasto neto registrado: ' + amount(metric.expenseMinor) + '.';
     if ('expenseChangeMinor' in metric && metric.expenseChangeMinor !== undefined) {
-      return 'Diferencia de gasto neto entre las fechas analizadas: ' + amount(metric.expenseChangeMinor) + '.';
+      return 'Gasto neto del periodo analizado: ' + amount(metric.currentExpenseMinor) +
+        '. Gasto neto del periodo anterior: ' + amount(metric.priorExpenseMinor) +
+        '. Diferencia entre los dos importes: ' + amount(metric.expenseChangeMinor) + '.';
     }
     if ('reductionMinor' in metric && metric.reductionMinor !== undefined) {
       return 'Simulación sin cambios guardados: con un gasto ' + amount(metric.reductionMinor) +

@@ -1,7 +1,8 @@
 export const evidenceMoneyLabels = {
   monthlyNetMinor: 'Referencia mensual: ingresos medianos menos gastos medianos (gastos no negativos)',
   incomeMinor: 'Ingresos', expenseMinor: 'Gastos', savingsMinor: 'Ahorro',
-  priorExpenseMinor: 'Gasto anterior', expenseChangeMinor: 'Variación del gasto',
+  currentExpenseMinor: 'Gasto neto del periodo analizado',
+  priorExpenseMinor: 'Gasto neto del periodo anterior', expenseChangeMinor: 'Diferencia de gasto neto',
   reductionMinor: 'Reducción hipotética del 10 %', simulatedSavingsMinor: 'Ahorro simulado',
 };
 export interface EvidencePeriodSnapshot { startDate: string; endDate: string; temporalStatus: 'open' | 'ended' }

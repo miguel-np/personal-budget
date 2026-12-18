@@ -72,6 +72,9 @@ export function AnalysisEvidence({ evidence, scope }: { evidence: Evidence; scop
       {item.categories && <>{!item.evidenceId && <h5>Gasto por categoría</h5>}
         <AnalysisCategoryEvidence categories={item.categories} currency={evidence.currency} omitted={item.omitted}
           movementPeriod={currentHref ? period : undefined} movementHint={linkHint} /></>}
+      {item.operation === 'trend' && !item.unavailable && <p className="section-footnote">
+        La diferencia compara los importes registrados. No se ajusta por el número de días.
+      </p>}
       {item.unavailable ? <p>{item.operation === 'trend' ? 'Comparación no disponible.' : 'Cálculo no disponible.'}{' '}
         {item.unavailable.map(reason => Object.hasOwn(unavailableLabels, reason) ? unavailableLabels[reason] : undefined).filter(Boolean).join(' ')}</p> :
         <dl>{(Object.keys(evidenceMoneyLabels) as (keyof typeof evidenceMoneyLabels)[]).map(key => {

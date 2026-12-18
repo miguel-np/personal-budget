@@ -15,7 +15,7 @@ const sample: Evidence = {
   metrics: [
     { operation: 'spending', evidenceId: spending, expenseMinor: Number.MAX_SAFE_INTEGER },
     { operation: 'categories', evidenceId: categories, categories: [{ label: ' =3+3', amountMinor: 0, movementCategoryId: 'marker-local-id' }] },
-    { operation: 'trend', evidenceId: trend, priorExpenseMinor: 2500, expenseChangeMinor: -1250 },
+    { operation: 'trend', evidenceId: trend, currentExpenseMinor: 1250, priorExpenseMinor: 2500, expenseChangeMinor: -1250 },
     { operation: 'cash-flow', evidenceId: unavailable, unavailable: ['cash-flow-period'] },
   ],
 };
@@ -24,9 +24,10 @@ describe('local assistant evidence CSV', () => {
   it('exports only the cited metrics and retains exact cents and coverage', () => {
     const report = buildCitedEvidenceCsv(sample, [spending, trend, unavailable, trend]);
     expect(report?.filename).toBe('personal-budget-evidencia-2026-12-01_a_2026-12-14.csv');
-    expect(report?.rowCount).toBe(3);
+    expect(report?.rowCount).toBe(4);
     expect(report?.csv).toContain('"90071992547409,91";"EUR";"registrado"');
     expect(report?.csv).toContain('"-12,50";"EUR";"comparación"');
+    expect(report?.csv).toContain('"Gasto neto del periodo analizado";"";"12,50";"EUR";"registrado"');
     expect(report?.csv).toContain('"2026-12-01";"2026-12-14";"Sí";"2";"0";"1";"2026-11-01";"2026-11-14";"No";"1";"0";"0";"Sin verificar"');
     expect(report?.csv).not.toContain(categories);
     expect(report?.csv).not.toContain(unavailable);
