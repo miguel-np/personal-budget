@@ -66,6 +66,28 @@ describe('local assistant evidence CSV', () => {
     expect(buildCitedEvidencePrint(evidence, [unavailable])).toBeNull();
   });
 
+  it('preserves verified monthly reference warnings but not free text', () => {
+    const monthly = '864dfa06-043e-4990-aac0-0a70b38265ce';
+    const shortHistory = 'El historial cubre menos de tres meses naturales; la mediana puede no representar el comportamiento habitual.';
+    const noIncome = 'Los ingresos mensuales observados son cero o negativos; no se puede asumir capacidad de ahorro positiva.';
+    const privateText = 'Cuenta de ejemplo no incluida en el archivo';
+    const evidence: Evidence = {
+      ...sample, period: { startDate: '2026-11-01', endDate: '2026-11-30', temporalStatus: 'ended' },
+      metrics: [...sample.metrics, {
+        operation: 'cash-flow', evidenceId: monthly, monthlyNetMinor: -1250, warnings: [shortHistory, privateText, noIncome, shortHistory],
+      }],
+    };
+    for (const artifact of [buildCitedEvidenceCsv(evidence, [monthly])?.csv, buildCitedEvidencePrint(evidence, [monthly])?.body]) {
+      expect(artifact).toContain('-12,50');
+      expect(artifact).toContain('No es una previsión de saldo.');
+      expect(artifact?.split(shortHistory)).toHaveLength(2);
+      expect(artifact?.split(noIncome)).toHaveLength(2);
+      expect(artifact).not.toContain(privateText);
+    }
+    expect(buildCitedEvidenceCsv(evidence, [spending])?.csv).not.toContain(shortHistory);
+    expect(buildCitedEvidencePrint(evidence, [spending])?.body).not.toContain(noIncome);
+  });
+
   it('does not export absent evidence, a malformed scope or overlapping comparison dates', () => {
     expect(buildCitedEvidenceCsv(sample, ['spending', unavailable])).toBeNull();
     expect(buildCitedEvidenceCsv({ ...sample, currency: '===bad' }, [spending])).toBeNull();
