@@ -46,6 +46,10 @@ async function api(path, options = {}) {
 const q=(p,params)=>'/api/v1/'+p+'?'+new URLSearchParams(params);
 async function sum(a,b){period(a,b);const r=await api(q('reports/summary',{startDate:a,endDate:b}));if(!r.data||typeof r.data.expenseMinor!=='number')throw Error('Invalid summary.');return r.data;}
 async function rows(a,b,uncat=false){period(a,b);const p={startDate:a,endDate:b,limit:'200',offset:'0',sortBy:'date',order:'asc'};if(uncat)p.uncategorized='true';const r=await api(q('transactions',p));if(!Array.isArray(r.data))throw Error('Invalid transactions.');return r.data;}
+function count(value) {
+ return Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
 // A totals permission must never inherit new fields from the richer reports API.
 function totals(summary) {
  const { startDate, endDate, currency, incomeMinor, expenseMinor, savingsMinor, transactionCount } = summary;
@@ -53,7 +57,8 @@ function totals(summary) {
      typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)) throw Error('Invalid summary.');
  period(startDate, endDate);
  return { startDate, endDate, currency, incomeMinor, expenseMinor, savingsMinor,
-  transactionCount: Number.isSafeInteger(transactionCount) ? transactionCount : null,
+  transactionCount: count(transactionCount),
+  unconvertedTransactionCount: count(summary.unconvertedTransactionCount),
   warningCount: Array.isArray(summary.warnings) ? summary.warnings.length : null };
 }
 
@@ -75,21 +80,37 @@ async function invokeSpendingByCategory(args) {
  };
 }
 
+function sameSummaryAccounts(current, previous) {
+ const ids = current.accountScope?.accountIds;
+ const priorIds = previous.accountScope?.accountIds;
+ const valid = entries => Array.isArray(entries) && entries.length > 0 &&
+  entries.every(id => typeof id === 'string' && id.trim().length > 0) && new Set(entries).size === entries.length;
+ return valid(ids) && valid(priorIds) && ids.length === priorIds.length && ids.every(id => priorIds.includes(id));
+}
+
 async function invokePeriodComparison(args) {
  const [current, previous] = await Promise.all([
   sum(args.currentStartDate, args.currentEndDate),
   sum(args.previousStartDate, args.previousEndDate)
  ]);
  if (current.currency !== previous.currency) throw Error('Incompatible currencies.');
+ const currentTotals = totals(current);
+ const previousTotals = totals(previous);
+ const comparable = [currentTotals, previousTotals].every(item =>
+  item.transactionCount !== null && item.transactionCount > 0 && item.unconvertedTransactionCount === 0)
+  && current.startDate === args.currentStartDate && current.endDate === args.currentEndDate
+  && previous.startDate === args.previousStartDate && previous.endDate === args.previousEndDate
+  && sameSummaryAccounts(current, previous);
+ const difference = {
+  incomeMinor: currentTotals.incomeMinor - previousTotals.incomeMinor,
+  expenseMinor: currentTotals.expenseMinor - previousTotals.expenseMinor,
+  savingsMinor: currentTotals.savingsMinor - previousTotals.savingsMinor
+ };
  return {
-  currency: current.currency,
-  current: totals(current),
-  previous: totals(previous),
-  delta: {
-   incomeMinor: current.incomeMinor - previous.incomeMinor,
-   expenseMinor: current.expenseMinor - previous.expenseMinor,
-   savingsMinor: current.savingsMinor - previous.savingsMinor
-  }
+  currency: currentTotals.currency,
+  current: currentTotals,
+  previous: previousTotals,
+  delta: comparable && Object.values(difference).every(Number.isSafeInteger) ? difference : null
  };
 }
 
