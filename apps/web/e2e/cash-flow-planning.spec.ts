@@ -179,7 +179,7 @@ test('does not present a projection returned in a different currency from the am
 });
 
 for (const { currency, amount, reserveMinor, scenarioAmount, scenarioMinor } of [
-  { currency: 'EUR', amount: '12.34', reserveMinor: 1234, scenarioAmount: '0.11', scenarioMinor: 11 },
+  { currency: 'EUR', amount: '12,34', reserveMinor: 1234, scenarioAmount: '0,11', scenarioMinor: 11 },
   { currency: 'JPY', amount: '100', reserveMinor: 10000, scenarioAmount: '20', scenarioMinor: 2000 },
 ]) {
   test('cash-flow sends exact amounts in ' + currency, async ({ page, request }) => {
@@ -212,6 +212,10 @@ for (const { currency, amount, reserveMinor, scenarioAmount, scenarioMinor } of 
     await calculate.press('Enter');
     await expect(panel.getByRole('alert')).toContainText('Introduce una reserva válida, con un máximo de dos decimales.');
     await expect(reserve).toHaveValue('12.345');
+    await reserve.fill('1e');
+    await calculate.press('Enter');
+    await expect(panel.getByRole('alert')).toContainText('Introduce una reserva válida');
+    await expect(reserve).toHaveValue('1e');
     expect(calls).toHaveLength(0);
 
     await reserve.fill(amount);

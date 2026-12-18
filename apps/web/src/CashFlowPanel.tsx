@@ -245,7 +245,7 @@ function CashFlowCurrencyPanel({ currency }: { currency: string }) {
       </div>
       <p className="section-footnote">Combina saldos conocidos, movimientos futuros registrados y compromisos manuales compatibles. No equivale al saldo bancario disponible ni es una garantía.</p>
       <p className="section-footnote" id="cash-flow-amount-help">Introduce los importes con un máximo de dos decimales. No se redondean al calcular.</p>
-      <form className="cash-flow-controls" noValidate onSubmit={(event) => { void calculate(event); }}>
+      <form className="cash-flow-controls" onSubmit={(event) => { void calculate(event); }}>
         <div className="form-grid">
           <label className="field-label">Horizonte
             <select value={horizonDays} onChange={(event) => setHorizonDays(Number(event.currentTarget.value) as 7 | 30 | 90)}>
@@ -253,7 +253,7 @@ function CashFlowCurrencyPanel({ currency }: { currency: string }) {
             </select>
           </label>
           <label className="field-label">Reserva mínima opcional ({currency})
-            <input type="number" min="0" step="0.01" aria-describedby="cash-flow-amount-help" value={reserve} onChange={(event) => setReserve(event.currentTarget.value)} placeholder="Sin reserva" />
+            <input type="text" inputMode="decimal" aria-describedby="cash-flow-amount-help" value={reserve} onChange={(event) => setReserve(event.currentTarget.value)} placeholder="Sin reserva" />
           </label>
         </div>
         <button className="button primary" type="submit" disabled={busy}>{busy ? 'Calculando…' : 'Calcular flujo de caja'}</button>
@@ -269,7 +269,7 @@ function CashFlowCurrencyPanel({ currency }: { currency: string }) {
             <div className="form-grid">
               <label className="field-label">Fecha<input type="date" value={scenarioDate} onChange={(event) => setScenarioDate(event.currentTarget.value)} min={result.asOfDate} max={result.endDate} /></label>
               <label className="field-label">Tipo<select value={scenarioDirection} onChange={(event) => setScenarioDirection(event.currentTarget.value as 'expense' | 'income')}><option value="expense">Gasto</option><option value="income">Ingreso</option></select></label>
-              <label className="field-label">Importe ({currency})<input type="number" min="0.01" step="0.01" aria-describedby="cash-flow-amount-help" value={scenarioAmount} onChange={(event) => setScenarioAmount(event.currentTarget.value)} /></label>
+              <label className="field-label">Importe ({currency})<input type="text" inputMode="decimal" aria-describedby="cash-flow-amount-help" value={scenarioAmount} onChange={(event) => setScenarioAmount(event.currentTarget.value)} /></label>
               <label className="field-label">Descripción<input value={scenarioLabel} onChange={(event) => setScenarioLabel(event.currentTarget.value)} maxLength={100} /></label>
             </div>
             <button className="button secondary" type="button" disabled={busy} onClick={() => { void calculate(undefined, true); }}>Simular sin guardar</button>
