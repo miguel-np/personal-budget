@@ -107,7 +107,7 @@ En **Revisión financiera**, selecciona una revisión semanal o mensual y compru
 
 ### 8. Objetivos y Patrimonio
 
-En **Objetivos**, registra metas de ahorro y compromisos que hayas verificado. Los objetivos y simulaciones no ejecutan pagos ni crean movimientos en Actual.
+En **Objetivos**, registra metas de ahorro y compromisos que hayas verificado. Los objetivos y simulaciones no ejecutan pagos ni crean movimientos en Actual. Si falla el cambio de mes, pulsa **Reintentar agenda**; el mes nuevo no muestra datos del anterior. Si falla la carga inicial o el cambio de cuentas, vuelve a consultar la planificación desde el aviso general.
 
 En **Patrimonio y documentos**, registra activos, pasivos, valoraciones y justificantes con fecha y procedencia. Una valoración manual no es un precio de mercado garantizado. Protege los documentos y realiza backups.
 
