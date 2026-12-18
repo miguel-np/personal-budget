@@ -2,11 +2,18 @@ import { useState } from 'react';
 
 const countries = { ES: 'España', FR: 'Francia', PT: 'Portugal' };
 type Country = keyof typeof countries;
+type RowStatus = 'available' | 'missing' | 'stale' | 'unavailable' | 'disabled' | 'unknown-series';
 type Row = {
-  country: Country; status: string; value: number | null; latest?: string | null;
+  country: Country; status: RowStatus; value: number | null; latest?: string | null;
   revision?: string; downloadedAt?: string;
 };
 type Result = { comparable: boolean; rows: Row[]; month: string };
+
+function unavailableLabel(status: RowStatus) {
+  if (status === 'missing') return 'Sin dato utilizable para este mes';
+  if (status === 'stale') return 'Copia sin revalidar; no se usa';
+  return 'No se pudo consultar la serie';
+}
 
 export function ReportHicp() {
   const [selected, setSelected] = useState<Country[]>([]);
@@ -36,8 +43,8 @@ export function ReportHicp() {
   }
 
   return <details className="panel">
-    <summary>Comparar precios entre países con Eurostat</summary>
-    <p>El IPCA (HICP) mide la variación interanual de precios en cada país. No compara niveles de precios ni sustituye al IPC nacional.</p>
+    <summary>Comparar inflación histórica entre países</summary>
+    <p>El IPCA mide cuánto variaron los precios respecto al mismo mes del año anterior. Esta consulta usa el archivo de Eurostat de 2023 a 2025: no muestra inflación actual ni permite saber en qué país era más caro comprar.</p>
     <fieldset disabled={pending}>
       <legend>Elige al menos dos países</legend>
       {(Object.keys(countries) as Country[]).map(code => <label key={code}>
@@ -58,11 +65,11 @@ export function ReportHicp() {
       {pending && 'Consultando Eurostat…'}
       {failed && 'Consulta no disponible.'}
       {result && <>
-        <h3>IPCA general · {result.month} · variación anual (%)</h3>
-        {!result.comparable && <p>Sin comparación conjunta. Faltan datos válidos para el mismo mes.</p>}
+        <h3>IPCA general · {result.month} · variación interanual (%)</h3>
+        {!result.comparable && <p>Sin comparación conjunta. Revisa el estado de cada país.</p>}
         <ul>{result.rows.map(row => <li key={row.country}>
           <strong>{countries[row.country]}</strong> {row.value === null
-            ? row.status === 'stale' ? 'Copia obsoleta' : 'Sin dato comparable'
+            ? unavailableLabel(row.status)
             : row.value.toLocaleString('es-ES') + ' %'}
           {row.revision === 'provisional' && ' (provisional)'}
           {row.revision === 'revised' && ' (revisado)'}

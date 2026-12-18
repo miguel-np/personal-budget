@@ -1,3 +1,4 @@
+import { MortgageReviews } from './MortgageReviews.js';
 import './planning-cash-flow.css';
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { FeedbackMessage } from './AsyncStates.js';
@@ -257,6 +258,7 @@ export function PlanningPanel({ currency }: { currency: string }) {
       <PlanningConversationPanel currency={currency} />
       <BudgetImprovementPanel currency={currency} />
       <div id="planning-debts" tabIndex={-1}><DebtPlannerPanel currency={currency} /></div>
+      <MortgageReviews />
       <IncomeScenarioPanel />
       <IncomeValidationPanel />
       <SalaryConversationPanel />

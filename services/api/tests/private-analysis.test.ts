@@ -38,3 +38,44 @@ it('benchmarks synthetic ES/EN sensitive content against public controls', () =>
   }).allowed);
   expect(blocked).toEqual([true, true, true, true, false, false, false, false]);
 });
+
+it('revokes the grant on failure and refuses subsequent inference', async () => {
+  const generateText = vi.fn(async () => { throw new Error('test failure'); });
+  const provider = { id: 'ollama', generateText } as unknown as AiProviderAdapter;
+  for (const stage of ['read', 'provider', 'policy']) {
+    const run = privateAnalysis(() => scope, ['summary'], new AbortController().signal);
+    const attempt = stage === 'read'
+      ? run.read('summary', async () => { throw new Error('read failure'); })
+      : run.turn(provider, stage === 'policy' ? 'password=synthetic' : 'gastos', 'plan');
+    await expect(attempt).rejects.toThrow();
+    await expect(run.turn(provider, 'gastos', 'plan')).rejects.toThrow();
+    await expect(run.read('summary', async () => 1)).rejects.toThrow();
+  }
+  expect(generateText).toHaveBeenCalledTimes(1);
+});
+
+it('blocks concurrent operations and discards an outstanding read after revocation', async () => {
+  const run = privateAnalysis(() => scope, ['summary'], new AbortController().signal);
+  let finish!: (value: string) => void;
+  const pending = new Promise<string>(resolve => { finish = resolve; });
+  const first = run.read('summary', () => pending);
+  const other = vi.fn(async () => 'unexpected');
+  await expect(run.read('summary', other)).rejects.toThrow();
+  expect(other).not.toHaveBeenCalled();
+  finish('private-marker');
+  await expect(first).rejects.toThrow();
+});
+
+it.each(['budgetKey', 'modelId', 'scopeRevision'] as const)('discards an in-flight turn when %s changes', async key => {
+  const current = { ...scope };
+  const run = privateAnalysis(() => current, ['summary'], new AbortController().signal);
+  const generateText = vi.fn(async () => {
+    current[key] = 'changed';
+    return { provider: 'ollama', model: 'demo', text: 'private-marker' };
+  });
+  const provider = { id: 'ollama', generateText } as unknown as AiProviderAdapter;
+  await expect(run.turn(provider, 'gastos', 'plan')).rejects.toThrow();
+  current[key] = scope[key];
+  await expect(run.turn(provider, 'gastos', 'plan')).rejects.toThrow();
+  expect(generateText).toHaveBeenCalledTimes(1);
+});
