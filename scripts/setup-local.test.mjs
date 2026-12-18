@@ -23,7 +23,7 @@ function setup(t, overrides = {}) {
     '}',
   ].join('\n') + '\n');
   copyFileSync(new URL('./setup-local.sh', import.meta.url), join(root, 'scripts', 'setup-local.sh'));
-  writeFileSync(join(root, '.nvmrc'), '26.15.0\n');
+  writeFileSync(join(root, '.nvmrc'), '26.15.1\n');
   writeFileSync(join(root, 'package.json'), '{}\n');
   writeFileSync(join(root, 'package-lock.json'), '{}\n');
   writeFileSync(join(root, '.env.example'), 'AI_ENABLED=false\n');
@@ -35,7 +35,7 @@ function setup(t, overrides = {}) {
       *) exit 99 ;;
     esac`,
     node: `case "$1" in
-      --version) if [ "$BOOTSTRAP_RUNTIME" = 1 ] && [ ! -f .fixture-node ]; then echo v24.0.0; else echo v26.15.0; fi ;;
+      --version) if [ "$BOOTSTRAP_RUNTIME" = 1 ] && [ ! -f .fixture-node ]; then echo v24.0.0; else echo v26.15.1; fi ;;
       -p) echo 12.2.3 ;;
       *) exit 99 ;;
     esac`,
@@ -104,7 +104,7 @@ test('setup uses nvm when Node and npm do not match the repository pins', option
   const { root, run, envFile } = setup(t, { BOOTSTRAP_RUNTIME: '1' });
   const result = run();
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /Node\.js 26\.15\.0 y npm 12\.2\.3 listos/);
+  assert.match(result.stdout, /Node\.js 26\.15\.1 y npm 12\.2\.3 listos/);
   assert.equal(existsSync(join(root, '.fixture-node')), true);
   assert.equal(existsSync(join(root, '.fixture-npm')), true);
   assert.equal(existsSync(envFile), true);
