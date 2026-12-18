@@ -33,7 +33,7 @@ const periodicFindingEvidence = syntheticFingerprint('periodic finding evidence'
 const syntheticAccountScopeFingerprint = syntheticFingerprint('synthetic account scope');
 const now = new Date();
 const iso = (date) => date.toISOString().slice(0, 10);
-const currentMonthStart = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-01';
+const currentMonthStart = iso(now).slice(0, 7) + '-01';
 const account = { id: 'synthetic-account-1', name: 'Cuenta sintética', closed: false, offBudget: false, currentBalanceMinor: 123456, currencyCode: 'EUR', nativeCurrencyCode: 'EUR', displayBalanceMinor: 123456, displayCurrency: 'EUR', balanceConversion: { fromCurrency: 'EUR', toCurrency: 'EUR', rate: '1', effectiveDate: iso(now), source: 'synthetic-identity', inverseRate: false } };
 const transferAccount = { id: 'synthetic-account-transfer-eur', name: 'Cuenta de transferencia sintética', closed: false, offBudget: false, currentBalanceMinor: 40000, currencyCode: 'EUR', nativeCurrencyCode: 'EUR', displayBalanceMinor: 40000, displayCurrency: 'EUR', balanceConversion: { fromCurrency: 'EUR', toCurrency: 'EUR', rate: '1', effectiveDate: iso(now), source: 'synthetic-identity', inverseRate: false } };
 const secondaryAccount = { id: 'synthetic-account-2', name: 'Cuenta sintética secundaria', closed: false, offBudget: false, currentBalanceMinor: 65432, currencyCode: 'GBP', nativeCurrencyCode: 'GBP', displayBalanceMinor: null, displayCurrency: 'EUR', balanceConversion: { warning: 'No existe tipo de cambio sintético para GBP/EUR.' } };
@@ -181,7 +181,7 @@ const server = createServer(async (req, res) => {
   try {
     if (req.method === 'POST' && url.pathname === '/__test__/reset') {
       readiness = 'configured'; failImportPreview = false; batchFailAtTransactionId = null; commitCount = 0; importPreviewCount = 0; lastImportPreview = null; lastImportCommit = null; transferPreviewCount = 0; transferCommitCount = 0; lastTransferPayload = null; categoryWrites = 0; transactionWrites = 0; lastTransactionUpdate = null; setupState.resetAppPreferences(true); lastPreviewChanges = []; lastCommittedChanges = []; budgetedMinor = 50_000; currencyPreferences = { displayCurrency: 'EUR', accountCurrencyOverrides: {}, exchangeRates: [] }; accountScope = { mode: 'all', accountIds: [] }; intelligenceReviews.clear(); merchantReviews.clear(); periodicReviews.splice(0); periodicReviewSequence = 1; resetTransactions(); resetLinkedTransactions();
-      return send(res, 200, { ok: true });
+      return send(res, 200, { ok: true, fixtureTime: now.toISOString() });
     }
     if (req.method === 'POST' && url.pathname === '/__test__/mode') {
       const body = await readBody(req);

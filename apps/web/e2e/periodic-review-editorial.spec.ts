@@ -2,7 +2,13 @@ import { expect, test } from '@playwright/test';
 
 const fixture = 'http://127.0.0.1:3000';
 test.use({ timezoneId: 'UTC' });
-test.beforeEach(async ({ request }) => { await request.post(fixture + '/__test__/reset'); });
+test.beforeEach(async ({ request, page }) => {
+  const reset = await request.post(fixture + '/__test__/reset');
+  expect(reset.ok()).toBe(true);
+  const { fixtureTime } = await reset.json() as { fixtureTime: string };
+  // Match the server's frozen date even when this test runs after UTC midnight.
+  await page.clock.setFixedTime(new Date(fixtureTime));
+});
 
 test('context, evidence and decisions stay accessible on narrow screens', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
