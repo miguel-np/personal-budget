@@ -233,3 +233,54 @@ test('opening a finding in Reports preserves its dates across browser history an
   await expect(reopened.locator('.report-context dd')).toHaveText([...dateLabels, 'Todas las cuentas abiertas (3) · EUR']);
   await reopened.close();
 });
+
+test('different account sets block amount and count deltas in Reports and exports', async ({ page, request }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.clock.setFixedTime(new Date('2026-12-14T12:00:00Z'));
+  const response = await request.get(fixture + '/api/v1/reports/summary?startDate=2026-12-01&endDate=2026-12-31');
+  const { data } = await response.json();
+  await page.route('**/api/v1/reports/summary?*', (route) => {
+    const url = new URL(route.request().url());
+    const date = url.searchParams.get('startDate');
+    const previous = date?.startsWith('2026-11');
+    return route.fulfill({ json: { data: {
+      ...data, startDate: date, endDate: url.searchParams.get('endDate'), currency: 'EUR',
+      accountScope: { mode: 'selected', label: 'Una cuenta', accountNames: ['Cuenta sintética'],
+        accountIds: [previous ? 'previous-synthetic-id' : 'current-synthetic-id'] },
+      expenseMinor: previous ? 30000 : 10000, transactionCount: previous ? 7 : 3, unconvertedTransactionCount: 0,
+    } } });
+  });
+  await page.goto('/reports');
+  const comparison = page.locator('.report-comparison');
+  await expect(comparison).toContainText('Los periodos usan cuentas distintas. No se calcula la variación.');
+  await expect(comparison).toContainText(/100,00\s*€/u);
+  await expect(comparison).toContainText(/300,00\s*€/u);
+  await expect(comparison.getByText('Diferencia:', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('Cuentas del periodo actual', { exact: true })).toBeVisible();
+
+  const panel = page.getByRole('region', { name: 'Exportación de informes' });
+  await panel.getByRole('button', { name: 'Preparar exportación del informe' }).press('Enter');
+  const [csv] = await Promise.all([page.waitForEvent('download'), panel.getByRole('button', { name: 'Descargar informe CSV' }).press('Enter')]);
+  const csvText = await readFile(await csv.path(), 'utf8');
+  for (const [label, expected] of [['Gastos', '30000'], ['Movimientos del periodo', '7']]) {
+    const row = csvText.split(/\r?\n/u).find(line => line.includes(';"' + label + '";'));
+    expect(row?.slice(1, -1).split('";"').slice(13, 16)).toEqual([expected, '', '']);
+  }
+  expect(csvText).toContain('Periodo actual: Una cuenta');
+
+  const [json] = await Promise.all([page.waitForEvent('download'), panel.getByRole('button', { name: 'Descargar informe JSON' }).press('Enter')]);
+  const jsonText = await readFile(await json.path(), 'utf8');
+  expect(JSON.parse(jsonText)).toMatchObject({ currenciesComparable: true, comparisonAvailability: 'different-accounts' });
+  expect(jsonText).not.toContain('synthetic-id');
+
+  const [xlsx] = await Promise.all([page.waitForEvent('download'), panel.getByRole('button', { name: 'Descargar libro Excel (XLSX)' }).press('Enter')]);
+  const summary = worksheet(await readFile(await xlsx.path()), 'xl/worksheets/sheet1.xml');
+  expect(summary).toContain('Los periodos usan cuentas distintas');
+  expect(summary).not.toMatch(/r="[FG][38]"[^>]*><v>/u);
+
+  const [pdf] = await Promise.all([page.waitForEvent('popup'), panel.getByRole('button', { name: 'Imprimir / Guardar como PDF' }).press('Enter')]);
+  await expect(pdf.getByText('Los periodos usan cuentas distintas. No se calcula la variación.', { exact: true })).toBeVisible();
+  const count = pdf.getByRole('row').filter({ has: pdf.getByRole('rowheader', { name: 'Movimientos del periodo', exact: true }) });
+  await expect(count.getByRole('cell')).toHaveText(['3', '7', 'Variación omitida']);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});

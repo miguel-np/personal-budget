@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { reportComparison, reportWarnings } from './report-comparison.js';
+import { canCompareReportMetric, reportComparison, reportMetrics, reportWarnings } from './report-comparison.js';
 import { ReportExportControls } from './ReportExportControls.js';
 import { downloadTextFile, downloadXlsxFile, exportDateStamp, escapeHtml, formatMinorAmount, minorUnitsToMajor, printHtmlDocument, serializeCsv, type XlsxCellValue, type XlsxSheet } from './export-utils.js';
 
@@ -319,22 +319,6 @@ function categoryUnion(current: readonly ReportCategory[], previous: readonly Re
   return [...items.values()].sort((a, b) => a.name.localeCompare(b.name, 'es'));
 }
 
-function reportMetrics(current: ReportSummary, previous: ReportSummary): readonly {
-  label: string; current: number | null; previous: number | null; unit: 'amount' | 'percent' | 'count';
-}[] {
-  return [
-    { label: 'Ingresos', current: current.incomeMinor, previous: previous.incomeMinor, unit: 'amount' },
-    { label: 'Gastos', current: current.expenseMinor, previous: previous.expenseMinor, unit: 'amount' },
-    { label: 'Ahorro neto', current: current.savingsMinor, previous: previous.savingsMinor, unit: 'amount' },
-    { label: 'Tasa de ahorro', current: current.savingsRatePercent, previous: previous.savingsRatePercent, unit: 'percent' },
-    { label: 'Gasto sin categoría', current: current.uncategorizedOutflowMinor, previous: previous.uncategorizedOutflowMinor, unit: 'amount' },
-    { label: 'Ingreso sin categoría', current: current.unclassifiedInflowMinor, previous: previous.unclassifiedInflowMinor, unit: 'amount' },
-    { label: 'Movimientos del periodo', current: current.transactionCount, previous: previous.transactionCount, unit: 'count' },
-    { label: 'Movimientos sin conversión', current: current.unconvertedTransactionCount ?? null, previous: previous.unconvertedTransactionCount ?? null, unit: 'count' },
-    { label: 'Traspasos excluidos', current: current.excludedTransferCount, previous: previous.excludedTransferCount, unit: 'count' },
-  ];
-}
-
 function reportWorkbookSheets(
   current: ReportSummary,
   previous: ReportSummary,
@@ -359,7 +343,7 @@ function reportWorkbookSheets(
     const previousValue = metric.unit === 'amount'
       ? amountAsMajor(metric.previous, previous.currency)
       : metric.previous;
-    const canCompare = metric.unit === 'count' || !comparison.reason;
+    const canCompare = canCompareReportMetric(comparison, metric.unit === 'count');
     const comparable = canCompare && currentValue !== null && currentValue !== undefined &&
       previousValue !== null && previousValue !== undefined;
     const delta = comparable ? (currentValue as number) - (previousValue as number) : null;
@@ -471,11 +455,11 @@ function reportPrintHtml(
       : metric.unit === 'percent' ? String(metric.previous) + ' %'
       : String(metric.previous);
     let deltaText = 'No disponible';
-    if (metric.current !== null && metric.previous !== null && (metric.unit === 'count' || !comparison.reason)) {
+    if (metric.current !== null && metric.previous !== null && canCompareReportMetric(comparison, metric.unit === 'count')) {
       if (metric.unit === 'amount') deltaText = formatReportAmount(metric.current - metric.previous, current.currency);
       else if (metric.unit === 'percent') deltaText = String(Number((metric.current - metric.previous).toFixed(2))) + ' puntos porcentuales';
       else deltaText = String(metric.current - metric.previous);
-    } else if (metric.unit !== 'count' && comparison.reason) {
+    } else if (!canCompareReportMetric(comparison, metric.unit === 'count')) {
       deltaText = 'Variación omitida';
     }
     return '<tr><th>' + escapeHtml(metric.label) + '</th><td>' + escapeHtml(currentText) +
@@ -523,6 +507,7 @@ export function ReportExportPanel({ current, previous, period, comparisonPeriod,
   const scopeLabel = current.accountScope?.label ??
     (current.accountScope?.mode === 'selected' ? 'Cuentas seleccionadas' : 'Todas las cuentas del ámbito');
   const accountNames = current.accountScope?.accountNames.join(', ') || 'No disponibles';
+  const displayScope = comparison.reason === 'different-accounts' ? 'Periodo actual: ' + scopeLabel : scopeLabel;
   const scopeIdentity = JSON.stringify(current.accountScope?.accountIds ?? []);
   const ratesText = ratesDescription(current);
   const warnings = reportWarnings(current.warnings, previous.warnings, comparison, periodNotice);
@@ -535,7 +520,7 @@ export function ReportExportPanel({ current, previous, period, comparisonPeriod,
     setExportMessage('');
     setExportError('');
   }, [period.startDate, period.endDate, comparisonPeriod.startDate, comparisonPeriod.endDate,
-    current.currency, previous.currency, scopeLabel, scopeIdentity, current.transactionCount, current.expenseMinor,
+    current.currency, previous.currency, displayScope, scopeIdentity, current.transactionCount, current.expenseMinor,
     current.incomeMinor, current.savingsMinor]);
 
   function closePreview(): void {
@@ -552,7 +537,7 @@ export function ReportExportPanel({ current, previous, period, comparisonPeriod,
       unit: metric.unit === 'amount' ? 'minor' : metric.unit === 'percent' ? 'porcentaje' : 'movimientos',
     }));
     const toRow = (type: string, metric: MetricRow): readonly unknown[] => {
-      const canCompare = metric.unit === 'movimientos' || !comparison.reason;
+      const canCompare = canCompareReportMetric(comparison, metric.unit === 'movimientos');
       const value = metric.value;
       const previousValue = comparison.sameCurrency || metric.unit !== 'minor' ? metric.previousValue : null;
       const delta = canCompare && value !== null && previousValue !== null ? value - previousValue : null;
@@ -561,7 +546,7 @@ export function ReportExportPanel({ current, previous, period, comparisonPeriod,
         : null;
       return [
         type, period.startDate, period.endDate, comparisonPeriod.startDate, comparisonPeriod.endDate,
-        scopeLabel, accountNames, metric.label, metric.category ?? '',
+        displayScope, accountNames, metric.label, metric.category ?? '',
         value === null ? '' : value, metric.unit === 'minor' ? 'unidades menores (minor units)' : metric.unit,
         current.currency, 'No desglosada en informe agregado; consulta exportación de movimientos para ver divisa nativa', previousValue === null ? '' : previousValue, delta === null ? '' : delta,
         deltaPercent === null ? '' : deltaPercent, current.transactionCount,
@@ -619,7 +604,7 @@ export function ReportExportPanel({ current, previous, period, comparisonPeriod,
           ? reportMovementAppendixHtml(movements, labels, current)
           : '';
         printHtmlDocument('Informe financiero', reportPrintHtml(
-          current, previous, period, comparisonPeriod, scopeLabel, accountNames,
+          current, previous, period, comparisonPeriod, displayScope, accountNames,
           comparison, warnings.filter((item) => item !== comparison.notice), ratesText, generatedAt, appendix,
         ), reservedPrintWindow);
         reservedPrintWindow = null;
@@ -629,7 +614,7 @@ export function ReportExportPanel({ current, previous, period, comparisonPeriod,
         return;
       }
       if (format === 'xlsx') {
-        const baseSheets = reportWorkbookSheets(current, previous, period, comparisonPeriod, scopeLabel, accountNames, comparison, warningsText, ratesText, generatedAt);
+        const baseSheets = reportWorkbookSheets(current, previous, period, comparisonPeriod, displayScope, accountNames, comparison, warningsText, ratesText, generatedAt);
         const sheets = includeMovements
           ? [...baseSheets, reportMovementSheet(movements, reportMovementLabels(current, previous))]
           : baseSheets;
@@ -684,7 +669,7 @@ export function ReportExportPanel({ current, previous, period, comparisonPeriod,
 
   return <ReportExportControls current={current} period={period} comparisonPeriod={comparisonPeriod} periodNotice={periodNotice}
     previewOpen={previewOpen} exportBusy={exportBusy} includeMovements={includeMovements}
-    exportMessage={exportMessage} exportError={exportError} comparisonNotice={comparison.notice} scopeLabel={scopeLabel}
+    exportMessage={exportMessage} exportError={exportError} comparisonNotice={comparison.notice} scopeLabel={displayScope}
     accountNames={accountNames} ratesText={ratesText} warningsText={warningsText}
     onOpen={() => setPreviewOpen(true)} onClose={closePreview} onDownload={(format) => { void download(format); }}
     onAnnexChange={(value) => { setIncludeMovements(value); setExportError(''); setExportMessage(''); }} />;
