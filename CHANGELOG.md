@@ -68,6 +68,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- En Patrimonio, el inventario y el consolidado se recuperan juntos sin volver a cargar los justificantes, y los justificantes se pueden reintentar por separado.
 - Los accesos a secciones de Planificación tienen una zona pulsable de al menos 44 × 44 píxeles.
 - Cuentas no atribuye a una cuenta el motivo que impide calcular el patrimonio completo.
 - Los controles de evidencia, previsión y tabla del Resumen tienen un área más amplia para el uso táctil y un foco de teclado visible.

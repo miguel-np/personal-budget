@@ -1,80 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { formatCivilDate } from './finance-format.js';
 import './wealth-editorial.css';
 import { useConfirm } from './ConfirmDialog.js';
 import { downloadTextFile, exportDateStamp } from './export-utils.js';
 
-type WealthKind = 'cash_external' | 'investment_portfolio' | 'security' | 'crypto' | 'real_estate' | 'vehicle' | 'loan_receivable' | 'other_asset' | 'loan' | 'mortgage' | 'other_liability';
-type Classification = 'asset' | 'liability';
-interface Account {
-  readonly id: string;
-  readonly name: string;
-  readonly closed: boolean;
-  readonly offBudget: boolean;
-  readonly classification?: Classification | null;
-}
-interface Valuation {
-  readonly id: string;
-  readonly valuedAt: string;
-  readonly amountMinor: number;
-  readonly currency: string;
-  readonly source: 'manual' | 'statement' | 'document';
-  readonly notes?: string;
-  readonly quantity?: string;
-  readonly unitPriceMinor?: number;
-  readonly createdAt: string;
-}
-interface WealthAsset {
-  readonly id: string;
-  readonly name: string;
-  readonly kind: WealthKind;
-  readonly description?: string;
-  readonly owner?: string;
-  readonly currency: string;
-  readonly acquiredAt?: string;
-  readonly status: 'active' | 'archived';
-  readonly includeInNetWorth: boolean;
-  readonly actualAccountId?: string;
-  readonly valuations: readonly Valuation[];
-}
-interface WealthData {
-  readonly version: 1;
-  readonly settings: { readonly staleAfterDays: number; readonly includeOffBudgetAccounts: boolean };
-  readonly accountClassifications: readonly { readonly accountId: string; readonly classification: Classification; readonly updatedAt: string }[];
-  readonly assets: readonly WealthAsset[];
-}
-interface WealthSummary {
-  readonly asOfDate: string;
-  readonly currency: string;
-  readonly status: 'available' | 'incomplete';
-  readonly netWorthMinor: number | null;
-  readonly actual: { readonly netWorthMinor: number | null; readonly assetsMinor: number; readonly liabilitiesMinor: number; readonly accountCount: number };
-  readonly external: { readonly netWorthMinor: number | null; readonly assetsMinor: number; readonly liabilitiesMinor: number; readonly itemCount: number };
-  readonly liquidity: { readonly cashLikeExternalMinor: number };
-  readonly coverage: { readonly includedActualAccounts: number; readonly unclassifiedAccountIds: readonly string[]; readonly unconvertibleAccountIds: readonly string[]; readonly staleAssetIds: readonly string[]; readonly missingValuationIds: readonly string[]; readonly excludedDuplicateOrOptOutIds: readonly string[] };
-  readonly settings: WealthData['settings'];
-  readonly warnings: readonly string[];
-}
-interface LocalDocument {
-  readonly id: string;
-  readonly fileName: string;
-  readonly displayName: string;
-  readonly mediaType: 'application/pdf' | 'image/jpeg' | 'image/png';
-  readonly sizeBytes: number;
-  readonly documentDate?: string;
-  readonly issuer?: string;
-  readonly amountMinor?: number;
-  readonly currency?: string;
-  readonly tags: readonly string[];
-  readonly notes?: string;
-  readonly fiscalYear?: number;
-  readonly classification: 'invoice_received' | 'invoice_issued' | 'expense' | 'income' | 'asset' | 'contract' | 'receipt' | 'other';
-  readonly reviewStatus: 'pending' | 'reviewed' | 'incomplete';
-  readonly addedAt: string;
-  readonly archivedAt?: string;
-  readonly links: readonly { readonly transactionId: string; readonly accountId: string; readonly transactionDate: string }[];
-}
+import type { Account, LocalDocument, Valuation, WealthAsset, WealthData, WealthKind, WealthSummary } from './wealth-types.js';
+
 interface ApiPayload<T> { readonly data?: T; readonly error?: { readonly message?: string }; }
 
 const WEALTH_KINDS: readonly { value: WealthKind; label: string }[] = [
@@ -99,6 +31,11 @@ const PORTABLE_DATASETS = [
   { id: 'documents', label: 'Metadatos y vínculos de justificantes' },
   { id: 'budgets', label: 'Presupuestos mensuales de Actual' },
 ] as const;
+type RetryResource = 'wealth' | 'documents';
+const wealthUrl = '/api/v1/wealth';
+const summaryUrl = '/api/v1/wealth/summary';
+const documentsUrl = '/api/v1/documents?includeArchived=true';
+
 type PortableDataset = typeof PORTABLE_DATASETS[number]['id'];
 
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
@@ -151,7 +88,12 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
   const [notice, setNotice] = useState('');
   const [includeArchived, setIncludeArchived] = useState(false);
   const [includeArchivedDocuments, setIncludeArchivedDocuments] = useState(false);
-  const loadRevision = useRef(0);
+  const scope = useMemo(() => ({ scopeRevision, currency }), [scopeRevision, currency]);
+  const activeScope = useRef<typeof scope | null>(null);
+  const fullRequest = useRef<AbortController | null>(null);
+  const retryRequest = useRef<AbortController | null>(null);
+  const retryFocus = useRef<{ trigger: HTMLButtonElement; headingId: string } | null>(null);
+  const [retrying, setRetrying] = useState<RetryResource | null>(null);
   const [wealthUnavailable, setWealthUnavailable] = useState(false);
   const [documentsUnavailable, setDocumentsUnavailable] = useState(false);
   const [assetName, setAssetName] = useState('');
@@ -170,24 +112,88 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
   const [includeDocumentFiles, setIncludeDocumentFiles] = useState(false);
 
   const load = useCallback(async () => {
-    const revision = ++loadRevision.current;
+    if (activeScope.current !== scope) return;
+    fullRequest.current?.abort();
+    retryRequest.current?.abort();
+    retryRequest.current = null;
+    retryFocus.current = null;
+    setRetrying(null);
+    const controller = new AbortController();
+    fullRequest.current = controller;
     setLoading(true);
     setError('');
     const [nextWealth, nextDocuments, nextSummary] = await Promise.allSettled([
-      request<WealthData>('/api/v1/wealth'),
-      request<LocalDocument[]>('/api/v1/documents?includeArchived=true'),
-      request<WealthSummary>('/api/v1/wealth/summary'),
+      request<WealthData>(wealthUrl, { signal: controller.signal }),
+      request<LocalDocument[]>(documentsUrl, { signal: controller.signal }),
+      request<WealthSummary>(summaryUrl, { signal: controller.signal }),
     ]);
-    if (revision !== loadRevision.current) return;
+    if (controller.signal.aborted) return;
+    fullRequest.current = null;
     setWealth(nextWealth.status === 'fulfilled' ? nextWealth.value : null);
     setWealthUnavailable(nextWealth.status === 'rejected');
     setDocuments(nextDocuments.status === 'fulfilled' ? nextDocuments.value : []);
     setDocumentsUnavailable(nextDocuments.status === 'rejected');
     setSummary(nextSummary.status === 'fulfilled' ? nextSummary.value : null);
     setLoading(false);
-  }, []);
+  }, [scope]);
 
-  useEffect(() => { void load(); }, [load, scopeRevision]);
+  useLayoutEffect(() => {
+    activeScope.current = scope;
+    void load();
+    return () => {
+      activeScope.current = null;
+      fullRequest.current?.abort();
+      retryRequest.current?.abort();
+      retryFocus.current = null;
+    };
+  }, [load, scope]);
+
+  useLayoutEffect(() => {
+    const target = retryFocus.current;
+    if (!target || retrying !== null) return;
+    retryFocus.current = null;
+    if (document.activeElement === target.trigger || document.activeElement === document.body) {
+      document.getElementById(target.headingId)?.focus();
+    }
+  }, [retrying]);
+
+  async function retry(resource: RetryResource, trigger: HTMLButtonElement) {
+    if (busy || fullRequest.current || retryRequest.current || activeScope.current !== scope) return;
+    const controller = new AbortController();
+    retryRequest.current = controller;
+    setRetrying(resource);
+    try {
+      if (resource === 'wealth') {
+        const [inventory, consolidated] = await Promise.allSettled([
+          request<WealthData>(wealthUrl, { signal: controller.signal }),
+          request<WealthSummary>(summaryUrl, { signal: controller.signal }),
+        ]);
+        if (controller.signal.aborted || inventory.status !== 'fulfilled' || consolidated.status !== 'fulfilled') return;
+        setWealth(inventory.value);
+        setSummary(consolidated.value);
+        setWealthUnavailable(false);
+      } else {
+        const data = await request<LocalDocument[]>(documentsUrl, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        setDocuments(data);
+        setDocumentsUnavailable(false);
+      }
+      if (document.activeElement === trigger) {
+        retryFocus.current = { trigger, headingId: resource === 'wealth' ? 'wealth-register-heading' : 'wealth-documents-list-heading' };
+      }
+    } catch {
+      // Keep the existing section error and retry action; other sections remain unchanged.
+    } finally {
+      if (!controller.signal.aborted) {
+        retryRequest.current = null;
+        setRetrying(null);
+      }
+    }
+  }
+
+  function retryAction(resource: RetryResource, label: string) {
+    return <button className="button secondary" type="button" aria-disabled={loading || busy || retrying !== null} onClick={(event) => { void retry(resource, event.currentTarget); }}>{retrying === resource ? 'Reintentando…' : label}</button>;
+  }
 
   const activeAssets = useMemo(() => (wealth?.assets ?? []).filter((asset) => includeArchived || asset.status === 'active'), [wealth, includeArchived]);
   const openAccounts = useMemo(() => accounts.filter((account) => !account.closed), [accounts]);
@@ -392,7 +398,7 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
 
       {!loading ? <WealthHeadline summary={summary} /> : null}
 
-      {wealthUnavailable ? <FeedbackMessage tone="error" title="No se ha podido cargar el inventario" action={<button className="button secondary" type="button" onClick={() => { void load(); }}>Reintentar inventario</button>}>Los justificantes se cargan por separado.</FeedbackMessage> : null}
+      {wealthUnavailable ? <FeedbackMessage tone="error" title="No se ha podido cargar el inventario" action={retryAction('wealth', 'Reintentar inventario')}>El inventario y el patrimonio consolidado se vuelven a consultar juntos. Los justificantes se cargan por separado.</FeedbackMessage> : null}
       {wealth ? (
         <>
           <article className="panel wealth-settings">
@@ -477,7 +483,7 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
           <button className="button primary" type="submit" disabled={busy || documentsUnavailable}>Guardar justificante</button>
         </form>
         </details>
-        {documentsUnavailable ? <FeedbackMessage tone="error" title="No se han podido consultar los justificantes" action={<button className="button secondary" type="button" onClick={() => { void load(); }}>Reintentar justificantes</button>}>No se muestran como vacíos mientras no se pueda consultar el archivo.</FeedbackMessage> : null}
+        {documentsUnavailable ? <FeedbackMessage tone="error" title="No se han podido consultar los justificantes" action={retryAction('documents', 'Reintentar justificantes')}>No se muestran como vacíos mientras no se pueda consultar el archivo.</FeedbackMessage> : null}
         <div className="document-list-controls"><label className="check-field"><input type="checkbox" checked={includeArchivedDocuments} onChange={(event) => setIncludeArchivedDocuments(event.currentTarget.checked)} /> Mostrar justificantes archivados</label></div>
         <div className="local-document-list">
           {visibleDocuments.map((item) => (
