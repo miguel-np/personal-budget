@@ -26,6 +26,12 @@ La comparación ampliada toma el mes cerrado elegido como fin del periodo recien
 
 El organismo, tabla, serie, dimensiones, [metodología](https://www.ine.es/metodologia/t25/metodologia_IPC_base_2025.pdf) y [condiciones de reutilización](https://www.ine.es/aviso_legal/) viajan como procedencia. Citar al INE, la fecha de actualización cuando conste y el enlace original, sin alterar el sentido ni sugerir patrocinio. El contrato de datos de serie no informa la publicación individual ni el estado de revisión: quedan desconocidos. Un dato ausente o secreto queda sin valor, nunca como cero. Para revisar una comparación, distinguir también la fecha de publicación de los resultados del calendario oficial, que este adaptador no consulta.
 
+### Verificar la procedencia de la comparación de IPC
+
+La ruta comprueba el descriptor completo del catálogo, el enlace de descarga y la ventana de 36 observaciones antes de calcular o sugerir un mes. Una discrepancia devuelve «Sin comparación». En «Fuente y método» se pueden revisar la clasificación, el código y el enlace reproducible. Abrir ese enlace contacta con el INE desde el navegador.
+
+La prueba opcional `PERSONAL_BUDGET_RUN_INE_ACCEPTANCE=1 npm test -- services/api/tests/category-cpi-route.test.ts` usa movimientos locales sintéticos. Solicita únicamente la serie pública de alimentación y compara el mes de hace dos meses con el del año anterior. Un fallo de red, cambio del contrato o retraso de publicación impide validar el resultado.
+
 ## Resiliencia y límites
 
 - Una instancia por backend. La caché en memoria tiene como máximo una entrada por serie/filtros fijos del catálogo; no se incluye en el backup y se reconstruye al reiniciar. Vigencia de consulta de 24 h para IPC mensual; conserva descarga y última revalidación por separado. Aprovecha ETag o Last-Modified si la fuente los facilita. Si falla la renovación, la copia tiene aviso y edad de revalidación; se descarta después de 31 días. Una descarga reciente no garantiza que la consulta ya incluya el último mes cerrado. Si falta un nivel necesario, el comparador no calcula. Si la misma ventana oficial verificada cubre íntegramente una comparación anterior, propone su último mes cerrado. Elegirlo no consulta al INE ni reutiliza el consentimiento: al autorizar otra comparación se vuelve a comprobar el historial local. No se sugiere un mes si la fuente no se pudo consultar o la copia quedó obsoleta.

@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+import { ineMonthlyCpi } from './economic-data-ine.js';
 import { calculateSummary, compareCategoryCpi, meanMonthlyCpi, normalizeTransactions } from '@personal-budget/finance-core';
 import type { BudgetCategory, BudgetTransaction } from '@personal-budget/finance-core';
 import type { FastifyInstance } from 'fastify';
@@ -111,6 +113,11 @@ async function compareSelectedCategory(dependencies: Dependencies, gateway: Pick
   const source = await gateway.getSeries(topicSeries[topic]);
   if (source.status === 'stale') return { status: 'stale-source' };
   if (source.status !== 'fresh') return { status: 'unavailable-source' };
+  const expected = ineMonthlyCpi.catalogue.find(item => item.id === topicSeries[topic]);
+  if (!expected || !isDeepStrictEqual(source.series, expected) ||
+      source.request.officialDataUrl !== ineMonthlyCpi.requestUrl(expected) || source.request.lastObservations !== 36) {
+    return { status: 'not-comparable' };
+  }
   const previousIndex = meanMonthlyCpi(previous.months, source.observations);
   const currentIndex = meanMonthlyCpi(current.months, source.observations);
   if (previousIndex === null || currentIndex === null) {
@@ -123,6 +130,6 @@ async function compareSelectedCategory(dependencies: Dependencies, gateway: Pick
     status: 'ready', ...result, month, previousMonth, currency: 'EUR', category: category.name,
     comparison, previousStartMonth: previous.months[0], currentStartMonth: current.months[0],
     scopeLabel: metadata.label, previousExpenseMinor, currentExpenseMinor, previousIndex, currentIndex,
-    series: source.series, downloadedAt: source.downloadedAt, checkedAt: source.checkedAt,
+    series: expected, request: source.request, downloadedAt: source.downloadedAt, checkedAt: source.checkedAt,
   };
 }

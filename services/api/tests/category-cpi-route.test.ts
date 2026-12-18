@@ -7,12 +7,17 @@ import { ineMonthlyCpi } from '../src/economic-data-ine.js';
 import { registerRequestAdmissionHooks } from '../src/request-admission.js';
 import { sanitizedErrorResponse } from '../src/api-errors.js';
 
+function provenance(id: string) {
+  const series = ineMonthlyCpi.catalogue.find(item => item.id === id)!;
+  return { series, request: { officialDataUrl: ineMonthlyCpi.requestUrl(series), lastObservations: 36 } };
+}
+
 const route = '/api/v1/reports/category-cpi';
 const options = { categoryId: 'private-category', month: '2026-11', confirmed: true };
 const servers: ReturnType<typeof Fastify>[] = [];
 afterEach(async () => { await Promise.all(servers.splice(0).map((app) => app.close())); });
 
-function setup(mode: 'valid' | 'no-local' | 'non-eur' | 'unknown-currency' | 'no-positive-spend' | 'stale' | 'missing-index' = 'valid') {
+function setup(mode: 'valid' | 'no-local' | 'non-eur' | 'unknown-currency' | 'no-positive-spend' | 'stale' | 'missing-index' = 'valid', now = new Date('2026-11-30T23:15:00Z')) {
   const app = Fastify();
   servers.push(app);
   registerRequestAdmissionHooks(app, { maxInFlight: 4, allowedOrigins: ['http://127.0.0.1:4173'], port: 3000, environment: 'test' });
@@ -27,8 +32,7 @@ function setup(mode: 'valid' | 'no-local' | 'non-eur' | 'unknown-currency' | 'no
     ];
   });
   const sample = {
-    status: mode === 'stale' ? 'stale' as const : 'fresh' as const, series: ineMonthlyCpi.catalogue[1]!,
-    request: { officialDataUrl: 'https://servicios.ine.es', lastObservations: 36 },
+    status: mode === 'stale' ? 'stale' as const : 'fresh' as const, ...provenance('ine-cpi-food'),
     downloadedAt: '2026-12-10', checkedAt: '2026-12-14', ageMs: 0, coverage: 'incomplete' as const, warnings: [],
     observations: [
       { period: '2025-11', value: 100, publicationDate: null, revision: 'unknown' as const },
@@ -41,7 +45,7 @@ function setup(mode: 'valid' | 'no-local' | 'non-eur' | 'unknown-currency' | 'no
     transactionsForAccounts, accountScopePreference: async () => ({ mode: 'selected', accountIds: ['private-account'] }),
     currencyPreferences: async () => ({ displayCurrency: 'EUR', accountCurrencyOverrides: {}, exchangeRates: [] }),
     sanitizedErrorResponse,
-  }, { getSeries }, () => new Date('2026-11-30T23:15:00Z'));
+  }, { getSeries }, () => now);
   const post = (payload: Record<string, unknown>, headers: Record<string, string> = {}) => app.inject({
     method: 'POST', url: route, headers: { host: '127.0.0.1:3000', ...headers }, payload,
   });
@@ -104,7 +108,7 @@ describe('category CPI route', () => {
     ['water-supply', 'ine-cpi-water-supply', 'IPC291827', '79184'],
   ] as const)('uses only the %s series for an expressly confirmed monthly query', async (topic, id, seriesCode, table) => {
     const { post, getSeries, sample } = setup();
-    getSeries.mockResolvedValue({ ...sample, series: ineMonthlyCpi.catalogue.find((entry) => entry.id === id)! });
+    getSeries.mockResolvedValue({ ...sample, ...provenance(id) });
     const result = await post({ ...options, topic });
     expect(result.json().data).toMatchObject({ status: 'ready', comparison: 'month', series: { seriesCode, table } });
     expect(getSeries.mock.calls).toEqual([[id]]);
@@ -125,7 +129,7 @@ describe('category CPI route', () => {
         category: i === 0 ? 'private-category' : 'other',
         amount: start.startsWith('2024') ? -100 : -120,
       })));
-    getSeries.mockResolvedValue({ ...data, series: ineMonthlyCpi.catalogue.find((entry) => entry.id === id)!, observations: months.map((period, i) => ({
+    getSeries.mockResolvedValue({ ...data, ...provenance(id), observations: months.map((period, i) => ({
       period, value: i < 12 ? 90 + i : 94 + i, publicationDate: null, revision: 'unknown',
     })) });
     const payload = { ...options, comparison: 'twelve-months', topic };
@@ -144,8 +148,21 @@ describe('category CPI route', () => {
     ).filter((transaction) => transaction.date !== '2025-01-01'));
     expect((await post(payload)).json().data).toEqual({ status: 'missing-local', reason: 'activity-missing' });
     expect(getSeries).not.toHaveBeenCalled();
-    getSeries.mockResolvedValue(data);
+    getSeries.mockResolvedValue({ ...data, ...provenance(id) });
     expect((await post(payload)).json().data.status).toBe('missing-source');
+  });
+
+  it('rejects substitutions before computing or suggesting a month', async () => {
+    const { post, sample, getSeries } = setup();
+    for (const change of [
+      provenance('ine-cpi-electricity'), { series: { ...sample.series, indexBase: 2021 } },
+      { series: { ...sample.series, dimensions: { ...sample.series.dimensions, group: 'other' } } },
+      { request: { ...sample.request, officialDataUrl: 'https://example.org/' } },
+      { request: { ...sample.request, lastObservations: 12 } },
+    ]) {
+      getSeries.mockResolvedValue({ ...sample, ...change });
+      expect((await post(options)).json().data).toEqual({ status: 'not-comparable' });
+    }
   });
 
   it('suggests the latest earlier month with both official comparison levels without reading additional data', async () => {
@@ -167,7 +184,7 @@ describe('category CPI route', () => {
     transactionsForAccounts.mockImplementation(async (_, start, end) => months
       .map((month) => month + '-01').filter((date) => date >= start && date <= end)
       .map((date) => ({ id: date, account: 'private-account', currencyCode: 'EUR', date, category: 'private-category', amount: -100 })));
-    getSeries.mockResolvedValue({ ...sample, series: ineMonthlyCpi.catalogue[2]!, observations: months.map((period) => ({
+    getSeries.mockResolvedValue({ ...sample, ...provenance('ine-cpi-electricity'), observations: months.map((period) => ({
       period, value: period === '2026-08' ? null : 100, publicationDate: null, revision: 'unknown',
     })) });
     expect((await post({ ...options, comparison: 'twelve-months', topic: 'electricity' })).json().data)
@@ -204,3 +221,15 @@ describe('category CPI route', () => {
     expect((await post(options)).json().data).toEqual({ status: expected });
   });
 });
+
+it.skipIf(process.env.PERSONAL_BUDGET_RUN_INE_ACCEPTANCE !== '1')('compares synthetic expenses through the live public food series', async () => {
+  const { EconomicDataGateway } = await import('../src/economic-data-gateway.js');
+  const now = new Date();
+  const { post, getSeries } = setup('valid', now);
+  const gateway = new EconomicDataGateway({ enabled: true });
+  getSeries.mockImplementation(id => gateway.getSeries(id));
+  const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 2, 1)).toISOString().slice(0, 7);
+  const response = await post({ ...options, month, topic: 'food' });
+  expect(getSeries).toHaveBeenCalledExactlyOnceWith('ine-cpi-food');
+  expect(response.json().data).toMatchObject({ status: 'ready', ...provenance('ine-cpi-food') });
+}, 12000);
