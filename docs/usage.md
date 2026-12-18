@@ -126,6 +126,8 @@ Si en una comparación del Asistente solo un periodo tiene gasto neto registrado
 
 Si un plan público incluye «Referencia mensual», elige un mes natural completo y cerrado. La referencia se basa en los movimientos registrados: no es una previsión. Puedes mantener el mes en curso para las otras operaciones del plan.
 
+Después de confirmar y completar el cálculo local de un plan o una plantilla, puedes descargar los cálculos completos en CSV. El archivo incluye cifras, referencias, periodos, cobertura y el ámbito general (cuentas seleccionadas o todas las cuentas abiertas). Puede incluir nombres de categorías, pero no nombres ni identificadores de cuentas, detalle de movimientos, la pregunta ni el plan. Las cifras aisladas de comparaciones incompletas no se exportan. La aplicación no envía el archivo; revisa con quién lo compartes.
+
 Desde **Planificar deudas**, abre el planificador de Planificación. Ten a mano el saldo pendiente y la divisa, el tipo nominal anual del contrato (no la TAE) y el pago mínimo mensual. Si falta un dato, consúltalo antes de simular. El enlace solo abre la sección: no registra deudas, no inicia una simulación y no realiza pagos.
 
 Desde **Explorar ingresos extra** puedes abrir el simulador de Planificación, sin IA ni cambios en el presupuesto. El enlace no inicia una estimación; introduces tus propios supuestos cuando estés listo.

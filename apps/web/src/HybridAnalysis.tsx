@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { AnalysisEvidence, type Evidence } from './AnalysisEvidence.js';
+import { LocalAnalysisDownload } from './LocalAnalysisDownload.js';
 import { formatCivilDate } from './finance-format.js';
 import { localToday, spendingPeriods } from './assistant-spending.js';
 
@@ -96,6 +97,13 @@ function publicActionHints(hasPlan: boolean, hasPreview: boolean, noSavedAccount
   const showScopeNotice = !hasPlan && noSavedAccounts;
   return { showPublicPreview, showScopeNotice,
     actionDescription: [showScopeNotice && scopeId, showPublicPreview && costId].filter(Boolean).join(' ') };
+}
+
+function HybridResult({ result, busy }: { result: Result; busy: boolean }) {
+  return <>
+    <AnalysisEvidence evidence={result.evidence} scope={result.accountScope.label} />
+    {!busy && <LocalAnalysisDownload evidence={result.evidence} scopeMode={result.accountScope.mode} />}
+  </>;
 }
 
 export function HybridAnalysis({ model, noSavedAccounts, chatBusy }: { model: string; noSavedAccounts: boolean; chatBusy: boolean }) {
@@ -277,6 +285,6 @@ export function HybridAnalysis({ model, noSavedAccounts, chatBusy }: { model: st
     {busy && <button ref={cancelButton} type="button" className="button" onClick={cancel}>Cancelar operación</button>}
     <p role="status">{busy ? 'Operación en curso.' : notice}</p>
     {error && <p role="alert">{error}</p>}
-    {result && <AnalysisEvidence evidence={result.evidence} scope={result.accountScope.label} />}
+    {result && <HybridResult result={result} busy={busy} />}
   </details>;
 }
