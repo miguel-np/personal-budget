@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { parseLedgerAmount } from './ledger-amount.js';
 import { FeedbackMessage } from './AsyncStates.js';
-import { formatMoney } from './finance-format.js';
+import { formatMoney, isCivilDate } from './finance-format.js';
 
 interface CashFlowEvent { id: string; date: string; amountMinor: number; source: 'actual_transaction' | 'manual_commitment' | 'confirmed_recurring' | 'recurring_candidate' | 'scenario'; label: string; clearedStatus?: 'cleared' | 'pending' | 'unknown'; isTransfer?: boolean; }
 interface RecurringCandidateEvent extends CashFlowEvent { candidateId: string; }
@@ -62,6 +62,13 @@ async function requestCashFlow(body: ReturnType<typeof projectionBody>, signal: 
   }
   if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? 'No se pudo calcular el flujo de caja.');
   return payload.data;
+}
+
+function assertScenarioDate(date: string, result: CashFlowResponse | null): void {
+  if (!date) return;
+  if (!result || ![date, result.asOfDate, result.endDate].every(isCivilDate) || date < result.asOfDate || date > result.endDate) {
+    throw new Error('Elige una fecha del escenario dentro de la proyección calculada.');
+  }
 }
 
 function amount(value: number | null, currency: string): string {
@@ -194,7 +201,9 @@ function CashFlowCurrencyPanel({ currency }: { currency: string }) {
   const [scenarioDirection, setScenarioDirection] = useState<'expense' | 'income'>('expense');
   const [scenarioLabel, setScenarioLabel] = useState('Pago hipotético');
   const [selectedRecurringCandidateIds, setSelectedRecurringCandidateIds] = useState<readonly string[]>([]);
-  const [result, setResult] = useState<CashFlowResponse | null>(null);
+  const [calculation, setCalculation] = useState<{ result: CashFlowResponse; horizonDays: number } | null>(null);
+  const result = calculation?.result ?? null;
+  const horizonChanged = calculation !== null && calculation.horizonDays !== horizonDays;
   const [projectedRecurringIds, setProjectedRecurringIds] = useState<readonly string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -204,26 +213,29 @@ function CashFlowCurrencyPanel({ currency }: { currency: string }) {
 
   async function calculate(event?: FormEvent<HTMLFormElement>, includeScenario = false): Promise<void> {
     event?.preventDefault();
-    if (activeRequest.current) return;
+    if (activeRequest.current || (includeScenario && horizonChanged)) return;
+    const candidateIds = horizonChanged ? [] : selectedRecurringCandidateIds;
     const controller = new AbortController();
     activeRequest.current = controller;
     setBusy(true); setError(''); setNotice('');
     try {
+      if (includeScenario) assertScenarioDate(scenarioDate, result);
       const body = projectionBody({
-        horizonDays, reserve, recurringCandidateIds: selectedRecurringCandidateIds,
+        horizonDays, reserve, recurringCandidateIds: candidateIds,
         scenario: includeScenario ? { date: scenarioDate, value: scenarioAmount, direction: scenarioDirection, label: scenarioLabel } : undefined,
       });
       const data = await requestCashFlow(body, controller.signal);
       if (controller.signal.aborted) return;
       if (data.currency !== currency) {
-        setResult(null);
+        setCalculation(null);
         setReserve(''); setScenarioAmount('');
         setProjectedRecurringIds([]); setSelectedRecurringCandidateIds([]);
         throw new Error('La proyección llegó en una divisa distinta a la del formulario. Revisa la divisa en Configuración y vuelve a introducir los importes antes de calcular.');
       }
-      setResult(data);
-      setProjectedRecurringIds(selectedRecurringCandidateIds);
-      setNotice(includeScenario || selectedRecurringCandidateIds.length > 0
+      setCalculation({ result: data, horizonDays });
+      setProjectedRecurringIds(candidateIds);
+      if (horizonChanged) setSelectedRecurringCandidateIds([]);
+      setNotice(includeScenario || candidateIds.length > 0
         ? 'Escenario calculado en memoria con hipótesis seleccionadas. No se ha guardado ni modificado Actual Budget.'
         : 'Proyección actualizada con los datos locales disponibles.');
     } catch (cause) {
@@ -248,7 +260,10 @@ function CashFlowCurrencyPanel({ currency }: { currency: string }) {
       <form className="cash-flow-controls" onSubmit={(event) => { void calculate(event); }}>
         <div className="form-grid">
           <label className="field-label">Horizonte
-            <select value={horizonDays} onChange={(event) => setHorizonDays(Number(event.currentTarget.value) as 7 | 30 | 90)}>
+            <select value={horizonDays} disabled={busy} aria-describedby={horizonChanged ? 'cash-flow-horizon-help' : undefined} onChange={(event) => {
+              setHorizonDays(Number(event.currentTarget.value) as 7 | 30 | 90);
+              setNotice(''); setError('');
+            }}>
               <option value={7}>7 días</option><option value={30}>30 días</option><option value={90}>90 días</option>
             </select>
           </label>
@@ -258,6 +273,9 @@ function CashFlowCurrencyPanel({ currency }: { currency: string }) {
         </div>
         <button className="button primary" type="submit" disabled={busy}>{busy ? 'Calculando…' : 'Calcular flujo de caja'}</button>
       </form>
+      <div id="cash-flow-horizon-help" aria-live="polite" aria-atomic="true">{horizonChanged && (
+        <p className="section-footnote">Ves el cálculo anterior. Pulsa «Calcular flujo de caja» para actualizar las fechas y volver a elegir recurrencias si quieres incluirlas. Conservamos tu borrador del escenario.</p>
+      )}</div>
       {error ? <FeedbackMessage tone="error">{error}</FeedbackMessage> : null}
       {notice ? <FeedbackMessage tone="success">{notice}</FeedbackMessage> : null}
       {result ? (
@@ -267,17 +285,17 @@ function CashFlowCurrencyPanel({ currency }: { currency: string }) {
             <h4 id="cash-flow-scenario-heading">¿Qué pasa si añado un gasto?</h4>
             <p className="section-footnote">El escenario se añade solo a esta simulación; no crea un movimiento ni un compromiso.</p>
             <div className="form-grid">
-              <label className="field-label">Fecha<input type="date" value={scenarioDate} onChange={(event) => setScenarioDate(event.currentTarget.value)} min={result.asOfDate} max={result.endDate} /></label>
+              <label className="field-label">Fecha<input type="date" value={scenarioDate} onChange={(event) => setScenarioDate(event.currentTarget.value)} disabled={busy || horizonChanged} min={result.asOfDate} max={result.endDate} /></label>
               <label className="field-label">Tipo<select value={scenarioDirection} onChange={(event) => setScenarioDirection(event.currentTarget.value as 'expense' | 'income')}><option value="expense">Gasto</option><option value="income">Ingreso</option></select></label>
               <label className="field-label">Importe ({currency})<input type="text" inputMode="decimal" aria-describedby="cash-flow-amount-help" value={scenarioAmount} onChange={(event) => setScenarioAmount(event.currentTarget.value)} /></label>
               <label className="field-label">Descripción<input value={scenarioLabel} onChange={(event) => setScenarioLabel(event.currentTarget.value)} maxLength={100} /></label>
             </div>
-            <button className="button secondary" type="button" disabled={busy} onClick={() => { void calculate(undefined, true); }}>Simular sin guardar</button>
+            <button className="button secondary" type="button" disabled={busy || horizonChanged} aria-describedby={horizonChanged ? 'cash-flow-horizon-help' : undefined} onClick={() => { void calculate(undefined, true); }}>Simular sin guardar</button>
           </section>
           <ProjectionTotals result={result} />
-          <CashFlowRecurringOptions result={result} busy={busy} selectedRecurringCandidateIds={selectedRecurringCandidateIds}
+          <CashFlowRecurringOptions result={result} busy={busy || horizonChanged} selectedRecurringCandidateIds={selectedRecurringCandidateIds}
             onSelection={(id, checked) => setSelectedRecurringCandidateIds(current => checked ? [...current, id] : current.filter(value => value !== id))}
-            onRecalculate={() => { void calculate(undefined, false); }} />
+            onRecalculate={() => { if (!horizonChanged) void calculate(); }} />
           <ProjectionDetails result={result} projectedRecurringIds={projectedRecurringIds} />
         </div>
       ) : null}
