@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { formatMoney } from './finance-format.js';
 import { downloadTextFile } from './export-utils.js';
 import { assessmentFields, salesThresholds, exportIdeas, type Assessment, estimateExtraIncome, type IncomeDraft, type IncomeEstimate } from './income-scenario.js';
@@ -166,6 +166,7 @@ function IncomeEditor({ idea, change, nameInput }: {
 }
 
 export function IncomeScenarioPanel() {
+  const exportWarning = useId();
   const [failed, setFailed] = useState(false);
   const [ideas, setIdeas] = useState<readonly Idea[]>(() => [createIdea(1)]);
   const [selectedId, setSelectedId] = useState(1);
@@ -250,8 +251,8 @@ export function IncomeScenarioPanel() {
       </div> : null}
     </div> : null}
     <IncomeComparison ideas={ideas} />
-    <p>La descarga incluye los borradores y las notas privadas de todas las ideas en texto sin cifrar.</p>
-    <button className="button secondary" type="button" onClick={() => {
+    <p id={exportWarning}>La descarga incluye los borradores y las notas privadas de todas las ideas en texto sin cifrar.</p>
+    <button className="button secondary" type="button" aria-describedby={exportWarning} onClick={() => {
       try {
         downloadTextFile('ideas.json', exportIdeas(ideas), 'application/json');
         setFailed(false);

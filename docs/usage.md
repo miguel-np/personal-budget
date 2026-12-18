@@ -75,7 +75,7 @@ Un informe exportado no es un backup restaurable.
 
 En **Planificación** puedes revisar posibles pagos recurrentes, sugerencias de categoría y previsiones.
 
-En **Simular ingresos extra**, puedes comparar hasta cinco ideas con tus propios supuestos en euros para un mismo mes típico. Añade las ideas que quieras explorar y estima cada una con los datos que conozcas. Las cifras son estimaciones antes de impuestos. Los campos vacíos no cuentan como cero; si introduces un coste inicial, solo afecta al resultado del primer mes. Las ideas no se guardan y la simulación no cambia Actual, el presupuesto ni el flujo de caja.
+En **Simular ingresos extra**, puedes comparar hasta cinco ideas con tus propios supuestos en euros para un mismo mes típico. Añade las ideas que quieras explorar y estima cada una con los datos que conozcas. Las cifras son estimaciones antes de impuestos. Los campos vacíos no cuentan como cero; si introduces un coste inicial, solo afecta al resultado del primer mes. Las ideas no se guardan y la simulación no cambia Actual, el presupuesto ni el flujo de caja. La estimación distingue el margen por venta y las ventas mínimas para cubrir costes en el primer mes y los posteriores; no estima demanda. «Descargar ideas y supuestos» crea un archivo local sin cifrar con los borradores y notas de todas las ideas; revisa con quién lo compartes.
 
 En **Preparar una conversación salarial** puedes ensayar una revisión, una respuesta a una oferta o una objeción de presupuesto. Introduce un hecho que puedas explicar y qué quieres pedir. El guion separa tus hechos y tu objetivo; no consulta fuentes externas ni propone salarios. Puedes descargarlo como texto si lo decides. La aplicación no guarda ni envía el borrador.
 

@@ -30,36 +30,54 @@ export function privateAnalysis(
   function check() {
     if (signal.aborted || !grant?.validFor(snapshot(current()))) deny();
   }
+  // Never reuse a permission after a failed read, denied context or provider error.
+  let pending = false;
+  async function guarded<T>(operation: () => Promise<T>) {
+    if (pending) deny();
+    pending = true;
+    try {
+      check();
+      const value = await operation();
+      check();
+      return value;
+    } catch (error) {
+      grant?.revoke();
+      throw error;
+    } finally {
+      pending = false;
+    }
+  }
   let remaining = 4;
   return {
     revoke: () => grant?.revoke(),
     async read<T>(tool: string, operation: () => Promise<T>) {
-      check();
-      const read = grant?.beginRead(snapshot(current()), tool);
-      if (!read?.allowed) return deny();
-      const value = await operation();
-      if (signal.aborted || !read.finish(snapshot(current())).accepted) deny();
-      return value;
+      return guarded(async () => {
+        const read = grant?.beginRead(snapshot(current()), tool);
+        if (!read?.allowed) return deny();
+        const value = await operation();
+        if (signal.aborted || !read.finish(snapshot(current())).accepted) deny();
+        return value;
+      });
     },
     async turn(provider: AiProviderAdapter, question: string, instructions: string, evidence?: string) {
-      check();
-      if (provider.id !== 'ollama' || --remaining < 0) deny();
-      const segments = [
-        { content: question, classification: 'personal', trust: 'untrusted', source: 'user-input' },
-        ...(evidence ? [{
-          content: evidence, classification: 'financial', trust: 'untrusted', source: 'finance-core',
-        } as const] : []),
-      ] as const;
-      const result = await privacyGateway.execute({
-        destination: 'local', purpose, segments: [...segments, {
-          content: instructions, source: 'backend-instructions', classification: 'public', trust: 'trusted',
-        }],
-      }, () => provider.generateText({
-        model: scope.modelId, purpose, instructions, segments, maxOutputTokens: 256,
-      }, signal));
-      check();
-      if (result.provider !== 'ollama' || result.model !== scope.modelId) deny();
-      return result.text;
+      return guarded(async () => {
+        if (provider.id !== 'ollama' || --remaining < 0) deny();
+        const segments = [
+          { content: question, classification: 'personal', trust: 'untrusted', source: 'user-input' },
+          ...(evidence ? [{
+            content: evidence, classification: 'financial', trust: 'untrusted', source: 'finance-core',
+          } as const] : []),
+        ] as const;
+        const result = await privacyGateway.execute({
+          destination: 'local', purpose, segments: [...segments, {
+            content: instructions, source: 'backend-instructions', classification: 'public', trust: 'trusted',
+          }],
+        }, () => provider.generateText({
+          model: scope.modelId, purpose, instructions, segments, maxOutputTokens: 256,
+        }, signal));
+        if (result.provider !== 'ollama' || result.model !== scope.modelId) deny();
+        return result.text;
+      });
     },
   };
 }

@@ -5,6 +5,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Seguridad
+- El análisis privado descarta las respuestas pendientes y revoca el permiso si falla una operación o se intenta iniciar otra en paralelo.
 - Fastify 5.12.10 incorpora el [parche preventivo de seguridad](https://github.com/fastify/fastify/security/advisories/GHSA-7qrp-hgc9-5878), sin habilitar HTTP/2.
 
 ### Añadido

@@ -54,8 +54,8 @@ export function salesThresholds(draft: IncomeDraft) {
   const startup = parseEuros(draft.startup);
   const margin = price === undefined || variable === undefined ? null : price - variable;
   function minimum(cost: number | undefined) {
-    if (cost === undefined || margin === null) return null;
     if (cost === 0) return 0;
+    if (cost === undefined || margin === null) return null;
     return margin <= 0 ? 'impossible' : Math.ceil(cost / margin);
   }
   return {

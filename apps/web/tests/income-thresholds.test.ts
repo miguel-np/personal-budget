@@ -10,6 +10,10 @@ it('rounds up in cents and includes setup only once, without assuming demand', (
 });
 it('distinguishes no fixed costs from unreachable break-even', () => {
   expect(salesThresholds({ ...draft, price: '0.99' }).monthlySales).toBe('impossible');
+  expect(salesThresholds({ ...draft, price: '', perSale: '', monthly: '0', startup: '0' }))
+    .toEqual({ margin: null, monthlySales: 0, initialSales: 0 });
+  expect(salesThresholds({ ...draft, price: '', perSale: '', monthly: '0', startup: '' }))
+    .toEqual({ margin: null, monthlySales: 0, initialSales: null });
   expect(salesThresholds({ ...draft, price: '0', monthly: '0' }))
     .toEqual({ margin: -99, monthlySales: 0, initialSales: 'impossible' });
 });

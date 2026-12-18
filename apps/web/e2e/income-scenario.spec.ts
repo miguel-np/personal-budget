@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 test.beforeEach(async ({ request }) => { await request.post('http://127.0.0.1:3000/__test__/reset'); });
@@ -164,4 +165,34 @@ test('the Assistant opens income planning by keyboard without estimating or writ
   await page.goto('/planning');
   await expect(page.locator('#planning-extra-income')).not.toHaveAttribute('open', '');
   expect(actions).toEqual([]);
+});
+
+test('downloads every draft only on explicit action and describes the private contents', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/planning');
+  const panel = page.locator('#planning-extra-income');
+  await panel.getByText('Simular ingresos extra', { exact: true }).press('Enter');
+  const transfers: string[] = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.origin !== new URL(page.url()).origin || request.method() !== 'GET') transfers.push(request.url());
+  });
+  let downloads = 0;
+  page.on('download', () => { downloads += 1; });
+  await panel.getByLabel('Nombre de la idea (opcional)').fill('Idea sintética A');
+  await panel.getByText('Recursos, demanda y riesgos de esta idea', { exact: true }).press('Enter');
+  await panel.getByLabel('Hipótesis pendientes de validar').fill('Hipótesis de ejemplo');
+  await panel.getByRole('button', { name: 'Añadir idea' }).press('Enter');
+  await panel.getByLabel('Nombre de la idea (opcional)').fill('Idea sintética B');
+  const button = panel.getByRole('button', { name: 'Descargar ideas y supuestos' });
+  await expect(button).toHaveAccessibleDescription(/notas privadas de todas las ideas en texto sin cifrar/u);
+  expect(downloads).toBe(0);
+  const [download] = await Promise.all([page.waitForEvent('download'), button.press('Enter')]);
+  const data = JSON.parse(await readFile(await download.path(), 'utf8'));
+  expect(data.ideas).toMatchObject([
+    { name: 'Idea sintética A', assessment: { hypothesis: 'Hipótesis de ejemplo' } },
+    { name: 'Idea sintética B', assessment: {} },
+  ]);
+  expect(transfers).toEqual([]);
+  expect(downloads).toBe(1);
 });
