@@ -60,7 +60,7 @@ Quedan por completar el inventario general de operaciones y mediciones, la revoc
 | Cambio de presupuesto o proveedor mientras está en marcha una ejecución | Comprobar el ámbito vigente antes de cada cruce y cancelar si difiere del autorizado. No reutilizar estado opaco entre conexiones. |
 | Detector ausente o con falsos positivos o negativos | Aplicar primero minimización, tipado y linaje. No inferir que un contenido es público porque no haya coincidencias; si falla un control obligatorio, no enviar. |
 
-Las reglas actuales y una posible evaluación de Presidio local se consideran defensa adicional, no un mecanismo para reclasificar datos. La comparación reproducible y cualquier decisión sobre dependencias quedan fuera de esta entrega; no se instala ni se habilita un detector nuevo. Cualquier futura ampliación de la salida exige una decisión independiente del propietario y evidencia de privacidad. Si no puede acreditarse, el análisis de información real permanece exclusivamente local.
+Los detectores aportan una defensa adicional. Una futura ampliación de la salida exige una decisión independiente del propietario y evidencia de privacidad. Si no puede acreditarse, el análisis de información real permanece exclusivamente local.
 
 ## Comprobación por turno y evaluación sintética
 
@@ -68,7 +68,48 @@ El módulo interno private-analysis une el permiso y la pasarela para Ollama. El
 
 En una evaluación sintética de ocho ejemplos en español e inglés, las reglas detectaron cuatro de seis casos sensibles y no marcaron ninguno de los dos controles públicos. No detectaron nombres de personas o empresas. Esta muestra no mide la cobertura en producción ni acredita anonimización.
 
-Se mantienen las reglas TypeScript. [Presidio Analyzer](https://github.com/microsoft/presidio) (MIT) añade Python, modelos lingüísticos ES/EN con licencias y ciclos de actualización propios, memoria y tiempo de arranque. No está instalado y no se atribuyen cifras de detección ni consumo sin medición. Una evaluación externa aislada debería repetir el corpus por idioma, registrar versiones, falsos positivos y negativos, RSS máximo y latencia en frío y caliente. Un fallo del detector obligatorio debe bloquear el envío. Ninguna mejora en reconocimiento autoriza salida privada.
+La ejecución admite una operación a la vez. Si una lectura o inferencia falla, o se intenta solapar dos operaciones, el permiso queda revocado. Una respuesta pendiente se descarta al volver a comprobar el permiso.
+
+### Comparación aislada con Presidio
+
+Se mantienen las reglas TypeScript y el bloqueo por origen. Para repetir la parte TypeScript, ejecutar `npx vitest run services/api/tests/private-analysis.test.ts`. En Linux x86-64, Python 3.12.14, Presidio Analyzer 2.2.360 y spaCy 3.8.21, con los modelos es_core_news_sm y en_core_web_sm 3.8.0, se obtuvo este resultado. Se considera detección cualquier coincidencia en la frase, sin evaluar la exactitud de la etiqueta.
+
+| Casos sintéticos | Política TypeScript | Presidio local |
+| --- | --- | --- |
+| IBAN, DNI, NIE | 3 de 3 | 3 de 3 |
+| Contraseña | 1 de 1 | 0 de 1 |
+| Persona y empresa | 0 de 2 | 2 de 2 |
+| Controles públicos bloqueados por error | 0 de 2 | 0 de 2 |
+
+El proceso Python tardó aproximadamente 1,50 s en cargar y 56 ms de media por lote de ocho frases en diez pasadas, con 203 MiB de memoria residente máxima. Son observaciones de una ejecución aislada. Una coincidencia parcial no garantiza eliminación del dato. No se propone desplegar un servicio ni añadir dependencias. El fallo con una contraseña impide sustituir el control de secretos. [Presidio](https://github.com/microsoft/presidio), spaCy y el modelo inglés indican licencia MIT. El [modelo español](https://spacy.io/models/es#es_core_news_sm) indica GPL 3.0. Antes de distribuir modelos habría que revisar licencias, fijar versiones, actualizar los modelos junto al motor y repetir las mediciones. Cualquier fallo de un control obligatorio debe bloquear el envío.
+
+Para reproducir el ensayo en un entorno temporal independiente, instalar las versiones anteriores y los dos paquetes oficiales de modelos, desconectar la red y ejecutar el siguiente programa. No carga datos del presupuesto. Imprime detecciones en orden, segundos de arranque y por lote, y RSS máximo en KiB en Linux.
+
+```python
+from time import perf_counter
+import resource
+start = perf_counter()
+from presidio_analyzer import AnalyzerEngine
+from presidio_analyzer.nlp_engine import SpacyNlpEngine
+
+models = [{"lang_code":"es","model_name":"es_core_news_sm"},
+          {"lang_code":"en","model_name":"en_core_web_sm"}]
+engine = AnalyzerEngine(nlp_engine=SpacyNlpEngine(models=models),
+                        supported_languages=["es","en"])
+cases = [
+    ("es", "IBAN ES91 2100 0418 4502 0005 1332"),
+    ("es", "DNI 12345678Z"), ("es", "NIE X1234567L"),
+    ("en", "password=synthetic"), ("es", "Mi nombre es Ana Ejemplo"),
+    ("en", "I work at Sample Company"), ("en", "What is inflation?"),
+    ("es", "Explica el IPC"),
+]
+ready = perf_counter()
+for _ in range(10):
+    flags = [bool(engine.analyze(text=text, language=lang))
+             for lang, text in cases]
+print(flags, ready-start, (perf_counter()-ready)/10,
+      resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)
+```
 
 ### Benchmark de autorización de salida
 
