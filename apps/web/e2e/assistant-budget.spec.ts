@@ -26,7 +26,7 @@ test('reuses local diagnosis and only simulates the explicitly selected flexible
     if (req.method() === 'GET') return route.fulfill({ json: { data: diagnosis } });
     expect(req.postDataJSON()).toEqual({ periodMonths: 6, reductions: [{ categoryId: 'flex', reductionPercent: 15 }] });
     return route.fulfill({ json: { data: {
-      accountScope, baseline, comparison: { baselineMonthlySavingsMinor: 40000, scenarioMonthlySavingsMinor: 42000, improvementMonthlyMinor: 2000 },
+      accountScope: { ...accountScope, label: 'Cuentas de la base simulada' }, baseline, comparison: { baselineMonthlySavingsMinor: 40000, scenarioMonthlySavingsMinor: 42000, improvementMonthlyMinor: 2000 },
       simulation: { warnings: [] },
     } } });
   });
@@ -48,16 +48,25 @@ test('reuses local diagnosis and only simulates the explicitly selected flexible
   await percent.fill('101');
   await expect(panel.getByRole('button', { name: 'Simular ajuste' })).toBeDisabled();
   await percent.fill('15');
-  await panel.getByRole('button', { name: 'Simular ajuste' }).click();
-  await expect(panel.getByRole('heading', { name: 'Ahorro neto mensual antes y después' })).toBeVisible();
-  await expect(panel).toContainText('420,00');
+  const simulate = panel.getByRole('button', { name: 'Simular ajuste' });
+  await simulate.press('Enter');
+  const result = panel.getByRole('region', { name: 'Ahorro neto mensual antes y después' });
+  await expect(result).toBeVisible();
+  await expect(simulate).toBeFocused();
+  await expect(result).toContainText('Hipótesis solicitada: reducir un 15 % el gasto en Ocio');
+  await expect(result).not.toContainText('10 %');
+  await expect(result).toContainText('Cuentas de la base simulada');
+  await expect(result.locator('time[datetime="2026-09-01"]')).toBeVisible();
+  await expect(result.locator('time[datetime="2027-02-28"]')).toBeVisible();
+  await expect(result).toContainText('420,00');
+  await expect(result).toContainText('No reserva dinero ni modifica tu presupuesto.');
   for (const theme of ['light', 'dark']) {
     await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   }
+  await percent.fill('20');
+  await expect(result).toHaveCount(0);
   expect(calls).toEqual(['GET /api/v1/budget-improvements', 'POST /api/v1/budget-improvements/simulate']);
-  await options.selectOption('');
-  await expect(panel.getByRole('heading', { name: 'Ahorro neto mensual antes y después' })).toHaveCount(0);
 });
 
 test('distinguishes no eligible proposals from missing conversions', async ({ page }) => {

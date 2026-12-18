@@ -52,11 +52,19 @@ function comparable(diagnosis: Diagnosis, scenario: Scenario): boolean {
     && diagnosis.accountScope.accountIds.length === ids.size && diagnosis.accountScope.accountIds.every((id) => ids.has(id));
 }
 
-function ScenarioResult({ scenario }: { scenario: Scenario }) {
-  const { comparison, baseline, simulation } = scenario;
+interface SubmittedScenario { scenario: Scenario; categoryName: string; reductionPercent: number }
+
+function ScenarioResult({ result }: { result: SubmittedScenario }) {
+  const { scenario, categoryName, reductionPercent } = result;
+  const { comparison, baseline, simulation, accountScope } = scenario;
   return (
-    <div className="assistant-spending-result">
-      <h4>Ahorro neto mensual antes y después</h4>
+    <section className="assistant-spending-result" aria-labelledby="assistant-budget-result-heading">
+      <h4 id="assistant-budget-result-heading">Ahorro neto mensual antes y después</h4>
+      <p>Hipótesis solicitada: <strong>reducir un {reductionPercent} % el gasto en {categoryName}</strong>.</p>
+      <p className="assistant-spending-scope">
+        Historial usado: del <time dateTime={baseline.startDate}>{formatCivilDate(baseline.startDate)}</time> al{' '}
+        <time dateTime={baseline.endDate}>{formatCivilDate(baseline.endDate)}</time> · {accountScope.label}.
+      </p>
       <dl className="assistant-stats">
         <div><dt>Media del historial</dt><dd>{formatMoney(comparison.baselineMonthlySavingsMinor, baseline.currency)}</dd></div>
         <div><dt>Escenario hipotético</dt><dd>{formatMoney(comparison.scenarioMonthlySavingsMinor, baseline.currency)}</dd></div>
@@ -64,7 +72,7 @@ function ScenarioResult({ scenario }: { scenario: Scenario }) {
       </dl>
       <p>La simulación mantiene el resto del gasto y los ingresos. No reserva dinero ni modifica tu presupuesto.</p>
       {simulation.warnings.length > 0 ? <details><summary>Limitaciones de la simulación</summary><ul>{simulation.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></details> : null}
-    </div>
+    </section>
   );
 }
 
@@ -91,7 +99,7 @@ export function AssistantBudgetTask() {
   const [diagnosis, setDiagnosis] = useState<Diagnosis | null>(null);
   const [selectedId, setSelectedId] = useState('');
   const [percent, setPercent] = useState('');
-  const [result, setResult] = useState<Scenario | null>(null);
+  const [result, setResult] = useState<SubmittedScenario | null>(null);
   const [busy, setBusy] = useState<'diagnosis' | 'scenario' | null>(null);
   const [error, setError] = useState('');
   const active = useRef<AbortController | null>(null);
@@ -123,7 +131,7 @@ export function AssistantBudgetTask() {
         body: JSON.stringify({ periodMonths, reductions: [{ categoryId: selected.categoryId, reductionPercent: reduction }] }),
       });
       if (controller.signal.aborted) return;
-      if (comparable(diagnosis, data)) setResult(data);
+      if (comparable(diagnosis, data)) setResult({ scenario: data, categoryName: selected.categoryName, reductionPercent: reduction });
       else setError('El ámbito, el periodo o la cobertura ya no coinciden. Vuelve a cargar el diagnóstico.');
     } catch { if (!controller.signal.aborted) setError('La simulación no está disponible. Si cambió la clasificación, vuelve a cargar el diagnóstico.'); }
     finally { if (!controller.signal.aborted) setBusy(null); }
@@ -149,7 +157,7 @@ export function AssistantBudgetTask() {
           setPercent(proposal ? String(proposal.suggestedReductionPercent) : '');
           setResult(null); setError('');
         }} simulate={() => { void simulate(); }} /> : null}
-      {result ? <ScenarioResult scenario={result} /> : null}
+      {result ? <ScenarioResult result={result} /> : null}
     </section>
   );
 }
