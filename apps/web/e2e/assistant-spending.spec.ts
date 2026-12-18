@@ -347,3 +347,46 @@ test('ordinary navigation and invalid return months do not show a return action'
     await expect(page.locator('.assistant-spending-result')).toHaveCount(0);
   }
 });
+
+test('checks local spending signals on demand and isolates changed scopes and partial failures', async ({ page }) => {
+  await stubSummaries(page);
+  const scope = { accountIds: ['synthetic'], label: 'Cuentas sintéticas elegidas' };
+  const period = { startDate: '2027-03-01', endDate: '2027-03-12' };
+  let mode = 'ok';
+  const calls: string[] = [];
+  await page.route('**/api/v1/insights/small-expenses?*', route => {
+    calls.push(route.request().url());
+    return route.fulfill({ json: { accountScope: scope, data: { period, thresholdMajor: 5, truncatedGroupCount: 0,
+      groups: [{ accountId: 'synthetic', categoryName: 'Cafetería', currencyCode: 'USD', occurrenceCount: 3,
+        firstDate: period.startDate, lastDate: period.endDate, netObservedAmountMinor: 725, recurrence: {} }] } } });
+  });
+  await page.route('**/api/v1/intelligence/findings?*', route => {
+    calls.push(route.request().url());
+    if (mode === 'offline') return route.fulfill({ status: 503 });
+    return route.fulfill({ json: { data: { period, accountScope: scope, currency: 'EUR', warnings: [], pagination: { total: 1 },
+      findings: [{ type: 'financial-anomaly', reviewStatus: 'new', currency: 'EUR', period,
+        accountScope: mode === 'ok' ? scope : { ...scope, accountIds: ['different'] },
+        title: 'Posible duplicado sintético', explanation: 'Revisa la fecha', limitations: ['Señal provisional'] }] } } });
+  });
+  await page.goto('/assistant');
+  const guide = page.getByRole('region', { name: '¿En qué cambió mi gasto?' });
+  await guide.getByRole('button', { name: 'Comparar gasto' }).click();
+  const review = guide.getByRole('button', { name: 'Revisar pequeños cargos y anomalías' });
+  await expect(review).toBeVisible();
+  expect(calls).toEqual([]);
+  await review.click();
+  const signals = guide.getByRole('region', { name: 'Señales del mes elegido' });
+  await expect(signals).toContainText('posible recurrencia');
+  await signals.getByText('Posible duplicado sintético').click();
+  await expect(signals.getByText('Señal provisional')).toBeVisible();
+  expect(calls).toHaveLength(2);
+  for (const url of calls) expect(url).toContain('startDate=2027-03-01&endDate=2027-03-12');
+  for (mode of ['wrong-scope', 'offline']) {
+    await review.click();
+    await expect(signals).toContainText('No se pudieron verificar las anomalías');
+    await expect(signals).toContainText('Cafetería');
+    await expect(signals).not.toContainText('Posible duplicado sintético');
+  }
+  await guide.getByLabel('Mes a comparar').fill('2027-02');
+  await expect(signals).toHaveCount(0);
+});
