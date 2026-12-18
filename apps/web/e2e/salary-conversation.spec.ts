@@ -23,13 +23,16 @@ test('prepares an optional salary conversation on the device and never sends it'
   await prepare.press('Enter');
   await expect(goal).toBeFocused();
   await goal.fill('Revisar el horario y la remuneración de mi puesto');
-  await panel.getByLabel('Alternativa que aceptarías (opcional)').fill('Una nueva revisión en tres meses');
+  const alternative = panel.getByLabel('Alternativa que quieres proponer (opcional)');
+  await expect(alternative).toHaveAccessibleDescription('Se incluye en el guion y en la descarga. No escribas aquí tu mínimo privado.');
+  await alternative.fill('Una nueva revisión en tres meses');
   await prepare.press('Enter');
   const title = panel.getByRole('heading', { name: 'Guion para ensayar' });
   await expect(title).toBeFocused();
   const script = panel.getByRole('region', { name: 'Guion para ensayar' });
   await expect(script.getByText('No se han consultado. El guion no valida cifras de mercado.')).toBeVisible();
   await expect(script.locator('blockquote')).toContainText('Coordiné la entrega de ejemplo');
+  await expect(script.locator('blockquote')).toContainText('Una nueva revisión en tres meses');
   await panel.getByLabel('Tipo de conversación').selectOption('offer');
   await expect(title).toHaveCount(0);
   await prepare.press('Enter');
@@ -44,7 +47,16 @@ test('prepares an optional salary conversation on the device and never sends it'
   expect(text).toContain('Gracias por la oferta');
   expect(text).toContain('Referencias de mercado: no se han consultado.');
   expect(text).toContain('Coordiné la entrega de ejemplo');
+  expect(text).toContain('Una nueva revisión en tres meses');
   await expect(downloadButton).toBeFocused();
+  await alternative.fill('');
+  await expect(title).toHaveCount(0);
+  await prepare.press('Enter');
+  await expect(script.locator('blockquote')).not.toContainText('me gustaría valorar esta alternativa');
+  const [withoutAlternative] = await Promise.all([page.waitForEvent('download'), downloadButton.press('Enter')]);
+  const optionalText = await readFile(await withoutAlternative.path(), 'utf8');
+  expect(optionalText).not.toContain('me gustaría valorar esta alternativa');
+  expect(optionalText).not.toContain('Una nueva revisión en tres meses');
 
   expect(requests).toEqual([]);
   expect(await readStorage()).toBe(saved);

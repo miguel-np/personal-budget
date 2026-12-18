@@ -12,7 +12,7 @@ export const salaryFields = [
   { id: 'role', label: 'Puesto o función (opcional)', limit: 90 },
   { id: 'fact', label: 'Hecho que puedes explicar', limit: 300 },
   { id: 'goal', label: 'Qué quieres pedir', limit: 180 },
-  { id: 'alternative', label: 'Alternativa que aceptarías (opcional)', limit: 180 },
+  { id: 'alternative', label: 'Alternativa que quieres proponer (opcional)', limit: 180 },
 ] as const;
 export type SalaryField = typeof salaryFields[number]['id'];
 export type SalaryDraft = Record<SalaryField, string>;
