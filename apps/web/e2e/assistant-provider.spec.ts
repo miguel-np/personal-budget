@@ -31,6 +31,25 @@ test('provider selection exposes model capabilities and requires cloud confirmat
   await expect(page.getByRole('button', { name: 'Enviar consulta a OpenAI' })).toBeDisabled();
 });
 
+test('a disabled Ollama provider explains configuration instead of a connection outage', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const capabilities = { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false };
+  let submissions = 0;
+  await page.route('**/api/v1/assistant/chat', async (route) => { submissions++; await route.abort(); });
+  await page.route('**/api/v1/assistant/status', route => route.fulfill({ json: { providers: [
+    { id: 'ollama', label: 'Ollama local', status: 'disabled', configured: false, models: [], capabilities },
+  ] } }));
+  await page.goto('/assistant');
+  const composer = page.locator('.assistant-composer');
+  await composer.getByLabel('Proveedor de IA').selectOption('ollama');
+  await expect(composer.getByText('Ollama está desactivado en la configuración.', { exact: false })).toBeVisible();
+  await expect(composer.getByText(/^Ollama no está disponible/u)).toHaveCount(0);
+  await expect(composer.getByLabel('Modelo')).toBeDisabled();
+  await expect(composer.getByRole('button', { name: 'Consultar en local' })).toBeDisabled();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect(submissions).toBe(0);
+});
+
 test('text capabilities distinguish configuration, successful generation and local detection', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 });
   const capabilities = { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false };
@@ -212,6 +231,9 @@ test('rechecks Ollama without resending or losing the draft, with keyboard focus
   const retry = composer.getByRole('button', { name: 'Volver a comprobar Ollama' });
   const send = composer.getByRole('button', { name: 'Consultar en local' });
   await provider.selectOption('ollama');
+  await expect(model).toHaveValue('');
+  await expect(composer.getByText('El modelo configurado no está instalado en Ollama.', { exact: false })).toBeVisible();
+  await expect(composer.getByText(/^Ollama no está disponible/u)).toHaveCount(0);
   await model.selectOption('synthetic-local');
   await month.fill('2026-03');
   await question.fill('Borrador local sintético');
