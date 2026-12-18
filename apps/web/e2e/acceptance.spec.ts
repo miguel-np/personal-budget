@@ -44,7 +44,7 @@ test('dashboard loads synthetic finance figures and supports period changes', as
 
 test('guided periodic review can be generated, postponed, regenerated and navigated without financial writes', async ({ page, request }) => {
   await page.goto('/review');
-  await expect(page.getByRole('heading', { name: 'Revisión financiera periódica' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Revisión financiera' })).toBeVisible();
   await page.getByRole('button', { name: 'Iniciar revisión' }).click();
   await expect(page.getByRole('heading', { name: 'Qué conviene revisar' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Hay movimientos pendientes de clasificar' })).toBeVisible();

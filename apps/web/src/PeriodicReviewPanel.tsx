@@ -491,12 +491,7 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
 
   return (
     <section className="content-section periodic-review-page" aria-labelledby="periodic-review-heading">
-      <div className="section-heading">
-        <div>
-          <h2 id="periodic-review-heading">Revisión financiera periódica</h2>
-          <p className="page-subtitle">Comprueba qué cambió en una semana o un mes y decide qué revisar ahora. No modifica tus movimientos ni presupuestos en Actual.</p>
-        </div>
-      </div>
+      <h2 className="sr-only" id="periodic-review-heading">Preparación, resultados e historial</h2>
 
       <nav className="review-jump" aria-label="En esta revisión">
         <a href="#account-scope-heading" onClick={() => document.getElementById('account-scope-heading')?.focus()}>Cambiar cuentas del análisis</a>
