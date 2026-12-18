@@ -1,3 +1,5 @@
+import { formatCivilDate } from './finance-format.js';
+
 export const spendingComparisonNote = 'La diferencia compara los importes registrados. No se ajusta por el número de días.';
 
 export const evidenceMoneyLabels = {
@@ -13,12 +15,22 @@ export interface Evidence {
   period: EvidencePeriodSnapshot;
   previousPeriod?: EvidencePeriodSnapshot;
   currency: string;
+  calculatedAt?: string;
   coverage: EvidenceCoverage;
   previousCoverage?: EvidenceCoverage;
   metrics: (Partial<Record<keyof typeof evidenceMoneyLabels, number>> & { operation: string; evidenceId?: string; unavailable?: readonly string[];
     candidateCount?: number; possibleFindingCount?: number; warnings?: string[]; omitted?: number;
     categories?: { label: string; amountMinor: number; movementCategoryId?: string }[] })[];
 }
+
+export function analysisCalculationTime(value: unknown) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value)) return null;
+  const time = new Date(value);
+  if (!Number.isFinite(time.getTime()) || time.toISOString() !== value) return null;
+  return { iso: value, label: formatCivilDate(value.slice(0, 10)) + ' · ' + value.slice(11, 16) + ' UTC' };
+}
+
+export const calculationTimeHint = 'No indica cuándo se actualizaron los movimientos.';
 
 const operationLabels: Readonly<Record<string, string | undefined>> = {
   summary: 'Resumen del periodo', spending: 'Gasto neto', trend: 'Comparación de gasto', 'reduce-spending-10': 'Simulación de reducción',

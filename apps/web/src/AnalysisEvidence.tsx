@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { spendingMovementsLink } from './assistant-spending.js';
 import { AnalysisCategoryEvidence } from './AnalysisCategoryEvidence.js';
 import { formatCivilDate, formatMoney, isCivilDate } from './finance-format.js';
-import { citedAnalysisMetrics, evidenceMoneyLabels, isAnalysisEvidenceId, operationLabel, spendingComparisonNote,
+import { analysisCalculationTime, calculationTimeHint, citedAnalysisMetrics, evidenceMoneyLabels, isAnalysisEvidenceId, operationLabel, spendingComparisonNote,
   type Evidence, type EvidenceCoverage, type EvidencePeriodSnapshot } from './analysis-evidence.js';
 export type { Evidence } from './analysis-evidence.js';
 
@@ -55,10 +55,12 @@ function EvidencePeriod({ label, period, coverage, href, linkLabel, linkHint }: 
 export function AnalysisEvidence({ evidence, scope }: { evidence: Evidence; scope?: string | undefined }) {
   const { period, previousPeriod, coverage, previousCoverage } = evidence;
   const linkHint = useId();
+  const calculated = analysisCalculationTime(evidence.calculatedAt);
   const currentHref = observedPeriodHref(period, coverage);
   const previousHref = observedPeriodHref(previousPeriod, previousCoverage);
   return <section aria-label="Evidencia financiera">
     <h4>Importes calculados en este dispositivo</h4>
+    {calculated && <p>Cálculo local: <time dateTime={calculated.iso}>{calculated.label}</time>. {calculationTimeHint}</p>}
     <p>Cuentas del análisis: {scope || 'ámbito no indicado'}. Divisa: {evidence.currency}.</p>
     <EvidencePeriod label="Periodo analizado" period={period} coverage={coverage}
       href={currentHref} linkLabel="Revisar movimientos del periodo" linkHint={linkHint} />
