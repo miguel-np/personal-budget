@@ -8,6 +8,7 @@ import { BudgetImprovementPanel } from './BudgetImprovementPanel.js';
 import { DebtPlannerPanel } from './DebtPlannerPanel.js';
 import { IncomeScenarioPanel } from './IncomeScenarioPanel.js';
 import { IncomeValidationPanel } from './IncomeValidationPanel.js';
+import { SalaryConversationPanel } from './SalaryConversationPanel.js';
 import './debt-planner.css';
 
 interface Account { id: string; name: string; closed: boolean; }
@@ -248,6 +249,7 @@ export function PlanningPanel({ currency }: { currency: string }) {
         <a href="#planning-cash-flow">Flujo de caja</a>
         <a href="#planning-debts">Deudas</a>
         <a href="#planning-extra-income">Ingresos extra</a>
+        <a href="#planning-salary-prep">Conversación salarial</a>
         <a href="#planning-suggestions">Sugerencias</a>
       </nav>
       <CashFlowPanel currency={currency} />
@@ -257,6 +259,7 @@ export function PlanningPanel({ currency }: { currency: string }) {
       <div id="planning-debts" tabIndex={-1}><DebtPlannerPanel currency={currency} /></div>
       <IncomeScenarioPanel />
       <IncomeValidationPanel />
+      <SalaryConversationPanel />
 
       <article className="panel planning-panel" id="planning-suggestions" tabIndex={-1}>
         <div className="panel-heading"><div><p className="eyebrow">SUGERENCIAS</p><h3>Pagos recurrentes y categorías para revisar</h3></div></div>

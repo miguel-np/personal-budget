@@ -1,0 +1,95 @@
+import { downloadTextFile } from './export-utils.js';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { prepareSalaryConversation, salaryFields, salaryScenarios,
+  type SalaryConversation, type SalaryDraft, type SalaryField, type SalaryScenario } from './salary-conversation.js';
+
+const empty: SalaryDraft = { role: '', fact: '', goal: '', alternative: '' };
+
+export function SalaryConversationPanel() {
+  const [scenario, setScenario] = useState<SalaryScenario>('review');
+  const [draft, setDraft] = useState(empty);
+  const [invalid, setInvalid] = useState<SalaryField | null>(null);
+  const [conversation, setConversation] = useState<SalaryConversation | null>(null);
+  const [downloadError, setDownloadError] = useState(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => { if (conversation) heading.current?.focus(); }, [conversation]);
+
+  function prepare(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setDownloadError(false);
+    const result = prepareSalaryConversation(draft, scenario);
+    if ('error' in result) {
+      setInvalid(result.error);
+      setConversation(null);
+      event.currentTarget.querySelector<HTMLElement>('#salary-' + result.error)?.focus();
+      return;
+    }
+    setInvalid(null);
+    setConversation(result);
+  }
+
+  function download() {
+    if (!conversation) return;
+    setDownloadError(false);
+    try {
+      downloadTextFile('guion-conversacion-salarial.txt',
+        'Guion para ensayar\n\n' + conversation.text + '\n\nReferencias de mercado: no se han consultado.\n',
+        'text/plain;charset=utf-8');
+    } catch {
+      setDownloadError(true);
+    }
+  }
+
+  return <details className="panel income-scenario income-validation salary-prep" id="planning-salary-prep">
+    <summary>Preparar una conversación salarial</summary>
+    <p>Ordena lo que puedes contar y qué quieres pedir. El guion se prepara con tus datos, sin consultar salarios de mercado.</p>
+    <form className="form-grid" onSubmit={prepare} noValidate aria-describedby="salary-privacy">
+      <label className="field-label income-validation-long">Tipo de conversación
+        <select value={scenario} onChange={event => {
+          const selected = salaryScenarios.find(item => item.id === event.target.value);
+          if (!selected) return;
+          setScenario(selected.id);
+          setConversation(null);
+        }}>
+          {salaryScenarios.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </select>
+      </label>
+      {salaryFields.map(({ id, label, limit }) => {
+        const inputId = 'salary-' + id;
+        const required = id === 'fact' || id === 'goal';
+        return <div key={id} className="income-validation-long">
+          <label className="field-label" htmlFor={inputId}>{label}
+            <textarea id={inputId} value={draft[id]} autoComplete="off" spellCheck={false} maxLength={limit} rows={id === 'fact' ? 3 : 2}
+              required={required} aria-invalid={invalid === id || undefined} aria-describedby={invalid === id ? inputId + '-error' : undefined}
+              onChange={event => {
+                const value = event.currentTarget.value;
+                setDraft(current => ({ ...current, [id]: value }));
+                if (invalid === id) setInvalid(null);
+                setConversation(null);
+              }} />
+          </label>
+          {invalid === id && <p className="warning-text income-validation-help" id={inputId + '-error'}>
+            {id === 'fact' ? 'Añade un hecho concreto, como un logro o una responsabilidad.' : 'Escribe qué quieres pedir.'}
+          </p>}
+        </div>;
+      })}
+      <div className="income-scenario-actions">
+        <p id="salary-privacy" className="section-footnote">No usa IA ni el presupuesto. La aplicación no guarda ni envía el borrador.</p>
+        <button className="button primary" type="submit">Preparar guion</button>
+      </div>
+    </form>
+    {conversation && <section className="salary-script" aria-labelledby="salary-script-heading">
+      <h4 id="salary-script-heading" tabIndex={-1} ref={heading}>Guion para ensayar</h4>
+      <dl>
+        <div><dt>Hecho aportado</dt><dd>{conversation.values.fact}</dd></div>
+        <div><dt>Objetivo de la conversación</dt><dd>{conversation.values.goal}</dd></div>
+        <div><dt>Referencias de mercado</dt><dd>No se han consultado. El guion no valida cifras de mercado.</dd></div>
+      </dl>
+      <blockquote>{conversation.text}</blockquote>
+      <p className="section-footnote" id="salary-download-privacy">El archivo incluye lo que escribiste. La aplicación no lo comparte.</p>
+      <button className="button secondary" type="button" aria-describedby="salary-download-privacy" onClick={download}>Descargar guion (.txt)</button>
+      {downloadError && <p className="warning-text" role="alert">No se pudo iniciar la descarga. El guion sigue disponible.</p>}
+    </section>}
+  </details>;
+}
