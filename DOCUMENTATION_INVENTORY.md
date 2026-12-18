@@ -37,6 +37,7 @@ Este inventario facilita encontrar la documentación versionada. La ruta de entr
 - docs/architecture.md — componentes, límites y flujos de datos.
 - docs/external-mcp.md — integraciones externas MCP para consultas públicas desde la terminal.
 - docs/economic-data-gateway.md — procedencia, contrato y límites de las series estadísticas oficiales.
+- docs/official-source-review.md — inventario reproducible y evaluación preliminar de fuentes nacionales.
 - docs/provider-contracts.md — contratos financieros neutrales y conformidad.
 - docs/development.md — guía de desarrollo para principiantes.
 - docs/maintainability.md — presupuestos de tamaño y modularización.
