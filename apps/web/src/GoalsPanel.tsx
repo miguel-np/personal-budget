@@ -210,7 +210,7 @@ function GoalsLoadState({ error, hasData, loading, changingScope, onRetry }: {
   onRetry: () => void;
 }) {
   return <>
-    {error ? <div className="notice notice-error" role="alert"><div><strong>No se ha podido actualizar la planificación</strong><p>{error}{hasData ? ' Se conserva la última información cargada.' : ''}</p></div><button className="button secondary" type="button" onClick={onRetry}>Reintentar planificación</button></div> : null}
+    {error ? <div className="notice notice-error" role="alert"><div><strong>No se ha podido actualizar la planificación</strong><p>{error}{hasData ? ' Se conserva la última información cargada.' : ''}</p></div><button className="button secondary" type="button" onClick={() => onRetry()}>Reintentar planificación</button></div> : null}
     {changingScope ? <p className="form-alert" role="status">El ámbito ha cambiado. Actualiza los datos antes de guardar con las cuentas nuevas.</p> : null}
     {loading && !hasData ? <p className="muted-copy" role="status">Cargando objetivos y compromisos locales…</p> : null}
   </>;
@@ -242,12 +242,28 @@ function useGoalScenarioLink(data: PlanningData | undefined, { loading, loadErro
   return scenarioUnavailable;
 }
 
+type PlanningLoadTarget = 'agenda' | 'planning';
+interface PlanningQuery {
+  month: string;
+  target: PlanningLoadTarget;
+}
+
+function goalAgendaLoad(data: PlanningData | undefined, query: PlanningQuery, loadError: string, changingScope: boolean,
+  reload: (target: PlanningLoadTarget) => void) {
+  const error = data && !changingScope && query.target === 'agenda' ? loadError : '';
+  const planningError = error ? '' : loadError;
+  const items = data?.month === query.month && !changingScope && !loadError ? data.calendarItems : null;
+  const onRetry = !planningError && !changingScope ? () => reload('agenda') : undefined;
+  return { planningError, agenda: { error, items, onRetry } };
+}
+
+
 export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunction; scopeRevision: number }) {
   const [result, setResult] = useState<{ data: PlanningData; revision: number } | null>(null);
   const data = result?.data;
   const changingScope = result !== null && result.revision !== scopeRevision;
-  const [month, setMonth] = useState(monthNow);
-  const [reloadKey, setReloadKey] = useState(0);
+  const [query, setQuery] = useState<PlanningQuery>(() => ({ month: monthNow(), target: 'planning' }));
+  const { month } = query;
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const mutationBlocked = busy || changingScope;
@@ -266,9 +282,10 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
+    setLoadError('');
     void (async () => {
       try {
-        const response = await fetch('/api/v1/planning?month=' + encodeURIComponent(month), {
+        const response = await fetch('/api/v1/planning?month=' + encodeURIComponent(query.month), {
           signal: controller.signal, headers: { Accept: 'application/json' },
         });
         const payload = await response.json() as ApiPayload<PlanningData>;
@@ -283,9 +300,10 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
       }
     })();
     return () => controller.abort();
-  }, [month, reloadKey, scopeRevision]);
+  }, [query, scopeRevision]);
 
   const scenarioUnavailable = useGoalScenarioLink(data, { loading, loadError, changingScope });
+  const { planningError, agenda } = goalAgendaLoad(data, query, loadError, changingScope, reload);
 
   const shownGoals = (data?.goals ?? []).filter((goal) => goalFilter === 'all' || goal.status === goalFilter);
   const goalError = errorTarget === 'goal' ? error : '';
@@ -296,12 +314,13 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(value) || value === month) return;
     setLoading(true);
     setLoadError('');
-    setMonth(value);
+    setQuery({ month: value, target: 'agenda' });
   }
 
-  function reload() {
+  function reload(target: PlanningLoadTarget = 'planning') {
+    setLoading(true);
     setLoadError('');
-    setReloadKey((value) => value + 1);
+    setQuery((previous) => ({ ...previous, target }));
   }
 
   async function runMutation(url: string, method: string, body: unknown, success: string, target: typeof errorTarget = 'page'): Promise<boolean> {
@@ -311,7 +330,7 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
     try {
       await apiRequest<unknown>(url, { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
       setNotice(success);
-      setReloadKey((value) => value + 1);
+      reload();
       return true;
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'La operación no se pudo completar.');
@@ -451,7 +470,7 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
         <a href="#commitment-list-heading" onClick={() => document.getElementById('commitment-list-heading')?.focus()}>Compromisos</a>
         <a href="#agenda-heading" onClick={() => document.getElementById('agenda-heading')?.focus()}>Agenda</a>
       </nav> : null}
-      <GoalsLoadState error={loadError} hasData={Boolean(data)} loading={loading} changingScope={changingScope} onRetry={reload} />
+      <GoalsLoadState error={planningError} hasData={Boolean(data)} loading={loading} changingScope={changingScope} onRetry={reload} />
       {error && errorTarget === 'page' ? <p className="form-alert error" role="alert">{error}</p> : null}
       {notice ? <p className="form-alert success" role="status">{notice}</p> : null}
       {data ? (
@@ -488,7 +507,7 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
             editing={Boolean(editingCommitmentId)} data={data} busy={busy} blocked={mutationBlocked}
             error={commitmentError} onSave={saveCommitment} onCancel={cancelCommitment} />
 
-          <GoalsAgenda month={month} onMonth={changeMonth} items={data.month === month && !changingScope && !loadError ? data.calendarItems : null} loading={loading} onRetry={reload} />
+          <GoalsAgenda {...agenda} month={month} onMonth={changeMonth} loading={loading} />
 
           <details className="panel planning-data-management">
             <summary>Datos locales, ámbito y copias de seguridad</summary>

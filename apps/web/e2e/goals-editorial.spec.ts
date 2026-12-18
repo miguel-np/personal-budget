@@ -63,8 +63,14 @@ test('switching months does not mislabel old entries, and the calendar scrolls l
   const request = /\/api\/v1\/planning\?month=/;
   let previousMonth = '';
   let fail = true;
+  const calls: string[] = [];
+  const writes: string[] = [];
+  page.on('request', entry => {
+    if (new URL(entry.url()).pathname.startsWith('/api/v1/planning') && entry.method() !== 'GET') writes.push(entry.method());
+  });
   await page.route(request, async (route) => {
     const month = new URL(route.request().url()).searchParams.get('month')!;
+    calls.push(month);
     if (!previousMonth) previousMonth = month;
     if (month !== previousMonth && fail) {
       await route.fulfill({ status: 503, json: { error: { message: 'Agenda no disponible.' } } });
@@ -80,16 +86,31 @@ test('switching months does not mislabel old entries, and the calendar scrolls l
     await route.fulfill({ response, json: payload });
   });
   await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await page.goto('/goals');
   const charge = page.locator('.agenda-item').filter({ hasText: 'Cargo del mes original' });
   await expect(charge).toContainText(/GBP|£/);
+  await page.getByText('Crear objetivo de ahorro', { exact: true }).press('Enter');
+  const draft = page.getByRole('textbox', { name: 'Nombre del objetivo' });
+  await draft.fill('Borrador conservado');
   const targetMonth = (previousMonth === '2030-10' ? '2030-11' : '2030-10');
-  await page.locator('input[type="month"]').fill(targetMonth);
-  await expect(page.getByRole('button', { name: 'Reintentar agenda' })).toBeVisible();
+  const agenda = page.getByRole('region', { name: 'Compromisos y próximos movimientos' });
+  const monthInput = agenda.getByLabel('Mes', { exact: true });
+  await monthInput.fill(targetMonth);
+  const retry = agenda.getByRole('button', { name: 'Reintentar agenda' });
+  await expect(retry).toBeVisible();
+  await expect(agenda.getByRole('alert')).toContainText('Agenda no disponible.');
+  await expect(page.getByRole('button', { name: 'Reintentar planificación' })).toHaveCount(0);
   await expect(charge).toHaveCount(0);
+  await expect(monthInput).toBeFocused();
+  expect(calls).toEqual([previousMonth, targetMonth]);
   fail = false;
-  await page.getByRole('button', { name: 'Reintentar agenda' }).click();
+  await retry.press('Enter');
   await expect(page.getByText('Cargo del mes elegido')).toBeVisible();
+  await expect(agenda.getByRole('heading', { name: 'Compromisos y próximos movimientos' })).toBeFocused();
+  await expect(draft).toHaveValue('Borrador conservado');
+  expect(calls).toEqual([previousMonth, targetMonth, targetMonth]);
+  expect(writes).toEqual([]);
   await page.getByRole('button', { name: 'Calendario mensual' }).click();
   const calendar = page.getByRole('region', { name: /^Calendario de/ });
   await expect(calendar).toContainText('Cargo del mes elegido');
@@ -97,4 +118,40 @@ test('switching months does not mislabel old entries, and the calendar scrolls l
   await expect(calendar).toBeFocused();
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   expect(await calendar.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+});
+
+
+test('keeps the general retry for initial and changed account scope failures', async ({ page }) => {
+  let fail = true;
+  await page.route(/\/api\/v1\/planning\?month=/, route => fail
+    ? route.fulfill({ status: 503, json: { error: { message: 'Planificación sintética no disponible.' } } })
+    : route.continue());
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/goals');
+  const retry = page.getByRole('button', { name: 'Reintentar planificación' });
+  const agendaRetry = page.getByRole('button', { name: 'Reintentar agenda' });
+  await expect(retry).toBeVisible();
+  await expect(agendaRetry).toHaveCount(0);
+  fail = false;
+  await retry.press('Enter');
+  const agenda = page.getByRole('region', { name: 'Compromisos y próximos movimientos' });
+  await expect(agenda).toBeVisible();
+  await expect(retry).toHaveCount(0);
+
+  const month = agenda.getByLabel('Mes', { exact: true });
+  await month.fill('2030-10');
+  await expect(agenda.getByRole('heading', { name: 'octubre de 2030' })).toBeVisible();
+  await expect(agenda.getByLabel('Elementos de agenda para octubre de 2030')).toBeVisible();
+  fail = true;
+  await page.getByLabel('Seleccionar cuentas').check();
+  await page.getByRole('group', { name: 'Cuentas seleccionadas para análisis' }).getByRole('checkbox', { name: 'Cuenta sintética secundaria' }).check();
+  await page.getByRole('button', { name: 'Guardar ámbito' }).click();
+  await expect(retry).toBeVisible();
+  await expect(agendaRetry).toHaveCount(0);
+  await expect(agenda.getByLabel('Elementos de agenda para octubre de 2030')).toHaveCount(0);
+  await expect(page.getByText('El ámbito ha cambiado.', { exact: false })).toBeVisible();
+  fail = false;
+  await retry.press('Enter');
+  await expect(agenda.getByLabel('Elementos de agenda para octubre de 2030')).toBeVisible();
+  await expect(retry).toHaveCount(0);
 });
