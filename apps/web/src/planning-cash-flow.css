@@ -38,7 +38,7 @@
 .cash-flow-scenario input, .cash-flow-controls input { min-width: 0; }
 .planning-section-links { display: flex; flex-wrap: wrap; gap: .45rem .7rem; }
 .planning-section-links a {
-  display: inline-flex; align-items: center; min-height: 36px; padding-inline: .75rem;
+  display: inline-flex; align-items: center; min-height: var(--target-size); padding-inline: .75rem;
   color: var(--cash-ink); background: var(--cash-paper); border: 1px solid var(--cash-border);
   border-radius: 999px; font-size: .875rem; text-decoration: none;
 }
