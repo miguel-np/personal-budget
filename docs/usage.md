@@ -112,6 +112,8 @@ Para explorar un ajuste sin cambiar el presupuesto, abre **Revisar margen del pr
 
 Desde **Revisar cargos recurrentes**, abre las fechas de un patrón para consultar los movimientos de su categoría entre el primer y el último cargo observado, si están disponibles. El listado puede incluir otros movimientos de las cuentas incluidas y no filtra por comercio ni divisa. Si el último intervalo se aparta de los anteriores, el detalle lo indica: puede haber cambiado la frecuencia o faltar movimientos en el historial. También puedes abrir todos los movimientos del periodo o ir a **Ver pequeños gastos en Resumen**. Se conservan las fechas y se usan las cuentas incluidas en la configuración global vigente. En Resumen se agrupan cargos de bajo importe y se separan los reembolsos; no todos esos cargos se repiten ni se califican como innecesarios.
 
+Si la revisión local no encuentra cuentas incluidas, abre Configuración desde el aviso, incluye alguna cuenta abierta y vuelve a revisar las cuentas y fechas. La aplicación no inicia el cálculo ni vuelve a enviar el plan automáticamente.
+
 Si un plan público incluye «Referencia mensual», elige un mes natural completo y cerrado. La referencia se basa en los movimientos registrados: no es una previsión. Puedes mantener el mes en curso para las otras operaciones del plan.
 
 Desde **Planificar deudas**, abre el planificador de Planificación. Ten a mano el saldo pendiente y la divisa, el tipo nominal anual del contrato (no la TAE) y el pago mínimo mensual. Si falta un dato, consúltalo antes de simular. El enlace solo abre la sección: no registra deudas, no inicia una simulación y no realiza pagos.

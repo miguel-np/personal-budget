@@ -43,6 +43,34 @@ function CalculationMonthField({ month, max, invalid, needsClosedMonth, onChange
   </>;
 }
 
+function LocalScopeReview({ preview, showPrevious }: { preview: LocalReview | undefined; showPrevious: boolean }) {
+  if (!preview) return null;
+  const { accountScope, periods, currency } = preview;
+  if (!accountScope.accountIds.length) return <div className="assistant-scope-preview">
+    <p role="status">No hay cuentas incluidas para calcular.</p>
+    <p>Incluye al menos una cuenta abierta. Luego vuelve aquí y revisa de nuevo las cuentas y fechas.</p>
+    <a href="/settings#account-scope-heading" target="_blank" rel="noopener noreferrer">Revisar cuentas en Configuración (otra pestaña)</a>
+  </div>;
+  return <dl className="assistant-scope-preview" aria-label="Alcance del cálculo local">
+    <dt>Cuentas del análisis</dt><dd>{accountScope.mode === 'all'
+      ? accountScope.label : 'Cuentas seleccionadas: ' + accountScope.accountNames.length}</dd>
+    {accountScope.accountNames.length > 0 && <dd>
+      <ul>{accountScope.accountNames.map((name, index) => <li key={accountScope.accountIds[index]}>{name}</li>)}</ul>
+    </dd>}
+    <dt>Divisa</dt><dd>{currency}</dd>
+    <dt>Periodo local</dt><dd>{formatCivilDate(periods.current.startDate)} a {formatCivilDate(periods.current.endDate)}</dd>
+    {showPrevious && <>
+      <dt>Periodo anterior</dt><dd>{formatCivilDate(periods.previous.startDate)} a {formatCivilDate(periods.previous.endDate)}</dd>
+    </>}
+  </dl>;
+}
+
+function actionLabel(hasPlan: boolean, localReady: boolean, emptyScope: boolean, hasPublicPreview: boolean) {
+  if (!hasPlan) return hasPublicPreview ? 'Confirmar y enviar a OpenAI' : 'Ver contenido antes de enviar';
+  if (localReady) return 'Confirmar y calcular en local';
+  return emptyScope ? 'Volver a revisar cuentas y fechas' : 'Revisar cuentas y fechas';
+}
+
 export function HybridAnalysis({ model }: { model: string }) {
   const [goal, setGoal] = useState('spending');
   const [month, setMonth] = useState(localToday().slice(0, 7));
@@ -59,7 +87,9 @@ export function HybridAnalysis({ model }: { model: string }) {
   const active = useRef<{ controller: AbortController; publicSend: boolean } | null>(null);
   useEffect(() => () => active.current?.controller.abort(), []);
   const today = localToday();
-  const periods = calculationPeriods(month, today, plan, localPreview);
+  const review = localPreview?.accountScope.accountIds.length ? localPreview : undefined;
+  const emptyScope = Boolean(localPreview && !review);
+  const periods = calculationPeriods(month, today, plan, review);
   const maxMonth = today.slice(0, 7);
   const needsClosedMonth = referenceNeedsClosedMonth(plan, periods, month, today);
   const showPublicPreview = !plan && Boolean(preview);
@@ -72,8 +102,8 @@ export function HybridAnalysis({ model }: { model: string }) {
 
   function requestBody(publicSend: boolean) {
     return plan && periods ? {
-      plan, confirmed: Boolean(localPreview), ...periods.current,
-      ...(localPreview ? { revision: localPreview.revision } : {}),
+      plan, confirmed: Boolean(review), ...periods.current,
+      ...(review ? { revision: review.revision } : {}),
       previousStartDate: periods.previous.startDate, previousEndDate: periods.previous.endDate,
     } : { provider: 'openai', model, goal, confirmed: publicSend,
       ...(preview ? { confirmationId: preview.confirmationId } : {}) };
@@ -84,7 +114,10 @@ export function HybridAnalysis({ model }: { model: string }) {
       setPreview({ body: JSON.stringify(payload.preview, null, 2), confirmationId: payload.confirmationId });
     }
     if (payload.plan) setPlan(payload.plan);
-    if (payload.localPreview && requestedPeriods) setLocalPreview({ ...payload.localPreview, periods: requestedPeriods });
+    if (payload.localPreview && requestedPeriods) {
+      setLocalPreview({ ...payload.localPreview, periods: requestedPeriods });
+      setResult(undefined);
+    }
     if (payload.data) {
       setResult(payload.data);
       setLocalPreview(undefined);
@@ -174,25 +207,14 @@ export function HybridAnalysis({ model }: { model: string }) {
         <CalculationMonthField month={month} max={maxMonth} invalid={!periods} needsClosedMonth={needsClosedMonth} onChange={value => {
           setMonth(value); setLocalPreview(undefined); setResult(undefined); setError(''); setNotice('');
         }} />
-        {localPreview && periods && <dl className="assistant-scope-preview" aria-label="Alcance del cálculo local">
-          <dt>Cuentas del análisis</dt><dd>{localPreview.accountScope.mode === 'all'
-            ? localPreview.accountScope.label : 'Cuentas seleccionadas: ' + localPreview.accountScope.accountNames.length}</dd>
-          {localPreview.accountScope.accountNames.length > 0 && <dd>
-            <ul>{localPreview.accountScope.accountNames.map((name, index) => <li key={localPreview.accountScope.accountIds[index]}>{name}</li>)}</ul>
-          </dd>}
-          <dt>Divisa</dt><dd>{localPreview.currency}</dd>
-          <dt>Periodo local</dt><dd>{formatCivilDate(periods.current.startDate)} a {formatCivilDate(periods.current.endDate)}</dd>
-          {plan.operations.includes('trend') && <>
-            <dt>Periodo anterior</dt><dd>{formatCivilDate(periods.previous.startDate)} a {formatCivilDate(periods.previous.endDate)}</dd>
-          </>}
-        </dl>}
+        <LocalScopeReview preview={localPreview} showPrevious={plan.operations.includes('trend')} />
       </>}
       {showPublicPreview && <p id={costNoticeId} className="section-footnote">
         Pedir el plan puede generar un coste de uso de la API de OpenAI. El cálculo con tus datos se realiza después, en local y por separado.
       </p>}
       <button ref={submitButton} type="button" className="button" aria-describedby={showPublicPreview ? costNoticeId : undefined}
         disabled={Boolean(plan && !periods)} onClick={() => void submit()}>
-        {plan ? localPreview ? 'Confirmar y calcular en local' : 'Revisar cuentas y fechas' : preview ? 'Confirmar y enviar a OpenAI' : 'Ver contenido antes de enviar'}
+        {actionLabel(Boolean(plan), Boolean(review), emptyScope, showPublicPreview)}
       </button>
     </fieldset>
     {busy && <button type="button" className="button" onClick={cancel}>Cancelar operación</button>}
