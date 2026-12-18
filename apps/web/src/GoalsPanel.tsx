@@ -220,21 +220,25 @@ function useGoalScenarioLink(data: PlanningData | undefined, { loading, loadErro
   loading: boolean; loadError: string; changingScope: boolean;
 }): boolean {
   const [requestedScenario] = useState(() => linkedGoalScenarioId(window.location.hash));
-  const focusedScenario = useRef(false);
+  const handledScenario = useRef(false);
   const scenarioReady = Boolean(requestedScenario && data && !loading && !loadError && !changingScope);
   const linkedScenario = scenarioReady && data ? data.goals.find((goal) =>
     goal.id === requestedScenario && comparableGoalProjection(goal, data.currency))?.id ?? null : null;
   const scenarioUnavailable = scenarioReady && !linkedScenario;
   useEffect(() => {
-    if (!scenarioReady || focusedScenario.current) return;
+    if (!scenarioReady || handledScenario.current) return;
     const target = document.getElementById(linkedScenario ? goalScenarioHeadingId(linkedScenario) : 'goal-scenario-unavailable');
     if (!target) return;
+    handledScenario.current = true;
+    // Do not jump after the user has started navigating during the local read.
+    const active = document.activeElement;
+    if (linkedGoalScenarioId(window.location.hash) !== requestedScenario ||
+        (active !== document.body && active !== target)) return;
     const details = target.closest('details.goal-projection-details');
     if (details instanceof HTMLDetailsElement) details.open = true;
-    focusedScenario.current = true;
     target.focus({ preventScroll: true });
     target.scrollIntoView({ block: 'start', behavior: 'instant' });
-  }, [linkedScenario, scenarioReady]);
+  }, [linkedScenario, requestedScenario, scenarioReady]);
   return scenarioUnavailable;
 }
 
