@@ -71,6 +71,8 @@ En la exportación:
 - XLSX: genera un libro de Excel con hojas de resumen y categorías; el anexo de movimientos es opcional cuando está disponible.
 - CSV/JSON: sirven para consultar o procesar los datos exportados.
 
+Mientras se prepara el anexo de movimientos para PDF o Excel, puedes pulsar «Cancelar». Si sales de Informes o cambias el periodo o las cuentas, se cancela la preparación y no se crea el archivo.
+
 Un informe exportado no es un backup restaurable.
 
 ### 6. Planificación: revisa candidatos y simulaciones
