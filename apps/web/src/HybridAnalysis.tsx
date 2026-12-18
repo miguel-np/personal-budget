@@ -7,7 +7,14 @@ const labels = {
   categories: 'Categorías', recurring: 'Recurrencias', alerts: 'Indicios de cargos repetidos', 'cash-flow': 'Referencia mensual (no es una previsión)',
   spending: 'Gastos', trend: 'Variación del gasto', 'reduce-spending-10': 'Reducir el gasto un 10 %', summary: 'Resumen',
 };
+const publicGoals = [
+  { id: 'spending', label: 'Gastos' },
+  { id: 'trend', label: 'Tendencia' },
+  { id: 'reduce-spending-10', label: 'Simular un recorte del 10 %' },
+] as const;
+type PublicGoal = typeof publicGoals[number]['id'];
 interface Recipe { version: 1; operations: (keyof typeof labels)[] }
+interface ChosenPlan { recipe: Recipe; origin: 'openai' | 'local' }
 interface Scope { label: string; mode: 'all' | 'selected'; accountNames: string[]; accountIds: string[] }
 type CalculationPeriods = NonNullable<ReturnType<typeof spendingPeriods>>;
 interface LocalPreview { accountScope: Scope; currency: string; revision: string }
@@ -65,6 +72,10 @@ function LocalScopeReview({ preview, showPrevious }: { preview: LocalReview | un
   </dl>;
 }
 
+function planOriginLabel(origin: ChosenPlan['origin'] | undefined) {
+  return origin === 'local' ? 'Plantilla de Personal Budget' : 'Operaciones propuestas por OpenAI';
+}
+
 function actionLabel(hasPlan: boolean, localReady: boolean, emptyScope: boolean, hasPublicPreview: boolean) {
   if (!hasPlan) return hasPublicPreview ? 'Confirmar y enviar a OpenAI' : 'Ver contenido antes de enviar';
   if (localReady) return 'Confirmar y calcular en local';
@@ -80,11 +91,20 @@ function BeforePublicScopeNotice({ id }: { id: string }) {
   </div>;
 }
 
+function publicActionHints(hasPlan: boolean, hasPreview: boolean, noSavedAccounts: boolean, scopeId: string, costId: string) {
+  const showPublicPreview = !hasPlan && hasPreview;
+  const showScopeNotice = !hasPlan && noSavedAccounts;
+  return { showPublicPreview, showScopeNotice,
+    actionDescription: [showScopeNotice && scopeId, showPublicPreview && costId].filter(Boolean).join(' ') };
+}
+
 export function HybridAnalysis({ model, noSavedAccounts }: { model: string; noSavedAccounts: boolean }) {
-  const [goal, setGoal] = useState('spending');
+  const [goal, setGoal] = useState<PublicGoal>('spending');
   const [month, setMonth] = useState(localToday().slice(0, 7));
   const [preview, setPreview] = useState<PublicPreview>();
-  const [plan, setPlan] = useState<Recipe>();
+  const [chosenPlan, setChosenPlan] = useState<ChosenPlan>();
+  const [localOffer, setLocalOffer] = useState(false);
+  const plan = chosenPlan?.recipe;
   const [localPreview, setLocalPreview] = useState<LocalReview>();
   const [result, setResult] = useState<Result>();
   const [notice, setNotice] = useState('');
@@ -102,15 +122,14 @@ export function HybridAnalysis({ model, noSavedAccounts }: { model: string; noSa
   const periods = calculationPeriods(month, today, plan, review);
   const maxMonth = today.slice(0, 7);
   const needsClosedMonth = referenceNeedsClosedMonth(plan, periods, month, today);
-  const showPublicPreview = !plan && Boolean(preview);
-  const showScopeNotice = !plan && noSavedAccounts;
-  const actionDescription = [showScopeNotice && scopeNoticeId, showPublicPreview && costNoticeId].filter(Boolean).join(' ');
+  const { showPublicPreview, showScopeNotice, actionDescription } =
+    publicActionHints(Boolean(plan), Boolean(preview), noSavedAccounts, scopeNoticeId, costNoticeId);
   useEffect(() => {
     if (!busy && restoreFocus.current) {
       restoreFocus.current = false;
       submitButton.current?.focus();
     }
-  }, [busy]);
+  }, [busy, chosenPlan]);
 
   function requestBody(publicSend: boolean) {
     return plan && periods ? {
@@ -125,7 +144,7 @@ export function HybridAnalysis({ model, noSavedAccounts }: { model: string; noSa
     if (acceptPreview && payload.preview && typeof payload.confirmationId === 'string') {
       setPreview({ body: JSON.stringify(payload.preview, null, 2), confirmationId: payload.confirmationId });
     }
-    if (payload.plan) setPlan(payload.plan);
+    if (payload.plan) setChosenPlan({ recipe: payload.plan, origin: 'openai' });
     if (payload.localPreview && requestedPeriods) {
       setLocalPreview({ ...payload.localPreview, periods: requestedPeriods });
       setResult(undefined);
@@ -151,6 +170,28 @@ export function HybridAnalysis({ model, noSavedAccounts }: { model: string; noSa
     return false;
   }
 
+  function useLocalTemplate() {
+    setChosenPlan({ recipe: { version: 1, operations: [goal] }, origin: 'local' });
+    setLocalOffer(false);
+    setError('');
+    restoreFocus.current = true;
+  }
+
+  function changeGoal(value: string) {
+    const next = publicGoals.find(option => option.id === value);
+    if (!next) return;
+    setGoal(next.id); setPreview(undefined); setChosenPlan(undefined); setResult(undefined);
+    setLocalPreview(undefined); setLocalOffer(false); setNotice(''); setError('');
+  }
+
+  function handleResponseStatus(status: number, publicSend: boolean): boolean {
+    if (status === 409) return handleConflict(publicSend);
+    if (status !== 422 || !publicSend) return false;
+    setError('OpenAI no devolvió un plan que se pueda aplicar. Puedes usar una plantilla local o revisar el contenido antes de volver a enviarlo.');
+    setLocalOffer(true);
+    return true;
+  }
+
   async function submit() {
     if (active.current || (plan && !periods)) return;
     const controller = new AbortController();
@@ -160,14 +201,14 @@ export function HybridAnalysis({ model, noSavedAccounts }: { model: string; noSa
     setBusy(true);
     setError('');
     setNotice('');
+    setLocalOffer(false);
     try {
       const response = await fetch('/api/v1/assistant/' + (plan ? 'apply-plan' : 'plan'), {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify(requestBody(publicSend)), signal: controller.signal,
       });
-      if (response.status === 409 && !controller.signal.aborted) {
-        if (handleConflict(publicSend)) return;
-      }
+      if (controller.signal.aborted) return;
+      if (handleResponseStatus(response.status, publicSend)) return;
       if (!response.ok) throw new Error();
       const payload = await response.json() as Reply;
       if (controller.signal.aborted) return;
@@ -203,18 +244,14 @@ export function HybridAnalysis({ model, noSavedAccounts }: { model: string; noSa
     <fieldset disabled={busy}>
       <legend>Objetivo público para {model}</legend>
       <label>Operación de interés
-        <select value={goal} onChange={event => {
-          setGoal(event.target.value); setPreview(undefined); setPlan(undefined); setResult(undefined);
-          setLocalPreview(undefined); setNotice(''); setError('');
-        }}>
-          <option value="spending">Gastos</option><option value="trend">Tendencia</option>
-          <option value="reduce-spending-10">Simular un recorte del 10 %</option>
+        <select value={goal} onChange={event => changeGoal(event.target.value)}>
+          {publicGoals.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
         </select>
       </label>
       {showPublicPreview && <><p>Contenido para https://api.openai.com/v1/responses</p>
         <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{preview?.body}</pre></>}
       {plan && <>
-        <p>Operaciones propuestas por OpenAI</p>
+        <p>{planOriginLabel(chosenPlan?.origin)}</p>
         <ul>{plan.operations.map(id => <li key={id}>{labels[id]}</li>)}</ul>
         <CalculationMonthField month={month} max={maxMonth} invalid={!periods} needsClosedMonth={needsClosedMonth} onChange={value => {
           setMonth(value); setLocalPreview(undefined); setResult(undefined); setError(''); setNotice('');
@@ -229,6 +266,10 @@ export function HybridAnalysis({ model, noSavedAccounts }: { model: string; noSa
         disabled={Boolean(plan && !periods)} onClick={() => void submit()}>
         {actionLabel(Boolean(plan), Boolean(review), emptyScope, showPublicPreview)}
       </button>
+      {localOffer && <div>
+        <p className="section-footnote">La plantilla no vuelve a enviar nada. Antes de calcular, podrás revisar las cuentas, las fechas y la divisa.</p>
+        <button type="button" className="button secondary" onClick={useLocalTemplate}>Usar una plantilla local</button>
+      </div>}
     </fieldset>
     {busy && <button type="button" className="button" onClick={cancel}>Cancelar operación</button>}
     <p role="status">{busy ? 'Operación en curso.' : notice}</p>
