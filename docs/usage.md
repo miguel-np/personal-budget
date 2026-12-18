@@ -106,7 +106,7 @@ En **Patrimonio y documentos**, registra activos, pasivos, valoraciones y justif
 
 ### 9. Asistente e integraciones opcionales
 
-En **Revisar objetivo**, elige un objetivo activo y abre **Comparar otro escenario** para probar una aportación distinta en ese mismo objetivo. Abrir el enlace no calcula ni guarda cambios. Si el objetivo ya no está disponible para las cuentas o la divisa actuales, volverás a la lista de objetivos.
+En **Revisar objetivo**, el selector muestra objetivos activos con una estimación para las cuentas y la divisa actuales. Usa **Revisar todos los objetivos** para ir a la lista completa. Elige un objetivo y abre **Comparar otro escenario** para probar una aportación distinta en ese mismo objetivo. Abrir el enlace no calcula ni guarda cambios. Si el objetivo ya no está disponible para las cuentas o la divisa actuales, volverás a la lista de objetivos.
 
 Para explorar un ajuste sin cambiar el presupuesto, abre **Revisar margen del presupuesto**. El diagnóstico usa seis meses completos y solo propone categorías que hayas marcado como flexibles o revisables en Planificación. Puedes abrir los movimientos de la categoría durante el periodo del diagnóstico. El listado usa las cuentas y la divisa vigentes y puede incluir operaciones que no cuentan en la media. Para explorar la propuesta, ajusta el porcentaje y compara el ahorro mensual observado con el escenario. No se guarda ni se aplica ningún cambio. Si faltan conversiones, abre «Revisar divisas y conversiones». Completa solo las divisas o los tipos de cambio que conozcas y vuelve a cargar el diagnóstico.
 
