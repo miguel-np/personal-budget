@@ -48,7 +48,7 @@ La [pieza interna de permiso de lectura](../../services/api/src/local-analysis-p
 - Al ejecutar un plan público se revisan las cuentas, el periodo y la divisa antes de calcular. Si cambian las condiciones revisadas, se vuelve a pedir la confirmación local. Para calcular no se consulta a OpenAI ni a Ollama.
 - La vista de los importes, el CSV y la impresión parten de evidencia calculada. La descarga o impresión requiere una acción del usuario; la aplicación no envía esos archivos. No se guardan automáticamente los resultados.
 
-Quedan por completar el inventario general de operaciones y mediciones, la revocación en las demás modalidades y la evaluación aislada de posibles detectores adicionales.
+Quedan por completar el inventario general de operaciones y mediciones y la revocación en las demás modalidades. La evaluación aislada de Presidio se documenta más adelante.
 
 ## Riesgos y límites
 

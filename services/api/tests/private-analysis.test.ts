@@ -65,3 +65,17 @@ it('blocks concurrent operations and discards an outstanding read after revocati
   finish('private-marker');
   await expect(first).rejects.toThrow();
 });
+
+it.each(['budgetKey', 'modelId', 'scopeRevision'] as const)('discards an in-flight turn when %s changes', async key => {
+  const current = { ...scope };
+  const run = privateAnalysis(() => current, ['summary'], new AbortController().signal);
+  const generateText = vi.fn(async () => {
+    current[key] = 'changed';
+    return { provider: 'ollama', model: 'demo', text: 'private-marker' };
+  });
+  const provider = { id: 'ollama', generateText } as unknown as AiProviderAdapter;
+  await expect(run.turn(provider, 'gastos', 'plan')).rejects.toThrow();
+  current[key] = scope[key];
+  await expect(run.turn(provider, 'gastos', 'plan')).rejects.toThrow();
+  expect(generateText).toHaveBeenCalledTimes(1);
+});
