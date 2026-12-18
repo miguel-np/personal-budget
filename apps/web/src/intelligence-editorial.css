@@ -68,7 +68,7 @@
 .intelligence-anomaly-types .field-label { display: flex; align-items: center; gap: .5rem; min-height: var(--target-size); }
 .intelligence-anomaly-types input[type="checkbox"] { flex: 0 0 18px; width: 18px; height: 18px; min-height: 18px; padding: 0; margin: 0; accent-color: var(--accent); }
 .intelligence-results-title { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
-.intelligence-results-title h3 { margin: 0; scroll-margin-block-start: 1rem; }
+.intelligence-results-title h2 { margin: 0; scroll-margin-block-start: 1rem; }
 .intelligence-list { display: grid; gap: .85rem; }
 .intelligence-list:empty { display: none; }
 :is(.intelligence-page, .periodic-review-page) .intelligence-card,
@@ -81,7 +81,7 @@
   padding: 1.1rem;
 }
 .intelligence-card-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: .5rem 1rem; }
-.intelligence-card-heading h4 { margin: 0 0 .55rem; font-size: 1.12rem; line-height: 1.35; }
+.intelligence-card-heading :is(h3, h4) { margin: 0 0 .55rem; font-size: 1.12rem; line-height: 1.35; }
 .intelligence-badges { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
 .intelligence-badges span, .intelligence-review-state {
   color: var(--signal-muted);
