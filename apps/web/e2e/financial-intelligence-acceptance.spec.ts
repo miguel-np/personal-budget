@@ -5,7 +5,7 @@ test.beforeEach(async ({ request }) => { await request.post(fixtureApi + '/__tes
 
 test('financial intelligence exposes evidence and persists review state without local AI', async ({ page }) => {
   await page.goto('/intelligence');
-  await expect(page.getByRole('heading', { name: 'Centro de inteligencia financiera' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Hallazgos', level: 2 })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Sección no encontrada' })).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Hay movimientos pendientes de clasificar' })).toBeVisible();
   const finding = page.locator('.intelligence-card').filter({ hasText: 'Hay movimientos pendientes de clasificar' });
