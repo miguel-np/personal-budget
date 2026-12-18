@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { AnalysisEvidence, type Evidence } from './AnalysisEvidence.js';
 import { formatCivilDate } from './finance-format.js';
 import { localToday, spendingPeriods } from './assistant-spending.js';
@@ -22,12 +22,14 @@ export function HybridAnalysis({ model }: { model: string }) {
   const [result, setResult] = useState<Result>();
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const costNoticeId = useId();
   const submitButton = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
   const [busy, setBusy] = useState(false);
-  const active = useRef<AbortController | null>(null);
-  useEffect(() => () => active.current?.abort(), []);
+  const active = useRef<{ controller: AbortController; publicSend: boolean } | null>(null);
+  useEffect(() => () => active.current?.controller.abort(), []);
   const periods = spendingPeriods(month, localToday());
+  const showPublicPreview = !plan && Boolean(preview);
   useEffect(() => {
     if (!busy && restoreFocus.current) {
       restoreFocus.current = false;
@@ -35,22 +37,38 @@ export function HybridAnalysis({ model }: { model: string }) {
     }
   }, [busy]);
 
+  function requestBody(publicSend: boolean) {
+    return plan && periods ? {
+      plan, confirmed: Boolean(localPreview), ...periods.current,
+      ...(localPreview ? { revision: localPreview.revision } : {}),
+      previousStartDate: periods.previous.startDate, previousEndDate: periods.previous.endDate,
+    } : { provider: 'openai', model, goal, confirmed: publicSend };
+  }
+
+  function applyReply(payload: Reply, acceptPreview: boolean) {
+    if (acceptPreview && payload.preview) setPreview(JSON.stringify(payload.preview, null, 2));
+    if (payload.plan) setPlan(payload.plan);
+    if (payload.localPreview) setLocalPreview(payload.localPreview);
+    if (payload.data) {
+      setResult(payload.data);
+      setLocalPreview(undefined);
+      setNotice('Cálculo local terminado.');
+    }
+  }
+
   async function submit() {
     if (active.current || (plan && !periods)) return;
     const controller = new AbortController();
-    active.current = controller;
+    const publicSend = showPublicPreview;
+    active.current = { controller, publicSend };
+    if (publicSend) setPreview('');
     setBusy(true);
     setError('');
     setNotice('');
     try {
-      const body = plan && periods ? {
-        plan, confirmed: Boolean(localPreview), ...periods.current,
-        ...(localPreview ? { revision: localPreview.revision } : {}),
-        previousStartDate: periods.previous.startDate, previousEndDate: periods.previous.endDate,
-      } : { provider: 'openai', model, goal, confirmed: Boolean(preview) };
       const response = await fetch('/api/v1/assistant/' + (plan ? 'apply-plan' : 'plan'), {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body), signal: controller.signal,
+        body: JSON.stringify(requestBody(publicSend)), signal: controller.signal,
       });
       if (response.status === 409 && plan && !controller.signal.aborted) {
         setLocalPreview(undefined);
@@ -61,33 +79,30 @@ export function HybridAnalysis({ model }: { model: string }) {
       if (!response.ok) throw new Error();
       const payload = await response.json() as Reply;
       if (controller.signal.aborted) return;
-      if (payload.preview) setPreview(JSON.stringify(payload.preview, null, 2));
-      if (payload.plan) setPlan(payload.plan);
-      if (payload.localPreview) setLocalPreview(payload.localPreview);
-      if (payload.data) {
-        setResult(payload.data);
-        setLocalPreview(undefined);
-        setNotice('Cálculo local terminado.');
-      }
+      applyReply(payload, !plan && !publicSend);
     } catch {
-      if (!controller.signal.aborted) setError('No se pudo completar la operación. Revisa la selección o el plan.');
+      if (!controller.signal.aborted) setError(publicSend
+        ? 'No se pudo obtener el plan de OpenAI. Para volver a intentarlo, revisa de nuevo el contenido.'
+        : 'No se pudo completar la operación. Revisa la selección o el plan.');
     } finally {
-      if (active.current === controller) {
+      if (active.current?.controller === controller) {
         active.current = null;
+        if (!plan) restoreFocus.current = true;
         setBusy(false);
       }
     }
   }
 
   function cancel() {
-    active.current?.abort();
+    const request = active.current;
+    request?.controller.abort();
     active.current = null;
     restoreFocus.current = true;
     setBusy(false);
     setLocalPreview(undefined);
-    setNotice(preview && !plan
+    setNotice(request?.publicSend
       ? 'Se dejó de esperar. Si ya se envió a OpenAI, no se puede retirar.'
-      : 'Operación cancelada.');
+      : plan ? 'Operación cancelada.' : 'Vista previa cancelada. No se envió nada a OpenAI.');
   }
 
   return <details className="panel assistant-hybrid">
@@ -104,7 +119,7 @@ export function HybridAnalysis({ model }: { model: string }) {
           <option value="reduce-spending-10">Simular un recorte del 10 %</option>
         </select>
       </label>
-      {preview && !plan && <><p>Contenido para https://api.openai.com/v1/responses</p>
+      {showPublicPreview && <><p>Contenido para https://api.openai.com/v1/responses</p>
         <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{preview}</pre></>}
       {plan && <>
         <p>Operaciones propuestas por OpenAI</p>
@@ -126,7 +141,11 @@ export function HybridAnalysis({ model }: { model: string }) {
           </>}
         </dl>}
       </>}
-      <button ref={submitButton} type="button" className="button" disabled={Boolean(plan && !periods)} onClick={() => void submit()}>
+      {showPublicPreview && <p id={costNoticeId} className="section-footnote">
+        Pedir el plan puede generar un coste de uso de la API de OpenAI. El cálculo con tus datos se realiza después, en local y por separado.
+      </p>}
+      <button ref={submitButton} type="button" className="button" aria-describedby={showPublicPreview ? costNoticeId : undefined}
+        disabled={Boolean(plan && !periods)} onClick={() => void submit()}>
         {plan ? localPreview ? 'Confirmar y calcular en local' : 'Revisar cuentas y fechas' : preview ? 'Confirmar y enviar a OpenAI' : 'Ver contenido antes de enviar'}
       </button>
     </fieldset>

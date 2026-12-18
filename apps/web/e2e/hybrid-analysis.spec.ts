@@ -1,15 +1,24 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
-test('confirms public planning and local calculation separately at 320px', async ({ page, request }) => {
-  await request.post('http://127.0.0.1:3000/__test__/reset');
+const model = 'public-synthetic';
+test.beforeEach(async ({ request }) => { await request.post('http://127.0.0.1:3000/__test__/reset'); });
+
+async function openHybrid(page: Page) {
   await page.setViewportSize({ width: 320, height: 900 });
   await page.clock.setFixedTime(new Date('2026-12-14T12:00:00Z'));
-  const model = 'public-synthetic';
   const capabilities = { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false };
   await page.route('**/api/v1/assistant/status', route => route.fulfill({ json: { providers: [
     { id: 'openai', label: 'OpenAI API', status: 'configured', configured: true, capabilities,
       models: [{ id: model, status: 'configured', capabilities, capabilitySupport: {} }] },
   ] } }));
+  await page.goto('/assistant');
+  await page.getByLabel('Proveedor de IA').selectOption('openai');
+  await page.getByLabel('Modelo').selectOption(model);
+  await page.getByRole('textbox', { name: 'Pregunta', exact: true }).fill('Texto privado que no se envía');
+  await page.getByText('Preparar un plan público con OpenAI y calcular en local', { exact: true }).click();
+}
+
+test('confirms public planning and local calculation separately at 320px', async ({ page }) => {
   const plan = { version: 1, operations: ['trend'] };
   const publicRequests: Record<string, unknown>[] = [];
   const localRequests: Record<string, unknown>[] = [];
@@ -34,17 +43,16 @@ test('confirms public planning and local calculation separately at 320px', async
       } } } });
     }
   });
-  await page.goto('/assistant');
-  await page.getByLabel('Proveedor de IA').selectOption('openai');
-  await page.getByLabel('Modelo').selectOption(model);
-  await page.getByRole('textbox', { name: 'Pregunta', exact: true }).fill('Texto privado que no se envía');
-  await page.getByText('Preparar un plan público con OpenAI y calcular en local', { exact: true }).click();
+  await openHybrid(page);
   await page.getByLabel('Operación de interés').selectOption('trend');
   await page.getByRole('button', { name: 'Ver contenido antes de enviar' }).press('Enter');
   await expect(page.getByText('Contenido para https://api.openai.com/v1/responses')).toBeVisible();
   expect(publicRequests).toEqual([{ provider: 'openai', model, goal: 'trend', confirmed: false }]);
   expect(localRequests).toHaveLength(0);
-  await page.getByRole('button', { name: 'Confirmar y enviar a OpenAI' }).press('Enter');
+  const send = page.getByRole('button', { name: 'Confirmar y enviar a OpenAI' });
+  await expect(send).toBeFocused();
+  await expect(send).toHaveAccessibleDescription(/puede generar un coste de uso de la API de OpenAI.*en local y por separado/u);
+  await send.press('Enter');
   await expect(page.getByText('Operaciones propuestas por OpenAI')).toBeVisible();
   expect(publicRequests).toEqual([publicRequests[0], { provider: 'openai', model, goal: 'trend', confirmed: true }]);
   expect(localRequests).toHaveLength(0);
@@ -67,5 +75,59 @@ test('confirms public planning and local calculation separately at 320px', async
   await expect(evidence).toContainText('No se ajusta por el número de días.');
   expect(localRequests[2]).toMatchObject({ confirmed: true, revision: 'a'.repeat(64), startDate: '2026-11-01' });
   expect(publicRequests).toHaveLength(2);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('cancellation and failed sends require a new explicit review before any resend', async ({ page }) => {
+  const calls: boolean[] = [];
+  let release = () => {};
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/v1/assistant/plan', async route => {
+    const { confirmed } = route.request().postDataJSON() as { confirmed: boolean };
+    calls.push(confirmed);
+    if (calls.length === 1 || calls.length === 5) await wait;
+    if (confirmed) {
+      await route.fulfill({ status: 502 }).catch(() => undefined);
+    } else {
+      await route.fulfill({ json: { preview: { model, input: 'Compare spending.' } } }).catch(() => undefined);
+    }
+  });
+  await openHybrid(page);
+  const review = page.getByRole('button', { name: 'Ver contenido antes de enviar' });
+  const send = page.getByRole('button', { name: 'Confirmar y enviar a OpenAI' });
+  const cancel = page.getByRole('button', { name: 'Cancelar operación' });
+  const status = page.getByRole('status').filter({ hasText: /cancelada|dejó de esperar/u });
+  try {
+    await review.press('Enter');
+    await expect.poll(() => calls).toEqual([false]);
+    await cancel.press('Enter');
+    await expect(status).toHaveText('Vista previa cancelada. No se envió nada a OpenAI.');
+    await expect(review).toBeFocused();
+    await expect(send).toHaveCount(0);
+
+    await review.press('Enter');
+    await send.press('Enter');
+    await expect(page.getByRole('alert').filter({ hasText: 'No se pudo obtener el plan de OpenAI' })).toContainText('revisa de nuevo el contenido');
+    await expect(review).toBeFocused();
+    await expect(send).toHaveCount(0);
+    expect(calls).toEqual([false, false, true]);
+
+    await review.press('Enter');
+    await send.press('Enter');
+    await expect.poll(() => calls).toEqual([false, false, true, false, true]);
+    await expect(send).toHaveCount(0);
+    await cancel.press('Enter');
+    await expect(status).toHaveText('Se dejó de esperar. Si ya se envió a OpenAI, no se puede retirar.');
+    await expect(review).toBeFocused();
+    await expect(send).toHaveCount(0);
+  } finally { release(); }
+
+  await review.press('Enter');
+  await expect(send).toBeFocused();
+  await expect(send).toHaveAccessibleDescription(/puede generar un coste/u);
+  expect(calls).toEqual([false, false, true, false, true, false]);
+  await page.getByLabel('Operación de interés').selectOption('trend');
+  await expect(send).toHaveCount(0);
+  expect(calls).toHaveLength(6);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
