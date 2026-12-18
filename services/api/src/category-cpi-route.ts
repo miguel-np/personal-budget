@@ -114,10 +114,10 @@ async function compareSelectedCategory(dependencies: Dependencies, gateway: Pick
   if (source.status === 'stale') return { status: 'stale-source' };
   if (source.status !== 'fresh') return { status: 'unavailable-source' };
   const expected = ineMonthlyCpi.catalogue.find(item => item.id === topicSeries[topic]);
-  if (!expected || !isDeepStrictEqual(source.series, expected) ||
-      source.request.officialDataUrl !== ineMonthlyCpi.requestUrl(expected) || source.request.lastObservations !== 36) {
-    return { status: 'not-comparable' };
-  }
+  if (!expected || !isDeepStrictEqual(source.series, expected)) return { status: 'not-comparable' };
+  const request = { officialDataUrl: ineMonthlyCpi.requestUrl(expected), lastObservations: 36 };
+  if (source.request?.officialDataUrl !== request.officialDataUrl ||
+      source.request.lastObservations !== request.lastObservations) return { status: 'not-comparable' };
   const previousIndex = meanMonthlyCpi(previous.months, source.observations);
   const currentIndex = meanMonthlyCpi(current.months, source.observations);
   if (previousIndex === null || currentIndex === null) {
@@ -130,6 +130,6 @@ async function compareSelectedCategory(dependencies: Dependencies, gateway: Pick
     status: 'ready', ...result, month, previousMonth, currency: 'EUR', category: category.name,
     comparison, previousStartMonth: previous.months[0], currentStartMonth: current.months[0],
     scopeLabel: metadata.label, previousExpenseMinor, currentExpenseMinor, previousIndex, currentIndex,
-    series: expected, request: source.request, downloadedAt: source.downloadedAt, checkedAt: source.checkedAt,
+    series: expected, request, downloadedAt: source.downloadedAt, checkedAt: source.checkedAt,
   };
 }

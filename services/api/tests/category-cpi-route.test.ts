@@ -165,17 +165,29 @@ describe('category CPI route', () => {
     }
   });
 
+  it('returns only the fixed public provenance fields', async () => {
+    const { post, sample, getSeries } = setup();
+    const request = { ...sample.request, internalMetadata: 'not for the report' };
+    getSeries.mockResolvedValue({ ...sample, request });
+    const data = (await post(options)).json().data;
+    expect(data.status).toBe('ready');
+    expect(data.request).toEqual(sample.request);
+  });
+
   it('suggests the latest earlier month with both official comparison levels without reading additional data', async () => {
     const { post, getSeries, transactionsForAccounts, sample } = setup();
-    getSeries.mockResolvedValue({ ...sample, observations: [
+    const observations = [
       ['2024-12', 80], ['2025-09', 95], ['2025-10', 100], ['2025-11', null], ['2025-12', 103],
       ['2026-09', 105], ['2026-10', 110], ['2026-11', 114], ['2026-12', 120],
-    ].map(([period, value]) => ({ period: period as string, value: value as number | null, publicationDate: null, revision: 'unknown' })) });
+    ].map(([period, value]) => ({ period: period as string, value: value as number | null, publicationDate: null, revision: 'unknown' as const }));
+    getSeries.mockResolvedValue({ ...sample, observations });
     expect((await post(options)).json().data).toEqual({ status: 'missing-source', suggestedMonth: '2026-10' });
     expect(getSeries).toHaveBeenCalledExactlyOnceWith('ine-cpi-food');
     expect(transactionsForAccounts.mock.calls.map((call) => call.slice(1, 3))).toEqual([
       ['2025-11-01', '2025-11-30'], ['2026-11-01', '2026-11-30'],
     ]);
+    getSeries.mockResolvedValue({ ...sample, observations, request: { ...sample.request, lastObservations: 12 } });
+    expect((await post(options)).json().data).toEqual({ status: 'not-comparable' });
   });
 
   it('requires 24 contiguous public levels for a twelve-month suggestion', async () => {

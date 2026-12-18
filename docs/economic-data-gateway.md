@@ -30,8 +30,6 @@ El organismo, tabla, serie, dimensiones, [metodología](https://www.ine.es/metod
 
 La ruta comprueba el descriptor completo del catálogo, el enlace de descarga y la ventana de 36 observaciones antes de calcular o sugerir un mes. Una discrepancia devuelve «Sin comparación». En «Fuente y método» se pueden revisar la clasificación, el código y el enlace reproducible. Abrir ese enlace contacta con el INE desde el navegador.
 
-La prueba opcional `PERSONAL_BUDGET_RUN_INE_ACCEPTANCE=1 npm test -- services/api/tests/category-cpi-route.test.ts` usa movimientos locales sintéticos. Solicita únicamente la serie pública de alimentación y compara el mes de hace dos meses con el del año anterior. Un fallo de red, cambio del contrato o retraso de publicación impide validar el resultado.
-
 ## Resiliencia y límites
 
 - Una instancia por backend. La caché en memoria tiene como máximo una entrada por serie/filtros fijos del catálogo; no se incluye en el backup y se reconstruye al reiniciar. Vigencia de consulta de 24 h para IPC mensual; conserva descarga y última revalidación por separado. Aprovecha ETag o Last-Modified si la fuente los facilita. Si falla la renovación, la copia tiene aviso y edad de revalidación; se descarta después de 31 días. Una descarga reciente no garantiza que la consulta ya incluya el último mes cerrado. Si falta un nivel necesario, el comparador no calcula. Si la misma ventana oficial verificada cubre íntegramente una comparación anterior, propone su último mes cerrado. Elegirlo no consulta al INE ni reutiliza el consentimiento: al autorizar otra comparación se vuelve a comprobar el historial local. No se sugiere un mes si la fuente no se pudo consultar o la copia quedó obsoleta.
