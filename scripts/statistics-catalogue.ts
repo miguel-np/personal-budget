@@ -19,7 +19,7 @@ const packages = z.object({
 });
 const tables = z.array(z.object({
   Id: z.number().int().positive(), Nombre: label, Codigo: label.optional(),
-  Periodicidad: label.optional(), UltimaModificacion: z.union([z.number(), label]).nullish(),
+  Periodicidad: z.union([label, z.object({ Nombre: label.nullish() })]).nullish(), UltimaModificacion: z.union([z.number(), label]).nullish(),
 })).max(500);
 const topics = { electricity: 'electricidad', gas: 'gas', telecom: 'telecomunicaciones', households: 'panel de hogares' };
 const selection = z.enum(['epf', 'electricity', 'gas', 'telecom', 'households']);
@@ -38,7 +38,7 @@ async function searchCnmc(topic: keyof typeof topics, fetcher: typeof fetch) {
   let total: number | undefined;
   for (let page = 0; page < 3; page++) {
     const params = new URLSearchParams({ q: topics[topic], rows: '2', start: String(page * 2), sort: 'name asc' });
-    const url = 'https://data.cnmc.es/api/3/action/package_search?' + params;
+    const url = 'https://catalogodatos.cnmc.es/api/3/action/package_search?' + params;
     const { result } = packages.parse(await read(url, fetcher));
     total ??= result.count;
     if (total !== result.count || result.results.length !== Math.min(2, total - datasets.size)) {
@@ -63,7 +63,7 @@ async function searchCnmc(topic: keyof typeof topics, fetcher: typeof fetch) {
     }
     if (datasets.size === total) break;
   }
-  return { entries, total, truncated: datasets.size !== total };
+  return { entries, returned: entries.length, total, truncated: datasets.size !== total };
 }
 
 async function searchEpf(fetcher: typeof fetch) {
@@ -71,11 +71,11 @@ async function searchEpf(fetcher: typeof fetch) {
   const data = tables.parse(await read(url, fetcher));
   if (new Set(data.map(row => row.Id)).size !== data.length) throw new Error('Repeated table');
   const entries = data.map(row => ({
-    table: row.Id, title: row.Nombre, code: row.Codigo ?? null, frequency: row.Periodicidad ?? null,
+    table: row.Id, title: row.Nombre, code: row.Codigo ?? null, frequency: typeof row.Periodicidad === 'string' ? row.Periodicidad : row.Periodicidad?.Nombre ?? null,
     metadataModified: row.UltimaModificacion ?? null, catalogueUrl: url,
     tableUrl: 'https://www.ine.es/jaxiT3/Tabla.htm?t=' + row.Id,
   }));
-  return { entries, total: entries.length, truncated: null };
+  return { entries, returned: entries.length, total: null, truncated: null };
 }
 
 export async function inspectCatalogue(input: string, fetcher: typeof fetch = fetch) {
