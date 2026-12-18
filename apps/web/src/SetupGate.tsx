@@ -3,6 +3,7 @@ import { App } from './App.js';
 import { LoadingState } from './AsyncStates.js';
 import type { ConfirmFunction } from './settings-confirmations.js';
 import './setup.css';
+import { useRootTheme } from './use-root-theme.js';
 import { SetupWizard } from './SetupWizard.js';
 import type {
   HistoryMonths, SetupAccount, SetupAppPreferences, SetupCurrencyPreferences,
@@ -61,6 +62,11 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
   const [budgetSelectionRequired, setBudgetSelectionRequired] = useState(false);
   const [budgetSelectionBusy, setBudgetSelectionBusy] = useState(false);
   const [budgetSelectionError, setBudgetSelectionError] = useState('');
+
+  const reviewMode = window.location.pathname.replace(/\/+$/, '') === '/setup';
+  const showWizard = boot !== null && (boot.appPreferences.setupCompleted === false || reviewMode);
+  const showingGate = loading || budgetSelectionRequired || Boolean(error);
+  useRootTheme(showingGate ? 'system' : showWizard ? boot?.appPreferences.theme : undefined);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -209,8 +215,6 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
   }
   if (!boot) return <App confirm={confirm} />;
 
-  const reviewMode = window.location.pathname.replace(/\/+$/, '') === '/setup';
-  const showWizard = boot.appPreferences.setupCompleted === false || reviewMode;
   return showWizard ? (
     <main className="app-shell setup-shell" id="main-content">
       <SetupWizard

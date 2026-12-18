@@ -69,6 +69,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ### Corregido
 - Configuración distingue una búsqueda pública sin comprobar de una búsqueda desactivada.
+- La configuración inicial respeta el tema del sistema o el tema guardado en el presupuesto activo.
 - Si falla un recálculo del flujo de caja, se identifica el último resultado disponible y la reserva que utilizó.
 - Mejora el contraste del indicador de conexión en el tema claro.
 - El planificador distingue un fallo al consultar las deudas de una lista vacía y permite reintentar sin salir.
