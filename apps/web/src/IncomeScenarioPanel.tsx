@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { formatMoney } from './finance-format.js';
 import { downloadTextFile } from './export-utils.js';
-import { assessmentFields, salesThresholds, exportIdeas, type Assessment, estimateExtraIncome, type IncomeDraft, type IncomeEstimate } from './income-scenario.js';
+import { assessmentFields, salesThresholds, exportIdeas, maxMonthlyHours, type Assessment, estimateExtraIncome, type IncomeDraft, type IncomeEstimate } from './income-scenario.js';
 
 const fields = [
   { id: 'price', label: 'Precio por venta (€)', inputMode: 'decimal' },
@@ -9,15 +9,17 @@ const fields = [
   { id: 'perSale', label: 'Coste por venta (€)', inputMode: 'decimal' },
   { id: 'monthly', label: 'Costes fijos al mes (€)', inputMode: 'decimal' },
   { id: 'startup', label: 'Coste inicial, una sola vez (€)', inputMode: 'decimal' },
+  { id: 'hours', label: 'Horas de dedicación en un mes típico (opcional)', inputMode: 'numeric' },
 ] as const;
 
 const ideaLimit = 5;
-const blank: IncomeDraft = { price: '', sales: '', perSale: '', monthly: '', startup: '' };
+const blank: IncomeDraft = { price: '', sales: '', perSale: '', monthly: '', startup: '', hours: '' };
 const rows = [
   { id: 'revenue', label: 'Ingresos brutos', formula: 'Precio × ventas' },
   { id: 'operatingCost', label: 'Costes recurrentes', formula: 'Coste por venta × ventas + costes fijos' },
   { id: 'operatingResult', label: 'Resultado de un mes típico', formula: 'Ingresos brutos menos costes recurrentes' },
   { id: 'firstMonthResult', label: 'Resultado del primer mes', formula: 'Resultado mensual menos coste inicial' },
+  { id: 'hourlyResult', label: 'Resultado por hora', formula: 'Resultado del mes típico dividido por tus horas de dedicación. No es un salario.' },
 ] as const;
 
 type Idea = { assessment: Assessment; id: number; name: string; draft: IncomeDraft; values: IncomeEstimate | null };
@@ -31,8 +33,9 @@ function ideaLabel(idea: Idea, index: number) {
   return name ? `Idea ${index + 1}: ${name}` : `Idea ${index + 1}`;
 }
 
-function displayEstimate(value: number | null) {
-  return value === null ? 'Faltan datos' : formatMoney(value, 'EUR');
+function displayEstimate(value: number | null, perHour = false) {
+  if (value === null) return perHour ? 'Sin estimar' : 'Faltan datos';
+  return formatMoney(value, 'EUR') + (perHour ? '/h' : '');
 }
 
 function Thresholds({ draft }: { draft: IncomeDraft }) {
@@ -63,7 +66,7 @@ function IncomeComparison({ ideas }: { ideas: readonly Idea[] }) {
         {idea.values && <Thresholds draft={idea.draft} />}
         {idea.values ? <dl>
           {rows.map(({ id, label }) => <div key={id}><dt>{label}</dt>
-            <dd>{displayEstimate(idea.values?.[id] ?? null)}</dd></div>)}
+            <dd>{displayEstimate(idea.values?.[id] ?? null, id === 'hourlyResult')}</dd></div>)}
         </dl> : <p>Aún sin estimar</p>}
       </div>)}
     </div>
@@ -79,7 +82,7 @@ function IncomeResult({ values, headingRef }: {
     <dl>
       {rows.map(({ id, label, formula }) => <div key={id}>
         <dt>{label}</dt>
-        <dd><strong>{displayEstimate(values[id])}</strong>
+        <dd><strong>{displayEstimate(values[id], id === 'hourlyResult')}</strong>
           <span>{formula}</span></dd>
       </div>)}
     </dl>
@@ -131,19 +134,25 @@ function IncomeEditor({ idea, change, nameInput }: {
       <p className="income-scenario-help" id="income-scenario-help">Deja vacío lo que no sepas. Escribe 0 solo si ese valor es realmente cero.</p>
       {fields.map(({ id, label, inputMode }) => {
         const error = invalid.includes(id);
+        const description = [id === 'hours' ? 'income-scenario-hours-help' : '',
+          error ? 'income-scenario-error-' + id : ''].filter(Boolean).join(' ');
         return <div key={id}>
           <label className="field-label">
             {label}
-            <input type="text" inputMode={inputMode} maxLength={inputMode === 'decimal' ? 10 : 6} value={draft[id]}
-              aria-invalid={error || undefined} aria-describedby={error ? 'income-scenario-error-' + id : undefined}
+            <input type="text" inputMode={inputMode} maxLength={inputMode === 'decimal' ? 10 : id === 'hours' ? 3 : 6} value={draft[id] ?? ''}
+              aria-invalid={error || undefined} aria-describedby={description || undefined}
               onChange={(event) => {
                 change({ draft: { ...draft, [id]: event.target.value }, values: null });
                 setInvalid((current) => current.filter((field) => field !== id));
               }} />
           </label>
-          {error ? <span className="warning-text" id={'income-scenario-error-' + id}>{inputMode === 'numeric'
-            ? 'Introduce un número entero de ventas, de 0 a 999999.'
-            : 'Introduce hasta siete cifras enteras y dos decimales, sin separador de miles.'}</span> : null}
+          {id === 'hours' && <p className="income-scenario-help" id="income-scenario-hours-help">
+            Incluye horas enteras de preparación, ventas, entrega y gestión. Si lo dejas vacío o pones cero, no se calcula el resultado por hora.
+          </p>}
+          {error ? <span className="warning-text" id={'income-scenario-error-' + id}>{id === 'hours'
+            ? 'Introduce horas enteras de 0 a ' + maxMonthlyHours + '.'
+            : inputMode === 'numeric' ? 'Introduce un número entero de ventas, de 0 a 999999.'
+              : 'Introduce hasta siete cifras enteras y dos decimales, sin separador de miles.'}</span> : null}
         </div>;
       })}
       <div className="income-scenario-actions">
