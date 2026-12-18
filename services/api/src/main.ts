@@ -5,6 +5,7 @@ import { ActualBudgetAdapter, createActualApiContract } from '@personal-budget/a
 import { BudgetContextManager } from './budget-context.js';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
+import { nodeRuntimeFailure } from './node-runtime.js';
 import { safeStartupFailure } from './startup-diagnostics.js';
 
 const moduleDirectory = dirname(fileURLToPath(import.meta.url));
@@ -17,6 +18,12 @@ function loadLocalEnvironment(): void {
 }
 
 async function main(): Promise<void> {
+  const blocked = nodeRuntimeFailure(process.versions.node);
+  if (blocked) {
+    process.stderr.write(blocked + '\n');
+    process.exitCode = 1;
+    return;
+  }
   loadLocalEnvironment();
   const parsedConfig = loadConfig();
   const configPaths = {

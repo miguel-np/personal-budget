@@ -4,12 +4,14 @@ interface Coverage {
   currency: string;
   transactionCount: number;
   unconvertedTransactionCount?: number;
+  accountScope?: { accountIds: readonly string[] };
 }
 
 type PeriodCoverage = 'observed' | 'no-activity' | 'missing-conversions' | 'unknown';
-type ComparisonReason = Exclude<PeriodCoverage, 'observed'> | 'different-currencies';
+type ComparisonReason = Exclude<PeriodCoverage, 'observed'> | 'different-currencies' | 'different-accounts';
 
 const explanations: Record<ComparisonReason, string> = {
+  'different-accounts': 'Los periodos usan cuentas distintas. No se calcula la variación.',
   'different-currencies': 'Los periodos usan divisas distintas. No se calcula la variación.',
   'no-activity': 'Al menos un periodo no tiene ingresos ni gastos registrados. No se calcula la variación.',
   'missing-conversions': 'Hay movimientos sin convertir. Los importes solo recogen movimientos consolidados; no se calcula la variación.',
@@ -39,11 +41,25 @@ export function hasReportedAmounts(summary: Coverage): boolean {
   return summary.transactionCount !== 0 && summary.transactionCount !== summary.unconvertedTransactionCount;
 }
 
+function differentAccounts(current: Coverage, previous: Coverage): boolean {
+  const actual = current.accountScope?.accountIds;
+  const prior = previous.accountScope?.accountIds;
+  if (!Array.isArray(actual) || !Array.isArray(prior)) return false;
+  const left = new Set(actual);
+  const right = new Set(prior);
+  return left.size !== right.size || [...left].some(id => !right.has(id));
+}
+
+export function canCompareReportMetric(comparison: ReturnType<typeof reportComparison>, isCount: boolean): boolean {
+  return comparison.reason === null || (isCount && comparison.reason !== 'different-accounts');
+}
+
 export function reportComparison(current: Coverage, previous: Coverage) {
   const sameCurrency = current.currency.trim().toUpperCase() === previous.currency.trim().toUpperCase();
   const currentCoverage = coverage(current);
   const previousCoverage = coverage(previous);
-  const reason = !sameCurrency ? 'different-currencies' as const
+  const reason = differentAccounts(current, previous) ? 'different-accounts' as const
+    : !sameCurrency ? 'different-currencies' as const
     : (['no-activity', 'missing-conversions', 'unknown'] as const).find((state) => state === currentCoverage || state === previousCoverage) ?? null;
   return {
     sameCurrency,
@@ -73,4 +89,32 @@ export function reportWarnings(
     ...(comparison.previousNote ? ['Anterior: ' + comparison.previousNote] : []),
     ...(periodNotice ? [periodNotice] : []),
   ])];
+}
+
+interface ReportMetricSummary {
+  incomeMinor: number;
+  expenseMinor: number;
+  savingsMinor: number;
+  savingsRatePercent: number | null;
+  uncategorizedOutflowMinor: number;
+  unclassifiedInflowMinor: number;
+  transactionCount: number;
+  unconvertedTransactionCount?: number;
+  excludedTransferCount: number;
+}
+
+export function reportMetrics(current: ReportMetricSummary, previous: ReportMetricSummary): readonly {
+  label: string; current: number | null; previous: number | null; unit: 'amount' | 'percent' | 'count';
+}[] {
+  return [
+    { label: 'Ingresos', current: current.incomeMinor, previous: previous.incomeMinor, unit: 'amount' },
+    { label: 'Gastos', current: current.expenseMinor, previous: previous.expenseMinor, unit: 'amount' },
+    { label: 'Ahorro neto', current: current.savingsMinor, previous: previous.savingsMinor, unit: 'amount' },
+    { label: 'Tasa de ahorro', current: current.savingsRatePercent, previous: previous.savingsRatePercent, unit: 'percent' },
+    { label: 'Gasto sin categoría', current: current.uncategorizedOutflowMinor, previous: previous.uncategorizedOutflowMinor, unit: 'amount' },
+    { label: 'Ingreso sin categoría', current: current.unclassifiedInflowMinor, previous: previous.unclassifiedInflowMinor, unit: 'amount' },
+    { label: 'Movimientos del periodo', current: current.transactionCount, previous: previous.transactionCount, unit: 'count' },
+    { label: 'Movimientos sin conversión', current: current.unconvertedTransactionCount ?? null, previous: previous.unconvertedTransactionCount ?? null, unit: 'count' },
+    { label: 'Traspasos excluidos', current: current.excludedTransferCount, previous: previous.excludedTransferCount, unit: 'count' },
+  ];
 }

@@ -6,7 +6,7 @@ import { HybridAnalysis } from './HybridAnalysis.js';
 import { consumeLocalAnalysisOption, LocalAnalysisOption, OllamaGuidance } from './AssistantLocalChat.js';
 import { AnalysisEvidence, AnswerEvidenceLinks, type Evidence } from './AnalysisEvidence.js';
 import { assistantRequestError } from './assistant-request-error.js';
-import { AvailabilityNotice, ProviderAvailability, providerIsReady } from './AssistantProviderAvailability.js';
+import { AvailabilityNotice, ProviderAvailability, providerIsReady, providerSetupMissing } from './AssistantProviderAvailability.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { formatCivilDate, formatMoney as sharedFormatMoney } from './finance-format.js';
 import { localToday, spendingPeriods } from './assistant-spending.js';
@@ -215,7 +215,8 @@ function AssistantForm(props: {
     <article className="panel assistant-panel assistant-composer">
       <h3 id="assistant-consultation" tabIndex={-1}>Preparar una consulta</h3>
       <p>Elige el proveedor y el modelo. Si uno falla, la app no envía la consulta a otro.</p>
-      <ProviderAvailability checked={props.status !== null} hasProviders={Boolean(props.status?.providers?.length)} error={props.statusError}
+      <ProviderAvailability checked={props.status !== null} setupMissing={!props.provider && providerSetupMissing(choices?.providers)}
+        localOnly={localOnly} error={props.statusError}
         localSelected={props.provider === 'ollama'} ready={props.ready} busy={props.busy} onRetry={props.onRetry} />
       <form onChange={() => setCancelled(false)} onSubmit={(event) => {
         setCancelled(false);
@@ -393,7 +394,9 @@ function AssistantResults({ answer, currency, headingRef }: { answer: AssistantR
   );
 }
 
-export function AssistantPanel({ currency, scopeRevision, scopeLabel }: { currency: string; scopeRevision: number; scopeLabel: string | undefined }) {
+export function AssistantPanel({ currency, scopeRevision, scopeLabel, noSavedAccounts }: {
+  currency: string; scopeRevision: number; scopeLabel: string | undefined; noSavedAccounts: boolean;
+}) {
   const today = localToday();
   const [month, setMonth] = useState(() => today.slice(0, 7));
   const periods = spendingPeriods(month, today);
@@ -574,7 +577,7 @@ export function AssistantPanel({ currency, scopeRevision, scopeLabel }: { curren
         onProviderChange={changeProvider} onModelChange={changeModel}
         onMonthChange={changeMonth} onQuestionChange={changeQuestion} onConfirm={setPublicDataConfirmed}
       />
-      {provider === "openai" && ready && !busy && <HybridAnalysis key={JSON.stringify([scopeRevision, model])} model={model} />}
+      {provider === "openai" && ready && !busy && <HybridAnalysis key={JSON.stringify([scopeRevision, model])} model={model} noSavedAccounts={noSavedAccounts} />}
       <AssistantResults answer={answer} currency={currency} headingRef={answerHeading} />
       <WebResearchPanel providers={status?.providers ?? []} />
     </section>

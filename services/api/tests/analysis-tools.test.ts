@@ -106,3 +106,19 @@ it('retains a real zero in a comparison and omits the pair when a period has no 
   const empty = { ...previous, transactionCount: 0 };
   expect(executeAnalysisPlan(trend, zero, empty, today).metrics).toEqual([{ operation: 'trend', unavailable: ['missing-comparison'] }]);
 });
+
+it('explains why the previous period is unavailable only in browser evidence', () => {
+  const trend = { operations: ['trend'] };
+  for (const [prior, reasons] of [
+    [{ ...previous, transactionCount: 0 }, ['previous-no-observations']],
+    [{ ...previous, unconvertedTransactionCount: 1, unclassifiedInflowMinor: 200 },
+      ['previous-incomplete-conversions', 'previous-unclassified-inflow']],
+    [undefined, ['missing-comparison']],
+  ] as const) {
+    const evidence = identifyAnalysisEvidence(executeAnalysisPlan(trend, summary, prior, today));
+    const metric = { operation: 'trend', evidenceId: evidence.metrics[0]!.evidenceId };
+    expect(projectBrowserAnalysisEvidence(evidence, summary, [], prior).metrics)
+      .toEqual([{ ...metric, unavailable: reasons }]);
+    expect(evidence.metrics).toEqual([{ ...metric, unavailable: ['missing-comparison'] }]);
+  }
+});

@@ -105,11 +105,13 @@ export async function runAnalysis(
     const { summary, source } = await read(query);
     const previous = plan.operations.includes('trend') && query.previousStartDate && query.previousEndDate
       ? await read({ startDate: query.previousStartDate, endDate: query.previousEndDate }) : undefined;
+    const calculatedAt = new Date().toISOString();
     const evidence = identifyAnalysisEvidence(executeAnalysisPlan(plan, summary, previous?.summary,
-      new Date().toISOString().slice(0, 10), source));
+      calculatedAt.slice(0, 10), source));
     await refresh();
     const browserResult = () => ({
-      evidence: projectBrowserAnalysisEvidence(evidence, summary, source.categories), accountScope: scope.metadata,
+      evidence: { ...projectBrowserAnalysisEvidence(evidence, summary, source.categories, previous?.summary), calculatedAt },
+      accountScope: scope.metadata,
     });
     if (!provider) return { data: browserResult() };
     const proposedAnswer = await run.turn(provider, query.question, answerInstructions, JSON.stringify(evidence));

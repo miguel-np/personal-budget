@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reportComparison, reportOpenPeriodNotice } from '../src/report-comparison.js';
+import { canCompareReportMetric, reportComparison, reportOpenPeriodNotice } from '../src/report-comparison.js';
 
 const complete = { currency: 'EUR', transactionCount: 3, unconvertedTransactionCount: 0 };
 
@@ -14,6 +14,23 @@ describe('report comparison coverage', () => {
     expect(reportComparison(complete, { ...complete, currency: 'GBP' })).toMatchObject({
       sameCurrency: false, reason: 'different-currencies',
     });
+  });
+
+  it('compares effective account sets rather than labels or ordering', () => {
+    const current = { ...complete, accountScope: { accountIds: ['a', 'b'], label: 'Ámbito actual' } };
+    const reordered = { ...current, accountScope: { accountIds: ['b', 'a'], label: 'Otro rótulo' } };
+    expect(reportComparison(current, reordered).reason).toBeNull();
+    const previous = { ...current, accountScope: { accountIds: ['a', 'c'], label: 'Ámbito actual' } };
+    const mismatch = reportComparison(current, previous);
+    expect(mismatch).toMatchObject({ sameCurrency: true, reason: 'different-accounts' });
+    expect(canCompareReportMetric(mismatch, true)).toBe(false);
+    expect(canCompareReportMetric(mismatch, false)).toBe(false);
+    expect(reportComparison(previous, current).reason).toBe('different-accounts');
+    expect(reportComparison(current, { ...previous, currency: 'GBP' })).toMatchObject({
+      sameCurrency: false, reason: 'different-accounts',
+    });
+    expect(reportComparison(current, complete).reason).toBeNull();
+    expect(canCompareReportMetric(reportComparison(current, { ...current, currency: 'GBP' }), true)).toBe(true);
   });
 
   it('does not interpret missing or invalid coverage as complete', () => {
