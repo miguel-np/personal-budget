@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { comparePeriodValues, getBudgetAlerts, type BudgetSignalCategory } from './financial-signals.js';
 import { formatMoney as sharedFormatMoney } from './finance-format.js';
+import { reportComparison } from './report-comparison.js';
 import { SmallExpensesPanel, type SmallExpenseNavigationGroup } from './SmallExpensesPanel.js';
 
 interface Account {
@@ -22,7 +23,9 @@ interface Summary {
   readonly expenseMinor: number;
   readonly savingsMinor: number;
   readonly savingsRatePercent: number | null;
-  readonly accountScope?: { readonly label: string };
+  readonly transactionCount: number;
+  readonly unconvertedTransactionCount?: number;
+  readonly accountScope?: { readonly accountIds: readonly string[] };
 }
 
 interface BudgetData {
@@ -42,7 +45,7 @@ interface DashboardSignalsProps {
   readonly accountScopeLabel: string;
   readonly currency: string;
   readonly summary: Summary;
-  readonly comparison: Pick<Summary, 'startDate' | 'endDate' | 'incomeMinor' | 'expenseMinor' | 'savingsMinor' | 'savingsRatePercent'> | null;
+  readonly comparison: Summary | null;
   readonly reloadKey: number;
   readonly onNavigate: (target: string | SmallExpenseNavigationGroup) => void;
   readonly onQuickRegister: (kind: QuickRegisterKind) => void;
@@ -71,6 +74,46 @@ function changeDescription(current: number, previous: number, currency: string):
     (change.percentageChange === null
       ? 'Variación porcentual no aplicable: el valor del periodo anterior no es positivo.'
       : 'Variación porcentual: ' + percentage(change.percentageChange) + '.');
+}
+
+function DashboardPeriodComparison({ summary, comparison, currency }: {
+  summary: Summary; comparison: Summary | null; currency: string;
+}) {
+  const comparisonNotice = comparison ? reportComparison(summary, comparison).notice : null;
+  return comparison && !comparisonNotice ? (
+  <article className="panel period-comparison-panel" aria-labelledby="period-comparison-heading">
+    <div className="panel-heading">
+      <div><p className="eyebrow">PERIODO ANTERIOR</p><h3 id="period-comparison-heading">Cambio frente al periodo previo</h3></div>
+      <span className="muted-label">{comparison.startDate} — {comparison.endDate}</span>
+    </div>
+    <div className="comparison-rows">
+      <div className="comparison-row">
+        <div><span>Ingresos</span><strong>{money(summary.incomeMinor, currency)}</strong></div>
+        <div className="comparison-meta"><span>Anterior: {money(comparison.incomeMinor, currency)}</span><span>{changeDescription(summary.incomeMinor, comparison.incomeMinor, currency)}</span></div>
+      </div>
+      <div className="comparison-row">
+        <div><span>Gastos</span><strong>{money(summary.expenseMinor, currency)}</strong></div>
+        <div className="comparison-meta"><span>Anterior: {money(comparison.expenseMinor, currency)}</span><span>{changeDescription(summary.expenseMinor, comparison.expenseMinor, currency)}</span></div>
+      </div>
+      <div className="comparison-row">
+        <div><span>Ahorro neto</span><strong>{money(summary.savingsMinor, currency)}</strong></div>
+        <div className="comparison-meta"><span>Anterior: {money(comparison.savingsMinor, currency)}</span><span>{changeDescription(summary.savingsMinor, comparison.savingsMinor, currency)}</span></div>
+      </div>
+      <div className="comparison-row">
+        <div><span>Tasa de ahorro</span><strong>{summary.savingsRatePercent === null ? 'No aplicable' : percentage(summary.savingsRatePercent).replace('+', '')}</strong></div>
+        <div className="comparison-meta">
+          <span>Anterior: {comparison.savingsRatePercent === null ? 'No aplicable' : percentage(comparison.savingsRatePercent).replace('+', '')}</span>
+          <span>{summary.savingsRatePercent === null || comparison.savingsRatePercent === null
+            ? 'Variación en puntos porcentuales no disponible: una de las tasas no es aplicable.'
+            : 'Cambio absoluto: ' + percentage(summary.savingsRatePercent - comparison.savingsRatePercent) + ' puntos porcentuales.'}</span>
+        </div>
+      </div>
+    </div>
+    <p className="section-footnote">El cambio absoluto se expresa en {currency}. El porcentaje solo aparece si la base del periodo anterior es positiva; un cero o un valor negativo no se presenta como una variación porcentual normal.</p>
+  </article>
+) : (
+  <article className="panel"><EmptyState title="Comparación no disponible" body={comparisonNotice ?? 'No se ha podido obtener el periodo anterior. Los importes actuales se mantienen separados, sin estimar una variación.'} /></article>
+);
 }
 
 export function DashboardSignals({
@@ -123,42 +166,9 @@ export function DashboardSignals({
         <div><p className="eyebrow">ENTENDER Y MEJORAR</p><h2 id="dashboard-signals-heading">Dónde se va el dinero y qué puedo mejorar</h2></div>
         <span className="date-badge">{summary.startDate} — {summary.endDate} · {currency}</span>
       </div>
-      <p className="section-context">Ámbito global activo: {accountScopeLabel.replace(/^Cuentas seleccionadas:\s*/, '')}. Las comparativas usan la misma selección global y divisa de análisis; las alertas pertenecen al presupuesto completo de Actual.</p>
+      <p className="section-context">Ámbito global activo: {accountScopeLabel.replace(/^Cuentas seleccionadas:\s*/, '')}. Las comparaciones requieren datos comparables. Las alertas pertenecen al presupuesto completo de Actual.</p>
 
-      {comparison ? (
-        <article className="panel period-comparison-panel" aria-labelledby="period-comparison-heading">
-          <div className="panel-heading">
-            <div><p className="eyebrow">PERIODO ANTERIOR</p><h3 id="period-comparison-heading">Cambio frente al periodo previo</h3></div>
-            <span className="muted-label">{comparison.startDate} — {comparison.endDate}</span>
-          </div>
-          <div className="comparison-rows">
-            <div className="comparison-row">
-              <div><span>Ingresos</span><strong>{money(summary.incomeMinor, currency)}</strong></div>
-              <div className="comparison-meta"><span>Anterior: {money(comparison.incomeMinor, currency)}</span><span>{changeDescription(summary.incomeMinor, comparison.incomeMinor, currency)}</span></div>
-            </div>
-            <div className="comparison-row">
-              <div><span>Gastos</span><strong>{money(summary.expenseMinor, currency)}</strong></div>
-              <div className="comparison-meta"><span>Anterior: {money(comparison.expenseMinor, currency)}</span><span>{changeDescription(summary.expenseMinor, comparison.expenseMinor, currency)}</span></div>
-            </div>
-            <div className="comparison-row">
-              <div><span>Ahorro neto</span><strong>{money(summary.savingsMinor, currency)}</strong></div>
-              <div className="comparison-meta"><span>Anterior: {money(comparison.savingsMinor, currency)}</span><span>{changeDescription(summary.savingsMinor, comparison.savingsMinor, currency)}</span></div>
-            </div>
-            <div className="comparison-row">
-              <div><span>Tasa de ahorro</span><strong>{summary.savingsRatePercent === null ? 'No aplicable' : percentage(summary.savingsRatePercent).replace('+', '')}</strong></div>
-              <div className="comparison-meta">
-                <span>Anterior: {comparison.savingsRatePercent === null ? 'No aplicable' : percentage(comparison.savingsRatePercent).replace('+', '')}</span>
-                <span>{summary.savingsRatePercent === null || comparison.savingsRatePercent === null
-                  ? 'Variación en puntos porcentuales no disponible: una de las tasas no es aplicable.'
-                  : 'Cambio absoluto: ' + percentage(summary.savingsRatePercent - comparison.savingsRatePercent) + ' puntos porcentuales.'}</span>
-              </div>
-            </div>
-          </div>
-          <p className="section-footnote">El cambio absoluto se expresa en {currency}. El porcentaje solo aparece si la base del periodo anterior es positiva; un cero o un valor negativo no se presenta como una variación porcentual normal.</p>
-        </article>
-      ) : (
-        <article className="panel"><EmptyState title="Comparación no disponible" body="No se ha podido obtener el periodo anterior con el mismo ámbito. Los importes actuales se mantienen separados, sin estimar una variación." /></article>
-      )}
+      <DashboardPeriodComparison summary={summary} comparison={comparison} currency={currency} />
 
       <SmallExpensesPanel startDate={summary.startDate} endDate={summary.endDate} accountScopeKey={activeAccountScopeKey} accountScopeLabel={accountScopeLabel} reloadKey={reloadKey} onOpenGroup={(group) => onNavigate(group)} />
 

@@ -25,7 +25,7 @@ Puedes volver a abrir el asistente desde **Configuración → Revisar configurac
 
 ### 1. Resumen: entiende el periodo
 
-Abre **Resumen**. Comprueba el intervalo de fechas, las cuentas incluidas y la divisa. Revisa ingresos, gastos, ahorro neto y distribución por categorías.
+Abre **Resumen**. Comprueba el intervalo de fechas, las cuentas incluidas y la divisa. Revisa ingresos, gastos, ahorro neto y distribución por categorías. Si los periodos no son comparables, el Resumen conserva los datos actuales y explica por qué no muestra el cambio.
 
 Si un total no coincide con tus expectativas, comprueba primero:
 - Que estás mirando el mismo periodo.
