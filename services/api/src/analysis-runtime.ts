@@ -109,7 +109,8 @@ export async function runAnalysis(
       new Date().toISOString().slice(0, 10), source));
     await refresh();
     const browserResult = () => ({
-      evidence: projectBrowserAnalysisEvidence(evidence, summary, source.categories), accountScope: scope.metadata,
+      evidence: projectBrowserAnalysisEvidence(evidence, summary, source.categories, previous?.summary),
+      accountScope: scope.metadata,
     });
     if (!provider) return { data: browserResult() };
     const proposedAnswer = await run.turn(provider, query.question, answerInstructions, JSON.stringify(evidence));

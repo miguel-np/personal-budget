@@ -14,6 +14,9 @@ const unavailableLabels: Readonly<Record<string, string | undefined>> = {
   'cash-flow-empty-months': 'Faltan movimientos en algún mes. No se toma ese mes como cero.',
   'native-currency-required': 'Este cálculo requiere movimientos en la divisa del informe.',
   'missing-source': 'No está disponible el detalle necesario.',
+  'previous-no-observations': 'El periodo anterior no tiene ingresos o gastos registrados.',
+  'previous-incomplete-conversions': 'Hay movimientos pendientes de conversión en el periodo anterior.',
+  'previous-unclassified-inflow': 'Hay entradas pendientes de clasificación en el periodo anterior.',
   'missing-comparison': 'No hay cifras comparables del periodo anterior.',
 };
 function evidenceHeading(id: string | undefined) {
