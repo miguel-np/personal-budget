@@ -144,11 +144,13 @@ test('cancellation and failed sends require a new explicit review before any res
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
-for (const { goal, endDate, hasTrend } of [
-  { goal: 'spending', endDate: '2026-03-31', hasTrend: false },
-  { goal: 'trend', endDate: '2026-03-28', hasTrend: true },
+for (const { name, goal, endDay, hasTrend, rollover } of [
+  { name: 'spending', goal: 'spending', endDay: '31', hasTrend: false },
+  { name: 'trend', goal: 'trend', endDay: '28', hasTrend: true },
+  { name: 'spending across midnight', goal: 'spending', endDay: '30', hasTrend: false, rollover: true },
 ]) {
-  test(`reviews and calculates the current month with matching dates for ${goal}`, async ({ page }) => {
+  test(`reviews and calculates the current month with matching dates for ${name}`, async ({ page }) => {
+    const endDate = '2026-03-' + endDay;
     const plan = { version: 1, operations: [goal] };
     const calls: Record<string, unknown>[] = [];
     const accountScope = { mode: 'all', label: 'Todas las cuentas', accountNames: [], accountIds: [] };
@@ -159,16 +161,18 @@ for (const { goal, endDate, hasTrend } of [
     await page.route('**/api/v1/assistant/apply-plan', async route => {
       const body = route.request().postDataJSON();
       calls.push(body);
+      if (rollover && !body.confirmed) await page.clock.setFixedTime(new Date('2026-03-31T12:00:00Z'));
       await route.fulfill({ json: body.confirmed ? {} : { localPreview: { accountScope, currency: 'EUR', revision: 'a'.repeat(64) } } });
     });
-    await openHybrid(page, '2026-03-31T12:00:00Z');
+    await openHybrid(page, rollover ? '2026-03-30T12:00:00Z' : '2026-03-31T12:00:00Z');
     await page.getByLabel('Operación de interés').selectOption(goal);
     await page.getByRole('button', { name: 'Ver contenido antes de enviar' }).press('Enter');
     await page.getByRole('button', { name: 'Confirmar y enviar a OpenAI' }).press('Enter');
     await page.getByRole('button', { name: 'Revisar cuentas y fechas' }).press('Enter');
     const scope = page.getByLabel('Alcance del cálculo local');
-    await expect(scope).toContainText(hasTrend ? '28 mar' : '31 mar');
+    await expect(scope).toContainText(endDay + ' mar');
     await expect(scope.getByText('Periodo anterior', { exact: true })).toHaveCount(hasTrend ? 1 : 0);
+    expect(calls).toHaveLength(1);
     await page.getByRole('button', { name: 'Confirmar y calcular en local' }).press('Enter');
     await expect.poll(() => calls).toMatchObject([
       { confirmed: false, startDate: '2026-03-01', endDate, previousEndDate: '2026-02-28' },

@@ -9,12 +9,15 @@ const labels = {
 };
 interface Recipe { version: 1; operations: (keyof typeof labels)[] }
 interface Scope { label: string; mode: 'all' | 'selected'; accountNames: string[]; accountIds: string[] }
+type CalculationPeriods = NonNullable<ReturnType<typeof spendingPeriods>>;
 interface LocalPreview { accountScope: Scope; currency: string; revision: string }
+interface LocalReview extends LocalPreview { periods: CalculationPeriods }
 interface Result { evidence: Evidence; accountScope: Scope }
 interface PublicPreview { body: string; confirmationId: string }
 interface Reply { preview?: object; confirmationId?: string; plan?: Recipe; localPreview?: LocalPreview; data?: Result }
 
-function calculationPeriods(month: string, today: string, plan?: Recipe) {
+function calculationPeriods(month: string, today: string, plan?: Recipe, review?: LocalReview) {
+  if (review) return review.periods;
   const periods = spendingPeriods(month, today);
   if (!periods || plan?.operations.includes('trend') || month !== today.slice(0, 7)) return periods;
   return { ...periods, current: { ...periods.current, endDate: today } };
@@ -25,7 +28,7 @@ export function HybridAnalysis({ model }: { model: string }) {
   const [month, setMonth] = useState(localToday().slice(0, 7));
   const [preview, setPreview] = useState<PublicPreview>();
   const [plan, setPlan] = useState<Recipe>();
-  const [localPreview, setLocalPreview] = useState<LocalPreview>();
+  const [localPreview, setLocalPreview] = useState<LocalReview>();
   const [result, setResult] = useState<Result>();
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -36,7 +39,7 @@ export function HybridAnalysis({ model }: { model: string }) {
   const active = useRef<{ controller: AbortController; publicSend: boolean } | null>(null);
   useEffect(() => () => active.current?.controller.abort(), []);
   const today = localToday();
-  const periods = calculationPeriods(month, today, plan);
+  const periods = calculationPeriods(month, today, plan, localPreview);
   const showPublicPreview = !plan && Boolean(preview);
   useEffect(() => {
     if (!busy && restoreFocus.current) {
@@ -54,12 +57,12 @@ export function HybridAnalysis({ model }: { model: string }) {
       ...(preview ? { confirmationId: preview.confirmationId } : {}) };
   }
 
-  function applyReply(payload: Reply, acceptPreview: boolean) {
+  function applyReply(payload: Reply, acceptPreview: boolean, requestedPeriods: CalculationPeriods | null) {
     if (acceptPreview && payload.preview && typeof payload.confirmationId === 'string') {
       setPreview({ body: JSON.stringify(payload.preview, null, 2), confirmationId: payload.confirmationId });
     }
     if (payload.plan) setPlan(payload.plan);
-    if (payload.localPreview) setLocalPreview(payload.localPreview);
+    if (payload.localPreview && requestedPeriods) setLocalPreview({ ...payload.localPreview, periods: requestedPeriods });
     if (payload.data) {
       setResult(payload.data);
       setLocalPreview(undefined);
@@ -101,7 +104,7 @@ export function HybridAnalysis({ model }: { model: string }) {
       if (!response.ok) throw new Error();
       const payload = await response.json() as Reply;
       if (controller.signal.aborted) return;
-      applyReply(payload, !plan && !publicSend);
+      applyReply(payload, !plan && !publicSend, periods);
     } catch {
       if (!controller.signal.aborted) setError(publicSend
         ? 'No se pudo obtener el plan de OpenAI. Para volver a intentarlo, revisa de nuevo el contenido.'
