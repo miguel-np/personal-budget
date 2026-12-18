@@ -29,8 +29,7 @@ function descriptor(geo: string): EconomicSeries {
   };
 }
 
-function decode(series: EconomicSeries, raw: unknown): EconomicDownload {
-  const data = response.parse(raw);
+function validateSelection(series: EconomicSeries, data: z.infer<typeof response>) {
   if (data.extension?.id !== undefined && data.extension.id.toLowerCase() !== dataset) {
     throw new Error('Unexpected Eurostat dataset');
   }
@@ -44,6 +43,11 @@ function decode(series: EconomicSeries, raw: unknown): EconomicDownload {
       throw new Error('Unexpected HICP selection');
     }
   }
+}
+
+function decode(series: EconomicSeries, raw: unknown): EconomicDownload {
+  const data = response.parse(raw);
+  validateSelection(series, data);
   // With every other axis fixed, JSON-stat cell offsets are the time offsets.
   const times = Object.entries(data.dimension.time!.category.index);
   if ([data.value, data.status].some(cells => Array.isArray(cells) && cells.length !== times.length) ||
