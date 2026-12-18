@@ -1,12 +1,12 @@
 # Baseline de versiones y política de seguridad
 
-**Baseline revisada: 15 de diciembre de 2026** (versiones contrastadas con los manifiestos, el lockfile y los workflows). Las dependencias directas están fijadas a versiones exactas para reproducir el entorno. La fecha de esta tabla identifica la revisión de versiones, no garantiza que sigan siendo las últimas disponibles.
+**Baseline revisada: 18 de diciembre de 2026** (versiones contrastadas con los manifiestos, el lockfile y los workflows). Las dependencias directas están fijadas a versiones exactas para reproducir el entorno. La fecha de esta tabla identifica la revisión de versiones, no garantiza que sigan siendo las últimas disponibles.
 
 ## Versiones principales
 
 | Tecnología | Versión fijada | Fuente oficial |
 |---|---:|---|
-| Node.js Active LTS | 26.15.0 | [Release de seguridad](https://nodejs.org/en/blog/release/v26.15.0) · [Calendario](https://nodejs.org/en/about/previous-releases) |
+| Node.js Active LTS | 26.15.1 | [Aviso de seguridad](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability) · [Calendario](https://nodejs.org/en/about/previous-releases) |
 | npm CLI | 12.2.3 | [Changelog oficial](https://docs.npmjs.com/cli/using-npm/changelog/) · [Requisitos Node.js](https://github.com/npm/cli/blob/latest/CHANGELOG.md) |
 | Actual Budget server | 26.12.0 | [Release](https://github.com/actualbudget/actual/releases/tag/v26.12.0) |
 | @actual-app/api | 26.12.0 | [API oficial](https://actualbudget.org/docs/api/) |
@@ -34,7 +34,7 @@
 
 ## Compatibilidad y avisos de seguridad
 
-- **Node.js 26.15.0** es la versión fijada de la rama LTS 26. Incluye npm 11.21.3, pero el proyecto fija npm CLI 12.2.3 por separado; npm 12 admite Node `>=26.0.0`. [Release Node](https://nodejs.org/en/blog/release/v26.15.0) · [Changelog npm](https://docs.npmjs.com/cli/using-npm/changelog/).
+- **Node.js 26.15.1** es la versión fijada de la rama LTS 26 y corrige el aviso CVE-2026-143945. Incluye npm 11.21.3, pero el proyecto fija npm CLI 12.2.3 por separado; npm 12 admite Node `>=26.0.0`. [Release Node](https://nodejs.org/en/blog/release/v26.15.1) · [Changelog npm](https://docs.npmjs.com/cli/using-npm/changelog/).
 - **npm 12.2.3** es la versión estable fijada para desarrollo y CI. npm 12 bloquea scripts de instalación de dependencias salvo aprobación explícita en `allowScripts`, y deniega dependencias Git y tarballs remotos por defecto. El lockfile usa el registro npm oficial; `allowScripts` autoriza `better-sqlite3`, `esbuild` y `fsevents`, y `.npmrc` mantiene `strict-allow-scripts=true`. [Changelog](https://docs.npmjs.com/cli/using-npm/changelog/) · [Política de scripts](https://docs.npmjs.com/cli/commands/npm-install-scripts/).
 - **Fastify 5.12.10** incluye la corrección del [aviso GHSA-7qrp-hgc9-5878](https://github.com/fastify/fastify/security/advisories/GHSA-7qrp-hgc9-5878). La actualización preventiva no cambia el enlace local de la API ni habilita HTTP/2.
 - **Vite 8.4.4** incluye la corrección que se publicó en 8.3.8 para [GHSA-p4f5-76q4-ffq7](https://github.com/vitejs/vite/security/advisories/GHSA-p4f5-76q4-ffq7). El servidor de desarrollo se enlaza a `127.0.0.1`.
@@ -43,7 +43,7 @@ Se selecciona TypeScript 6.0.3, no la versión 7.0.2, porque la versión estable
 
 ## Controles
 
-- `.nvmrc` fija Node.js 26.15.0; `package.json` fija `packageManager: npm@12.2.3` y exige Node `>=26.15.0 <27` y npm `>=12.2.3 <13`.
+- `.nvmrc` fija Node.js 26.15.1; `package.json` fija `packageManager: npm@12.2.3` y exige Node `>=26.15.1 <27` y npm `>=12.2.3 <13`.
 - `@types/node` se fija en 26.6.12; su dependencia `undici-types` queda fijada en 8.9.0 en el lockfile.
 - Las GitHub Actions de checkout y setup-node están fijadas por SHA completo; setup-node se actualiza a v7.2.0 en los workflows CI y Security.
 - `actions/upload-artifact` v7.0.2 se fija al commit `cf430e030ddbb5b0abf93d22962f4752f3646cd9` y utiliza el runtime Node.js 24; publica cobertura y diagnósticos E2E con retención limitada.
