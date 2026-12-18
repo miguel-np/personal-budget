@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type RefObject } from 'react';
 import { compareSpending, localToday, observedSpendingDates, rememberSpendingReturn, sameSpendingAccounts, spendingMovementsLink, spendingPeriods, spendingReturnHref, spendingReturnMonth, type SpendingPeriod, type SpendingSummary } from './assistant-spending.js';
+import { AssistantSpendingSignals } from './AssistantSpendingSignals.js';
 import { AssistantBudgetTask } from './AssistantBudgetTask.js';
 import { AssistantGoalTask } from './AssistantGoalTask.js';
 import { AssistantRecurringTask } from './AssistantRecurringTask.js';
@@ -104,6 +105,7 @@ function SpendingEvidence({ result, headingRef, onOpenSettings }: {
           </ul>
         </div>
       ) : null}
+      {comparison.state === 'ready' && <AssistantSpendingSignals summary={current} />}
       <details>
         <summary>Cómo se hizo la comparación</summary>
         <p>Compara el gasto neto registrado en Actual Budget. Los traspasos internos no cuentan como gasto y las devoluciones clasificadas lo reducen. Una categoría explica dónde cambió el gasto, no la causa del cambio. El listado por categoría puede incluir movimientos que no cuentan como gasto.</p>
