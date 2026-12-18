@@ -61,6 +61,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- El enlace a la conversación salarial abre el guion y lleva el foco a su cabecera. También está disponible desde el Asistente.
 - El servidor solo acepta un envío del plan público por cada vista previa válida.
 - El plan público avisa del posible coste de la API de OpenAI y exige revisar el contenido antes de reintentar un envío.
 - El asistente conserva los enlaces si falla la síntesis local, evita cortar los resultados a mitad de un documento JSON y rechaza borradores de búsqueda que alteran las cifras del tema.

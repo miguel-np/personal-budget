@@ -6,6 +6,7 @@ import { AssistantRecurringTask } from './AssistantRecurringTask.js';
 import { FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { formatCivilDate, formatMoney } from './finance-format.js';
 import { reviewDestination } from './review-navigation.js';
+import { salaryGuideHash } from './salary-conversation.js';
 
 interface SpendingResult { readonly current: SpendingSummary; readonly previous: SpendingSummary }
 
@@ -153,6 +154,8 @@ function ExtraIncomeTask() {
         <h3 id="assistant-extra-income-heading" tabIndex={-1}>Explorar ingresos extra</h3>
         <p>Compara ideas con tus propios supuestos de ventas y costes. Puedes empezar con lo que sepas: un dato pendiente no cuenta como cero.</p>
         <p>Son estimaciones, no ingresos del presupuesto. Abrir el simulador no añade datos ni inicia ningún cálculo.</p>
+        <p>Si vas a pedir una revisión de sueldo o responder a una oferta, puedes{' '}
+          <a href={'/planning' + salaryGuideHash}>preparar una conversación salarial</a>.</p>
       </div>
       <a className="button secondary" href="/planning#planning-extra-income">Abrir simulador de ingresos</a>
     </section>

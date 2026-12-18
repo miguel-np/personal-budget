@@ -1,3 +1,6 @@
+export const salaryGuideId = 'planning-salary-prep';
+export const salaryGuideHash = '#' + salaryGuideId;
+
 export const salaryScenarios = [
   { id: 'review', label: 'Pedir una revisión salarial' },
   { id: 'offer', label: 'Responder a una oferta' },
