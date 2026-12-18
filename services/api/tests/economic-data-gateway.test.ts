@@ -51,6 +51,7 @@ describe('EconomicDataGateway', () => {
   it.each([
     ['ine-cpi-electricity', 'IPC291023', '76127', '0451', 115.283],
     ['ine-cpi-natural-gas', 'IPC291843', '79184', '04521', 106.589],
+    ['ine-cpi-water-supply', 'IPC291827', '79184', '04411', 105.22],
   ] as const)('pins %s to the national monthly index and its own table', async (id, seriesCode, table, group, value) => {
     const { gateway, fetcher } = harness();
     fetcher.mockResolvedValueOnce(Response.json({

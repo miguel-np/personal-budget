@@ -11,13 +11,14 @@ const topicSeries = {
   food: 'ine-cpi-food',
   electricity: 'ine-cpi-electricity',
   'natural-gas': 'ine-cpi-natural-gas',
+  'water-supply': 'ine-cpi-water-supply',
 } as const;
 
 const selection = z.object({
   categoryId: z.string().trim().min(1).max(128),
   month: z.string().regex(/^[2-9]\d{3}-(0[1-9]|1[0-2])$/u),
   confirmed: z.literal(true),
-  topic: z.enum(['food', 'electricity', 'natural-gas']).default('food'),
+  topic: z.enum(['food', 'electricity', 'natural-gas', 'water-supply']).default('food'),
   comparison: z.enum(['month', 'twelve-months']).default('month'),
 }).strict();
 

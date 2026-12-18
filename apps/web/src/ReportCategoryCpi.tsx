@@ -25,6 +25,13 @@ const topics = {
     index: 'IPC oficial de gas natural',
     limit: 'El índice refleja precios en España, no tu tarifa, tu consumo ni lo que debería costar tu factura.',
   },
+  'water-supply': {
+    name: 'Suministro de agua de red',
+    category: 'Elige una categoría solo de agua de red',
+    matching: 'Usa una categoría solo para el suministro doméstico de agua de red. No incluyas saneamiento, alcantarillado, agua embotellada ni cargos de otros servicios. Si no puedes separar esos cargos, no uses esa categoría.',
+    index: 'IPC oficial del suministro de agua de red',
+    limit: 'El índice refleja precios en España, no tu tarifa municipal, el consumo ni el importe de tu recibo.',
+  },
 } as const;
 type Topic = keyof typeof topics;
 function isTopic(value: string): value is Topic { return Object.hasOwn(topics, value); }
@@ -300,7 +307,7 @@ export function ReportCategoryCpi() {
   const [open, setOpen] = useState(false);
   return <details className="panel report-cpi" onToggle={(event) => setOpen(event.currentTarget.open)}>
     <summary>Comparar gasto con el IPC</summary>
-    <p>Pon en contexto el gasto en alimentación, electricidad o gas natural con el IPC oficial: por mes o en dos periodos de doce meses.</p>
+    <p>Pon en contexto el gasto en alimentación, electricidad, gas natural o agua de red con el IPC oficial: por mes o en dos periodos de doce meses.</p>
     {open ? <CpiForm /> : null}
   </details>;
 }

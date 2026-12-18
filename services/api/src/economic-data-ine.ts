@@ -63,6 +63,7 @@ export const ineMonthlyCpi: EconomicSource = {
     descriptor('ine-cpi-food', 'IPC290755', '01'),
     descriptor('ine-cpi-electricity', 'IPC291023', '0451', '76127'),
     descriptor('ine-cpi-natural-gas', 'IPC291843', '04521', '79184'),
+    descriptor('ine-cpi-water-supply', 'IPC291827', '04411', '79184'),
   ],
   ttlMs: 24 * 60 * 60 * 1_000,
   requestUrl: (series) => 'https://servicios.ine.es/wstempus/js/ES/DATOS_SERIE/' + series.seriesCode + '?nult=36',

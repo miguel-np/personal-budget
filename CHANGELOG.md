@@ -8,6 +8,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Fastify 5.12.10 incorpora el [parche preventivo de seguridad](https://github.com/fastify/fastify/security/advisories/GHSA-7qrp-hgc9-5878), sin habilitar HTTP/2.
 
 ### Añadido
+- El comparador del IPC admite el suministro de agua de red si se registra separado del saneamiento, el alcantarillado y otros servicios.
 - El CSV y el informe imprimible aclaran que la diferencia de gasto no se ajusta por días.
 - Planificación incluye un guion local para preparar una conversación salarial con datos propios.
 - La comparación de gasto muestra los dos importes registrados junto con su diferencia.

@@ -11,20 +11,26 @@ test('CPI requires separate consent and mapping for each official series', async
     { id: 'food', name: 'Supermercado sintético', isIncome: false },
     { id: 'electricity', name: 'Luz sintética', isIncome: false },
     { id: 'gas', name: 'Gas sintético', isIncome: false },
+    { id: 'water', name: 'Agua sintética', isIncome: false },
     { id: 'salary', name: 'Nómina sintética', isIncome: true },
   ] } }));
   await page.route('**/api/v1/reports/category-cpi', (route) => {
     const request = route.request().postDataJSON();
     requests.push(request);
     const electricity = request.topic === 'electricity';
-    const gas = request.topic === 'natural-gas';
-    const table = gas ? '79184' : electricity ? '76127' : '76125';
+    const seriesByTopic = new Map([
+      ['electricity', { table: '76127', category: 'Luz sintética', seriesCode: 'IPC291023' }],
+      ['natural-gas', { table: '79184', category: 'Gas sintético', seriesCode: 'IPC291843' }],
+      ['water-supply', { table: '79184', category: 'Agua sintética', seriesCode: 'IPC291827' }],
+    ]);
+    const { table, category, seriesCode } = seriesByTopic.get(request.topic) ??
+      { table: '76125', category: 'Supermercado sintético', seriesCode: 'IPC290755' };
     return route.fulfill({ json: { data: {
       ...(request.comparison === 'twelve-months' ? { comparison: 'twelve-months', ...(electricity ? {} : { previousStartMonth: '2024-12', currentStartMonth: '2025-12' }) } : {}),
-      status: 'ready', category: gas ? 'Gas sintético' : electricity ? 'Luz sintética' : 'Supermercado sintético', month: '2026-11', previousMonth: '2025-11',
+      status: 'ready', category, month: '2026-11', previousMonth: '2025-11',
       previousExpenseMinor: 10_000, currentExpenseMinor: 12_000, scopeLabel: 'Cuentas incluidas', previousIndex: 100, currentIndex: 110,
       nominalPercent: 20, indexPercent: 10, adjustedPercent: 9.0909, downloadedAt: '2026-12-12', checkedAt: '2026-12-14',
-      series: { agency: 'INE', seriesCode: gas ? 'IPC291843' : electricity ? 'IPC291023' : 'IPC290755', indexBase: 2025, table, attribution: 'Fuente: INE.',
+      series: { agency: 'INE', seriesCode, indexBase: 2025, table, attribution: 'Fuente: INE.',
         officialTableUrl: 'https://www.ine.es/jaxiT3/Tabla.htm?t=' + table,
         methodologyUrl: 'https://www.ine.es/metodologia/t25/metodologia_IPC_base_2025.pdf',
         reuseTermsUrl: 'https://www.ine.es/aviso_legal/' },
@@ -124,14 +130,34 @@ test('CPI requires separate consent and mapping for each official series', async
   await expect(page.getByText('IPC oficial de gas natural', { exact: true })).toBeVisible();
   await expect(page.getByText('no tu tarifa, tu consumo ni lo que debería costar tu factura', { exact: false })).toBeVisible();
   expect(requests[4]).toEqual({ categoryId: 'gas', topic: 'natural-gas', month: '2026-11', confirmed: true });
+  await consent.check();
+  await topic.selectOption('water-supply');
+  await expect(page.getByText('IPC oficial de gas natural', { exact: true })).toHaveCount(0);
+  await expect(category).toHaveValue('');
+  await expect(category).toHaveAccessibleDescription(/saneamiento, alcantarillado, agua embotellada/u);
+  await expect(consent).not.toBeChecked();
+  await category.selectOption('water');
+  await expect(preview).toContainText('1 nov 2026 a 30 nov 2026');
+  await expect(preview).toContainText('1 nov 2025 a 30 nov 2025');
+  await expect(button).toBeDisabled();
+  expect(requests).toHaveLength(5);
+  await consent.press('Space');
+  await button.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Agua sintética: noviembre de 2026 frente a noviembre de 2025' })).toBeVisible();
+  await expect(page.getByText('IPC oficial del suministro de agua de red', { exact: true })).toBeVisible();
+  await expect(page.getByText('no tu tarifa municipal', { exact: false })).toBeVisible();
+  expect(requests[5]).toEqual({ categoryId: 'water', topic: 'water-supply', month: '2026-11', confirmed: true });
+  await page.getByText('Fuente y método', { exact: true }).press('Enter');
+  await expect(page.getByText(/serie IPC291827/u)).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Tabla 79184 del INE' })).toHaveAttribute('href', 'https://www.ine.es/jaxiT3/Tabla.htm?t=79184');
   for (const theme of ['dark', 'light']) {
     await page.emulateMedia({ colorScheme: theme });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   }
   await topic.selectOption('food');
-  await expect(page.getByText('IPC oficial de gas natural', { exact: true })).toHaveCount(0);
+  await expect(page.getByText('IPC oficial del suministro de agua de red', { exact: true })).toHaveCount(0);
   await expect(button).toBeDisabled();
-  expect(requests).toHaveLength(5);
+  expect(requests).toHaveLength(6);
 });
 
 test('offers an earlier official month without changing the date or renewing consent for the user', async ({ page }) => {
