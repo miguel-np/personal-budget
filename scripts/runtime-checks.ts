@@ -18,12 +18,6 @@ function versionParts(version: string): [number, number, number] | null {
   if (!match) return null;
   return [Number(match[1]), Number(match[2]), Number(match[3])];
 }
-export function supportsNodeVersion(version: string): boolean {
-  const parts = versionParts(version);
-  if (!parts) return false;
-  const [major, minor, patch] = parts;
-  return major === 26 && (minor > 15 || (minor === 15 && patch >= 1));
-}
 export function supportsNpmVersion(version: string): boolean {
   const parts = versionParts(version);
   if (!parts) return false;
