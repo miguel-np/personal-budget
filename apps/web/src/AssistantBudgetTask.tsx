@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { spendingMovementsLink } from './assistant-spending.js';
 import { formatCivilDate, formatMoney } from './finance-format.js';
@@ -126,7 +126,14 @@ export function AssistantBudgetTask() {
   const [error, setError] = useState('');
   const [stale, setStale] = useState(false);
   const active = useRef<AbortController | null>(null);
+  const reviewButton = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
   useEffect(() => () => active.current?.abort(), []);
+  useLayoutEffect(() => {
+    if (!stale || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    reviewButton.current?.focus();
+  }, [stale]);
 
   const proposals = diagnosis ? eligibleProposals(diagnosis) : [];
   const selected = proposals.find(({ id }) => id === selectedId);
@@ -142,7 +149,7 @@ export function AssistantBudgetTask() {
     finally { if (!controller.signal.aborted) setBusy(null); }
   }
 
-  async function simulate() {
+  async function simulate(trigger: HTMLButtonElement) {
     const reduction = validReduction(percent);
     if (reduction === null || !selected || !diagnosis || busy || diagnosis.baseline.unconvertedTransactionCount > 0 || !diagnosis.baseline.transactionCount) return;
     const controller = new AbortController();
@@ -157,6 +164,7 @@ export function AssistantBudgetTask() {
       if (comparable(diagnosis, data) && matchesReviewedAdjustment(data, selected, reduction)) {
         setResult({ scenario: data, categoryName: selected.categoryName, reductionPercent: reduction });
       } else {
+        restoreFocus.current = document.activeElement === trigger;
         setDiagnosis(null); setSelectedId(''); setPercent(''); setStale(true);
         setError('Los datos del escenario ya no coinciden con el diagnóstico. Vuelve a cargar el diagnóstico.');
       }
@@ -170,7 +178,7 @@ export function AssistantBudgetTask() {
         <h3 id="assistant-budget-heading" tabIndex={-1}>Revisar margen del presupuesto</h3>
         <p>Busca ajustes respaldados por tus últimos seis meses completos. Solo se incluyen categorías marcadas como flexibles o revisables en Planificación. Sin IA ni cambios en el presupuesto.</p>
       </div>
-      <div><button type="button" className="button primary" aria-disabled={!!busy} onClick={() => { void diagnose(); }}>
+      <div><button ref={reviewButton} type="button" className="button primary" aria-disabled={!!busy} onClick={() => { void diagnose(); }}>
         {diagnosis || stale ? 'Volver a cargar diagnóstico' : 'Buscar ajustes posibles'}
       </button></div>
       {busy ? <LoadingState compact message={busy === 'diagnosis' ? 'Consultando el presupuesto local…' : 'Calculando el escenario…'} /> : null}
@@ -183,7 +191,7 @@ export function AssistantBudgetTask() {
           const proposal = proposals.find((item) => item.id === id);
           setPercent(proposal ? String(proposal.suggestedReductionPercent) : '');
           setResult(null); setError('');
-        }} simulate={() => { void simulate(); }} /> : null}
+        }} simulate={trigger => { void simulate(trigger); }} /> : null}
       {result ? <ScenarioResult result={result} /> : null}
     </section>
   );
@@ -191,7 +199,7 @@ export function AssistantBudgetTask() {
 
 function BudgetOptions({ diagnosis, proposals, selectedId, selected, busy, percent, changePercent, select, simulate }: {
   diagnosis: Diagnosis; proposals: readonly Proposal[]; selectedId: string; selected: Proposal | undefined;
-  busy: boolean; percent: string; changePercent: (value: string) => void; select: (id: string) => void; simulate: () => void;
+  busy: boolean; percent: string; changePercent: (value: string) => void; select: (id: string) => void; simulate: (trigger: HTMLButtonElement) => void;
 }) {
   const { baseline, accountScope } = diagnosis;
   const invalidPercent = validReduction(percent) === null;
@@ -220,7 +228,7 @@ function BudgetOptions({ diagnosis, proposals, selectedId, selected, busy, perce
                     onChange={(event) => changePercent(event.target.value)} />
                 </label>
                 <p id="assistant-budget-percent-help">Introduce un número entero entre 1 y 100. La propuesta sugiere {selected.suggestedReductionPercent} %.</p>
-                <div><button className="button secondary" type="button" disabled={invalidPercent} aria-disabled={busy || invalidPercent} onClick={simulate}>Simular ajuste</button></div>
+                <div><button className="button secondary" type="button" disabled={invalidPercent} aria-disabled={busy || invalidPercent} onClick={event => simulate(event.currentTarget)}>Simular ajuste</button></div>
               </> : null}
             </>}
       <p className="assistant-spending-detail"><a href="/planning#budget-improvements-heading">Ver diagnóstico y clasificaciones en Planificación</a></p>

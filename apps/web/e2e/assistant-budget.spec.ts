@@ -206,7 +206,9 @@ test('requires a new diagnosis when category spending changed despite matching d
   await expect(simulate).toHaveCount(0);
   expect(calls).toEqual(['GET', 'POST']);
   checked = true;
-  await panel.getByRole('button', { name: 'Volver a cargar diagnóstico' }).press('Enter');
+  const reload = panel.getByRole('button', { name: 'Volver a cargar diagnóstico' });
+  await expect(reload).toBeFocused();
+  await page.keyboard.press('Enter');
   await category.selectOption('flex');
   await expect(panel.getByText(/^300,00\s*€ al mes$/u)).toBeVisible();
   await percent.fill('30');
