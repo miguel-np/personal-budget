@@ -61,13 +61,25 @@ function serve(client, generation) {
  };
  const activity = join(directory, client + '.activity');
  let last = {};
- function record() {
-  writeFileSync(activity, JSON.stringify({ generation, seen: Date.now(), ...last }), { mode: 0o600 });
+ let initialized = false;
+ let initializationReplied = false;
+ function record(seen = Date.now()) {
+  writeFileSync(activity, JSON.stringify({ generation, seen, initialized, ...last }), { mode: 0o600 });
+ }
+ function observeInitialization(message, response) {
+  if (initialized || message?.jsonrpc !== '2.0') return;
+  if (message.method === 'initialize' && (typeof message.id === 'string' || Number.isFinite(message.id)) &&
+      typeof response?.result?.protocolVersion === 'string') initializationReplied = true;
+  if (initializationReplied && message.method === 'notifications/initialized' && message.id === undefined && response === null) {
+   initialized = true;
+   record();
+  }
  }
  const input = startMcpStdio({ handler: async message => {
   if (!active()) process.exit(0);
   const response = await handle(message);
   if (!active()) process.exit(0);
+  observeInitialization(message, response);
   if (message && typeof message === 'object' && 'method' in message && message.method === 'tools/call') {
    const name = (/** @type {{params?: {name?: string}}} */ (message)).params?.name ?? '';
    last = { at: new Date().toISOString(), tool: names.includes(name) ? name : 'desconocida',
@@ -85,8 +97,15 @@ function serve(client, generation) {
  timer.unref();
  input.on('close', () => {
   clearInterval(timer);
-  if (active()) writeFileSync(activity, JSON.stringify({ generation, seen: 0, ...last }), { mode: 0o600 });
+  if (active()) record(0);
  });
+}
+
+function sessionStatus(activity) {
+ const age = Date.now() - activity.seen;
+ if (age < 0 || !Number.isFinite(age) || age >= 3000) return 'desconectado';
+ return activity.initialized === true ? 'proceso reciente; inicialización MCP observada'
+  : 'proceso reciente; inicialización MCP sin confirmar';
 }
 
 function status() {
@@ -99,7 +118,7 @@ function status() {
   catch { /* No session yet. */ }
   console.log(client, profile.generation ? profile.permissions : 'revocado');
   if (activity && activity.generation === profile.generation) {
-   console.log(Date.now() - activity.seen < 3000 ? 'conectado' : 'desconectado',
+   console.log(sessionStatus(activity),
     activity.at ?? '', activity.tool ?? '', activity.result ?? '');
   } else console.log('desconectado');
  }
