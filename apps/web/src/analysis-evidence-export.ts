@@ -1,4 +1,4 @@
-import { citedAnalysisMetrics, evidenceMoneyLabels, operationLabel,
+import { citedAnalysisMetrics, evidenceMoneyLabels, operationLabel, spendingComparisonNote,
   type Evidence, type EvidenceCoverage, type EvidencePeriodSnapshot } from './analysis-evidence.js';
 import { escapeHtml, serializeCsv } from './export-utils.js';
 import { formatCivilDate, isCivilDate } from './finance-format.js';
@@ -39,13 +39,14 @@ function valueKind(key: keyof typeof evidenceMoneyLabels): ValueKind {
 }
 
 function measureRows(metric: CitedMetric, currency: string): Measure[] {
-  const monetary: Measure[] = financialFields.flatMap(key => {
+  const result: Measure[] = financialFields.flatMap(key => {
     const value = metric[key];
     return value !== undefined && Number.isSafeInteger(value)
-      ? [{ label: evidenceMoneyLabels[key], value: decimalFromCents(value), kind: valueKind(key), unit: currency }]
+      ? [{ label: evidenceMoneyLabels[key], value: decimalFromCents(value), kind: valueKind(key), unit: currency,
+        note: key === 'monthlyNetMinor' ? 'No es una previsión de saldo.' :
+          metric.operation === 'trend' && key === 'expenseChangeMinor' ? spendingComparisonNote : '' }]
       : [];
   });
-  const result = monetary.map(measure => ({ ...measure, note: measure.kind === 'referencia mensual' ? 'No es una previsión de saldo.' : '' }));
   for (const row of metric.categories?.slice(0, 10) ?? []) {
     if (typeof row.label !== 'string' || row.label.length > 80 || !Number.isSafeInteger(row.amountMinor)) continue;
     result.push({ label: 'Gasto por categoría', category: row.label, value: decimalFromCents(row.amountMinor),

@@ -1,3 +1,5 @@
+export const spendingComparisonNote = 'La diferencia compara los importes registrados. No se ajusta por el número de días.';
+
 export const evidenceMoneyLabels = {
   monthlyNetMinor: 'Referencia mensual: ingresos medianos menos gastos medianos (gastos no negativos)',
   incomeMinor: 'Ingresos', expenseMinor: 'Gastos', savingsMinor: 'Ahorro',

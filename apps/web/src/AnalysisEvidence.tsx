@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { spendingMovementsLink } from './assistant-spending.js';
 import { AnalysisCategoryEvidence } from './AnalysisCategoryEvidence.js';
 import { formatCivilDate, formatMoney, isCivilDate } from './finance-format.js';
-import { citedAnalysisMetrics, evidenceMoneyLabels, isAnalysisEvidenceId, operationLabel,
+import { citedAnalysisMetrics, evidenceMoneyLabels, isAnalysisEvidenceId, operationLabel, spendingComparisonNote,
   type Evidence, type EvidenceCoverage, type EvidencePeriodSnapshot } from './analysis-evidence.js';
 export type { Evidence } from './analysis-evidence.js';
 
@@ -73,7 +73,7 @@ export function AnalysisEvidence({ evidence, scope }: { evidence: Evidence; scop
         <AnalysisCategoryEvidence categories={item.categories} currency={evidence.currency} omitted={item.omitted}
           movementPeriod={currentHref ? period : undefined} movementHint={linkHint} /></>}
       {item.operation === 'trend' && !item.unavailable && <p className="section-footnote">
-        La diferencia compara los importes registrados. No se ajusta por el número de días.
+        {spendingComparisonNote}
       </p>}
       {item.unavailable ? <p>{item.operation === 'trend' ? 'Comparación no disponible.' : 'Cálculo no disponible.'}{' '}
         {item.unavailable.map(reason => Object.hasOwn(unavailableLabels, reason) ? unavailableLabels[reason] : undefined).filter(Boolean).join(' ')}</p> :
