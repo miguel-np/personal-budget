@@ -59,6 +59,9 @@ describe('category CPI route', () => {
     expect((await post({ ...options, topic: 'ine-cpi-general' })).statusCode).toBe(400);
     expect((await post({ ...options, topic: 'electricity', confirmed: false })).statusCode).toBe(400);
     expect((await post({ ...options, topic: 'natural-gas', confirmed: false })).statusCode).toBe(400);
+    expect((await post({ ...options, topic: 'water-supply', confirmed: false })).statusCode).toBe(400);
+    expect((await post({ ...options, topic: 'IPC291827' })).statusCode).toBe(400);
+    expect((await post({ ...options, topic: 'water-supply', month: '2026-12' })).json().data.status).toBe('incomplete-month');
     expect((await post({ ...options, month: '2026-12' })).json().data.status).toBe('incomplete-month');
     expect(getSeries).not.toHaveBeenCalled();
     expect(listCategories).not.toHaveBeenCalled();
@@ -71,6 +74,7 @@ describe('category CPI route', () => {
     const { post, getSeries } = setup(mode);
     expect((await post(options)).json().data).toEqual({ status: 'missing-local', reason });
     expect((await post({ ...options, topic: 'natural-gas' })).json().data).toEqual({ status: 'missing-local', reason });
+    expect((await post({ ...options, topic: 'water-supply' })).json().data).toEqual({ status: 'missing-local', reason });
     expect(getSeries).not.toHaveBeenCalled();
   });
 
@@ -97,6 +101,7 @@ describe('category CPI route', () => {
   it.each([
     ['electricity', 'ine-cpi-electricity', 'IPC291023', '76127'],
     ['natural-gas', 'ine-cpi-natural-gas', 'IPC291843', '79184'],
+    ['water-supply', 'ine-cpi-water-supply', 'IPC291827', '79184'],
   ] as const)('uses only the %s series for an expressly confirmed monthly query', async (topic, id, seriesCode, table) => {
     const { post, getSeries, sample } = setup();
     getSeries.mockResolvedValue({ ...sample, series: ineMonthlyCpi.catalogue.find((entry) => entry.id === id)! });
@@ -109,6 +114,7 @@ describe('category CPI route', () => {
     ['food', 'ine-cpi-food'],
     ['electricity', 'ine-cpi-electricity'],
     ['natural-gas', 'ine-cpi-natural-gas'],
+    ['water-supply', 'ine-cpi-water-supply'],
   ] as const)('uses adjacent twelve-month windows for %s and only averages matching public months', async (topic, id) => {
     const { post, getSeries, transactionsForAccounts, sample: data } = setup();
     const months = Array.from({ length: 24 }, (_, i) => new Date(Date.UTC(2024, 11 + i, 1)).toISOString().slice(0, 7));
