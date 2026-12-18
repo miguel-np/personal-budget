@@ -263,7 +263,7 @@ test('does not count missing findings as gone on an open monthly review', async 
   const comparison = page.locator('.periodic-review-secondary article')
     .filter({ has: page.getByRole('heading', { name: 'Última revisión comparable', exact: true }) });
   const undetected = comparison.getByText('No detectados en este periodo', { exact: true });
-  const pending = comparison.getByText('Con el periodo abierto, aún no se comprueba qué hallazgos anteriores no aparecen.');
+  const pending = comparison.getByText('El periodo sigue abierto: no se muestra cuántos hallazgos anteriores no se han detectado todavía.');
   await expect(pending).toBeVisible();
   await expect(undetected).toHaveCount(0);
   await expect(comparison.getByText('Hallazgos nuevos', { exact: true }).locator('+ strong')).toHaveText('2');

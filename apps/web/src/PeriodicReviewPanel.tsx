@@ -274,7 +274,7 @@ function PreviousReviewFindings({ comparison, complete }: {
       <div className="detail-line"><span>Hallazgos con evidencia cambiada</span><strong>{comparison.changedEvidenceCount}</strong></div>
       {complete === true
         ? <div className="detail-line"><span>No detectados en este periodo</span><strong>{comparison.noLongerPresentCount}</strong></div>
-        : <p className="setting-hint">Con el periodo abierto, aún no se comprueba qué hallazgos anteriores no aparecen.</p>}
+        : <p className="setting-hint">El periodo sigue abierto: no se muestra cuántos hallazgos anteriores no se han detectado todavía.</p>}
     </> : <p className="setting-hint">No existe una revisión anterior comparable, o el historial anterior no guardaba la identidad necesaria para una comparación demostrable.</p>}
   </>;
 }
