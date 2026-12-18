@@ -69,6 +69,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ### Corregido
 - El balance del Resumen identifica los importes registrados, los periodos en curso y las cifras parciales por falta de conversión.
+- La cabecera de Revisión financiera deja más espacio a los controles del periodo en pantallas pequeñas.
 - En Patrimonio, el inventario y el consolidado se recuperan juntos sin volver a cargar los justificantes, y los justificantes se pueden reintentar por separado.
 - Los accesos a secciones de Planificación tienen una zona pulsable de al menos 44 × 44 píxeles.
 - Cuentas no atribuye a una cuenta el motivo que impide calcular el patrimonio completo.

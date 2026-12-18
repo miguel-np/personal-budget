@@ -17,11 +17,14 @@ const PAGE_HEADER_TITLES = new Map([
   ['/', 'Resumen financiero'], ['/assistant', 'Asistente financiero'],
 ]);
 
+const PAGE_HEADER_SUBTITLES = new Map([
+  ['/assistant', 'Compara gastos sin IA o consulta un modelo. Los envíos externos requieren tu autorización.'],
+  ['/review', 'Compara una semana o un mes sin modificar los movimientos ni presupuestos en Actual.'],
+]);
+
 export function pageHeader(route: string, navLabel?: string) {
   return {
     title: PAGE_HEADER_TITLES.get(route) ?? navLabel ?? 'Resumen',
-    subtitle: route === '/assistant'
-      ? 'Compara gastos sin IA o consulta un modelo. Los envíos externos requieren tu autorización.'
-      : 'Tus finanzas, con cálculos verificables y privacidad por consulta.',
+    subtitle: PAGE_HEADER_SUBTITLES.get(route) ?? 'Tus finanzas, con cálculos verificables y privacidad por consulta.',
   };
 }
