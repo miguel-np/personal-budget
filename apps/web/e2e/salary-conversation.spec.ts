@@ -151,3 +151,37 @@ test('the income task opens the salary guide without generating or saving anythi
   await expect(page.locator('#planning-extra-income')).not.toHaveAttribute('open', '');
   expect(actions).toEqual([]);
 });
+
+test('keeps private salary notes and amounts out of downloads and clears them on close', async ({ page, request }) => {
+  await request.post('http://127.0.0.1:3000/__test__/reset');
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/planning');
+  const panel = page.locator('#planning-salary-prep');
+  await panel.getByText('Preparar una conversación salarial', { exact: true }).click();
+  const traffic: string[] = [];
+  page.on('request', entry => { if (/^https?:/u.test(entry.url())) traffic.push(entry.url()); });
+  const open = panel.getByRole('button', { name: 'Comparar salarios en privado' });
+  await open.click();
+  await panel.getByLabel('Sector (opcional)').fill('Marcador sintético privado');
+  const current = panel.getByLabel('Sueldo actual en euros brutos');
+  await current.fill('2100,01');
+  await panel.getByLabel('Periodicidad · Sueldo actual').selectOption('14');
+  const offer = panel.getByLabel('Oferta o importe que quieres pedir en euros brutos');
+  await offer.fill('2450,01');
+  await panel.getByLabel('Periodicidad · Oferta').selectOption('12');
+  await panel.getByRole('checkbox', { name: /misma jornada/ }).check();
+  await expect(panel.getByText(/Diferencia anual · -0,02/)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await panel.getByLabel('Hecho que puedes explicar').fill('Logro sintético');
+  await panel.getByLabel('Qué quieres pedir').fill('Revisión de funciones');
+  await panel.getByRole('button', { name: 'Preparar guion' }).click();
+  const [file] = await Promise.all([page.waitForEvent('download'), panel.getByRole('button', { name: /Descargar guion/ }).click()]);
+  expect(await readFile(await file.path(), 'utf8')).not.toMatch(/Marcador|2100|2450|29400|0,02/);
+  await offer.fill('2500');
+  await expect(panel.getByText(/Diferencia anual/)).toHaveCount(0);
+  await panel.getByRole('button', { name: /Borrar y cerrar/ }).click();
+  await open.click();
+  await expect(current).toHaveValue('');
+  await expect(panel.getByLabel('Sector (opcional)')).toHaveValue('');
+  expect(traffic).toEqual([]);
+});

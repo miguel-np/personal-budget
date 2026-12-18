@@ -81,6 +81,8 @@ En **Simular ingresos extra**, puedes comparar hasta cinco ideas con tus propios
 
 En **Preparar una conversación salarial** puedes ensayar una revisión, una respuesta a una oferta o una objeción de presupuesto. Introduce un hecho que puedas explicar y qué quieres pedir. El guion separa tus hechos y tu objetivo; no consulta fuentes externas ni propone salarios. Si añades una alternativa, escribe solo lo que quieras proponer: se incluye en el guion y en la descarga, no es una nota para tu mínimo privado. Puedes descargar el guion como texto si lo decides. La aplicación no guarda ni envía el borrador.
 
+En **Comparar salarios en privado** puedes anotar sector y experiencia y contrastar el sueldo fijo bruto con una oferta u objetivo. Usa importes en euros de un año completo con la misma jornada. Elige el bruto anual si las pagas no son iguales. La diferencia se muestra al confirmar que las bases son comparables y se retira al editar las cifras. Las notas y los importes de este apartado quedan fuera del guion y del archivo. Usa **Borrar y cerrar la comparación privada** para descartarlos. El cálculo no estima impuestos ni valida salarios de mercado.
+
 En **Validar una idea en 30 días**, anota qué harás, cuánto gastarías como máximo, qué señal de demanda observarás y cuándo seguirás o descartarás la idea. Completa los campos para descargar un archivo de texto en tu dispositivo. Solo contiene lo que escribas en el plan: no incluye datos del simulador ni del presupuesto, y el borrador se pierde al salir o recargar.
 
 - Verifica manualmente cada pago recurrente candidato con el contrato o extracto correspondiente.
