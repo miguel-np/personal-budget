@@ -122,7 +122,7 @@ Desde **Planificar deudas**, abre el planificador de Planificación. Ten a mano 
 
 Desde **Explorar ingresos extra** puedes abrir el simulador de Planificación, sin IA ni cambios en el presupuesto. El enlace no inicia una estimación; introduces tus propios supuestos cuando estés listo.
 
-El **Asistente** es opcional. Selecciona un proveedor y un modelo disponibles para cada consulta. Para explicar resultados del presupuesto, usa una opción local: los datos financieros no salen del equipo. Si eliges un servicio externo para una pregunta general, revisa qué se enviará y confirma solo si el texto es público o sintético. No hay proveedor predeterminado; las funciones financieras funcionan sin IA.
+El **Asistente** es opcional. Selecciona un proveedor y un modelo disponibles para cada consulta. Para explicar resultados del presupuesto, usa una opción local: los datos financieros no salen del equipo. Si eliges un servicio externo para una pregunta general, revisa qué se enviará y confirma solo si el texto es público o sintético. No hay proveedor predeterminado; las funciones financieras funcionan sin IA. Si ningún proveedor está habilitado y configurado, puedes consultar el estado de los servicios desde el Asistente.
 
 La investigación web es independiente y requiere consentimiento por consulta. MCP requiere un cliente compatible y expone herramientas de lectura/simulación. Lee [privacidad](privacy.md), [IA local](local-ai.md), [búsqueda web](web-search.md) y [MCP](mcp.md) antes de activarlos.
 
