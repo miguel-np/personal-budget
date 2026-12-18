@@ -154,3 +154,40 @@ test('shows only an estimated contribution limited by cash, not the final amount
   }
   expect(calls).toEqual(['GET']);
 });
+
+for (const activateSkip of [false, true]) {
+  test('a delayed savings scenario respects ' + (activateSkip ? 'the activated skip link' : 'keyboard focus on the skip link'), async ({ page }) => {
+    let release = () => {};
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    const calls: string[] = [];
+    await page.route('**/api/v1/planning?month=*', async route => {
+      calls.push(route.request().method());
+      await wait;
+      await route.fulfill({ json: { data: planning([goal]) } });
+    });
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.goto(targetLink);
+    const skip = page.getByRole('link', { name: 'Saltar al contenido principal' });
+    try {
+      await expect(page.getByText('Cargando objetivos y compromisos locales…')).toBeVisible();
+      await page.keyboard.press('Tab');
+      await expect(skip).toBeFocused();
+      if (activateSkip) await page.keyboard.press('Enter');
+    } finally { release(); }
+
+    const scenario = page.getByRole('heading', { name: 'Comparar otro escenario de Viaje' });
+    const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Viaje', exact: true }) });
+    await expect(card).toBeVisible();
+    if (activateSkip) {
+      await expect(page).toHaveURL(/#main-content$/u);
+      await expect(page.getByRole('main')).toBeFocused();
+    } else {
+      await expect(page).toHaveURL(new RegExp(targetLink + '$'));
+      await expect(skip).toBeFocused();
+    }
+    await expect(scenario).toBeHidden();
+    await card.getByText('Ver evolución mensual y supuestos', { exact: true }).press('Enter');
+    await expect(scenario).toBeVisible();
+    expect(calls).toEqual(['GET']);
+  });
+}
