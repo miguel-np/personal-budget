@@ -73,12 +73,16 @@ function IncomeComparison({ ideas }: { ideas: readonly Idea[] }) {
   </section>;
 }
 
-function IncomeResult({ values, headingRef }: {
+function IncomeResult({ draft, values, headingRef }: {
+  draft: IncomeDraft;
   values: IncomeEstimate;
   headingRef: RefObject<HTMLHeadingElement | null>;
 }) {
   return <section className="income-scenario-results" aria-labelledby="income-scenario-result">
     <h3 id="income-scenario-result" ref={headingRef} tabIndex={-1}>Estimación antes de impuestos</h3>
+    <h4>Ventas mínimas para cubrir costes</h4>
+    <Thresholds draft={draft} />
+    <p>Margen por venta = precio menos coste por venta. Divide los costes fijos por el margen positivo y redondea hacia arriba. El primer mes suma el coste inicial a los fijos. Con costes fijos e iniciales nulos bastan cero ventas.</p>
     <dl>
       {rows.map(({ id, label, formula }) => <div key={id}>
         <dt>{label}</dt>
@@ -166,11 +170,7 @@ function IncomeEditor({ idea, change, nameInput }: {
           onChange={event => change({ assessment: { ...idea.assessment, [key]: event.target.value } })} />
       </label>)}
     </details>
-    {values && <>
-      <Thresholds draft={draft} />
-      <p>Margen por venta = precio menos coste por venta. Divide los costes fijos por el margen positivo y redondea hacia arriba. El primer mes suma el coste inicial a los fijos. Con costes fijos e iniciales nulos bastan cero ventas.</p>
-    </>}
-    {values ? <IncomeResult values={values} headingRef={resultHeading} /> : null}
+    {values ? <IncomeResult draft={draft} values={values} headingRef={resultHeading} /> : null}
   </>;
 }
 
