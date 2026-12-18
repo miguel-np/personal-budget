@@ -10,8 +10,11 @@ import { createMcpHandler, startMcpStdio } from './server.mjs';
 const directory = join(homedir(), '.personal-budget', 'mcp-clients');
 const names = tools.map(tool => tool.name);
 const warning = 'El cliente puede reenviar datos financieros a su modelo o proveedor. Usa solo clientes de confianza con procesamiento local.';
+function validAlias(client) {
+ return typeof client === 'string' && /^[a-z][a-z0-9_-]{0,39}$/u.test(client) && client.trim() === client;
+}
 function pathFor(client) {
- if (!/^[a-z][a-z0-9_-]{0,39}$/.test(client ?? '')) throw Error();
+ if (!validAlias(client)) throw Error();
  return join(directory, client + '.json');
 }
 function read(client) {
@@ -108,11 +111,29 @@ function sessionStatus(activity) {
   : 'proceso reciente; inicialización MCP sin confirmar';
 }
 
+function statusProfile(client) {
+ try {
+  const profile = read(client);
+  if (!profile || !Array.isArray(profile.permissions) || !profile.permissions.every(name => typeof name === 'string')) return null;
+  if (!Object.hasOwn(profile, 'generation')) return profile.permissions.length === 0 ? { permissions: [] } : null;
+  if (typeof profile.generation !== 'string' || !profile.generation) return null;
+  const permissions = parseMcpAllowedTools(profile.permissions.join(','), names);
+  return permissions.valid ? { generation: profile.generation, permissions: permissions.allowedTools } : null;
+ } catch {
+  return null;
+ }
+}
+
 function status() {
  console.log('Configuración local válida:', baseValid && timeoutValid);
  for (const file of readdirSync(directory).filter(name => name.endsWith('.json'))) {
   const client = file.slice(0, -5);
-  const profile = read(client);
+  const profile = statusProfile(client);
+  if (!profile) {
+   console.log(validAlias(client) ? client + ': perfil no válido o ilegible.' : 'Perfil con alias no válido.');
+   process.exitCode = 2;
+   continue;
+  }
   let activity;
   try { activity = JSON.parse(readFileSync(join(directory, client + '.activity'), 'utf8')); }
   catch { /* No session yet. */ }

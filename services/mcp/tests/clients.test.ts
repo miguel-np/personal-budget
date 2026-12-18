@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
@@ -118,3 +118,32 @@ it('executes a granted read but does not publish a reply after revocation', asyn
   rmSync(home, {recursive:true, force:true});
  }
 }, 15000);
+
+
+it('reports remaining MCP profiles when one local profile cannot be read', () => {
+ const home = mkdtempSync(join(tmpdir(), 'profiles-'));
+ const env = { ...process.env, HOME: home, USERPROFILE: home };
+ const cli = (...args: string[]) => spawnSync(process.execPath, ['services/mcp/clients.mjs', ...args], {env, encoding:'utf8'});
+ try {
+  expect(cli('configure', 'valid', 'get_net_worth_summary').status).toBe(0);
+  const profiles = join(home, '.personal-budget', 'mcp-clients');
+  writeFileSync(join(profiles, 'a_incomplete.json'), '{"test-marker-unfinished":');
+  writeFileSync(join(profiles, 'b_wrong_shape.json'), 'null');
+  writeFileSync(join(profiles, 'c_unknown_tool.json'), JSON.stringify({ generation: 'synthetic', permissions: ['marker-unknown'] }));
+  writeFileSync(join(profiles, 'invalid.alias.json'), '{}');
+  const result = cli('status');
+  expect(result.status).toBe(2);
+  expect(result.stdout).toContain('a_incomplete: perfil no válido o ilegible.');
+  expect(result.stdout).toContain('b_wrong_shape: perfil no válido o ilegible.');
+  expect(result.stdout).toContain('c_unknown_tool: perfil no válido o ilegible.');
+  expect(result.stdout).toContain('Perfil con alias no válido.');
+  expect(result.stdout).toMatch(/valid \[ 'get_net_worth_summary' \]\s+desconectado/u);
+  for (const diagnostic of [result.stdout, result.stderr]) {
+   expect(diagnostic).not.toContain('test-marker-unfinished');
+   expect(diagnostic).not.toContain('marker-unknown');
+   expect(diagnostic).not.toContain('invalid.alias');
+  }
+  expect(cli('revoke', 'valid').status).toBe(0);
+  expect(cli('status').stdout).toContain('valid revocado');
+ } finally { rmSync(home, {recursive:true, force:true}); }
+});
