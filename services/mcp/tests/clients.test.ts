@@ -27,17 +27,36 @@ it('isolates stdio profiles, redacts diagnostics and disconnects revoked session
   expect(JSON.parse(denied.stdout).result.prompts).toEqual([]);
   const child = spawn(process.execPath, args, {env});
   try {
+   const pending = 'proceso reciente; inicialización MCP sin confirmar';
+   const observed = 'proceso reciente; inicialización MCP observada';
+   const notification = JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n';
+   await expect.poll(() => cli('status').stdout).toContain(pending);
+   child.stdin.write(notification);
    child.stdin.write(list);
    expect(String((await once(child.stdout, 'data'))[0])).toContain('wealth_review');
    child.stdin.write(JSON.stringify({jsonrpc:'2.0', id:2, method:'tools/call',
     params:{name:'get_monthly_summary', arguments:{month:'secret'}}}) + '\n');
    expect(String((await once(child.stdout, 'data'))[0])).toContain('not authorized');
    const status = cli('status').stdout;
+   expect(status).toContain(pending);
+   expect(status).not.toContain(observed);
    expect(status).toContain('get_monthly_summary error');
    expect(status).not.toContain('secret');
+   const initialize = once(child.stdout, 'data');
+   child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'initialize',
+    params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'synthetic-client-marker', version: '1' } } }) + '\n');
+   expect(JSON.parse(String((await initialize)[0])).result.protocolVersion).toBe('2024-11-05');
+   expect(cli('status').stdout).toContain(pending);
+   child.stdin.write(notification);
+   await expect.poll(() => cli('status').stdout).toContain(observed);
+   const initializedStatus = cli('status').stdout;
+   expect(initializedStatus).not.toContain('synthetic-client-marker');
+   expect(initializedStatus).toContain('get_monthly_summary error');
    const exit = once(child, 'exit');
    expect(cli('revoke','local').status).toBe(0);
    await exit;
+   expect(cli('status').stdout).not.toContain(observed);
+   expect(cli('status').stdout).toContain('local revocado');
    setup('local');
    expect(spawnSync(process.execPath, args, {env, input:list}).status).toBe(2);
   } finally { child.kill(); }
