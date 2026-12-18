@@ -4,7 +4,7 @@ import { formatCivilDate } from './finance-format.js';
 import { localToday, spendingPeriods } from './assistant-spending.js';
 
 const labels = {
-  categories: 'Categorías', recurring: 'Recurrencias', alerts: 'Indicios de cargos repetidos', 'cash-flow': 'Flujo mensual estimado',
+  categories: 'Categorías', recurring: 'Recurrencias', alerts: 'Indicios de cargos repetidos', 'cash-flow': 'Referencia mensual (no es una previsión)',
   spending: 'Gastos', trend: 'Variación del gasto', 'reduce-spending-10': 'Reducir el gasto un 10 %', summary: 'Resumen',
 };
 interface Recipe { version: 1; operations: (keyof typeof labels)[] }
@@ -23,16 +23,23 @@ function calculationPeriods(month: string, today: string, plan?: Recipe, review?
   return { ...periods, current: { ...periods.current, endDate: today } };
 }
 
-function CalculationMonthField({ month, max, invalid, onChange }: {
-  month: string; max: string; invalid: boolean; onChange: (month: string) => void;
+function referenceNeedsClosedMonth(plan: Recipe | undefined, periods: CalculationPeriods | null, month: string, today: string) {
+  if (!periods || !plan?.operations.includes('cash-flow')) return false;
+  return month === today.slice(0, 7) || periods.current.endDate !== spendingPeriods(month, today)?.current.endDate;
+}
+
+function CalculationMonthField({ month, max, invalid, needsClosedMonth, onChange }: {
+  month: string; max: string; invalid: boolean; needsClosedMonth: boolean; onChange: (month: string) => void;
 }) {
   const hint = useId();
+  const guidance = invalid ? 'Elige el mes actual o uno anterior.' : needsClosedMonth
+    ? 'La referencia mensual necesita un mes natural completo y cerrado. Puedes mantener el mes elegido para las demás operaciones.' : '';
   return <>
     <label>Mes de cálculo local
       <input type="month" value={month} max={max} required aria-invalid={invalid} aria-describedby={hint}
         onChange={event => onChange(event.target.value)} />
     </label>
-    <p id={hint} className="section-footnote" role="status">{invalid ? 'Elige el mes actual o uno anterior.' : ''}</p>
+    <p id={hint} className="section-footnote" role="status">{guidance}</p>
   </>;
 }
 
@@ -53,6 +60,8 @@ export function HybridAnalysis({ model }: { model: string }) {
   useEffect(() => () => active.current?.controller.abort(), []);
   const today = localToday();
   const periods = calculationPeriods(month, today, plan, localPreview);
+  const maxMonth = today.slice(0, 7);
+  const needsClosedMonth = referenceNeedsClosedMonth(plan, periods, month, today);
   const showPublicPreview = !plan && Boolean(preview);
   useEffect(() => {
     if (!busy && restoreFocus.current) {
@@ -162,7 +171,7 @@ export function HybridAnalysis({ model }: { model: string }) {
       {plan && <>
         <p>Operaciones propuestas por OpenAI</p>
         <ul>{plan.operations.map(id => <li key={id}>{labels[id]}</li>)}</ul>
-        <CalculationMonthField month={month} max={today.slice(0, 7)} invalid={!periods} onChange={value => {
+        <CalculationMonthField month={month} max={maxMonth} invalid={!periods} needsClosedMonth={needsClosedMonth} onChange={value => {
           setMonth(value); setLocalPreview(undefined); setResult(undefined); setError(''); setNotice('');
         }} />
         {localPreview && periods && <dl className="assistant-scope-preview" aria-label="Alcance del cálculo local">
