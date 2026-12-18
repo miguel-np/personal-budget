@@ -107,3 +107,10 @@
 @media (max-width: 36rem) {
   .income-validation .form-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.salary-prep .field-label select { min-width: 0; width: 100%; }
+.salary-script { margin-block-start: 1rem; max-width: 46rem; border-block-start: 1px solid var(--cash-border); }
+.salary-script dt { font-weight: 650; }
+.salary-script dd { margin: .2rem 0 .65rem; overflow-wrap: anywhere; }
+.salary-script blockquote { margin-inline: 0; padding: .8rem 1rem; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--cash-border); border-radius: .6rem; }
+.salary-script :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
