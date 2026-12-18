@@ -10,6 +10,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Fastify 5.12.10 incorpora el [parche preventivo de seguridad](https://github.com/fastify/fastify/security/advisories/GHSA-7qrp-hgc9-5878), sin habilitar HTTP/2.
 
 ### Añadido
+- La guía salarial permite comparar el bruto anual de dos remuneraciones sin incluir los importes ni las notas privadas en el guion descargado.
 - La revisión de margen del Asistente permite comparar cómo afectaría un ajuste simulado a un objetivo de ahorro compatible, sin reservar ni transferir dinero.
 - El simulador de ingresos compara márgenes y ventas mínimas, separa hipótesis de evidencia y permite descargar las ideas en JSON.
 - El comparador del IPC admite el suministro de agua de red si se registra separado del saneamiento, el alcantarillado y otros servicios.

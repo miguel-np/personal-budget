@@ -114,3 +114,6 @@
 .salary-script dd { margin: .2rem 0 .65rem; overflow-wrap: anywhere; }
 .salary-script blockquote { margin-inline: 0; padding: .8rem 1rem; white-space: pre-wrap; overflow-wrap: anywhere; border: 1px solid var(--cash-border); border-radius: .6rem; }
 .salary-script :focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+.salary-prep .check-field { white-space: normal; align-items: flex-start; }
+.salary-prep .check-field input { flex-shrink: 0; }
+.salary-prep > .button { max-width: 100%; white-space: normal; }

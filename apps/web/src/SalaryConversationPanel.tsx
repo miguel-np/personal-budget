@@ -1,3 +1,4 @@
+import { PrivateSalaryComparison } from './PrivateSalaryComparison.js';
 import { downloadTextFile } from './export-utils.js';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { prepareSalaryConversation, salaryFields, salaryGuideHash, salaryGuideId, salaryScenarios,
@@ -70,6 +71,7 @@ export function SalaryConversationPanel() {
   return <details className="panel income-scenario income-validation salary-prep" id={salaryGuideId}>
     <summary>Preparar una conversación salarial</summary>
     <p>Ordena lo que puedes contar y qué quieres pedir. El guion se prepara con tus datos, sin consultar salarios de mercado.</p>
+    <PrivateSalaryComparison />
     <form ref={form} className="form-grid" onSubmit={prepare} noValidate aria-describedby="salary-privacy">
       <label className="field-label income-validation-long">Tipo de conversación
         <select value={scenario} onChange={event => {
@@ -117,7 +119,7 @@ export function SalaryConversationPanel() {
         <div><dt>Referencias de mercado</dt><dd>No se han consultado. El guion no valida cifras de mercado.</dd></div>
       </dl>
       <blockquote>{conversation.text}</blockquote>
-      <p className="section-footnote" id="salary-download-privacy">El archivo incluye lo que escribiste. La aplicación no lo comparte.</p>
+      <p className="section-footnote" id="salary-download-privacy">El archivo incluye el guion. Los datos de la comparación privada se excluyen.</p>
       <button className="button secondary" type="button" aria-describedby="salary-download-privacy" onClick={download}>Descargar guion (.txt)</button>
       {downloadError && <p className="warning-text" role="alert">No se pudo iniciar la descarga. El guion sigue disponible.</p>}
     </section>}
