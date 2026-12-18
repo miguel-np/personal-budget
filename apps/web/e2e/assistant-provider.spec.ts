@@ -448,3 +448,43 @@ test('drafting with a public model and searching require distinct approvals', as
   await expect(consent).not.toBeChecked();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
+
+for (const { localStatus, configured, missing } of [
+  { localStatus: 'disabled', configured: false, missing: true },
+  { localStatus: 'unavailable', configured: true, missing: false },
+  { localStatus: 'unavailable', configured: false, missing: false },
+] as const) {
+  test('explains provider setup before selection: ' + localStatus + '/' + configured, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 900 });
+    const capabilities = { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false };
+    let checks = 0;
+    let submissions = 0;
+    await page.route('**/api/v1/assistant/chat', async route => { submissions += 1; await route.abort(); });
+    await page.route('**/api/v1/assistant/status', route => {
+      checks += 1;
+      return route.fulfill({ json: { providers: [
+        { id: 'ollama', label: 'Ollama local', status: localStatus, configured, models: [], capabilities },
+        { id: 'openai', label: 'OpenAI API', status: 'not_configured', configured: false, models: [], capabilities },
+      ] } });
+    });
+    await page.goto('/assistant');
+    const composer = page.locator('.assistant-composer');
+    const provider = composer.getByLabel('Proveedor de IA');
+    await expect(provider.locator('option[value="ollama"]')).toHaveCount(1);
+    await expect(provider).toHaveValue('');
+    const setup = composer.getByRole('status').filter({ hasText: 'No hay proveedores habilitados y configurados.' });
+    if (missing) {
+      await expect(setup).toContainText('Puedes seguir usando las tareas sin IA.');
+      await expect(composer.getByRole('link', { name: 'Revisar el estado de los servicios' })).toHaveAttribute('href', '/settings#settings-services');
+      await expect(page.getByRole('link', { name: 'Revisar objetivo', exact: true })).toBeVisible();
+      await composer.getByRole('checkbox', { name: 'Solo local para esta consulta' }).press('Space');
+      await expect(composer.getByRole('status').filter({ hasText: 'No hay un proveedor local habilitado y configurado.' })).toBeVisible();
+    } else {
+      await expect(setup).toHaveCount(0);
+    }
+    await expect(composer.getByRole('button', { name: 'Consultar en local' })).toBeDisabled();
+    expect(checks).toBe(1);
+    expect(submissions).toBe(0);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  });
+}

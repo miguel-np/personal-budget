@@ -1,8 +1,14 @@
 import type { ProviderId, ProviderModel, ProviderStatus } from './assistant-provider-types.js';
 
-export function ProviderAvailability({ checked, hasProviders, error, localSelected, ready, busy, onRetry }: {
+export function providerSetupMissing(providers: readonly ProviderStatus[] | undefined): boolean {
+  return providers?.every(provider => provider.configured === false &&
+    (provider.status === 'disabled' || provider.status === 'not_configured')) ?? false;
+}
+
+export function ProviderAvailability({ checked, setupMissing, localOnly, error, localSelected, ready, busy, onRetry }: {
   checked: boolean;
-  hasProviders: boolean;
+  setupMissing: boolean;
+  localOnly: boolean;
   error: string;
   localSelected: boolean;
   ready: boolean;
@@ -24,7 +30,13 @@ export function ProviderAvailability({ checked, hasProviders, error, localSelect
     <button className="button secondary" type="button" onClick={onRetry}>Reintentar proveedores</button>
   </div>;
   if (!checked) return <p className="muted-copy" role="status">Comprobando proveedores…</p>;
-  if (!hasProviders) return <p className="muted-copy">No hay proveedores configurados. Revisa la configuración para habilitar las consultas.</p>;
+  if (setupMissing) return <div className="assistant-provider-recheck">
+    <p className="muted-copy" role="status">
+      {localOnly ? 'No hay un proveedor local habilitado y configurado.' : 'No hay proveedores habilitados y configurados.'}
+      {' '}Puedes seguir usando las tareas sin IA.
+    </p>
+    <a href="/settings#settings-services">Revisar el estado de los servicios</a>
+  </div>;
   return null;
 }
 
