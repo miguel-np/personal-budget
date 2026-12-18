@@ -28,35 +28,64 @@ function observedHost(value) {
   try { return new URL(value).hostname.toLowerCase(); } catch { return null; }
 }
 
-/**
- * Keep only a public HTTPS URL for the exact host under test. Remove query and
- * fragment data by default; preserve only a validated public BOE identifier,
- * which is required to identify its consolidated document endpoint.
- */
-export function sanitizePublicSourceUrl(value, expectedHost) {
-  if (typeof value !== 'string' || typeof expectedHost !== 'string') return null;
+const boeHosts = new Set(['boe.es', 'www.boe.es']);
+const boeSourcePaths = new Set(['/buscar/act.php', '/diario_boe/txt.php']);
+const boeHtmlPath = '/buscar/act.php';
+
+function validatedPublicSource(value, expectedHost) {
+  if (typeof value !== 'string' || !approvedHosts.has(expectedHost)) return null;
   let url;
   try { url = new URL(value); } catch { return null; }
-  const host = expectedHost.toLowerCase();
-  if (url.protocol !== 'https:' || url.hostname.toLowerCase() !== host ||
-      url.username || url.password || url.port) return null;
-
-  const sanitized = new URL(url.origin + url.pathname);
-  if (['boe.es', 'www.boe.es'].includes(host) && url.pathname === '/buscar/act.php') {
-    const identifier = url.searchParams.get('id');
-    if (typeof identifier === 'string' && /^BOE-A-\d{4}-\d{1,8}$/.test(identifier)) {
-      sanitized.searchParams.set('id', identifier);
-    }
-  }
-  return sanitized.toString();
+  return url.protocol === 'https:' && url.hostname === expectedHost &&
+    !url.username && !url.password && !url.port ? url : null;
 }
 
-function safeFetchEvidence(fetch) {
+function publicBoeIdentifier(url) {
+  if (!url || !boeHosts.has(url.hostname) || !boeSourcePaths.has(url.pathname)) return null;
+  const ids = url.searchParams.getAll('id');
+  return ids.length === 1 && /^BOE-A-\d{4}-\d{1,8}$/u.test(ids[0]) ? ids[0] : null;
+}
+
+// Match using transient paths, but only persist an approved origin or a canonical public BOE ID.
+function safeSourceReference(url, id) {
+  if (!url) return null;
+  return id ? 'https://www.boe.es' + boeHtmlPath + '?id=' + id : url.origin + '/';
+}
+
+export function sanitizePublicSourceUrl(value, expectedHost) {
+  const url = validatedPublicSource(value, expectedHost);
+  return safeSourceReference(url, publicBoeIdentifier(url));
+}
+
+const assessments = new Set([
+  'consolidation_pending_update', 'annulled_by_reference_date', 'annulment_after_reference_date',
+  'repealed_by_reference_date', 'derogation_after_reference_date', 'not_effective_yet',
+  'exhausted_date_unknown', 'not_marked_derogated_or_exhausted', 'insufficient',
+]);
+
+function safeMime(value) {
+  const mime = mimeType(value);
+  return SUPPORTED_DOCUMENT_MIMES.has(mime) || ['application/json', 'application/xml', 'application/pdf', 'text/xml'].includes(mime)
+    ? mime : null;
+}
+
+export function probeEvidence(source) {
+  const observed = observedHost(source?.url);
+  const host = observed?.endsWith('.dog.gal') ? 'dog.gal' : observed;
+  return {
+    host: approvedHosts.has(host) || host === 'example.com' || host === 'dog.gal' ? host : null,
+    sourceAuthority: OFFICIAL_AUTHORITIES.has(source?.sourceAuthority) || source?.sourceAuthority === 'external'
+      ? source.sourceAuthority : null,
+    documentRetrieved: source?.document != null,
+  };
+}
+
+function safeFetchEvidence(fetch, expectedHost, expectedPath) {
   return {
     host: approvedHosts.has(fetch?.host) ? fetch.host : null,
-    endpoint: typeof fetch?.endpoint === 'string' ? fetch.endpoint.slice(0, 160) : null,
+    pathMatched: Boolean(expectedPath && fetch?.host === expectedHost && fetch.endpoint === expectedPath),
     httpStatus: Number.isSafeInteger(fetch?.httpStatus) ? fetch.httpStatus : null,
-    contentType: typeof fetch?.contentType === 'string' ? fetch.contentType.slice(0, 120) : null,
+    contentType: safeMime(fetch?.contentType),
     bytesReceived: Number.isSafeInteger(fetch?.bytesReceived) && fetch.bytesReceived >= 0 ? fetch.bytesReceived : null,
     latencyMs: Number.isSafeInteger(fetch?.latencyMs) && fetch.latencyMs >= 0 ? fetch.latencyMs : null,
     outcome: fetch?.outcome === 'completed' || fetch?.outcome === 'failed' ? fetch.outcome : 'unknown',
@@ -78,7 +107,7 @@ function validBoeMetadata(temporal) {
 function safeTemporalEvidence(temporal) {
   if (!temporal || typeof temporal !== 'object') return null;
   return {
-    assessment: typeof temporal.assessment === 'string' ? temporal.assessment : null,
+    assessment: assessments.has(temporal.assessment) ? temporal.assessment : null,
     ...Object.fromEntries(dateFields.map(field => [field, isCivilDate(temporal[field]) ? temporal[field] : null])),
   };
 }
@@ -89,79 +118,89 @@ function safeHistoricalEvidence(historical) {
     status: historical.status === 'reconstructed' ? 'reconstructed' : 'insufficient',
     blockCount: Array.isArray(historical.blocks) ? historical.blocks.length : 0,
     blockStatuses: Array.isArray(historical.blocks)
-      ? historical.blocks.map((block) => typeof block?.status === 'string' ? block.status : 'unknown')
+      ? historical.blocks.map((block) => ['selected', 'not_yet_published', 'not_effective_yet', 'insufficient'].includes(block?.status) ? block.status : 'unknown')
       : [],
   };
 }
 
-/**
- * Produce a sanitized evidence row and a conservative acceptance decision.
- * A partial BOE extraction is useful evidence, but cannot count as a complete
- * host acceptance because its official temporal/analysis contract is missing.
- */
+function matchesSuccessfulFetch(fetch, host, path, mime) {
+  return Boolean(path && fetch?.host === host && fetch.endpoint === path &&
+    mimeType(fetch.contentType) === mime && fetch.outcome === 'completed' &&
+    fetch.httpStatus === 200 && Number.isSafeInteger(fetch.bytesReceived) &&
+    fetch.bytesReceived > 0 && fetch.bytesReceived <= 1_048_576);
+}
+
+function checkDocumentFetches(document, link, publicId, expectedHost) {
+  const fetches = Array.isArray(document?.fetches) ? document.fetches.slice(0, 12) : [];
+  const mime = mimeType(document?.contentType);
+  const consolidated = document?.documentType === 'boe_consolidated_legislation';
+  const fetchHost = consolidated && publicId ? 'www.boe.es' : expectedHost;
+  const path = consolidated ? (publicId ? boeHtmlPath : null) : link?.pathname;
+  const successfulText = fetches.some(fetch => matchesSuccessfulFetch(fetch, fetchHost, path, mime));
+  const documentMatched = !consolidated || Boolean(publicId && ['metadatos', 'analisis'].every(kind =>
+    fetches.some(fetch => matchesSuccessfulFetch(fetch, fetchHost,
+      '/datosabiertos/api/legislacion-consolidada/id/' + publicId + '/' + kind, 'application/json'))));
+  return { mime, consolidated, successfulText, documentMatched,
+    evidence: fetches.map(fetch => safeFetchEvidence(fetch, fetchHost, path)) };
+}
+
+function validOfficialSource(source, sourceUrl, dates) {
+  return Boolean(sourceUrl && OFFICIAL_AUTHORITIES.has(source?.sourceAuthority) &&
+    dates.every(date => date.status !== 'invalid') && typeof source?.title === 'string' && source.title.trim() !== '');
+}
+
+function decideAcceptance(source, sourceUrl, dates, document, retrievedAt, checks) {
+  if (!validOfficialSource(source, sourceUrl, dates)) return 'rejected';
+  if (['partial', 'unavailable', 'unsupported'].includes(document?.status)) return document.status;
+  if (document?.status !== 'retrieved') return 'not_retrieved';
+  const validType = checks.consolidated || document.documentType === 'official_html';
+  const validTemporal = !checks.consolidated || validBoeMetadata(document.temporal);
+  const hasText = Number.isSafeInteger(document.textLength) && document.textLength > 0;
+  return validType && checks.documentMatched && validTemporal && retrievedAt.status === 'valid' &&
+    SUPPORTED_DOCUMENT_MIMES.has(checks.mime) && hasText && checks.successfulText ? 'accepted' : 'rejected';
+}
+
+function projectDocument(document, retrievedAt, fetches) {
+  if (!document) return null;
+  return {
+    status: ['retrieved', 'partial', 'unavailable', 'unsupported'].includes(document.status) ? document.status : 'unknown',
+    documentType: ['boe_consolidated_legislation', 'official_html', 'unsupported_format'].includes(document.documentType) ? document.documentType : null,
+    retrievedAt: retrievedAt.value,
+    contentType: safeMime(document.contentType),
+    textLength: Number.isSafeInteger(document.textLength) && document.textLength >= 0 ? document.textLength : 0,
+    temporal: safeTemporalEvidence(document.temporal),
+    historical: safeHistoricalEvidence(document.historical),
+    fetches,
+    limitationCount: Array.isArray(document.limitations) ? document.limitations.length : null,
+  };
+}
+
 export function buildSourceAcceptanceEvidence(source, expectedHost) {
   const host = observedHost(source?.url);
-  const sourceUrl = sanitizePublicSourceUrl(source?.url, expectedHost);
+  const link = validatedPublicSource(source?.url, expectedHost);
+  const publicId = publicBoeIdentifier(link);
+  const sourceUrl = safeSourceReference(link, publicId);
   const publishedAt = isoTimestamp(source?.publishedAt);
   const modifiedAt = isoTimestamp(source?.modifiedAt);
   const document = source?.document && typeof source.document === 'object' ? source.document : null;
-  const fetches = Array.isArray(document?.fetches) ? document.fetches : [];
-  const documentMime = mimeType(document?.contentType);
-  const hasSuccessfulTextFetch = fetches.some((fetch) =>
-    fetch?.host === expectedHost && fetch.outcome === 'completed' &&
-    fetch?.httpStatus === 200 &&
-    Number.isSafeInteger(fetch?.bytesReceived) && fetch.bytesReceived > 0 &&
-    SUPPORTED_DOCUMENT_MIMES.has(mimeType(fetch?.contentType)));
-  const hasDocumentText = Number.isSafeInteger(document?.textLength) && document.textLength > 0;
   const retrievedAt = isoTimestamp(document?.retrievedAt);
-  const metadataValid = publishedAt.status !== 'invalid' && modifiedAt.status !== 'invalid';
-
-  let acceptanceStatus = 'not_retrieved';
-  if (!sourceUrl || !OFFICIAL_AUTHORITIES.has(source?.sourceAuthority) || !metadataValid ||
-      typeof source?.title !== 'string' || source.title.trim().length === 0) {
-    acceptanceStatus = 'rejected';
-  } else if (document?.status === 'partial') {
-    acceptanceStatus = 'partial';
-  } else if (document?.status === 'unavailable' || document?.status === 'unsupported') {
-    acceptanceStatus = document.status;
-  } else if (document?.status === 'retrieved') {
-    const validType = document?.documentType === 'boe_consolidated_legislation' ||
-      document?.documentType === 'official_html';
-    const boeTemporalEvidencePresent = document?.documentType !== 'boe_consolidated_legislation' ||
-      validBoeMetadata(document.temporal);
-    acceptanceStatus = validType && boeTemporalEvidencePresent && retrievedAt.status === 'valid' &&
-      SUPPORTED_DOCUMENT_MIMES.has(documentMime) && hasDocumentText && hasSuccessfulTextFetch
-      ? 'accepted'
-      : 'rejected';
-  }
-
-  const limitations = Array.isArray(document?.limitations)
-    ? document.limitations.filter((item) => typeof item === 'string').slice(0, 20).map((item) => item.slice(0, 400))
-    : [];
+  const checks = checkDocumentFetches(document, link, publicId, expectedHost);
+  const acceptanceStatus = decideAcceptance(source, sourceUrl, [publishedAt, modifiedAt], document, retrievedAt, checks);
 
   return {
-    host,
+    host: approvedHosts.has(host) ? host : null,
     sourceObserved: host === expectedHost,
     sourceUrl,
-    sourceAuthority: typeof source?.sourceAuthority === 'string' ? source.sourceAuthority : null,
-    sourceKind: typeof source?.sourceKind === 'string' ? source.sourceKind : null,
+    sourceAuthority: OFFICIAL_AUTHORITIES.has(source?.sourceAuthority) ? source.sourceAuthority : null,
+    sourceKind: ['normativa', 'normativa_consolidada_informativa', 'criterio_administrativo', 'organismo_oficial', 'externa']
+      .includes(source?.sourceKind) ? source.sourceKind : null,
     publishedAt: publishedAt.value,
     publishedAtStatus: publishedAt.status,
     modifiedAt: modifiedAt.value,
     modifiedAtStatus: modifiedAt.status,
     acceptanceStatus,
     documentAccepted: acceptanceStatus === 'accepted',
-    document: document ? {
-      status: typeof document.status === 'string' ? document.status : 'unknown',
-      documentType: typeof document.documentType === 'string' ? document.documentType : null,
-      retrievedAt: retrievedAt.value,
-      contentType: typeof document.contentType === 'string' ? document.contentType.slice(0, 120) : null,
-      textLength: Number.isSafeInteger(document.textLength) && document.textLength >= 0 ? document.textLength : 0,
-      temporal: safeTemporalEvidence(document.temporal),
-      historical: safeHistoricalEvidence(document.historical),
-      fetches: fetches.slice(0, 12).map(safeFetchEvidence),
-      limitations,
-    } : null,
+    document: projectDocument(document, retrievedAt, checks.evidence),
   };
 }
 

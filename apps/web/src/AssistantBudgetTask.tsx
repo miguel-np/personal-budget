@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { spendingMovementsLink } from './assistant-spending.js';
-import { formatCivilDate, formatMoney } from './finance-format.js';
+import { formatCivilDate, formatMoney, isCivilDate } from './finance-format.js';
 
 const endpoint = '/api/v1/budget-improvements';
 const periodMonths = 6;
@@ -22,8 +22,14 @@ interface Diagnosis {
   proposals: readonly Proposal[];
   categoryChoices: readonly { categoryId: string; classification: string }[];
 }
+interface GoalImpact {
+  goalId: string; goalName: string; targetDate: string; currency: string;
+  estimatedMonthlySavingsAllocatedMinor: number; baselineProjectedBalanceMinor: number;
+  scenarioProjectedBalanceMinor: number; warnings: readonly string[];
+}
 interface Scenario {
   accountScope: Scope;
+  goalImpacts?: readonly GoalImpact[];
   baseline: Baseline & { observations: readonly { categoryId: string; expenseMinor: number; transactionCount: number }[] };
   comparison: { baselineMonthlySavingsMinor: number; scenarioMonthlySavingsMinor: number; improvementMonthlyMinor: number };
   simulation: {
@@ -76,6 +82,52 @@ function matchesReviewedAdjustment(scenario: Scenario, proposal: Proposal, reduc
 
 interface SubmittedScenario { scenario: Scenario; categoryName: string; reductionPercent: number }
 
+function compatibleGoals(scenario: Scenario): readonly GoalImpact[] {
+  const { baseline, comparison, goalImpacts } = scenario;
+  if (!Array.isArray(goalImpacts) || !/^[A-Z]{3}$/u.test(baseline.currency) ||
+      !Number.isSafeInteger(comparison.improvementMonthlyMinor) || comparison.improvementMonthlyMinor < 0) return [];
+  const valid = goalImpacts.filter(goal => goal?.currency === baseline.currency &&
+    typeof goal.goalId === 'string' && goal.goalId.trim().length > 0 &&
+    typeof goal.goalName === 'string' && goal.goalName.trim().length > 0 && isCivilDate(goal.targetDate) &&
+    [goal.baselineProjectedBalanceMinor, goal.scenarioProjectedBalanceMinor, goal.estimatedMonthlySavingsAllocatedMinor]
+      .every(amount => Number.isSafeInteger(amount) && amount >= 0) &&
+    goal.estimatedMonthlySavingsAllocatedMinor <= comparison.improvementMonthlyMinor &&
+    Array.isArray(goal.warnings) && goal.warnings.every((warning: unknown) => typeof warning === 'string'));
+  const counts = new Map<string, number>();
+  for (const goal of goalImpacts) {
+    if (typeof goal?.goalId === 'string') counts.set(goal.goalId, (counts.get(goal.goalId) ?? 0) + 1);
+  }
+  return valid.filter(goal => counts.get(goal.goalId) === 1);
+}
+
+function GoalImpactDetails({ scenario }: { scenario: Scenario }) {
+  const [selectedId, setSelectedId] = useState('');
+  const goals = compatibleGoals(scenario);
+  const selected = goals.find(goal => goal.goalId === selectedId);
+  if (!goals.length) return null;
+  return <details>
+    <summary>Ver el efecto en un objetivo de ahorro</summary>
+    <p>Compara cada objetivo por separado. Estas proyecciones no se suman ni reservan dinero.</p>
+    <label className="field-label">Objetivo para comparar
+      <select value={selectedId} onChange={event => setSelectedId(event.currentTarget.value)}>
+        <option value="">Elige un objetivo</option>
+        {goals.map(goal => <option key={goal.goalId} value={goal.goalId}>
+          {goal.goalName} · {formatCivilDate(goal.targetDate)}
+        </option>)}
+      </select>
+    </label>
+    {selected && <div>
+      <p>Saldo proyectado a <time dateTime={selected.targetDate}>{formatCivilDate(selected.targetDate)}</time>.</p>
+      <dl className="assistant-stats">
+        <div><dt>Con el plan actual</dt><dd>{formatMoney(selected.baselineProjectedBalanceMinor, selected.currency)}</dd></div>
+        <div><dt>Con el ajuste simulado</dt><dd>{formatMoney(selected.scenarioProjectedBalanceMinor, selected.currency)}</dd></div>
+      </dl>
+      <p>El escenario supone aportar {formatMoney(selected.estimatedMonthlySavingsAllocatedMinor, selected.currency)} más al mes a este objetivo.</p>
+      {selected.warnings.length > 0 && <ul>{selected.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul>}
+    </div>}
+  </details>;
+}
+
 function ScenarioResult({ result }: { result: SubmittedScenario }) {
   const { scenario, categoryName, reductionPercent } = result;
   const { comparison, baseline, simulation, accountScope } = scenario;
@@ -93,6 +145,7 @@ function ScenarioResult({ result }: { result: SubmittedScenario }) {
         <div><dt>Mejora estimada</dt><dd>{formatMoney(comparison.improvementMonthlyMinor, baseline.currency)}</dd></div>
       </dl>
       <p>La simulación mantiene el resto del gasto y los ingresos. No reserva dinero ni modifica tu presupuesto.</p>
+      <GoalImpactDetails scenario={scenario} />
       {simulation.warnings.length > 0 ? <details><summary>Limitaciones de la simulación</summary><ul>{simulation.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul></details> : null}
     </section>
   );

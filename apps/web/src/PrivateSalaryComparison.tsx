@@ -27,7 +27,7 @@ function SalaryNotes() {
   }
 
   return <section aria-label="Comparación salarial privada">
-    <p>Solo para preparar la conversación. Esta sección queda fuera del guion y de la descarga. Al cerrarla se borran sus datos.</p>
+    <p>Solo para preparar la conversación. Esta sección queda fuera del guion y de la descarga. Para borrar los datos, pulsa «Borrar y cerrar la comparación privada».</p>
     <div className="form-grid">
       <label className="field-label">Sector (opcional)<input autoComplete="off" spellCheck={false} maxLength={100} /></label>
       <label className="field-label">Experiencia relevante (opcional)<input autoComplete="off" spellCheck={false} maxLength={180} /></label>
@@ -36,7 +36,7 @@ function SalaryNotes() {
         const invalid = values[key].trim() !== '' && annualGross(values[key], 'annual') === null;
         return <div key={key} className="income-validation-long">
           <label className="field-label">{label} en euros brutos
-            <input inputMode="decimal" autoComplete="off" maxLength={10} value={values[key]}
+            <input inputMode="decimal" autoComplete="off" value={values[key]}
               aria-invalid={invalid || undefined} aria-describedby={invalid ? key + '-salary-error' : undefined}
               onChange={event => edit(key, event.target.value)} />
           </label>

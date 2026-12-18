@@ -75,7 +75,7 @@ async function approveOperation(alias: string, profile: Profile, tool: Tool | un
   if (!profile.enabled || !tool?.supported || !profile.grants.includes(tool.name) || call.args === undefined) throw Error('Denied');
   validate(tool.inputSchema, call.args);
   if (!await call.approve({alias, url:profile.url, tool:tool.name, purpose:tool.description,
-   publicArguments:call.args, bearer:!!profile.secret})) throw Error('Cancelled');
+   publicArguments:structuredClone(call.args), bearer:!!profile.secret})) throw Error('Cancelled');
  } else if (profile.secret && !await approveDiscovery?.({alias, url:profile.url, operation:'discover', bearer:true})) {
   throw Error('Cancelled');
  }
@@ -147,6 +147,11 @@ export class Registry {
   };
   const tool = profile.tools.find(t => t.name === call?.name);
   try {
+   current();
+   if (call) {
+    call = { name:call.name, args:structuredClone(call.args), approve:call.approve };
+    if (call.args === undefined || Buffer.byteLength(JSON.stringify(call.args)) > 4096) throw Error('Size');
+   }
    await approveOperation(alias, profile, tool, call, approveDiscovery);
    current();
    const token = profile.secret ? process.env[profile.secret] : undefined;
@@ -163,7 +168,11 @@ export class Registry {
     this.log(alias,'test');
     return;
    }
-   if (!tools.some(t => t.name === call.name && t.digest === tool?.digest)) throw Error('Changed');
+   if (!tools.some(t => t.name === call?.name && t.supported && t.digest === tool?.digest)) {
+    this.update(alias,before,{...profile,tools:[],grants:[],enabled:false});
+    this.log(alias,'catalogue-changed',tool?.name);
+    throw Error('Changed');
+   }
    this.log(alias,'send',call.name);
    const result = record(await send('tools/call',{name:call.name,arguments:call.args},3));
    current();

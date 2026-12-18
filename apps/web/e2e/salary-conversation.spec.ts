@@ -164,6 +164,10 @@ test('keeps private salary notes and amounts out of downloads and clears them on
   await open.click();
   await panel.getByLabel('Sector (opcional)').fill('Marcador sintético privado');
   const current = panel.getByLabel('Sueldo actual en euros brutos');
+  await current.pressSequentially('1000000,001');
+  await expect(current).toHaveValue('1000000,001');
+  await expect(current).toHaveAttribute('aria-invalid', 'true');
+  await expect(panel.getByText(/Diferencia anual/)).toHaveCount(0);
   await current.fill('2100,01');
   await panel.getByLabel('Periodicidad · Sueldo actual').selectOption('14');
   const offer = panel.getByLabel('Oferta o importe que quieres pedir en euros brutos');
@@ -176,7 +180,7 @@ test('keeps private salary notes and amounts out of downloads and clears them on
   await panel.getByLabel('Qué quieres pedir').fill('Revisión de funciones');
   await panel.getByRole('button', { name: 'Preparar guion' }).click();
   const [file] = await Promise.all([page.waitForEvent('download'), panel.getByRole('button', { name: /Descargar guion/ }).click()]);
-  expect(await readFile(await file.path(), 'utf8')).not.toMatch(/Marcador|2100|2450|29400|0,02/);
+  expect(await readFile(await file.path(), 'utf8')).not.toMatch(/Marcador|2100|2450|29[.\s]?400|0,02/u);
   await offer.fill('2500');
   await expect(panel.getByText(/Diferencia anual/)).toHaveCount(0);
   await panel.getByRole('button', { name: /Borrar y cerrar/ }).click();
