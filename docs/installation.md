@@ -5,7 +5,7 @@ Vas a preparar Ubuntu en Windows, conectar Actual Budget y abrir tu primer **Res
 ## Antes de empezar
 
 - Necesitas Windows 11 con WSL2 (recomendamos Ubuntu), Docker con Compose y conexión a Internet para la descarga inicial.
-- La preparación usa Node.js **26.15.0** y npm **12.2.3**. El asistente de terminal lee las versiones fijadas del proyecto; no necesitas buscarlas ni instalarlas por separado si ya tienes nvm.
+- La preparación usa Node.js **26.15.1** y npm **12.2.3**. El asistente de terminal lee las versiones fijadas del proyecto; no necesitas buscarlas ni instalarlas por separado si ya tienes nvm.
 - No necesitas conectar el banco, usar IA ni instalar Ollama, SearXNG o un cliente MCP. Puedes empezar con un presupuesto vacío.
 
 Si ya instalaste la aplicación y solo quieres abrirla, ve a [Volver a abrir la aplicación](#volver-a-abrir-la-aplicación).

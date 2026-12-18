@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { spendingMovementsLink } from './assistant-spending.js';
 import { AnalysisCategoryEvidence } from './AnalysisCategoryEvidence.js';
 import { formatCivilDate, formatMoney, isCivilDate } from './finance-format.js';
-import { citedAnalysisMetrics, evidenceMoneyLabels, isAnalysisEvidenceId, operationLabel, spendingComparisonNote,
+import { analysisCalculationTime, calculationTimeHint, citedAnalysisMetrics, evidenceMoneyLabels, isAnalysisEvidenceId, operationLabel, spendingComparisonNote,
   type Evidence, type EvidenceCoverage, type EvidencePeriodSnapshot } from './analysis-evidence.js';
 export type { Evidence } from './analysis-evidence.js';
 
@@ -14,6 +14,9 @@ const unavailableLabels: Readonly<Record<string, string | undefined>> = {
   'cash-flow-empty-months': 'Faltan movimientos en algún mes. No se toma ese mes como cero.',
   'native-currency-required': 'Este cálculo requiere movimientos en la divisa del informe.',
   'missing-source': 'No está disponible el detalle necesario.',
+  'previous-no-observations': 'El periodo anterior no tiene ingresos o gastos registrados.',
+  'previous-incomplete-conversions': 'Hay movimientos pendientes de conversión en el periodo anterior.',
+  'previous-unclassified-inflow': 'Hay entradas pendientes de clasificación en el periodo anterior.',
   'missing-comparison': 'No hay cifras comparables del periodo anterior.',
 };
 function evidenceHeading(id: string | undefined) {
@@ -52,10 +55,12 @@ function EvidencePeriod({ label, period, coverage, href, linkLabel, linkHint }: 
 export function AnalysisEvidence({ evidence, scope }: { evidence: Evidence; scope?: string | undefined }) {
   const { period, previousPeriod, coverage, previousCoverage } = evidence;
   const linkHint = useId();
+  const calculated = analysisCalculationTime(evidence.calculatedAt);
   const currentHref = observedPeriodHref(period, coverage);
   const previousHref = observedPeriodHref(previousPeriod, previousCoverage);
   return <section aria-label="Evidencia financiera">
     <h4>Importes calculados en este dispositivo</h4>
+    {calculated && <p>Cálculo local: <time dateTime={calculated.iso}>{calculated.label}</time>. {calculationTimeHint}</p>}
     <p>Cuentas del análisis: {scope || 'ámbito no indicado'}. Divisa: {evidence.currency}.</p>
     <EvidencePeriod label="Periodo analizado" period={period} coverage={coverage}
       href={currentHref} linkLabel="Revisar movimientos del periodo" linkHint={linkHint} />

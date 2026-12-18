@@ -1,4 +1,4 @@
-import { citedAnalysisMetrics, evidenceMoneyLabels, operationLabel, spendingComparisonNote,
+import { analysisCalculationTime, calculationTimeHint, citedAnalysisMetrics, evidenceMoneyLabels, operationLabel, spendingComparisonNote,
   type Evidence, type EvidenceCoverage, type EvidencePeriodSnapshot } from './analysis-evidence.js';
 import { escapeHtml, serializeCsv } from './export-utils.js';
 import { formatCivilDate, isCivilDate } from './finance-format.js';
@@ -7,7 +7,7 @@ const headers = [
   'referencia', 'cálculo', 'medida', 'categoría', 'valor', 'unidad', 'tipo',
   'inicio', 'fin', 'periodo_abierto', 'movimientos', 'sin_convertir', 'traspasos_excluidos',
   'comparación_inicio', 'comparación_fin', 'comparación_abierta', 'comparación_movimientos',
-  'comparación_sin_convertir', 'comparación_traspasos_excluidos', 'cobertura', 'nota',
+  'comparación_sin_convertir', 'comparación_traspasos_excluidos', 'cobertura', 'nota', 'calculado_en_utc',
 ] as const;
 const financialFields = Object.keys(evidenceMoneyLabels) as (keyof typeof evidenceMoneyLabels)[];
 type CitedMetric = ReturnType<typeof citedAnalysisMetrics>[number];
@@ -98,9 +98,10 @@ export function buildCitedEvidenceCsv(evidence: Evidence, ids?: readonly string[
   const report = buildEvidenceReport(evidence, ids);
   if (!report) return null;
   const { current, rows } = report;
+  const calculated = analysisCalculationTime(evidence.calculatedAt);
   const csv = serializeCsv(headers, rows.map(row => [
     row.evidenceId, row.operation, row.label, row.category ?? '', row.value, row.unit, row.kind,
-    ...current, ...(row.previous ?? noComparison), 'Sin verificar', row.note ?? '',
+    ...current, ...(row.previous ?? noComparison), 'Sin verificar', row.note ?? '', calculated?.iso ?? '',
   ]), [3]);
   return { filename: 'personal-budget-evidencia-' + current[0] + '_a_' + current[1] + '.csv', rowCount: rows.length, csv };
 }
@@ -127,9 +128,12 @@ export function buildCitedEvidencePrint(evidence: Evidence, ids?: readonly strin
   if (!report) return null;
   const title = 'Cifras citadas por el Asistente';
   const comparison = report.previous ? printPeriod('Periodo anterior', report.previous) : '';
+  const calculated = analysisCalculationTime(evidence.calculatedAt);
+  const calculation = calculated ? '<p>Cálculo local: <time datetime="' + escapeHtml(calculated.iso) + '">' +
+    escapeHtml(calculated.label) + '</time>. ' + escapeHtml(calculationTimeHint) + '</p>' : '';
   const body = '<h1>' + title + '</h1><p class="muted">Personal Budget · Divisa de análisis: ' +
     escapeHtml(evidence.currency) + '</p><div class="metadata">' + printPeriod('Periodo analizado', report.current) +
-    comparison + '</div><p class="notice">Cobertura sin verificar. La ausencia de una cifra no significa que sea cero.</p>' +
+    comparison + '</div>' + calculation + '<p class="notice">Cobertura sin verificar. La ausencia de una cifra no significa que sea cero.</p>' +
     '<table><caption>Cálculos citados en la respuesta</caption><thead><tr><th scope="col">Medida</th>' +
     '<th scope="col">Cálculo y referencia</th><th scope="col">Tipo de cifra</th><th scope="col">Valor</th>' +
     '</tr></thead><tbody>' + report.rows.map(printMeasure).join('') + '</tbody></table>' +

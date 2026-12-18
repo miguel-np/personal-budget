@@ -43,8 +43,14 @@ test('reviews a compatible goal without changing it and separates registered fro
   expect(calls).toEqual([]);
   await panel.getByRole('button', { name: 'Consultar objetivos' }).press('Enter');
   const select = panel.getByRole('combobox', { name: 'Objetivo a revisar' });
-  await expect(select.getByRole('option')).toHaveCount(3);
+  await expect(select.getByRole('option')).toHaveText(['Elige un objetivo', 'Viaje', 'Mudanza']);
+  const allGoals = panel.getByRole('link', { name: 'Revisar todos los objetivos' });
+  await expect(select).toHaveAccessibleDescription('Solo aparecen objetivos activos con una estimación para las cuentas y la divisa actuales.');
+  await expect(allGoals).toHaveAttribute('href', '/goals');
   await select.selectOption(targetId);
+  await expect(allGoals).toBeVisible();
+  await expect(panel.getByText('Pausado', { exact: true })).toHaveCount(0);
+  await expect(panel.getByText('Fuera del ámbito', { exact: true })).toHaveCount(0);
   await expect(panel.getByText('Ahorro inicial registrado')).toBeVisible();
   await expect(panel.getByText('Ahorro estimado para la fecha objetivo')).toBeVisible();
   await expect(panel).toContainText('Cuenta corriente');
@@ -80,6 +86,7 @@ test('allows retry and does not invent an estimate when no compatible goals exis
   failing = false;
   await panel.getByRole('button', { name: 'Volver a consultar objetivos' }).click();
   await expect(panel.getByText('No hay objetivos activos comparables')).toBeVisible();
+  await expect(panel.getByRole('link', { name: 'Revisar todos los objetivos' })).toBeVisible();
   await expect(panel.getByText('Ahorro estimado para la fecha objetivo')).toHaveCount(0);
 });
 

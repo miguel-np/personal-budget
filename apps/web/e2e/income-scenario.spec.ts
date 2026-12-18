@@ -13,6 +13,7 @@ test('estimates hypothetical monthly income without saving or changing financial
   const price = panel.getByLabel('Precio por venta (€)');
   const sales = panel.getByLabel('Ventas al mes');
   const result = panel.getByRole('heading', { name: 'Estimación antes de impuestos' });
+  const hours = panel.getByLabel('Horas de dedicación en un mes típico (opcional)');
   await expect(button).toBeDisabled();
   const writes: string[] = [];
   page.on('request', (request) => {
@@ -26,10 +27,18 @@ test('estimates hypothetical monthly income without saving or changing financial
 
   await price.fill('0');
   await sales.fill('4');
+  await expect(hours).toHaveAccessibleDescription(/preparación, ventas, entrega y gestión/u);
+  await hours.fill('745');
+  await button.press('Enter');
+  await expect(hours).toBeFocused();
+  await expect(hours).toHaveAttribute('aria-invalid', 'true');
+  await expect(hours).toHaveAccessibleDescription(/horas enteras de 0 a 744/u);
+  await hours.fill('0');
   await button.press('Enter');
   await expect(result).toBeFocused();
   await expect(panel.getByText('Faltan datos', { exact: true })).toHaveCount(3);
   await expect(panel.getByText(/^0,00\s*€$/u)).toBeVisible();
+  await expect(panel.getByText('Resultado por hora', { exact: true }).locator('+ dd')).toContainText('Sin estimar');
 
   await price.fill('12,50');
   await expect(result).toHaveCount(0);
@@ -67,6 +76,7 @@ test('compares isolated ideas without counting unknown costs as zero or retainin
   const sales = panel.getByLabel('Ventas al mes');
   const compare = panel.getByRole('region', { name: 'Comparación de ideas' });
   const estimate = panel.getByRole('button', { name: 'Estimar sin guardar' });
+  const hours = panel.getByLabel('Horas de dedicación en un mes típico (opcional)');
   const traffic: string[] = [];
   const originalUrl = page.url();
   const storage = () => page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
@@ -80,11 +90,13 @@ test('compares isolated ideas without counting unknown costs as zero or retainin
   await panel.getByLabel('Coste por venta (€)').fill('10');
   await panel.getByLabel('Costes fijos al mes (€)').fill('0');
   await panel.getByLabel('Coste inicial, una sola vez (€)').fill('50');
+  await hours.fill('4');
   await estimate.press('Enter');
 
   await add.press('Enter');
   await expect(name).toBeFocused();
   await expect(price).toHaveValue('');
+  await expect(hours).toHaveValue('');
   await expect(compare.getByText('Aún sin estimar')).toBeVisible();
   await name.fill('Clases');
   await price.fill('10');
@@ -94,6 +106,15 @@ test('compares isolated ideas without counting unknown costs as zero or retainin
   await expect(compare.getByText(/^30,00\s*€$/u)).toHaveCount(2);
   await expect(compare.getByText(/^-20,00\s*€$/u)).toBeVisible();
   await expect(compare.getByText('Faltan datos', { exact: true })).toHaveCount(3);
+  const perHour = compare.getByText('Resultado por hora', { exact: true }).locator('+ dd');
+  await expect(perHour.nth(0)).toHaveText(/^7,50\s*€\/h$/u);
+  await expect(perHour.nth(1)).toHaveText('Sin estimar');
+  await panel.getByLabel('Coste por venta (€)').fill('7');
+  await panel.getByLabel('Costes fijos al mes (€)').fill('0');
+  await hours.fill('1');
+  await estimate.press('Enter');
+  await expect(perHour.nth(0)).toHaveText(/^7,50\s*€\/h$/u);
+  await expect(perHour.nth(1)).toHaveText(/^18,00\s*€\/h$/u);
 
   for (const theme of ['dark', 'light']) {
     await page.emulateMedia({ colorScheme: theme });
@@ -102,8 +123,10 @@ test('compares isolated ideas without counting unknown costs as zero or retainin
   await select.press('Home');
   await expect(name).toHaveValue(longName);
   await expect(price).toHaveValue('20');
+  await expect(hours).toHaveValue('4');
   await expect(select).toBeFocused();
-  await price.fill('21');
+  await hours.fill('5');
+  await expect(compare.getByText(/^7,50\s*€\/h$/u)).toHaveCount(0);
   await expect(compare.getByText(/^-20,00\s*€$/u)).toHaveCount(0);
   await expect(compare.getByText('Aún sin estimar')).toBeVisible();
 

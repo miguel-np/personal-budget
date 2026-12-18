@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { isCivilDate } from './finance-format.js';
 import { apiRequest, civilDate, comparableGoalProjection, goalScenarioHref, money, monthNow, monthTitle, type Goal, type GoalProjection, type PlanningData } from './goals-model.js';
@@ -48,6 +48,7 @@ export function AssistantGoalTask() {
   const [selectedId, setSelectedId] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
+  const scopeHint = useId();
   const request = useRef<AbortController | null>(null);
   useEffect(() => () => request.current?.abort(), []);
 
@@ -82,14 +83,19 @@ export function AssistantGoalTask() {
       <div role="status" className="sr-only">{data ? 'Consulta de objetivos disponible.' : null}</div>
       {data && available.length === 0 ? <EmptyState title="No hay objetivos activos comparables"
         body="Solo se muestran objetivos activos con una estimación disponible y la misma divisa y cuentas. Revisa el estado o los datos en Objetivos." /> : null}
-      {available.length > 0 ? <label className="field-label">Objetivo a revisar
-        <select value={selectedId} onChange={(event) => setSelectedId(event.currentTarget.value)}>
-          <option value="">Elige un objetivo</option>
-          {available.map((goal) => <option key={goal.id} value={goal.id}>{goal.name}</option>)}
-        </select>
-      </label> : null}
+      {available.length > 0 ? <>
+        <label className="field-label">Objetivo a revisar
+          <select aria-describedby={scopeHint} value={selectedId} onChange={(event) => setSelectedId(event.currentTarget.value)}>
+            <option value="">Elige un objetivo</option>
+            {available.map((goal) => <option key={goal.id} value={goal.id}>{goal.name}</option>)}
+          </select>
+        </label>
+        <p id={scopeHint} className="section-footnote">
+          Solo aparecen objetivos activos con una estimación para las cuentas y la divisa actuales.
+        </p>
+      </> : null}
       {selected?.projection && data ? <GoalReview goal={selected} projection={selected.projection} data={data} /> : null}
-      {data && !selected ? <p><a href="/goals">Abrir Objetivos</a></p> : null}
+      {data ? <p><a href="/goals">Revisar todos los objetivos</a></p> : null}
     </section>
   );
 }
