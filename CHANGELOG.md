@@ -39,6 +39,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - El catálogo interno calcula gastos, diferencias y ahorro hipotético sobre resúmenes locales.
 
 ### Cambiado
+- El Asistente abre con la comparación de gasto y agrupa los accesos a tareas y consultas en un índice plegable.
 - Ajustes distingue un estado sin comprobar de una conexión no disponible y mantiene el foco al actualizar el diagnóstico.
 - El Asistente enlaza con el simulador de ingresos extra sin realizar cálculos ni añadir datos al presupuesto.
 - Ajustes distingue un modelo configurado, uno detectado por Ollama y uno que ya respondió en una conexión remota, sin enviar preguntas para comprobarlo.

@@ -1,3 +1,4 @@
+import { AssistantTaskIndex } from './AssistantTaskIndex.js';
 import { AnalysisEvidenceDownload } from './AnalysisEvidenceDownload.js';
 import type { ProviderId, ProviderModel, ProviderStatus } from './assistant-provider-types.js';
 import { ModelCapabilities } from './AssistantModelCapabilities.js';
@@ -546,22 +547,8 @@ export function AssistantPanel({ currency, scopeRevision, scopeLabel, noSavedAcc
 
   return (
     <section className="content-section assistant-editorial" aria-labelledby="assistant-heading">
-      <div className="section-heading assistant-page-heading">
-        <div><h2 id="assistant-heading">Asistente financiero</h2>
-          <p className="page-subtitle">Entiende tus cifras en local con una comparación directa o consulta a un modelo. Las preguntas públicas y la búsqueda de fuentes requieren permiso antes de salir.</p>
-        </div>
-      </div>
-      <nav className="assistant-jump" aria-label="En el asistente">
-        <a href="#assistant-spending-heading" onClick={() => document.getElementById('assistant-spending-heading')?.focus()}>Comparar gasto</a>
-        <a href="#assistant-review-task-heading" onClick={() => document.getElementById('assistant-review-task-heading')?.focus()}>Revisar el mes</a>
-        <a href="#assistant-recurring-heading" onClick={() => document.getElementById('assistant-recurring-heading')?.focus()}>Revisar cargos</a>
-        <a href="#assistant-budget-heading" onClick={() => document.getElementById('assistant-budget-heading')?.focus()}>Revisar presupuesto</a>
-        <a href="#assistant-goal-heading" onClick={() => document.getElementById('assistant-goal-heading')?.focus()}>Revisar objetivo</a>
-        <a href="#assistant-debt-heading" onClick={() => document.getElementById('assistant-debt-heading')?.focus()}>Planificar deudas</a>
-        <a href="#assistant-extra-income-heading" onClick={() => document.getElementById('assistant-extra-income-heading')?.focus()}>Explorar ingresos extra</a>
-        <a href="#assistant-consultation" onClick={() => document.getElementById('assistant-consultation')?.focus()}>Consulta al asistente</a>
-        <a href="#web-research-heading" onClick={() => document.getElementById('web-research-heading')?.focus()}>Buscar fuentes públicas</a>
-      </nav>
+      <h2 className="sr-only" id="assistant-heading">Tareas y consultas</h2>
+      <AssistantTaskIndex />
       <AssistantLocalTasks key={scopeRevision} />
       <AssistantForm
         status={status} provider={provider} selectedProvider={selectedProvider} selectedModel={selectedModel}

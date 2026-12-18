@@ -102,6 +102,7 @@ test('changing fiscal context resets the one-use external search consent', async
     enabled: true, provider: 'SearXNG', explicitConsentRequired: true, toolCallingRequired: true, maximumResults: 5,
   } }));
   await page.goto('/assistant');
+  await page.getByText('Ir a una tarea o consulta', { exact: true }).press('Enter');
   await page.getByRole('link', { name: 'Buscar fuentes públicas' }).click();
   await expect(page.getByRole('heading', { name: 'Buscar y contrastar fuentes' })).toBeFocused();
   await page.getByLabel('Tipo de investigación').selectOption('tax');
@@ -218,3 +219,59 @@ for (const state of ['empty', 'unconverted', 'partial', 'observed-zero'] as cons
     }
   });
 }
+
+test('keeps the first comparison above the fold and all nine tasks keyboard reachable', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 850 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  const actions: string[] = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.startsWith('/api/') && request.method() !== 'GET') actions.push(request.url());
+  });
+  await page.goto('/assistant');
+  await expect(page.getByRole('heading', { name: 'Asistente financiero', exact: true })).toHaveCount(1);
+  await expect(page.getByRole('heading', { level: 1, name: 'Asistente financiero' })).toBeVisible();
+  const spending = page.getByRole('region', { name: '¿En qué cambió mi gasto?' });
+  await expect(spending.getByLabel('Mes a comparar')).toBeInViewport({ ratio: 0.99 });
+  await expect(spending.getByRole('button', { name: 'Comparar gasto' })).toBeInViewport({ ratio: 0.99 });
+  const summary = page.getByText('Ir a una tarea o consulta', { exact: true });
+  const nav = page.getByRole('navigation', { name: 'En el asistente' });
+  await expect(nav).toHaveCount(0);
+  await expect.poll(() => summary.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  await summary.press('Enter');
+  await expect(summary).toBeFocused();
+  await expect(nav.getByRole('link')).toHaveCount(9);
+  await page.keyboard.press('Tab');
+  await expect(nav.getByRole('link', { name: 'Comparar gasto' })).toBeFocused();
+  const destinations = [
+    ['Comparar gasto', 'assistant-spending-heading'],
+    ['Revisar el mes', 'assistant-review-task-heading'],
+    ['Revisar cargos', 'assistant-recurring-heading'],
+    ['Revisar presupuesto', 'assistant-budget-heading'],
+    ['Revisar objetivo', 'assistant-goal-heading'],
+    ['Planificar deudas', 'assistant-debt-heading'],
+    ['Explorar ingresos extra', 'assistant-extra-income-heading'],
+    ['Consulta al asistente', 'assistant-consultation'],
+    ['Buscar fuentes públicas', 'web-research-heading'],
+  ] as const;
+  for (const [label, id] of destinations) {
+    const link = nav.getByRole('link', { name: label, exact: true });
+    await expect(link).toHaveAttribute('href', '#' + id);
+    await expect.poll(() => link.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    await link.press('Enter');
+    const target = page.locator('#' + id);
+    await expect(target).toBeFocused();
+    await expect(target).toBeInViewport({ ratio: 0.99 });
+  }
+  await summary.press('Space');
+  await expect(summary).toBeFocused();
+  await expect(nav).toHaveCount(0);
+
+  for (const [, id] of destinations) {
+    await page.goto('about:blank');
+    await page.goto('/assistant#' + id);
+    const target = page.locator('#' + id);
+    await expect(target).toBeInViewport({ ratio: 0.99 });
+  }
+  expect(actions).toEqual([]);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});

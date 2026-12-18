@@ -43,6 +43,7 @@ test('compares the same elapsed days without a model and opens the matching loca
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/assistant');
   const guide = page.getByRole('region', { name: '¿En qué cambió mi gasto?' });
+  await page.getByText('Ir a una tarea o consulta', { exact: true }).press('Enter');
   await page.getByRole('link', { name: 'Comparar gasto', exact: true }).click();
   await expect(guide.getByRole('heading', { name: '¿En qué cambió mi gasto?' })).toBeFocused();
   await expect(guide.getByText('hasta el 12.')).toBeVisible();
@@ -171,6 +172,7 @@ test('opens the selected monthly review without generating it automatically', as
   });
   await page.goto('/assistant');
   await page.getByLabel('Mes a comparar').fill('2026-11');
+  await page.getByText('Ir a una tarea o consulta', { exact: true }).press('Enter');
   await page.getByRole('link', { name: 'Revisar el mes', exact: true }).click();
   const task = page.getByRole('region', { name: 'Revisar el mes' });
   await expect(task.getByRole('heading', { name: 'Revisar el mes' })).toBeFocused();
