@@ -16,11 +16,19 @@ node --import tsx scripts/inspect-statistics.ts telecom
 node --import tsx scripts/inspect-statistics.ts households
 ~~~
 
-El script es independiente del producto. Lee metadatos públicos en JSON, sin credenciales, redirecciones, movimientos, categorías ni texto libre. Cada petición tiene un máximo de 4 segundos y 64 KiB. No sigue enlaces de distribuciones ni consulta registros. Ante error termina con código distinto de cero. No interpretar un fallo como catálogo vacío.
+El script es independiente del producto. Lee metadatos públicos en JSON, sin credenciales, redirecciones, movimientos, categorías ni texto libre. Cada petición tiene un máximo de 4 segundos y 64 KiB. La búsqueda por tema no sigue enlaces de distribuciones ni consulta registros. Ante error termina con código distinto de cero. No interpretar un fallo como catálogo vacío.
 
 - [INE Tempus](https://www.ine.es/dyngs/DAB/index.htm?cid=1100). La operación candidata EPF usa TABLAS_OPERACION. El resultado distingue el identificador de tabla de su código. La cantidad recibida no acredita que el listado esté completo: no se afirma un total ni si falta parte del catálogo. Confirmar operación, paginación e identificador en INEbase antes de utilizar una tabla.
 - [CNMC Data](https://data.cnmc.es/api/endpoints). La consulta candidata CKAN usa package_search en el dominio del catálogo documentado por la CNMC, orden por nombre y hasta tres páginas de dos conjuntos. El informe indica si quedan resultados. La paginación del inventario no prueba la paginación de registros de DataStore. Es obligatorio comprobar antes la distribución activa y la [FAQ](https://data.cnmc.es/api/faq). Un límite desconocido no supone acceso ilimitado.
 - Guardar dos ejecuciones y comparar por nombre de conjunto e identificador de recurso, no por posición. Si cambia un identificador, formato, licencia, unidad o población, suspender la correspondencia hasta revisar el reemplazo. La modificación de metadatos y la actualización de la distribución son fechas distintas. Ninguna garantiza el último periodo observado.
+
+### Inspección opcional del esquema
+
+Añade como segundo argumento el identificador de tabla EPF o el UUID de recurso CNMC obtenido en el primer paso. La herramienta repite la búsqueda y solo consulta un identificador incluido en esa respuesta. No se admiten URL de entrada.
+
+Para EPF se consultan las variables declaradas por la tabla. Su presencia no demuestra que todos los cruces sean válidos. Para CNMC se requiere DataStore activo. Se solicitan como máximo dos páginas de dos filas ordenadas por identificador, sin seguir enlaces de distribución. Solo se devuelven campos, tipos, recuentos y metadatos del recurso. Los valores de las filas se descartan. Si cambian el esquema, identificador o total, hay filas repetidas o la respuesta supera el límite, se interrumpe la inspección. Una muestra vacía no demuestra cobertura.
+
+Los contratos de VARIABLES_TABLA y datastore_search están probados con respuestas sintéticas. La comprobación de los endpoints y las revisiones en origen sigue pendiente.
 
 | Candidato | Evidencia para aceptar | Motivo de abstención |
 | --- | --- | --- |

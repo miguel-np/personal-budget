@@ -24,7 +24,7 @@ const tables = z.array(z.object({
 const topics = { electricity: 'electricidad', gas: 'gas', telecom: 'telecomunicaciones', households: 'panel de hogares' };
 const selection = z.enum(['epf', 'electricity', 'gas', 'telecom', 'households']);
 
-async function read(url: string, fetcher: typeof fetch) {
+export async function readCatalogueJson(url: string, fetcher: typeof fetch) {
   const result = await fetchEconomicJson(fetcher, url, { 'user-agent': 'PersonalBudget-Catalogue/1.0' }, Date.now());
   if (result.kind !== 'updated') throw new Error('Empty catalogue');
   return result.body;
@@ -39,7 +39,7 @@ async function searchCnmc(topic: keyof typeof topics, fetcher: typeof fetch) {
   for (let page = 0; page < 3; page++) {
     const params = new URLSearchParams({ q: topics[topic], rows: '2', start: String(page * 2), sort: 'name asc' });
     const url = 'https://catalogodatos.cnmc.es/api/3/action/package_search?' + params;
-    const { result } = packages.parse(await read(url, fetcher));
+    const { result } = packages.parse(await readCatalogueJson(url, fetcher));
     total ??= result.count;
     if (total !== result.count || result.results.length !== Math.min(2, total - datasets.size)) {
       throw new Error('Catalogue changed during pagination');
@@ -68,7 +68,7 @@ async function searchCnmc(topic: keyof typeof topics, fetcher: typeof fetch) {
 
 async function searchEpf(fetcher: typeof fetch) {
   const url = 'https://servicios.ine.es/wstempus/js/ES/TABLAS_OPERACION/EPF';
-  const data = tables.parse(await read(url, fetcher));
+  const data = tables.parse(await readCatalogueJson(url, fetcher));
   if (new Set(data.map(row => row.Id)).size !== data.length) throw new Error('Repeated table');
   const entries = data.map(row => ({
     table: row.Id, title: row.Nombre, code: row.Codigo ?? null, frequency: typeof row.Periodicidad === 'string' ? row.Periodicidad : row.Periodicidad?.Nombre ?? null,
