@@ -187,6 +187,36 @@ test('keeps focus where the user moved it while reviewing the local scope', asyn
   } finally { release(); }
 });
 
+test('explains why a monthly reference needs a closed month before local calculation', async ({ page }) => {
+  const plan = { version: 1, operations: ['spending', 'cash-flow'] };
+  const calls: Record<string, unknown>[] = [];
+  const accountScope = { mode: 'all', label: 'Todas las cuentas', accountNames: [], accountIds: [] };
+  await page.route('**/api/v1/assistant/plan', async route => {
+    const body = route.request().postDataJSON();
+    await route.fulfill({ json: body.confirmed ? { plan } : { preview: { model, input: 'Public example' }, confirmationId } });
+  });
+  await page.route('**/api/v1/assistant/apply-plan', async route => {
+    calls.push(route.request().postDataJSON());
+    await route.fulfill({ json: { localPreview: { accountScope, currency: 'EUR', revision: 'a'.repeat(64) } } });
+  });
+  await openHybrid(page);
+  await page.getByRole('button', { name: 'Ver contenido antes de enviar' }).press('Enter');
+  await page.getByRole('button', { name: 'Confirmar y enviar a OpenAI' }).press('Enter');
+  const month = page.getByLabel('Mes de cálculo local');
+  await expect(page.getByText('Referencia mensual (no es una previsión)', { exact: true })).toBeVisible();
+  await expect(month).toHaveAccessibleDescription(/mes natural completo y cerrado.*demás operaciones/u);
+  await expect(month).toHaveAttribute('aria-invalid', 'false');
+  await month.fill('2026-11');
+  await expect(month).toHaveAccessibleDescription('');
+  await month.fill('2026-12');
+  await expect(month).toHaveAccessibleDescription(/mes natural completo y cerrado/u);
+  expect(calls).toHaveLength(0);
+  await page.getByRole('button', { name: 'Revisar cuentas y fechas' }).press('Enter');
+  await expect(page.getByRole('button', { name: 'Confirmar y calcular en local' })).toBeEnabled();
+  expect(calls).toMatchObject([{ confirmed: false, startDate: '2026-12-01', endDate: '2026-12-14' }]);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
 for (const { name, goal, endDay, hasTrend, rollover } of [
   { name: 'spending', goal: 'spending', endDay: '31', hasTrend: false },
   { name: 'trend', goal: 'trend', endDay: '28', hasTrend: true },
