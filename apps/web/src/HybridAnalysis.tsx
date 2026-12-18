@@ -71,7 +71,16 @@ function actionLabel(hasPlan: boolean, localReady: boolean, emptyScope: boolean,
   return emptyScope ? 'Volver a revisar cuentas y fechas' : 'Revisar cuentas y fechas';
 }
 
-export function HybridAnalysis({ model }: { model: string }) {
+function BeforePublicScopeNotice({ id }: { id: string }) {
+  return <div>
+    <p id={id} className="section-footnote">No hay cuentas incluidas para calcular en local. Puedes pedir un plan, pero necesitarás incluir al menos una cuenta para aplicarlo.</p>
+    <a href="#account-scope-heading" onClick={() => document.getElementById('account-scope-heading')?.focus()}>
+      Revisar cuentas antes de pedir el plan
+    </a>
+  </div>;
+}
+
+export function HybridAnalysis({ model, noSavedAccounts }: { model: string; noSavedAccounts: boolean }) {
   const [goal, setGoal] = useState('spending');
   const [month, setMonth] = useState(localToday().slice(0, 7));
   const [preview, setPreview] = useState<PublicPreview>();
@@ -81,6 +90,7 @@ export function HybridAnalysis({ model }: { model: string }) {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const costNoticeId = useId();
+  const scopeNoticeId = useId();
   const submitButton = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -93,6 +103,8 @@ export function HybridAnalysis({ model }: { model: string }) {
   const maxMonth = today.slice(0, 7);
   const needsClosedMonth = referenceNeedsClosedMonth(plan, periods, month, today);
   const showPublicPreview = !plan && Boolean(preview);
+  const showScopeNotice = !plan && noSavedAccounts;
+  const actionDescription = [showScopeNotice && scopeNoticeId, showPublicPreview && costNoticeId].filter(Boolean).join(' ');
   useEffect(() => {
     if (!busy && restoreFocus.current) {
       restoreFocus.current = false;
@@ -209,10 +221,11 @@ export function HybridAnalysis({ model }: { model: string }) {
         }} />
         <LocalScopeReview preview={localPreview} showPrevious={plan.operations.includes('trend')} />
       </>}
+      {showScopeNotice && <BeforePublicScopeNotice id={scopeNoticeId} />}
       {showPublicPreview && <p id={costNoticeId} className="section-footnote">
         Pedir el plan puede generar un coste de uso de la API de OpenAI. El cálculo con tus datos se realiza después, en local y por separado.
       </p>}
-      <button ref={submitButton} type="button" className="button" aria-describedby={showPublicPreview ? costNoticeId : undefined}
+      <button ref={submitButton} type="button" className="button" aria-describedby={actionDescription || undefined}
         disabled={Boolean(plan && !periods)} onClick={() => void submit()}>
         {actionLabel(Boolean(plan), Boolean(review), emptyScope, showPublicPreview)}
       </button>
