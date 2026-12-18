@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { formatMoney } from './finance-format.js';
-import { estimateExtraIncome, type IncomeDraft, type IncomeEstimate } from './income-scenario.js';
+import { downloadTextFile } from './export-utils.js';
+import { assessmentFields, salesThresholds, exportIdeas, type Assessment, estimateExtraIncome, type IncomeDraft, type IncomeEstimate } from './income-scenario.js';
 
 const fields = [
   { id: 'price', label: 'Precio por venta (€)', inputMode: 'decimal' },
@@ -19,10 +20,10 @@ const rows = [
   { id: 'firstMonthResult', label: 'Resultado del primer mes', formula: 'Resultado mensual menos coste inicial' },
 ] as const;
 
-type Idea = { id: number; name: string; draft: IncomeDraft; values: IncomeEstimate | null };
+type Idea = { assessment: Assessment; id: number; name: string; draft: IncomeDraft; values: IncomeEstimate | null };
 
 function createIdea(id: number): Idea {
-  return { id, name: '', draft: blank, values: null };
+  return { id, assessment: {}, name: '', draft: blank, values: null };
 }
 
 function ideaLabel(idea: Idea, index: number) {
@@ -34,6 +35,22 @@ function displayEstimate(value: number | null) {
   return value === null ? 'Faltan datos' : formatMoney(value, 'EUR');
 }
 
+function Thresholds({ draft }: { draft: IncomeDraft }) {
+  const { margin, monthlySales, initialSales } = salesThresholds(draft);
+  function show(value: typeof monthlySales) {
+    if (value === null) return 'Sin estimar';
+    return value === 'impossible' ? 'No se cubren con ventas' : String(value);
+  }
+  return <dl>
+    <div><dt>Margen por venta</dt><dd>{margin === null ? 'Sin estimar' : displayEstimate(margin)}</dd></div>
+    <div><dt>Ventas para cubrir costes mensuales</dt><dd>{show(monthlySales)}</dd></div>
+    <div><dt>Ventas para cubrir el primer mes</dt><dd>{show(initialSales)}</dd></div>
+    {margin !== null && margin < 0 && <div><dt>Margen negativo</dt><dd>Cada venta aumenta la pérdida.</dd></div>}
+  </dl>;
+}
+
+const assessmentKeys = Object.keys(assessmentFields) as (keyof Assessment)[];
+
 function IncomeComparison({ ideas }: { ideas: readonly Idea[] }) {
   if (ideas.length < 2) return null;
   return <section className="income-scenario-comparison" aria-labelledby="income-comparison-heading">
@@ -42,6 +59,8 @@ function IncomeComparison({ ideas }: { ideas: readonly Idea[] }) {
     <div className="income-scenario-comparison-grid">
       {ideas.map((idea, index) => <div key={idea.id}>
         <h4><bdi>{ideaLabel(idea, index)}</bdi></h4>
+        {assessmentKeys.map(key => idea.assessment[key] && <p key={key}><strong>{assessmentFields[key]}</strong> <bdi>{idea.assessment[key]}</bdi></p>)}
+        {idea.values && <Thresholds draft={idea.draft} />}
         {idea.values ? <dl>
           {rows.map(({ id, label }) => <div key={id}><dt>{label}</dt>
             <dd>{displayEstimate(idea.values?.[id] ?? null)}</dd></div>)}
@@ -69,7 +88,7 @@ function IncomeResult({ values, headingRef }: {
 
 function IncomeEditor({ idea, change, nameInput }: {
   idea: Idea;
-  change: (updates: Partial<Pick<Idea, 'name' | 'draft' | 'values'>>) => void;
+  change: (updates: Partial<Pick<Idea, 'assessment' | 'name' | 'draft' | 'values'>>) => void;
   nameInput: RefObject<HTMLInputElement | null>;
 }) {
   const { draft, values } = idea;
@@ -131,11 +150,23 @@ function IncomeEditor({ idea, change, nameInput }: {
         <button className="button primary" type="submit" disabled={!Object.values(draft).some((value) => value.trim())}>Estimar sin guardar</button>
       </div>
     </form>
+    <details>
+      <summary>Recursos, demanda y riesgos de esta idea</summary>
+      {assessmentKeys.map(key => <label key={key} className="field-label">{assessmentFields[key]}
+        <textarea maxLength={400} autoComplete="off" spellCheck={false} value={idea.assessment[key] ?? ''}
+          onChange={event => change({ assessment: { ...idea.assessment, [key]: event.target.value } })} />
+      </label>)}
+    </details>
+    {values && <>
+      <Thresholds draft={draft} />
+      <p>Margen por venta = precio menos coste por venta. Divide los costes fijos por el margen positivo y redondea hacia arriba. El primer mes suma el coste inicial a los fijos. Con costes fijos e iniciales nulos bastan cero ventas.</p>
+    </>}
     {values ? <IncomeResult values={values} headingRef={resultHeading} /> : null}
   </>;
 }
 
 export function IncomeScenarioPanel() {
+  const [failed, setFailed] = useState(false);
   const [ideas, setIdeas] = useState<readonly Idea[]>(() => [createIdea(1)]);
   const [selectedId, setSelectedId] = useState(1);
   const [confirmRemoval, setConfirmRemoval] = useState(false);
@@ -219,5 +250,13 @@ export function IncomeScenarioPanel() {
       </div> : null}
     </div> : null}
     <IncomeComparison ideas={ideas} />
+    <p>La descarga incluye los borradores y las notas privadas de todas las ideas en texto sin cifrar.</p>
+    <button className="button secondary" type="button" onClick={() => {
+      try {
+        downloadTextFile('ideas.json', exportIdeas(ideas), 'application/json');
+        setFailed(false);
+      } catch { setFailed(true); }
+    }}>Descargar ideas y supuestos</button>
+    {failed && <p role="alert">No se ha podido descargar el archivo.</p>}
   </details>;
 }

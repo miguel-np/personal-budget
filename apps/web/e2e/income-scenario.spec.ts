@@ -37,6 +37,8 @@ test('estimates hypothetical monthly income without saving or changing financial
   await panel.getByLabel('Coste inicial, una sola vez (€)').fill('50');
   await button.press('Enter');
   await expect(result).toBeFocused();
+  await expect(panel.getByText(/^9,75\s*€$/u)).toBeVisible();
+  await expect(panel.getByText("Ventas para cubrir el primer mes").locator("+ dd")).toHaveText("6");
   await expect(panel.getByText(/^36,50\s*€$/u)).toBeVisible();
   await expect(panel.getByText(/^-13,50\s*€$/u)).toBeVisible();
   for (const theme of ['dark', 'light']) {
