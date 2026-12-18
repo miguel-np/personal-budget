@@ -57,3 +57,75 @@ test('prepares an optional salary conversation on the device and never sends it'
   await expect(fact).toHaveValue('');
   await expect(title).toHaveCount(0);
 });
+
+test('the planning jump opens and focuses the guide without resetting its draft', async ({ page, context, request }) => {
+  await request.post('http://127.0.0.1:3000/__test__/reset');
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.goto('/planning');
+  const panel = page.locator('#planning-salary-prep');
+  const summary = panel.locator('summary');
+  const jump = page.getByRole('link', { name: 'Conversación salarial', exact: true });
+  const fact = panel.getByLabel('Hecho que puedes explicar');
+  await expect(panel).not.toHaveAttribute('open', '');
+
+  const [newTab] = await Promise.all([
+    context.waitForEvent('page'), jump.click({ modifiers: ['ControlOrMeta'] }),
+  ]);
+  await expect(newTab).toHaveURL(/\/planning#planning-salary-prep$/u);
+  await expect(newTab.locator('#planning-salary-prep summary')).toBeFocused();
+  await expect(page).toHaveURL(/\/planning$/u);
+  await expect(panel).not.toHaveAttribute('open', '');
+  await newTab.close();
+
+  const requests: string[] = [];
+  page.on('request', entry => { if (/^https?:/u.test(entry.url())) requests.push(entry.url()); });
+  await jump.press('Enter');
+  await expect(page).toHaveURL(/\/planning#planning-salary-prep$/u);
+  await expect(summary).toBeFocused();
+  await expect(summary).toBeInViewport();
+  await expect(fact).toHaveValue('');
+  await fact.fill('Coordiné una entrega sintética');
+  await summary.press('Enter');
+  await expect(panel).not.toHaveAttribute('open', '');
+  await jump.press('Enter');
+  await expect(summary).toBeFocused();
+  await expect(fact).toHaveValue('Coordiné una entrega sintética');
+  await expect(panel.getByRole('heading', { name: 'Guion para ensayar' })).toHaveCount(0);
+
+  await summary.press('Enter');
+  await page.getByRole('link', { name: 'Sugerencias', exact: true }).press('Enter');
+  await expect(page).toHaveURL(/\/planning#planning-suggestions$/u);
+  await expect(summary).not.toBeFocused();
+  await expect(panel).not.toHaveAttribute('open', '');
+  expect(requests).toEqual([]);
+});
+
+test('the income task opens the salary guide without generating or saving anything', async ({ page, request }) => {
+  await request.post('http://127.0.0.1:3000/__test__/reset');
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const actions: string[] = [];
+  page.on('request', entry => {
+    const url = new URL(entry.url());
+    if (/^https?:/u.test(url.protocol) && (url.hostname !== '127.0.0.1' ||
+        (url.pathname.startsWith('/api/v1/') && entry.method() !== 'GET'))) actions.push(url.pathname);
+  });
+  await page.goto('/assistant');
+  await page.getByRole('link', { name: 'Explorar ingresos extra', exact: true }).press('Enter');
+  const task = page.getByRole('region', { name: 'Explorar ingresos extra' });
+  const link = task.getByRole('link', { name: 'preparar una conversación salarial', exact: true });
+  await expect(task.getByRole('link', { name: 'Abrir simulador de ingresos' })).toBeVisible();
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+  await link.press('Enter');
+  await expect(page).toHaveURL(/\/planning#planning-salary-prep$/u);
+  const panel = page.locator('#planning-salary-prep');
+  await expect(panel.locator('summary')).toBeFocused();
+  await expect(panel.locator('summary')).toBeInViewport();
+  await expect(panel.getByLabel('Hecho que puedes explicar')).toHaveValue('');
+  await expect(panel.getByRole('heading', { name: 'Guion para ensayar' })).toHaveCount(0);
+  await expect(page.locator('#planning-extra-income')).not.toHaveAttribute('open', '');
+  expect(actions).toEqual([]);
+});

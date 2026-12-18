@@ -1,9 +1,27 @@
 import { downloadTextFile } from './export-utils.js';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { prepareSalaryConversation, salaryFields, salaryScenarios,
+import { prepareSalaryConversation, salaryFields, salaryGuideHash, salaryGuideId, salaryScenarios,
   type SalaryConversation, type SalaryDraft, type SalaryField, type SalaryScenario } from './salary-conversation.js';
 
 const empty: SalaryDraft = { role: '', fact: '', goal: '', alternative: '' };
+
+function openSalaryGuide(): boolean {
+  const panel = document.getElementById(salaryGuideId);
+  const summary = panel?.querySelector<HTMLElement>(':scope > summary');
+  if (!(panel instanceof HTMLDetailsElement) || !summary) return false;
+  panel.open = true;
+  summary.focus();
+  return true;
+}
+
+export function SalaryGuideJumpLink() {
+  return <a href={salaryGuideHash} onClick={event => {
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    if (!openSalaryGuide()) return;
+    event.preventDefault();
+    if (window.location.hash !== salaryGuideHash) window.history.pushState(window.history.state, '', salaryGuideHash);
+  }}>Conversación salarial</a>;
+}
 
 export function SalaryConversationPanel() {
   const [scenario, setScenario] = useState<SalaryScenario>('review');
@@ -13,6 +31,10 @@ export function SalaryConversationPanel() {
   const [downloadError, setDownloadError] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
 
+  useEffect(() => {
+    const active = document.activeElement;
+    if (window.location.hash === salaryGuideHash && (active === document.body || active?.id === salaryGuideId)) openSalaryGuide();
+  }, []);
   useEffect(() => { if (conversation) heading.current?.focus(); }, [conversation]);
 
   function prepare(event: FormEvent<HTMLFormElement>) {
@@ -41,7 +63,7 @@ export function SalaryConversationPanel() {
     }
   }
 
-  return <details className="panel income-scenario income-validation salary-prep" id="planning-salary-prep">
+  return <details className="panel income-scenario income-validation salary-prep" id={salaryGuideId}>
     <summary>Preparar una conversación salarial</summary>
     <p>Ordena lo que puedes contar y qué quieres pedir. El guion se prepara con tus datos, sin consultar salarios de mercado.</p>
     <form className="form-grid" onSubmit={prepare} noValidate aria-describedby="salary-privacy">
