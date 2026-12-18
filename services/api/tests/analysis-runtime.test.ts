@@ -5,6 +5,7 @@ import { cleanupTestApps, config, createRepository, createTestApp } from './app-
 import { identifyAnalysisEvidence, validatedAnalysisAnswer } from '../src/analysis-answer.js';
 import { parsePlan } from '../src/analysis-runtime.js';
 
+afterEach(() => { vi.useRealTimers(); });
 afterEach(cleanupTestApps);
 
 it('plans locally, reads scoped summaries and explains only validated evidence', async () => {
@@ -30,18 +31,24 @@ it('plans locally, reads scoped summaries and explains only validated evidence',
       startDate: '2026-10-01', endDate: '2026-10-31', previousStartDate: '2026-09-01', previousEndDate: '2026-09-30',
     },
   });
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-01T04:05:06.789Z'));
   const first = await request();
+  vi.setSystemTime(new Date('2026-12-01T04:07:08.910Z'));
   const second = await request();
   expect(first.statusCode).toBe(200);
   expect(second.statusCode).toBe(200);
   const a = first.json().data;
   const b = second.json().data;
   expect(a.evidence.metrics).toHaveLength(3);
+  expect(a.evidence.calculatedAt).toBe('2026-12-01T04:05:06.789Z');
+  expect(b.evidence.calculatedAt).toBe('2026-12-01T04:07:08.910Z');
   const localCategory = a.evidence.metrics.find((metric: { operation: string }) => metric.operation === 'categories');
   expect(localCategory.categories).toEqual([{ label: 'Alimentación', amountMinor: 10_000, movementCategoryId: 'food' }]);
   const modelEvidence = generateText.mock.calls[1]?.[0].segments[1]?.content ?? '';
   expect(JSON.parse(modelEvidence).metrics[2].categories).toEqual([{ label: 'Alimentación', amountMinor: 10_000 }]);
   expect(modelEvidence).not.toContain('movementCategoryId');
+  expect(modelEvidence).not.toContain('calculatedAt');
   expect(a.answer).toMatch(/^Gasto neto registrado:/u);
   expect(a.answerEvidenceIds).toEqual([a.evidence.metrics[0].evidenceId]);
   expect(b.answerEvidenceIds).toEqual([b.evidence.metrics[0].evidenceId]);

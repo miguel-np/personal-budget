@@ -88,6 +88,26 @@ describe('local assistant evidence CSV', () => {
     expect(buildCitedEvidencePrint(evidence, [spending])?.body).not.toContain(noIncome);
   });
 
+
+  it('keeps calculation time separate from period dates and omits invalid times', () => {
+    const calculatedAt = '2026-12-18T04:05:06.789Z';
+    const evidence = { ...sample, calculatedAt };
+    const csv = buildCitedEvidenceCsv(evidence, [spending])?.csv;
+    expect(csv).toContain('"calculado_en_utc"');
+    expect(csv).toContain('"' + calculatedAt + '"');
+    expect(csv).toContain('"2026-12-01";"2026-12-14"');
+    const printed = buildCitedEvidencePrint(evidence, [spending])?.body;
+    expect(printed).toContain('datetime="' + calculatedAt + '"');
+    expect(printed).toContain('04:05 UTC');
+    expect(printed).toContain('No indica cuándo se actualizaron los movimientos.');
+    for (const bad of ['2026-02-30T01:00:00.000Z', '2030-01-01', '<invalido>']) {
+      const malformed = { ...sample, calculatedAt: bad };
+      expect(buildCitedEvidenceCsv(malformed, [spending])?.csv).not.toContain(bad);
+      expect(buildCitedEvidencePrint(malformed, [spending])?.body).not.toContain('Cálculo local:');
+    }
+    expect(buildCitedEvidencePrint(sample, [spending])?.body).not.toContain('Cálculo local:');
+  });
+
   it('does not export absent evidence, a malformed scope or overlapping comparison dates', () => {
     expect(buildCitedEvidenceCsv(sample, ['spending', unavailable])).toBeNull();
     expect(buildCitedEvidenceCsv({ ...sample, currency: '===bad' }, [spending])).toBeNull();

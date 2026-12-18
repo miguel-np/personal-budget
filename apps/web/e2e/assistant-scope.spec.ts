@@ -178,6 +178,7 @@ test('keyboard opts into local analysis and reads deterministic evidence', async
   let downloads = 0;
   page.on('download', () => { downloads += 1; });
   const spendingEvidence = '7d9cec91-e554-4de6-bf09-d1e5ab236eab';
+  const calculatedAt = '2026-12-14T12:00:00.000Z';
   const unavailableEvidence = '1a8dd8a7-b559-45f2-a4a0-308b206c90f8';
   await startChat(page, 'ollama');
   await page.route('**/api/v1/assistant/chat', async route => {
@@ -188,7 +189,7 @@ test('keyboard opts into local analysis and reads deterministic evidence', async
       answerEvidenceIds: [spendingEvidence, unavailableEvidence],
       accountScope: { label: 'Cuentas seleccionadas: Cuenta sintética secundaria' },
       evidence: {
-        currency: 'EUR', period: { startDate: '2026-12-01', endDate: '2026-12-14', temporalStatus: 'open' },
+        calculatedAt, currency: 'EUR', period: { startDate: '2026-12-01', endDate: '2026-12-14', temporalStatus: 'open' },
         coverage: { nonTransferCount: 2, excludedTransferCount: 1, unconvertedCount: 0 },
         previousPeriod: { startDate: '2026-11-01', endDate: '2026-11-14', temporalStatus: 'ended' },
         previousCoverage: { nonTransferCount: 1, excludedTransferCount: 3, unconvertedCount: 0 },
@@ -204,6 +205,8 @@ test('keyboard opts into local analysis and reads deterministic evidence', async
   await expect(evidence).toContainText('125');
   await expect(evidence).toContainText('Cuentas seleccionadas: Cuenta sintética secundaria');
   await expect(evidence).toContainText('3 traspasos excluidos');
+  await expect(evidence.locator('time')).toHaveAttribute('datetime', calculatedAt);
+  await expect(evidence).toContainText('No indica cuándo se actualizaron los movimientos.');
   await expect(evidence).toContainText('Hay entradas pendientes de clasificación en el periodo anterior.');
   await expect(evidence).not.toContainText('pendientes de conversión');
   await expect(page.getByRole('heading', { name: 'Explicación local' })).toBeFocused();
@@ -212,6 +215,7 @@ test('keyboard opts into local analysis and reads deterministic evidence', async
   await link.press('Enter');
   await expect(evidence.getByRole('heading', { name: 'Gasto neto', exact: true })).toBeFocused();
   expect(new URL(page.url()).hash).toBe('');
+  await page.clock.setFixedTime(new Date('2026-12-18T09:30:00Z'));
   await page.getByText('Descargar o imprimir cifras citadas', { exact: true }).click();
   await expect(page.getByText(/Contiene cifras privadas/)).toBeVisible();
   expect(downloads).toBe(0);
@@ -223,6 +227,8 @@ test('keyboard opts into local analysis and reads deterministic evidence', async
   const csv = await readFile(await download.path(), 'utf8');
   expect(csv).toContain('"125,00";"EUR";"registrado"');
   expect(csv).toContain(spendingEvidence);
+  expect(csv).toContain(calculatedAt);
+  expect(csv).not.toContain('2026-12-18');
   expect(csv).not.toContain(unavailableEvidence);
   expect(csv).not.toContain('Cuenta sintética secundaria');
   expect(csv).not.toContain(query);
@@ -232,6 +238,7 @@ test('keyboard opts into local analysis and reads deterministic evidence', async
   const [printView] = await Promise.all([page.waitForEvent('popup'), printButton.press('Enter')]);
   await expect(printView.getByRole('heading', { name: 'Cifras citadas por el Asistente' })).toBeVisible();
   await expect(printView.getByRole('cell', { name: '125,00 EUR' })).toBeVisible();
+  await expect(printView.locator('time')).toHaveAttribute('datetime', calculatedAt);
   await expect(printView.getByText('Cuenta sintética secundaria', { exact: false })).toHaveCount(0);
   await expect(printView.getByText(query, { exact: true })).toHaveCount(0);
   expect(printView.url()).toBe('about:blank');
