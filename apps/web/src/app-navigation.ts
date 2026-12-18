@@ -12,3 +12,16 @@ export const NAV_ITEMS = [
   { href: '/assistant', label: 'Asistente', icon: 'assistant' },
   { href: '/settings', label: 'Configuración', icon: 'settings' },
 ] as const;
+
+const PAGE_HEADER_TITLES = new Map([
+  ['/', 'Resumen financiero'], ['/assistant', 'Asistente financiero'],
+]);
+
+export function pageHeader(route: string, navLabel?: string) {
+  return {
+    title: PAGE_HEADER_TITLES.get(route) ?? navLabel ?? 'Resumen',
+    subtitle: route === '/assistant'
+      ? 'Compara gastos sin IA o consulta un modelo. Los envíos externos requieren tu autorización.'
+      : 'Tus finanzas, con cálculos verificables y privacidad por consulta.',
+  };
+}

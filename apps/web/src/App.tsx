@@ -1,7 +1,7 @@
 import { AssistantRoute } from './AssistantRoute.js';
 import { MovementFilters } from './MovementFilters.js';
 import { SummaryNavigation } from './SummaryNavigation.js';
-import { NAV_ITEMS } from './app-navigation.js';
+import { NAV_ITEMS, pageHeader } from './app-navigation.js';
 import { AccountScopePanel, showEarlyScope } from './AccountScopePanel.js';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { confirmPreferencesReset, type ConfirmFunction } from './settings-confirmations.js';
@@ -348,7 +348,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     setManualQuickRequest,
   });
   const navigationItem = NAV_ITEMS.find((item) => item.href === route);
-  const pageTitle = navigationItem?.label ?? 'Resumen';
+  const { title: headerTitle, subtitle: headerSubtitle } = pageHeader(route, navigationItem?.label);
   const period = useMemo(() => periodFor(mode, anchor, customStart, customEnd), [mode, anchor, customStart, customEnd]);
   const previous = useMemo(() => previousPeriod(mode, period), [mode, period]);
   const trendWindows = useMemo(() => monthlyTrendWindows(mode, period, anchor), [mode, period, anchor]);
@@ -622,8 +622,8 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
       <main id="main-content" className="main-content" tabIndex={-1}>
         <header className="page-header">
           <div>
-            <h1 tabIndex={-1}>{route === '/' ? 'Resumen financiero' : route === '/movements' ? 'Movimientos' : route === '/reports' ? 'Informes' : route === '/assistant' ? 'Asistente' : route === '/settings' ? 'Configuración' : pageTitle}</h1>
-            <p className="page-subtitle">Tus finanzas, con cálculos verificables y privacidad por consulta.</p>
+            <h1 tabIndex={-1}>{headerTitle}</h1>
+            <p className="page-subtitle">{headerSubtitle}</p>
           </div>
           <div className="header-status" role="status"><span className={'status-dot ' + connection} />
             {connection === 'connected' ? 'Actual Budget' : connection === 'checking' ? 'Conectando…' : connection === 'unconfigured' ? 'Configura tu presupuesto' : 'API no disponible'}

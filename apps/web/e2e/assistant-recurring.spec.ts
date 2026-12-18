@@ -36,6 +36,7 @@ test('finds local patterns and preserves the period and scope when opening small
   });
   await page.goto('/assistant');
   const panel = page.getByRole('region', { name: 'Revisar cargos recurrentes' });
+  await page.getByText('Ir a una tarea o consulta', { exact: true }).press('Enter');
   await page.getByRole('link', { name: 'Revisar cargos', exact: true }).press('Enter');
   await expect(panel.getByRole('heading', { name: 'Revisar cargos recurrentes' })).toBeFocused();
   expect(calls).toBe(0);
