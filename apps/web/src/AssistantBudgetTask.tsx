@@ -6,11 +6,14 @@ import { formatCivilDate, formatMoney } from './finance-format.js';
 const endpoint = '/api/v1/budget-improvements';
 const periodMonths = 6;
 interface Scope { label: string; accountIds: readonly string[] }
-interface Baseline { currency: string; startDate: string; endDate: string; transactionCount: number; unconvertedTransactionCount: number }
+interface Baseline {
+  currency: string; startDate: string; endDate: string; periodMonths: number; transactionCount: number;
+  unconvertedTransactionCount: number; monthlyIncomeMinor: number; monthlyExpenseMinor: number; monthlySavingsMinor: number;
+}
 interface Proposal {
   id: string; categoryId: string; categoryName: string; suggestedReductionPercent: number;
   observedMonthlyExpenseMinor: number; confidence: 'medium' | 'high'; explanation: string;
-  evidence: { transactionCount: number; periodMonths: number };
+  evidence: { transactionCount: number; periodMonths: number; observedExpenseMinor: number };
   warnings: readonly string[];
 }
 interface Diagnosis {
@@ -20,9 +23,13 @@ interface Diagnosis {
   categoryChoices: readonly { categoryId: string; classification: string }[];
 }
 interface Scenario {
-  accountScope: Scope; baseline: Baseline;
+  accountScope: Scope;
+  baseline: Baseline & { observations: readonly { categoryId: string; expenseMinor: number; transactionCount: number }[] };
   comparison: { baselineMonthlySavingsMinor: number; scenarioMonthlySavingsMinor: number; improvementMonthlyMinor: number };
-  simulation: { warnings: readonly string[] };
+  simulation: {
+    warnings: readonly string[];
+    selectedCategories: readonly { categoryId: string; categoryName: string; reductionPercent: number }[];
+  };
 }
 
 function eligibleProposals(diagnosis: Diagnosis): readonly Proposal[] {
@@ -47,9 +54,24 @@ function comparable(diagnosis: Diagnosis, scenario: Scenario): boolean {
   const before = diagnosis.baseline;
   const after = scenario.baseline;
   const ids = new Set(scenario.accountScope.accountIds);
+  const comparableAmounts = ['monthlyIncomeMinor', 'monthlyExpenseMinor', 'monthlySavingsMinor'] as const;
   return before.currency === after.currency && before.startDate === after.startDate && before.endDate === after.endDate
-    && after.unconvertedTransactionCount === 0 && after.transactionCount > 0
+    && before.periodMonths === periodMonths && after.periodMonths === before.periodMonths
+    && after.unconvertedTransactionCount === 0 && after.transactionCount > 0 && before.transactionCount === after.transactionCount
+    && comparableAmounts.every(key => Number.isSafeInteger(before[key]) && before[key] === after[key])
     && diagnosis.accountScope.accountIds.length === ids.size && diagnosis.accountScope.accountIds.every((id) => ids.has(id));
+}
+
+function matchesReviewedAdjustment(scenario: Scenario, proposal: Proposal, reductionPercent: number) {
+  const observations = scenario.baseline.observations?.filter(row => row.categoryId === proposal.categoryId);
+  const choices = scenario.simulation?.selectedCategories;
+  const evidence = proposal.evidence;
+  if (observations?.length !== 1 || choices?.length !== 1 || evidence.periodMonths !== scenario.baseline.periodMonths) return false;
+  const [observation] = observations;
+  const [choice] = choices;
+  return Number.isSafeInteger(evidence.observedExpenseMinor) && evidence.observedExpenseMinor > 0
+    && observation?.expenseMinor === evidence.observedExpenseMinor && observation.transactionCount === evidence.transactionCount
+    && choice?.categoryId === proposal.categoryId && choice.categoryName === proposal.categoryName && choice.reductionPercent === reductionPercent;
 }
 
 interface SubmittedScenario { scenario: Scenario; categoryName: string; reductionPercent: number }
@@ -102,6 +124,7 @@ export function AssistantBudgetTask() {
   const [result, setResult] = useState<SubmittedScenario | null>(null);
   const [busy, setBusy] = useState<'diagnosis' | 'scenario' | null>(null);
   const [error, setError] = useState('');
+  const [stale, setStale] = useState(false);
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
 
@@ -111,7 +134,7 @@ export function AssistantBudgetTask() {
     if (busy) return;
     const controller = new AbortController();
     active.current = controller;
-    setBusy('diagnosis'); setDiagnosis(null); setSelectedId(''); setPercent(''); setResult(null); setError('');
+    setBusy('diagnosis'); setDiagnosis(null); setSelectedId(''); setPercent(''); setResult(null); setError(''); setStale(false);
     try {
       const data = await budgetQuery<Diagnosis>('?periodMonths=' + periodMonths, { signal: controller.signal, headers: { Accept: 'application/json' } });
       if (!controller.signal.aborted) setDiagnosis(data);
@@ -131,8 +154,12 @@ export function AssistantBudgetTask() {
         body: JSON.stringify({ periodMonths, reductions: [{ categoryId: selected.categoryId, reductionPercent: reduction }] }),
       });
       if (controller.signal.aborted) return;
-      if (comparable(diagnosis, data)) setResult({ scenario: data, categoryName: selected.categoryName, reductionPercent: reduction });
-      else setError('El ámbito, el periodo o la cobertura ya no coinciden. Vuelve a cargar el diagnóstico.');
+      if (comparable(diagnosis, data) && matchesReviewedAdjustment(data, selected, reduction)) {
+        setResult({ scenario: data, categoryName: selected.categoryName, reductionPercent: reduction });
+      } else {
+        setDiagnosis(null); setSelectedId(''); setPercent(''); setStale(true);
+        setError('Los datos del escenario ya no coinciden con el diagnóstico. Vuelve a cargar el diagnóstico.');
+      }
     } catch { if (!controller.signal.aborted) setError('La simulación no está disponible. Si cambió la clasificación, vuelve a cargar el diagnóstico.'); }
     finally { if (!controller.signal.aborted) setBusy(null); }
   }
@@ -144,7 +171,7 @@ export function AssistantBudgetTask() {
         <p>Busca ajustes respaldados por tus últimos seis meses completos. Solo se incluyen categorías marcadas como flexibles o revisables en Planificación. Sin IA ni cambios en el presupuesto.</p>
       </div>
       <div><button type="button" className="button primary" aria-disabled={!!busy} onClick={() => { void diagnose(); }}>
-        {diagnosis ? 'Volver a cargar diagnóstico' : 'Buscar ajustes posibles'}
+        {diagnosis || stale ? 'Volver a cargar diagnóstico' : 'Buscar ajustes posibles'}
       </button></div>
       {busy ? <LoadingState compact message={busy === 'diagnosis' ? 'Consultando el presupuesto local…' : 'Calculando el escenario…'} /> : null}
       {error ? <FeedbackMessage tone="error" title="No se pudo completar la consulta">{error}</FeedbackMessage> : null}
