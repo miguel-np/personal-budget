@@ -68,6 +68,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- Configuración distingue una búsqueda pública sin comprobar de una búsqueda desactivada.
 - Si falla un recálculo del flujo de caja, se identifica el último resultado disponible y la reserva que utilizó.
 - Mejora el contraste del indicador de conexión en el tema claro.
 - El planificador distingue un fallo al consultar las deudas de una lista vacía y permite reintentar sin salir.
