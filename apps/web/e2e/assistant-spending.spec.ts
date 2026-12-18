@@ -417,3 +417,32 @@ test('canceling a pending signal review restores keyboard focus and drops late r
     resolve();
   }
 });
+
+test('explains how to restore a valid comparison month before reading data', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const calls = await stubSummaries(page);
+  // Exclude the independently loaded full-month overview.
+  const comparisonCalls = () => calls.filter(period => period !== '2027-03-01:2027-03-31');
+  await page.goto('/assistant');
+  const guide = page.getByRole('region', { name: '¿En qué cambió mi gasto?' });
+  const month = guide.getByLabel('Mes a comparar');
+  const compare = guide.getByRole('button', { name: 'Comparar gasto' });
+  for (const value of ['', '2027-04']) {
+    await month.fill(value);
+    await expect(month).toHaveAttribute('aria-invalid', 'true');
+    await expect(month).toHaveAccessibleDescription('Elige el mes actual o uno anterior.');
+    await expect(compare).toBeDisabled();
+    await expect(guide.getByRole('status')).toHaveText('Elige el mes actual o uno anterior.');
+  }
+  expect(comparisonCalls()).toEqual([]);
+
+  await month.fill('2027-01');
+  await expect(month).toHaveAttribute('aria-invalid', 'false');
+  await expect(month).toHaveAccessibleDescription('Para los meses cerrados se compara el mes natural completo.');
+  await expect(compare).toBeEnabled();
+  expect(comparisonCalls()).toEqual([]);
+  await compare.press('Enter');
+  await expect.poll(() => comparisonCalls().length).toBe(2);
+  expect(comparisonCalls().sort()).toEqual(['2026-12-01:2026-12-31', '2027-01-01:2027-01-31']);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
