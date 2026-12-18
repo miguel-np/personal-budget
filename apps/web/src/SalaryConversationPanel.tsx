@@ -1,5 +1,5 @@
 import { downloadTextFile } from './export-utils.js';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { prepareSalaryConversation, salaryFields, salaryGuideHash, salaryGuideId, salaryScenarios,
   type SalaryConversation, type SalaryDraft, type SalaryField, type SalaryScenario } from './salary-conversation.js';
 
@@ -26,28 +26,32 @@ export function SalaryGuideJumpLink() {
 export function SalaryConversationPanel() {
   const [scenario, setScenario] = useState<SalaryScenario>('review');
   const [draft, setDraft] = useState(empty);
-  const [invalid, setInvalid] = useState<SalaryField | null>(null);
+  const [validation, setValidation] = useState<{ field: SalaryField } | null>(null);
+  const invalid = validation?.field;
   const [conversation, setConversation] = useState<SalaryConversation | null>(null);
   const [downloadError, setDownloadError] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const form = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     const active = document.activeElement;
     if (window.location.hash === salaryGuideHash && (active === document.body || active?.id === salaryGuideId)) openSalaryGuide();
   }, []);
   useEffect(() => { if (conversation) heading.current?.focus(); }, [conversation]);
+  useLayoutEffect(() => {
+    if (validation) form.current?.querySelector<HTMLElement>('#salary-' + validation.field)?.focus();
+  }, [validation]);
 
   function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setDownloadError(false);
     const result = prepareSalaryConversation(draft, scenario);
     if ('error' in result) {
-      setInvalid(result.error);
+      setValidation({ field: result.error });
       setConversation(null);
-      event.currentTarget.querySelector<HTMLElement>('#salary-' + result.error)?.focus();
       return;
     }
-    setInvalid(null);
+    setValidation(null);
     setConversation(result);
   }
 
@@ -66,7 +70,7 @@ export function SalaryConversationPanel() {
   return <details className="panel income-scenario income-validation salary-prep" id={salaryGuideId}>
     <summary>Preparar una conversación salarial</summary>
     <p>Ordena lo que puedes contar y qué quieres pedir. El guion se prepara con tus datos, sin consultar salarios de mercado.</p>
-    <form className="form-grid" onSubmit={prepare} noValidate aria-describedby="salary-privacy">
+    <form ref={form} className="form-grid" onSubmit={prepare} noValidate aria-describedby="salary-privacy">
       <label className="field-label income-validation-long">Tipo de conversación
         <select value={scenario} onChange={event => {
           const selected = salaryScenarios.find(item => item.id === event.target.value);
@@ -88,7 +92,7 @@ export function SalaryConversationPanel() {
               onChange={event => {
                 const value = event.currentTarget.value;
                 setDraft(current => ({ ...current, [id]: value }));
-                if (invalid === id) setInvalid(null);
+                if (invalid === id) setValidation(null);
                 setConversation(null);
               }} />
           </label>
