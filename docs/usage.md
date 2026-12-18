@@ -58,6 +58,8 @@ Revisa la asignación de cada categoría y el gasto del periodo. Las alertas loc
 
 Si una categoría no tiene presupuesto conocido, no interpretes ese dato como presupuesto cero.
 
+En **Alertas presupuestarias locales**, introduce los umbrales monetarios en la divisa del presupuesto con un máximo de dos decimales. Si quieres que el aviso de importe restante use cero, escribe 0; un campo vacío no se guarda como cero.
+
 ### 5. Informes: compara y exporta
 
 Selecciona un periodo y revisa el periodo de comparación, el ámbito de cuentas y la divisa. Comprueba que la comparación utiliza intervalos equivalentes. Si los periodos usan cuentas distintas, el informe y su exportación muestran los valores disponibles por separado, sin variaciones. Si falta actividad registrada o alguna conversión, el informe y su exportación muestran los importes disponibles con su contexto, pero no calculan variaciones financieras. Un importe parcial no es el total del periodo. Si un periodo seleccionado termina después de hoy, el informe mantiene las fechas elegidas y no ajusta la comparación por los días transcurridos. Selecciona periodos cerrados para evitar esa diferencia de cobertura.

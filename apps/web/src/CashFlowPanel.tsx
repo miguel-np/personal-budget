@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { parseCashFlowAmount } from './cash-flow-amount.js';
+import { parseLedgerAmount } from './ledger-amount.js';
 import { FeedbackMessage } from './AsyncStates.js';
 import { formatMoney } from './finance-format.js';
 
@@ -38,11 +38,11 @@ interface CashFlowInput {
 }
 
 function projectionBody({ horizonDays, reserve, recurringCandidateIds, scenario }: CashFlowInput) {
-  const reserveMinor = reserve.trim() ? parseCashFlowAmount(reserve) : undefined;
+  const reserveMinor = reserve.trim() ? parseLedgerAmount(reserve) : undefined;
   if (reserveMinor === null) throw new Error('Introduce una reserva válida, con un máximo de dos decimales.');
   const base = { horizonDays, ...(reserveMinor === undefined ? {} : { reserveMinor }), recurringCandidateIds };
   if (!scenario) return base;
-  const amountMinor = parseCashFlowAmount(scenario.value);
+  const amountMinor = parseLedgerAmount(scenario.value);
   const label = scenario.label.trim();
   if (!scenario.date || !label) throw new Error('Completa la fecha y la descripción del escenario.');
   if (amountMinor === null || amountMinor <= 0) throw new Error('Introduce un importe del escenario mayor que cero, con un máximo de dos decimales.');
