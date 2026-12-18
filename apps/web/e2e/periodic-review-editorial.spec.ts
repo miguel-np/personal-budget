@@ -55,6 +55,45 @@ test('failed regeneration keeps the previous result and its context', async ({ p
   await expect(page.getByRole('heading', { name: 'Qué conviene revisar' })).toBeVisible();
 });
 
+test('a new date or period leaves the last review readable but prevents decisions on it', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/review');
+  const date = page.getByLabel('Fecha de referencia de la revisión');
+  const period = page.getByLabel('Periodo de revisión');
+  const initialDate = await date.inputValue();
+  const writes: string[] = [];
+  page.on('request', request => {
+    if (request.url().includes('/api/v1/reviews/periodic') && request.method() !== 'GET') writes.push(request.method());
+  });
+  const { promise: release, resolve } = Promise.withResolvers<void>();
+  await page.route('**/api/v1/reviews/periodic', async route => {
+    if (route.request().method() === 'POST') await release;
+    await route.continue();
+  });
+  const generate = page.getByRole('button', { name: 'Iniciar revisión' });
+  try {
+    await generate.press('Enter');
+    await expect(date).toBeDisabled();
+    await expect(period).toBeDisabled();
+  } finally { resolve(); }
+  await expect(page.getByRole('heading', { name: 'Revisión mensual', exact: true })).toBeFocused();
+  const postpone = page.getByRole('button', { name: 'Aplazar 7 días' }).first();
+  await expect(postpone).toBeEnabled();
+
+  await date.fill('2026-09-10');
+  await expect(page.getByText('Estás viendo la última revisión generada.', { exact: false })).toBeVisible();
+  await expect(postpone).toBeDisabled();
+  await expect(page.getByRole('heading', { name: 'Qué conviene revisar' })).toBeVisible();
+  expect(writes).toEqual(['POST']);
+  await period.selectOption('weekly');
+  await date.fill(initialDate);
+  await expect(postpone).toBeDisabled();
+  await period.selectOption('monthly');
+  await expect(postpone).toBeEnabled();
+  expect(writes).toEqual(['POST']);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
 test('a different currency prevents a misleading period variation', async ({ page }) => {
   await page.route('**/api/v1/reviews/periodic', async (route) => {
     if (route.request().method() !== 'POST') return route.continue();

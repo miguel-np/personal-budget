@@ -370,6 +370,7 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
   const [anchorDate, setAnchorDate] = useState(() => dateForMonthlyReview(window.location.search, todayLocal()));
   const periodHint = reviewPeriodHint(window.location.search);
   const [payload, setPayload] = useState<ReviewPayload | null>(null);
+  const [loadedSelection, setLoadedSelection] = useState<{ periodType: typeof periodType; anchorDate: string } | null>(null);
   const [history, setHistory] = useState<ReviewHistory | null>(null);
   const [loading, setLoading] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(true);
@@ -380,6 +381,18 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
   const overviewHeading = useRef<HTMLHeadingElement>(null);
   const focusOverview = useRef(false);
   const [notice, setNotice] = useState('');
+  const controlsBusy = loading || Boolean(busyItem);
+  const selectionChanged = loadedSelection !== null &&
+    (loadedSelection.periodType !== periodType || loadedSelection.anchorDate !== anchorDate);
+
+  function changeSelection(nextType: typeof periodType, nextDate: string): void {
+    if (controlsBusy) return;
+    setPeriodType(nextType);
+    setAnchorDate(nextDate);
+    setError('');
+    setActionError(null);
+    setNotice('');
+  }
 
   async function loadHistory(signal?: AbortSignal): Promise<void> {
     setHistoryLoading(true);
@@ -411,7 +424,7 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
 
   async function startReview(event?: FormEvent): Promise<void> {
     event?.preventDefault();
-    if (loading || busyItem || !anchorDate || anchorDate > todayLocal()) return;
+    if (controlsBusy || !anchorDate || anchorDate > todayLocal()) return;
     setLoading(true);
     setError('');
     setActionError(null);
@@ -430,6 +443,7 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
       if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'No se pudo generar la revisión financiera.');
       focusOverview.current = true;
       setPayload(result.data);
+      setLoadedSelection({ periodType, anchorDate });
       setNotice(result.data.run.status === 'completed'
         ? 'Revisión generada: no quedan puntos pendientes de revisar.'
         : 'Revisión generada. Los puntos pendientes se pueden revisar o aplazar.');
@@ -442,7 +456,7 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
   }
 
   async function updateItem(item: ReviewItem, status: 'reviewed' | 'postponed'): Promise<void> {
-    if (!payload || loading || busyItem) return;
+    if (!payload || controlsBusy || selectionChanged) return;
     setBusyItem(item.findingId);
     setActionError(null);
     setNotice('');
@@ -492,24 +506,25 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
 
       <form className="filters-panel periodic-review-controls" onSubmit={(event) => { void startReview(event); }}>
         <label className="field-label">Periodo de revisión
-          <select value={periodType} onChange={(event) => setPeriodType(event.currentTarget.value as 'weekly' | 'monthly')}>
+          <select value={periodType} disabled={controlsBusy} onChange={(event) => changeSelection(event.currentTarget.value === 'weekly' ? 'weekly' : 'monthly', anchorDate)}>
             <option value="weekly">Semanal (lunes a domingo)</option>
             <option value="monthly">Mensual (mes natural)</option>
           </select>
         </label>
         <label className="field-label">Fecha de referencia
-          <input aria-label="Fecha de referencia de la revisión" type="date" aria-describedby="review-period-hint" value={anchorDate} max={todayLocal()} onChange={(event) => setAnchorDate(event.currentTarget.value)} required />
+          <input aria-label="Fecha de referencia de la revisión" type="date" aria-describedby="review-period-hint" value={anchorDate} max={todayLocal()} disabled={controlsBusy} onChange={(event) => changeSelection(periodType, event.currentTarget.value)} required />
         </label>
         <div className="button-row">
-          <button className="button primary" type="submit" disabled={loading || Boolean(busyItem) || !anchorDate}>
+          <button className="button primary" type="submit" disabled={controlsBusy || !anchorDate}>
             {loading ? 'Generando revisión…' : payload ? 'Volver a generar' : 'Iniciar revisión'}
           </button>
         </div>
         <p id="review-period-hint">{periodHint}</p>
       </form>
 
+      {selectionChanged ? <p className="setting-hint" role="status">Estás viendo la última revisión generada. Vuelve a generar la revisión para tomar decisiones con la fecha y el tipo seleccionados.</p> : null}
       {notice ? <p className="form-alert success" role="status">{notice}</p> : null}
-      {error ? <div className="notice notice-error" role="alert"><div><strong>No se ha podido generar la revisión</strong><p>{error}</p></div><button className="button secondary" type="button" disabled={loading || Boolean(busyItem)} onClick={() => { void startReview(); }}>Reintentar</button></div> : null}
+      {error ? <div className="notice notice-error" role="alert"><div><strong>No se ha podido generar la revisión</strong><p>{error}</p></div><button className="button secondary" type="button" disabled={controlsBusy} onClick={() => { void startReview(); }}>Reintentar</button></div> : null}
       {loading ? <div className="loading-state" role="status"><span className="spinner" aria-hidden="true" /> Calculando el resumen y los hallazgos locales…</div> : null}
 
       {payload ? (
@@ -542,7 +557,7 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
               {activeItems.map((item) => {
                 const finding = findingsById.get(item.findingId);
                 return finding ? <ReviewFinding key={item.findingId} item={item} finding={finding}
-                  disabled={loading || Boolean(busyItem)} saving={busyItem === item.findingId}
+                  disabled={controlsBusy || selectionChanged} saving={busyItem === item.findingId}
                   error={actionError?.itemId === item.findingId ? actionError.message : ''}
                   onNavigate={onNavigate} onUpdate={(entry, status) => { void updateItem(entry, status); }} /> : null;
               })}
