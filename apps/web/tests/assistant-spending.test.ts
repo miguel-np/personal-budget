@@ -81,3 +81,11 @@ it('accepts observed dates only when both civil dates are ordered and within the
     expect(observedSpendingDates(withDates(first, last))).toBeNull();
   }
 });
+
+it('rejects duplicate accounts and categories and incomplete or imprecise figures', () => {
+  for (const change of [
+    { accountScope: { label: 'Duplicadas', accountIds: ['one', 'one'] } },
+    { unconvertedTransactionCount: NaN }, { transactionCount: -1 }, { expenseMinor: Number.MAX_SAFE_INTEGER + 1 },
+    { expensesByCategory: [summary.expensesByCategory[0]!, summary.expensesByCategory[0]!] },
+  ]) expect(compareSpending({ ...summary, ...change }, summary).state).toBe('unavailable');
+});

@@ -114,7 +114,11 @@ Para explorar un ajuste sin cambiar el presupuesto, abre **Revisar margen del pr
 
 Desde **Revisar cargos recurrentes**, abre las fechas de un patrón para consultar los movimientos de su categoría entre el primer y el último cargo observado, si están disponibles. El listado puede incluir otros movimientos de las cuentas incluidas y no filtra por comercio ni divisa. Si el último intervalo se aparta de los anteriores, el detalle lo indica: puede haber cambiado la frecuencia o faltar movimientos en el historial. También puedes abrir todos los movimientos del periodo o ir a **Ver pequeños gastos en Resumen**. Se conservan las fechas y se usan las cuentas incluidas en la configuración global vigente. En Resumen se agrupan cargos de bajo importe y se separan los reembolsos; no todos esos cargos se repiten ni se califican como innecesarios.
 
+Tras una comparación disponible en **¿En qué cambió mi gasto?**, elige **Revisar pequeños cargos y anomalías** para consultar señales del mes seleccionado. Los cargos se muestran en su divisa original. Una operación puede estar en ambos análisis, así que no sumes las cifras. Son señales para revisar, no errores confirmados. La consulta es local y no modifica el presupuesto.
+
 Si no tienes cuentas incluidas, puedes revisarlas antes de pedir un plan a OpenAI, que puede tener coste. Si la revisión local no encuentra cuentas incluidas, abre Configuración desde el aviso, incluye alguna cuenta abierta y vuelve a revisar las cuentas y fechas. La aplicación no inicia el cálculo ni vuelve a enviar el plan automáticamente. Si OpenAI no devuelve un plan que se pueda aplicar, puedes elegir una plantilla de Personal Budget sin otro envío y confirmar por separado el cálculo local.
+
+Si en una comparación del Asistente solo un periodo tiene gasto neto registrado y el otro no tiene ingresos ni gastos registrados, puedes ver la cifra conocida en la evidencia local. No se asigna un cero al periodo sin datos ni se calcula una diferencia.
 
 Si un plan público incluye «Referencia mensual», elige un mes natural completo y cerrado. La referencia se basa en los movimientos registrados: no es una previsión. Puedes mantener el mes en curso para las otras operaciones del plan.
 
