@@ -44,6 +44,11 @@ function availabilityMessage(
   selectedProvider: ProviderStatus | undefined,
   selectedModel: ProviderModel | undefined,
 ): string {
+  if (selectedProvider?.status === 'disabled') {
+    return provider === 'ollama'
+      ? 'Ollama está desactivado en la configuración. Puedes seguir usando la aplicación sin IA.'
+      : 'Este proveedor está desactivado en la configuración.';
+  }
   if (selectedProvider?.status === 'not_configured') {
     if (provider.startsWith('custom-')) return 'Falta la clave de este proveedor en el servidor.';
     return provider === 'openai'
@@ -53,7 +58,7 @@ function availabilityMessage(
   if (!selectedModel && selectedProvider?.models.some(model => providerIsReady(provider, selectedProvider, model))) {
     return 'Selecciona un modelo para continuar.';
   }
-  if (selectedModel?.status === 'model_missing') {
+  if (provider === 'ollama' && (selectedProvider?.status === 'model_missing' || selectedModel?.status === 'model_missing')) {
     return 'El modelo configurado no está instalado en Ollama. Descárgalo localmente o configura otro modelo y vuelve a comprobar Ollama.';
   }
   if (selectedModel?.status === 'configured') {

@@ -61,6 +61,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- El Asistente distingue Ollama desactivado, modelo sin instalar y servicio no disponible.
 - El Asistente pide elegir un modelo sin mostrar un aviso de caída si el proveedor está disponible.
 - El enlace a un escenario de ahorro no mueve el foco si ya estás navegando al terminar la carga.
 - El enlace a la conversación salarial abre el guion y lleva el foco a su cabecera. También está disponible desde el Asistente.
