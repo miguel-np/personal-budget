@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { usableSearchResponse, evaluateHostGroup, buildSourceAcceptanceEvidence, sanitizePublicSourceUrl } from './web-search-live-acceptance-results.mjs';
+import { probeEvidence, usableSearchResponse, evaluateHostGroup, buildSourceAcceptanceEvidence, sanitizePublicSourceUrl } from './web-search-live-acceptance-results.mjs';
 
 function source(overrides = {}) {
   return {
@@ -145,4 +145,34 @@ test('does not count a failed synthesis as a successful host or filter probe', (
     assert.equal(usableSearchResponse({ ...data, synthesisSkipped }), false);
   }
   assert.equal(usableSearchResponse({ ...data, sources: [], synthesisSkipped: 'no_results' }), true);
+});
+
+test('a successful fetch for a sibling path or different format cannot certify a document', () => {
+  for (const change of [{ bytesReceived: 1_048_577 }, { endpoint: '/different' }, { contentType: 'text/plain' }]) {
+    const { document } = source();
+    const row = buildSourceAcceptanceEvidence(source({
+      document: { ...document, fetches: [{ ...document.fetches[0], ...change }] },
+    }), 'www.boe.es');
+    assert.equal(row.documentAccepted, false);
+  }
+});
+
+test('does not persist untrusted free text in acceptance metadata or negative probes', () => {
+  const marker = 'private-test-marker';
+  const { document } = source();
+  const response = source({
+    sourceAuthority: marker, sourceKind: marker,
+    document: {
+      ...document, contentType: 'text/html; custom=' + marker, limitations: [marker],
+      temporal: { ...document.temporal, assessment: marker }, historical: { blocks: [{ status: marker }] },
+      fetches: [{ ...document.fetches[0], endpoint: '/?' + marker, contentType: marker }],
+    },
+  });
+  const result = buildSourceAcceptanceEvidence(response, 'www.boe.es');
+  assert.equal(result.document.limitationCount, 1);
+  assert.equal(JSON.stringify(result).includes(marker), false);
+  const external = probeEvidence({ url: 'https://' + marker + '.example.org/', sourceAuthority: marker });
+  assert.equal(JSON.stringify(external).includes(marker), false);
+  assert.equal(probeEvidence({ url: 'https://test.dog.gal/' }).host, 'dog.gal');
+  assert.equal(probeEvidence({ url: 'https://example.com/', sourceAuthority: 'external' }).sourceAuthority, 'external');
 });

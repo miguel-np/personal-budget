@@ -51,12 +51,35 @@ export function sanitizePublicSourceUrl(value, expectedHost) {
   return sanitized.toString();
 }
 
+const assessments = new Set([
+  'consolidation_pending_update', 'annulled_by_reference_date', 'annulment_after_reference_date',
+  'repealed_by_reference_date', 'derogation_after_reference_date', 'not_effective_yet',
+  'exhausted_date_unknown', 'not_marked_derogated_or_exhausted', 'insufficient',
+]);
+
+function safeMime(value) {
+  const mime = mimeType(value);
+  return SUPPORTED_DOCUMENT_MIMES.has(mime) || ['application/json', 'application/xml', 'application/pdf', 'text/xml'].includes(mime)
+    ? mime : null;
+}
+
+export function probeEvidence(source) {
+  const observed = observedHost(source?.url);
+  const host = observed?.endsWith('.dog.gal') ? 'dog.gal' : observed;
+  return {
+    host: approvedHosts.has(host) || host === 'example.com' || host === 'dog.gal' ? host : null,
+    sourceAuthority: OFFICIAL_AUTHORITIES.has(source?.sourceAuthority) || source?.sourceAuthority === 'external'
+      ? source.sourceAuthority : null,
+    documentRetrieved: source?.document != null,
+  };
+}
+
 function safeFetchEvidence(fetch) {
   return {
     host: approvedHosts.has(fetch?.host) ? fetch.host : null,
-    endpoint: typeof fetch?.endpoint === 'string' ? fetch.endpoint.slice(0, 160) : null,
+    endpoint: fetch?.endpoint === '/buscar/act.php' ? '/buscar/act.php' : null,
     httpStatus: Number.isSafeInteger(fetch?.httpStatus) ? fetch.httpStatus : null,
-    contentType: typeof fetch?.contentType === 'string' ? fetch.contentType.slice(0, 120) : null,
+    contentType: safeMime(fetch?.contentType),
     bytesReceived: Number.isSafeInteger(fetch?.bytesReceived) && fetch.bytesReceived >= 0 ? fetch.bytesReceived : null,
     latencyMs: Number.isSafeInteger(fetch?.latencyMs) && fetch.latencyMs >= 0 ? fetch.latencyMs : null,
     outcome: fetch?.outcome === 'completed' || fetch?.outcome === 'failed' ? fetch.outcome : 'unknown',
@@ -78,7 +101,7 @@ function validBoeMetadata(temporal) {
 function safeTemporalEvidence(temporal) {
   if (!temporal || typeof temporal !== 'object') return null;
   return {
-    assessment: typeof temporal.assessment === 'string' ? temporal.assessment : null,
+    assessment: assessments.has(temporal.assessment) ? temporal.assessment : null,
     ...Object.fromEntries(dateFields.map(field => [field, isCivilDate(temporal[field]) ? temporal[field] : null])),
   };
 }
@@ -89,7 +112,7 @@ function safeHistoricalEvidence(historical) {
     status: historical.status === 'reconstructed' ? 'reconstructed' : 'insufficient',
     blockCount: Array.isArray(historical.blocks) ? historical.blocks.length : 0,
     blockStatuses: Array.isArray(historical.blocks)
-      ? historical.blocks.map((block) => typeof block?.status === 'string' ? block.status : 'unknown')
+      ? historical.blocks.map((block) => ['selected', 'not_yet_published', 'not_effective_yet', 'insufficient'].includes(block?.status) ? block.status : 'unknown')
       : [],
   };
 }
@@ -107,10 +130,12 @@ export function buildSourceAcceptanceEvidence(source, expectedHost) {
   const document = source?.document && typeof source.document === 'object' ? source.document : null;
   const fetches = Array.isArray(document?.fetches) ? document.fetches : [];
   const documentMime = mimeType(document?.contentType);
-  const hasSuccessfulTextFetch = fetches.some((fetch) =>
-    fetch?.host === expectedHost && fetch.outcome === 'completed' &&
+  const sourcePath = sourceUrl ? new URL(sourceUrl).pathname : null;
+  const expectedPath = document?.documentType === 'boe_consolidated_legislation' ? '/buscar/act.php' : sourcePath;
+  const hasSuccessfulTextFetch = fetches.slice(0, 12).some((fetch) =>
+    fetch?.host === expectedHost && fetch.endpoint === expectedPath && mimeType(fetch.contentType) === documentMime && fetch.outcome === 'completed' &&
     fetch?.httpStatus === 200 &&
-    Number.isSafeInteger(fetch?.bytesReceived) && fetch.bytesReceived > 0 &&
+    Number.isSafeInteger(fetch?.bytesReceived) && fetch.bytesReceived > 0 && fetch.bytesReceived <= 1_048_576 &&
     SUPPORTED_DOCUMENT_MIMES.has(mimeType(fetch?.contentType)));
   const hasDocumentText = Number.isSafeInteger(document?.textLength) && document.textLength > 0;
   const retrievedAt = isoTimestamp(document?.retrievedAt);
@@ -135,16 +160,13 @@ export function buildSourceAcceptanceEvidence(source, expectedHost) {
       : 'rejected';
   }
 
-  const limitations = Array.isArray(document?.limitations)
-    ? document.limitations.filter((item) => typeof item === 'string').slice(0, 20).map((item) => item.slice(0, 400))
-    : [];
-
   return {
-    host,
+    host: approvedHosts.has(host) ? host : null,
     sourceObserved: host === expectedHost,
     sourceUrl,
-    sourceAuthority: typeof source?.sourceAuthority === 'string' ? source.sourceAuthority : null,
-    sourceKind: typeof source?.sourceKind === 'string' ? source.sourceKind : null,
+    sourceAuthority: OFFICIAL_AUTHORITIES.has(source?.sourceAuthority) ? source.sourceAuthority : null,
+    sourceKind: ['normativa', 'normativa_consolidada_informativa', 'criterio_administrativo', 'organismo_oficial', 'externa']
+      .includes(source?.sourceKind) ? source.sourceKind : null,
     publishedAt: publishedAt.value,
     publishedAtStatus: publishedAt.status,
     modifiedAt: modifiedAt.value,
@@ -152,15 +174,15 @@ export function buildSourceAcceptanceEvidence(source, expectedHost) {
     acceptanceStatus,
     documentAccepted: acceptanceStatus === 'accepted',
     document: document ? {
-      status: typeof document.status === 'string' ? document.status : 'unknown',
-      documentType: typeof document.documentType === 'string' ? document.documentType : null,
+      status: ['retrieved', 'partial', 'unavailable', 'unsupported'].includes(document.status) ? document.status : 'unknown',
+      documentType: ['boe_consolidated_legislation', 'official_html', 'unsupported_format'].includes(document.documentType) ? document.documentType : null,
       retrievedAt: retrievedAt.value,
-      contentType: typeof document.contentType === 'string' ? document.contentType.slice(0, 120) : null,
+      contentType: safeMime(document.contentType),
       textLength: Number.isSafeInteger(document.textLength) && document.textLength >= 0 ? document.textLength : 0,
       temporal: safeTemporalEvidence(document.temporal),
       historical: safeHistoricalEvidence(document.historical),
       fetches: fetches.slice(0, 12).map(safeFetchEvidence),
-      limitations,
+      limitationCount: Array.isArray(document.limitations) ? document.limitations.length : null,
     } : null,
   };
 }
