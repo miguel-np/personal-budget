@@ -7,7 +7,7 @@ import { analysisCalculationTime, calculationTimeHint, citedAnalysisMetrics, evi
 export type { Evidence } from './analysis-evidence.js';
 
 const unavailableLabels: Readonly<Record<string, string | undefined>> = {
-  'no-observations': 'El periodo no tiene ingresos o gastos registrados.',
+  'no-observations': 'El periodo analizado no tiene ingresos o gastos registrados.',
   'incomplete-conversions': 'Hay movimientos pendientes de conversión en el periodo.',
   'unclassified-inflow': 'Hay entradas pendientes de clasificación en el periodo.',
   'cash-flow-period': 'La referencia mensual necesita meses naturales completos y cerrados.',
@@ -52,6 +52,20 @@ function EvidencePeriod({ label, period, coverage, href, linkLabel, linkHint }: 
   </>;
 }
 
+function UnavailableMetric({ item, currency }: { item: Evidence['metrics'][number]; currency: string }) {
+  const trend = item.operation === 'trend';
+  const observed = trend ? item.observedTrendExpense : undefined;
+  const explanation = item.unavailable?.map(reason => Object.hasOwn(unavailableLabels, reason) ? unavailableLabels[reason] : undefined)
+    .filter(Boolean).join(' ');
+  return <>
+    <p>{trend ? 'Comparación no disponible.' : 'Cálculo no disponible.'} {explanation}</p>
+    {observed && Number.isSafeInteger(observed.expenseMinor) && <p>
+      Gasto neto registrado en el periodo {observed.period === 'current' ? 'analizado' : 'anterior'}:{' '}
+      <strong>{formatMoney(observed.expenseMinor, currency)}</strong>.
+    </p>}
+  </>;
+}
+
 export function AnalysisEvidence({ evidence, scope }: { evidence: Evidence; scope?: string | undefined }) {
   const { period, previousPeriod, coverage, previousCoverage } = evidence;
   const linkHint = useId();
@@ -80,8 +94,7 @@ export function AnalysisEvidence({ evidence, scope }: { evidence: Evidence; scop
       {item.operation === 'trend' && !item.unavailable && <p className="section-footnote">
         {spendingComparisonNote}
       </p>}
-      {item.unavailable ? <p>{item.operation === 'trend' ? 'Comparación no disponible.' : 'Cálculo no disponible.'}{' '}
-        {item.unavailable.map(reason => Object.hasOwn(unavailableLabels, reason) ? unavailableLabels[reason] : undefined).filter(Boolean).join(' ')}</p> :
+      {item.unavailable ? <UnavailableMetric item={item} currency={evidence.currency} /> :
         <dl>{(Object.keys(evidenceMoneyLabels) as (keyof typeof evidenceMoneyLabels)[]).map(key => {
           const value = item[key];
           return value === undefined ? null : <div key={key}><dt>{evidenceMoneyLabels[key]}</dt><dd>{formatMoney(value, evidence.currency)}</dd></div>;

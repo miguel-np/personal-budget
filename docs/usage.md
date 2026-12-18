@@ -118,6 +118,8 @@ Tras una comparación disponible en **¿En qué cambió mi gasto?**, elige **Rev
 
 Si no tienes cuentas incluidas, puedes revisarlas antes de pedir un plan a OpenAI, que puede tener coste. Si la revisión local no encuentra cuentas incluidas, abre Configuración desde el aviso, incluye alguna cuenta abierta y vuelve a revisar las cuentas y fechas. La aplicación no inicia el cálculo ni vuelve a enviar el plan automáticamente. Si OpenAI no devuelve un plan que se pueda aplicar, puedes elegir una plantilla de Personal Budget sin otro envío y confirmar por separado el cálculo local.
 
+Si en una comparación del Asistente solo un periodo tiene gasto neto registrado y el otro no tiene ingresos ni gastos registrados, puedes ver la cifra conocida en la evidencia local. No se asigna un cero al periodo sin datos ni se calcula una diferencia.
+
 Si un plan público incluye «Referencia mensual», elige un mes natural completo y cerrado. La referencia se basa en los movimientos registrados: no es una previsión. Puedes mantener el mes en curso para las otras operaciones del plan.
 
 Desde **Planificar deudas**, abre el planificador de Planificación. Ten a mano el saldo pendiente y la divisa, el tipo nominal anual del contrato (no la TAE) y el pago mínimo mensual. Si falta un dato, consúltalo antes de simular. El enlace solo abre la sección: no registra deudas, no inicia una simulación y no realiza pagos.
