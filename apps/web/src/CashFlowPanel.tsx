@@ -74,22 +74,30 @@ function assertScenarioDate(date: string, result: CashFlowResponse | null): void
 function amount(value: number | null, currency: string): string {
   return value === null ? 'Desconocido' : formatMoney(value, currency);
 }
-function CashFlowSnapshot({ result }: { result: CashFlowResponse }) {
+function reserveDiffers(reserve: string, applied: number | null): boolean {
+  if (!reserve.trim()) return applied !== null;
+  const edited = parseLedgerAmount(reserve);
+  return edited === null || edited !== applied;
+}
+
+function CashFlowSnapshot({ result, failed, reserve }: { result: CashFlowResponse; failed: boolean; reserve: string }) {
   const { projection, currency } = result;
   const mode = result.scenarioEvents.length ? 'Escenario de gasto o ingreso'
     : (projection.sourceTotals.recurring_candidate?.eventCount ?? 0) > 0 ? 'Con recurrencias hipotéticas'
     : 'Proyección con datos registrados';
   return (
     <>
+      {failed && <p className="section-footnote"><strong>Último cálculo disponible.</strong> El intento más reciente no actualizó estas cifras.</p>}
       <div className="cash-flow-result-header"><strong>{mode}</strong><span>{result.asOfDate} a {result.endDate} · {result.currency} · {result.accountScope?.label ?? 'Ámbito configurado'}</span></div>
       <div className="stats-grid">
         <article className={'stat-card ' + (projection.minimumProjectedBalanceMinor !== null && projection.minimumProjectedBalanceMinor < 0 ? 'negative' : '')}><p>Mínimo proyectado</p><strong>{amount(projection.minimumProjectedBalanceMinor, currency)}</strong><span>{projection.minimumBalanceDate ?? 'No calculable'}</span></article>
         <article className="stat-card"><p>Saldo inicial estimado</p><strong>{amount(projection.openingBalanceMinor, currency)}</strong><span>Saldo actual de Actual convertido al corte</span></article>
         <article className="stat-card"><p>Saldo final proyectado</p><strong>{amount(projection.endingBalanceMinor, currency)}</strong><span>Entradas menos salidas conocidas</span></article>
       </div>
-      <p className="cash-flow-reserve"><strong>Reserva mínima:</strong> {projection.reserveMinor === null ? 'No configurada' : amount(projection.reserveMinor, currency)}.
+      <p className="cash-flow-reserve"><strong>Reserva aplicada a esta proyección:</strong> {projection.reserveMinor === null ? 'No configurada' : amount(projection.reserveMinor, currency)}.
         {projection.reserveMinor !== null && projection.minimumProjectedBalanceMinor === null ? ' No puede evaluarse sin conocer el saldo inicial.'
           : projection.reserveMinor !== null && !projection.firstReserveBreachDate ? ' El saldo proyectado no cae por debajo de la reserva en este periodo.' : ''}
+        {reserveDiffers(reserve, projection.reserveMinor) && ' El valor del formulario aún no se ha aplicado.'}
       </p>
       {projection.firstReserveBreachDate ? <p className="cash-flow-reserve-warning" role="status"><strong>Por debajo de la reserva</strong><span>El saldo caería por debajo de la reserva el {projection.firstReserveBreachDate}.</span></p> : null}
     </>
@@ -280,7 +288,7 @@ function CashFlowCurrencyPanel({ currency }: { currency: string }) {
       {notice ? <FeedbackMessage tone="success">{notice}</FeedbackMessage> : null}
       {result ? (
         <div className="forecast-result">
-          <CashFlowSnapshot result={result} />
+          <CashFlowSnapshot result={result} failed={Boolean(error)} reserve={reserve} />
           <section className="cash-flow-scenario" aria-labelledby="cash-flow-scenario-heading">
             <h4 id="cash-flow-scenario-heading">¿Qué pasa si añado un gasto?</h4>
             <p className="section-footnote">El escenario se añade solo a esta simulación; no crea un movimiento ni un compromiso.</p>

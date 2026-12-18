@@ -310,3 +310,62 @@ test('keeps the previous projection separate until an explicit horizon update', 
   expect(state.transactionWrites).toBe(0);
   expect(state.commitCount).toBe(0);
 });
+
+test('labels the last cash projection and its applied reserve when a recalculation fails', async ({ page, request }) => {
+  await page.setViewportSize({ width: 320, height: 850 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  const calls: { method: string; reserveMinor: number }[] = [];
+  await page.route('**/api/v1/cash-flow/project', async route => {
+    const { reserveMinor } = route.request().postDataJSON() as { reserveMinor: number };
+    calls.push({ method: route.request().method(), reserveMinor });
+    if (calls.length === 2) {
+      return route.fulfill({ status: 503, json: { error: { message: 'No se pudo recalcular el flujo de caja.' } } });
+    }
+    const balance = calls.length === 1 ? 25000 : 28000;
+    const dates = { asOfDate: '2027-01-01', endDate: '2027-01-30' };
+    return route.fulfill({ json: { data: {
+      ...dates, currency: 'EUR', unknownOpeningAccounts: [], actualEvents: [], manualEvents: [], scenarioEvents: [],
+      duplicateCommitmentIds: [], possibleDuplicateCommitments: [], notes: [],
+      projection: { ...dates, openingBalanceMinor: 28000, endingBalanceMinor: balance, minimumProjectedBalanceMinor: balance,
+        minimumBalanceDate: dates.endDate, reserveMinor, totalInflowMinor: 0, totalOutflowMinor: 0, netChangeMinor: 0,
+        warnings: [], assumptions: [], timeline: [], sourceTotals: {} },
+    } } });
+  });
+  await page.goto('/planning');
+  const panel = page.locator('#planning-cash-flow');
+  const reserve = panel.getByLabel('Reserva mínima opcional (EUR)');
+  const calculate = panel.getByRole('button', { name: 'Calcular flujo de caja' });
+  const applied = panel.locator('.cash-flow-reserve');
+  const previous = panel.getByText('Último cálculo disponible.', { exact: true });
+  const editHint = panel.getByText('El valor del formulario aún no se ha aplicado.', { exact: false });
+
+  await reserve.fill('100');
+  await calculate.press('Enter');
+  await expect(applied).toContainText(/Reserva aplicada a esta proyección: 100,00\s*€/u);
+  await expect(previous).toHaveCount(0);
+  await expect(editHint).toHaveCount(0);
+  await reserve.fill('100,00');
+  await expect(editHint).toHaveCount(0);
+  await reserve.fill('270');
+  await expect(editHint).toBeVisible();
+  expect(calls).toEqual([{ method: 'POST', reserveMinor: 10000 }]);
+
+  await calculate.press('Enter');
+  await expect(panel.getByRole('alert')).toContainText('No se pudo recalcular el flujo de caja.');
+  await expect(previous).toBeVisible();
+  await expect(applied).toContainText(/100,00\s*€/u);
+  await expect(reserve).toHaveValue('270');
+  await expect(panel.getByText('Saldo final proyectado').locator('+ strong')).toHaveText(/250,00\s*€/u);
+  expect(calls).toEqual([{ method: 'POST', reserveMinor: 10000 }, { method: 'POST', reserveMinor: 27000 }]);
+
+  await calculate.press('Enter');
+  await expect(applied).toContainText(/270,00\s*€/u);
+  await expect(panel.getByText('Saldo final proyectado').locator('+ strong')).toHaveText(/280,00\s*€/u);
+  await expect(previous).toHaveCount(0);
+  await expect(editHint).toHaveCount(0);
+  expect(calls).toEqual([{ method: 'POST', reserveMinor: 10000 }, { method: 'POST', reserveMinor: 27000 }, { method: 'POST', reserveMinor: 27000 }]);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  const state = await (await request.get(fixtureApi + '/__test__/state')).json();
+  expect(state.transactionWrites).toBe(0);
+  expect(state.commitCount).toBe(0);
+});
