@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 
 const model = 'public-synthetic';
@@ -94,6 +95,66 @@ test('confirms public planning and local calculation separately at 320px', async
   expect(localRequests[2]).toMatchObject({ confirmed: true, revision: 'a'.repeat(64), startDate: '2026-11-01' });
   expect(publicRequests).toHaveLength(2);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('downloads only available local results after a confirmed calculation', async ({ page }) => {
+  const availableId = 'c0c47146-c783-4066-823d-3cfa3d54b315';
+  const unavailableId = 'c0c47146-c783-4066-823d-3cfa3d54b316';
+  const accountScope = { mode: 'selected', label: 'Cuenta que no debe exportarse', accountNames: ['Cuenta que no debe exportarse'], accountIds: ['id-cuenta-no-exportable'] };
+  const publicInput = 'Ejemplo público que no sale en el CSV';
+  await page.route('**/api/v1/assistant/plan', route => route.fulfill({ json: route.request().postDataJSON().confirmed
+    ? { plan: { version: 1, operations: ['spending', 'cash-flow'] } }
+    : { preview: { model, input: publicInput }, confirmationId } }));
+  await page.route('**/api/v1/assistant/apply-plan', route => route.fulfill({ json: route.request().postDataJSON().confirmed
+    ? { data: { accountScope, evidence: {
+      currency: 'EUR', calculatedAt: '2026-12-14T12:00:00Z',
+      period: { startDate: '2026-11-01', endDate: '2026-11-30', temporalStatus: 'ended' },
+      coverage: { nonTransferCount: 2, excludedTransferCount: 1, unconvertedCount: 0 },
+      metrics: [
+        { operation: 'spending', evidenceId: availableId, expenseMinor: 12500 },
+        { operation: 'cash-flow', evidenceId: unavailableId, unavailable: ['cash-flow-empty-months'] },
+      ],
+    } } }
+    : { localPreview: { accountScope, currency: 'EUR', revision: 'a'.repeat(64) } } }));
+  let downloads = 0;
+  page.on('download', () => { downloads += 1; });
+
+  await openHybrid(page);
+  const disclosure = page.getByText('Descargar cálculos del análisis local', { exact: true });
+  await expect(disclosure).toHaveCount(0);
+  await page.getByRole('button', { name: 'Ver contenido antes de enviar' }).press('Enter');
+  await page.getByRole('button', { name: 'Confirmar y enviar a OpenAI' }).press('Enter');
+  const month = page.getByLabel('Mes de cálculo local');
+  await month.fill('2026-11');
+  await page.getByRole('button', { name: 'Revisar cuentas y fechas' }).press('Enter');
+  await expect(disclosure).toHaveCount(0);
+  await page.getByRole('button', { name: 'Confirmar y calcular en local' }).press('Enter');
+  await expect(disclosure).toBeVisible();
+  expect(downloads).toBe(0);
+  const network: string[] = [];
+  page.on('request', request => { if (/^https?:/u.test(request.url())) network.push(request.url()); });
+  await disclosure.press('Enter');
+  const download = page.getByRole('button', { name: 'Descargar CSV de cálculos' });
+  await expect(download).toHaveAccessibleDescription(/Cuentas seleccionadas.*cifras aisladas de comparaciones incompletas.*cifras privadas/u);
+  const [file] = await Promise.all([page.waitForEvent('download'), download.press('Enter')]);
+  const csv = await readFile(await file.path(), 'utf8');
+  expect(file.suggestedFilename()).toBe('personal-budget-evidencia-2026-11-01_a_2026-11-30.csv');
+  expect(csv).toContain(availableId);
+  expect(csv).toContain('"125,00";"EUR";"registrado"');
+  expect(csv).toContain('"2026-11-01";"2026-11-30";"No";"2";"0";"1"');
+  expect(csv).not.toContain(unavailableId);
+  expect(csv).toContain('"ámbito de cuentas"');
+  expect(csv).toContain('"Cuentas seleccionadas"');
+  expect(csv).not.toContain('Todas las cuentas abiertas');
+  expect(csv).not.toContain(accountScope.label);
+  expect(csv).not.toContain(accountScope.accountIds[0]);
+  expect(csv).not.toContain(publicInput);
+  expect(csv).not.toContain('Texto privado que no se envía');
+  expect(network).toEqual([]);
+  await expect(download).toBeFocused();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await month.fill('2026-10');
+  await expect(disclosure).toHaveCount(0);
 });
 
 test('cancellation and failed sends require a new explicit review before any resend', async ({ page }) => {

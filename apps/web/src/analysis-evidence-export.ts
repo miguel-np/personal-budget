@@ -94,16 +94,35 @@ function buildEvidenceReport(evidence: Evidence, ids?: readonly string[]) {
   return rows.length ? { current, previous: rows.some(row => row.previous) ? previous : null, rows } : null;
 }
 
-export function buildCitedEvidenceCsv(evidence: Evidence, ids?: readonly string[]) {
+type LocalScopeLabel = 'Cuentas seleccionadas' | 'Todas las cuentas abiertas';
+
+function buildEvidenceCsv(evidence: Evidence, ids?: readonly string[], scope?: LocalScopeLabel) {
   const report = buildEvidenceReport(evidence, ids);
   if (!report) return null;
   const { current, rows } = report;
   const calculated = analysisCalculationTime(evidence.calculatedAt);
-  const csv = serializeCsv(headers, rows.map(row => [
+  const csv = serializeCsv(scope ? [...headers, 'ámbito de cuentas'] : headers, rows.map(row => [
     row.evidenceId, row.operation, row.label, row.category ?? '', row.value, row.unit, row.kind,
     ...current, ...(row.previous ?? noComparison), 'Sin verificar', row.note ?? '', calculated?.iso ?? '',
+    ...(scope ? [scope] : []),
   ]), [3]);
   return { filename: 'personal-budget-evidencia-' + current[0] + '_a_' + current[1] + '.csv', rowCount: rows.length, csv };
+}
+
+export function buildCitedEvidenceCsv(evidence: Evidence, ids?: readonly string[]) {
+  return buildEvidenceCsv(evidence, ids);
+}
+
+export function buildLocalAnalysisCsv(evidence: Evidence, scopeMode: unknown) {
+  const scope = scopeMode === 'selected' ? 'Cuentas seleccionadas' : scopeMode === 'all' ? 'Todas las cuentas abiertas' : null;
+  if (!scope) return null;
+  const hasObservations = (coverage: EvidenceCoverage | undefined) =>
+    coverage && count(coverage.nonTransferCount) && coverage.nonTransferCount > 0 && coverage.unconvertedCount === 0;
+  if (!hasObservations(evidence.coverage)) return null;
+  const ids = evidence.metrics.flatMap(metric => metric.evidenceId && !metric.unavailable &&
+    (metric.operation !== 'trend' || hasObservations(evidence.previousCoverage)) ? [metric.evidenceId] : []);
+  const report = buildEvidenceCsv(evidence, ids, scope);
+  return report ? { ...report, scope } : null;
 }
 
 function printPeriod(label: string, period: PeriodColumns): string {
