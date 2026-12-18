@@ -49,6 +49,10 @@ describe('local income scenario', () => {
       draft: { price: '60', sales: '4', perSale: '10', monthly: '0', startup: '300', hours: '10' } }]));
     expect(file.ideas).toMatchObject([{ draft: { hours: '10' }, estimate: { values: { hourlyResult: 2000 } } }]);
     expect(file.formulas).toContain('horas de dedicación de ese mismo mes');
+    expect(file.aviso).toContain('null significa que la cifra no se pudo calcular');
+    const withoutRate = JSON.parse(exportIdeas([{ name: 'Example', assessment: {},
+      draft: { price: '60', sales: '4', perSale: '10', monthly: '0', startup: '', hours: '0' } }]));
+    expect(withoutRate.ideas).toMatchObject([{ draft: { hours: '0' }, estimate: { values: { hourlyResult: null } } }]);
   });
 
   it('keeps cents within safe integer bounds even at the supported maximum', () => {

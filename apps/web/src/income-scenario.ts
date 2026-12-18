@@ -82,7 +82,7 @@ export function salesThresholds(draft: IncomeDraft) {
 
 export function exportIdeas(ideas: readonly { name: string; draft: IncomeDraft; assessment: Assessment }[]) {
   return JSON.stringify({
-    aviso: 'Simulación privada en euros antes de impuestos. Resultados y margen en céntimos; resultado por hora en céntimos por hora. Sin garantía de ventas. null indica datos ausentes e impossible indica costes que las ventas no cubren.',
+    aviso: 'Simulación privada en euros antes de impuestos. Resultados y margen en céntimos; resultado por hora en céntimos por hora. Sin garantía de ventas. null significa que la cifra no se pudo calcular; para el resultado por hora se necesitan horas positivas. impossible indica costes que las ventas no cubren.',
     formulas: 'Margen = precio − coste variable. Ventas mínimas = redondeo hacia arriba de costes fijos / margen, sumando el coste inicial al numerador el primer mes. Resultado = margen × ventas − costes fijos, menos coste inicial el primer mes. Resultado por hora = resultado de un mes típico / horas de dedicación de ese mismo mes; requiere horas positivas.',
     ideas: ideas.map(({ name, draft, assessment }) => {
       const estimate = estimateExtraIncome(draft);
