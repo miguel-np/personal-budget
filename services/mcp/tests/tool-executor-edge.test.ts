@@ -184,3 +184,46 @@ describe('MCP API response boundaries', () => {
     await expect(invoke('project_cash_flow', {})).rejects.toThrow('Invalid cash-flow projection response.');
   });
 });
+
+it('does not grant categories, accounts or arbitrary future fields via totals', async () => {
+ const data = { startDate:'2026-01-01', endDate:'2026-01-31', currency:'EUR', incomeMinor:20, expenseMinor:10,
+  savingsMinor:10, accountScope:{accountIds:['private']}, warnings:['private'], extension:'private',
+  expensesByCategory:[{categoryName:'Food',amountMinor:10,categoryId:'private',note:'private'}] };
+ vi.stubGlobal('fetch', vi.fn(async () => apiResponse(data)));
+ const month = await invoke('get_monthly_summary',{month:'2026-01'});
+ const periods = await invoke('compare_periods',{currentStartDate:data.startDate,currentEndDate:data.endDate,
+  previousStartDate:'2025-12-01',previousEndDate:'2025-12-31'});
+ expect(JSON.stringify([month,periods])).not.toMatch(/private|Food/);
+ expect(month).toMatchObject({incomeMinor:20,warningCount:1});
+ const categories = await invoke('get_spending_by_category',{startDate:data.startDate,endDate:data.endDate});
+ expect(JSON.stringify(categories)).not.toContain('private');
+ expect(categories).toMatchObject({expensesByCategory:[{categoryName:'Food',amountMinor:10}]});
+});
+
+it('compares observed zero only with both scopes and conversion coverage verified', async () => {
+ const args = {currentStartDate:'2026-01-01',currentEndDate:'2026-01-31',
+  previousStartDate:'2025-12-01',previousEndDate:'2025-12-31'};
+ const summaries = {
+  current:{startDate:args.currentStartDate,endDate:args.currentEndDate,currency:'EUR',
+   incomeMinor:10,expenseMinor:0,savingsMinor:10,transactionCount:4,unconvertedTransactionCount:0,
+   accountScope:{accountIds:['account-a','account-b']}},
+  previous:{startDate:args.previousStartDate,endDate:args.previousEndDate,currency:'EUR',
+   incomeMinor:20,expenseMinor:5,savingsMinor:15,transactionCount:2,unconvertedTransactionCount:0,
+   accountScope:{accountIds:['account-b','account-a']}}
+ };
+ vi.stubGlobal('fetch', vi.fn(async (request: RequestInfo | URL) =>
+  apiResponse(new URL(String(request)).searchParams.get('startDate') === args.currentStartDate
+   ? summaries.current : summaries.previous)));
+ await expect(invoke('compare_periods',args)).resolves.toMatchObject({delta:{incomeMinor:-10,expenseMinor:-5,savingsMinor:-5}});
+ for (const fields of [
+  {transactionCount:0}, {unconvertedTransactionCount:2}, {unconvertedTransactionCount:-1},
+  {accountScope:{accountIds:['account-x','account-b']}}, {endDate:'2025-12-30'}
+ ]) {
+  const original = summaries.previous;
+  summaries.previous = {...original,...fields};
+  const result = await invoke('compare_periods',args);
+  expect(result).toMatchObject({current:{expenseMinor:0,unconvertedTransactionCount:0},delta:null});
+  expect(JSON.stringify(result)).not.toContain('account-a');
+  summaries.previous = original;
+ }
+});

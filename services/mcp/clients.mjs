@@ -39,6 +39,22 @@ function configure(client, selection) {
  console.log('Permisos de lectura:', permissions.allowedTools);
  console.log(JSON.stringify({ command: process.execPath, args: [process.argv[1], 'serve', client, generation] }, null, 2));
 }
+async function preview(selection) {
+ const permissions = parseMcpAllowedTools(selection, names);
+ if (!permissions.valid) throw Error();
+ const allowedTools = permissions.allowedTools;
+ const handler = createMcpHandler({ allowedTools });
+ const response = await handler({ jsonrpc:'2.0', method:'prompts/list', id:1 });
+ const result = /** @type {{result:{prompts:{name:string}[]}}} */ (response);
+ console.log(warning);
+ console.log('Herramientas que podrá usar el cliente:');
+ for (const tool of tools.filter(item => allowedTools.includes(item.name))) {
+  console.log(tool.name, tool.description);
+ }
+ if (!allowedTools.length) console.log('Ninguna');
+ console.log('Prompts disponibles:', result.result.prompts.map(item => item.name).join(', ') || 'ninguno');
+}
+
 async function wizard() {
  const ui = createInterface({ input: process.stdin, output: process.stdout });
  try {
@@ -46,6 +62,7 @@ async function wizard() {
   pathFor(client);
   catalog();
   const selection = await ui.question('2. Nombres separados por comas (Intro para ninguno): ');
+  await preview(selection);
   if (await ui.question('3. ¿Reemplazar permisos y desconectar sesiones anteriores? Escribe SI: ') !== 'SI') return;
   configure(client, selection);
   console.log('4. Copia command y args en tu cliente stdio. Inicia la API local y comprueba tools/list.');
@@ -149,12 +166,13 @@ try {
  const [, , action, client, value] = process.argv;
  switch (action) {
   case 'setup': await wizard(); break;
+  case 'preview': await preview(client); break;
   case 'catalog': catalog(); break;
   case 'configure': configure(client, value); break;
   case 'serve': serve(client, value); break;
   case 'revoke': save(client, { permissions: [] }); break;
   case 'status': status(); break;
-  default: console.log('setup | catalog | configure ALIAS [lista] | status | revoke ALIAS');
+  default: console.log('setup | catalog | preview [lista] | configure ALIAS [lista] | status | revoke ALIAS');
  }
 } catch {
  console.error('Comprueba alias, permisos, configuración o revocación del cliente MCP.');
