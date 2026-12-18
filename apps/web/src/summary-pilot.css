@@ -186,6 +186,9 @@
 .summary-period-disclosure[open] > .period-panel { margin: 0 0 var(--space-3); }
 .summary-navigation { min-width: 0; }
 .summary-menu-toggle { display: none; }
+@media (max-width: 900px) {
+  .app-shell:not(.summary-shell) .nav-item:focus-visible { outline-offset: calc(-1 * var(--space-1)); }
+}
 @media (max-width: 600px) {
   .summary-shell .summary-menu-toggle {
     display: flex;
