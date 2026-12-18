@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import type { ReportExportPanelProps } from './ReportExportPanel.js';
 
 interface ExportControlsProps extends Omit<ReportExportPanelProps, 'previous'> {
@@ -15,13 +15,21 @@ export function ReportExportControls({
   const previewId = useId();
   const previewHeading = useRef<HTMLHeadingElement>(null);
   const prepareButton = useRef<HTMLButtonElement>(null);
+  const restorePrepareFocus = useRef(false);
   useEffect(() => {
     if (previewOpen) previewHeading.current?.focus();
   }, [previewOpen]);
 
+  useLayoutEffect(() => {
+    if (!previewOpen && restorePrepareFocus.current) {
+      restorePrepareFocus.current = false;
+      prepareButton.current?.focus();
+    }
+  }, [previewOpen]);
+
   function closePreview(): void {
+    restorePrepareFocus.current = true;
     onClose();
-    prepareButton.current?.focus();
   }
 
   return (
@@ -62,7 +70,7 @@ export function ReportExportControls({
               <button className="button secondary" type="button" disabled={exportBusy} onClick={() => onDownload('xlsx')}>{exportBusy ? 'Preparando…' : 'Descargar libro Excel (XLSX)'}</button>
               <button className="button secondary" type="button" disabled={exportBusy} onClick={() => onDownload('csv')}>Descargar informe CSV</button>
               <button className="button secondary" type="button" disabled={exportBusy} onClick={() => onDownload('json')}>Descargar informe JSON</button>
-              <button className="button secondary" type="button" disabled={exportBusy} onClick={closePreview}>Cancelar</button>
+              <button className="button secondary" type="button" onClick={closePreview}>Cancelar</button>
             </div>
           </section>
         ) : null}
