@@ -14,6 +14,12 @@ interface Result { evidence: Evidence; accountScope: Scope }
 interface PublicPreview { body: string; confirmationId: string }
 interface Reply { preview?: object; confirmationId?: string; plan?: Recipe; localPreview?: LocalPreview; data?: Result }
 
+function calculationPeriods(month: string, today: string, plan?: Recipe) {
+  const periods = spendingPeriods(month, today);
+  if (!periods || plan?.operations.includes('trend') || month !== today.slice(0, 7)) return periods;
+  return { ...periods, current: { ...periods.current, endDate: today } };
+}
+
 export function HybridAnalysis({ model }: { model: string }) {
   const [goal, setGoal] = useState('spending');
   const [month, setMonth] = useState(localToday().slice(0, 7));
@@ -29,7 +35,8 @@ export function HybridAnalysis({ model }: { model: string }) {
   const [busy, setBusy] = useState(false);
   const active = useRef<{ controller: AbortController; publicSend: boolean } | null>(null);
   useEffect(() => () => active.current?.controller.abort(), []);
-  const periods = spendingPeriods(month, localToday());
+  const today = localToday();
+  const periods = calculationPeriods(month, today, plan);
   const showPublicPreview = !plan && Boolean(preview);
   useEffect(() => {
     if (!busy && restoreFocus.current) {
@@ -139,7 +146,7 @@ export function HybridAnalysis({ model }: { model: string }) {
       {plan && <>
         <p>Operaciones propuestas por OpenAI</p>
         <ul>{plan.operations.map(id => <li key={id}>{labels[id]}</li>)}</ul>
-        <label>Mes de cálculo local<input type="month" value={month} max={localToday().slice(0, 7)}
+        <label>Mes de cálculo local<input type="month" value={month} max={today.slice(0, 7)}
           onChange={event => {
             setMonth(event.target.value); setLocalPreview(undefined); setResult(undefined); setError(''); setNotice('');
           }} /></label>

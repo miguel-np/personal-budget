@@ -2,11 +2,12 @@ import { expect, test, type Page } from '@playwright/test';
 
 const model = 'public-synthetic';
 const confirmationId = 'c0c47146-c783-4066-823d-3cfa3d54b317';
+test.use({ timezoneId: 'Europe/Madrid' });
 test.beforeEach(async ({ request }) => { await request.post('http://127.0.0.1:3000/__test__/reset'); });
 
-async function openHybrid(page: Page) {
+async function openHybrid(page: Page, today = '2026-12-14T12:00:00Z') {
   await page.setViewportSize({ width: 320, height: 900 });
-  await page.clock.setFixedTime(new Date('2026-12-14T12:00:00Z'));
+  await page.clock.setFixedTime(new Date(today));
   const capabilities = { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false };
   await page.route('**/api/v1/assistant/status', route => route.fulfill({ json: { providers: [
     { id: 'openai', label: 'OpenAI API', status: 'configured', configured: true, capabilities,
@@ -142,3 +143,36 @@ test('cancellation and failed sends require a new explicit review before any res
   expect(calls).toEqual([false, false, true, false, true, false, true, false]);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+for (const { goal, endDate, hasTrend } of [
+  { goal: 'spending', endDate: '2026-03-31', hasTrend: false },
+  { goal: 'trend', endDate: '2026-03-28', hasTrend: true },
+]) {
+  test(`reviews and calculates the current month with matching dates for ${goal}`, async ({ page }) => {
+    const plan = { version: 1, operations: [goal] };
+    const calls: Record<string, unknown>[] = [];
+    const accountScope = { mode: 'all', label: 'Todas las cuentas', accountNames: [], accountIds: [] };
+    await page.route('**/api/v1/assistant/plan', async route => {
+      const body = route.request().postDataJSON();
+      await route.fulfill({ json: body.confirmed ? { plan } : { preview: { model, input: 'Public example' }, confirmationId } });
+    });
+    await page.route('**/api/v1/assistant/apply-plan', async route => {
+      const body = route.request().postDataJSON();
+      calls.push(body);
+      await route.fulfill({ json: body.confirmed ? {} : { localPreview: { accountScope, currency: 'EUR', revision: 'a'.repeat(64) } } });
+    });
+    await openHybrid(page, '2026-03-31T12:00:00Z');
+    await page.getByLabel('Operación de interés').selectOption(goal);
+    await page.getByRole('button', { name: 'Ver contenido antes de enviar' }).press('Enter');
+    await page.getByRole('button', { name: 'Confirmar y enviar a OpenAI' }).press('Enter');
+    await page.getByRole('button', { name: 'Revisar cuentas y fechas' }).press('Enter');
+    const scope = page.getByLabel('Alcance del cálculo local');
+    await expect(scope).toContainText(hasTrend ? '28 mar' : '31 mar');
+    await expect(scope.getByText('Periodo anterior', { exact: true })).toHaveCount(hasTrend ? 1 : 0);
+    await page.getByRole('button', { name: 'Confirmar y calcular en local' }).press('Enter');
+    await expect.poll(() => calls).toMatchObject([
+      { confirmed: false, startDate: '2026-03-01', endDate, previousEndDate: '2026-02-28' },
+      { confirmed: true, startDate: '2026-03-01', endDate, previousEndDate: '2026-02-28', revision: 'a'.repeat(64) },
+    ]);
+  });
+}
