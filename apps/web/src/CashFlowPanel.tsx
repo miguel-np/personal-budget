@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { parseCashFlowAmount } from './cash-flow-amount.js';
 import { FeedbackMessage } from './AsyncStates.js';
 import { formatMoney } from './finance-format.js';
 
@@ -29,17 +30,6 @@ interface CashFlowResponse {
   projection: CashFlowResult; notes: readonly string[];
 }
 interface ApiPayload<T> { data?: T; error?: { code?: string; message?: string } }
-function minorFactor(currency: string): number {
-  const digits = new Intl.NumberFormat('es-ES', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
-  return 10 ** digits;
-}
-function parseMajor(value: string, currency: string): number | null {
-  if (!value.trim()) return null;
-  const normalized = value.trim().replace(',', '.');
-  if (!/^\d+(?:\.\d+)?$/.test(normalized)) return null;
-  const result = Math.round(Number(normalized) * minorFactor(currency));
-  return Number.isSafeInteger(result) && result >= 0 ? result : null;
-}
 interface CashFlowInput {
   horizonDays: number;
   reserve: string;
@@ -47,16 +37,15 @@ interface CashFlowInput {
   scenario: { date: string; value: string; direction: 'expense' | 'income'; label: string } | undefined;
 }
 
-function projectionBody({ horizonDays, reserve, recurringCandidateIds, scenario }: CashFlowInput, currency: string) {
-  const reserveMinor = reserve.trim() ? parseMajor(reserve, currency) : undefined;
-  if (reserveMinor === null) throw new Error('Introduce una reserva válida en la divisa de análisis.');
+function projectionBody({ horizonDays, reserve, recurringCandidateIds, scenario }: CashFlowInput) {
+  const reserveMinor = reserve.trim() ? parseCashFlowAmount(reserve) : undefined;
+  if (reserveMinor === null) throw new Error('Introduce una reserva válida, con un máximo de dos decimales.');
   const base = { horizonDays, ...(reserveMinor === undefined ? {} : { reserveMinor }), recurringCandidateIds };
   if (!scenario) return base;
-  const amountMinor = parseMajor(scenario.value, currency);
+  const amountMinor = parseCashFlowAmount(scenario.value);
   const label = scenario.label.trim();
-  if (!scenario.date || amountMinor === null || amountMinor <= 0 || !label) {
-    throw new Error('Completa fecha, importe y descripción del escenario.');
-  }
+  if (!scenario.date || !label) throw new Error('Completa la fecha y la descripción del escenario.');
+  if (amountMinor === null || amountMinor <= 0) throw new Error('Introduce un importe del escenario mayor que cero, con un máximo de dos decimales.');
   return { ...base, scenario: { date: scenario.date, amountMinor, direction: scenario.direction, label } };
 }
 
@@ -223,7 +212,7 @@ function CashFlowCurrencyPanel({ currency }: { currency: string }) {
       const body = projectionBody({
         horizonDays, reserve, recurringCandidateIds: selectedRecurringCandidateIds,
         scenario: includeScenario ? { date: scenarioDate, value: scenarioAmount, direction: scenarioDirection, label: scenarioLabel } : undefined,
-      }, currency);
+      });
       const data = await requestCashFlow(body, controller.signal);
       if (controller.signal.aborted) return;
       if (data.currency !== currency) {
@@ -255,7 +244,8 @@ function CashFlowCurrencyPanel({ currency }: { currency: string }) {
         <span className="date-badge">Estimación local</span>
       </div>
       <p className="section-footnote">Combina saldos conocidos, movimientos futuros registrados y compromisos manuales compatibles. No equivale al saldo bancario disponible ni es una garantía.</p>
-      <form className="cash-flow-controls" onSubmit={(event) => { void calculate(event); }}>
+      <p className="section-footnote" id="cash-flow-amount-help">Introduce los importes con un máximo de dos decimales. No se redondean al calcular.</p>
+      <form className="cash-flow-controls" noValidate onSubmit={(event) => { void calculate(event); }}>
         <div className="form-grid">
           <label className="field-label">Horizonte
             <select value={horizonDays} onChange={(event) => setHorizonDays(Number(event.currentTarget.value) as 7 | 30 | 90)}>
@@ -263,7 +253,7 @@ function CashFlowCurrencyPanel({ currency }: { currency: string }) {
             </select>
           </label>
           <label className="field-label">Reserva mínima opcional ({currency})
-            <input type="number" min="0" step="0.01" value={reserve} onChange={(event) => setReserve(event.currentTarget.value)} placeholder="Sin reserva" />
+            <input type="number" min="0" step="0.01" aria-describedby="cash-flow-amount-help" value={reserve} onChange={(event) => setReserve(event.currentTarget.value)} placeholder="Sin reserva" />
           </label>
         </div>
         <button className="button primary" type="submit" disabled={busy}>{busy ? 'Calculando…' : 'Calcular flujo de caja'}</button>
@@ -279,7 +269,7 @@ function CashFlowCurrencyPanel({ currency }: { currency: string }) {
             <div className="form-grid">
               <label className="field-label">Fecha<input type="date" value={scenarioDate} onChange={(event) => setScenarioDate(event.currentTarget.value)} min={result.asOfDate} max={result.endDate} /></label>
               <label className="field-label">Tipo<select value={scenarioDirection} onChange={(event) => setScenarioDirection(event.currentTarget.value as 'expense' | 'income')}><option value="expense">Gasto</option><option value="income">Ingreso</option></select></label>
-              <label className="field-label">Importe ({currency})<input type="number" min="0.01" step="0.01" value={scenarioAmount} onChange={(event) => setScenarioAmount(event.currentTarget.value)} /></label>
+              <label className="field-label">Importe ({currency})<input type="number" min="0.01" step="0.01" aria-describedby="cash-flow-amount-help" value={scenarioAmount} onChange={(event) => setScenarioAmount(event.currentTarget.value)} /></label>
               <label className="field-label">Descripción<input value={scenarioLabel} onChange={(event) => setScenarioLabel(event.currentTarget.value)} maxLength={100} /></label>
             </div>
             <button className="button secondary" type="button" disabled={busy} onClick={() => { void calculate(undefined, true); }}>Simular sin guardar</button>

@@ -131,7 +131,7 @@ La investigación web es independiente y requiere consentimiento por consulta. M
 - **Sin clasificar:** significa que el movimiento carece de categoría; no significa que su importe sea cero.
 - **Multidivisa:** solo se agregan importes con divisa conocida y conversión válida. Las tasas son manuales/locales.
 - **Recurrente candidato:** es un patrón observado, no una obligación confirmada.
-- **Previsión o flujo de caja:** es una estimación basada en datos disponibles y supuestos, no una garantía. Si la divisa del cálculo no coincide con la del formulario, revisa la divisa y vuelve a introducir los importes; la aplicación no los convierte automáticamente.
+- **Previsión o flujo de caja:** es una estimación basada en datos disponibles y supuestos, no una garantía. Si la divisa del cálculo no coincide con la del formulario, revisa la divisa y vuelve a introducir los importes; la aplicación no los convierte automáticamente. Introduce la reserva y el importe del escenario con un máximo de dos decimales; no se redondean al calcular.
 - **Patrimonio:** puede ser incompleto si faltan clasificaciones o valoraciones.
 - **IA:** las cifras calculadas por backend deben distinguirse de la explicación cualitativa del modelo.
 

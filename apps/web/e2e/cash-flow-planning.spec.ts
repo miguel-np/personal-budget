@@ -177,3 +177,62 @@ test('does not present a projection returned in a different currency from the am
   expect(state.commitCount).toBe(0);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+for (const { currency, amount, reserveMinor, scenarioAmount, scenarioMinor } of [
+  { currency: 'EUR', amount: '12.34', reserveMinor: 1234, scenarioAmount: '0.11', scenarioMinor: 11 },
+  { currency: 'JPY', amount: '100', reserveMinor: 10000, scenarioAmount: '20', scenarioMinor: 2000 },
+]) {
+  test('cash-flow sends exact amounts in ' + currency, async ({ page, request }) => {
+    await page.setViewportSize({ width: 320, height: 800 });
+    if (currency === 'JPY') {
+      const preference = await request.put(fixtureApi + '/api/v1/preferences/currency', {
+        data: { displayCurrency: currency, accountCurrencyOverrides: {}, exchangeRates: [] },
+      });
+      expect(preference.ok()).toBe(true);
+    }
+    const calls: { reserveMinor: number; scenario?: { amountMinor: number } }[] = [];
+    await page.route('**/api/v1/cash-flow/project', async route => {
+      const body = route.request().postDataJSON();
+      calls.push(body);
+      const asOfDate = '2027-01-03';
+      await route.fulfill({ json: { data: {
+        asOfDate, endDate: asOfDate, currency, unknownOpeningAccounts: [],
+        actualEvents: [], manualEvents: [], scenarioEvents: [], duplicateCommitmentIds: [], possibleDuplicateCommitments: [],
+        notes: [], projection: { openingBalanceMinor: 70700, endingBalanceMinor: 70700, minimumProjectedBalanceMinor: 70700,
+          reserveMinor: body.reserveMinor, totalInflowMinor: 0, totalOutflowMinor: 0, netChangeMinor: 0,
+          warnings: [], assumptions: [], timeline: [], sourceTotals: {} },
+      } } });
+    });
+    await page.goto('/planning');
+    const panel = page.locator('#planning-cash-flow');
+    const reserve = panel.getByLabel('Reserva mínima opcional (' + currency + ')', { exact: true });
+    const calculate = panel.getByRole('button', { name: 'Calcular flujo de caja' });
+    await expect(reserve).toHaveAccessibleDescription(/máximo de dos decimales/u);
+    await reserve.fill('12.345');
+    await calculate.press('Enter');
+    await expect(panel.getByRole('alert')).toContainText('Introduce una reserva válida, con un máximo de dos decimales.');
+    await expect(reserve).toHaveValue('12.345');
+    expect(calls).toHaveLength(0);
+
+    await reserve.fill(amount);
+    await calculate.press('Enter');
+    await expect(panel.getByText('Saldo final proyectado')).toBeVisible();
+    if (currency === 'JPY') await expect(panel.locator('.cash-flow-reserve')).toContainText(/100\s*(JPY|¥)/u);
+    expect(calls[0]).toMatchObject({ reserveMinor });
+
+    const scenario = panel.getByRole('region', { name: '¿Qué pasa si añado un gasto?' });
+    await scenario.getByLabel('Fecha').fill('2027-01-03');
+    const field = scenario.getByLabel('Importe (' + currency + ')', { exact: true });
+    const simulate = scenario.getByRole('button', { name: 'Simular sin guardar' });
+    await field.fill('12.345');
+    await simulate.press('Enter');
+    await expect(panel.getByRole('alert')).toContainText('Introduce un importe del escenario mayor que cero, con un máximo de dos decimales.');
+    await expect(field).toHaveValue('12.345');
+    await expect(panel.getByText('Saldo final proyectado')).toBeVisible();
+    expect(calls).toHaveLength(1);
+    await field.fill(scenarioAmount);
+    await simulate.press('Enter');
+    await expect.poll(() => calls[1]).toMatchObject({ reserveMinor, scenario: { amountMinor: scenarioMinor } });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  });
+}
