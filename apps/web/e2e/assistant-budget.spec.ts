@@ -217,3 +217,52 @@ test('requires a new diagnosis when category spending changed despite matching d
   expect(calls).toEqual(['GET', 'POST', 'GET', 'POST']);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test('compares one compatible savings goal without requesting or allocating anything else', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const calls: string[] = [];
+  const goal = {
+    goalId: 'reserve', goalName: 'Reserva sintética', targetDate: '2027-12-31', currency: 'EUR',
+    estimatedMonthlySavingsAllocatedMinor: 2000, baselineProjectedBalanceMinor: 50000,
+    scenarioProjectedBalanceMinor: 64000, warnings: ['El cálculo solo destina parte del ahorro.'],
+  };
+  await page.route('**/api/v1/budget-improvements**', async route => {
+    const req = route.request();
+    calls.push(req.method() + ' ' + new URL(req.url()).pathname);
+    if (req.method() === 'GET') return route.fulfill({ json: { data: diagnosis } });
+    return route.fulfill({ json: { data: {
+      accountScope, baseline,
+      comparison: { baselineMonthlySavingsMinor: 40000, scenarioMonthlySavingsMinor: 43000, improvementMonthlyMinor: 3000 },
+      simulation: { warnings: [], selectedCategories: [{ categoryId: 'flex', categoryName: 'Ocio', reductionPercent: 10 }] },
+      goalImpacts: [goal,
+        { ...goal, goalId: 'travel', goalName: 'Viaje sintético', scenarioProjectedBalanceMinor: 70000, warnings: [] },
+        { ...goal, goalId: 'other', goalName: 'Otra divisa', currency: 'USD' },
+        { ...goal, goalId: 'invalid', goalName: 'Fecha no válida', targetDate: '2027-02-29' },
+      ],
+    } } });
+  });
+  await page.goto('/assistant');
+  const panel = page.getByRole('region', { name: 'Revisar margen del presupuesto' });
+  await panel.getByRole('button', { name: 'Buscar ajustes posibles' }).press('Enter');
+  await panel.getByLabel('Categoría a revisar').selectOption('flex');
+  await panel.getByRole('button', { name: 'Simular ajuste' }).press('Enter');
+  const result = panel.getByRole('region', { name: 'Ahorro neto mensual antes y después' });
+  const disclosure = result.getByText('Ver el efecto en un objetivo de ahorro', { exact: true });
+  await disclosure.press('Enter');
+  const selector = result.getByLabel('Objetivo para comparar');
+  await expect(selector).toHaveValue('');
+  await expect(selector.getByRole('option')).toHaveText(['Elige un objetivo', 'Reserva sintética · 31 dic 2027', 'Viaje sintético · 31 dic 2027']);
+  await expect(result.getByText('Con el plan actual')).toHaveCount(0);
+  await selector.selectOption('reserve');
+  await expect(result.getByText('Con el plan actual').locator('+ dd')).toHaveText(/500,00\s*€/u);
+  await expect(result.getByText('Con el ajuste simulado').locator('+ dd')).toHaveText(/640,00\s*€/u);
+  await expect(result).toContainText(/supone aportar 20,00\s*€ más al mes/u);
+  await expect(result).toContainText('El cálculo solo destina parte del ahorro.');
+  await selector.selectOption('travel');
+  await expect(result.getByText('Con el ajuste simulado').locator('+ dd')).toHaveText(/700,00\s*€/u);
+  await expect(result).not.toContainText('El cálculo solo destina parte del ahorro.');
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await panel.getByLabel('Reducción hipotética (%)').fill('20');
+  await expect(selector).toHaveCount(0);
+  expect(calls).toEqual(['GET /api/v1/budget-improvements', 'POST /api/v1/budget-improvements/simulate']);
+});
