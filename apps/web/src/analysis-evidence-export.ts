@@ -38,12 +38,21 @@ function valueKind(key: keyof typeof evidenceMoneyLabels): ValueKind {
   return key === 'priorExpenseMinor' || key === 'expenseChangeMinor' ? 'comparación' : 'registrado';
 }
 
+const monthlyReferenceWarnings = [
+  'El historial cubre menos de tres meses naturales; la mediana puede no representar el comportamiento habitual.',
+  'Los ingresos mensuales observados son cero o negativos; no se puede asumir capacidad de ahorro positiva.',
+] as const;
+
+function monthlyReferenceNote(warnings: readonly string[] | undefined): string {
+  return ['No es una previsión de saldo.', ...monthlyReferenceWarnings.filter(note => warnings?.includes(note))].join(' ');
+}
+
 function measureRows(metric: CitedMetric, currency: string): Measure[] {
   const result: Measure[] = financialFields.flatMap(key => {
     const value = metric[key];
     return value !== undefined && Number.isSafeInteger(value)
       ? [{ label: evidenceMoneyLabels[key], value: decimalFromCents(value), kind: valueKind(key), unit: currency,
-        note: key === 'monthlyNetMinor' ? 'No es una previsión de saldo.' :
+        note: key === 'monthlyNetMinor' ? monthlyReferenceNote(metric.warnings) :
           metric.operation === 'trend' && key === 'expenseChangeMinor' ? spendingComparisonNote : '' }]
       : [];
   });
