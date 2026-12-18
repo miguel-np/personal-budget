@@ -577,7 +577,7 @@ export function AssistantPanel({ currency, scopeRevision, scopeLabel, noSavedAcc
         onProviderChange={changeProvider} onModelChange={changeModel}
         onMonthChange={changeMonth} onQuestionChange={changeQuestion} onConfirm={setPublicDataConfirmed}
       />
-      {provider === "openai" && ready && !busy && <HybridAnalysis key={JSON.stringify([scopeRevision, model])} model={model} noSavedAccounts={noSavedAccounts} />}
+      {provider === "openai" && ready && <HybridAnalysis key={JSON.stringify([scopeRevision, model])} model={model} noSavedAccounts={noSavedAccounts} chatBusy={busy} />}
       <AssistantResults answer={answer} currency={currency} headingRef={answerHeading} />
       <WebResearchPanel providers={status?.providers ?? []} />
     </section>
