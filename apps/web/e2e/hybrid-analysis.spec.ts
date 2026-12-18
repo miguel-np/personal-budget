@@ -326,3 +326,49 @@ test('warns about a known empty scope before asking for a potentially billable p
     { provider: 'openai', model, goal: 'spending', confirmed: true, confirmationId }]);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test('offers a local template after a rejected remote plan without resending or calculating automatically', async ({ page }) => {
+  const publicCalls: unknown[] = [];
+  const localCalls: Record<string, unknown>[] = [];
+  const accountScope = { mode: 'all', label: 'Cuentas incluidas', accountNames: ['Cuenta sintética'], accountIds: ['a'] };
+  const revision = 'a'.repeat(64);
+  await page.route('**/api/v1/assistant/plan', async route => {
+    const body = route.request().postDataJSON();
+    publicCalls.push(body);
+    await route.fulfill(body.confirmed ? { status: 422, json: {} }
+      : { json: { preview: { model, input: 'Public example' }, confirmationId } });
+  });
+  await page.route('**/api/v1/assistant/apply-plan', async route => {
+    const body = route.request().postDataJSON();
+    localCalls.push(body);
+    await route.fulfill({ json: body.confirmed ? {} : { localPreview: { accountScope, currency: 'EUR', revision } } });
+  });
+  await openHybrid(page);
+  await page.getByLabel('Operación de interés').selectOption('trend');
+  const review = page.getByRole('button', { name: 'Ver contenido antes de enviar' });
+  await review.press('Enter');
+  await page.getByRole('button', { name: 'Confirmar y enviar a OpenAI' }).press('Enter');
+  await expect(page.locator('.assistant-hybrid').getByRole('alert')).toContainText('OpenAI no devolvió un plan que se pueda aplicar.');
+  const template = page.getByRole('button', { name: 'Usar una plantilla local' });
+  await expect(review).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(template).toBeFocused();
+  expect(localCalls).toEqual([]);
+  expect(publicCalls).toHaveLength(2);
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Plantilla de Personal Budget', { exact: true })).toBeVisible();
+  await expect(page.getByText('Operaciones propuestas por OpenAI', { exact: true })).toHaveCount(0);
+  expect(localCalls).toEqual([]);
+  const reviewLocal = page.getByRole('button', { name: 'Revisar cuentas y fechas' });
+  await expect(reviewLocal).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('Alcance del cálculo local')).toContainText('Cuenta sintética');
+  const submitLocal = page.getByRole('button', { name: 'Confirmar y calcular en local' });
+  await expect(submitLocal).toBeFocused();
+  expect(localCalls).toHaveLength(1);
+  expect(localCalls[0]).toMatchObject({ plan: { version: 1, operations: ['trend'] }, confirmed: false });
+  await page.keyboard.press('Enter');
+  await expect.poll(() => localCalls[1]).toMatchObject({ plan: { version: 1, operations: ['trend'] }, confirmed: true, revision });
+  expect(publicCalls).toHaveLength(2);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
