@@ -25,7 +25,10 @@ function source(overrides = {}) {
         bytesReceived: 1200,
         latencyMs: 45,
         outcome: 'completed',
-      }],
+      }, ...['metadatos', 'analisis'].map(kind => ({
+        host: 'www.boe.es', endpoint: '/datosabiertos/api/legislacion-consolidada/id/BOE-A-2024-1234/' + kind,
+        httpStatus: 200, contentType: 'application/json', bytesReceived: 180, latencyMs: 20, outcome: 'completed'
+      }))],
       limitations: ['El contenido consolidado es informativo.'],
       excerpt: 'No debe conservarse en el informe.',
     },
@@ -112,13 +115,17 @@ test('does not accept a document without a successful bounded extractor fetch', 
   assert.equal(evidence.acceptanceStatus, 'rejected');
 });
 
-test('does not credit a bare BOE search hit for a fetch on the canonical www host', () => {
+test('credits the canonical BOE download only when the source ID matches the metadata and analysis', () => {
   const evidence = buildSourceAcceptanceEvidence(source({
     url: 'https://boe.es/buscar/act.php?id=BOE-A-2024-1234',
   }), 'boe.es');
   assert.equal(evidence.sourceObserved, true);
   assert.equal(evidence.document.fetches[0].host, 'www.boe.es');
-  assert.equal(evidence.documentAccepted, false);
+  assert.equal(evidence.documentAccepted, true);
+  assert.equal(buildSourceAcceptanceEvidence(source({ url: 'https://boe.es/buscar/act.php' }), 'boe.es').documentAccepted, false);
+  assert.equal(buildSourceAcceptanceEvidence(source({
+    url: 'https://boe.es/buscar/act.php?id=BOE-A-2024-9999',
+  }), 'boe.es').documentAccepted, false);
 });
 
 test('rejects invalid official dates without inventing missing effective dates', () => {
@@ -161,7 +168,7 @@ test('does not persist untrusted free text in acceptance metadata or negative pr
   const marker = 'private-test-marker';
   const { document } = source();
   const response = source({
-    sourceAuthority: marker, sourceKind: marker,
+    url: 'https://www.boe.es/' + marker, sourceAuthority: marker, sourceKind: marker,
     document: {
       ...document, contentType: 'text/html; custom=' + marker, limitations: [marker],
       temporal: { ...document.temporal, assessment: marker }, historical: { blocks: [{ status: marker }] },
@@ -175,4 +182,21 @@ test('does not persist untrusted free text in acceptance metadata or negative pr
   assert.equal(JSON.stringify(external).includes(marker), false);
   assert.equal(probeEvidence({ url: 'https://test.dog.gal/' }).host, 'dog.gal');
   assert.equal(probeEvidence({ url: 'https://example.com/', sourceAuthority: 'external' }).sourceAuthority, 'external');
+});
+
+test('matches a generic source path in memory without persisting it', () => {
+  const { document } = source();
+  const host = 'www.xunta.gal';
+  const path = '/example-document';
+  const row = buildSourceAcceptanceEvidence(source({
+    url: 'https://' + host + path,
+    document: {
+      ...document, documentType: 'official_html',
+      fetches: [{ ...document.fetches[0], host, endpoint: path }]
+    },
+  }), host);
+  assert.equal(row.documentAccepted, true);
+  assert.equal(row.sourceUrl, 'https://' + host + '/');
+  assert.equal(row.document.fetches[0].pathMatched, true);
+  assert.equal(JSON.stringify(row).includes(path), false);
 });
