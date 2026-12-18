@@ -62,6 +62,7 @@ type Signals = {
 export function AssistantSpendingSignals({ summary }: { summary: SpendingSummary }) {
   const [results, setResults] = useState<Signals | null>(null);
   const [busy, setBusy] = useState(false);
+  const reviewButton = useRef<HTMLButtonElement>(null);
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
 
@@ -82,12 +83,15 @@ export function AssistantSpendingSignals({ summary }: { summary: SpendingSummary
   }
 
   return <div>
-    <button className="button secondary" type="button" disabled={busy} onClick={() => void load()}>
+    <button ref={reviewButton} className="button secondary" type="button" aria-disabled={busy} onClick={() => {
+      if (!busy) void load();
+    }}>
       {busy ? 'Buscando señales…' : 'Revisar pequeños cargos y anomalías'}
     </button>
     {busy && <button className="button secondary" type="button" onClick={() => {
       active.current?.abort();
       setBusy(false);
+      reviewButton.current?.focus();
     }}>Cancelar revisión</button>}
     {results && <section aria-label="Señales del mes elegido">
       <p>{summary.accountScope.label} · {formatCivilDate(summary.startDate)} a {formatCivilDate(summary.endDate)}</p>

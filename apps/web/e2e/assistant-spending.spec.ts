@@ -390,3 +390,30 @@ test('checks local spending signals on demand and isolates changed scopes and pa
   await guide.getByLabel('Mes a comparar').fill('2027-02');
   await expect(signals).toHaveCount(0);
 });
+
+test('canceling a pending signal review restores keyboard focus and drops late results', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await stubSummaries(page);
+  const { promise: release, resolve } = Promise.withResolvers<void>();
+  let started = 0;
+  await page.route(/\/api\/v1\/(?:insights\/small-expenses|intelligence\/findings)\?/, async route => {
+    started += 1;
+    await release;
+    await route.fulfill({ status: 503 }).catch(() => undefined);
+  });
+  await page.goto('/assistant');
+  const guide = page.getByRole('region', { name: '¿En qué cambió mi gasto?' });
+  await guide.getByRole('button', { name: 'Comparar gasto' }).press('Enter');
+  const review = guide.getByRole('button', { name: 'Revisar pequeños cargos y anomalías' });
+  try {
+    await review.press('Enter');
+    await expect.poll(() => started).toBe(2);
+    await page.keyboard.press('Tab');
+    await expect(guide.getByRole('button', { name: 'Cancelar revisión' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(review).toBeFocused();
+    await expect(guide.getByRole('region', { name: 'Señales del mes elegido' })).toHaveCount(0);
+  } finally {
+    resolve();
+  }
+});
