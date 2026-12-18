@@ -393,7 +393,9 @@ function AssistantResults({ answer, currency, headingRef }: { answer: AssistantR
   );
 }
 
-export function AssistantPanel({ currency, scopeRevision, scopeLabel }: { currency: string; scopeRevision: number; scopeLabel: string | undefined }) {
+export function AssistantPanel({ currency, scopeRevision, scopeLabel, noSavedAccounts }: {
+  currency: string; scopeRevision: number; scopeLabel: string | undefined; noSavedAccounts: boolean;
+}) {
   const today = localToday();
   const [month, setMonth] = useState(() => today.slice(0, 7));
   const periods = spendingPeriods(month, today);
@@ -574,7 +576,7 @@ export function AssistantPanel({ currency, scopeRevision, scopeLabel }: { curren
         onProviderChange={changeProvider} onModelChange={changeModel}
         onMonthChange={changeMonth} onQuestionChange={changeQuestion} onConfirm={setPublicDataConfirmed}
       />
-      {provider === "openai" && ready && !busy && <HybridAnalysis key={JSON.stringify([scopeRevision, model])} model={model} />}
+      {provider === "openai" && ready && !busy && <HybridAnalysis key={JSON.stringify([scopeRevision, model])} model={model} noSavedAccounts={noSavedAccounts} />}
       <AssistantResults answer={answer} currency={currency} headingRef={answerHeading} />
       <WebResearchPanel providers={status?.providers ?? []} />
     </section>

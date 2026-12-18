@@ -46,6 +46,7 @@ test('confirms public planning and local calculation separately at 320px', async
     }
   });
   await openHybrid(page);
+  await expect(page.getByRole('link', { name: 'Revisar cuentas antes de pedir el plan' })).toHaveCount(0);
   await page.getByLabel('Operación de interés').selectOption('trend');
   await page.getByRole('button', { name: 'Ver contenido antes de enviar' }).press('Enter');
   await expect(page.getByText('Contenido para https://api.openai.com/v1/responses')).toBeVisible();
@@ -294,5 +295,34 @@ test('cannot confirm an empty scope and can review again without resending the p
   await confirm.press('Enter');
   await expect.poll(() => localCalls[2]).toMatchObject({ confirmed: true, revision: 'b'.repeat(64) });
   expect(publicCalls).toEqual([false, true]);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+
+test('warns about a known empty scope before asking for a potentially billable plan', async ({ page, request }) => {
+  const saved = await request.put('http://127.0.0.1:3000/api/v1/preferences/accounts', { data: { mode: 'selected', accountIds: [] } });
+  expect(saved.ok()).toBe(true);
+  const publicCalls: unknown[] = [];
+  await page.route('**/api/v1/assistant/plan', async route => {
+    const body = route.request().postDataJSON();
+    publicCalls.push(body);
+    await route.fulfill({ json: body.confirmed ? { plan: { version: 1, operations: ['spending'] } }
+      : { preview: { model, input: 'Public example' }, confirmationId } });
+  });
+  await openHybrid(page);
+  const review = page.getByRole('button', { name: 'Ver contenido antes de enviar' });
+  await expect(review).toHaveAccessibleDescription(/No hay cuentas incluidas para calcular en local/u);
+  await page.getByRole('link', { name: 'Revisar cuentas antes de pedir el plan' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Cuentas incluidas', exact: true })).toBeFocused();
+  expect(publicCalls).toEqual([]);
+  await review.press('Enter');
+  const send = page.getByRole('button', { name: 'Confirmar y enviar a OpenAI' });
+  await expect(send).toBeFocused();
+  await expect(send).toHaveAccessibleDescription(/No hay cuentas incluidas.*puede generar un coste/u);
+  expect(publicCalls).toEqual([{ provider: 'openai', model, goal: 'spending', confirmed: false }]);
+  await send.press('Enter');
+  await expect(page.getByText('Operaciones propuestas por OpenAI')).toBeVisible();
+  expect(publicCalls).toEqual([{ provider: 'openai', model, goal: 'spending', confirmed: false },
+    { provider: 'openai', model, goal: 'spending', confirmed: true, confirmationId }]);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
