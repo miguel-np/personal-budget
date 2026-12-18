@@ -239,3 +239,41 @@ test('review identifies comparison periods and monetary evidence when the summar
   await expect(finding).toContainText('Variación de ingresos');
   await expect(values.nth(1)).toHaveText(/1300,00\s*€/);
 });
+
+
+test('does not count missing findings as gone on an open monthly review', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  let complete = false;
+  let reviews = 0;
+  await page.route('**/api/v1/reviews/periodic', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    reviews += 1;
+    const response = await route.fetch();
+    const payload = await response.json();
+    payload.data.period.complete = complete;
+    payload.data.comparisonToPreviousReview = {
+      previousReview: { startDate: '2026-03-01', endDate: '2026-03-31', generatedAt: '2026-04-02T09:00:00Z', status: 'completed' },
+      newFindingCount: 2, repeatedFindingCount: 1, changedEvidenceCount: 1, noLongerPresentCount: 4,
+    };
+    await route.fulfill({ response, json: payload });
+  });
+  await page.goto('/review');
+  await page.getByLabel('Fecha de referencia de la revisión').fill('2026-04-16');
+  await page.getByRole('button', { name: 'Iniciar revisión' }).press('Enter');
+  const comparison = page.locator('.periodic-review-secondary article')
+    .filter({ has: page.getByRole('heading', { name: 'Última revisión comparable', exact: true }) });
+  const undetected = comparison.getByText('No detectados en este periodo', { exact: true });
+  const pending = comparison.getByText('Con el periodo abierto, aún no se comprueba qué hallazgos anteriores no aparecen.');
+  await expect(pending).toBeVisible();
+  await expect(undetected).toHaveCount(0);
+  await expect(comparison.getByText('Hallazgos nuevos', { exact: true }).locator('+ strong')).toHaveText('2');
+  await expect(comparison.getByText('Hallazgos repetidos', { exact: true }).locator('+ strong')).toHaveText('1');
+  expect(reviews).toBe(1);
+
+  complete = true;
+  await page.getByRole('button', { name: 'Volver a generar' }).press('Enter');
+  await expect(undetected.locator('+ strong')).toHaveText('4');
+  await expect(pending).toHaveCount(0);
+  expect(reviews).toBe(2);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});

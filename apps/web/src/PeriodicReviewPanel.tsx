@@ -262,6 +262,23 @@ function ReviewFinding({ item, finding, disabled, saving, error, onNavigate, onU
   );
 }
 
+function PreviousReviewFindings({ comparison, complete }: {
+  comparison: ReviewPayload['comparisonToPreviousReview']; complete: boolean;
+}) {
+  return <>
+    <h4>Última revisión comparable</h4>
+    {comparison ? <>
+      <p className="setting-hint">{dateRange(comparison.previousReview.startDate, comparison.previousReview.endDate)} · {formatCivilDate(comparison.previousReview.generatedAt.slice(0, 10))}</p>
+      <div className="detail-line"><span>Hallazgos nuevos</span><strong>{comparison.newFindingCount}</strong></div>
+      <div className="detail-line"><span>Hallazgos repetidos</span><strong>{comparison.repeatedFindingCount}</strong></div>
+      <div className="detail-line"><span>Hallazgos con evidencia cambiada</span><strong>{comparison.changedEvidenceCount}</strong></div>
+      {complete === true
+        ? <div className="detail-line"><span>No detectados en este periodo</span><strong>{comparison.noLongerPresentCount}</strong></div>
+        : <p className="setting-hint">Con el periodo abierto, aún no se comprueba qué hallazgos anteriores no aparecen.</p>}
+    </> : <p className="setting-hint">No existe una revisión anterior comparable, o el historial anterior no guardaba la identidad necesaria para una comparación demostrable.</p>}
+  </>;
+}
+
 function ReviewFinancialSummary({ payload }: { payload: ReviewPayload }) {
   const budgetFindings = payload.findings.filter((finding) => finding.type === 'budget-overspend');
   const budgetIssues = payload.budgetAssessment.overBudgetCategoryCount;
@@ -318,14 +335,7 @@ function ReviewFinancialSummary({ payload }: { payload: ReviewPayload }) {
         <p className="setting-hint">{dateRange(payload.comparison.period.startDate, payload.comparison.period.endDate)}</p>
         <ReviewDeltas payload={payload} coverage={coverage} />
         <div className="divider" />
-        <h4>Última revisión comparable</h4>
-        {payload.comparisonToPreviousReview ? <>
-          <p className="setting-hint">{dateRange(payload.comparisonToPreviousReview.previousReview.startDate, payload.comparisonToPreviousReview.previousReview.endDate)} · {formatCivilDate(payload.comparisonToPreviousReview.previousReview.generatedAt.slice(0, 10))}</p>
-          <div className="detail-line"><span>Hallazgos nuevos</span><strong>{payload.comparisonToPreviousReview.newFindingCount}</strong></div>
-          <div className="detail-line"><span>Hallazgos repetidos</span><strong>{payload.comparisonToPreviousReview.repeatedFindingCount}</strong></div>
-          <div className="detail-line"><span>Hallazgos con evidencia cambiada</span><strong>{payload.comparisonToPreviousReview.changedEvidenceCount}</strong></div>
-          <div className="detail-line"><span>Ya no aparecen</span><strong>{payload.comparisonToPreviousReview.noLongerPresentCount}</strong></div>
-        </> : <p className="setting-hint">No existe una revisión anterior comparable, o el historial anterior no guardaba la identidad necesaria para una comparación demostrable.</p>}
+        <PreviousReviewFindings comparison={payload.comparisonToPreviousReview} complete={payload.period.complete} />
       </article>
     </div>
   </>;

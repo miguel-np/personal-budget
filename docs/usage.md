@@ -96,7 +96,7 @@ En **Inteligencia financiera**, abre cada hallazgo y lee la regla, el periodo y 
 
 Desde **Resumen > Qué merece tu atención** puedes abrir las señales más prioritarias o preparar una revisión. En la evidencia de un comercio nuevo o un importe inusual, el importe observado se muestra en la divisa del hallazgo, separado de las fechas y los recuentos. Si el periodo de Resumen pertenece a un solo mes y ese mes ya ha empezado, el acceso preselecciona ese mes; no genera la revisión automáticamente.
 
-En **Revisión financiera**, selecciona una revisión semanal o mensual y comprueba si el periodo está completo. Si falta actividad registrada o alguna conversión, no se muestran variaciones. Los importes parciales se marcan y no se usan para mostrar una tasa de ahorro. La revisión se genera bajo demanda; no crea recordatorios ni tareas en segundo plano.
+En **Revisión financiera**, selecciona una revisión semanal o mensual y comprueba si el periodo está completo. Si falta actividad registrada o alguna conversión, no se muestran variaciones. Los importes parciales se marcan y no se usan para mostrar una tasa de ahorro. Mientras el periodo siga abierto, no se indica cuántos hallazgos de la revisión anterior no se detectaron; pueden aparecer más adelante. Al cierre, «No detectados» no significa que estén resueltos. La revisión se genera bajo demanda; no crea recordatorios ni tareas en segundo plano.
 
 ### 8. Objetivos y Patrimonio
 
