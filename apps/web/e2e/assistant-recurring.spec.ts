@@ -120,8 +120,10 @@ test('opens category movements for the observed dates without narrowing the acco
   };
   await page.route('**/api/v1/insights/recurring?*', (route) => route.fulfill({ json: {
     data: [
-      observed,
-      { ...observed, categoryId: null, currencyCode: 'GBP' },
+      { ...observed, cadenceChanged: false },
+      { ...observed, categoryId: null, currencyCode: 'GBP', cadenceChanged: true, occurrenceCount: 4,
+        firstDate: '2026-10-03', lastDate: '2027-02-03', estimatedIntervalDays: null,
+        dates: ['2026-10-03', '2026-11-03', '2026-12-03', '2027-02-03'] },
       { ...observed, categoryId: 'synthetic-restaurants', firstDate: '2026-09-01' },
       { ...observed, categoryId: 99 },
     ],
@@ -133,6 +135,9 @@ test('opens category movements for the observed dates without narrowing the acco
   const disclosures = panel.getByText('Ver fechas de Mercado sintético', { exact: true });
   await expect(disclosures).toHaveCount(4);
   for (const summary of await disclosures.all()) await summary.press('Enter');
+  const note = panel.getByText('El último intervalo fue distinto de los anteriores. Puede haber cambiado la frecuencia o faltar movimientos en el historial.', { exact: true });
+  await expect(note).toBeVisible();
+  await expect(disclosures.nth(1).locator('..')).toContainText('Puede haber cambiado la frecuencia');
   const link = panel.getByRole('link', { name: /^Ver movimientos de la categoría/u });
   const filters = '/movements?startDate=2026-12-03&endDate=2027-02-03&categoryId=synthetic-food';
   await expect(link).toHaveAccessibleName('Ver movimientos de la categoría · Mercado sintético · Cuenta prueba · EUR');

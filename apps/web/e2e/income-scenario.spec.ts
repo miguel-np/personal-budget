@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 test.beforeEach(async ({ request }) => { await request.post('http://127.0.0.1:3000/__test__/reset'); });
@@ -12,6 +13,7 @@ test('estimates hypothetical monthly income without saving or changing financial
   const price = panel.getByLabel('Precio por venta (€)');
   const sales = panel.getByLabel('Ventas al mes');
   const result = panel.getByRole('heading', { name: 'Estimación antes de impuestos' });
+  const hours = panel.getByLabel('Horas de dedicación en un mes típico (opcional)');
   await expect(button).toBeDisabled();
   const writes: string[] = [];
   page.on('request', (request) => {
@@ -25,10 +27,18 @@ test('estimates hypothetical monthly income without saving or changing financial
 
   await price.fill('0');
   await sales.fill('4');
+  await expect(hours).toHaveAccessibleDescription(/preparación, ventas, entrega y gestión/u);
+  await hours.fill('745');
+  await button.press('Enter');
+  await expect(hours).toBeFocused();
+  await expect(hours).toHaveAttribute('aria-invalid', 'true');
+  await expect(hours).toHaveAccessibleDescription(/horas enteras de 0 a 744/u);
+  await hours.fill('0');
   await button.press('Enter');
   await expect(result).toBeFocused();
   await expect(panel.getByText('Faltan datos', { exact: true })).toHaveCount(3);
   await expect(panel.getByText(/^0,00\s*€$/u)).toBeVisible();
+  await expect(panel.getByText('Resultado por hora', { exact: true }).locator('+ dd')).toContainText('Sin estimar');
 
   await price.fill('12,50');
   await expect(result).toHaveCount(0);
@@ -37,6 +47,8 @@ test('estimates hypothetical monthly income without saving or changing financial
   await panel.getByLabel('Coste inicial, una sola vez (€)').fill('50');
   await button.press('Enter');
   await expect(result).toBeFocused();
+  await expect(panel.getByText(/^9,75\s*€$/u)).toBeVisible();
+  await expect(panel.getByText("Ventas para cubrir el primer mes").locator("+ dd")).toHaveText("6");
   await expect(panel.getByText(/^36,50\s*€$/u)).toBeVisible();
   await expect(panel.getByText(/^-13,50\s*€$/u)).toBeVisible();
   for (const theme of ['dark', 'light']) {
@@ -64,6 +76,7 @@ test('compares isolated ideas without counting unknown costs as zero or retainin
   const sales = panel.getByLabel('Ventas al mes');
   const compare = panel.getByRole('region', { name: 'Comparación de ideas' });
   const estimate = panel.getByRole('button', { name: 'Estimar sin guardar' });
+  const hours = panel.getByLabel('Horas de dedicación en un mes típico (opcional)');
   const traffic: string[] = [];
   const originalUrl = page.url();
   const storage = () => page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
@@ -77,11 +90,13 @@ test('compares isolated ideas without counting unknown costs as zero or retainin
   await panel.getByLabel('Coste por venta (€)').fill('10');
   await panel.getByLabel('Costes fijos al mes (€)').fill('0');
   await panel.getByLabel('Coste inicial, una sola vez (€)').fill('50');
+  await hours.fill('4');
   await estimate.press('Enter');
 
   await add.press('Enter');
   await expect(name).toBeFocused();
   await expect(price).toHaveValue('');
+  await expect(hours).toHaveValue('');
   await expect(compare.getByText('Aún sin estimar')).toBeVisible();
   await name.fill('Clases');
   await price.fill('10');
@@ -91,6 +106,15 @@ test('compares isolated ideas without counting unknown costs as zero or retainin
   await expect(compare.getByText(/^30,00\s*€$/u)).toHaveCount(2);
   await expect(compare.getByText(/^-20,00\s*€$/u)).toBeVisible();
   await expect(compare.getByText('Faltan datos', { exact: true })).toHaveCount(3);
+  const perHour = compare.getByText('Resultado por hora', { exact: true }).locator('+ dd');
+  await expect(perHour.nth(0)).toHaveText(/^7,50\s*€\/h$/u);
+  await expect(perHour.nth(1)).toHaveText('Sin estimar');
+  await panel.getByLabel('Coste por venta (€)').fill('7');
+  await panel.getByLabel('Costes fijos al mes (€)').fill('0');
+  await hours.fill('1');
+  await estimate.press('Enter');
+  await expect(perHour.nth(0)).toHaveText(/^7,50\s*€\/h$/u);
+  await expect(perHour.nth(1)).toHaveText(/^18,00\s*€\/h$/u);
 
   for (const theme of ['dark', 'light']) {
     await page.emulateMedia({ colorScheme: theme });
@@ -99,8 +123,10 @@ test('compares isolated ideas without counting unknown costs as zero or retainin
   await select.press('Home');
   await expect(name).toHaveValue(longName);
   await expect(price).toHaveValue('20');
+  await expect(hours).toHaveValue('4');
   await expect(select).toBeFocused();
-  await price.fill('21');
+  await hours.fill('5');
+  await expect(compare.getByText(/^7,50\s*€\/h$/u)).toHaveCount(0);
   await expect(compare.getByText(/^-20,00\s*€$/u)).toHaveCount(0);
   await expect(compare.getByText('Aún sin estimar')).toBeVisible();
 
@@ -162,4 +188,34 @@ test('the Assistant opens income planning by keyboard without estimating or writ
   await page.goto('/planning');
   await expect(page.locator('#planning-extra-income')).not.toHaveAttribute('open', '');
   expect(actions).toEqual([]);
+});
+
+test('downloads every draft only on explicit action and describes the private contents', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/planning');
+  const panel = page.locator('#planning-extra-income');
+  await panel.getByText('Simular ingresos extra', { exact: true }).press('Enter');
+  const transfers: string[] = [];
+  page.on('request', request => {
+    const url = new URL(request.url());
+    if (url.origin !== new URL(page.url()).origin || request.method() !== 'GET') transfers.push(request.url());
+  });
+  let downloads = 0;
+  page.on('download', () => { downloads += 1; });
+  await panel.getByLabel('Nombre de la idea (opcional)').fill('Idea sintética A');
+  await panel.getByText('Recursos, demanda y riesgos de esta idea', { exact: true }).press('Enter');
+  await panel.getByLabel('Hipótesis pendientes de validar').fill('Hipótesis de ejemplo');
+  await panel.getByRole('button', { name: 'Añadir idea' }).press('Enter');
+  await panel.getByLabel('Nombre de la idea (opcional)').fill('Idea sintética B');
+  const button = panel.getByRole('button', { name: 'Descargar ideas y supuestos' });
+  await expect(button).toHaveAccessibleDescription(/notas privadas de todas las ideas en texto sin cifrar/u);
+  expect(downloads).toBe(0);
+  const [download] = await Promise.all([page.waitForEvent('download'), button.press('Enter')]);
+  const data = JSON.parse(await readFile(await download.path(), 'utf8'));
+  expect(data.ideas).toMatchObject([
+    { name: 'Idea sintética A', assessment: { hypothesis: 'Hipótesis de ejemplo' } },
+    { name: 'Idea sintética B', assessment: {} },
+  ]);
+  expect(transfers).toEqual([]);
+  expect(downloads).toBe(1);
 });

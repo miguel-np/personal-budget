@@ -57,6 +57,7 @@ export function ReportsPanel({ current, previous, period, comparisonPeriod, scop
   current: ReportSummary | null; previous: ReportSummary | null; scopeLabel: string | undefined;
 }) {
   const periodNotice = reportOpenPeriodNotice(period.endDate, comparisonPeriod.endDate);
+  const scopesDiffer = current && previous && reportComparison(current, previous).reason === 'different-accounts';
   return (
     <section className="content-section reports-page" aria-labelledby="reports-heading">
       <div className="section-heading"><h2 id="reports-heading">Informes del periodo</h2></div>
@@ -64,7 +65,7 @@ export function ReportsPanel({ current, previous, period, comparisonPeriod, scop
         <dl className="report-context">
           <div><dt>Periodo actual</dt><dd>{reportWindow(period)}</dd></div>
           <div><dt>Periodo anterior</dt><dd>{reportWindow(comparisonPeriod)}</dd></div>
-          <div><dt>Cuentas del análisis</dt><dd>{current.accountScope?.label ?? scopeLabel ?? 'Ámbito configurado'} · {current.currency}</dd></div>
+          <div><dt>{scopesDiffer ? 'Cuentas del periodo actual' : 'Cuentas del análisis'}</dt><dd>{current.accountScope?.label ?? scopeLabel ?? 'Ámbito configurado'} · {current.currency}</dd></div>
         </dl>
         <nav className="reports-jump-links" aria-label="En esta página">
           <a href="#account-scope-heading">Cambiar cuentas del análisis</a><a href="#reports-export-heading">Ir a exportar</a>
@@ -78,7 +79,7 @@ export function ReportsPanel({ current, previous, period, comparisonPeriod, scop
         </article>
         <ReportCategoryCpi key={JSON.stringify(current.accountScope?.accountIds ?? [])} />
         <details className="report-method"><summary>Cómo se comparan los periodos</summary>
-          <p>Se compara el periodo elegido con el anterior del mismo tipo. Los traspasos internos no se suman como ingresos ni gastos. Si falta actividad registrada o alguna conversión, no se calcula la variación.</p>
+          <p>Se compara el periodo elegido con el anterior del mismo tipo. Los traspasos internos no se suman como ingresos ni gastos. Si los periodos usan cuentas distintas, falta actividad registrada o falta alguna conversión, no se calcula la variación.</p>
         </details>
         <Suspense fallback={<LoadingState compact />}><ReportExportPanel current={current} previous={previous} period={period} comparisonPeriod={comparisonPeriod} periodNotice={periodNotice} /></Suspense>
       </> : <EmptyState title="No hay datos suficientes" body="El informe necesita un presupuesto configurado y datos devueltos por Actual Budget." />}

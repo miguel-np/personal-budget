@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { formatMoney } from './finance-format.js';
+import { ledgerAmountInput, parseLedgerAmount } from './ledger-amount.js';
 
 type Metric = 'percent_used' | 'remaining_minor' | 'overspend_minor' | 'overspend_percent';
 interface Rule { id: string; categoryId: string; metric: Metric; threshold: number; enabled: boolean; }
@@ -13,15 +14,27 @@ const metricLabels: Record<Metric, string> = {
   overspend_minor: 'Exceso absoluto sobre presupuesto',
   overspend_percent: 'Exceso relativo sobre presupuesto',
 };
-function factor(currency: string): number {
-  const digits = new Intl.NumberFormat('es-ES', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2;
-  return 10 ** digits;
+function isPercentageMetric(metric: Metric): boolean {
+  return metric === 'percent_used' || metric === 'overspend_percent';
+}
+function parseThreshold(value: string, metric: Metric): number {
+  if (isPercentageMetric(metric)) {
+    const raw = Number(value);
+    const rounded = Math.round(raw);
+    if (!Number.isFinite(raw) || raw < 0 || rounded < 1 || rounded > 500) throw new Error('El porcentaje debe estar entre 1 % y 500 %.');
+    return rounded;
+  }
+  const exact = parseLedgerAmount(value);
+  if (exact === null) throw new Error('Introduce un importe válido con un máximo de dos decimales.');
+  if (metric === 'overspend_minor' && exact === 0) throw new Error('El umbral de exceso debe ser mayor que cero.');
+  if (exact > 1_000_000_000_000) throw new Error('El umbral supera el rango permitido.');
+  return exact;
 }
 function thresholdLabel(rule: Rule, currency: string): string {
-  return rule.metric === 'percent_used' || rule.metric === 'overspend_percent' ? rule.threshold + ' %' : formatMoney(rule.threshold, currency);
+  return isPercentageMetric(rule.metric) ? rule.threshold + ' %' : formatMoney(rule.threshold, currency);
 }
 function displayObserved(alert: Alert): string {
-  return alert.metric === 'percent_used' || alert.metric === 'overspend_percent' ? alert.observedValue + ' %' : formatMoney(alert.observedValue, alert.currency);
+  return isPercentageMetric(alert.metric) ? alert.observedValue + ' %' : formatMoney(alert.observedValue, alert.currency);
 }
 function dateAfter(days: number): string {
   const date = new Date(); date.setDate(date.getDate() + days);
@@ -53,14 +66,9 @@ export function BudgetAlertsPanel({ month, currency, onCategoryLink }: { month: 
 
   function addRule(): void {
     if (!categoryId) { setError('Selecciona una categoría de gasto.'); return; }
-    const raw = Number(threshold);
-    if (!Number.isFinite(raw) || raw < 0) { setError('Introduce un umbral válido.'); return; }
-    const activeCurrency = data?.currency ?? currency;
-    const percentageMetric = metric === 'percent_used' || metric === 'overspend_percent';
-    const thresholdValue = percentageMetric ? Math.round(raw) : Math.round(raw * factor(activeCurrency));
-    if (percentageMetric && (thresholdValue < 1 || thresholdValue > 500)) { setError('El porcentaje debe estar entre 1 % y 500 %.'); return; }
-    if (metric === 'overspend_minor' && thresholdValue < 1) { setError('El umbral de exceso debe ser mayor que cero.'); return; }
-    if (!Number.isSafeInteger(thresholdValue)) { setError('El umbral supera el rango permitido.'); return; }
+    let thresholdValue: number;
+    try { thresholdValue = parseThreshold(threshold, metric); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : 'Introduce un umbral válido.'); return; }
     if (rules.some((rule) => rule.id !== editingRuleId && rule.categoryId === categoryId && rule.metric === metric)) {
       setError('Ya existe una regla para esa categoría y métrica.'); return;
     }
@@ -114,7 +122,7 @@ export function BudgetAlertsPanel({ month, currency, onCategoryLink }: { month: 
     <article className="panel planning-panel">
       <div className="panel-heading"><div><h3>Alertas presupuestarias locales</h3></div><span className="date-badge">{month}</span></div>
       <p className="section-footnote">Los avisos aparecen aquí al consultar el mes. No modifican asignaciones ni envían notificaciones externas.</p>
-      <details className="budget-alert-help"><summary>¿Cómo se guarda una regla?</summary><p>Elige una categoría, la medida y el umbral. Añade la regla y después pulsa «Guardar reglas» para aplicarla. Las reglas se guardan en esta aplicación, no en Actual Budget.</p></details>
+      <details className="budget-alert-help"><summary>¿Cómo se guarda una regla?</summary><p>Elige una categoría, la medida y el umbral. Para importes, usa como máximo dos decimales. Si quieres un umbral restante de cero, escribe 0. Añade la regla y después pulsa «Guardar reglas» para aplicarla. Las reglas se guardan en esta aplicación, no en Actual Budget.</p></details>
       {data ? <p className="section-footnote">Última evaluación: {new Date(data.evaluatedAt).toLocaleString('es-ES')} · periodo {data.month} · divisa {data.currency}.</p> : null}
       {data ? (
         <>
@@ -129,7 +137,7 @@ export function BudgetAlertsPanel({ month, currency, onCategoryLink }: { month: 
                     <label className="field-label compact-label"><input type="checkbox" checked={rule.enabled} onChange={(event) => setRules((current) => current.map((item) => item.id === rule.id ? { ...item, enabled: event.currentTarget.checked } : item))} /> Regla activa</label>
                     <button className="button small" type="button" disabled={busy} onClick={() => {
                       setEditingRuleId(rule.id); setCategoryId(rule.categoryId); setMetric(rule.metric);
-                      setThreshold(rule.metric === 'percent_used' || rule.metric === 'overspend_percent' ? String(rule.threshold) : String(rule.threshold / factor(data.currency)));
+                      setThreshold(isPercentageMetric(rule.metric) ? String(rule.threshold) : ledgerAmountInput(rule.threshold));
                       setError('');
                     }}>Editar</button>
                     <button className="button small" type="button" disabled={busy} onClick={() => {
@@ -152,8 +160,9 @@ export function BudgetAlertsPanel({ month, currency, onCategoryLink }: { month: 
                   {Object.entries(metricLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}
                 </select>
               </label>
-              <label className="field-label">Umbral {metric === 'percent_used' || metric === 'overspend_percent' ? '(%)' : '(' + (data.currency ?? currency) + ')'}
-                <input type="number" min="0" step={metric === 'percent_used' || metric === 'overspend_percent' ? '1' : '0.01'} value={threshold} onChange={(event) => setThreshold(event.currentTarget.value)} />
+              <label className="field-label">Umbral {isPercentageMetric(metric) ? '(%)' : '(' + (data.currency ?? currency) + ')'}
+                <input type={isPercentageMetric(metric) ? 'number' : 'text'} inputMode={isPercentageMetric(metric) ? 'numeric' : 'decimal'}
+                  value={threshold} onChange={(event) => setThreshold(event.currentTarget.value)} />
               </label>
             </div>
             <div className="button-row">

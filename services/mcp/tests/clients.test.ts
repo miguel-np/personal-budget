@@ -1,7 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, it } from 'vitest';
@@ -27,17 +27,36 @@ it('isolates stdio profiles, redacts diagnostics and disconnects revoked session
   expect(JSON.parse(denied.stdout).result.prompts).toEqual([]);
   const child = spawn(process.execPath, args, {env});
   try {
+   const pending = 'proceso reciente; inicialización MCP sin confirmar';
+   const observed = 'proceso reciente; inicialización MCP observada';
+   const notification = JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }) + '\n';
+   await expect.poll(() => cli('status').stdout).toContain(pending);
+   child.stdin.write(notification);
    child.stdin.write(list);
    expect(String((await once(child.stdout, 'data'))[0])).toContain('wealth_review');
    child.stdin.write(JSON.stringify({jsonrpc:'2.0', id:2, method:'tools/call',
     params:{name:'get_monthly_summary', arguments:{month:'secret'}}}) + '\n');
    expect(String((await once(child.stdout, 'data'))[0])).toContain('not authorized');
    const status = cli('status').stdout;
+   expect(status).toContain(pending);
+   expect(status).not.toContain(observed);
    expect(status).toContain('get_monthly_summary error');
    expect(status).not.toContain('secret');
+   const initialize = once(child.stdout, 'data');
+   child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'initialize',
+    params: { protocolVersion: '2024-11-05', capabilities: {}, clientInfo: { name: 'synthetic-client-marker', version: '1' } } }) + '\n');
+   expect(JSON.parse(String((await initialize)[0])).result.protocolVersion).toBe('2024-11-05');
+   expect(cli('status').stdout).toContain(pending);
+   child.stdin.write(notification);
+   await expect.poll(() => cli('status').stdout).toContain(observed);
+   const initializedStatus = cli('status').stdout;
+   expect(initializedStatus).not.toContain('synthetic-client-marker');
+   expect(initializedStatus).toContain('get_monthly_summary error');
    const exit = once(child, 'exit');
    expect(cli('revoke','local').status).toBe(0);
    await exit;
+   expect(cli('status').stdout).not.toContain(observed);
+   expect(cli('status').stdout).toContain('local revocado');
    setup('local');
    expect(spawnSync(process.execPath, args, {env, input:list}).status).toBe(2);
   } finally { child.kill(); }
@@ -113,5 +132,33 @@ it('previews the effective prompts without creating a profile or granting access
   expect(output).toContain('wealth_review');
   expect(output).not.toContain('budget_coaching');
   expect(cli('status').stdout).not.toContain('get_net_worth_summary');
+ } finally { rmSync(home, {recursive:true, force:true}); }
+});
+
+it('reports remaining MCP profiles when one local profile cannot be read', () => {
+ const home = mkdtempSync(join(tmpdir(), 'profiles-'));
+ const env = { ...process.env, HOME: home, USERPROFILE: home };
+ const cli = (...args: string[]) => spawnSync(process.execPath, ['services/mcp/clients.mjs', ...args], {env, encoding:'utf8'});
+ try {
+  expect(cli('configure', 'valid', 'get_net_worth_summary').status).toBe(0);
+  const profiles = join(home, '.personal-budget', 'mcp-clients');
+  writeFileSync(join(profiles, 'a_incomplete.json'), '{"test-marker-unfinished":');
+  writeFileSync(join(profiles, 'b_wrong_shape.json'), 'null');
+  writeFileSync(join(profiles, 'c_unknown_tool.json'), JSON.stringify({ generation: 'synthetic', permissions: ['marker-unknown'] }));
+  writeFileSync(join(profiles, 'invalid.alias.json'), '{}');
+  const result = cli('status');
+  expect(result.status).toBe(2);
+  expect(result.stdout).toContain('a_incomplete: perfil no válido o ilegible.');
+  expect(result.stdout).toContain('b_wrong_shape: perfil no válido o ilegible.');
+  expect(result.stdout).toContain('c_unknown_tool: perfil no válido o ilegible.');
+  expect(result.stdout).toContain('Perfil con alias no válido.');
+  expect(result.stdout).toMatch(/valid \[ 'get_net_worth_summary' \]\s+desconectado/u);
+  for (const diagnostic of [result.stdout, result.stderr]) {
+   expect(diagnostic).not.toContain('test-marker-unfinished');
+   expect(diagnostic).not.toContain('marker-unknown');
+   expect(diagnostic).not.toContain('invalid.alias');
+  }
+  expect(cli('revoke', 'valid').status).toBe(0);
+  expect(cli('status').stdout).toContain('valid revocado');
  } finally { rmSync(home, {recursive:true, force:true}); }
 });

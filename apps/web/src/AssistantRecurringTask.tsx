@@ -18,6 +18,7 @@ interface Candidate {
   minAbsoluteAmountMinor?: number;
   maxAbsoluteAmountMinor?: number;
   estimatedIntervalDays: number | null;
+  cadenceChanged?: boolean;
   refundsExcluded: number;
 }
 
@@ -80,6 +81,7 @@ function RecurringCandidateRow({ candidate, account, movementsHref }: {
         <summary>Ver fechas de {name}</summary>
         <p>Del {formatCivilDate(candidate.firstDate)} al {formatCivilDate(candidate.lastDate)}.</p>
         <p>Últimas fechas observadas: {candidate.dates.map((date) => formatCivilDate(date)).join(', ')}.</p>
+        {candidate.cadenceChanged === true ? <p>El último intervalo fue distinto de los anteriores. Puede haber cambiado la frecuencia o faltar movimientos en el historial.</p> : null}
         {amountRange ? <p>Importes observados: {amountRange}.</p> : null}
         {candidate.refundsExcluded > 0 ? <p>Abonos no incluidos en la media: {candidate.refundsExcluded}.</p> : null}
         {movementsHref ? <>

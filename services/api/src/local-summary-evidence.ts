@@ -46,11 +46,16 @@ function isCoherentSummary(summary: SummaryFields, period: SummaryPeriodEvidence
     summary.unclassifiedInflowMinor >= 0;
 }
 
-function observedAmounts(summary: SummaryFields): FinancialAmounts {
+export function summaryUnavailableReasons(summary: SummaryFields): readonly UnavailableReason[] {
   const reasons: UnavailableReason[] = [];
   if (summary.transactionCount === 0) reasons.push('no-observations');
   if (summary.unconvertedTransactionCount > 0) reasons.push('incomplete-conversions');
   if (summary.unclassifiedInflowMinor > 0) reasons.push('unclassified-inflow');
+  return reasons;
+}
+
+function observedAmounts(summary: SummaryFields): FinancialAmounts {
+  const reasons = summaryUnavailableReasons(summary);
   if (reasons.length > 0) return { state: 'unavailable', reasons };
   return {
     state: 'observed', incomeMinor: summary.incomeMinor, expenseMinor: summary.expenseMinor,
