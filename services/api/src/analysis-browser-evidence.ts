@@ -3,6 +3,28 @@ import type { identifyAnalysisEvidence } from './analysis-answer.js';
 import { summaryUnavailableReasons } from './local-summary-evidence.js';
 import { selectedExpenseCategories } from './analysis-insights.js';
 
+type TrendMetric = ReturnType<typeof identifyAnalysisEvidence>['metrics'][number];
+
+function observedTrendSide(current: FinancialSummary, prior: FinancialSummary,
+  currentReasons: ReturnType<typeof summaryUnavailableReasons>, priorReasons: ReturnType<typeof summaryUnavailableReasons>) {
+  if (currentReasons.length === 0 && priorReasons.length === 1 && priorReasons[0] === 'no-observations') {
+    return { period: 'current' as const, expenseMinor: current.expenseMinor };
+  }
+  if (priorReasons.length === 0 && currentReasons.length === 1 && currentReasons[0] === 'no-observations') {
+    return { period: 'previous' as const, expenseMinor: prior.expenseMinor };
+  }
+  return undefined;
+}
+
+function localTrendDetail(metric: TrendMetric, current: FinancialSummary, previous: FinancialSummary) {
+  const priorReasons = summaryUnavailableReasons(previous);
+  const currentReasons = summaryUnavailableReasons(current);
+  const observed = observedTrendSide(current, previous, currentReasons, priorReasons);
+  const reasons = metric.unavailable?.some(reason => reason === 'missing-comparison') && priorReasons.length
+    ? priorReasons.map(reason => 'previous-' + reason) : metric.unavailable;
+  return { ...metric, unavailable: reasons, ...(observed ? { observedTrendExpense: observed } : {}) };
+}
+
 /** Add local navigation and detail only after the model-facing evidence is built. */
 export function projectBrowserAnalysisEvidence(
   evidence: ReturnType<typeof identifyAnalysisEvidence>,
@@ -15,9 +37,8 @@ export function projectBrowserAnalysisEvidence(
   return {
     ...evidence,
     metrics: evidence.metrics.map(metric => {
-      if (metric.operation === 'trend' && previous && metric.unavailable?.some(reason => reason === 'missing-comparison')) {
-        const reasons = summaryUnavailableReasons(previous);
-        if (reasons.length) return { ...metric, unavailable: reasons.map(reason => 'previous-' + reason) };
+      if (metric.operation === 'trend' && metric.unavailable && evidence.previousPeriod && previous?.currency === summary.currency) {
+        return localTrendDetail(metric, summary, previous);
       }
       if (metric.operation !== 'categories' || !('categories' in metric) || !metric.categories) return metric;
       return {

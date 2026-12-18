@@ -78,7 +78,10 @@ export function rememberSpendingReturn(month: string, today: string): void {
   window.history.replaceState(window.history.state, '', url);
 }
 
-export function sameSpendingAccounts(current: SpendingSummary, previous: SpendingSummary) {
+export function sameSpendingAccounts(current: Pick<SpendingSummary, 'accountScope'>, previous: Pick<SpendingSummary, 'accountScope'>) {
+  const valid = (ids: readonly string[]) => Array.isArray(ids) && ids.length > 0 &&
+    ids.every(id => typeof id === 'string' && id.trim().length > 0) && new Set(ids).size === ids.length;
+  if (!valid(current.accountScope.accountIds) || !valid(previous.accountScope.accountIds)) return false;
   const priorIds = new Set(previous.accountScope.accountIds);
   return priorIds.size > 0 && current.accountScope.accountIds.length === priorIds.size
     && current.accountScope.accountIds.every((id) => priorIds.has(id));
@@ -87,6 +90,7 @@ export function sameSpendingAccounts(current: SpendingSummary, previous: Spendin
 function categoryChanges(current: SpendingSummary, previous: SpendingSummary): SpendingCategoryChange[] | null {
   const currentById = new Map(current.expensesByCategory.map((row) => [row.categoryId, row]));
   const previousById = new Map(previous.expensesByCategory.map((row) => [row.categoryId, row]));
+  if (currentById.size !== current.expensesByCategory.length || previousById.size !== previous.expensesByCategory.length) return null;
   const rows: SpendingCategoryChange[] = [];
   for (const id of new Set([...currentById.keys(), ...previousById.keys()])) {
     const currentRow = currentById.get(id);
@@ -116,6 +120,13 @@ export function compareSpending(current: SpendingSummary, previous: SpendingSumm
   }
   if (!sameSpendingAccounts(current, previous)) return unavailable('Los periodos no usan las mismas cuentas. Vuelve a comparar para aplicar el ámbito actual.');
   if (current.currency !== previous.currency) return unavailable('Los periodos no usan la misma divisa. Vuelve a comparar para aplicar la divisa actual.');
+  if ([current, previous].some(item => !/^[A-Z]{3}$/u.test(item.currency) ||
+    !Number.isSafeInteger(item.transactionCount) || item.transactionCount < 0 ||
+    !Number.isSafeInteger(item.unconvertedTransactionCount) || item.unconvertedTransactionCount < 0 ||
+    !Number.isSafeInteger(item.expenseMinor) || !Array.isArray(item.expensesByCategory) ||
+    item.expensesByCategory.some(row => !Number.isSafeInteger(row?.amountMinor) || typeof row.categoryName !== 'string'))) {
+    return unavailable('No hay datos válidos suficientes para comparar los periodos.');
+  }
   if (current.unconvertedTransactionCount || previous.unconvertedTransactionCount) {
     const counts = [current.unconvertedTransactionCount, previous.unconvertedTransactionCount];
     const missingConversion = counts.some((count) => Number.isSafeInteger(count) && count > 0);

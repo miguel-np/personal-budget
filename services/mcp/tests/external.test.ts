@@ -69,6 +69,9 @@ it('requires fresh confirmation and an unchanged tool, isolates data and records
  await expect(registry.run('public',signal,{...call,approve:async()=>false},spy)).rejects.toThrow();
  expect(spy).not.toHaveBeenCalled();
  await expect(registry.run('public',signal,call,transport({...tool,description:'Changed'}))).rejects.toThrow();
+ expect(registry.get('public')).toMatchObject({ enabled:false, tools:[], grants:[] });
+ await expect(registry.run('public',signal,call,transport())).rejects.toThrow();
+ await authorize();
  const result = await registry.run('public',signal,call,transport());
  expect(result?.untrusted).toBe(true);
  expect(JSON.stringify(registry.audit())).not.toMatch(/Vigo|instructions/);
@@ -109,4 +112,27 @@ it('limits simultaneous operations and releases the lease', async () => {
  await expect(registry.run('public',signal,undefined,transport())).rejects.toThrow();
  await first;
  await authorize();
+});
+
+it('sends only the validated snapshot even if approval mutates both references', async () => {
+ await authorize();
+ const args = {city:'Vigo'};
+ const send = vi.fn(await transport()());
+ await registry.run('public',signal,{ name:'weather',args,approve:async preview => {
+  args.city = 'changed';
+  (preview as {publicArguments:{city:string}}).publicArguments.city = 'changed';
+  return true;
+ }},async () => send);
+ expect(send).toHaveBeenLastCalledWith('tools/call',{name:'weather',arguments:{city:'Vigo'}},3);
+});
+
+it('does not disclose results after revocation while a request is pending', async () => {
+ await authorize();
+ const send = await transport()();
+ await expect(registry.run('public',signal,call,async () => async method => {
+  if (method === 'tools/call') registry.change('public','disable');
+  return send(method);
+ })).rejects.toThrow('Integration failed');
+ expect(registry.audit()[0]?.action).toBe('failed');
+ expect(JSON.stringify(registry.audit())).not.toMatch(/Vigo|instructions/);
 });

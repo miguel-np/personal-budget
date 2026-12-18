@@ -119,6 +119,21 @@ it('executes a granted read but does not publish a reply after revocation', asyn
  }
 }, 15000);
 
+it('previews the effective prompts without creating a profile or granting access', () => {
+ const home = mkdtempSync(join(tmpdir(), 'profiles-'));
+ try {
+  const cli = (...args: string[]) => spawnSync(process.execPath, ['services/mcp/clients.mjs', ...args], {
+   env:{...process.env,HOME:home,USERPROFILE:home}, encoding:'utf8',
+  });
+  expect(cli('preview').stdout).toContain('Ninguna');
+  expect(cli('preview','*').status).toBe(2);
+  const output = cli('preview','get_net_worth_summary,get_budget_alerts').stdout;
+  expect(output).toContain('reenviar datos financieros');
+  expect(output).toContain('wealth_review');
+  expect(output).not.toContain('budget_coaching');
+  expect(cli('status').stdout).not.toContain('get_net_worth_summary');
+ } finally { rmSync(home, {recursive:true, force:true}); }
+});
 
 it('reports remaining MCP profiles when one local profile cannot be read', () => {
  const home = mkdtempSync(join(tmpdir(), 'profiles-'));

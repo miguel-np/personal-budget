@@ -398,3 +398,31 @@ test('category evidence compares positive amounts without hiding zero or negativ
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   }
 });
+
+test('shows an observed zero for one period without presenting a comparison or export', async ({ page }) => {
+  const id = '1a8dd8a7-b559-45f2-a4a0-308b206c90f8';
+  await startChat(page, 'ollama');
+  await page.route('**/api/v1/assistant/chat', route => route.fulfill({ json: { data: {
+    provider: 'ollama', model: 'local-synthetic', answer: 'No hay evidencia suficiente para comparar.',
+    accountScope: { label: 'Cuenta sintética' }, answerEvidenceIds: [id],
+    evidence: {
+      currency: 'EUR', period: { startDate: '2026-12-01', endDate: '2026-12-14', temporalStatus: 'open' },
+      previousPeriod: { startDate: '2026-11-01', endDate: '2026-11-14', temporalStatus: 'ended' },
+      coverage: { nonTransferCount: 2, excludedTransferCount: 1, unconvertedCount: 0 },
+      previousCoverage: { nonTransferCount: 0, excludedTransferCount: 0, unconvertedCount: 0 },
+      metrics: [{ operation: 'trend', evidenceId: id, unavailable: ['previous-no-observations'],
+        observedTrendExpense: { period: 'current', expenseMinor: 0 } }],
+    },
+  } } }));
+  await page.getByRole('textbox', { name: 'Pregunta', exact: true }).fill(query);
+  await page.getByRole('checkbox', { name: /Análisis libre/ }).press('Space');
+  await page.getByRole('button', { name: 'Consultar en local' }).press('Enter');
+  const evidence = page.getByRole('region', { name: 'Evidencia financiera' });
+  await expect(evidence).toContainText('Comparación no disponible. El periodo anterior no tiene ingresos o gastos registrados.');
+  await expect(evidence).toContainText(/Gasto neto registrado en el periodo analizado: 0,00\s*€/u);
+  await expect(evidence).not.toContainText('Diferencia de gasto neto');
+  await expect(evidence).not.toContainText('Gasto neto registrado en el periodo anterior');
+  await expect(page.getByRole('button', { name: 'Ver evidencia: Comparación de gasto' })).toHaveCount(0);
+  await expect(page.getByText('Descargar o imprimir cifras citadas', { exact: true })).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
