@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { compareDebtRepaymentStrategies } from '@personal-budget/finance-core';
+import { compareDebtRepaymentStrategies, compareMortgageReviews } from '@personal-budget/finance-core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import {
@@ -8,6 +8,19 @@ import {
   StoredDebtSchema,
   updatePlanningData,
 } from './planning-store.js';
+
+function decimal(places: number) {
+  const pattern = places === 2 ? /^\d{1,9}(?:[.,]\d{1,2})?$/u : /^-?\d{1,2}(?:[.,]\d{1,3})?$/u;
+  return z.string().trim().regex(pattern).transform(value => {
+    const [whole, fraction = ''] = value.split(/[.,]/u);
+    return Number(whole + fraction.padEnd(places, '0'));
+  });
+}
+
+const reviewPoint = z.object({
+  referenceMonth: z.string().length(7), published: z.string().length(10), review: z.string().length(10),
+  euribor: decimal(3), nominal: decimal(3), spread: decimal(3), payment: decimal(2),
+}).strict().transform(({ payment, ...rest }) => ({ ...rest, paymentMinor: payment }));
 
 const DebtIdSchema = z.object({ id: z.string().uuid() }).strict();
 const DebtStatusSchema = z.object({ status: z.enum(['active', 'archived']) }).strict();
@@ -34,6 +47,14 @@ export async function registerDebtPlannerRoutes(
   dependencies: DebtPlannerRoutesDependencies,
 ): Promise<void> {
   const { dataDirectory, sanitizedErrorResponse } = dependencies;
+
+  app.post('/api/v1/planning/mortgage-reviews', async (request, reply) => {
+    const input = z.object({ first: reviewPoint, last: reviewPoint }).strict().safeParse(request.body);
+    const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Madrid' }).format(new Date());
+    const data = input.success && compareMortgageReviews(input.data.first, input.data.last, today);
+    if (!data) return reply.code(400).send({ error: 'Revisa las fechas, cuotas y tipos introducidos.' });
+    return { data };
+  });
 
   app.get('/api/v1/planning/debts', async (_request, reply) => {
     try {
