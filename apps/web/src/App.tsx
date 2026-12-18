@@ -1,3 +1,4 @@
+import { useRootTheme } from './use-root-theme.js';
 import { AssistantRoute } from './AssistantRoute.js';
 import { MovementFilters } from './MovementFilters.js';
 import { SummaryNavigation } from './SummaryNavigation.js';
@@ -301,22 +302,11 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
   const [route, setRoute] = useState(() => window.location.pathname.replace(/\/+$/, '') || '/');
   const previousRoute = useRef(route);
 
+  useRootTheme(appPreferences.theme);
   useEffect(() => {
     setFinanceLocale(appPreferences.locale);
     setFormattingRevision((value) => value + 1);
-    const root = document.documentElement;
-    root.lang = appPreferences.locale;
-    const preference = appPreferences.theme;
-    const media = window.matchMedia('(prefers-color-scheme: dark)');
-    const applyTheme = () => {
-      root.dataset.theme = preference === 'system' ? (media.matches ? 'dark' : 'light') : preference;
-    };
-    applyTheme();
-    if (preference === 'system') {
-      media.addEventListener('change', applyTheme);
-      return () => media.removeEventListener('change', applyTheme);
-    }
-    return undefined;
+    document.documentElement.lang = appPreferences.locale;
   }, [appPreferences]);
 
   useReportHistorySync(setRoute, setMode, setCustomStart, setCustomEnd);
