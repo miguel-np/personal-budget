@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type RefObject } from 'react';
-import { compareSpending, localToday, observedSpendingDates, rememberSpendingReturn, spendingMovementsLink, spendingPeriods, spendingReturnHref, spendingReturnMonth, type SpendingPeriod, type SpendingSummary } from './assistant-spending.js';
+import { compareSpending, localToday, observedSpendingDates, rememberSpendingReturn, sameSpendingAccounts, spendingMovementsLink, spendingPeriods, spendingReturnHref, spendingReturnMonth, type SpendingPeriod, type SpendingSummary } from './assistant-spending.js';
 import { AssistantBudgetTask } from './AssistantBudgetTask.js';
 import { AssistantGoalTask } from './AssistantGoalTask.js';
 import { AssistantRecurringTask } from './AssistantRecurringTask.js';
@@ -29,6 +29,14 @@ function signedMoney(value: number, currency: string): string {
   return (value > 0 ? '+' : '') + formatMoney(value, currency);
 }
 
+function sharesSpendingContext(current: SpendingSummary, previous: SpendingSummary, sameAccounts: boolean) {
+  return sameAccounts && current.currency === previous.currency && current.accountScope.label === previous.accountScope.label;
+}
+
+function periodMovements(period: SpendingPeriod, label: string, sameAccounts: boolean) {
+  return sameAccounts ? <dd className="assistant-spending-detail"><a href={spendingMovementsLink(period)}>{label}</a></dd> : null;
+}
+
 function SpendingEvidence({ result, headingRef, onOpenSettings }: {
   result: SpendingResult;
   headingRef: RefObject<HTMLHeadingElement | null>;
@@ -37,7 +45,8 @@ function SpendingEvidence({ result, headingRef, onOpenSettings }: {
   const { current, previous } = result;
   const comparison = compareSpending(current, previous);
   const title = comparison.state === 'unavailable' ? 'No se puede comparar el gasto' : 'Qué cambió en tu gasto';
-  const sameContext = current.currency === previous.currency && current.accountScope.label === previous.accountScope.label;
+  const sameAccounts = sameSpendingAccounts(current, previous);
+  const sameContext = sharesSpendingContext(current, previous, sameAccounts);
   const metrics = [
     { key: 'current', label: 'Mes elegido', period: current, link: 'Ver movimientos del mes elegido' },
     { key: 'previous', label: 'Mes anterior', period: previous, link: 'Ver movimientos del mes anterior' },
@@ -69,7 +78,7 @@ function SpendingEvidence({ result, headingRef, onOpenSettings }: {
                 : <dd className="assistant-spending-scope">Sin ingresos ni gastos registrados</dd>
             ) : null}
             {!sameContext ? <dd className="assistant-spending-scope">{period.accountScope.label} · {period.currency}</dd> : null}
-            <dd className="assistant-spending-detail"><a href={spendingMovementsLink(period)}>{link}</a></dd>
+            {periodMovements(period, link, sameAccounts)}
           </div>
         ))}
       </dl>

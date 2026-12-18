@@ -190,6 +190,7 @@ test('shows only verified recorded spending when the other month has no activity
     { current: null, prior: 26000, key: 'Mes anterior', amount: /^Gasto neto registrado: 260,00\s*€$/u },
     { current: 0, prior: null, key: 'Mes elegido', amount: /^Gasto neto registrado: 0,00\s*€$/u },
     { current: 26000, prior: null, otherScope: true },
+    { current: 26000, prior: null, noScope: true },
     { current: 26000, prior: null, otherCurrency: true },
     { current: 26000, prior: null, otherScope: true, unconverted: 1 },
     { current: 26000, prior: null, otherCurrency: true, unconverted: 1 },
@@ -211,7 +212,7 @@ test('shows only verified recorded spending when the other month has no activity
       startDate, endDate, currency: !isCurrent && scenario.otherCurrency ? 'USD' : 'EUR',
       expenseMinor: value ?? 0, transactionCount: value === null ? 0 : scenario.activity ?? 6,
       unconvertedTransactionCount: isCurrent ? scenario.unconverted ?? 0 : 0,
-      accountScope: { accountIds: [!isCurrent && scenario.otherScope ? 'different' : 'synthetic'], label: 'Cuentas sintéticas' },
+      accountScope: { accountIds: !isCurrent && scenario.noScope ? [] : [!isCurrent && scenario.otherScope ? 'different' : 'synthetic'], label: 'Cuentas sintéticas' },
       expensesByCategory: [],
     } } });
   });
@@ -245,6 +246,12 @@ test('shows only verified recorded spending when the other month has no activity
       await expect(empty).toHaveCount(0);
     }
     await expect(result.getByText('Categorías que más cambiaron', { exact: true })).toHaveCount(0);
+    await expect(result.getByRole('link', { name: /^Ver movimientos del mes/u })).toHaveCount(candidate.otherScope || candidate.noScope ? 0 : 2);
+    if (candidate.otherScope || candidate.noScope) {
+      const message = candidate.noScope ? 'No hay cuentas incluidas.' : 'Los periodos no usan las mismas cuentas.';
+      await expect(result.getByText(message, { exact: false })).toBeVisible();
+      await expect(result.locator('.assistant-financial-period')).toHaveCount(0);
+    }
     await expect(result.getByRole('link', { name: 'Revisar divisas y conversiones' })).toHaveCount(candidate.unconverted && !candidate.otherScope && !candidate.otherCurrency ? 1 : 0);
     expect(calls.sort()).toEqual(['GET:2027-02-01', 'GET:2027-03-01']);
   }

@@ -78,9 +78,9 @@ export function rememberSpendingReturn(month: string, today: string): void {
   window.history.replaceState(window.history.state, '', url);
 }
 
-function sameAccounts(current: SpendingSummary, previous: SpendingSummary) {
+export function sameSpendingAccounts(current: SpendingSummary, previous: SpendingSummary) {
   const priorIds = new Set(previous.accountScope.accountIds);
-  return current.accountScope.accountIds.length === priorIds.size
+  return priorIds.size > 0 && current.accountScope.accountIds.length === priorIds.size
     && current.accountScope.accountIds.every((id) => priorIds.has(id));
 }
 
@@ -114,7 +114,7 @@ export function compareSpending(current: SpendingSummary, previous: SpendingSumm
   if (!current.accountScope.accountIds.length || !previous.accountScope.accountIds.length) {
     return unavailable('No hay cuentas incluidas. Elige las cuentas del análisis y vuelve a comparar.');
   }
-  if (!sameAccounts(current, previous)) return unavailable('Los periodos no usan las mismas cuentas. Vuelve a comparar para aplicar el ámbito actual.');
+  if (!sameSpendingAccounts(current, previous)) return unavailable('Los periodos no usan las mismas cuentas. Vuelve a comparar para aplicar el ámbito actual.');
   if (current.currency !== previous.currency) return unavailable('Los periodos no usan la misma divisa. Vuelve a comparar para aplicar la divisa actual.');
   if (current.unconvertedTransactionCount || previous.unconvertedTransactionCount) {
     const counts = [current.unconvertedTransactionCount, previous.unconvertedTransactionCount];
