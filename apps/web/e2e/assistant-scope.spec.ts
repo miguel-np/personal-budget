@@ -191,9 +191,9 @@ test('keyboard opts into local analysis and reads deterministic evidence', async
         currency: 'EUR', period: { startDate: '2026-12-01', endDate: '2026-12-14', temporalStatus: 'open' },
         coverage: { nonTransferCount: 2, excludedTransferCount: 1, unconvertedCount: 0 },
         previousPeriod: { startDate: '2026-11-01', endDate: '2026-11-14', temporalStatus: 'ended' },
-        previousCoverage: { nonTransferCount: 0, excludedTransferCount: 3, unconvertedCount: 0 },
+        previousCoverage: { nonTransferCount: 1, excludedTransferCount: 3, unconvertedCount: 0 },
         metrics: [{ operation: 'spending', expenseMinor: 12500, evidenceId: spendingEvidence },
-          { operation: 'trend', unavailable: ['missing-comparison'], evidenceId: unavailableEvidence }],
+          { operation: 'trend', unavailable: ['previous-unclassified-inflow'], evidenceId: unavailableEvidence }],
       },
     } } });
   });
@@ -204,7 +204,7 @@ test('keyboard opts into local analysis and reads deterministic evidence', async
   await expect(evidence).toContainText('125');
   await expect(evidence).toContainText('Cuentas seleccionadas: Cuenta sintética secundaria');
   await expect(evidence).toContainText('3 traspasos excluidos');
-  await expect(evidence).toContainText('No hay cifras comparables del periodo anterior.');
+  await expect(evidence).toContainText('Hay entradas pendientes de clasificación en el periodo anterior.');
   await expect(evidence).not.toContainText('pendientes de conversión');
   await expect(page.getByRole('heading', { name: 'Explicación local' })).toBeFocused();
   const link = page.getByRole('button', { name: 'Ver evidencia: Gasto neto' });
@@ -241,7 +241,8 @@ test('keyboard opts into local analysis and reads deterministic evidence', async
   const movements = evidence.getByRole('link', { name: 'Revisar movimientos del periodo', exact: true });
   await expect(movements).toHaveAttribute('href', '/movements?startDate=2026-12-01&endDate=2026-12-14');
   await expect(movements).toHaveAccessibleDescription(/otra pestaña.*traspasos/u);
-  await expect(evidence.getByRole('link', { name: 'Revisar movimientos del periodo anterior', exact: true })).toHaveCount(0);
+  await expect(evidence.getByRole('link', { name: 'Revisar movimientos del periodo anterior', exact: true }))
+    .toHaveAttribute('href', '/movements?startDate=2026-11-01&endDate=2026-11-14');
   const [detail] = await Promise.all([page.waitForEvent('popup'), movements.press('Enter')]);
   await expect(detail.getByRole('heading', { name: 'Movimientos', exact: true })).toBeVisible();
   expect(new URL(detail.url()).pathname).toBe('/movements');
