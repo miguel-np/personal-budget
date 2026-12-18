@@ -28,6 +28,9 @@ describe('local assistant evidence CSV', () => {
     expect(report?.csv).toContain('"90071992547409,91";"EUR";"registrado"');
     expect(report?.csv).toContain('"-12,50";"EUR";"comparación"');
     expect(report?.csv).toContain('"Gasto neto del periodo analizado";"";"12,50";"EUR";"registrado"');
+    const notedRows = report?.csv.split('\n').filter(row => row.includes('No se ajusta por el número de días.'));
+    expect(notedRows).toHaveLength(1);
+    expect(notedRows?.[0]).toContain('"Diferencia de gasto neto"');
     expect(report?.csv).toContain('"2026-12-01";"2026-12-14";"Sí";"2";"0";"1";"2026-11-01";"2026-11-14";"No";"1";"0";"0";"Sin verificar"');
     expect(report?.csv).not.toContain(categories);
     expect(report?.csv).not.toContain(unavailable);
@@ -39,6 +42,8 @@ describe('local assistant evidence CSV', () => {
     expect(report?.csv).toContain('"\' =3+3";"0,00";"EUR";"registrado"');
     expect(report?.csv).not.toContain('2026-11-01');
     expect(report?.csv).not.toContain('marker-local-id');
+    expect(report?.csv).not.toContain('No se ajusta por el número de días.');
+    expect(buildCitedEvidencePrint(sample, [categories])?.body).not.toContain('No se ajusta por el número de días.');
   });
 
   it('builds a print view from the same values and escapes category names', () => {
@@ -50,6 +55,8 @@ describe('local assistant evidence CSV', () => {
     expect(printable?.body).toContain('Casa &lt;nuevo&gt; &amp; otros');
     expect(printable?.body).toContain('125,00 EUR');
     expect(printable?.body).toContain('-12,50 EUR');
+    expect(printable?.body).toContain('Diferencia de gasto neto<br><small>La diferencia compara los importes registrados. No se ajusta por el número de días.</small>');
+    expect(printable?.body.match(/No se ajusta por el número de días\./gu)).toHaveLength(1);
     expect(printable?.body).toContain('Periodo anterior');
     expect(printable?.body).toContain('Cobertura sin verificar');
     expect(printable?.body).not.toContain('Casa <nuevo>');
@@ -63,7 +70,9 @@ describe('local assistant evidence CSV', () => {
     expect(buildCitedEvidenceCsv(sample, ['spending', unavailable])).toBeNull();
     expect(buildCitedEvidenceCsv({ ...sample, currency: '===bad' }, [spending])).toBeNull();
     expect(buildCitedEvidenceCsv({ ...sample, coverage: { ...sample.coverage, nonTransferCount: -1 } }, [spending])).toBeNull();
-    expect(buildCitedEvidenceCsv({ ...sample, previousPeriod: sample.period }, [trend])).toBeNull();
+    const overlapping = { ...sample, previousPeriod: sample.period };
+    expect(buildCitedEvidenceCsv(overlapping, [trend])).toBeNull();
+    expect(buildCitedEvidencePrint(overlapping, [trend])).toBeNull();
     const withoutComparisonCoverage = { ...sample };
     delete withoutComparisonCoverage.previousCoverage;
     expect(buildCitedEvidenceCsv(withoutComparisonCoverage, [trend])).toBeNull();
