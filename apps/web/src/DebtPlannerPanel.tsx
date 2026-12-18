@@ -1,24 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
-import type { DebtCapitalizedFee, DebtRepaymentMonthlyRow, DebtRepaymentScenario, DebtStrategyComparison, Strategy } from './debt-planner-contract.js';
+import type { DebtRepaymentMonthlyRow, DebtRepaymentScenario, DebtStrategyComparison, Strategy } from './debt-planner-contract.js';
 import { amountInput, aprInput, money, parseAprBps, parseMinor } from './debt-planner-format.js';
 import { downloadTextFile, downloadXlsxFile } from './export-utils.js';
 import { buildDebtScheduleCsv, buildDebtScheduleWorkbook, debtScheduleFilename, type DebtScheduleExportFormat } from './debt-planner-export.js';
 import { DebtAprScheduleEditor, type DebtRateChangeDraft } from './DebtAprScheduleEditor.js';
 import { buildDebtFees, DebtFeeEditor, type DebtFeeDraft } from './DebtFeeEditor.js';
 import { DebtSimulationForm } from './DebtSimulationForm.js';
-interface DebtRecord {
-  id: string;
-  name: string;
-  currency: string;
-  balanceMinor: number;
-  annualAprBps: number;
-  rateChanges: { effectiveMonth: string; annualAprBps: number }[];
-  minimumPaymentMinor: number;
-  capitalizedFees: readonly DebtCapitalizedFee[];
-  status: 'active' | 'archived';
-  createdAt: string;
-  updatedAt: string;
-}
+import { DebtRecordList, type DebtRecord } from './DebtRecordList.js';
 interface ApiPayload<T> {
   data?: T;
   error?: { code?: string; message?: string };
@@ -111,48 +99,6 @@ function ScheduleTable({ rows, currency }: { rows: readonly DebtRepaymentMonthly
         </tbody>
       </table>
     </div>
-  );
-}
-
-interface DebtRecordListProps {
-  debts: readonly DebtRecord[];
-  activeCount: number;
-  loading: boolean;
-  busy: boolean;
-  onEdit: (debt: DebtRecord) => void;
-  onStatusChange: (debt: DebtRecord) => void;
-}
-
-function DebtRecordList({ debts, activeCount, loading, busy, onEdit, onStatusChange }: DebtRecordListProps) {
-  return (
-    <article className="panel debt-management-panel" aria-labelledby="debt-management-heading">
-      <div className="panel-heading">
-        <div><p className="eyebrow">OBLIGACIONES REGISTRADAS</p><h4 id="debt-management-heading">Tus deudas</h4></div>
-        <span className="date-badge">{activeCount} activas</span>
-      </div>
-      {loading ? <p className="muted-copy" role="status">Cargando deudas locales…</p> : null}
-      {!loading && debts.length === 0 ? (
-        <p className="muted-copy">Todavía no hay deudas registradas. Añade manualmente el saldo, el APR nominal y el pago mínimo indicados por tu entidad.</p>
-      ) : null}
-      <div className="debt-record-list">
-        {debts.map((debt) => (
-          <article className={'debt-record' + (debt.status === 'archived' ? ' is-archived' : '')} key={debt.id}>
-            <div className="debt-record-main">
-              <strong>{debt.name}</strong>
-              <span>{money(debt.balanceMinor, debt.currency)} · APR {aprInput(debt.annualAprBps)} % · Mínimo {money(debt.minimumPaymentMinor, debt.currency)}</span>
-              {debt.rateChanges.length > 0 ? <span>{debt.rateChanges.length} cambios programados de APR</span> : null}
-              {debt.status === 'archived' ? <span className="debt-archived-label">Archivada · excluida de las simulaciones</span> : null}
-            </div>
-            <div className="button-row debt-record-actions">
-              <button className="button secondary small" type="button" disabled={busy} onClick={() => onEdit(debt)}>Editar</button>
-              <button className="button small" type="button" disabled={busy} onClick={() => onStatusChange(debt)}>
-                {debt.status === 'active' ? 'Archivar' : 'Reactivar'}
-              </button>
-            </div>
-          </article>
-        ))}
-      </div>
-    </article>
   );
 }
 
@@ -390,6 +336,7 @@ export function DebtPlannerPanel({ currency }: { currency: string }) {
   }, []);
   const [reloadKey, setReloadKey] = useState(0);
   const { debts, loading, loadError } = useDebtRecords(reloadKey);
+  const recordsReady = !loading && !loadError;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -502,7 +449,7 @@ export function DebtPlannerPanel({ currency }: { currency: string }) {
 
   async function simulate(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (busy) return;
+    if (busy || !recordsReady) return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -589,12 +536,12 @@ export function DebtPlannerPanel({ currency }: { currency: string }) {
           <p className="section-context">Registra manualmente tus obligaciones y compara estrategias sin conectar prestamistas, ejecutar pagos ni modificar Actual Budget.</p>
         </div>
       </div>
-      {loadError ? <p className="form-alert error" role="alert">{loadError}</p> : null}
       {error ? <p className="form-alert error" role="alert">{error}</p> : null}
       {notice ? <p className="form-alert" role="status">{notice}</p> : null}
 
       <DebtRecordList
-        debts={debts} activeCount={activeDebts.length} loading={loading} busy={busy}
+        debts={debts} activeCount={activeDebts.length} loading={loading} loadError={loadError} busy={busy}
+        onRetry={() => setReloadKey((value) => value + 1)}
         onEdit={editDebt} onStatusChange={(debt) => { void changeStatus(debt); }}
       />
       <DebtEditorPanel
@@ -605,7 +552,7 @@ export function DebtPlannerPanel({ currency }: { currency: string }) {
         onSubmit={(event) => { void saveDebt(event); }} onCancel={resetForm}
       />
       <DebtSimulationForm
-        currencies={currencies} selectedCurrency={selectedCurrency} selectedDebts={selectedDebts}
+        currencies={recordsReady ? currencies : []} selectedCurrency={selectedCurrency} selectedDebts={recordsReady ? selectedDebts : []}
         monthlyExtra={monthlyExtra} startMonth={startMonth} horizonMonths={horizonMonths}
         hybridFirstDebtId={hybridFirstDebtId} busy={busy}
         onCurrencyChange={selectCurrency}

@@ -67,6 +67,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- El planificador distingue un fallo al consultar las deudas de una lista vacía y permite reintentar sin salir.
 - La preparación del anexo de movimientos se cancela al salir de Informes, cambiar el alcance o pulsar «Cancelar».
 - El plan público del Asistente no mueve el foco al terminar si ya estás usando otro control.
 - El flujo de caja pide recalcular al cambiar el horizonte antes de volver a simular y conserva el borrador del escenario.
