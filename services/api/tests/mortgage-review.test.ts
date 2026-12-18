@@ -15,8 +15,21 @@ it('compares supplied rates and payments independently without reading or storin
   expect((await post({ first, last })).json()).toEqual({ data: {
     paymentDeltaMinor: 11101, euriborDelta: 3842, nominalDelta: 3642, spreadDelta: -200,
   } });
+  const sameReference = { ...first, review: '2021-04-01', payment: '0' };
+  const unchanged = await post({ first, last: { ...sameReference, payment: first.payment } });
+  expect(unchanged.statusCode).toBe(200);
+  expect(unchanged.json()).toEqual({ data: {
+    paymentDeltaMinor: 0, euriborDelta: 0, nominalDelta: 0, spreadDelta: 0,
+  } });
+  const shared = await post({ first, last: sameReference });
+  expect(shared.statusCode).toBe(200);
+  expect(shared.json()).toEqual({ data: {
+    paymentDeltaMinor: -50009, euriborDelta: 0, nominalDelta: 0, spreadDelta: 0,
+  } });
+  const earlierReference = { ...first, referenceMonth: '2020-12', published: '2021-01-04', review: '2021-04-01' };
+  expect((await post({ first, last: earlierReference })).statusCode).toBe(200);
   for (const change of [{ published: '2023-01-31' }, { review: '2023-02-29' }, { spread: '' }, { euribor: '1.0001' },
-    { payment: '0' }, { payment: '1.004' }, { review: '2099-01-01' }, { account: 'private' }, first]) {
+    { payment: '' }, { payment: '-1' }, { payment: '1.004' }, { review: '2099-01-01' }, { account: 'private' }, first]) {
     expect((await post({ first, last: { ...last, ...change } })).statusCode).toBe(400);
   }
   expect((await post({ first: last, last: first })).statusCode).toBe(400);

@@ -44,8 +44,8 @@ export function MortgageReviews() {
 
   return <details className="panel income-scenario">
     <summary>Comparar dos revisiones hipotecarias</summary>
-    <p>Usa dos revisiones pasadas del mismo préstamo en euros, de la más antigua a la más reciente. Copia la media mensual del Euríbor a doce meses y la fecha de publicación de cada referencia.</p>
-    <p>Todos los datos son tuyos y se procesan en local sin guardarlos. La aplicación no consulta ni verifica la serie del Banco de España. Admite tres decimales en tipos y dos en cuotas.</p>
+    <p>Usa dos revisiones pasadas del mismo préstamo en euros, de la más antigua a la más reciente. Copia la media mensual del Euríbor a doce meses y la fecha de publicación de cada referencia. Si ambas revisiones usan la misma referencia, apúntala en las dos.</p>
+    <p>Todos los datos son tuyos y se procesan en local sin guardarlos. La aplicación no consulta ni verifica la serie del Banco de España. Admite tres decimales en tipos y dos en cuotas. Escribe 0 solo si la cuota observada fue cero.</p>
     <form onSubmit={submit} onChange={clear} onReset={clear} autoComplete="off">
       {['first', 'last'].map(key => <fieldset disabled={busy} className="form-grid" key={key}>
         <legend>{key === 'first' ? 'Revisión anterior' : 'Revisión posterior'}</legend>
