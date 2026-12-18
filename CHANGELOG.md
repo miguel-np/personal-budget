@@ -69,6 +69,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ### Corregido
 - Inteligencia financiera presenta una sola cabecera para acercar los filtros de hallazgos, especialmente en móvil.
+- La navegación móvil mantiene visible el enlace enfocado y su contorno al recorrer las secciones con teclado.
 - El balance del Resumen identifica los importes registrados, los periodos en curso y las cifras parciales por falta de conversión.
 - La cabecera de Revisión financiera deja más espacio a los controles del periodo en pantallas pequeñas.
 - En Patrimonio, el inventario y el consolidado se recuperan juntos sin volver a cargar los justificantes, y los justificantes se pueden reintentar por separado.
