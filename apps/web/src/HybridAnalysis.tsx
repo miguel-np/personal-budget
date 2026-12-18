@@ -112,6 +112,7 @@ export function HybridAnalysis({ model, noSavedAccounts, chatBusy }: { model: st
   const costNoticeId = useId();
   const scopeNoticeId = useId();
   const submitButton = useRef<HTMLButtonElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
   const [busy, setBusy] = useState(false);
   const active = useRef<{ controller: AbortController; publicSend: boolean } | null>(null);
@@ -220,7 +221,8 @@ export function HybridAnalysis({ model, noSavedAccounts, chatBusy }: { model: st
     } finally {
       if (active.current?.controller === controller) {
         active.current = null;
-        if (!plan || document.activeElement === document.body) restoreFocus.current = true;
+        const focused = document.activeElement;
+        restoreFocus.current = focused === document.body || focused === submitButton.current || focused === cancelButton.current;
         setBusy(false);
       }
     }
@@ -272,7 +274,7 @@ export function HybridAnalysis({ model, noSavedAccounts, chatBusy }: { model: st
         <button type="button" className="button secondary" onClick={useLocalTemplate}>Usar una plantilla local</button>
       </div>}
     </fieldset>
-    {busy && <button type="button" className="button" onClick={cancel}>Cancelar operación</button>}
+    {busy && <button ref={cancelButton} type="button" className="button" onClick={cancel}>Cancelar operación</button>}
     <p role="status">{busy ? 'Operación en curso.' : notice}</p>
     {error && <p role="alert">{error}</p>}
     {result && <AnalysisEvidence evidence={result.evidence} scope={result.accountScope.label} />}
