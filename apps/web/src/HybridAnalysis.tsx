@@ -23,6 +23,19 @@ function calculationPeriods(month: string, today: string, plan?: Recipe, review?
   return { ...periods, current: { ...periods.current, endDate: today } };
 }
 
+function CalculationMonthField({ month, max, invalid, onChange }: {
+  month: string; max: string; invalid: boolean; onChange: (month: string) => void;
+}) {
+  const hint = useId();
+  return <>
+    <label>Mes de cálculo local
+      <input type="month" value={month} max={max} required aria-invalid={invalid} aria-describedby={hint}
+        onChange={event => onChange(event.target.value)} />
+    </label>
+    <p id={hint} className="section-footnote" role="status">{invalid ? 'Elige el mes actual o uno anterior.' : ''}</p>
+  </>;
+}
+
 export function HybridAnalysis({ model }: { model: string }) {
   const [goal, setGoal] = useState('spending');
   const [month, setMonth] = useState(localToday().slice(0, 7));
@@ -149,10 +162,9 @@ export function HybridAnalysis({ model }: { model: string }) {
       {plan && <>
         <p>Operaciones propuestas por OpenAI</p>
         <ul>{plan.operations.map(id => <li key={id}>{labels[id]}</li>)}</ul>
-        <label>Mes de cálculo local<input type="month" value={month} max={today.slice(0, 7)}
-          onChange={event => {
-            setMonth(event.target.value); setLocalPreview(undefined); setResult(undefined); setError(''); setNotice('');
-          }} /></label>
+        <CalculationMonthField month={month} max={today.slice(0, 7)} invalid={!periods} onChange={value => {
+          setMonth(value); setLocalPreview(undefined); setResult(undefined); setError(''); setNotice('');
+        }} />
         {localPreview && periods && <dl className="assistant-scope-preview" aria-label="Alcance del cálculo local">
           <dt>Cuentas del análisis</dt><dd>{localPreview.accountScope.mode === 'all'
             ? localPreview.accountScope.label : 'Cuentas seleccionadas: ' + localPreview.accountScope.accountNames.length}</dd>
