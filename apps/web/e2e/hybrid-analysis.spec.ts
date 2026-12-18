@@ -78,9 +78,12 @@ test('confirms public planning and local calculation separately at 320px', async
   await expect(month).toHaveAccessibleDescription('');
   await expect(page.getByRole('button', { name: 'Confirmar y calcular en local' })).toHaveCount(0);
   await review.press('Enter');
-  await page.getByRole('button', { name: 'Confirmar y calcular en local' }).press('Enter');
+  const confirmLocal = page.getByRole('button', { name: 'Confirmar y calcular en local' });
+  await expect(confirmLocal).toBeFocused();
+  await page.keyboard.press('Enter');
   const evidence = page.getByRole('region', { name: 'Evidencia financiera' });
   await expect(evidence).toContainText('Cuenta sintética A');
+  await expect(review).toBeFocused();
   await expect(evidence).toContainText('Gasto neto del periodo analizado');
   await expect(evidence).toContainText(/225,00\s*€/u);
   await expect(evidence).toContainText('Gasto neto del periodo anterior');
@@ -154,6 +157,34 @@ test('cancellation and failed sends require a new explicit review before any res
   await expect(send).toHaveCount(0);
   expect(calls).toEqual([false, false, true, false, true, false, true, false]);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('keeps focus where the user moved it while reviewing the local scope', async ({ page }) => {
+  const plan = { version: 1, operations: ['spending'] };
+  const accountScope = { mode: 'all', label: 'Todas las cuentas', accountNames: [], accountIds: [] };
+  let release = () => {};
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/v1/assistant/plan', async route => {
+    const body = route.request().postDataJSON();
+    await route.fulfill({ json: body.confirmed ? { plan } : { preview: { model, input: 'Public example' }, confirmationId } });
+  });
+  await page.route('**/api/v1/assistant/apply-plan', async route => {
+    await wait;
+    await route.fulfill({ json: { localPreview: { accountScope, currency: 'EUR', revision: 'a'.repeat(64) } } });
+  });
+  await openHybrid(page);
+  await page.getByRole('button', { name: 'Ver contenido antes de enviar' }).press('Enter');
+  await page.getByRole('button', { name: 'Confirmar y enviar a OpenAI' }).press('Enter');
+  const review = page.getByRole('button', { name: 'Revisar cuentas y fechas' });
+  await review.press('Enter');
+  try {
+    await expect(page.getByRole('button', { name: 'Cancelar operación' })).toBeVisible();
+    const question = page.getByRole('textbox', { name: 'Pregunta', exact: true });
+    await question.focus();
+    release();
+    await expect(page.getByRole('button', { name: 'Confirmar y calcular en local' })).toBeVisible();
+    await expect(question).toBeFocused();
+  } finally { release(); }
 });
 
 for (const { name, goal, endDay, hasTrend, rollover } of [

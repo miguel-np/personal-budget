@@ -125,7 +125,7 @@ export function HybridAnalysis({ model }: { model: string }) {
     } finally {
       if (active.current?.controller === controller) {
         active.current = null;
-        if (!plan) restoreFocus.current = true;
+        if (!plan || document.activeElement === document.body) restoreFocus.current = true;
         setBusy(false);
       }
     }
