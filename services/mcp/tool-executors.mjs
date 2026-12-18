@@ -46,8 +46,19 @@ async function api(path, options = {}) {
 const q=(p,params)=>'/api/v1/'+p+'?'+new URLSearchParams(params);
 async function sum(a,b){period(a,b);const r=await api(q('reports/summary',{startDate:a,endDate:b}));if(!r.data||typeof r.data.expenseMinor!=='number')throw Error('Invalid summary.');return r.data;}
 async function rows(a,b,uncat=false){period(a,b);const p={startDate:a,endDate:b,limit:'200',offset:'0',sortBy:'date',order:'asc'};if(uncat)p.uncategorized='true';const r=await api(q('transactions',p));if(!Array.isArray(r.data))throw Error('Invalid transactions.');return r.data;}
+// A totals permission must never inherit new fields from the richer reports API.
+function totals(summary) {
+ const { startDate, endDate, currency, incomeMinor, expenseMinor, savingsMinor, transactionCount } = summary;
+ if (![incomeMinor, expenseMinor, savingsMinor].every(Number.isSafeInteger) ||
+     typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)) throw Error('Invalid summary.');
+ period(startDate, endDate);
+ return { startDate, endDate, currency, incomeMinor, expenseMinor, savingsMinor,
+  transactionCount: Number.isSafeInteger(transactionCount) ? transactionCount : null,
+  warningCount: Array.isArray(summary.warnings) ? summary.warnings.length : null };
+}
+
 async function invokeMonthlySummary(args) {
- return sum(args.startDate, args.endDate);
+ return totals(await sum(args.startDate, args.endDate));
 }
 
 async function invokeSpendingByCategory(args) {
@@ -56,8 +67,11 @@ async function invokeSpendingByCategory(args) {
   currency: summary.currency,
   startDate: summary.startDate,
   endDate: summary.endDate,
-  expensesByCategory: summary.expensesByCategory,
-  warnings: summary.warnings
+  expensesByCategory: summary.expensesByCategory.map(({ categoryName, amountMinor, transactionCount }) => {
+   if ((categoryName !== null && typeof categoryName !== 'string') || !Number.isSafeInteger(amountMinor)) throw Error('Invalid category.');
+   return { categoryName, amountMinor, transactionCount: Number.isSafeInteger(transactionCount) ? transactionCount : null };
+  }),
+  warningCount: Array.isArray(summary.warnings) ? summary.warnings.length : null
  };
 }
 
@@ -66,10 +80,11 @@ async function invokePeriodComparison(args) {
   sum(args.currentStartDate, args.currentEndDate),
   sum(args.previousStartDate, args.previousEndDate)
  ]);
+ if (current.currency !== previous.currency) throw Error('Incompatible currencies.');
  return {
   currency: current.currency,
-  current,
-  previous,
+  current: totals(current),
+  previous: totals(previous),
   delta: {
    incomeMinor: current.incomeMinor - previous.incomeMinor,
    expenseMinor: current.expenseMinor - previous.expenseMinor,

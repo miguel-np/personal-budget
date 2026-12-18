@@ -69,3 +69,9 @@ El asistente Ollama integrado en la aplicación sigue sin herramientas. Estas ca
 4. Usa `npm run mcp:clients -- status` para consultar la validez de la configuración, permisos, presencia reciente (tres segundos) y última llamada del perfil. Usa `npm run mcp:clients -- revoke escritorio` para invalidar el lanzamiento y desconectar los procesos en aproximadamente un segundo. Reconfigurar también invalida los comandos anteriores. Sustituye el comando del cliente para reconectar.
 
 El modo gestionado usa el perfil en lugar de la lista del entorno. Guarda permisos y última actividad en `~/.personal-budget/mcp-clients`, sin argumentos ni respuestas. Usa un perfil por proceso, pues sesiones simultáneas comparten el indicador de actividad. El alias identifica una configuración, no autentica procesos del mismo usuario. Quien pueda ejecutar programas locales también puede iniciar el servidor clásico, editar perfiles o consultar directamente la API. Revocar no recupera datos entregados.
+
+### Revisar permisos antes de conectar
+
+Ejecuta `npm run mcp:clients -- preview get_net_worth_summary,get_budget_alerts` para revisar las herramientas solicitadas y los prompts efectivos sin conceder permisos ni consultar datos. El asistente de configuración incluye esta vista antes de confirmar. En este ejemplo aparece `wealth_review`. Para `budget_coaching` faltarían dos permisos.
+
+Los resúmenes mensuales y las comparaciones de periodos solo exponen fechas, moneda, ingresos, gastos, ahorro, número de movimientos y recuento de avisos. El campo `warningCount` sustituye al texto libre de los avisos y vale null si no se conoce. Revisa las advertencias en la aplicación antes de interpretar una cifra. El desglose por categoría exige su propio permiso y omite identificadores internos.

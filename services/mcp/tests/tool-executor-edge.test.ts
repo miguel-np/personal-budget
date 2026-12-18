@@ -184,3 +184,18 @@ describe('MCP API response boundaries', () => {
     await expect(invoke('project_cash_flow', {})).rejects.toThrow('Invalid cash-flow projection response.');
   });
 });
+
+it('does not grant categories, accounts or arbitrary future fields via totals', async () => {
+ const data = { startDate:'2026-01-01', endDate:'2026-01-31', currency:'EUR', incomeMinor:20, expenseMinor:10,
+  savingsMinor:10, accountScope:{accountIds:['private']}, warnings:['private'], extension:'private',
+  expensesByCategory:[{categoryName:'Food',amountMinor:10,categoryId:'private',note:'private'}] };
+ vi.stubGlobal('fetch', vi.fn(async () => apiResponse(data)));
+ const month = await invoke('get_monthly_summary',{month:'2026-01'});
+ const periods = await invoke('compare_periods',{currentStartDate:data.startDate,currentEndDate:data.endDate,
+  previousStartDate:'2025-12-01',previousEndDate:'2025-12-31'});
+ expect(JSON.stringify([month,periods])).not.toMatch(/private|Food/);
+ expect(month).toMatchObject({incomeMinor:20,warningCount:1});
+ const categories = await invoke('get_spending_by_category',{startDate:data.startDate,endDate:data.endDate});
+ expect(JSON.stringify(categories)).not.toContain('private');
+ expect(categories).toMatchObject({expensesByCategory:[{categoryName:'Food',amountMinor:10}]});
+});
