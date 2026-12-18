@@ -72,18 +72,18 @@ La ejecución admite una operación a la vez. Si una lectura o inferencia falla,
 
 ### Comparación aislada con Presidio
 
-Se mantienen las reglas TypeScript y el bloqueo por origen. Para repetir la parte TypeScript, ejecutar `npx vitest run services/api/tests/private-analysis.test.ts`. En Linux x86-64, Python 3.12.14, Presidio Analyzer 2.2.360 y spaCy 3.8.21, con los modelos es_core_news_sm y en_core_web_sm 3.8.0, se obtuvo este resultado. Se considera detección cualquier coincidencia en la frase, sin evaluar la exactitud de la etiqueta.
+Se mantienen las reglas TypeScript y el bloqueo por origen. Para repetir la parte TypeScript, ejecutar `npx vitest run services/api/tests/private-analysis.test.ts`. En Linux x86-64, Python 3.12.14, Presidio Analyzer 2.2.360 y spaCy 3.8.21, con los modelos es_core_news_sm y en_core_web_sm 3.8.0, se obtuvo este resultado. La tabla cuenta frases en las que las reglas TypeScript devolvieron una denegación o Presidio devolvió alguna coincidencia. Son señales distintas; no se comprueba si la coincidencia cubre el fragmento sensible ni si le asigna el tipo correcto.
 
-| Casos sintéticos | Política TypeScript | Presidio local |
+| Frases sintéticas agrupadas por contenido esperado | Frases denegadas por TypeScript | Frases con alguna coincidencia de Presidio |
 | --- | --- | --- |
 | IBAN, DNI, NIE | 3 de 3 | 3 de 3 |
 | Contraseña | 1 de 1 | 0 de 1 |
 | Persona y empresa | 0 de 2 | 2 de 2 |
-| Controles públicos bloqueados por error | 0 de 2 | 0 de 2 |
+| Controles públicos | 0 de 2 | 0 de 2 |
 
-El proceso Python tardó aproximadamente 1,50 s en cargar y 56 ms de media por lote de ocho frases en diez pasadas, con 203 MiB de memoria residente máxima. Son observaciones de una ejecución aislada. Una coincidencia parcial no garantiza eliminación del dato. No se propone desplegar un servicio ni añadir dependencias. El fallo con una contraseña impide sustituir el control de secretos. [Presidio](https://github.com/microsoft/presidio), spaCy y el modelo inglés indican licencia MIT. El [modelo español](https://spacy.io/models/es#es_core_news_sm) indica GPL 3.0. Antes de distribuir modelos habría que revisar licencias, fijar versiones, actualizar los modelos junto al motor y repetir las mediciones. Cualquier fallo de un control obligatorio debe bloquear el envío.
+El proceso Python tardó aproximadamente 1,50 s en cargar y 56 ms de media por lote de ocho frases en diez pasadas, con 203 MiB de memoria residente máxima. Son observaciones de una ejecución aislada. Una coincidencia parcial no garantiza eliminación del dato. No se propone desplegar un servicio ni añadir dependencias. La frase con una contraseña no produjo ninguna coincidencia de Presidio; este resultado no respalda sustituir el control de secretos. [Presidio](https://github.com/microsoft/presidio), spaCy y el modelo inglés indican licencia MIT. El [modelo español](https://github.com/explosion/spacy-models/releases/tag/es_core_news_sm-3.8.0) indica GPL 3.0. Antes de distribuir modelos habría que revisar licencias, fijar versiones, actualizar los modelos junto al motor y repetir las mediciones. Cualquier fallo de un control obligatorio debe bloquear el envío.
 
-Para reproducir el ensayo en un entorno temporal independiente, instalar las versiones anteriores y los dos paquetes oficiales de modelos, desconectar la red y ejecutar el siguiente programa. No carga datos del presupuesto. Imprime detecciones en orden, segundos de arranque y por lote, y RSS máximo en KiB en Linux.
+Para reproducir el ensayo en un entorno temporal independiente, instalar las versiones anteriores y los dos paquetes oficiales de modelos, desconectar la red y ejecutar el siguiente programa. No carga datos del presupuesto. Imprime si hubo alguna coincidencia en cada frase, segundos de arranque y por lote, y RSS máximo en KiB en Linux.
 
 ```python
 from time import perf_counter
