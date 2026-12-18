@@ -1,0 +1,75 @@
+import { useState } from 'react';
+
+const countries = { ES: 'España', FR: 'Francia', PT: 'Portugal' };
+type Country = keyof typeof countries;
+type Row = {
+  country: Country; status: string; value: number | null; latest?: string | null;
+  revision?: string; downloadedAt?: string;
+};
+type Result = { comparable: boolean; rows: Row[]; month: string };
+
+export function ReportHicp() {
+  const [selected, setSelected] = useState<Country[]>([]);
+  const [month, setMonth] = useState('');
+  const [result, setResult] = useState<Result | null>(null);
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  function clear() {
+    setFailed(false);
+    setResult(null);
+  }
+
+  async function compare() {
+    clear();
+    setPending(true);
+    try {
+      const response = await fetch('/api/v1/reports/hicp', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ month, countries: selected, confirmed: true }),
+      });
+      if (!response.ok) throw new Error();
+      const { data } = await response.json() as { data: Result };
+      setResult(data);
+    } catch { setFailed(true); }
+    finally { setPending(false); }
+  }
+
+  return <details className="panel">
+    <summary>Comparar precios entre países con Eurostat</summary>
+    <p>El IPCA (HICP) mide la variación interanual de precios en cada país. No compara niveles de precios ni sustituye al IPC nacional.</p>
+    <fieldset disabled={pending}>
+      <legend>Elige al menos dos países</legend>
+      {(Object.keys(countries) as Country[]).map(code => <label key={code}>
+        <input type="checkbox" checked={selected.includes(code)} onChange={event => {
+          clear();
+          setSelected(event.target.checked ? [...selected, code] : selected.filter(item => item !== code));
+        }} /> {countries[code]}
+      </label>)}
+      <label className="field-label">Mes histórico de 2023 a 2025
+        <input type="month" min="2023-01" max="2025-12" value={month}
+          onChange={event => { clear(); setMonth(event.target.value); }} />
+      </label>
+      <p>Solo se solicitan a Eurostat las series públicas de los países elegidos para 2023–2025. No se envían importes ni categorías.</p>
+      <button type="button" className="button secondary" onClick={compare}
+        disabled={selected.length < 2 || !/^202[345]-(0[1-9]|1[0-2])$/u.test(month)}>Autorizar esta consulta a Eurostat</button>
+    </fieldset>
+    <div role="status">
+      {pending && 'Consultando Eurostat…'}
+      {failed && 'Consulta no disponible.'}
+      {result && <>
+        <h3>IPCA general · {result.month} · variación anual (%)</h3>
+        {!result.comparable && <p>Sin comparación conjunta. Faltan datos válidos para el mismo mes.</p>}
+        <ul>{result.rows.map(row => <li key={row.country}>
+          <strong>{countries[row.country]}</strong> {row.value === null
+            ? row.status === 'stale' ? 'Copia obsoleta' : 'Sin dato comparable'
+            : row.value.toLocaleString('es-ES') + ' %'}
+          {row.revision === 'provisional' && ' (provisional)'}
+          {row.revision === 'revised' && ' (revisado)'}
+          {row.downloadedAt && <p>Último mes utilizable de la ventana · {row.latest ?? 'ninguno'}. Descarga · {row.downloadedAt.slice(0, 10)} UTC.</p>}
+        </li>)}</ul>
+        <a href="https://ec.europa.eu/eurostat/databrowser/view/prc_hicp_manr/default/table" rel="noreferrer">Eurostat · prc_hicp_manr · M · RCH_A · CP00</a>
+      </>}
+    </div>
+  </details>;
+}

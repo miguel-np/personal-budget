@@ -8,9 +8,9 @@ export interface EconomicSeries {
   readonly officialTableUrl: string;
   readonly methodologyUrl: string;
   readonly dimensions: Readonly<Record<string, string>>;
-  readonly unit: 'index';
+  readonly unit: 'index' | 'annual-percent';
   readonly frequency: 'monthly';
-  readonly indexBase: number;
+  readonly indexBase: number | null;
   readonly adjustment: string | null;
   readonly attribution: string;
   readonly reuseTermsUrl: string;
