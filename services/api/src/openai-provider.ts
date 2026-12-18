@@ -14,7 +14,19 @@ interface OpenAiResponsesPayload {
 
 const MAX_RESPONSE_BYTES = 256 * 1024;
 const UNVERIFIED_CAPABILITY_SUPPORT = Object.freeze({ streaming: 'unverified' as const, structuredOutput: 'unverified' as const, toolCalling: 'unverified' as const });
-const OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses';
+export const OPENAI_RESPONSES_URL = 'https://api.openai.com/v1/responses';
+
+export function openAiResponsesBody(request: ProviderGenerationRequest, input: string) {
+  return {
+    model: request.model,
+    ...(request.options ? { reasoning: { effort: request.options.effort } } : {}),
+    instructions: request.instructions,
+    input,
+    max_output_tokens: request.maxOutputTokens,
+    stream: false,
+    store: false,
+  };
+}
 
 function outputText(payload: OpenAiResponsesPayload): string {
   return (payload.output ?? [])
@@ -164,15 +176,7 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
         },
         redirect: 'error',
         signal,
-        body: JSON.stringify({
-          model: request.model,
-          ...(request.options ? { reasoning: { effort: request.options.effort } } : {}),
-          instructions: request.instructions,
-          input,
-          max_output_tokens: request.maxOutputTokens,
-          stream: false,
-          store: false,
-        }),
+        body: JSON.stringify(openAiResponsesBody(request, input)),
       });
     } catch {
       if (signal.aborted && callerSignal?.aborted) throw new AiProviderCancelledError();

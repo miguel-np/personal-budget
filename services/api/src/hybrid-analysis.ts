@@ -6,6 +6,8 @@ import { AiProviderUnavailableError, type ProviderGenerationRequest } from './ai
 import { AnalysisScopeChangedError, planInstructions, previewAnalysis, runAnalysis } from './analysis-runtime.js';
 import { planSchema } from './analysis-tools.js';
 import { prepareRemoteInput } from './remote-ai.js';
+import { OPENAI_RESPONSES_URL, openAiResponsesBody } from './openai-provider.js';
+import { createHybridPlanConfirmations } from './hybrid-plan-confirmations.js';
 
 const goals = {
   spending: 'Prepare a generic spending analysis.',
@@ -15,6 +17,10 @@ const goals = {
 const publicSelection = z.strictObject({
   provider: z.literal('openai'), model: z.string().min(1).max(128), goal: z.enum(['spending', 'trend', 'reduce-spending-10']),
 });
+const publicExecution = z.discriminatedUnion('confirmed', [
+  publicSelection.extend({ confirmed: z.literal(false) }),
+  publicSelection.extend({ confirmed: z.literal(true), confirmationId: z.uuid().optional() }),
+]);
 const recipe = planSchema.extend({ version: z.literal(1) });
 const date = z.string().refine(isIsoDate);
 const localFields = {
@@ -47,8 +53,9 @@ function validRecipe(text: string, goal: keyof typeof goals) {
 }
 
 export function registerHybrid(app: FastifyInstance, deps: AssistantRoutesDependencies) {
+  const confirmations = createHybridPlanConfirmations();
   app.post('/api/v1/assistant/plan', async (request, reply) => {
-    const selection = publicSelection.extend({ confirmed: z.boolean() }).parse(request.body);
+    const selection = publicExecution.parse(request.body);
     const provider = deps.aiProviderRegistry.getForTask('public-assistant', selection.provider);
     const message = proposal(selection);
     const signal = AbortSignal.timeout(45_000);
@@ -58,11 +65,16 @@ export function registerHybrid(app: FastifyInstance, deps: AssistantRoutesDepend
     const status = await provider.status(combined);
     if (!status.configured || !status.models.some(m => m.id === message.model &&
       (m.status === 'configured' || m.status === 'available'))) return reply.code(400).send({});
-    const input = prepareRemoteInput(message, deps.config.aiMaxContextChars);
-    if (!selection.confirmed) return { preview: {
-      model: message.model, instructions: message.instructions, input, max_output_tokens: message.maxOutputTokens,
-      stream: false, store: false,
-    } };
+    const preview = openAiResponsesBody(message, prepareRemoteInput(message, deps.config.aiMaxContextChars));
+    const binding = ['hybrid-plan-preview-v1', selection.provider, selection.goal, message.purpose, OPENAI_RESPONSES_URL, preview];
+    if (!selection.confirmed) {
+      const confirmationId = confirmations.issue(binding);
+      if (!confirmationId) return reply.code(503).send({ error: { code: 'PLAN_PREVIEW_CAPACITY' } });
+      return reply.header('cache-control', 'no-store').send({ preview, confirmationId });
+    }
+    if (!confirmations.consume(selection.confirmationId, binding)) {
+      return reply.code(409).send({ error: { code: 'PLAN_PREVIEW_REQUIRED' } });
+    }
     const admission = deps.reserveRemoteRequest();
     if (!admission.allowed) return reply.code(429).send({});
     try {
