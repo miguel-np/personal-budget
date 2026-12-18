@@ -25,6 +25,8 @@ Puedes volver a abrir el asistente desde **Configuración → Revisar configurac
 
 ### 1. Resumen: entiende el periodo
 
+El balance muestra la diferencia entre ingresos y gastos registrados de las cuentas y fechas seleccionadas, no un saldo bancario. Si la fecha actual está dentro del intervalo, se indica **Periodo en curso**. Cuando faltan conversiones, los importes son parciales y la tasa de ahorro, si aparece, usa solo las cifras incluidas.
+
 Abre **Resumen**. Comprueba el intervalo de fechas, las cuentas incluidas y la divisa. Revisa ingresos, gastos, ahorro neto y distribución por categorías. Si los periodos no son comparables, el Resumen conserva los datos actuales y explica por qué no muestra el cambio.
 
 Si un total no coincide con tus expectativas, comprueba primero:
