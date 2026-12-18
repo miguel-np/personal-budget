@@ -136,3 +136,44 @@ test('cash-flow projection separates actual movements, commitments and unsaved s
   expect(state.transactionWrites).toBe(0);
   expect(state.commitCount).toBe(0);
 });
+
+test('does not present a projection returned in a different currency from the amount sent', async ({ page, request }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const reserves: number[] = [];
+  let responseCurrency = 'USD';
+  await page.route('**/api/v1/cash-flow/project', async route => {
+    const body = route.request().postDataJSON() as { reserveMinor: number };
+    reserves.push(body.reserveMinor);
+    const date = '2027-01-03';
+    await route.fulfill({ json: { data: {
+      asOfDate: date, endDate: date, currency: responseCurrency, unknownOpeningAccounts: [],
+      actualEvents: [], manualEvents: [], scenarioEvents: [], duplicateCommitmentIds: [], possibleDuplicateCommitments: [],
+      notes: [], projection: { openingBalanceMinor: 77700, endingBalanceMinor: 77700, minimumProjectedBalanceMinor: 77700,
+        reserveMinor: body.reserveMinor, totalInflowMinor: 0, totalOutflowMinor: 0, netChangeMinor: 0,
+        warnings: [], assumptions: [], timeline: [], sourceTotals: {} },
+    } } });
+  });
+  await page.goto('/planning');
+  const panel = page.locator('#planning-cash-flow');
+  const reserve = panel.getByLabel('Reserva mínima opcional (EUR)');
+  const calculate = panel.getByRole('button', { name: 'Calcular flujo de caja' });
+  await reserve.fill('100');
+  await calculate.press('Enter');
+  await expect(panel.getByRole('alert')).toContainText('La proyección llegó en una divisa distinta a la del formulario.');
+  await expect(panel.getByText('Saldo final proyectado')).toHaveCount(0);
+  await expect(panel).not.toContainText('777,00');
+  await expect(reserve).toHaveValue('');
+  expect(reserves).toEqual([10000]);
+
+  responseCurrency = 'EUR';
+  await reserve.fill('80');
+  await calculate.press('Enter');
+  await expect(panel.getByText('Saldo final proyectado')).toBeVisible();
+  await expect(panel.locator('.cash-flow-result-header')).toContainText('EUR');
+  await expect(panel.getByText('Saldo final proyectado').locator('+ strong')).toHaveText(/777,00\s*€/u);
+  expect(reserves).toEqual([10000, 8000]);
+  const state = await (await request.get(fixtureApi + '/__test__/state')).json();
+  expect(state.transactionWrites).toBe(0);
+  expect(state.commitCount).toBe(0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
