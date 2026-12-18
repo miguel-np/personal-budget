@@ -11,12 +11,13 @@ interface Recipe { version: 1; operations: (keyof typeof labels)[] }
 interface Scope { label: string; mode: 'all' | 'selected'; accountNames: string[]; accountIds: string[] }
 interface LocalPreview { accountScope: Scope; currency: string; revision: string }
 interface Result { evidence: Evidence; accountScope: Scope }
-interface Reply { preview?: object; plan?: Recipe; localPreview?: LocalPreview; data?: Result }
+interface PublicPreview { body: string; confirmationId: string }
+interface Reply { preview?: object; confirmationId?: string; plan?: Recipe; localPreview?: LocalPreview; data?: Result }
 
 export function HybridAnalysis({ model }: { model: string }) {
   const [goal, setGoal] = useState('spending');
   const [month, setMonth] = useState(localToday().slice(0, 7));
-  const [preview, setPreview] = useState('');
+  const [preview, setPreview] = useState<PublicPreview>();
   const [plan, setPlan] = useState<Recipe>();
   const [localPreview, setLocalPreview] = useState<LocalPreview>();
   const [result, setResult] = useState<Result>();
@@ -42,11 +43,14 @@ export function HybridAnalysis({ model }: { model: string }) {
       plan, confirmed: Boolean(localPreview), ...periods.current,
       ...(localPreview ? { revision: localPreview.revision } : {}),
       previousStartDate: periods.previous.startDate, previousEndDate: periods.previous.endDate,
-    } : { provider: 'openai', model, goal, confirmed: publicSend };
+    } : { provider: 'openai', model, goal, confirmed: publicSend,
+      ...(preview ? { confirmationId: preview.confirmationId } : {}) };
   }
 
   function applyReply(payload: Reply, acceptPreview: boolean) {
-    if (acceptPreview && payload.preview) setPreview(JSON.stringify(payload.preview, null, 2));
+    if (acceptPreview && payload.preview && typeof payload.confirmationId === 'string') {
+      setPreview({ body: JSON.stringify(payload.preview, null, 2), confirmationId: payload.confirmationId });
+    }
     if (payload.plan) setPlan(payload.plan);
     if (payload.localPreview) setLocalPreview(payload.localPreview);
     if (payload.data) {
@@ -56,12 +60,26 @@ export function HybridAnalysis({ model }: { model: string }) {
     }
   }
 
+  function handleConflict(publicSend: boolean) {
+    if (publicSend) {
+      setError('Esta vista previa ya no es válida. Revisa de nuevo el contenido antes de enviarlo.');
+      return true;
+    }
+    if (plan) {
+      setLocalPreview(undefined);
+      setResult(undefined);
+      setError('Las cuentas o la divisa han cambiado. Revisa de nuevo el alcance antes de calcular.');
+      return true;
+    }
+    return false;
+  }
+
   async function submit() {
     if (active.current || (plan && !periods)) return;
     const controller = new AbortController();
     const publicSend = showPublicPreview;
     active.current = { controller, publicSend };
-    if (publicSend) setPreview('');
+    if (publicSend) setPreview(undefined);
     setBusy(true);
     setError('');
     setNotice('');
@@ -70,11 +88,8 @@ export function HybridAnalysis({ model }: { model: string }) {
         method: 'POST', headers: { 'content-type': 'application/json' },
         body: JSON.stringify(requestBody(publicSend)), signal: controller.signal,
       });
-      if (response.status === 409 && plan && !controller.signal.aborted) {
-        setLocalPreview(undefined);
-        setResult(undefined);
-        setError('Las cuentas o la divisa han cambiado. Revisa de nuevo el alcance antes de calcular.');
-        return;
+      if (response.status === 409 && !controller.signal.aborted) {
+        if (handleConflict(publicSend)) return;
       }
       if (!response.ok) throw new Error();
       const payload = await response.json() as Reply;
@@ -112,7 +127,7 @@ export function HybridAnalysis({ model }: { model: string }) {
       <legend>Objetivo público para {model}</legend>
       <label>Operación de interés
         <select value={goal} onChange={event => {
-          setGoal(event.target.value); setPreview(''); setPlan(undefined); setResult(undefined);
+          setGoal(event.target.value); setPreview(undefined); setPlan(undefined); setResult(undefined);
           setLocalPreview(undefined); setNotice(''); setError('');
         }}>
           <option value="spending">Gastos</option><option value="trend">Tendencia</option>
@@ -120,7 +135,7 @@ export function HybridAnalysis({ model }: { model: string }) {
         </select>
       </label>
       {showPublicPreview && <><p>Contenido para https://api.openai.com/v1/responses</p>
-        <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{preview}</pre></>}
+        <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{preview?.body}</pre></>}
       {plan && <>
         <p>Operaciones propuestas por OpenAI</p>
         <ul>{plan.operations.map(id => <li key={id}>{labels[id]}</li>)}</ul>

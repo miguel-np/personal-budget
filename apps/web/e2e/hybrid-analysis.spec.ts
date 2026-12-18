@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const model = 'public-synthetic';
+const confirmationId = 'c0c47146-c783-4066-823d-3cfa3d54b317';
 test.beforeEach(async ({ request }) => { await request.post('http://127.0.0.1:3000/__test__/reset'); });
 
 async function openHybrid(page: Page) {
@@ -26,7 +27,7 @@ test('confirms public planning and local calculation separately at 320px', async
   await page.route('**/api/v1/assistant/plan', async route => {
     const body = route.request().postDataJSON();
     publicRequests.push(body);
-    await route.fulfill({ json: body.confirmed ? { plan } : { preview: { model, input: 'Compare spending across two periods.' } } });
+    await route.fulfill({ json: body.confirmed ? { plan } : { preview: { model, input: 'Compare spending across two periods.' }, confirmationId } });
   });
   await page.route('**/api/v1/assistant/apply-plan', async route => {
     const body = route.request().postDataJSON();
@@ -54,7 +55,7 @@ test('confirms public planning and local calculation separately at 320px', async
   await expect(send).toHaveAccessibleDescription(/puede generar un coste de uso de la API de OpenAI.*en local y por separado/u);
   await send.press('Enter');
   await expect(page.getByText('Operaciones propuestas por OpenAI')).toBeVisible();
-  expect(publicRequests).toEqual([publicRequests[0], { provider: 'openai', model, goal: 'trend', confirmed: true }]);
+  expect(publicRequests).toEqual([publicRequests[0], { provider: 'openai', model, goal: 'trend', confirmed: true, confirmationId }]);
   expect(localRequests).toHaveLength(0);
   const review = page.getByRole('button', { name: 'Revisar cuentas y fechas' });
   await review.press('Enter');
@@ -80,16 +81,19 @@ test('confirms public planning and local calculation separately at 320px', async
 
 test('cancellation and failed sends require a new explicit review before any resend', async ({ page }) => {
   const calls: boolean[] = [];
+  const confirmations: unknown[] = [];
   let release = () => {};
   const wait = new Promise<void>(resolve => { release = resolve; });
   await page.route('**/api/v1/assistant/plan', async route => {
-    const { confirmed } = route.request().postDataJSON() as { confirmed: boolean };
+    const payload = route.request().postDataJSON() as { confirmed: boolean; confirmationId?: string };
+    const { confirmed } = payload;
     calls.push(confirmed);
+    if (confirmed) confirmations.push(payload.confirmationId);
     if (calls.length === 1 || calls.length === 5) await wait;
     if (confirmed) {
-      await route.fulfill({ status: 502 }).catch(() => undefined);
+      await route.fulfill({ status: calls.length === 7 ? 409 : 502 }).catch(() => undefined);
     } else {
-      await route.fulfill({ json: { preview: { model, input: 'Compare spending.' } } }).catch(() => undefined);
+      await route.fulfill({ json: { preview: { model, input: 'Compare spending.' }, confirmationId } }).catch(() => undefined);
     }
   });
   await openHybrid(page);
@@ -126,8 +130,15 @@ test('cancellation and failed sends require a new explicit review before any res
   await expect(send).toBeFocused();
   await expect(send).toHaveAccessibleDescription(/puede generar un coste/u);
   expect(calls).toEqual([false, false, true, false, true, false]);
+  await send.press('Enter');
+  await expect(page.getByRole('alert').filter({ hasText: 'Esta vista previa ya no es válida' })).toBeVisible();
+  await expect(review).toBeFocused();
+  await expect(send).toHaveCount(0);
+  expect(confirmations).toEqual([confirmationId, confirmationId, confirmationId]);
+  await review.press('Enter');
+  await expect(send).toBeFocused();
   await page.getByLabel('Operación de interés').selectOption('trend');
   await expect(send).toHaveCount(0);
-  expect(calls).toHaveLength(6);
+  expect(calls).toEqual([false, false, true, false, true, false, true, false]);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
