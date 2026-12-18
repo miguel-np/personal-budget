@@ -98,7 +98,7 @@ function publicActionHints(hasPlan: boolean, hasPreview: boolean, noSavedAccount
     actionDescription: [showScopeNotice && scopeId, showPublicPreview && costId].filter(Boolean).join(' ') };
 }
 
-export function HybridAnalysis({ model, noSavedAccounts }: { model: string; noSavedAccounts: boolean }) {
+export function HybridAnalysis({ model, noSavedAccounts, chatBusy }: { model: string; noSavedAccounts: boolean; chatBusy: boolean }) {
   const [goal, setGoal] = useState<PublicGoal>('spending');
   const [month, setMonth] = useState(localToday().slice(0, 7));
   const [preview, setPreview] = useState<PublicPreview>();
@@ -127,9 +127,9 @@ export function HybridAnalysis({ model, noSavedAccounts }: { model: string; noSa
   useEffect(() => {
     if (!busy && restoreFocus.current) {
       restoreFocus.current = false;
-      submitButton.current?.focus();
+      if (!chatBusy) submitButton.current?.focus();
     }
-  }, [busy, chosenPlan]);
+  }, [busy, chatBusy, chosenPlan]);
 
   function requestBody(publicSend: boolean) {
     return plan && periods ? {
@@ -193,7 +193,7 @@ export function HybridAnalysis({ model, noSavedAccounts }: { model: string; noSa
   }
 
   async function submit() {
-    if (active.current || (plan && !periods)) return;
+    if (chatBusy || active.current || (plan && !periods)) return;
     const controller = new AbortController();
     const publicSend = showPublicPreview;
     active.current = { controller, publicSend };
@@ -241,7 +241,8 @@ export function HybridAnalysis({ model, noSavedAccounts }: { model: string; noSa
   return <details className="panel assistant-hybrid">
     <summary>Preparar un plan público con OpenAI y calcular en local</summary>
     <p>OpenAI propone operaciones genéricas. La pregunta del asistente, tus cuentas y las cifras no se envían. Antes de calcular podrás revisar las cuentas, las fechas y la divisa.</p>
-    <fieldset disabled={busy}>
+    {chatBusy && <p className="section-footnote" role="status">La consulta del asistente está en curso. Espera a que termine para iniciar otra operación desde aquí.</p>}
+    <fieldset disabled={busy || chatBusy}>
       <legend>Objetivo público para {model}</legend>
       <label>Operación de interés
         <select value={goal} onChange={event => changeGoal(event.target.value)}>

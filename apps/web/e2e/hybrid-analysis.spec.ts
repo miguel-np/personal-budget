@@ -372,3 +372,59 @@ test('offers a local template after a rejected remote plan without resending or 
   expect(publicCalls).toHaveLength(2);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test('keeps the approved recipe and local review during a separate public chat', async ({ page }) => {
+  const calls = { plans: 0, calculations: 0, chat: 0 };
+  const { promise: waitForRelease, resolve: release } = Promise.withResolvers<void>();
+  const { promise: started, resolve: reportStart } = Promise.withResolvers<void>();
+  await page.route('**/api/v1/assistant/plan', async route => {
+    calls.plans += 1;
+    const body = route.request().postDataJSON();
+    expect(Object.keys(body).sort()).toEqual((body.confirmed ?
+      ['confirmationId', 'confirmed', 'goal', 'model', 'provider'] : ['confirmed', 'goal', 'model', 'provider']).sort());
+    await route.fulfill({ json: body.confirmed
+      ? { plan: { version: 1, operations: ['spending'] } }
+      : { preview: { model, input: 'Compare spending.' }, confirmationId } });
+  });
+  await page.route('**/api/v1/assistant/apply-plan', async route => {
+    calls.calculations += 1;
+    expect(route.request().postDataJSON()).toMatchObject({ confirmed: false, startDate: '2026-10-01' });
+    await route.fulfill({ json: { localPreview: {
+      accountScope: { mode: 'selected', label: 'Cuenta local sintética', accountNames: ['Cuenta local sintética'], accountIds: ['a'] },
+      currency: 'EUR', revision: 'a'.repeat(64),
+    } } });
+  });
+  await page.route('**/api/v1/assistant/chat', async route => {
+    calls.chat += 1;
+    expect(route.request().postDataJSON()).toEqual({
+      provider: 'openai', model, question: '¿Qué es un presupuesto?', publicDataConfirmed: true,
+    });
+    reportStart();
+    await waitForRelease;
+    await route.fulfill({ json: { data: { provider: 'openai', model, answer: 'Respuesta pública sintética.' } } });
+  });
+  await openHybrid(page);
+  await page.getByRole('button', { name: 'Ver contenido antes de enviar' }).press('Enter');
+  await page.getByRole('button', { name: 'Confirmar y enviar a OpenAI' }).press('Enter');
+  await expect(page.getByText('Operaciones propuestas por OpenAI')).toBeVisible();
+  const localMonth = page.getByLabel('Mes de cálculo local');
+  await localMonth.fill('2026-10');
+  await page.getByRole('button', { name: 'Revisar cuentas y fechas' }).press('Enter');
+  const confirmLocal = page.getByRole('button', { name: 'Confirmar y calcular en local' });
+  await expect(confirmLocal).toBeEnabled();
+
+  try {
+    await page.getByRole('textbox', { name: 'Pregunta', exact: true }).fill('¿Qué es un presupuesto?');
+    await page.getByRole('region', { name: 'Antes de enviar a OpenAI' }).getByRole('checkbox').check();
+    await page.getByRole('button', { name: 'Enviar consulta a OpenAI' }).press('Enter');
+    await started;
+    await expect(localMonth).toHaveValue('2026-10');
+    await expect(confirmLocal).toBeDisabled();
+    await expect(page.getByText('Cuenta local sintética', { exact: true })).toBeVisible();
+  } finally { release(); }
+
+  await expect(page.getByText('Respuesta pública sintética.', { exact: true })).toBeVisible();
+  await expect(confirmLocal).toBeEnabled();
+  await expect(localMonth).toHaveValue('2026-10');
+  expect(calls).toEqual({ plans: 2, calculations: 1, chat: 1 });
+});
