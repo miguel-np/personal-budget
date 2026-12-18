@@ -160,6 +160,44 @@ test('cancellation and failed sends require a new explicit review before any res
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
+for (const stage of ['preview', 'send'] as const) {
+  test('keeps the question focused while the public plan completes: ' + stage, async ({ page }) => {
+    let release = () => {};
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    const calls: unknown[] = [];
+    await page.route('**/api/v1/assistant/plan', async route => {
+      const body = route.request().postDataJSON();
+      calls.push(body);
+      if (body.confirmed === (stage === 'send')) await wait;
+      await route.fulfill({ json: body.confirmed
+        ? { plan: { version: 1, operations: ['spending'] } }
+        : { preview: { model, input: 'Public example' }, confirmationId } });
+    });
+    const localRequests: string[] = [];
+    page.on('request', request => {
+      if (request.url().endsWith('/api/v1/assistant/apply-plan')) localRequests.push(request.url());
+    });
+    await openHybrid(page);
+    await page.getByRole('button', { name: 'Ver contenido antes de enviar' }).press('Enter');
+    try {
+      if (stage === 'send') await page.getByRole('button', { name: 'Confirmar y enviar a OpenAI' }).press('Enter');
+      await expect(page.getByRole('button', { name: 'Cancelar operación' })).toBeVisible();
+      const question = page.getByRole('textbox', { name: 'Pregunta', exact: true });
+      await question.focus();
+      await question.press('End');
+      await page.keyboard.type(' sin salir');
+      release();
+      const next = stage === 'preview' ? 'Confirmar y enviar a OpenAI' : 'Revisar cuentas y fechas';
+      await expect(page.getByRole('button', { name: next })).toBeEnabled();
+      await expect(question).toBeFocused();
+      await expect(question).toHaveValue('Texto privado que no se envía sin salir');
+      const preview = { provider: 'openai', model, goal: 'spending', confirmed: false };
+      expect(calls).toEqual(stage === 'preview' ? [preview] : [preview, { ...preview, confirmed: true, confirmationId }]);
+      expect(localRequests).toEqual([]);
+    } finally { release(); }
+  });
+}
+
 test('keeps focus where the user moved it while reviewing the local scope', async ({ page }) => {
   const plan = { version: 1, operations: ['spending'] };
   const accountScope = { mode: 'all', label: 'Todas las cuentas', accountNames: ['Cuenta sintética A'], accountIds: ['a'] };

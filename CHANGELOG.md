@@ -65,6 +65,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- El plan público del Asistente no mueve el foco al terminar si ya estás usando otro control.
 - El flujo de caja pide recalcular al cambiar el horizonte antes de volver a simular y conserva el borrador del escenario.
 - El Asistente distingue Ollama desactivado, modelo sin instalar y servicio no disponible.
 - El Asistente pide elegir un modelo sin mostrar un aviso de caída si el proveedor está disponible.
