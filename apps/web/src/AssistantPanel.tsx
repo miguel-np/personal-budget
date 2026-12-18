@@ -6,7 +6,7 @@ import { HybridAnalysis } from './HybridAnalysis.js';
 import { consumeLocalAnalysisOption, LocalAnalysisOption, OllamaGuidance } from './AssistantLocalChat.js';
 import { AnalysisEvidence, AnswerEvidenceLinks, type Evidence } from './AnalysisEvidence.js';
 import { assistantRequestError } from './assistant-request-error.js';
-import { ProviderAvailability } from './AssistantProviderAvailability.js';
+import { AvailabilityNotice, ProviderAvailability, providerIsReady } from './AssistantProviderAvailability.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { formatCivilDate, formatMoney as sharedFormatMoney } from './finance-format.js';
 import { localToday, spendingPeriods } from './assistant-spending.js';
@@ -87,17 +87,6 @@ function providerStatusLabel(status: ProviderStatus['status'], provider?: Provid
   return 'No disponible';
 }
 
-function providerIsReady(
-  provider: ProviderId | '',
-  selectedProvider: ProviderStatus | undefined,
-  selectedModel: ProviderModel | undefined,
-): boolean {
-  if (provider === 'ollama') return selectedProvider?.status === 'available' && selectedModel?.status === 'available';
-  return selectedProvider?.configured === true &&
-    (selectedProvider.status === 'configured' || selectedProvider.status === 'available') &&
-    (selectedModel?.status === 'configured' || selectedModel?.status === 'available');
-}
-
 function assistantRequestBody(
   provider: ProviderId,
   model: string,
@@ -114,28 +103,6 @@ function assistantRequestBody(
     previousStartDate: previous.startDate,
     previousEndDate: previous.endDate,
   };
-}
-
-function availabilityMessage(
-  provider: ProviderId,
-  selectedProvider: ProviderStatus | undefined,
-  selectedModel: ProviderModel | undefined,
-): string {
-  if (selectedProvider?.status === 'not_configured') {
-    if (provider.startsWith('custom-')) return 'Falta la clave de este proveedor en el servidor.';
-    return provider === 'openai'
-      ? 'OpenAI no está configurado. Añade OPENAI_API_KEY y OPENAI_MODEL o OPENAI_MODELS en .env; nunca compartas la clave.'
-      : 'Activa AI_ENABLED, configura OLLAMA_MODEL y arranca Ollama en el mismo entorno local.';
-  }
-  if (selectedModel?.status === 'model_missing') {
-    return 'El modelo configurado no está instalado en Ollama. Descárgalo localmente o configura otro modelo y vuelve a comprobar Ollama.';
-  }
-  if (selectedModel?.status === 'configured') {
-    return 'Configurado. La conexión se comprobará al enviar esta consulta; no se realiza ninguna llamada automática al abrir esta pantalla.';
-  }
-  return provider === 'ollama'
-    ? 'Ollama no está disponible. Comprueba que esté en marcha, espera unos segundos y vuelve a comprobar.'
-    : 'El proveedor no está disponible. Comprueba su configuración y vuelve a intentarlo.';
 }
 
 function ProviderSelector({
@@ -183,18 +150,6 @@ function ModelSelector({
       </select>
     </label>
   );
-}
-
-function AvailabilityNotice({
-  provider, ready, selectedProvider, selectedModel,
-}: {
-  provider: ProviderId | '';
-  ready: boolean;
-  selectedProvider: ProviderStatus | undefined;
-  selectedModel: ProviderModel | undefined;
-}) {
-  if (!provider || ready) return null;
-  return <p className="form-alert" role="status">{availabilityMessage(provider, selectedProvider, selectedModel)}</p>;
 }
 
 function canSend({ busy, provider, model, ready, question, periods, publicDataConfirmed }: {
