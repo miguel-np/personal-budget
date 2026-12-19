@@ -7,6 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
 
+const token = 'a'.repeat(64);
+const authorization = 'Basic ' + Buffer.from('budget:' + token).toString('base64');
 const origin = 'https://budget.example-tailnet.ts.net';
 const accounts: readonly BudgetAccount[] = [
   { id: 'account-1', name: 'Cuenta corriente', currencyCode: 'EUR', closed: false, offBudget: false, currentBalanceMinor: 200_000 },
@@ -37,14 +39,23 @@ describe('MagicDNS Vite proxy', () => {
     temporaryDirectories.push(directory);
     await writeFile(join(directory, 'index.html'), '<!doctype html><title>Test</title>');
     const config = {
-      ...loadConfig({ APP_MAGICDNS_ORIGIN: origin }),
+      ...loadConfig({ APP_MAGICDNS_ORIGIN: origin, APP_ACCESS_TOKEN: token }),
       actualDataDir: directory,
     };
     const app = await buildApp({ repository: createRepository(), config, logger: false });
     openApps.push(app);
     const apiUrl = await app.listen({ host: '127.0.0.1', port: 0 });
     const { createServer: createViteServer, preview } = await import('vite');
+    const direct = (url: string, credential?: string) => app.inject({
+      url,
+      headers: { host: `127.0.0.1:${config.port}`, ...(credential ? { authorization: credential } : {}) },
+    });
+    expect((await direct('/health')).statusCode).toBe(200);
+    expect((await direct('/ready')).statusCode).toBe(401);
+    expect((await direct('/api/v1/setup', 'Bearer invalid')).statusCode).toBe(401);
+    expect((await direct('/api/v1/accounts', 'Bearer ' + token)).statusCode).toBe(200);
     vi.stubEnv('APP_MAGICDNS_ORIGIN', origin);
+    vi.stubEnv('APP_ACCESS_TOKEN', token);
     const web = await createViteServer({
       configFile: resolve('apps/web/vite.config.ts'),
       root: resolve('apps/web'),
@@ -84,15 +95,18 @@ describe('MagicDNS Vite proxy', () => {
         if (!address || typeof address === 'string') throw new Error('Vite did not bind a TCP port.');
         const url = `http://127.0.0.1:${address.port}`;
         const headers = { host: 'budget.example-tailnet.ts.net', origin, 'sec-fetch-site': 'same-origin' };
-        expect((await send(url, '/', headers)).status).toBe(200);
-        const response = await send(url, '/api/v1/accounts', headers);
+        expect((await send(url, '/', headers)).status).toBe(401);
+        expect((await send(url, '/api/v1/accounts', headers)).status).toBe(401);
+        const authenticated = { ...headers, authorization };
+        expect((await send(url, '/', authenticated)).status).toBe(200);
+        const response = await send(url, '/api/v1/accounts', authenticated);
         expect(response.status).toBe(200);
         expect(JSON.parse(response.body).data).toMatchObject(accounts);
         expect(response.cors).toBeUndefined();
         const payload = JSON.stringify({ theme: 'dark', locale: 'es-ES' });
-        expect((await send(url, '/api/v1/preferences/app', headers, payload)).status).toBe(200);
-        expect((await send(url, '/', { host: 'other.example-tailnet.ts.net' })).status).toBe(403);
-        expect((await send(url, '/api/v1/preferences/app', { ...headers, origin: 'https://attacker.example' }, payload)).status).toBe(403);
+        expect((await send(url, '/api/v1/preferences/app', authenticated, payload)).status).toBe(200);
+        expect((await send(url, '/', { host: 'other.example-tailnet.ts.net', authorization })).status).toBe(403);
+        expect((await send(url, '/api/v1/preferences/app', { ...authenticated, origin: 'https://attacker.example' }, payload)).status).toBe(403);
       }
     } finally {
       await web.close();

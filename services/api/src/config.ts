@@ -1,3 +1,4 @@
+import { parseLocalAccessToken } from '@personal-budget/app-config/local-access';
 import { compatibleProviders, type CompatibleProviderConfig } from './compatible-config.js';
 import { z } from 'zod';
 import { parseMagicDnsOrigin } from '@personal-budget/app-config';
@@ -157,6 +158,7 @@ const EnvironmentSchema = z.object({
   BUDGET_CURRENCY: z.string().regex(/^[A-Z]{3}$/).default('EUR'),
   APP_ALLOWED_ORIGINS: z.string().default(DEFAULT_ALLOWED_ORIGINS.join(',')),
   APP_MAGICDNS_ORIGIN: z.string().optional(),
+  APP_ACCESS_TOKEN: z.string().optional(),
 });
 
 export interface AppConfig {
@@ -165,6 +167,7 @@ export interface AppConfig {
   readonly port: number;
   readonly apiMaxInFlightRequests: number;
   readonly logLevel: 'fatal' | 'error' | 'warn' | 'info' | 'debug' | 'trace' | 'silent';
+  readonly localAccessToken?: string;
   readonly actualServerURL: string;
   readonly actualServerPassword?: string;
   readonly ollamaBaseURL: string;
@@ -215,8 +218,11 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
   const normalizedOpenAiModel = parsed.OPENAI_MODEL?.trim();
   const magicDnsOrigin = parseMagicDnsOrigin(parsed.APP_MAGICDNS_ORIGIN);
 
+  const localAccessToken = parseLocalAccessToken(parsed.APP_ACCESS_TOKEN, magicDnsOrigin);
+
   return {
     environment: parsed.NODE_ENV,
+    ...(localAccessToken ? { localAccessToken } : {}),
     compatibleProviders: compatibleProviders(environment),
     host: parsed.APP_HOST,
     port: parsed.APP_PORT,

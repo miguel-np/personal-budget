@@ -157,6 +157,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     allowedOrigins: config.allowedOrigins,
     port: config.port,
     environment: config.environment,
+    ...(config.localAccessToken ? { localAccessToken: config.localAccessToken } : {}),
   });
   const inbox = new StatementInbox(config.statementInboxFolders ?? [], () => config.actualDataDir);
   app.addHook('onClose', async () => { await inbox.close(); });

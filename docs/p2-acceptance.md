@@ -123,15 +123,14 @@ Espera otra vez a que el healthcheck esté `healthy`, comprueba la URL y verific
 Registra la referencia configurada, el ID inmutable de la imagen y los digests publicados por el registro, si están disponibles:
 
 ~~~bash
-docker inspect personal-budget-actual --format 'configured_image={{.Config.Image}} image_id={{.Image}} repo_digests={{json .RepoDigests}}'
+docker inspect personal-budget-actual --format 'configured_image={{.Config.Image}} image_id={{.Image}}'
+docker image inspect "$(docker inspect personal-budget-actual --format '{{.Image}}')" --format 'repo_digests={{json .RepoDigests}}'
 docker inspect personal-budget-actual --format 'status={{.State.Status}} health={{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}'
 docker inspect personal-budget-actual --format 'memory_bytes={{.HostConfig.Memory}} nano_cpus={{.HostConfig.NanoCpus}} pids_limit={{.HostConfig.PidsLimit}} cap_drop={{json .HostConfig.CapDrop}} cap_add={{json .HostConfig.CapAdd}} security_opt={{json .HostConfig.SecurityOpt}} port_bindings={{json .HostConfig.PortBindings}}'
 docker inspect personal-budget-actual --format 'image_user={{if .Config.User}}{{.Config.User}}{{else}}root (default image user){{end}} readonly_rootfs={{.HostConfig.ReadonlyRootfs}}'
 ~~~
 
-Con la configuración Compose actual, los valores esperados son 1 GiB de memoria, 2 CPU, 512 procesos, `CapDrop=ALL`, `CapAdd=DAC_OVERRIDE`, `no-new-privileges` y publicación solo en `127.0.0.1:5006`. Un `Config.User` vacío representa el usuario predeterminado de la imagen (root); `ReadonlyRootfs=false` indica que el filesystem raíz no es de solo lectura.
-
-**No actives `user:` ni `read_only:` en esta aceptación.** La imagen actual y sus rutas de escritura no han sido verificadas con esas opciones; su compatibilidad requiere una prueba de aislamiento independiente y una issue aprobada. Registra el resultado como limitación, no como conformidad de hardening.
+La configuración oficial esperada es 1 GiB de memoria, 2 CPU, 512 procesos, `CapDrop=ALL`, `CapAdd=DAC_OVERRIDE`, `no-new-privileges` y publicación solo en `127.0.0.1:5006`. Compose conserva el usuario predeterminado de la imagen y no monta la raíz en solo lectura. Comprueba el digest si la referencia actual lo fija. La aceptación del [candidato en CI](hardened-actual.md) comprueba por separado el usuario sin privilegios y la raíz en solo lectura con un volumen desechable.
 
 ### 5.4. Logs, backup y actualización
 

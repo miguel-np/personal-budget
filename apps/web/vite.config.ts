@@ -1,7 +1,29 @@
 import { fileURLToPath } from 'node:url';
-import { defineConfig, loadEnv } from 'vite';
+import { defineConfig, loadEnv, type Plugin, type ViteDevServer } from 'vite';
 import react from '@vitejs/plugin-react';
 import { parseMagicDnsOrigin } from '@personal-budget/app-config';
+import { acceptsLocalCredential, localAccessChallenge, parseLocalAccessToken } from '@personal-budget/app-config/local-access';
+
+function localAccessPlugin(token: string): Plugin {
+  const acceptsCredential = acceptsLocalCredential(token);
+  const protect = (server: Pick<ViteDevServer, 'middlewares'>): void => {
+    server.middlewares.use((request, response, next) => {
+      const pathname = request.url?.split('?', 1)[0];
+      if (pathname === '/health' || pathname === '/ready' || pathname?.startsWith('/api/') ||
+          acceptsCredential(request.headers.authorization)) {
+        next();
+        return;
+      }
+      response.writeHead(401, {
+        'WWW-Authenticate': localAccessChallenge,
+        'Cache-Control': 'no-store',
+        'Content-Type': 'text/plain; charset=utf-8',
+      });
+      response.end('Introduce la credencial de acceso a Personal Budget.');
+    });
+  };
+  return { name: 'personal-budget-local-access', configureServer: protect, configurePreviewServer: protect };
+}
 
 const localSecurityHeaders = {
   'Content-Security-Policy': [
@@ -28,12 +50,13 @@ const localSecurityHeaders = {
 
 export default defineConfig(({ mode }) => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const env = loadEnv(mode, root, 'APP_MAGICDNS_ORIGIN');
+  const env = loadEnv(mode, root, ['APP_MAGICDNS_ORIGIN', 'APP_ACCESS_TOKEN']);
   const origin = parseMagicDnsOrigin(process.env.APP_MAGICDNS_ORIGIN ?? env.APP_MAGICDNS_ORIGIN);
+  const token = parseLocalAccessToken(process.env.APP_ACCESS_TOKEN ?? env.APP_ACCESS_TOKEN, origin);
   const allowedHosts = ['127.0.0.1', 'localhost', ...(origin ? [new URL(origin).hostname] : [])];
 
   return {
-  plugins: [react()],
+  plugins: [react(), ...(token ? [localAccessPlugin(token)] : [])],
   server: {
     host: '127.0.0.1',
     port: 5173,

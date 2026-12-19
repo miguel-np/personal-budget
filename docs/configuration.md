@@ -30,6 +30,8 @@ No confundas `ACTUAL_SERVER_PASSWORD` con una contraseña bancaria. Personal Bud
 | `APP_PORT` | Puerto API | `3000` |
 | `API_MAX_INFLIGHT_REQUESTS` | Máximo de solicitudes API normales admitidas simultáneamente por proceso; sin cola | `96` (entre `1` y `128`) |
 | `APP_ALLOWED_ORIGINS` | Lista exacta de orígenes permitidos | Localhost de la plantilla |
+| `APP_ACCESS_TOKEN` | Credencial de acceso compartida de 64 caracteres hexadecimales en minúsculas. Obligatoria con MagicDNS | Vacío |
+| `ACTUAL_IMAGE` | Referencia de la imagen oficial de Actual que usa Compose. Conserva la existente y usa el actualizador para cambiarla | La plantilla nueva fija `26.10.0` por digest |
 | `APP_MAGICDNS_ORIGIN` | Origin HTTPS exacto de Tailscale Serve, opcional | Vacío |
 
 La API y la web deben permanecer en loopback. `APP_MAGICDNS_ORIGIN` añade únicamente ese origin y su Host a la frontera del navegador y a Vite; no cambia las interfaces de escucha ni habilita CORS general. Debe ser un origin HTTPS canónico de un nombre completo `dispositivo.tailnet.ts.net`, sin ruta ni barra final. Consulta [Operación local](operations.md) antes de habilitar el acceso remoto. No publiques los puertos en LAN o Internet.

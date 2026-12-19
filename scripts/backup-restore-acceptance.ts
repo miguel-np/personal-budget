@@ -299,8 +299,9 @@ async function roundtrip(): Promise<void> {
 
   // A full restore is exercised only against the disposable synthetic CI server and state directories.
   run('docker', ['compose', 'stop', 'actual']);
-  run('docker', ['compose', 'run', '--rm', '--no-deps', '--entrypoint', 'sh', 'actual', '-c',
-    'find /data -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +']);
+  run('docker', ['compose', 'run', '--rm', '--no-deps', '--entrypoint', 'node', 'actual', '-e',
+    'const { readdirSync, rmSync } = require("node:fs"); ' +
+    'for (const name of readdirSync("/data")) rmSync("/data/" + name, { recursive: true, force: true });']);
   await rm(join(appStateDir, 'budgets'), { recursive: true, force: true });
   await rm(join(appStateDir, '.legacy-state-owner.json'), { force: true });
   for (const name of files) await rm(join(legacyDataDir, name), { force: true });

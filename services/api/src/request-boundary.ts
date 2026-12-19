@@ -129,8 +129,8 @@ function denied(
  * Enforces the browser-facing trust boundary before body parsing or route handlers.
  *
  * Requests without browser provenance headers remain available to local CLI and
- * automation clients. This is not process authentication: any process with access
- * to the user's account can still call the loopback API directly.
+ * automation clients. The admission hook checks credentials separately when
+ * local access authentication is configured.
  */
 export function validateRequestBoundary(input: RequestBoundaryInput): RequestBoundaryResult {
   const host = readUniqueHeader(input.headers, input.rawHeaders, 'host');
