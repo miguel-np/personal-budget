@@ -71,6 +71,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- Presupuestos aclara que no se filtra por cuenta y acerca el selector de mes en pantallas pequeñas.
 - Inteligencia financiera presenta una sola cabecera para acercar los filtros de hallazgos, especialmente en móvil.
 - La navegación móvil mantiene visible el enlace enfocado y su contorno al recorrer las secciones con teclado.
 - El balance del Resumen identifica los importes registrados, los periodos en curso y las cifras parciales por falta de conversión.
