@@ -219,10 +219,11 @@ function evidenceValue(finding: Finding, evidence: Finding['evidence'][number], 
     : String(evidence.value);
 }
 
-function ReviewFinding({ item, finding, disabled, saving, error, onNavigate, onUpdate }: {
+function ReviewFinding({ item, finding, disabled, historicalDraft, saving, error, onNavigate, onUpdate }: {
   item: ReviewItem;
   finding: Finding;
   disabled: boolean;
+  historicalDraft: boolean;
   saving: boolean;
   error: string;
   onNavigate: OpenFinding;
@@ -250,7 +251,7 @@ function ReviewFinding({ item, finding, disabled, saving, error, onNavigate, onU
       </details>
       {finding.limitations.length ? <details className="intelligence-limitations"><summary>Limitaciones ({finding.limitations.length})</summary><ul>{finding.limitations.map((limitation, index) => <li key={index}>{limitation}</li>)}</ul></details> : null}
       <div className="intelligence-actions">
-        <button className="button secondary" type="button" onClick={() => openReviewEvidence(finding, onNavigate)}>Abrir detalle</button>
+        <button className="button secondary" type="button" disabled={historicalDraft} onClick={() => openReviewEvidence(finding, onNavigate)}>Abrir detalle</button>
         {item.status === 'pending' ? <>
           <button className="button secondary" type="button" aria-disabled={disabled} onClick={() => { onUpdate(item, 'reviewed'); }}>Marcar revisado</button>
           <button className="button secondary" type="button" aria-disabled={disabled} onClick={() => { onUpdate(item, 'postponed'); }}>Aplazar 7 días</button>
@@ -341,25 +342,42 @@ function ReviewFinancialSummary({ payload }: { payload: ReviewPayload }) {
   </>;
 }
 
-function ReviewHistoryPanel({ history, loading, error, onRetry }: {
+function canPrepareHistoricalPeriod({ periodType, startDate, endDate }: ReviewRun, today: string): boolean {
+  if (!isCivilDate(startDate) || !isCivilDate(endDate) || startDate < '1000-01-01' ||
+      startDate > endDate || endDate > today) return false;
+  if (periodType === 'monthly') return startDate.endsWith('-01') && startDate.slice(0, 7) === endDate.slice(0, 7);
+  return periodType === 'weekly' && new Date(startDate + 'T00:00:00Z').getUTCDay() === 1 && endDate <= addDays(startDate, 6);
+}
+
+function ReviewHistoryPanel({ history, loading, error, onRetry, onPrepare, controlsBusy }: {
   history: ReviewHistory | null;
   loading: boolean;
   error: string;
   onRetry: () => void;
+  onPrepare: (run: ReviewRun) => void;
+  controlsBusy: boolean;
 }) {
+  const today = todayLocal();
   return (
     <article className="panel periodic-review-history">
       <div className="panel-heading"><h3 id="review-history" tabIndex={-1}>Revisiones anteriores</h3></div>
       {error ? <div className="notice notice-error" role="alert"><div><strong>No se pudo cargar el historial</strong><p>{error}</p></div><button className="button secondary" type="button" onClick={onRetry}>Reintentar historial</button></div> : null}
       {loading ? <p role="status" className="muted-copy">Cargando historial…</p> : null}
       {!loading && !error && (history?.reviews.length ?? 0) === 0 ? <p className="muted-copy">Todavía no hay revisiones guardadas.</p> : null}
-      {history?.reviews.slice(0, 10).map((run) => (
-        <div className="detail-line periodic-review-history-row" key={run.id}>
-          <span>{run.periodType === 'weekly' ? 'Semanal' : 'Mensual'} · {dateRange(run.startDate, run.endDate)}<small>{formatCivilDate(run.generatedAt.slice(0, 10))} · {run.currency} · {run.accountScope.label}</small></span>
-          <strong>{run.status === 'completed' ? 'Completada' : run.items.filter((item) => item.status === 'pending').length + ' pendientes'}</strong>
-        </div>
-      ))}
-      <p className="section-footnote">Para recuperar una revisión, elige su semana o mes y vuelve a generarla. Solo se mantienen las decisiones si las cuentas, la divisa y la evidencia coinciden.</p>
+      {history?.reviews.slice(0, 10).map((run) => {
+        const type = run.periodType === 'weekly' ? 'Semanal' : 'Mensual';
+        const range = dateRange(run.startDate, run.endDate);
+        return <div className="detail-line periodic-review-history-row" key={run.id}>
+          <span>{type} · {range}<small>{formatCivilDate(run.generatedAt.slice(0, 10))} · {run.currency} · {run.accountScope.label}</small></span>
+          <div className="periodic-review-history-actions">
+            <strong>{run.status === 'completed' ? 'Completada' : run.items.filter((item) => item.status === 'pending').length + ' pendientes'}</strong>
+            {canPrepareHistoricalPeriod(run, today) ? <button className="button secondary" type="button"
+              aria-label={'Preparar este periodo: ' + type + ', ' + range} disabled={controlsBusy || loading || Boolean(error)}
+              onClick={() => onPrepare(run)}>Preparar este periodo</button> : null}
+          </div>
+        </div>;
+      })}
+      <p className="section-footnote">Preparar un periodo rellena la fecha y el tipo de revisión. No recupera los importes anteriores.</p>
       <p className="section-footnote">El historial conserva únicamente metadatos de revisión e identificadores de hallazgos. No contiene transacciones ni conversaciones.</p>
     </article>
   );
@@ -368,9 +386,13 @@ function ReviewHistoryPanel({ history, loading, error, onRetry }: {
 export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding }) {
   const [periodType, setPeriodType] = useState<'weekly' | 'monthly'>('monthly');
   const [anchorDate, setAnchorDate] = useState(() => dateForMonthlyReview(window.location.search, todayLocal()));
-  const periodHint = reviewPeriodHint(window.location.search);
+  const [preparedRun, setPreparedRun] = useState<{ id: string } | null>(null);
+  const periodHint = preparedRun
+    ? 'Al generar, se recalcula el periodo con los datos actuales y las cuentas incluidas ahora. Si antes estaba abierto, puede abarcar más días.'
+    : reviewPeriodHint(window.location.search);
   const [payload, setPayload] = useState<ReviewPayload | null>(null);
-  const [loadedSelection, setLoadedSelection] = useState<{ periodType: typeof periodType; anchorDate: string } | null>(null);
+  const selectedPeriod = periodType + ':' + anchorDate;
+  const [loadedSelection, setLoadedSelection] = useState<string | null>(null);
   const [history, setHistory] = useState<ReviewHistory | null>(null);
   const [loading, setLoading] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(true);
@@ -378,12 +400,12 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
   const [actionError, setActionError] = useState<{ itemId: string; message: string } | null>(null);
   const [historyError, setHistoryError] = useState('');
   const [busyItem, setBusyItem] = useState('');
+  const dateInput = useRef<HTMLInputElement>(null);
   const overviewHeading = useRef<HTMLHeadingElement>(null);
   const focusOverview = useRef(false);
   const [notice, setNotice] = useState('');
   const controlsBusy = loading || Boolean(busyItem);
-  const selectionChanged = loadedSelection !== null &&
-    (loadedSelection.periodType !== periodType || loadedSelection.anchorDate !== anchorDate);
+  const needsRegeneration = preparedRun !== null || loadedSelection !== selectedPeriod;
 
   function changeSelection(nextType: typeof periodType, nextDate: string): void {
     if (controlsBusy) return;
@@ -393,6 +415,17 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
     setActionError(null);
     setNotice('');
   }
+
+  function prepareHistory(run: ReviewRun): void {
+    if (controlsBusy || historyLoading || historyError || !canPrepareHistoricalPeriod(run, todayLocal())) return;
+    changeSelection(run.periodType, run.startDate);
+    // Even the same anchor can now have different accounts or evidence. Require explicit regeneration.
+    setPreparedRun({ id: run.id });
+  }
+
+  useEffect(() => {
+    if (preparedRun) dateInput.current?.focus();
+  }, [preparedRun]);
 
   async function loadHistory(signal?: AbortSignal): Promise<void> {
     setHistoryLoading(true);
@@ -443,7 +476,8 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
       if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'No se pudo generar la revisión financiera.');
       focusOverview.current = true;
       setPayload(result.data);
-      setLoadedSelection({ periodType, anchorDate });
+      setLoadedSelection(selectedPeriod);
+      setPreparedRun(null);
       setNotice(result.data.run.status === 'completed'
         ? 'Revisión generada: no quedan puntos pendientes de revisar.'
         : 'Revisión generada. Los puntos pendientes se pueden revisar o aplazar.');
@@ -456,7 +490,7 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
   }
 
   async function updateItem(item: ReviewItem, status: 'reviewed' | 'postponed'): Promise<void> {
-    if (!payload || controlsBusy || selectionChanged) return;
+    if (!payload || controlsBusy || needsRegeneration) return;
     setBusyItem(item.findingId);
     setActionError(null);
     setNotice('');
@@ -507,7 +541,7 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
           </select>
         </label>
         <label className="field-label">Fecha de referencia
-          <input aria-label="Fecha de referencia de la revisión" type="date" aria-describedby="review-period-hint" value={anchorDate} max={todayLocal()} disabled={controlsBusy} onChange={(event) => changeSelection(periodType, event.currentTarget.value)} required />
+          <input ref={dateInput} aria-label="Fecha de referencia de la revisión" type="date" aria-describedby="review-period-hint" value={anchorDate} max={todayLocal()} disabled={controlsBusy} onChange={(event) => changeSelection(periodType, event.currentTarget.value)} required />
         </label>
         <div className="button-row">
           <button className="button primary" type="submit" disabled={controlsBusy || !anchorDate}>
@@ -517,7 +551,6 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
         <p id="review-period-hint">{periodHint}</p>
       </form>
 
-      {selectionChanged ? <p className="setting-hint" role="status">Estás viendo la última revisión generada. Vuelve a generar la revisión para tomar decisiones con la fecha y el tipo seleccionados.</p> : null}
       {notice ? <p className="form-alert success" role="status">{notice}</p> : null}
       {error ? <div className="notice notice-error" role="alert"><div><strong>No se ha podido generar la revisión</strong><p>{error}</p></div><button className="button secondary" type="button" disabled={controlsBusy} onClick={() => { void startReview(); }}>Reintentar</button></div> : null}
       {loading ? <div className="loading-state" role="status"><span className="spinner" aria-hidden="true" /> Calculando el resumen y los hallazgos locales…</div> : null}
@@ -530,6 +563,7 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
                 <p className="review-range">{dateRange(payload.period.startDate, payload.period.endDate)}</p></div>
               <span className="intelligence-review-state">{payload.run.status === 'completed' ? 'Revisión completada' : 'En curso'}</span>
             </div>
+            {needsRegeneration ? <p className="setting-hint" role="status">Estás viendo la última revisión generada. Vuelve a generar la revisión para tomar decisiones con la fecha y el tipo seleccionados.</p> : null}
             <dl className="review-scope">
               <div><dt>Fecha de corte</dt><dd>{formatCivilDate(payload.asOfDate)}</dd></div>
               <div><dt>Divisa</dt><dd>{payload.currency}</dd></div>
@@ -552,7 +586,7 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
               {activeItems.map((item) => {
                 const finding = findingsById.get(item.findingId);
                 return finding ? <ReviewFinding key={item.findingId} item={item} finding={finding}
-                  disabled={controlsBusy || selectionChanged} saving={busyItem === item.findingId}
+                  disabled={controlsBusy || needsRegeneration} historicalDraft={preparedRun !== null} saving={busyItem === item.findingId}
                   error={actionError?.itemId === item.findingId ? actionError.message : ''}
                   onNavigate={onNavigate} onUpdate={(entry, status) => { void updateItem(entry, status); }} /> : null;
               })}
@@ -563,7 +597,8 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
         </>
       ) : null}
 
-      <ReviewHistoryPanel history={history} loading={historyLoading} error={historyError} onRetry={() => { void loadHistory(); }} />
+      <ReviewHistoryPanel history={history} loading={historyLoading} error={historyError} controlsBusy={controlsBusy}
+        onPrepare={prepareHistory} onRetry={() => { void loadHistory(); }} />
       <p className="section-footnote">La IA local es opcional y no participa en los cálculos ni en la priorización. No se realizan notificaciones en segundo plano, pagos ni cambios automáticos en el presupuesto.</p>
     </section>
   );
