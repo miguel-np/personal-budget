@@ -102,8 +102,8 @@ La versión requerida se instaló en un directorio temporal separado del proyect
 
 ## Correcciones aplicadas
 
-- Compose y CI usan imágenes con digest aprobado. El actualizador convierte los destinos de la matriz en referencias fijadas. Trivy publica los informes de las tres imágenes y el check requerido falla si aparecen alertas altas o críticas nuevas con corrección disponible.
-- El contenedor usa el UID y GID del volumen, retira todas las capacidades y mantiene el sistema raíz de solo lectura. En Docker rootless, el UID 0 interno se traduce a la cuenta del host.
+- La configuración de instalaciones nuevas, la CI y los destinos del actualizador usan referencias oficiales fijadas por digest. La configuración de Compose mantiene el comportamiento de arranque y del volumen en instalaciones existentes. Trivy comprueba la imagen y la plataforma de los informes y bloquea alertas altas o críticas nuevas con corrección disponible.
+- El candidato aislado de CI usa el UID y GID del volumen sintético, retira las capacidades y mantiene el sistema raíz de solo lectura. No se aplica esa configuración al volumen habitual ni se cambian permisos automáticamente.
 - El frontend y la API admiten una credencial por instalación. MagicDNS exige configurarla. El MCP local envía el token por Bearer cuando el cliente se lo proporciona.
 - npm y Gitleaks se ejecutan por separado y el check requerido agrega sus resultados. El inventario documental se verifica en CI.
 
@@ -113,7 +113,7 @@ Las alertas ya registradas en las imágenes oficiales siguen abiertas. Durante l
 
 Pasaron `npm run check` con 1.081 pruebas y 7 omitidas, la compilación, el ciclo de arranque y cierre, y la prueba con credenciales en el runtime compilado. Trivy volvió a analizar 26.12.0 por digest y el control de CI identificó una alerta nueva simulada. Actual 26.12.0 conservó el acceso a un usuario sintético tras reiniciar con UID 1000, sistema raíz de solo lectura y capacidades retiradas.
 
-La copia cifrada se verificó en Cloud. La restauración llegó a iniciar Actual, pero el motor Docker rootless de Cloud usa una cuenta del host distinta de la cuenta que restaura. Actual recibió EACCES al abrir el volumen privado restaurado y el script recuperó el estado anterior. La aceptación completa queda pendiente en el motor rootless con propietario coincidente o en el runner de CI.
+En el ensayo aislado de Docker rootless, la copia cifrada se verificó. La restauración no pudo abrir el volumen privado porque el motor y el proceso de restauración usaban cuentas distintas; se recuperó el estado anterior. La comprobación del candidato en CI usa un volumen sintético y no valida esa configuración rootless ni la migración de un volumen real.
 
 ### Imagen derivada con parches
 

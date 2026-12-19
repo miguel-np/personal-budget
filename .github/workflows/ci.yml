@@ -80,16 +80,25 @@ jobs:
   actual-container-smoke:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    env:
+      ACTUAL_IMAGE: actualbudget/actual-server:26.10.0@sha256:24645e971da6bb1a1f953d6859e307a0b29be1e8b4130a35b3220c209b5b860c
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Validate local Actual Budget Compose configuration
-        run: docker compose config --quiet
+      - name: Validate the existing-installation Compose fallback
+        run: |
+          set -euo pipefail
+          env -u ACTUAL_IMAGE docker compose config --format json | jq -e '
+            .services.actual |
+            (.image == "actualbudget/actual-server:26.10.0") and
+            ((.user // "") == "") and
+            ((.read_only // false) == false) and
+            (.volumes | any(.type == "bind" and .target == "/data" and .bind.create_host_path != false))
+          '
       - name: Start digest-pinned Actual Budget server
         run: |
-          printf 'ACTUAL_CONTAINER_USER=%s:%s\n' "$(id -u)" "$(id -g)" >> .env
           mkdir -m 700 -p .local/actual-server-data
           pull_log="$(mktemp)"
           for attempt in 1 2 3 4; do
@@ -121,12 +130,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          docker inspect personal-budget-actual | jq -e --arg owner "$(id -u):$(id -g)" '
+          docker inspect personal-budget-actual | jq -e --arg image "$ACTUAL_IMAGE" '
             .[0] |
-            (.Config.User == $owner) and
-            (.HostConfig.ReadonlyRootfs == true) and
+            (.Config.Image == $image) and
+            (.HostConfig.ReadonlyRootfs == false) and
             (.HostConfig.CapDrop == ["ALL"]) and
-            ((.HostConfig.CapAdd // []) == []) and
+            (.HostConfig.CapAdd == ["DAC_OVERRIDE"]) and
             (.HostConfig.PortBindings["5006/tcp"] == [{"HostIp":"127.0.0.1","HostPort":"5006"}])
           '
       - name: Show Actual container logs on failure
@@ -239,7 +248,6 @@ jobs:
       - name: Start the pinned previous Actual version
         run: |
           printf 'ACTUAL_IMAGE=actualbudget/actual-server:26.11.0@sha256:06cf186569cf58d93e12659ff1a517b65b5b0ebee7050a3991d4bd8a1d398da6\n' > .env
-          printf 'ACTUAL_CONTAINER_USER=%s:%s\n' "$(id -u)" "$(id -g)" >> .env
           mkdir -m 700 -p .local/actual-server-data
           docker compose config --quiet
           pull_log="$(mktemp)"

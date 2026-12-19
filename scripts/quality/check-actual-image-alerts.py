@@ -6,9 +6,34 @@ from pathlib import Path
 import sys
 
 
+def validated_results(report, version, digest, platform):
+    artifact = report["ArtifactName"].removeprefix("registry-1.docker.io/")
+    if report["ArtifactType"] != "container_image" or artifact != f"actualbudget/actual-server:{version}@{digest}":
+        raise ValueError(f"Unexpected image in Trivy report for Actual {version}")
+    image_config = report["Metadata"]["ImageConfig"]
+    if f'{image_config["os"]}/{image_config["architecture"]}' != platform:
+        raise ValueError(f"Unexpected platform in Trivy report for Actual {version}")
+
+    results = report["Results"]
+    expected = {("os-pkgs", "debian"), ("lang-pkgs", "node-pkg")}
+    # With --list-all-pkgs, a clean result can omit Vulnerabilities, but
+    # coverage must still include analyzed packages from both ecosystems.
+    observed = {
+        (result["Class"], result["Type"])
+        for result in results
+        if isinstance(result.get("Packages"), list) and result["Packages"]
+    }
+    if not expected <= observed:
+        raise ValueError(f"Incomplete Trivy package coverage for Actual {version}")
+    return results
+
+
 def main():
     report_directory = Path(sys.argv[1])
     verified_images = json.loads(Path("docs/update-compatibility.json").read_text())["imageDigests"]
+    reviewed = json.loads(Path("docs/actual-image-alert-baseline.json").read_text())
+    if not verified_images or reviewed["imageDigests"] != verified_images or reviewed["platform"] != "linux/amd64":
+        raise ValueError("Pinned Actual images/platform differ from the independently reviewed alert baseline")
     high_severities = {"HIGH", "CRITICAL"}
     with Path("docs/auditoria-imagenes.csv").open(newline="") as baseline_file:
         known = {
@@ -16,16 +41,10 @@ def main():
             for row in csv.DictReader(baseline_file)
             if row["Gravedad"] in high_severities and row["Correccion indicada"]
         }
-    if not verified_images:
-        raise ValueError("No pinned images in the Actual compatibility matrix")
     new_findings = set()
     for version, digest in verified_images.items():
         report = json.loads((report_directory / f"{version}.json").read_text())
-        if report["ArtifactName"].removeprefix("registry-1.docker.io/") != f"actualbudget/actual-server:{version}@{digest}":
-            raise ValueError(f"Unexpected image in Trivy report for Actual {version}")
-        if not report["Results"]:
-            raise ValueError(f"Empty Trivy report for Actual {version}")
-        for result in report["Results"]:
+        for result in validated_results(report, version, digest, reviewed["platform"]):
             for alert in (result.get("Vulnerabilities") or []):
                 if alert["Severity"] not in high_severities or not alert.get("FixedVersion"):
                     continue

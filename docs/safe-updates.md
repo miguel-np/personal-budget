@@ -2,7 +2,7 @@
 
 ## Política de actualización
 
-Compose conserva Actual 26.10.0 como imagen de origen y fija su contenido por digest. La versión objetivo sigue siendo 26.12.0. El actualizador resuelve las etiquetas semánticas exactas a los digest aprobados en [la matriz de compatibilidad](update-compatibility.json). Si se indica un digest explícito, debe coincidir con la matriz. Compose verifica el digest durante la descarga y el script compara la referencia completa con la que ejecuta el servicio.
+El `.env` de una instalación nueva fija la imagen oficial de Actual 26.10.0 por digest. Las instalaciones existentes conservan la referencia configurada o, si no tenían una, el mismo origen `actualbudget/actual-server:26.10.0` de Compose. La versión objetivo sigue siendo 26.12.0. El actualizador resuelve las etiquetas semánticas exactas a los digest aprobados en [la matriz de compatibilidad](update-compatibility.json). Si se indica un digest explícito, debe coincidir con la matriz. Compose verifica el digest durante la descarga y el script compara la referencia completa con la que ejecuta el servicio.
 
 La matriz exige las transiciones 26.10.0 → 26.11.0 y 26.11.0 → 26.12.0. Las dos se verificaron con datos sintéticos en CI (PR #139, run 712, y PR #213, run 48064526490). Si el servidor sigue en 26.10.0, completa primero el paso a 26.11.0. Consulta la [guía de instalación](installation.md) para los dos pasos.
 
@@ -42,16 +42,15 @@ Actual Budget, el adaptador, la API web, las dependencias de Node y Ollama/model
 
 ## Digest de imagen y versiones del proyecto
 
-- **Digest de la imagen.** Para incorporar una publicación de Actual, registra el digest del índice publicado por el repositorio oficial, analiza sus paquetes y verifica las transiciones con datos sintéticos. Actualiza la referencia inicial de Compose y las referencias de CI cuando cambie la ruta aprobada. Dependabot omite el servidor y su SDK para que se actualicen juntos con este procedimiento.
+- **Digest de la imagen.** Para incorporar una publicación de Actual, registra el digest del índice publicado por el repositorio oficial, analiza sus paquetes y verifica las transiciones con datos sintéticos. Actualiza la referencia inicial de `.env.example` y las referencias de CI cuando cambie la ruta aprobada. No cambies el origen heredado como forma de actualizar instalaciones existentes. Dependabot omite el servidor y su SDK para que se actualicen juntos con este procedimiento.
 - **Versiones de Personal Budget:** el [corte de versión del proyecto](../CONTRIBUTING.md#cortes-de-versión) no cambia la imagen ni los datos de Actual. Sigue esta guía para actualizar el servidor y su SDK conjuntamente.
 
+## Instalaciones existentes y permisos del volumen
 
-## Permisos del volumen y adopción del digest
+Conserva `.env`, `.local` y cualquier ruta personalizada de datos. No cambies `ACTUAL_IMAGE` ni la propiedad del volumen para adoptar estas mejoras. El Compose oficial mantiene el mismo directorio de datos, el usuario predeterminado de la imagen y los permisos anteriores. El actualizador fija el destino únicamente al aplicar una transición aprobada, después de verificar la copia cifrada.
 
-Realiza primero una [copia cifrada](backup-restore.md) con Personal Budget detenido. Para fijar el contenido de una instalación que ya usa una de las versiones de la matriz, conserva la versión y usa su referencia completa en `ACTUAL_IMAGE`. Con Actual detenido, prepara el directorio de datos para el usuario configurado en Compose y recrea el contenedor. Tras comprobar la salud y los datos de esa misma versión, puedes continuar con el actualizador.
-
-En Docker convencional, `ACTUAL_CONTAINER_USER` debe coincidir con el UID y GID de la cuenta que utiliza Personal Budget y que posee el directorio de datos. Consulta `id -u` e `id -g`. Si una instalación anterior dejó archivos de Actual pertenecientes a root, corrige la propiedad del volumen concreto mientras Actual esté detenido, tras comprobar su ruta y el backup. En Docker rootless, usa `0:0` y ejecuta el motor con la misma cuenta del host que realiza las copias y restauraciones. El UID interno se traduce a la cuenta que ejecuta el motor. La restauración crea directorios privados de esa cuenta, por lo que un motor rootless ejecutado por otra cuenta no podrá abrirlos. El contenedor conserva el sistema raíz de solo lectura y todas las capacidades retiradas en ambos casos.
+Si la copia de seguridad no puede leer el directorio de Actual o no se puede reiniciar el servicio, detén la actualización. Conserva las copias existentes y revisa la ruta y los permisos desde la cuenta con la que administras esa instalación. No borres datos ni cambies permisos recursivamente para continuar.
 
 La CI conserva los informes Trivy de cada imagen fijada y bloquea detecciones nuevas de gravedad alta o crítica con corrección disponible. El [inventario de la auditoría](auditoria-imagenes.csv) sirve de referencia inicial por versión, paquete y ubicación. Revisa las alertas existentes con la evidencia de aplicabilidad antes de aceptar una imagen posterior.
 
-Consulta la [imagen de Actual con parches](hardened-actual.md) para la construcción y aceptación del candidato que se mantiene aparte de la ruta oficial.
+La [imagen de Actual con parches](hardened-actual.md) se limita a la validación con datos sintéticos. No es una opción de actualización ni de recuperación.

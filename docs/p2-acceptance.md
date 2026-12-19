@@ -130,7 +130,7 @@ docker inspect personal-budget-actual --format 'memory_bytes={{.HostConfig.Memor
 docker inspect personal-budget-actual --format 'image_user={{if .Config.User}}{{.Config.User}}{{else}}root (default image user){{end}} readonly_rootfs={{.HostConfig.ReadonlyRootfs}}'
 ~~~
 
-La configuración esperada es 1 GiB de memoria, 2 CPU, 512 procesos, `CapDrop=ALL`, ninguna capacidad añadida, `no-new-privileges` y publicación solo en `127.0.0.1:5006`. Comprueba `ReadonlyRootfs=true`, la referencia con digest y que `Config.User` coincide con el UID:GID configurado para el volumen. Registra el modo del motor. El UID interno `0` corresponde al usuario del motor en Docker rootless.
+La configuración oficial esperada es 1 GiB de memoria, 2 CPU, 512 procesos, `CapDrop=ALL`, `CapAdd=DAC_OVERRIDE`, `no-new-privileges` y publicación solo en `127.0.0.1:5006`. Compose conserva el usuario predeterminado de la imagen y no monta la raíz en solo lectura. Comprueba el digest si la referencia actual lo fija. La aceptación del [candidato en CI](hardened-actual.md) comprueba por separado el usuario sin privilegios y la raíz en solo lectura con un volumen desechable.
 
 ### 5.4. Logs, backup y actualización
 

@@ -10,7 +10,7 @@ La compilación conserva el servidor Actual 26.12.0 de un digest oficial. Sustit
 | semver | 7.7.4 | 7.8.6 |
 | tar | 7.5.22 | 8.1.10 |
 
-El [Dockerfile](../infrastructure/actual/Dockerfile) fija ambas bases por digest. La instalación usa el [lockfile de los parches](../infrastructure/actual/package-lock.json), con integridad verificada y scripts de paquetes desactivados. La imagen arranca directamente con Node como usuario 1000 sin privilegios. Compose puede ajustar ese usuario al propietario del volumen, mantiene la raíz en modo de solo lectura y retira todas las capacidades.
+El [Dockerfile](../infrastructure/actual/Dockerfile) fija ambas bases por digest. La instalación usa el [lockfile de los parches](../infrastructure/actual/package-lock.json), con integridad verificada y scripts de paquetes desactivados. La imagen arranca directamente con Node como usuario 1000 sin privilegios. El Compose exclusivo de CI ejecuta el candidato con el usuario propietario de un directorio temporal, mantiene la raíz en modo de solo lectura y retira todas las capacidades. No usa el volumen de la instalación oficial.
 
 ## Construcción y aceptación
 
@@ -41,10 +41,10 @@ Para probar el cambio de plataforma localmente se reutilizó el directorio /app 
 
 El 19 de diciembre de 2026 Trivy 0.69.3 registró cero vulnerabilidades en los 13 paquetes del sistema Alpine 3.25.1 y en el análisis de paquetes Node.js de la imagen Linux amd64 `sha256:aa877e47b406d3fbb94f9fc964876a5d13dfe3f723e7ea8ae064b7dd001cc7dd`. Trivy avisó de que su tabla de fechas de fin de soporte aún no incluía Alpine 3.25. El escaneo anterior con la misma versión de Alpine había detectado doce registros de BusyBox. Pasaron el arranque, la sincronización de inventario, las ediciones vinculadas y la importación idempotente con datos sintéticos.
 
-## Uso con datos reales
+## Límite del candidato
 
-La configuración diaria sigue usando la ruta de actualización aprobada para la imagen oficial. Usa el candidato con un presupuesto real solo si su compilación concreta supera la aceptación y el escaneo. Para sustituir una instalación **que ya ejecuta Actual 26.12.0**, crea y verifica primero una [copia cifrada](backup-restore.md), detén Actual y fija `ACTUAL_IMAGE=personal-budget-actual:26.12.0-hardened` en la configuración local. Reinicia con Docker Compose, con el mismo volumen y propietario. Tras comprobar el estado, sincroniza y revisa el presupuesto. Conserva la imagen previa y el backup hasta completar la verificación.
+Esta imagen solo se usa con datos sintéticos en CI. `personal-budget-actual:26.12.0-hardened` es una etiqueta local de construcción, no una publicación oficial ni un destino del actualizador. El escaneo y la restauración describen la compilación concreta que ejecutó CI. No verifican que otra compilación tenga el mismo contenido ni que intercambiarla con la imagen oficial conserve un presupuesto real.
 
-Para migrar desde una versión anterior, sigue la [ruta de migración de Actual](safe-updates.md). El actualizador automático trabaja con referencias oficiales. Cuando migres desde el candidato, conserva una copia verificada y planifica el cambio de imagen y versión juntos.
+No la configures en el `.env` de tu instalación ni montes un volumen real o reutilices una copia real. Para actualizar o recuperar datos, sigue exclusivamente la [ruta oficial de Actual](safe-updates.md). Antes de considerar la promoción del candidato habrá que probar, con una imagen identificada de forma inmutable y datos sintéticos, la vuelta a la misma versión oficial y la recuperación desde una copia verificada.
 
-Las actualizaciones del candidato requieren revisar los avisos de Debian y Node, fijar los nuevos digest o versiones en el repositorio y volver a ejecutar la aceptación.
+Para mantener el candidato de laboratorio, revisa los avisos de Alpine y Node, fija los nuevos digest o versiones y repite la aceptación aislada.

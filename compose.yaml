@@ -1,30 +1,26 @@
 services:
   actual:
-    # Keep the migration origin pinned. See docs/safe-updates.md.
-    image: ${ACTUAL_IMAGE:-actualbudget/actual-server:26.10.0@sha256:24645e971da6bb1a1f953d6859e307a0b29be1e8b4130a35b3220c209b5b860c}
+    # Keep the legacy fallback; fresh setups and the safe updater pin reviewed digests.
+    image: ${ACTUAL_IMAGE:-actualbudget/actual-server:26.10.0}
     container_name: personal-budget-actual
     restart: unless-stopped
     init: true
     security_opt:
       - no-new-privileges:true
-    # Match the owner of the bind mount. Rootless Docker uses 0:0 in its user namespace.
-    user: "${ACTUAL_CONTAINER_USER:-1000:1000}"
-    read_only: true
-    tmpfs:
-      - /tmp:rw,noexec,nosuid,nodev,size=64m
+    # The image runs as root and writes to a bind mount owned by the host user;
+    # DAC_OVERRIDE is the only capability verified as necessary (EACCES without it).
+    # `user:` and `read_only:` are not enabled because they are not verified with this image.
     cap_drop:
       - ALL
+    cap_add:
+      - DAC_OVERRIDE
     mem_limit: 1g
     cpus: 2
     pids_limit: 512
     ports:
       - "127.0.0.1:5006:5006"
     volumes:
-      - type: bind
-        source: ${ACTUAL_SERVER_DATA_DIR:-./.local/actual-server-data}
-        target: /data
-        bind:
-          create_host_path: false
+      - ${ACTUAL_SERVER_DATA_DIR:-./.local/actual-server-data}:/data
     healthcheck:
       test:
         - CMD
