@@ -3,6 +3,7 @@ import { EmptyState } from './AsyncStates.js';
 import { FormAlert } from './MovementFormAlert.js';
 import { confirmBatchCategoryChange, type ConfirmFunction } from './movement-confirmations.js';
 import { formatCivilDate, formatMoney } from './finance-format.js';
+import { MovementEditAmount, nativeLedgerAmount } from './movement-ledger-amount.js';
 import { downloadTextFile, downloadXlsxFile, exportDateStamp, escapeHtml, formatMinorAmount, minorUnitsToMajor, printHtmlDocument, serializeCsv, type XlsxCellValue, type XlsxSheet } from './export-utils.js';
 
 type SortKey = 'date' | 'amount' | 'description';
@@ -863,7 +864,7 @@ export function MovementManager(props: MovementManagerProps) {
                 <td>{category?.name ?? <span className="uncategorized">Sin categoría</span>}</td>
                 <td className={'amount-cell ' + (transaction.amount < 0 ? 'expense' : 'income')}>{transaction.displayAmountMinor !== null && transaction.displayAmountMinor !== undefined
                   ? formatMoney(transaction.displayAmountMinor, transaction.displayCurrency ?? currency, locale)
-                  : <span title="No hay conversión válida">{formatMoney(transaction.amount, transaction.currencyCode ?? currency, locale)}<small className="warning-text">Sin conversión de análisis</small></span>}</td>
+                  : <span title="No hay conversión válida">{nativeLedgerAmount(transaction.amount, transaction, locale)}<small className="warning-text">Sin conversión de análisis</small></span>}</td>
                 <td><span className={'cleared-badge ' + (transaction.cleared ? 'cleared' : '')}>{transaction.cleared ? 'Conciliado' : 'Pendiente'}</span></td>
                 <td><button className="button small secondary" type="button" data-transaction-edit={transaction.id} disabled={!editable} title={!editable ? reason : 'Editar movimiento'} onClick={() => openEditor(transaction)}>Editar</button></td>
               </tr>;
@@ -894,7 +895,7 @@ export function MovementManager(props: MovementManagerProps) {
                   setEditError('');
                   setEditNotice('');
                 }} /> Sincronizar también la fecha con la otra cuenta <small>Por defecto, cada cuenta conserva su propia fecha.</small></label> : null}
-                <label className="field-label">Importe (unidades principales)<input required inputMode="decimal" autoComplete="off" value={draft.amount} onChange={(event) => changeDraft('amount', event.currentTarget.value)} aria-describedby="edit-amount-hint" /><small id="edit-amount-hint">Ejemplo: 1234,56. No uses separadores de miles.</small></label>
+                <MovementEditAmount source={editing} value={draft.amount} onChange={(amount) => changeDraft('amount', amount)} />
                 <label className="field-label edit-full-width">Concepto importado<input maxLength={500} disabled={Boolean(editing.transfer_id)} value={draft.concept} onChange={(event) => changeDraft('concept', event.currentTarget.value)} /></label>
                 {editing.transfer_id ? <p className="setting-hint">El enlace y el beneficiario de transferencia están protegidos.</p> : <label className="field-label">Categoría<select value={draft.categoryId} onChange={(event) => changeDraft('categoryId', event.currentTarget.value)}><option value="">Sin categoría</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}{category.isIncome ? ' · Ingreso' : ' · Gasto'}</option>)}</select></label>}
                 <label className="field-label">Cuenta<input value={accountNames.get(editing.account) ?? 'Cuenta desconocida'} disabled readOnly /></label>
@@ -904,8 +905,8 @@ export function MovementManager(props: MovementManagerProps) {
               {editPreview ? (
                 <section className="confirmation-panel" aria-label="Previsualización de cambios">
                   <h4>Previsualización — todavía sin guardar</h4>
-                  <p><strong>{transactionDescription(editing)}</strong> · {formatCivilDate(editing.date, locale)} · {formatMoney(editing.amount, editing.currencyCode ?? currency, locale)}</p>
-                  <p>Nuevo valor: <strong>{draft.concept.trim() || 'Sin concepto'}</strong> · {formatCivilDate(draft.date, locale)} · {parseAmountInput(draft.amount) === null ? 'Importe inválido' : formatMoney(parseAmountInput(draft.amount) as number, editing.currencyCode ?? currency, locale)}</p>
+                  <p><strong>{transactionDescription(editing)}</strong> · {formatCivilDate(editing.date, locale)} · {nativeLedgerAmount(editing.amount, editing, locale)}</p>
+                  <p>Nuevo valor: <strong>{draft.concept.trim() || 'Sin concepto'}</strong> · {formatCivilDate(draft.date, locale)} · {nativeLedgerAmount(parseAmountInput(draft.amount), editing, locale)}</p>
                   {editing.transfer_id && draft.date !== editing.date ? <p>{syncTransferDate
                     ? 'La nueva fecha se aplicará a ambas cuentas.'
                     : 'La nueva fecha solo se aplicará a esta cuenta; la otra conservará su fecha.'}</p> : null}
