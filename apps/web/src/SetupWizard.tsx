@@ -86,8 +86,9 @@ async function advanceWizardStep(args: AdvanceStepArgs): Promise<void> {
   try {
     if (args.step === 1) await args.onSaveScope(args.scope);
     if (args.step === 2) await args.onSaveCurrency({
-      ...args.preferences,
       displayCurrency: args.displayCurrency.trim().toUpperCase(),
+      accountCurrencyOverrides: args.preferences.accountCurrencyOverrides,
+      exchangeRates: args.preferences.exchangeRates,
     });
     if (args.step === 3) await args.onComplete(args.historyMonths);
     else args.setStep((step) => step + 1);
