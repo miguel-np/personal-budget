@@ -965,7 +965,7 @@ test('movement editor previews validated changes before writing to Actual', asyn
   // Re-open from the restored trigger and exercise the explicit preview/commit path.
   await page.keyboard.press('Enter');
   await expect(dialog).toBeVisible();
-  await dialog.getByLabel('Importe (unidades principales)').fill('-30,00');
+  await dialog.getByRole('textbox', { name: /^Importe del registro\b/ }).fill('-30,00');
   await dialog.getByRole('button', { name: 'Previsualizar cambios' }).click();
   await expect(dialog.getByText(/Previsualización — todavía sin guardar/)).toBeVisible();
   expect((await (await request.get(fixtureApi + '/__test__/state')).json()).transactionWrites).toBe(0);
@@ -991,7 +991,7 @@ test('editing a linked transfer verifies both legs and rejects reversing its dir
   await expect(sourceRow).toBeVisible();
   await sourceRow.getByRole('button', { name: 'Editar' }).click();
   const dialog = page.getByRole('dialog', { name: 'Revisar cambios' });
-  await dialog.getByLabel('Importe (unidades principales)').fill('-60,00');
+  await dialog.getByRole('textbox', { name: /^Importe del registro\b/ }).fill('-60,00');
   const yesterday = new Date();
   yesterday.setDate(yesterday.getDate() - 1);
   const dateValue = yesterday.getFullYear() + '-' + String(yesterday.getMonth() + 1).padStart(2, '0') + '-' + String(yesterday.getDate()).padStart(2, '0');
@@ -1014,7 +1014,7 @@ test('editing a linked transfer verifies both legs and rejects reversing its dir
     .first();
   await updatedSource.getByRole('button', { name: 'Editar' }).click();
   const reverseDialog = page.getByRole('dialog', { name: 'Revisar cambios' });
-  await reverseDialog.getByLabel('Importe (unidades principales)').fill('60,00');
+  await reverseDialog.getByRole('textbox', { name: /^Importe del registro\b/ }).fill('60,00');
   await reverseDialog.getByRole('button', { name: 'Previsualizar cambios' }).click();
   await expect(reverseDialog.getByRole('alert')).toContainText('No se puede invertir la dirección');
   expect((await (await request.get(fixtureApi + '/__test__/state')).json()).transactionWrites).toBe(2);
@@ -1081,7 +1081,7 @@ test('editing a split child preserves every part and recalculates the parent tot
   await splitRow.getByRole('button', { name: 'Editar' }).click();
   const dialog = page.getByRole('dialog', { name: 'Revisar cambios' });
   await expect(dialog.getByText(/Esta parte se guarda reenviando el desglose completo/)).toBeVisible();
-  await dialog.getByLabel('Importe (unidades principales)').fill('-35,00');
+  await dialog.getByRole('textbox', { name: /^Importe del registro\b/ }).fill('-35,00');
   await dialog.getByRole('button', { name: 'Previsualizar cambios' }).click();
   expect((await (await request.get(fixtureApi + '/__test__/state')).json()).transactionWrites).toBe(0);
   await dialog.getByRole('button', { name: 'Confirmar y guardar' }).click();
