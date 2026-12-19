@@ -79,6 +79,13 @@ Este inventario facilita encontrar la documentación versionada. La ruta de entr
 - docs/decisions/0002-actual-budget.md — Actual Budget como motor financiero.
 - docs/decisions/0003-mcp-permissions.md — permisos MCP.
 - docs/decisions/0004-actual-budget-dependency.md — dependencia de Actual y evolución del proveedor.
+- docs/decisions/0005-ai-workspace-privacy.md — privacidad del espacio de IA.
+- docs/decisions/adr-issue-229-budget-state-partitioning.md — partición del estado por presupuesto.
+- docs/manual-acceptance-196.md — comprobaciones pendientes y evidencia de aceptación manual.
+- AUDITORIA.md — auditoría de documentación, infraestructura y seguridad.
+- docs/auditoria-imagenes.csv — inventario de alertas de las imágenes y referencia inicial de CI.
+- docs/hardened-actual.md — compilación de la imagen con parches y aceptación de seguridad.
+- docs/hardened-actual-findings.csv — alertas del prototipo Debian 13 antes de cambiar a Alpine.
 - .github/ISSUE_TEMPLATE/* — plantillas de issues.
 - .github/PULL_REQUEST_TEMPLATE.md — plantilla de PR.
 

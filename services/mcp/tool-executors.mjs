@@ -34,6 +34,7 @@ async function api(path, options = {}) {
  const u=new URL(path,base.endsWith('/')?base:base+'/');
  const method = options.method ?? 'GET';
  const headers = { Accept: 'application/json' };
+ if (process.env.APP_ACCESS_TOKEN) headers.Authorization = 'Bearer ' + process.env.APP_ACCESS_TOKEN;
  if (options.body !== undefined) headers['Content-Type'] = 'application/json';
  const r=await fetch(u,{method,headers,redirect:'error',body:options.body === undefined ? undefined : JSON.stringify(options.body),signal:AbortSignal.timeout(TIMEOUT)});
  if(!r.ok) {

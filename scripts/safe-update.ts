@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { decryptBackupFile, readBackupKey } from './backup-encryption.js';
 import { validateArchiveEntryTypes, validateArchiveMembers } from './backup-restore.js';
-import { assertSupportedTransition, parseActualImage } from './update-policy.js';
+import { assertSupportedTransition, parseActualImage, resolveUpdateTarget } from './update-policy.js';
 import type { TestedTransition } from './update-policy.js';
 
 const execFileAsync = promisify(execFile);
@@ -76,10 +76,18 @@ async function runningImage(): Promise<string> {
   return parseActualImage(result.stdout.trim()).image;
 }
 
-async function imageTransitions(): Promise<readonly TestedTransition[]> {
-  const parsed = JSON.parse(await readFile(compatibilityPath, 'utf8')) as { testedTransitions?: readonly TestedTransition[] };
-  if (!Array.isArray(parsed.testedTransitions)) throw new Error('The Actual update compatibility matrix is invalid.');
-  return parsed.testedTransitions;
+async function imagePolicy(): Promise<{
+  readonly testedTransitions: readonly TestedTransition[];
+  readonly imageDigests: Readonly<Record<string, string>>;
+}> {
+  const parsed = JSON.parse(await readFile(compatibilityPath, 'utf8')) as {
+    testedTransitions?: readonly TestedTransition[];
+    imageDigests?: Readonly<Record<string, string>>;
+  };
+  if (!Array.isArray(parsed.testedTransitions) || !parsed.imageDigests) {
+    throw new Error('The Actual update compatibility matrix is invalid.');
+  }
+  return { testedTransitions: parsed.testedTransitions, imageDigests: parsed.imageDigests };
 }
 
 async function directoryBytes(path: string): Promise<number> {
@@ -209,15 +217,16 @@ export async function preflight(targetImage: string): Promise<{ readonly current
   if (inheritedActualImage) {
     throw new Error('ACTUAL_IMAGE is exported in the current shell. Unset it and configure the pinned image in the local .env file instead.');
   }
-  const [currentImage, running, transitions] = await Promise.all([composeImage(), runningImage(), imageTransitions()]);
+  const [currentImage, running, policy] = await Promise.all([composeImage(), runningImage(), imagePolicy()]);
   if (currentImage !== running) {
     throw new Error('The running Actual image differs from the Compose configuration. Reconcile the current installation before updating.');
   }
-  assertSupportedTransition(currentImage, targetImage, transitions, { allowCandidate: allowCandidateTransitionForAcceptance() });
+  const pinnedTarget = resolveUpdateTarget(targetImage, policy.imageDigests);
+  assertSupportedTransition(currentImage, pinnedTarget, policy.testedTransitions, { allowCandidate: allowCandidateTransitionForAcceptance() });
   await stat(dataDir);
   await assertDiskSpace();
   await waitForReady(10_000);
-  return { currentImage, targetImage: parseActualImage(targetImage).image };
+  return { currentImage, targetImage: pinnedTarget };
 }
 
 async function update(targetInput: string): Promise<void> {
@@ -227,11 +236,8 @@ async function update(targetInput: string): Promise<void> {
   if (process.env[TEST_FAILURE_ENV] && process.env.NODE_ENV !== 'test') {
     throw new Error('The update-failure injection is only available in NODE_ENV=test.');
   }
-  const targetImage = parseActualImage(targetInput).image;
-  const { currentImage } = await preflight(targetImage);
+  const { currentImage, targetImage } = await preflight(targetInput);
   const oldEnvContents = await readEnvContents();
-  const policy = await imageTransitions();
-  assertSupportedTransition(currentImage, targetImage, policy, { allowCandidate: allowCandidateTransitionForAcceptance() });
 
   process.stdout.write('Preflight passed for ' + currentImage + ' -> ' + targetImage + '. Creating and verifying an encrypted backup.\n');
   const archive = await createVerifiedBackup();

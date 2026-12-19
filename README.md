@@ -45,7 +45,7 @@ El entorno objetivo documentado es Windows + WSL2 (Ubuntu recomendado), Docker/C
 |---|---:|
 | Node.js | 26.15.1 |
 | npm | 12.2.3 |
-| Actual Budget server / API | 26.12.0 como versión objetivo; Compose conserva 26.10.0 como origen del flujo de actualización segura |
+| Actual Budget server / API | 26.12.0 como versión objetivo; una instalación nueva parte de la imagen oficial 26.10.0 fijada por digest |
 
 Las versiones exactas y sus razones están en la [baseline de versiones](docs/version-baseline.md). No actualices Actual cambiando directamente el tag de Docker: utiliza el procedimiento de [actualización segura](docs/safe-updates.md).
 
@@ -121,7 +121,7 @@ Consulta [Arquitectura](docs/architecture.md), [estado de implementación](docs/
 | `npm run update:actual` | Ejecuta el procedimiento de actualización segura de Actual. |
 | `npm run mcp:serve` | Inicia el servidor MCP por stdio (opcional); requiere la API local en marcha. |
 
-Para el modo de desarrollo, inicia `npm run dev`. Actual se inicia por separado solo cuando necesites probar la integración financiera:
+Para el modo de desarrollo, inicia `npm run dev`. Si necesitas probar la integración financiera desde una instalación nueva, sigue primero los pasos 2 y 3 de la [guía de instalación](docs/installation.md). Si ya tienes Actual configurado puedes iniciarlo por separado:
 
 ```bash
 docker compose up -d actual

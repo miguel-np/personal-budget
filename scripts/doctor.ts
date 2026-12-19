@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadConfig } from '../services/api/src/config.js';
 import { nodeRuntimeFailure } from '../services/api/src/node-runtime.js';
-import { parseDotEnv, safeConfigFailure, supportsNpmVersion } from './runtime-checks.js';
+import { diagnoseFrontend, parseDotEnv, safeConfigFailure, supportsNpmVersion } from './runtime-checks.js';
 type Severity = 'OK' | 'AVISO' | 'ERROR';
 interface Check { name: string; severity: Severity; detail: string; }
 const root = process.cwd();
@@ -38,8 +38,10 @@ const main = async () => {
     add('Servidor Actual', actualStatus !== null && actualStatus < 500 ? 'OK' : 'AVISO', actualStatus !== null && actualStatus < 500 ? 'responde en su dirección local' : 'no responde; revisa Docker, puerto local y docker compose logs actual');
     const apiStatus = await probe('http://127.0.0.1:' + config.port + '/health');
     add('API local', apiStatus === 200 ? 'OK' : 'AVISO', apiStatus === 200 ? 'health responde' : 'API apagada; npm run start:local la inicia junto con el frontend');
-    const webStatus = await probe('http://127.0.0.1:4173/');
-    add('Frontend compilado', webStatus === 200 ? 'OK' : 'AVISO', webStatus === 200 ? 'frontend local disponible' : 'frontend apagado; npm run start:local compila y lo inicia');
+    const webResponse = await fetch('http://127.0.0.1:4173/', { redirect: 'error', signal: AbortSignal.timeout(1_500) }).catch(() => null);
+    const web = diagnoseFrontend(webResponse, Boolean(config.localAccessToken));
+    await webResponse?.body?.cancel().catch(() => undefined);
+    add('Frontend compilado', web.severity, web.detail);
     if (config.aiEnabled) {
       const ai = await probe(new URL('/api/tags', config.ollamaBaseURL).toString(), 2_000);
       add('Ollama', ai !== null && ai < 500 ? 'OK' : 'AVISO', ai !== null && ai < 500 ? 'endpoint local responde' : 'asistente opcional no disponible; las finanzas básicas no dependen de él');

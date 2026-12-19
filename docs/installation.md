@@ -53,10 +53,12 @@ El comando comprueba Docker, prepara Node.js y npm con las versiones del proyect
 
 Si ya usabas Personal Budget en ese equipo, conserva tu archivo `.env` y la carpeta `.local`. No inicies un contenedor nuevo para reparar una conexión ni para sustituir un presupuesto existente.
 
-En una instalación nueva, ejecuta:
+En una instalación nueva, utiliza el `.env` creado por el asistente de preparación. Ya contiene la referencia oficial revisada de Actual 26.10.0, fijada por el identificador de su contenido (digest). No necesitas cambiar propietarios ni configurar un usuario de contenedor.
+
+Después, ejecuta:
 
 ```bash
-mkdir -p .local/actual-server-data
+mkdir -m 700 -p .local/actual-server-data
 docker compose up -d actual
 ```
 
@@ -68,7 +70,7 @@ Abre `.env` en un editor desde Ubuntu, por ejemplo con `nano .env`. Pon el Sync 
 
 ## 4. Comprobar la versión de Actual
 
-Personal Budget usa el SDK de Actual **26.12.0**. En una instalación nueva, Compose inicia Actual **26.10.0**. Antes de abrir Personal Budget, alinea el servidor con el SDK siguiendo [Actualizaciones seguras](safe-updates.md). No cambies la etiqueta de Compose ni el valor de `ACTUAL_IMAGE` a mano.
+Personal Budget usa el SDK de Actual **26.12.0**. En una instalación nueva, el `.env` preparado inicia Actual **26.10.0** con la referencia oficial fijada. Antes de abrir Personal Budget, alinea el servidor con el SDK siguiendo [Actualizaciones seguras](safe-updates.md). El actualizador verifica la transición y escribe la referencia con el digest aprobado.
 
 ```bash
 docker compose ps

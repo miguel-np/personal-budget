@@ -1,7 +1,6 @@
 services:
   actual:
-    # Digest pinning is pending: scripts/update-policy.ts only accepts
-    # actualbudget/actual-server:<major>.<minor>.<patch>. See docs/safe-updates.md.
+    # Keep the legacy fallback; fresh setups and the safe updater pin reviewed digests.
     image: ${ACTUAL_IMAGE:-actualbudget/actual-server:26.10.0}
     container_name: personal-budget-actual
     restart: unless-stopped
