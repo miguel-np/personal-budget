@@ -167,6 +167,7 @@ test('the Assistant opens income planning by keyboard without estimating or writ
         (url.pathname.startsWith('/api/v1/') && request.method() !== 'GET'))) actions.push(url.pathname);
   });
   await page.goto('/assistant');
+  await page.getByText('Ir a una tarea o consulta', { exact: true }).press('Enter');
   await page.getByRole('link', { name: 'Explorar ingresos extra', exact: true }).press('Enter');
   const task = page.getByRole('region', { name: 'Explorar ingresos extra' });
   await expect(task.getByRole('heading', { name: 'Explorar ingresos extra' })).toBeFocused();
@@ -218,4 +219,27 @@ test('downloads every draft only on explicit action and describes the private co
   ]);
   expect(transfers).toEqual([]);
   expect(downloads).toBe(1);
+});
+
+test('shows sales thresholds in the focused result without requiring a sales forecast', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/planning');
+  const panel = page.locator('#planning-extra-income');
+  await panel.getByText('Simular ingresos extra', { exact: true }).press('Enter');
+  await panel.getByLabel('Precio por venta (€)').fill('20');
+  await panel.getByLabel('Coste por venta (€)').fill('5');
+  await panel.getByLabel('Costes fijos al mes (€)').fill('80');
+  await panel.getByLabel('Coste inicial, una sola vez (€)').fill('45');
+  await expect(panel.getByLabel('Ventas al mes')).toHaveValue('');
+  await panel.getByRole('button', { name: 'Estimar sin guardar' }).press('Enter');
+
+  const result = panel.getByRole('region', { name: 'Estimación antes de impuestos' });
+  await expect(result.getByRole('heading', { level: 3 })).toBeFocused();
+  await expect(result.getByRole('heading', { name: 'Ventas mínimas para cubrir costes', level: 4 })).toBeVisible();
+  await expect(result.getByText('Ventas para cubrir costes mensuales', { exact: true }).locator('+ dd')).toHaveText('6');
+  await expect(result.getByText('Ventas para cubrir el primer mes', { exact: true }).locator('+ dd')).toHaveText('9');
+  await expect(result.getByText(/Divide los costes fijos por el margen positivo/u)).toBeVisible();
+  await expect(result.getByText('Faltan datos', { exact: true }).first()).toBeVisible();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });

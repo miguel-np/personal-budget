@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
 
 const model = 'public-synthetic';
@@ -96,6 +97,66 @@ test('confirms public planning and local calculation separately at 320px', async
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
+test('downloads only available local results after a confirmed calculation', async ({ page }) => {
+  const availableId = 'c0c47146-c783-4066-823d-3cfa3d54b315';
+  const unavailableId = 'c0c47146-c783-4066-823d-3cfa3d54b316';
+  const accountScope = { mode: 'selected', label: 'Cuenta que no debe exportarse', accountNames: ['Cuenta que no debe exportarse'], accountIds: ['id-cuenta-no-exportable'] };
+  const publicInput = 'Ejemplo público que no sale en el CSV';
+  await page.route('**/api/v1/assistant/plan', route => route.fulfill({ json: route.request().postDataJSON().confirmed
+    ? { plan: { version: 1, operations: ['spending', 'cash-flow'] } }
+    : { preview: { model, input: publicInput }, confirmationId } }));
+  await page.route('**/api/v1/assistant/apply-plan', route => route.fulfill({ json: route.request().postDataJSON().confirmed
+    ? { data: { accountScope, evidence: {
+      currency: 'EUR', calculatedAt: '2026-12-14T12:00:00Z',
+      period: { startDate: '2026-11-01', endDate: '2026-11-30', temporalStatus: 'ended' },
+      coverage: { nonTransferCount: 2, excludedTransferCount: 1, unconvertedCount: 0 },
+      metrics: [
+        { operation: 'spending', evidenceId: availableId, expenseMinor: 12500 },
+        { operation: 'cash-flow', evidenceId: unavailableId, unavailable: ['cash-flow-empty-months'] },
+      ],
+    } } }
+    : { localPreview: { accountScope, currency: 'EUR', revision: 'a'.repeat(64) } } }));
+  let downloads = 0;
+  page.on('download', () => { downloads += 1; });
+
+  await openHybrid(page);
+  const disclosure = page.getByText('Descargar cálculos del análisis local', { exact: true });
+  await expect(disclosure).toHaveCount(0);
+  await page.getByRole('button', { name: 'Ver contenido antes de enviar' }).press('Enter');
+  await page.getByRole('button', { name: 'Confirmar y enviar a OpenAI' }).press('Enter');
+  const month = page.getByLabel('Mes de cálculo local');
+  await month.fill('2026-11');
+  await page.getByRole('button', { name: 'Revisar cuentas y fechas' }).press('Enter');
+  await expect(disclosure).toHaveCount(0);
+  await page.getByRole('button', { name: 'Confirmar y calcular en local' }).press('Enter');
+  await expect(disclosure).toBeVisible();
+  expect(downloads).toBe(0);
+  const network: string[] = [];
+  page.on('request', request => { if (/^https?:/u.test(request.url())) network.push(request.url()); });
+  await disclosure.press('Enter');
+  const download = page.getByRole('button', { name: 'Descargar CSV de cálculos' });
+  await expect(download).toHaveAccessibleDescription(/Cuentas seleccionadas.*cifras aisladas de comparaciones incompletas.*cifras privadas/u);
+  const [file] = await Promise.all([page.waitForEvent('download'), download.press('Enter')]);
+  const csv = await readFile(await file.path(), 'utf8');
+  expect(file.suggestedFilename()).toBe('personal-budget-evidencia-2026-11-01_a_2026-11-30.csv');
+  expect(csv).toContain(availableId);
+  expect(csv).toContain('"125,00";"EUR";"registrado"');
+  expect(csv).toContain('"2026-11-01";"2026-11-30";"No";"2";"0";"1"');
+  expect(csv).not.toContain(unavailableId);
+  expect(csv).toContain('"ámbito de cuentas"');
+  expect(csv).toContain('"Cuentas seleccionadas"');
+  expect(csv).not.toContain('Todas las cuentas abiertas');
+  expect(csv).not.toContain(accountScope.label);
+  expect(csv).not.toContain(accountScope.accountIds[0]);
+  expect(csv).not.toContain(publicInput);
+  expect(csv).not.toContain('Texto privado que no se envía');
+  expect(network).toEqual([]);
+  await expect(download).toBeFocused();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await month.fill('2026-10');
+  await expect(disclosure).toHaveCount(0);
+});
+
 test('cancellation and failed sends require a new explicit review before any resend', async ({ page }) => {
   const calls: boolean[] = [];
   const confirmations: unknown[] = [];
@@ -159,6 +220,44 @@ test('cancellation and failed sends require a new explicit review before any res
   expect(calls).toEqual([false, false, true, false, true, false, true, false]);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+for (const stage of ['preview', 'send'] as const) {
+  test('keeps the question focused while the public plan completes: ' + stage, async ({ page }) => {
+    let release = () => {};
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    const calls: unknown[] = [];
+    await page.route('**/api/v1/assistant/plan', async route => {
+      const body = route.request().postDataJSON();
+      calls.push(body);
+      if (body.confirmed === (stage === 'send')) await wait;
+      await route.fulfill({ json: body.confirmed
+        ? { plan: { version: 1, operations: ['spending'] } }
+        : { preview: { model, input: 'Public example' }, confirmationId } });
+    });
+    const localRequests: string[] = [];
+    page.on('request', request => {
+      if (request.url().endsWith('/api/v1/assistant/apply-plan')) localRequests.push(request.url());
+    });
+    await openHybrid(page);
+    await page.getByRole('button', { name: 'Ver contenido antes de enviar' }).press('Enter');
+    try {
+      if (stage === 'send') await page.getByRole('button', { name: 'Confirmar y enviar a OpenAI' }).press('Enter');
+      await expect(page.getByRole('button', { name: 'Cancelar operación' })).toBeVisible();
+      const question = page.getByRole('textbox', { name: 'Pregunta', exact: true });
+      await question.focus();
+      await question.press('End');
+      await page.keyboard.type(' sin salir');
+      release();
+      const next = stage === 'preview' ? 'Confirmar y enviar a OpenAI' : 'Revisar cuentas y fechas';
+      await expect(page.getByRole('button', { name: next })).toBeEnabled();
+      await expect(question).toBeFocused();
+      await expect(question).toHaveValue('Texto privado que no se envía sin salir');
+      const preview = { provider: 'openai', model, goal: 'spending', confirmed: false };
+      expect(calls).toEqual(stage === 'preview' ? [preview] : [preview, { ...preview, confirmed: true, confirmationId }]);
+      expect(localRequests).toEqual([]);
+    } finally { release(); }
+  });
+}
 
 test('keeps focus where the user moved it while reviewing the local scope', async ({ page }) => {
   const plan = { version: 1, operations: ['spending'] };
@@ -371,4 +470,60 @@ test('offers a local template after a rejected remote plan without resending or 
   await expect.poll(() => localCalls[1]).toMatchObject({ plan: { version: 1, operations: ['trend'] }, confirmed: true, revision });
   expect(publicCalls).toHaveLength(2);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('keeps the approved recipe and local review during a separate public chat', async ({ page }) => {
+  const calls = { plans: 0, calculations: 0, chat: 0 };
+  const { promise: waitForRelease, resolve: release } = Promise.withResolvers<void>();
+  const { promise: started, resolve: reportStart } = Promise.withResolvers<void>();
+  await page.route('**/api/v1/assistant/plan', async route => {
+    calls.plans += 1;
+    const body = route.request().postDataJSON();
+    expect(Object.keys(body).sort()).toEqual((body.confirmed ?
+      ['confirmationId', 'confirmed', 'goal', 'model', 'provider'] : ['confirmed', 'goal', 'model', 'provider']).sort());
+    await route.fulfill({ json: body.confirmed
+      ? { plan: { version: 1, operations: ['spending'] } }
+      : { preview: { model, input: 'Compare spending.' }, confirmationId } });
+  });
+  await page.route('**/api/v1/assistant/apply-plan', async route => {
+    calls.calculations += 1;
+    expect(route.request().postDataJSON()).toMatchObject({ confirmed: false, startDate: '2026-10-01' });
+    await route.fulfill({ json: { localPreview: {
+      accountScope: { mode: 'selected', label: 'Cuenta local sintética', accountNames: ['Cuenta local sintética'], accountIds: ['a'] },
+      currency: 'EUR', revision: 'a'.repeat(64),
+    } } });
+  });
+  await page.route('**/api/v1/assistant/chat', async route => {
+    calls.chat += 1;
+    expect(route.request().postDataJSON()).toEqual({
+      provider: 'openai', model, question: '¿Qué es un presupuesto?', publicDataConfirmed: true,
+    });
+    reportStart();
+    await waitForRelease;
+    await route.fulfill({ json: { data: { provider: 'openai', model, answer: 'Respuesta pública sintética.' } } });
+  });
+  await openHybrid(page);
+  await page.getByRole('button', { name: 'Ver contenido antes de enviar' }).press('Enter');
+  await page.getByRole('button', { name: 'Confirmar y enviar a OpenAI' }).press('Enter');
+  await expect(page.getByText('Operaciones propuestas por OpenAI')).toBeVisible();
+  const localMonth = page.getByLabel('Mes de cálculo local');
+  await localMonth.fill('2026-10');
+  await page.getByRole('button', { name: 'Revisar cuentas y fechas' }).press('Enter');
+  const confirmLocal = page.getByRole('button', { name: 'Confirmar y calcular en local' });
+  await expect(confirmLocal).toBeEnabled();
+
+  try {
+    await page.getByRole('textbox', { name: 'Pregunta', exact: true }).fill('¿Qué es un presupuesto?');
+    await page.getByRole('region', { name: 'Antes de enviar a OpenAI' }).getByRole('checkbox').check();
+    await page.getByRole('button', { name: 'Enviar consulta a OpenAI' }).press('Enter');
+    await started;
+    await expect(localMonth).toHaveValue('2026-10');
+    await expect(confirmLocal).toBeDisabled();
+    await expect(page.getByText('Cuenta local sintética', { exact: true })).toBeVisible();
+  } finally { release(); }
+
+  await expect(page.getByText('Respuesta pública sintética.', { exact: true })).toBeVisible();
+  await expect(confirmLocal).toBeEnabled();
+  await expect(localMonth).toHaveValue('2026-10');
+  expect(calls).toEqual({ plans: 2, calculations: 1, chat: 1 });
 });

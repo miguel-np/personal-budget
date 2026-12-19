@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type RefObject } from 'react';
 import { compareSpending, localToday, observedSpendingDates, rememberSpendingReturn, sameSpendingAccounts, spendingMovementsLink, spendingPeriods, spendingReturnHref, spendingReturnMonth, type SpendingPeriod, type SpendingSummary } from './assistant-spending.js';
+import { AssistantSpendingSignals } from './AssistantSpendingSignals.js';
 import { AssistantBudgetTask } from './AssistantBudgetTask.js';
 import { AssistantGoalTask } from './AssistantGoalTask.js';
 import { AssistantRecurringTask } from './AssistantRecurringTask.js';
@@ -104,6 +105,7 @@ function SpendingEvidence({ result, headingRef, onOpenSettings }: {
           </ul>
         </div>
       ) : null}
+      {comparison.state === 'ready' && <AssistantSpendingSignals summary={current} />}
       <details>
         <summary>Cómo se hizo la comparación</summary>
         <p>Compara el gasto neto registrado en Actual Budget. Los traspasos internos no cuentan como gasto y las devoluciones clasificadas lo reducen. Una categoría explica dónde cambió el gasto, no la causa del cambio. El listado por categoría puede incluir movimientos que no cuentan como gasto.</p>
@@ -240,14 +242,16 @@ export function AssistantLocalTasks() {
         <form className="assistant-spending-form" onSubmit={(event) => { void submit(event); }}>
           <label className="field-label">Mes a comparar
             <input type="month" min="1000-02" max={today.slice(0, 7)} value={month} required
+              aria-invalid={!periods} aria-describedby="assistant-spending-month-hint"
               onChange={(event) => changeMonth(event.currentTarget.value)} />
           </label>
           <button type="submit" className="button primary" disabled={!periods} aria-disabled={busy}>{error ? 'Reintentar comparación' : 'Comparar gasto'}</button>
         </form>
-        <p className="assistant-spending-cutoff">
-          {periods && month === today.slice(0, 7)
-            ? 'Mes en curso: se comparan los mismos días en ambos meses, hasta el ' + Number(periods.current.endDate.slice(8)) + '.'
-            : 'Para los meses cerrados se compara el mes natural completo.'}
+        <p className="assistant-spending-cutoff" id="assistant-spending-month-hint" role="status">
+          {!periods ? 'Elige el mes actual o uno anterior.'
+            : month === today.slice(0, 7)
+              ? 'Mes en curso: se comparan los mismos días en ambos meses, hasta el ' + Number(periods.current.endDate.slice(8)) + '.'
+              : 'Para los meses cerrados se compara el mes natural completo.'}
         </p>
         {busy ? <LoadingState compact message="Comparando el gasto registrado…" /> : null}
         {error ? <FeedbackMessage tone="error" title="No se pudo comparar el gasto">Comprueba que Actual Budget está disponible y vuelve a intentarlo.</FeedbackMessage> : null}

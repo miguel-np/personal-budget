@@ -25,6 +25,8 @@ Puedes volver a abrir el asistente desde **Configuración → Revisar configurac
 
 ### 1. Resumen: entiende el periodo
 
+El balance muestra la diferencia entre ingresos y gastos registrados de las cuentas y fechas seleccionadas, no un saldo bancario. Si la fecha actual está dentro del intervalo, se indica **Periodo en curso**. Cuando faltan conversiones, los importes son parciales y la tasa de ahorro, si aparece, usa solo las cifras incluidas.
+
 Abre **Resumen**. Comprueba el intervalo de fechas, las cuentas incluidas y la divisa. Revisa ingresos, gastos, ahorro neto y distribución por categorías. Si los periodos no son comparables, el Resumen conserva los datos actuales y explica por qué no muestra el cambio.
 
 Si un total no coincide con tus expectativas, comprueba primero:
@@ -71,6 +73,8 @@ En la exportación:
 - XLSX: genera un libro de Excel con hojas de resumen y categorías; el anexo de movimientos es opcional cuando está disponible.
 - CSV/JSON: sirven para consultar o procesar los datos exportados.
 
+Mientras se prepara el anexo de movimientos para PDF o Excel, puedes pulsar «Cancelar». Si sales de Informes o cambias el periodo o las cuentas, se cancela la preparación y no se crea el archivo.
+
 Un informe exportado no es un backup restaurable.
 
 ### 6. Planificación: revisa candidatos y simulaciones
@@ -81,12 +85,15 @@ En **Simular ingresos extra**, puedes comparar hasta cinco ideas con tus propios
 
 En **Preparar una conversación salarial** puedes ensayar una revisión, una respuesta a una oferta o una objeción de presupuesto. Introduce un hecho que puedas explicar y qué quieres pedir. El guion separa tus hechos y tu objetivo; no consulta fuentes externas ni propone salarios. Si añades una alternativa, escribe solo lo que quieras proponer: se incluye en el guion y en la descarga, no es una nota para tu mínimo privado. Puedes descargar el guion como texto si lo decides. La aplicación no guarda ni envía el borrador.
 
+En **Comparar salarios en privado** puedes anotar sector y experiencia y contrastar el sueldo fijo bruto con una oferta u objetivo. Usa importes en euros de un año completo con la misma jornada. Elige el bruto anual si las pagas no son iguales. La diferencia se muestra al confirmar que las bases son comparables y se retira al editar las cifras. Las notas y los importes de este apartado quedan fuera del guion y del archivo. Usa **Borrar y cerrar la comparación privada** para descartarlos. El cálculo no estima impuestos ni valida salarios de mercado.
+
 En **Validar una idea en 30 días**, anota qué harás, cuánto gastarías como máximo, qué señal de demanda observarás y cuándo seguirás o descartarás la idea. Completa los campos para descargar un archivo de texto en tu dispositivo. Solo contiene lo que escribas en el plan: no incluye datos del simulador ni del presupuesto, y el borrador se pierde al salir o recargar.
 
 - Verifica manualmente cada pago recurrente candidato con el contrato o extracto correspondiente.
 - Comprueba la evidencia de una sugerencia de categoría antes de aplicarla.
 - Lee los supuestos y advertencias de una previsión antes de utilizarla para planificar.
 - En el planificador de deudas, introduce manualmente el saldo, APR inicial y pago mínimo. Añade los cambios de APR con el mes efectivo y el porcentaje indicado por tu contrato; revisa el tipo que aparece en cada periodo del calendario. Selecciona una divisa y un importe adicional explícito. La aplicación no ejecuta pagos ni consulta índices de mercado. «Comparar dos revisiones hipotecarias» contrasta dos revisiones pasadas del mismo préstamo en euros, con el índice, los tipos y las cuotas que indiques. No verifica la serie oficial ni estima pagos futuros. Puedes repetir una referencia ya publicada y escribir cero si esa fue la cuota observada; un dato que falte no se sustituye por cero.
+- Si no se puede consultar **Tus deudas**, vuelve a cargar la lista desde ahí. Un fallo de conexión no significa que no haya deudas registradas.
 - Si un cargo único se añade a lo que debes, introduce su mes efectivo y su importe en la divisa de la deuda. No lo registres si ya está incluido en el saldo o si lo pagas aparte. El cargo se suma al saldo antes de calcular el interés. Consulta [cómo se aplican los cargos](debt-planner.md#cargos-únicos-añadidos-al-saldo).
 - Después de calcular una estrategia, puedes descargar el calendario visible en CSV o Excel. Comprueba la divisa, el método y los supuestos incluidos antes de utilizar o compartir el fichero.
 
@@ -98,25 +105,35 @@ En **Inteligencia financiera**, abre cada hallazgo y lee la regla, el periodo y 
 
 Desde **Resumen > Qué merece tu atención** puedes abrir las señales más prioritarias o preparar una revisión. En la evidencia de un comercio nuevo o un importe inusual, el importe observado se muestra en la divisa del hallazgo, separado de las fechas y los recuentos. Si el periodo de Resumen pertenece a un solo mes y ese mes ya ha empezado, el acceso preselecciona ese mes; no genera la revisión automáticamente.
 
-En **Revisión financiera**, selecciona una revisión semanal o mensual y comprueba si el periodo está completo. Si falta actividad registrada o alguna conversión, no se muestran variaciones. Los importes parciales se marcan y no se usan para mostrar una tasa de ahorro. Mientras el periodo siga abierto, no se indica cuántos hallazgos de la revisión anterior no se detectaron; pueden aparecer más adelante. Al cierre, «No detectados» no significa que estén resueltos. La revisión se genera bajo demanda; no crea recordatorios ni tareas en segundo plano.
+En **Revisión financiera**, selecciona una revisión semanal o mensual y comprueba si el periodo está completo. Si falta actividad registrada o alguna conversión, no se muestran variaciones. Los importes parciales se marcan y no se usan para mostrar una tasa de ahorro. Mientras el periodo siga abierto, no se indica cuántos hallazgos de la revisión anterior no se detectaron; pueden aparecer más adelante. Al cierre, «No detectados» no significa que estén resueltos. Si cambias la fecha o el tipo, puedes consultar la última revisión generada, pero debes volver a generar antes de marcar o aplazar puntos para la nueva selección. El historial y las decisiones ya guardadas no se borran. La revisión se genera bajo demanda; no crea recordatorios ni tareas en segundo plano.
 
 ### 8. Objetivos y Patrimonio
 
-En **Objetivos**, registra metas de ahorro y compromisos que hayas verificado. Los objetivos y simulaciones no ejecutan pagos ni crean movimientos en Actual.
+En **Objetivos**, registra metas de ahorro y compromisos que hayas verificado. Los objetivos y simulaciones no ejecutan pagos ni crean movimientos en Actual. Si falla el cambio de mes, pulsa **Reintentar agenda**; el mes nuevo no muestra datos del anterior. Si falla la carga inicial o el cambio de cuentas, vuelve a consultar la planificación desde el aviso general.
 
 En **Patrimonio y documentos**, registra activos, pasivos, valoraciones y justificantes con fecha y procedencia. Una valoración manual no es un precio de mercado garantizado. Protege los documentos y realiza backups.
 
 ### 9. Asistente e integraciones opcionales
 
+La comparación de gasto está al inicio. Usa **Ir a una tarea o consulta** para llegar a las demás tareas sin IA, preparar una consulta a un modelo o buscar fuentes públicas. Los accesos no inician cálculos ni envían consultas.
+
 En **Revisar objetivo**, el selector muestra objetivos activos con una estimación para las cuentas y la divisa actuales. Usa **Revisar todos los objetivos** para ir a la lista completa. Elige un objetivo y abre **Comparar otro escenario** para probar una aportación distinta en ese mismo objetivo. Abrir el enlace no calcula ni guarda cambios. Si el objetivo ya no está disponible para las cuentas o la divisa actuales, volverás a la lista de objetivos.
 
-Para explorar un ajuste sin cambiar el presupuesto, abre **Revisar margen del presupuesto**. El diagnóstico usa seis meses completos y solo propone categorías que hayas marcado como flexibles o revisables en Planificación. Puedes abrir los movimientos de la categoría durante el periodo del diagnóstico. El listado usa las cuentas y la divisa vigentes y puede incluir operaciones que no cuentan en la media. Para explorar la propuesta, ajusta el porcentaje y compara el ahorro mensual observado con el escenario. Si los datos ya no coinciden con el diagnóstico, vuelve a cargarlo para revisar las cifras actuales antes de simular. No se guarda ni se aplica ningún cambio. Si faltan conversiones, abre «Revisar divisas y conversiones». Completa solo las divisas o los tipos de cambio que conozcas y vuelve a cargar el diagnóstico.
+Para explorar un ajuste sin cambiar el presupuesto, abre **Revisar margen del presupuesto**. El diagnóstico usa seis meses completos y solo propone categorías que hayas marcado como flexibles o revisables en Planificación. Puedes abrir los movimientos de la categoría durante el periodo del diagnóstico. El listado usa las cuentas y la divisa vigentes y puede incluir operaciones que no cuentan en la media. Para explorar la propuesta, ajusta el porcentaje y compara el ahorro mensual observado con el escenario. Si los datos ya no coinciden con el diagnóstico, vuelve a cargarlo para revisar las cifras actuales antes de simular. Si hay objetivos de ahorro compatibles, elige uno en el resultado para ver su saldo proyectado con y sin el ajuste y la aportación adicional supuesta. Cada objetivo se simula por separado; no sumes las proyecciones. No se guarda ni se aplica ningún cambio. Si faltan conversiones, abre «Revisar divisas y conversiones». Completa solo las divisas o los tipos de cambio que conozcas y vuelve a cargar el diagnóstico.
 
 Desde **Revisar cargos recurrentes**, abre las fechas de un patrón para consultar los movimientos de su categoría entre el primer y el último cargo observado, si están disponibles. El listado puede incluir otros movimientos de las cuentas incluidas y no filtra por comercio ni divisa. Si el último intervalo se aparta de los anteriores, el detalle lo indica: puede haber cambiado la frecuencia o faltar movimientos en el historial. También puedes abrir todos los movimientos del periodo o ir a **Ver pequeños gastos en Resumen**. Se conservan las fechas y se usan las cuentas incluidas en la configuración global vigente. En Resumen se agrupan cargos de bajo importe y se separan los reembolsos; no todos esos cargos se repiten ni se califican como innecesarios.
 
-Si no tienes cuentas incluidas, puedes revisarlas antes de pedir un plan a OpenAI, que puede tener coste. Si la revisión local no encuentra cuentas incluidas, abre Configuración desde el aviso, incluye alguna cuenta abierta y vuelve a revisar las cuentas y fechas. La aplicación no inicia el cálculo ni vuelve a enviar el plan automáticamente. Si OpenAI no devuelve un plan que se pueda aplicar, puedes elegir una plantilla de Personal Budget sin otro envío y confirmar por separado el cálculo local.
+En **¿En qué cambió mi gasto?**, elige el mes actual o uno anterior. Si dejas el campo vacío o eliges un mes futuro, la aplicación no inicia la comparación.
+
+Tras una comparación disponible en **¿En qué cambió mi gasto?**, elige **Revisar pequeños cargos y anomalías** para consultar señales del mes seleccionado. Los cargos se muestran en su divisa original. Una operación puede estar en ambos análisis, así que no sumes las cifras. Son señales para revisar, no errores confirmados. La consulta es local y no modifica el presupuesto.
+
+Si no tienes cuentas incluidas, puedes revisarlas antes de pedir un plan a OpenAI, que puede tener coste. Si la revisión local no encuentra cuentas incluidas, abre Configuración desde el aviso, incluye alguna cuenta abierta y vuelve a revisar las cuentas y fechas. La aplicación no inicia el cálculo ni vuelve a enviar el plan automáticamente. Una consulta aparte al asistente no borra el plan que ya pediste ni lo vuelve a solicitar. Mientras llega su respuesta, puedes leer el plan, pero no iniciar otra operación desde él. Si OpenAI no devuelve un plan que se pueda aplicar, puedes elegir una plantilla de Personal Budget sin otro envío y confirmar por separado el cálculo local.
+
+Si en una comparación del Asistente solo un periodo tiene gasto neto registrado y el otro no tiene ingresos ni gastos registrados, puedes ver la cifra conocida en la evidencia local. No se asigna un cero al periodo sin datos ni se calcula una diferencia.
 
 Si un plan público incluye «Referencia mensual», elige un mes natural completo y cerrado. La referencia se basa en los movimientos registrados: no es una previsión. Puedes mantener el mes en curso para las otras operaciones del plan.
+
+Después de confirmar y completar el cálculo local de un plan o una plantilla, puedes descargar los cálculos completos en CSV. El archivo incluye cifras, referencias, periodos, cobertura y el ámbito general (cuentas seleccionadas o todas las cuentas abiertas). Puede incluir nombres de categorías, pero no nombres ni identificadores de cuentas, detalle de movimientos, la pregunta ni el plan. Las cifras aisladas de comparaciones incompletas no se exportan. La aplicación no envía el archivo; revisa con quién lo compartes.
 
 Desde **Planificar deudas**, abre el planificador de Planificación. Ten a mano el saldo pendiente y la divisa, el tipo nominal anual del contrato (no la TAE) y el pago mínimo mensual. Si falta un dato, consúltalo antes de simular. El enlace solo abre la sección: no registra deudas, no inicia una simulación y no realiza pagos.
 
@@ -133,7 +150,7 @@ La investigación web es independiente y requiere consentimiento por consulta. M
 - **Sin clasificar:** significa que el movimiento carece de categoría; no significa que su importe sea cero.
 - **Multidivisa:** solo se agregan importes con divisa conocida y conversión válida. Las tasas son manuales/locales.
 - **Recurrente candidato:** es un patrón observado, no una obligación confirmada.
-- **Previsión o flujo de caja:** es una estimación basada en datos disponibles y supuestos, no una garantía. Si la divisa del cálculo no coincide con la del formulario, revisa la divisa y vuelve a introducir los importes; la aplicación no los convierte automáticamente. Introduce la reserva y el importe del escenario con un máximo de dos decimales; no se redondean al calcular.
+- **Previsión o flujo de caja:** es una estimación basada en datos disponibles y supuestos, no una garantía. Si la divisa del cálculo no coincide con la del formulario, revisa la divisa y vuelve a introducir los importes; la aplicación no los convierte automáticamente. Introduce la reserva y el importe del escenario con un máximo de dos decimales; no se redondean al calcular. Si cambias el horizonte, pulsa «Calcular flujo de caja» antes de simular un escenario. Podrás conservar el borrador, ajustar su fecha al nuevo periodo y volver a elegir qué recurrencias hipotéticas incluir. Si falla un nuevo cálculo, se conserva el último resultado disponible con la reserva que realmente usó; editar el campo no cambia esa cifra.
 - **Patrimonio:** puede ser incompleto si faltan clasificaciones o valoraciones.
 - **IA:** las cifras calculadas por backend deben distinguirse de la explicación cualitativa del modelo.
 

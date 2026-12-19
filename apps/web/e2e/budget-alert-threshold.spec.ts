@@ -36,23 +36,35 @@ test('adds and edits a monetary rule in the same scale as the budget amounts', a
   await amount.fill('100');
   await add.press('Enter');
   const save = panel.getByRole('button', { name: 'Guardar reglas' });
-  await save.press('Enter');
+  async function saveAndReload(): Promise<void> {
+    await expect(save).toBeEnabled();
+    await Promise.all([
+      page.waitForResponse(response => response.request().method() === 'GET' &&
+        new URL(response.url()).pathname === '/api/v1/budget-alerts' && response.ok()),
+      save.press('Enter'),
+    ]);
+    await expect(save).toBeEnabled();
+  }
+  await saveAndReload();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0]).toMatchObject([retained, { metric: 'remaining_minor', threshold: 10000 }]);
   const rule = panel.locator('.comparison-row').filter({ hasText: 'Importe restante' });
   await expect(rule).toContainText(/100\s*(JPY|¥)/u);
-  await rule.getByRole('button', { name: 'Editar' }).press('Enter');
+  const edit = rule.getByRole('button', { name: 'Editar' });
+  await expect(edit).toBeEnabled();
+  await edit.press('Enter');
   await expect(amount).toHaveValue('100');
   await amount.fill('12,34');
   await panel.getByRole('button', { name: 'Actualizar regla' }).press('Enter');
-  await save.press('Enter');
+  await saveAndReload();
   await expect.poll(() => writes.length).toBe(2);
   expect(writes[1]).toMatchObject([retained, { metric: 'remaining_minor', threshold: 1234 }]);
-  await rule.getByRole('button', { name: 'Editar' }).press('Enter');
+  await expect(edit).toBeEnabled();
+  await edit.press('Enter');
   await expect(amount).toHaveValue('12.34');
   await amount.fill('0');
   await panel.getByRole('button', { name: 'Actualizar regla' }).press('Enter');
-  await save.press('Enter');
+  await saveAndReload();
   await expect.poll(() => writes.length).toBe(3);
   expect(writes[2]).toMatchObject([retained, { metric: 'remaining_minor', threshold: 0 }]);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);

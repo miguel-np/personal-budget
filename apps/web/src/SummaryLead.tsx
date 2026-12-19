@@ -1,4 +1,4 @@
-import { formatMoney } from './finance-format.js';
+import { formatMoney, isCivilDate, localIsoDate } from './finance-format.js';
 import type { PeriodMode } from './PeriodPanel.js';
 
 interface SummaryLeadProps {
@@ -33,16 +33,36 @@ function FlowIcon({ kind }: { kind: 'in' | 'out' | 'net' }) {
   </svg>;
 }
 
+function summaryOutcome(convertedCount: number, savingsMinor: number, currency: string): string {
+  if (convertedCount <= 0) return 'Sin movimientos consolidados';
+  if (savingsMinor === 0) return 'Ingresos y gastos incluidos coinciden';
+  const label = savingsMinor > 0 ? 'Ahorro neto registrado: ' : 'Diferencia registrada: ';
+  return label + formatMoney(savingsMinor, currency);
+}
+
+function includesCurrentDay(start: string, end: string): boolean {
+  const today = localIsoDate();
+  return isCivilDate(start) && isCivilDate(end) && start <= today && today <= end;
+}
+
+function conversionNote(hasMissingConversions: boolean, convertedCount: number): string {
+  if (!hasMissingConversions) return '';
+  return convertedCount > 0
+    ? 'Importes parciales: no incluyen movimientos sin convertir.'
+    : 'No se incluyen los movimientos sin conversión.';
+}
+
 export function SummaryLead({ summary, currency, locale, mode, scopeLabel }: SummaryLeadProps) {
   const period = publicPeriod(summary.startDate, summary.endDate, locale, mode);
   const convertedCount = summary.transactionCount - summary.unconvertedTransactionCount;
-  const amount = formatMoney(Math.abs(summary.savingsMinor), currency);
-  const outcome = convertedCount <= 0 ? 'Sin movimientos consolidados'
-    : summary.savingsMinor > 0 ? 'Ahorraste ' + amount
-      : summary.savingsMinor < 0 ? 'Gastaste ' + amount + ' más de lo que ingresaste' : 'Ingresos y gastos equilibrados';
+  const outcome = summaryOutcome(convertedCount, summary.savingsMinor, currency);
+  const partial = summary.unconvertedTransactionCount > 0;
+  const coverage = conversionNote(partial, convertedCount);
+  const current = includesCurrentDay(summary.startDate, summary.endDate);
+  const rateLabel = partial ? 'Tasa de ahorro sobre importes incluidos' : 'Tasa de ahorro';
   const rate = summary.savingsRatePercent === null ? null
     : new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 1 }).format(summary.savingsRatePercent / 100);
-  const spendShare = convertedCount > 0 && summary.unconvertedTransactionCount === 0 &&
+  const spendShare = convertedCount > 0 && !partial &&
     summary.incomeMinor > 0 && summary.expenseMinor >= 0 && summary.savingsMinor >= 0 &&
     summary.expenseMinor + summary.savingsMinor === summary.incomeMinor
     ? summary.expenseMinor / summary.incomeMinor * 100 : null;
@@ -50,9 +70,10 @@ export function SummaryLead({ summary, currency, locale, mode, scopeLabel }: Sum
   return (
     <article className="summary-lead" aria-labelledby="overview-heading">
       <div className="summary-lead-meta"><h2 id="overview-heading">Balance del periodo</h2><a href="#account-scope-heading">{scopeLabel}<span className="sr-only">. Cambiar cuentas incluidas</span></a></div>
+      {coverage && <p className="summary-lead-coverage">{coverage}</p>}
       <p className="summary-lead-outcome">{outcome}</p>
-      <p className="summary-lead-period">{period}{rate === null || convertedCount <= 0 ? null : <> · Tasa de ahorro: <strong>{rate}</strong></>}</p>
-      {summary.unconvertedTransactionCount > 0 ? <p className="summary-lead-coverage">No se incluyen los movimientos sin conversión.</p> : null}
+      <p className="summary-lead-period">{period}{current && ' · Periodo en curso'}{rate === null || convertedCount <= 0 ? null :
+        <> · {rateLabel}: <strong>{rate}</strong></>}</p>
       {spendShare === null ? null : <div className="summary-lead-allocation" aria-hidden="true">
         <span className="summary-lead-spent" style={{ flexBasis: spendShare + '%' }} />
         <span className="summary-lead-saved" />

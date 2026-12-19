@@ -118,7 +118,33 @@ it('explains why the previous period is unavailable only in browser evidence', (
     const evidence = identifyAnalysisEvidence(executeAnalysisPlan(trend, summary, prior, today));
     const metric = { operation: 'trend', evidenceId: evidence.metrics[0]!.evidenceId };
     expect(projectBrowserAnalysisEvidence(evidence, summary, [], prior).metrics)
-      .toEqual([{ ...metric, unavailable: reasons }]);
+      .toEqual([{ ...metric, unavailable: reasons,
+        ...(prior?.transactionCount === 0 ? { observedTrendExpense: { period: 'current', expenseMinor: 125 } } : {}),
+      }]);
     expect(evidence.metrics).toEqual([{ ...metric, unavailable: ['missing-comparison'] }]);
+  }
+});
+
+
+it('retains the single observed period for the browser without making a comparison or exposing it to the model', () => {
+  const trend = { operations: ['trend'] };
+  const unknown = { ...summary, transactionCount: 0 };
+  const emptyPrior = { ...previous, transactionCount: 0 };
+  const zero = { ...summary, expenseMinor: 0 };
+  const incomplete = { ...previous, unconvertedTransactionCount: 1 };
+  for (const [current, prior, expected] of [
+    [unknown, previous, { period: 'previous', expenseMinor: 100 }],
+    [zero, emptyPrior, { period: 'current', expenseMinor: 0 }],
+    [unknown, incomplete, undefined],
+    [unknown, emptyPrior, undefined],
+    [summary, undefined, undefined],
+  ] as const) {
+    const evidence = identifyAnalysisEvidence(executeAnalysisPlan(trend, current, prior, today));
+    const [browser] = projectBrowserAnalysisEvidence(evidence, current, [], prior).metrics;
+    expect(browser?.unavailable).toBeDefined();
+    expect(browser && 'observedTrendExpense' in browser ? browser.observedTrendExpense : undefined).toEqual(expected);
+    expect(browser).not.toHaveProperty('expenseChangeMinor');
+    expect(evidence.metrics[0]).not.toHaveProperty('observedTrendExpense');
+    expect(validatedAnalysisAnswer(JSON.stringify({ references: [evidence.metrics[0]!.evidenceId] }), evidence).answerEvidenceIds).toEqual([]);
   }
 });

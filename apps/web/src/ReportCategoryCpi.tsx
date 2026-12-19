@@ -55,7 +55,9 @@ interface Compared {
   adjustedPercent: number;
   downloadedAt: string;
   checkedAt: string;
+  request?: { officialDataUrl: string; lastObservations: number };
   series: {
+    dimensions?: { group: string; classification: string };
     agency: string; table: string; seriesCode: string; indexBase: number;
     officialTableUrl: string; methodologyUrl: string; attribution: string; reuseTermsUrl: string;
   };
@@ -161,6 +163,11 @@ function CpiResult({ result, topic }: { result: Compared; topic: Topic }) {
       <summary>Fuente y método</summary>
       <p>{result.series.attribution} · {result.series.agency}, territorio nacional, frecuencia mensual, base {result.series.indexBase}, serie {result.series.seriesCode}.
         {' '}<a href={result.series.officialTableUrl}>Tabla {result.series.table} del INE</a> · <a href={result.series.methodologyUrl}>Metodología</a> · <a href={result.series.reuseTermsUrl}>Reutilización</a>.</p>
+      {result.request && result.series.dimensions && <p>
+        {result.series.dimensions.classification} · código {result.series.dimensions.group} · nivel del índice.
+        {' '}<a href={result.request.officialDataUrl} rel="noreferrer">Consulta pública de los últimos {result.request.lastObservations} meses</a>.
+        {' '}La descarga no indica cuándo se publicó o revisó cada dato.
+      </p>}
       <p>Datos descargados el {formatCivilDate(result.downloadedAt.slice(0, 10))}; última comprobación de la fuente el {formatCivilDate(result.checkedAt.slice(0, 10))}.
         {' '}{annual ? 'Se divide la razón de gasto total por la razón entre las medias aritméticas del IPC de cada periodo.' :
           'Se divide la razón de gasto por la razón entre los niveles del IPC de ambos meses.'}</p>
