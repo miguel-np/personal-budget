@@ -9,6 +9,7 @@ import { confirmPreferencesReset, type ConfirmFunction } from './settings-confir
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { CategoryBars } from './CategoryBars.js';
 import { SummaryLead } from './SummaryLead.js';
+import { summaryEmptyScope, summaryValue, type Summary, type SummaryRun } from './summary-response.js';
 import './summary-pilot.css';
 import { DashboardSignals } from './DashboardSignals.js';
 import { FinancialDecisionCenter } from './FinancialDecisionCenter.js';
@@ -78,12 +79,6 @@ interface Transaction {
   parent_id?: string | null;
   subtransactions?: readonly Transaction[];
 }
-interface CategoryTotal {
-  categoryId: string | null;
-  categoryName: string;
-  amountMinor: number;
-  transactionCount: number;
-}
 interface AccountScopePreference {
   mode: 'all' | 'selected';
   accountIds: string[];
@@ -95,25 +90,6 @@ interface AccountScopePreference {
 interface AccountScopeDraft {
   mode: 'all' | 'selected';
   accountIds: string[];
-}
-interface Summary {
-  currency: string;
-  accountScope?: { mode: 'all' | 'selected'; accountIds: readonly string[]; accountNames: readonly string[]; label: string };
-  startDate: string;
-  endDate: string;
-  incomeMinor: number;
-  expenseMinor: number;
-  savingsMinor: number;
-  savingsRatePercent: number | null;
-  uncategorizedOutflowMinor: number;
-  unclassifiedInflowMinor: number;
-  excludedTransferCount: number;
-  transactionCount: number;
-  unconvertedTransactionCount: number;
-  exchangeRatesUsed: readonly { fromCurrency: string; toCurrency: string; rate: string; effectiveDate: string; source: string; inverseRate: boolean; transactionCount: number }[];
-  expensesByCategory: CategoryTotal[];
-  incomeByCategory: CategoryTotal[];
-  warnings: string[];
 }
 interface Period {
   startDate: string;
@@ -256,7 +232,8 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [transactionTotal, setTransactionTotal] = useState(0);
-  const [summary, setSummary] = useState<Summary | null>(null);
+  const [summaryRun, setSummary] = useState<SummaryRun | null>(null);
+  const summary = summaryValue(summaryRun);
   const [comparison, setComparison] = useState<Summary | null>(null);
   const [bootError, setBootError] = useState('');
   const [dataError, setDataError] = useState('');
@@ -343,6 +320,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
   const previous = useMemo(() => previousPeriod(mode, period), [mode, period]);
   const trendWindows = useMemo(() => monthlyTrendWindows(mode, period, anchor), [mode, period, anchor]);
   const invalidPeriod = period.startDate > period.endDate;
+  const summaryKey = [route, period.startDate, period.endDate, refreshKey].join(':');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -416,7 +394,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     ])
       .then(([summaryResult, transactionResult, previousResult]) => {
         if (!active) return;
-        setSummary(summaryResult);
+        setSummary({ value: summaryResult, requestKey: summaryKey });
         setTransactions(transactionResult.data ?? []);
         setTransactionTotal(transactionResult.pagination?.total ?? transactionResult.data?.length ?? 0);
         setComparison(previousResult);
@@ -427,7 +405,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
       })
       .finally(() => { if (active) setDataLoading(false); });
     return () => { active = false; controller.abort(); };
-  }, [accountFilter, accounts, bootLoaded, categoryFilter, connection, findingTransactionIds, invalidPeriod, page, period, previous, refreshKey, route, searchText, sortAscending, sortKey, uncategorizedOnly]);
+  }, [accountFilter, accounts, bootLoaded, categoryFilter, connection, findingTransactionIds, invalidPeriod, page, period, previous, refreshKey, route, searchText, sortAscending, sortKey, summaryKey, uncategorizedOnly]);
 
   useEffect(() => {
     if (!bootLoaded || connection !== 'connected' || route !== '/') {
@@ -643,7 +621,9 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                 {summary ? (
                   <>
                     <SummaryLead summary={summary} currency={currency} locale={appPreferences.locale} mode={mode}
-                      scopeLabel={accountScope?.label ?? 'Ámbito pendiente'} />
+                      scopeLabel={accountScope?.label ?? 'Ámbito pendiente'}
+                      emptyScope={summaryEmptyScope(summaryRun, summaryKey, period, accountScope, movementAccounts)}
+                      onNavigate={navigate} />
                     <FinancialDecisionCenter key={[summary.startDate, summary.endDate, refreshKey].join(':')}
                       startDate={summary.startDate}
                       endDate={summary.endDate}

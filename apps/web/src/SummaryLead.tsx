@@ -1,17 +1,12 @@
 import { formatMoney, isCivilDate, localIsoDate } from './finance-format.js';
+import type { MouseEvent } from 'react';
+import type { Summary, SummaryEmptyScope } from './summary-response.js';
 import type { PeriodMode } from './PeriodPanel.js';
 
 interface SummaryLeadProps {
-  readonly summary: {
-    readonly startDate: string;
-    readonly endDate: string;
-    readonly incomeMinor: number;
-    readonly expenseMinor: number;
-    readonly savingsMinor: number;
-    readonly savingsRatePercent: number | null;
-    readonly transactionCount: number;
-    readonly unconvertedTransactionCount: number;
-  };
+  readonly summary: Summary;
+  readonly emptyScope: SummaryEmptyScope | null;
+  readonly onNavigate: (event: MouseEvent<HTMLAnchorElement>, target: string) => void;
   readonly currency: string;
   readonly locale: string;
   readonly mode: PeriodMode;
@@ -52,10 +47,29 @@ function conversionNote(hasMissingConversions: boolean, convertedCount: number):
     : 'No se incluyen los movimientos sin conversión.';
 }
 
-export function SummaryLead({ summary, currency, locale, mode, scopeLabel }: SummaryLeadProps) {
+function matchesEmptyScope(summary: Summary, scope: SummaryLeadProps['emptyScope']): boolean {
+  const reported = summary.accountScope;
+  if (!scope?.accounts.length || !Array.isArray(reported?.accountIds) || reported.mode !== scope.mode) return false;
+  const active = new Set(scope.accounts.map(({ id }) => id));
+  const included = summary.coverage?.accounts;
+  return reported.accountIds.length === active.size && new Set(reported.accountIds).size === active.size &&
+    reported.accountIds.every((id) => active.has(id)) &&
+    included?.includedCount === active.size && included.unknownCurrencyCount === 0;
+}
+
+function isObservedEmpty(summary: Summary, scope: SummaryLeadProps['emptyScope']): boolean {
+  const observed = summary.coverage?.transactions;
+  return matchesEmptyScope(summary, scope) && observed?.observedCount === 0 && observed.unconvertedCount === 0 &&
+    observed.excludedTransferCount === 0 && summary.transactionCount === 0 &&
+    summary.unconvertedTransactionCount === 0 && summary.excludedTransferCount === 0;
+}
+
+export function SummaryLead({ summary, currency, locale, mode, scopeLabel, emptyScope, onNavigate }: SummaryLeadProps) {
   const period = publicPeriod(summary.startDate, summary.endDate, locale, mode);
   const convertedCount = summary.transactionCount - summary.unconvertedTransactionCount;
-  const outcome = summaryOutcome(convertedCount, summary.savingsMinor, currency);
+  const empty = isObservedEmpty(summary, emptyScope);
+  const offerNextAction = empty && isCivilDate(summary.startDate) && summary.startDate <= localIsoDate();
+  const outcome = empty ? 'No se encontraron movimientos en las cuentas incluidas' : summaryOutcome(convertedCount, summary.savingsMinor, currency);
   const partial = summary.unconvertedTransactionCount > 0;
   const coverage = conversionNote(partial, convertedCount);
   const current = includesCurrentDay(summary.startDate, summary.endDate);
@@ -74,6 +88,10 @@ export function SummaryLead({ summary, currency, locale, mode, scopeLabel }: Sum
       <p className="summary-lead-outcome">{outcome}</p>
       <p className="summary-lead-period">{period}{current && ' · Periodo en curso'}{rate === null || convertedCount <= 0 ? null :
         <> · {rateLabel}: <strong>{rate}</strong></>}</p>
+      {offerNextAction ? <div className="summary-lead-empty">
+        <p>En Movimientos puedes registrar uno o importar un extracto CSV / OFX.</p>
+        <a className="button secondary" href="/movements" onClick={(event) => onNavigate(event, '/movements')}>Ir a Movimientos</a>
+      </div> : null}
       {spendShare === null ? null : <div className="summary-lead-allocation" aria-hidden="true">
         <span className="summary-lead-spent" style={{ flexBasis: spendShare + '%' }} />
         <span className="summary-lead-saved" />
