@@ -55,9 +55,9 @@ const CONFIDENCE_LABEL = {
   observed: 'Dato observado', estimated: 'Estimación', candidate: 'Candidato', suggestion: 'Sugerencia',
 } as const;
 const SOURCE_LABEL: Record<CalendarSource, string> = {
-  manual_commitment: 'Compromiso registrado',
-  actual_transaction: 'Movimiento ya registrado',
-  recurring_candidate: 'Patrón pendiente de confirmar',
+  manual_commitment: 'Compromiso previsto',
+  actual_transaction: 'Registrado en Actual Budget',
+  recurring_candidate: 'Patrón sin confirmar',
 };
 
 function money(amountMinor: number, currency: string): string {
@@ -252,11 +252,19 @@ export function FinancialDecisionCenter({
           {planningLoading ? <LoadingState message="Cargando compromisos y estimaciones…" compact /> : null}
           {planningError ? <FeedbackMessage tone="error" title="Planificación no disponible">{planningError} Los hallazgos y el resto de Inicio siguen disponibles.</FeedbackMessage> : null}
           {planning ? <>
-            {upcoming.length ? <ol className="commitment-list">{upcoming.map((item) => <li key={item.id}>
-              <div><span className="commitment-date">{date(item.date)}</span><strong>{item.title}</strong><small>{SOURCE_LABEL[item.source]}</small></div>
-              <div className={item.direction === 'expense' ? 'expense' : 'income'}><strong>{calendarAmount(item, item.direction === 'expense' ? '−' : '+')}</strong>
-                {item.source === 'actual_transaction' ? <button type="button" className="text-button" onClick={() => onOpenMovement(item)}>Ver movimiento</button> : <button type="button" className="text-button" onClick={() => onNavigate('/planning')}>Revisar</button>}</div>
-            </li>)}</ol> : <EmptyState title="Sin vencimientos próximos" body="No hay compromisos, movimientos futuros o patrones candidatos en el periodo consultado." />}
+            {upcoming.length ? <ol className="commitment-list">{upcoming.map((item) => {
+              const isCandidate = item.source === 'recurring_candidate';
+              return <li key={item.id}>
+                <div><span className="commitment-date">{isCandidate ? 'Fecha estimada: ' : ''}{date(item.date)}</span>
+                  <strong>{item.title}</strong><small>{SOURCE_LABEL[item.source]}</small></div>
+                <div className={item.direction === 'expense' ? 'expense' : 'income'}>
+                  {isCandidate && item.currency ? <small>Importe estimado</small> : null}
+                  <strong>{calendarAmount(item, item.direction === 'expense' ? '−' : '+')}</strong>
+                  {isCandidate ? <small>Fuera del flujo de caja de base.{item.currency ? ' Si está disponible, se puede simular.' : ''}</small> : null}
+                  {item.source === 'actual_transaction' ? <button type="button" className="text-button" onClick={() => onOpenMovement(item)}>Ver movimiento</button> : <button type="button" className="text-button" onClick={() => onNavigate('/planning')}>Revisar</button>}
+                </div>
+              </li>;
+            })}</ol> : <EmptyState title="Sin vencimientos próximos" body="No hay compromisos, movimientos futuros o patrones candidatos en el periodo consultado." />}
             <div className="forecast-summary">
               <div><span>Ingreso mensual estimado</span><strong>{money(planning.history.monthlyIncomeMinor, planning.currency || currency)}</strong></div>
               <div><span>Gasto mensual estimado</span><strong>{money(planning.history.monthlyExpenseMinor, planning.currency || currency)}</strong></div>

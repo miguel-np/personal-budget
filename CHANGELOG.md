@@ -43,6 +43,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - El catálogo interno calcula gastos, diferencias y ahorro hipotético sobre resúmenes locales.
 
 ### Cambiado
+- Resumen distingue los próximos movimientos de Actual, los compromisos previstos y los patrones con fecha e importe estimados.
 - El Asistente abre con la comparación de gasto y agrupa los accesos a tareas y consultas en un índice plegable.
 - Ajustes distingue un estado sin comprobar de una conexión no disponible y mantiene el foco al actualizar el diagnóstico.
 - El Asistente enlaza con el simulador de ingresos extra sin realizar cálculos ni añadir datos al presupuesto.

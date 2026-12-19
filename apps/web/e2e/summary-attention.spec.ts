@@ -146,3 +146,60 @@ test('Resumen presenta el importe observado en su divisa sin convertir fechas ni
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   }
 });
+
+for (const viewport of [{ width: 320, height: 640 }, { width: 1340, height: 900 }]) {
+  test(`Resumen distingue los tres orígenes de próximos cargos e ingresos a ${viewport.width} px`, async ({ page }) => {
+    const date = '2026-12-15';
+    const shared = { date, amountMinor: 2400, direction: 'expense', currency: 'EUR' };
+    const planning = {
+      asOfDate: '2026-12-14', currency: 'EUR', warnings: [],
+      history: { monthlyIncomeMinor: 0, monthlyExpenseMinor: 0, assumptions: [], warnings: [] },
+      calendarItems: [
+        { ...shared, id: 'manual-1', title: 'Pago que planifiqué', source: 'manual_commitment' },
+        { ...shared, id: 'actual:movement-test', title: 'Cargo en el registro', source: 'actual_transaction' },
+        { ...shared, id: 'candidate-1', title: 'Posible suscripción', source: 'recurring_candidate' },
+        { ...shared, id: 'candidate-2', title: 'Patrón de divisa desconocida', source: 'recurring_candidate', currency: null },
+      ],
+    };
+    const writes: string[] = [];
+    page.on('request', (entry) => {
+      if (new URL(entry.url()).pathname.startsWith('/api/') && entry.method() !== 'GET') writes.push(entry.method());
+    });
+    await page.route(/\/api\/v1\/planning(?:\?[^#]*)?$/, (route) => route.fulfill({ json: {
+      data: new URL(route.request().url()).searchParams.has('month') ? { ...planning, calendarItems: [] } : planning,
+    } }));
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ colorScheme: viewport.width === 320 ? 'dark' : 'light', reducedMotion: 'reduce' });
+    await page.goto('/');
+    const panel = page.getByRole('article', { name: 'Próximos cargos e ingresos' });
+    const row = (title: string) => panel.getByRole('listitem').filter({ hasText: title });
+    const candidate = row('Posible suscripción');
+    await expect(candidate).toContainText('Fecha estimada:');
+    await expect(candidate).toContainText('Importe estimado');
+    await expect(candidate).toContainText('Patrón sin confirmar');
+    await expect(candidate).toContainText('Fuera del flujo de caja de base. Si está disponible, se puede simular.');
+    const unknownCurrency = row('Patrón de divisa desconocida');
+    await expect(unknownCurrency).toContainText('Fecha estimada:');
+    await expect(unknownCurrency).toContainText('Importe no disponible: divisa de origen desconocida');
+    await expect(unknownCurrency).not.toContainText(/Importe estimado|24,00|se puede simular/);
+    const manual = row('Pago que planifiqué');
+    await expect(manual).toContainText('Compromiso previsto');
+    await expect(manual).not.toContainText('Importe estimado');
+    const actual = row('Cargo en el registro');
+    await expect(actual).toContainText('Registrado en Actual Budget');
+    await expect(actual).not.toContainText(/confirmado|liquidado|Importe estimado/i);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+    const movementsRequest = page.waitForRequest((entry) => {
+      const url = new URL(entry.url());
+      return url.pathname === '/api/v1/transactions' && url.searchParams.get('startDate') === date;
+    });
+    const movementButton = actual.getByRole('button', { name: 'Ver movimiento' });
+    await movementButton.focus();
+    await expect(movementButton).toBeFocused();
+    await movementButton.press('Enter');
+    await expect(page).toHaveURL('/movements');
+    const query = new URL((await movementsRequest).url()).searchParams;
+    expect(query.get('endDate')).toBe(date);
+    expect(writes).toEqual([]);
+  });
+}
