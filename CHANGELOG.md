@@ -43,6 +43,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - El catálogo interno calcula gastos, diferencias y ahorro hipotético sobre resúmenes locales.
 
 ### Cambiado
+- Informes distingue una variación de gasto inferior a la precisión mostrada de un gasto que no cambió.
 - Revisión distingue los hallazgos revisados, aplazados y pendientes, también en el historial.
 - Resumen distingue los próximos movimientos de Actual, los compromisos previstos y los patrones con fecha e importe estimados.
 - El Asistente abre con la comparación de gasto y agrupa los accesos a tareas y consultas en un índice plegable.

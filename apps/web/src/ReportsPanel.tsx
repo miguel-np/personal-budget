@@ -4,7 +4,7 @@ import { EmptyState, LoadingState } from './AsyncStates.js';
 import { ReportCategoryCpi } from './ReportCategoryCpi.js';
 import { hasReportedAmounts, reportComparison, reportOpenPeriodNotice } from './report-comparison.js';
 import { CategoryBars } from './CategoryBars.js';
-import { formatCivilDate, formatMoney } from './finance-format.js';
+import { formatCivilDate, formatMoney, getFinanceLocale } from './finance-format.js';
 import type { ReportExportPanelProps } from './ReportExportPanel.js';
 import './reports-editorial.css';
 
@@ -19,7 +19,13 @@ function SpendingChange({ current, previous }: { current: ReportSummary; previou
   if (!previous.expenseMinor) return <p className="report-comparison-note">Sin gasto en el periodo anterior: no hay un porcentaje de variación comparable.</p>;
   const percent = ((current.expenseMinor - previous.expenseMinor) / Math.abs(previous.expenseMinor)) * 100;
   const label = percent > 0 ? 'Aumentó' : percent < 0 ? 'Disminuyó' : 'No cambió';
-  return <p className="report-comparison-note">Gasto frente al periodo anterior: <strong>{label}{percent ? ' un ' + new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(Math.abs(percent)) + ' %' : ''}</strong>.</p>;
+  const maximumFractionDigits = 1;
+  const formatter = new Intl.NumberFormat('es-ES', { maximumFractionDigits });
+  const displayed = formatter.format(Math.abs(percent));
+  const renderedChange = displayed === formatter.format(0)
+    ? ' menos del ' + new Intl.NumberFormat(getFinanceLocale(), { maximumFractionDigits }).format(10 ** -maximumFractionDigits) + ' %'
+    : ' un ' + displayed + ' %';
+  return <p className="report-comparison-note">Gasto frente al periodo anterior: <strong>{label}{percent ? renderedChange : ''}</strong>.</p>;
 }
 
 function ReportComparison({ current, previous, periodNotice }: { current: ReportSummary; previous: ReportSummary; periodNotice: string | null }) {
