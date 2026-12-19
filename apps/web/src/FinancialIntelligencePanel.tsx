@@ -450,13 +450,6 @@ export function FinancialIntelligencePanel({
 
   return (
     <section className="content-section intelligence-page" aria-labelledby="intelligence-heading">
-      <div className="section-heading">
-        <div>
-          <h2 id="intelligence-heading">Centro de inteligencia financiera</h2>
-          <p className="page-subtitle">Revisa cambios en tus cuentas y comprueba qué datos explican cada señal. La revisión no modifica tus movimientos ni presupuestos en Actual.</p>
-        </div>
-      </div>
-
       <FindingFilters rangeStart={rangeStart} rangeEnd={rangeEnd} typeFilter={typeFilter} statusFilter={statusFilter}
         invalidRange={invalidRange} setRangeStart={setRangeStart} setRangeEnd={setRangeEnd}
         setTypeFilter={setTypeFilter} setStatusFilter={setStatusFilter} />
@@ -472,7 +465,7 @@ export function FinancialIntelligencePanel({
       </div>
 
       <div className="intelligence-results-title">
-        <h3 ref={resultsHeading} tabIndex={-1}>Hallazgos</h3>
+        <h2 id="intelligence-heading" ref={resultsHeading} tabIndex={-1}>Hallazgos</h2>
         {showResultsCount ? <ResultsCount count={visibleTotal} /> : null}
       </div>
       <FindingsState notice={notice} actionError={actionError} loading={loading} error={error} invalidRange={invalidRange} filtered={filtered} onReset={resetFilters} findingsCount={findings.length} payload={payload} onRetry={() => setReloadKey((value) => value + 1)} />
@@ -482,7 +475,7 @@ export function FinancialIntelligencePanel({
           <article className={'panel intelligence-card priority-' + finding.priority} key={finding.id}>
             <div className="intelligence-card-heading">
               <div>
-                <h4>{finding.title}</h4>
+                <h3>{finding.title}</h3>
                 <div className="intelligence-badges">
                   <span className={'intelligence-priority ' + finding.priority}>Prioridad {PRIORITY_LABELS[finding.priority]}</span>
                   <span className="intelligence-confidence">{CONFIDENCE_LABELS[finding.confidence]}</span>

@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
+import { FeedbackMessage } from './AsyncStates.js';
 import { civilDate, money, monthTitle, type CalendarItem } from './goals-model.js';
 
 function renderCalendarItem(item: CalendarItem) {
@@ -18,14 +19,16 @@ function renderCalendarItem(item: CalendarItem) {
   );
 }
 
-export function GoalsAgenda({ month, onMonth, items, loading, onRetry }: {
+export function GoalsAgenda({ month, onMonth, items, loading, error, onRetry }: {
   month: string;
   onMonth: (month: string) => void;
   items: readonly CalendarItem[] | null;
   loading: boolean;
-  onRetry: () => void;
+  error: string;
+  onRetry: (() => void) | undefined;
 }) {
   const [agendaView, setAgendaView] = useState<'list' | 'calendar'>('list');
+  const heading = useRef<HTMLHeadingElement>(null);
   const days = useMemo(() => {
     const [year, monthNumber] = month.split('-').map(Number);
     const count = new Date(Date.UTC(year!, monthNumber!, 0)).getUTCDate();
@@ -47,7 +50,7 @@ export function GoalsAgenda({ month, onMonth, items, loading, onRetry }: {
   return (
     <section className="panel goals-agenda-panel" aria-labelledby="agenda-heading">
       <div className="panel-heading goals-agenda-heading">
-        <div><h3 id="agenda-heading" tabIndex={-1}>Compromisos y próximos movimientos</h3></div>
+        <div><h3 id="agenda-heading" ref={heading} tabIndex={-1}>Compromisos y próximos movimientos</h3></div>
         <label className="field-label agenda-month-picker">Mes
           <input type="month" value={month} onChange={(event) => onMonth(event.currentTarget.value)} />
         </label>
@@ -64,7 +67,14 @@ export function GoalsAgenda({ month, onMonth, items, loading, onRetry }: {
       <h4 className="agenda-month-title">{monthTitle(month)}</h4>
       {agendaView === 'calendar' && items && !loading ? <p id="agenda-scroll-hint" className="section-footnote agenda-scroll-hint">En pantallas estrechas puedes desplazar el calendario lateralmente.</p> : null}
       {loading ? <p className="muted-copy" role="status">Cargando la agenda de {monthTitle(month)}…</p> : null}
-      {!loading && !items ? <div className="button-row"><p className="muted-copy">La agenda de este mes no está disponible.</p><button className="button secondary" type="button" onClick={onRetry}>Reintentar agenda</button></div> : null}
+      {!loading && !items ? <div>
+        {error ? <FeedbackMessage tone="error" title="No se pudo cargar la agenda de este mes">{error}</FeedbackMessage>
+          : <p className="muted-copy">La agenda de este mes no está disponible.</p>}
+        {onRetry && <button className="button secondary" type="button" onClick={() => {
+          heading.current?.focus();
+          onRetry();
+        }}>Reintentar agenda</button>}
+      </div> : null}
       {!loading && items && (agendaView === 'list' ? (
         <div className="agenda-list" aria-label={'Elementos de agenda para ' + monthTitle(month)}>
           {items.map(renderCalendarItem)}

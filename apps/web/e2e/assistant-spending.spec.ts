@@ -43,6 +43,7 @@ test('compares the same elapsed days without a model and opens the matching loca
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/assistant');
   const guide = page.getByRole('region', { name: '¿En qué cambió mi gasto?' });
+  await page.getByText('Ir a una tarea o consulta', { exact: true }).press('Enter');
   await page.getByRole('link', { name: 'Comparar gasto', exact: true }).click();
   await expect(guide.getByRole('heading', { name: '¿En qué cambió mi gasto?' })).toBeFocused();
   await expect(guide.getByText('hasta el 12.')).toBeVisible();
@@ -171,6 +172,7 @@ test('opens the selected monthly review without generating it automatically', as
   });
   await page.goto('/assistant');
   await page.getByLabel('Mes a comparar').fill('2026-11');
+  await page.getByText('Ir a una tarea o consulta', { exact: true }).press('Enter');
   await page.getByRole('link', { name: 'Revisar el mes', exact: true }).click();
   const task = page.getByRole('region', { name: 'Revisar el mes' });
   await expect(task.getByRole('heading', { name: 'Revisar el mes' })).toBeFocused();
@@ -346,4 +348,103 @@ test('ordinary navigation and invalid return months do not show a return action'
     await expect(page.getByLabel('Mes a comparar')).toHaveValue('2027-03');
     await expect(page.locator('.assistant-spending-result')).toHaveCount(0);
   }
+});
+
+test('checks local spending signals on demand and isolates changed scopes and partial failures', async ({ page }) => {
+  await stubSummaries(page);
+  const scope = { accountIds: ['synthetic'], label: 'Cuentas sintéticas elegidas' };
+  const period = { startDate: '2027-03-01', endDate: '2027-03-12' };
+  let mode = 'ok';
+  const calls: string[] = [];
+  await page.route('**/api/v1/insights/small-expenses?*', route => {
+    calls.push(route.request().url());
+    return route.fulfill({ json: { accountScope: scope, data: { period, thresholdMajor: 5, truncatedGroupCount: 0,
+      groups: [{ accountId: 'synthetic', categoryName: 'Cafetería', currencyCode: 'USD', occurrenceCount: 3,
+        firstDate: period.startDate, lastDate: period.endDate, netObservedAmountMinor: 725, recurrence: {} }] } } });
+  });
+  await page.route('**/api/v1/intelligence/findings?*', route => {
+    calls.push(route.request().url());
+    if (mode === 'offline') return route.fulfill({ status: 503 });
+    return route.fulfill({ json: { data: { period, accountScope: scope, currency: 'EUR', warnings: [], pagination: { total: 1 },
+      findings: [{ type: 'financial-anomaly', reviewStatus: 'new', currency: 'EUR', period,
+        accountScope: mode === 'ok' ? scope : { ...scope, accountIds: ['different'] },
+        title: 'Posible duplicado sintético', explanation: 'Revisa la fecha', limitations: ['Señal provisional'] }] } } });
+  });
+  await page.goto('/assistant');
+  const guide = page.getByRole('region', { name: '¿En qué cambió mi gasto?' });
+  await guide.getByRole('button', { name: 'Comparar gasto' }).click();
+  const review = guide.getByRole('button', { name: 'Revisar pequeños cargos y anomalías' });
+  await expect(review).toBeVisible();
+  expect(calls).toEqual([]);
+  await review.click();
+  const signals = guide.getByRole('region', { name: 'Señales del mes elegido' });
+  await expect(signals).toContainText('posible recurrencia');
+  await signals.getByText('Posible duplicado sintético').click();
+  await expect(signals.getByText('Señal provisional')).toBeVisible();
+  expect(calls).toHaveLength(2);
+  for (const url of calls) expect(url).toContain('startDate=2027-03-01&endDate=2027-03-12');
+  for (mode of ['wrong-scope', 'offline']) {
+    await review.click();
+    await expect(signals).toContainText('No se pudieron verificar las anomalías');
+    await expect(signals).toContainText('Cafetería');
+    await expect(signals).not.toContainText('Posible duplicado sintético');
+  }
+  await guide.getByLabel('Mes a comparar').fill('2027-02');
+  await expect(signals).toHaveCount(0);
+});
+
+test('canceling a pending signal review restores keyboard focus and drops late results', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await stubSummaries(page);
+  const { promise: release, resolve } = Promise.withResolvers<void>();
+  let started = 0;
+  await page.route(/\/api\/v1\/(?:insights\/small-expenses|intelligence\/findings)\?/, async route => {
+    started += 1;
+    await release;
+    await route.fulfill({ status: 503 }).catch(() => undefined);
+  });
+  await page.goto('/assistant');
+  const guide = page.getByRole('region', { name: '¿En qué cambió mi gasto?' });
+  await guide.getByRole('button', { name: 'Comparar gasto' }).press('Enter');
+  const review = guide.getByRole('button', { name: 'Revisar pequeños cargos y anomalías' });
+  try {
+    await review.press('Enter');
+    await expect.poll(() => started).toBe(2);
+    await page.keyboard.press('Tab');
+    await expect(guide.getByRole('button', { name: 'Cancelar revisión' })).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(review).toBeFocused();
+    await expect(guide.getByRole('region', { name: 'Señales del mes elegido' })).toHaveCount(0);
+  } finally {
+    resolve();
+  }
+});
+
+test('explains how to restore a valid comparison month before reading data', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  const calls = await stubSummaries(page);
+  // Exclude the independently loaded full-month overview.
+  const comparisonCalls = () => calls.filter(period => period !== '2027-03-01:2027-03-31');
+  await page.goto('/assistant');
+  const guide = page.getByRole('region', { name: '¿En qué cambió mi gasto?' });
+  const month = guide.getByLabel('Mes a comparar');
+  const compare = guide.getByRole('button', { name: 'Comparar gasto' });
+  for (const value of ['', '2027-04']) {
+    await month.fill(value);
+    await expect(month).toHaveAttribute('aria-invalid', 'true');
+    await expect(month).toHaveAccessibleDescription('Elige el mes actual o uno anterior.');
+    await expect(compare).toBeDisabled();
+    await expect(guide.getByRole('status')).toHaveText('Elige el mes actual o uno anterior.');
+  }
+  expect(comparisonCalls()).toEqual([]);
+
+  await month.fill('2027-01');
+  await expect(month).toHaveAttribute('aria-invalid', 'false');
+  await expect(month).toHaveAccessibleDescription('Para los meses cerrados se compara el mes natural completo.');
+  await expect(compare).toBeEnabled();
+  expect(comparisonCalls()).toEqual([]);
+  await compare.press('Enter');
+  await expect.poll(() => comparisonCalls().length).toBe(2);
+  expect(comparisonCalls().sort()).toEqual(['2026-12-01:2026-12-31', '2027-01-01:2027-01-31']);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });

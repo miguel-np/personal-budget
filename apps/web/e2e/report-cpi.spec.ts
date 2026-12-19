@@ -30,7 +30,8 @@ test('CPI requires separate consent and mapping for each official series', async
       status: 'ready', category, month: '2026-11', previousMonth: '2025-11',
       previousExpenseMinor: 10_000, currentExpenseMinor: 12_000, scopeLabel: 'Cuentas incluidas', previousIndex: 100, currentIndex: 110,
       nominalPercent: 20, indexPercent: 10, adjustedPercent: 9.0909, downloadedAt: '2026-12-12', checkedAt: '2026-12-14',
-      series: { agency: 'INE', seriesCode, indexBase: 2025, table, attribution: 'Fuente: INE.',
+      request: { officialDataUrl: 'https://servicios.ine.es/wstempus/js/ES/DATOS_SERIE/' + seriesCode + '?nult=36', lastObservations: 36 },
+      series: { ...(request.topic === 'water-supply' ? { dimensions: { group: '04411', classification: 'ECOICOP v2' } } : {}), agency: 'INE', seriesCode, indexBase: 2025, table, attribution: 'Fuente: INE.',
         officialTableUrl: 'https://www.ine.es/jaxiT3/Tabla.htm?t=' + table,
         methodologyUrl: 'https://www.ine.es/metodologia/t25/metodologia_IPC_base_2025.pdf',
         reuseTermsUrl: 'https://www.ine.es/aviso_legal/' },
@@ -148,6 +149,9 @@ test('CPI requires separate consent and mapping for each official series', async
   await expect(page.getByText('no tu tarifa municipal', { exact: false })).toBeVisible();
   expect(requests[5]).toEqual({ categoryId: 'water', topic: 'water-supply', month: '2026-11', confirmed: true });
   await page.getByText('Fuente y método', { exact: true }).press('Enter');
+  await expect(page.getByText(/ECOICOP v2 · código 04411/)).toBeVisible();
+  await expect(page.getByRole('link', { name: /Consulta pública de los últimos 36 meses/ })).toHaveAttribute('href',
+    'https://servicios.ine.es/wstempus/js/ES/DATOS_SERIE/IPC291827?nult=36');
   await expect(page.getByText(/serie IPC291827/u)).toBeVisible();
   await expect(page.getByRole('link', { name: 'Tabla 79184 del INE' })).toHaveAttribute('href', 'https://www.ine.es/jaxiT3/Tabla.htm?t=79184');
   for (const theme of ['dark', 'light']) {

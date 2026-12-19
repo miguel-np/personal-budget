@@ -15,6 +15,7 @@
 | Zod | 4.6.7 | [NPM](https://www.npmjs.com/package/zod) |
 | React / React DOM | 19.3.1 | [Versiones React](https://react.dev/versions) |
 | Vite (`apps/web`) | 8.4.4 | [Release](https://github.com/vitejs/vite/releases/tag/v8.4.4) |
+| tsx (comandos locales) | 4.23.16 | [Release oficial](https://github.com/privatenumber/tsx/releases/tag/v4.23.16) |
 | TypeScript | 6.0.3 | [Release oficial](https://github.com/microsoft/TypeScript/releases) |
 | @types/node | 26.6.12 | [NPM](https://www.npmjs.com/package/@types/node) |
 | typescript-eslint | 8.75.0 | [Release](https://github.com/typescript-eslint/typescript-eslint/releases) |

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildCitedEvidenceCsv, buildCitedEvidencePrint } from '../src/analysis-evidence-export.js';
+import { buildCitedEvidenceCsv, buildCitedEvidencePrint, buildLocalAnalysisCsv } from '../src/analysis-evidence-export.js';
 import type { Evidence } from '../src/analysis-evidence.js';
 
 const spending = '7d9cec91-e554-4de6-bf09-d1e5ab236eab';
@@ -119,4 +119,41 @@ describe('local assistant evidence CSV', () => {
     delete withoutComparisonCoverage.previousCoverage;
     expect(buildCitedEvidenceCsv(withoutComparisonCoverage, [trend])).toBeNull();
   });
+});
+
+describe('confirmed hybrid analysis CSV', () => {
+  it('exports available calculations and omits unavailable rows and category IDs', () => {
+    const report = buildLocalAnalysisCsv(sample, 'selected');
+    expect(report?.rowCount).toBe(5);
+    expect(report?.scope).toBe('Cuentas seleccionadas');
+    expect(report?.csv).toContain('"ámbito de cuentas"');
+    expect(report?.csv).toContain('"Cuentas seleccionadas"');
+    const all = buildLocalAnalysisCsv(sample, 'all');
+    expect(all?.scope).toBe('Todas las cuentas abiertas');
+    expect(all?.csv).toContain('"Todas las cuentas abiertas"');
+    expect(buildCitedEvidenceCsv(sample, [spending])?.csv).not.toContain('"ámbito de cuentas"');
+    expect(report?.csv).toContain(spending);
+    expect(report?.csv).toContain(trend);
+    expect(report?.csv).toContain('"0,00";"EUR";"registrado"');
+    expect(report?.csv).not.toContain(unavailable);
+    expect(report?.csv).not.toContain('marker-local-id');
+  });
+
+  it('omits unsupported comparisons and produces no artifact without current coverage', () => {
+    const partial = { ...sample, previousCoverage: { ...sample.previousCoverage, nonTransferCount: 0,
+      unconvertedCount: 0, excludedTransferCount: 0 } };
+    expect(buildLocalAnalysisCsv(partial, 'selected')?.csv).not.toContain(trend);
+    const isolatedValue: Evidence = { ...partial, metrics: [
+      { operation: 'trend', evidenceId: trend, unavailable: ['previous-no-observations'],
+        observedTrendExpense: { period: 'current', expenseMinor: 12500 } },
+    ] };
+    expect(buildLocalAnalysisCsv(isolatedValue, 'selected')).toBeNull();
+    expect(buildLocalAnalysisCsv({ ...sample, coverage: { nonTransferCount: 2, unconvertedCount: 1, excludedTransferCount: 1 } }, 'selected')).toBeNull();
+    expect(buildLocalAnalysisCsv({ ...sample, metrics: sample.metrics.filter(metric => metric.unavailable) }, 'selected')).toBeNull();
+  });
+  it('does not export evidence with an absent or unrecognized scope', () => {
+    expect(buildLocalAnalysisCsv(sample, undefined)).toBeNull();
+    expect(buildLocalAnalysisCsv(sample, 'ámbito no indicado')).toBeNull();
+  });
+
 });

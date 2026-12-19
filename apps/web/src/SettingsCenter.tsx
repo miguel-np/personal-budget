@@ -121,11 +121,12 @@ async function researchServiceState(): Promise<ServiceState> {
   const label = 'Búsqueda de fuentes públicas';
   try {
     const search = await readStatus('/api/v1/assistant/web-search/status');
-    return search.enabled === true
+    if (typeof search.enabled !== 'boolean') throw new Error('Estado de búsqueda sin verificar.');
+    return search.enabled
       ? { label, detail: 'La búsqueda pública está habilitada. Solo se usa al autorizar un envío en el Asistente.', state: 'configured' }
       : { label, detail: 'La búsqueda externa no está habilitada.', state: 'disabled' };
   } catch {
-    return { label, detail: 'No se pudo comprobar si la búsqueda está habilitada.', state: 'error' };
+    return { label, detail: 'No se pudo comprobar si la búsqueda está habilitada.', state: 'unverified' };
   }
 }
 

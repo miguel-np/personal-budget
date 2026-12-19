@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { fetchReportMovements, type ReportMovement } from './report-export-movements.js';
 import { canCompareReportMetric, reportComparison, reportMetrics, reportWarnings } from './report-comparison.js';
 import { ReportExportControls } from './ReportExportControls.js';
 import { downloadTextFile, downloadXlsxFile, exportDateStamp, escapeHtml, formatMinorAmount, minorUnitsToMajor, printHtmlDocument, serializeCsv, type XlsxCellValue, type XlsxSheet } from './export-utils.js';
@@ -45,33 +46,6 @@ interface ReportSummary {
 interface Period {
   startDate: string;
   endDate: string;
-}
-interface ReportMovement {
-  id: string;
-  date: string;
-  account: string;
-  amount: number;
-  currencyCode?: string | null;
-  currency_code?: string | null;
-  displayAmountMinor?: number | null;
-  displayCurrency?: string | null;
-  category?: string | null;
-  payee_name?: string | null;
-  imported_payee?: string | null;
-  notes?: string | null;
-  cleared?: boolean;
-  transfer_id?: string | null;
-  parent_id?: string | null;
-  parent_transaction_id?: string | null;
-  is_parent?: boolean;
-  is_child?: boolean;
-  is_split_child?: boolean;
-  conversion?: { warning?: string; rate?: string | null; effectiveDate?: string | null; source?: string | null };
-}
-interface ReportMovementResponse {
-  data?: ReportMovement[];
-  error?: { message?: string };
-  pagination?: { total: number; limit: number; offset: number };
 }
 export interface ReportExportPanelProps {
   current: ReportSummary;
@@ -127,69 +101,11 @@ function reportSnapshot(summary: ReportSummary): Record<string, unknown> {
 }
 
 
-
-async function fetchReportMovements(
-  current: ReportSummary,
-  period: Period,
-  maxRows: number,
-): Promise<readonly ReportMovement[]> {
-  const selectedIds = current.accountScope?.mode === 'selected' ? [...current.accountScope.accountIds] : [];
-  if (current.accountScope?.mode === 'selected' && selectedIds.length === 0) {
-    throw new Error('El informe declara cuentas seleccionadas, pero no proporciona sus identificadores. No se exportará un conjunto más amplio por defecto.');
-  }
-  const requestedAccounts: (string | null)[] = selectedIds.length ? selectedIds : [null];
-  const allRows: ReportMovement[] = [];
-  const pageLimit = 200;
-  for (const accountId of requestedAccounts) {
-    const filters = new URLSearchParams({
-      startDate: period.startDate, endDate: period.endDate, limit: String(pageLimit),
-      offset: '0', sortBy: 'date', order: 'asc',
-    });
-    if (accountId) filters.set('accountId', accountId);
-    const localRows: ReportMovement[] = [];
-    let expectedTotal: number | null = null;
-    let offset = 0;
-    while (true) {
-      filters.set('offset', String(offset));
-      const response = await fetch('/api/v1/transactions?' + filters.toString(), { headers: { Accept: 'application/json' } });
-      const payload = await response.json().catch(() => ({})) as ReportMovementResponse;
-      if (!response.ok || !Array.isArray(payload.data)) {
-        throw new Error(payload.error?.message ?? 'No se han podido consultar los movimientos del informe.');
-      }
-      const page = payload.data;
-      const reportedTotal = payload.pagination?.total ?? (offset === 0 ? page.length : undefined);
-      if (reportedTotal === undefined || !Number.isSafeInteger(reportedTotal) || reportedTotal < 0) {
-        throw new Error('La API devolvió un total de movimientos no válido. No se ha creado ningún archivo.');
-      }
-      if (expectedTotal === null) {
-        expectedTotal = reportedTotal;
-        if (allRows.length + expectedTotal > maxRows) {
-          throw new Error('El anexo incluiría más de ' + maxRows + ' movimientos. Reduce el periodo o el ámbito de cuentas; no se ha creado ningún archivo parcial.');
-        }
-      } else if (reportedTotal !== expectedTotal) {
-        throw new Error('El total de movimientos cambió durante la consulta del anexo. Vuelve a preparar la exportación.');
-      }
-      if (page.length === 0 && localRows.length < expectedTotal) {
-        throw new Error('La consulta del anexo quedó incompleta. No se ha creado ningún archivo.');
-      }
-      localRows.push(...page);
-      if (localRows.length > expectedTotal) {
-        throw new Error('La consulta del anexo devolvió más movimientos de los esperados. No se ha creado ningún archivo.');
-      }
-      if (localRows.length === expectedTotal) break;
-      offset += page.length;
-    }
-    const ids = new Set(localRows.map((item) => item.id));
-    if (localRows.length !== expectedTotal || ids.size !== localRows.length) {
-      throw new Error('No se pudo verificar el total o la unicidad de los movimientos del anexo. No se ha creado ningún archivo.');
-    }
-    allRows.push(...localRows);
-  }
-  if (new Set(allRows.map((item) => item.id)).size !== allRows.length) {
-    throw new Error('Se han detectado identificadores repetidos al combinar las cuentas. No se ha creado ningún archivo.');
-  }
-  return allRows;
+function reportExportSnapshot(summary: ReportSummary) {
+  return [reportSnapshot(summary), summary.accountScope?.accountIds ?? []];
 }
+
+
 
 function reportMovementLabels(
   current: ReportSummary,
@@ -497,36 +413,65 @@ function reportPrintHtml(
     movementAppendixHtml;
 }
 
+type PendingAnnex = { controller: AbortController; printWindow: Window | null };
+
+function discardAnnex(annex: PendingAnnex | null): boolean {
+  if (!annex) return false;
+  annex.controller.abort();
+  annex.printWindow?.close();
+  return true;
+}
+
+function reservePrintWindow(): Window {
+  const popup = window.open('', '_blank');
+  if (!popup) {
+    throw new Error('El navegador ha bloqueado la ventana de impresión. Permite ventanas emergentes para esta aplicación y vuelve a intentarlo.');
+  }
+  popup.document.write('<!doctype html><html lang="es"><meta charset="utf-8"><title>Preparando informe</title><body>Preparando el anexo de movimientos localmente…</body></html>');
+  popup.document.close();
+  return popup;
+}
+
 export function ReportExportPanel({ current, previous, period, comparisonPeriod, periodNotice }: ReportExportPanelProps) {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [includeMovements, setIncludeMovements] = useState(false);
   const [exportBusy, setExportBusy] = useState(false);
   const [exportMessage, setExportMessage] = useState('');
   const [exportError, setExportError] = useState('');
+  const pendingAnnex = useRef<PendingAnnex | null>(null);
   const comparison = reportComparison(current, previous);
   const scopeLabel = current.accountScope?.label ??
     (current.accountScope?.mode === 'selected' ? 'Cuentas seleccionadas' : 'Todas las cuentas del ámbito');
   const accountNames = current.accountScope?.accountNames.join(', ') || 'No disponibles';
   const displayScope = comparison.reason === 'different-accounts' ? 'Periodo actual: ' + scopeLabel : scopeLabel;
-  const scopeIdentity = JSON.stringify(current.accountScope?.accountIds ?? []);
+  const exportContext = JSON.stringify([
+    period.startDate, period.endDate, comparisonPeriod.startDate, comparisonPeriod.endDate, periodNotice,
+    reportExportSnapshot(current), reportExportSnapshot(previous),
+  ]);
   const ratesText = ratesDescription(current);
   const warnings = reportWarnings(current.warnings, previous.warnings, comparison, periodNotice);
   const warningsText = warnings.join(' | ') || 'Sin advertencias registradas.';
   const conversionCriteria = 'Importes agregados calculados por la API/finance-core en la divisa de análisis; se exportan en unidades menores sin recálculo. Los movimientos sin conversión se identifican por separado; no se inventa una equivalencia.';
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setPreviewOpen(false);
     setIncludeMovements(false);
     setExportMessage('');
     setExportError('');
-  }, [period.startDate, period.endDate, comparisonPeriod.startDate, comparisonPeriod.endDate,
-    current.currency, previous.currency, displayScope, scopeIdentity, current.transactionCount, current.expenseMinor,
-    current.incomeMinor, current.savingsMinor]);
+    setExportBusy(false);
+    return () => {
+      discardAnnex(pendingAnnex.current);
+      pendingAnnex.current = null;
+    };
+  }, [exportContext]);
 
   function closePreview(): void {
+    const cancelled = discardAnnex(pendingAnnex.current);
+    pendingAnnex.current = null;
+    setExportBusy(false);
     setPreviewOpen(false);
     setIncludeMovements(false);
-    setExportMessage('');
+    setExportMessage(cancelled ? 'Exportación cancelada. No se ha creado ningún archivo.' : '');
     setExportError('');
   }
 
@@ -571,99 +516,106 @@ export function ReportExportPanel({ current, previous, period, comparisonPeriod,
     return rows;
   }
 
+  function writePdf(movements: readonly ReportMovement[], generatedAt: string, pending: PendingAnnex | null): void {
+    const labels = reportMovementLabels(current, previous);
+    const appendix = pending
+      ? reportMovementAppendixHtml(movements, labels, current)
+      : '';
+    if (pending?.printWindow?.closed) throw new Error('Se cerró la ventana de impresión. Vuelve a preparar la exportación.');
+    printHtmlDocument('Informe financiero', reportPrintHtml(
+      current, previous, period, comparisonPeriod, displayScope, accountNames,
+      comparison, warnings.filter((item) => item !== comparison.notice), ratesText, generatedAt, appendix,
+    ), pending?.printWindow);
+    if (pending) pending.printWindow = null;
+    setExportMessage(pending
+      ? 'Se ha abierto el informe imprimible con anexo. En el diálogo del navegador elige “Guardar como PDF”; los datos permanecen en este equipo.'
+      : 'Se ha abierto el informe imprimible. En el diálogo del navegador elige “Guardar como PDF”; los datos permanecen en este equipo.');
+  }
+
+  function writeFile(format: 'csv' | 'json' | 'xlsx', filename: string, generatedAt: string, movements: readonly ReportMovement[], withAnnex: boolean): void {
+    if (format === 'xlsx') {
+      const baseSheets = reportWorkbookSheets(current, previous, period, comparisonPeriod, displayScope, accountNames, comparison, warningsText, ratesText, generatedAt);
+      const sheets = withAnnex
+        ? [...baseSheets, reportMovementSheet(movements, reportMovementLabels(current, previous))]
+        : baseSheets;
+      downloadXlsxFile(filename + '.xlsx', sheets);
+    } else if (format === 'csv') {
+      const headers = [
+        'tipo', 'periodo_inicio', 'periodo_fin', 'comparacion_inicio', 'comparacion_fin',
+        'ambito_cuentas', 'cuentas', 'metrica', 'categoria', 'valor_actual', 'unidad',
+        'divisa_analisis_actual', 'divisas_nativas_por_movimiento', 'valor_periodo_anterior', 'variacion', 'variacion_pct',
+        'cantidad_movimientos', 'movimientos_sin_conversion', 'traspasos_excluidos',
+        'criterio_conversion', 'tipos_cambio_aplicados', 'advertencias',
+      ];
+      const formulaSafeColumns = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 19, 20, 21];
+      const csv = serializeCsv(headers, buildRows(), formulaSafeColumns);
+      downloadTextFile(filename + '.csv', csv, 'text/csv;charset=utf-8');
+    } else {
+      const payload = {
+        schema: 'personal-budget.report-export.v1',
+        generatedAt,
+        period: { startDate: period.startDate, endDate: period.endDate },
+        comparisonPeriod: { startDate: comparisonPeriod.startDate, endDate: comparisonPeriod.endDate },
+        accountScope: current.accountScope ? {
+          mode: current.accountScope.mode,
+          label: scopeLabel,
+          accountNames: [...current.accountScope.accountNames],
+        } : { label: scopeLabel, accountNames },
+        analysisCurrency: current.currency,
+        comparisonCurrency: previous.currency,
+        currenciesComparable: comparison.sameCurrency,
+        comparisonAvailability: comparison.reason ?? 'comparable',
+        conversion: {
+          nativeCurrencyScope: 'El resumen agregado no desglosa los movimientos por moneda nativa; consulta la exportación de movimientos para ese detalle.',
+          criteria: conversionCriteria,
+          exchangeRatesUsed: [...(current.exchangeRatesUsed ?? [])],
+          unconvertedTransactionCount: current.unconvertedTransactionCount ?? null,
+          warnings,
+        },
+        current: reportSnapshot(current),
+        comparison: reportSnapshot(previous),
+        disclaimer: 'Exportación del resumen visible; no es una copia de seguridad ni incluye todos los datos, preferencias o el historial de Actual Budget.',
+      };
+      downloadTextFile(filename + '.json', JSON.stringify(payload, null, 2) + '\n', 'application/json;charset=utf-8');
+    }
+  }
+
   async function download(format: 'csv' | 'json' | 'xlsx' | 'pdf'): Promise<void> {
     if (exportBusy) return;
     setExportBusy(true);
     setExportError('');
     setExportMessage('');
-    let reservedPrintWindow: Window | null = null;
-    // Reserve the popup synchronously inside the click event so an optional async
-    // local API query cannot trigger the browser's popup blocker.
-    if (format === 'pdf' && includeMovements) {
-      reservedPrintWindow = window.open('', '_blank');
-      if (!reservedPrintWindow) {
-        setExportBusy(false);
-        setExportError('El navegador ha bloqueado la ventana de impresión. Permite ventanas emergentes para esta aplicación y vuelve a intentarlo.');
-        return;
-      }
-      reservedPrintWindow.document.write('<!doctype html><html lang="es"><meta charset="utf-8"><title>Preparando informe</title><body>Preparando el anexo de movimientos localmente…</body></html>');
-      reservedPrintWindow.document.close();
-    }
+    const wantsAnnex = includeMovements && (format === 'pdf' || format === 'xlsx');
+    const pending: PendingAnnex | null = wantsAnnex ? { controller: new AbortController(), printWindow: null } : null;
+    pendingAnnex.current = pending;
     try {
       const generatedAt = new Date().toISOString();
       const filename = 'informe-financiero-' + exportDateStamp(new Date(generatedAt));
       let movements: readonly ReportMovement[] = [];
-      if (includeMovements && (format === 'pdf' || format === 'xlsx')) {
+      if (pending) {
+        // Reserve synchronously before the optional asynchronous local request.
+        if (format === 'pdf') pending.printWindow = reservePrintWindow();
         const limit = format === 'pdf' ? 1_000 : 10_000;
         setExportMessage('Consultando los movimientos del periodo y verificando que el conjunto esté completo…');
-        movements = await fetchReportMovements(current, period, limit);
+        movements = await fetchReportMovements(current.accountScope, period, limit, pending.controller.signal);
+        pending.controller.signal.throwIfAborted();
       }
       if (format === 'pdf') {
-        const labels = reportMovementLabels(current, previous);
-        const appendix = includeMovements
-          ? reportMovementAppendixHtml(movements, labels, current)
-          : '';
-        printHtmlDocument('Informe financiero', reportPrintHtml(
-          current, previous, period, comparisonPeriod, displayScope, accountNames,
-          comparison, warnings.filter((item) => item !== comparison.notice), ratesText, generatedAt, appendix,
-        ), reservedPrintWindow);
-        reservedPrintWindow = null;
-        setExportMessage(includeMovements
-          ? 'Se ha abierto el informe imprimible con anexo. En el diálogo del navegador elige “Guardar como PDF”; los datos permanecen en este equipo.'
-          : 'Se ha abierto el informe imprimible. En el diálogo del navegador elige “Guardar como PDF”; los datos permanecen en este equipo.');
+        writePdf(movements, generatedAt, pending);
         return;
       }
-      if (format === 'xlsx') {
-        const baseSheets = reportWorkbookSheets(current, previous, period, comparisonPeriod, displayScope, accountNames, comparison, warningsText, ratesText, generatedAt);
-        const sheets = includeMovements
-          ? [...baseSheets, reportMovementSheet(movements, reportMovementLabels(current, previous))]
-          : baseSheets;
-        downloadXlsxFile(filename + '.xlsx', sheets);
-      } else if (format === 'csv') {
-        const headers = [
-          'tipo', 'periodo_inicio', 'periodo_fin', 'comparacion_inicio', 'comparacion_fin',
-          'ambito_cuentas', 'cuentas', 'metrica', 'categoria', 'valor_actual', 'unidad',
-          'divisa_analisis_actual', 'divisas_nativas_por_movimiento', 'valor_periodo_anterior', 'variacion', 'variacion_pct',
-          'cantidad_movimientos', 'movimientos_sin_conversion', 'traspasos_excluidos',
-          'criterio_conversion', 'tipos_cambio_aplicados', 'advertencias',
-        ];
-        const formulaSafeColumns = [0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 19, 20, 21];
-        const csv = serializeCsv(headers, buildRows(), formulaSafeColumns);
-        downloadTextFile(filename + '.csv', csv, 'text/csv;charset=utf-8');
-      } else {
-        const payload = {
-          schema: 'personal-budget.report-export.v1',
-          generatedAt,
-          period: { startDate: period.startDate, endDate: period.endDate },
-          comparisonPeriod: { startDate: comparisonPeriod.startDate, endDate: comparisonPeriod.endDate },
-          accountScope: current.accountScope ? {
-            mode: current.accountScope.mode,
-            label: scopeLabel,
-            accountNames: [...current.accountScope.accountNames],
-          } : { label: scopeLabel, accountNames },
-          analysisCurrency: current.currency,
-          comparisonCurrency: previous.currency,
-          currenciesComparable: comparison.sameCurrency,
-          comparisonAvailability: comparison.reason ?? 'comparable',
-          conversion: {
-            nativeCurrencyScope: 'El resumen agregado no desglosa los movimientos por moneda nativa; consulta la exportación de movimientos para ese detalle.',
-            criteria: conversionCriteria,
-            exchangeRatesUsed: [...(current.exchangeRatesUsed ?? [])],
-            unconvertedTransactionCount: current.unconvertedTransactionCount ?? null,
-            warnings,
-          },
-          current: reportSnapshot(current),
-          comparison: reportSnapshot(previous),
-          disclaimer: 'Exportación del resumen visible; no es una copia de seguridad ni incluye todos los datos, preferencias o el historial de Actual Budget.',
-        };
-        downloadTextFile(filename + '.json', JSON.stringify(payload, null, 2) + '\n', 'application/json;charset=utf-8');
-      }
+      writeFile(format, filename, generatedAt, movements, Boolean(pending));
       setExportMessage('Descarga iniciada en el navegador. El archivo no se guarda en el servidor ni se envía a terceros.');
     } catch (error) {
-      reservedPrintWindow?.close();
-      setExportError(error instanceof Error ? error.message : 'No se ha podido generar la exportación del informe.');
+      if (!pending?.controller.signal.aborted) {
+        pending?.printWindow?.close();
+        setExportError(error instanceof Error ? error.message : 'No se ha podido generar la exportación del informe.');
+      }
     } finally {
-      setExportBusy(false);
+      if (!pending?.controller.signal.aborted) {
+        pendingAnnex.current = null;
+        setExportBusy(false);
+      }
     }
   }
 

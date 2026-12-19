@@ -142,6 +142,7 @@ test('model evidence in Settings distinguishes local detection from past respons
 test('keyboard refresh retains focus and distinguishes unknown status from a failed provider', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 800 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('**/api/v1/assistant/web-search/status', route => route.fulfill({ json: { enabled: false } }));
   let calls = 0;
   let finishRefresh = () => {};
   const waitForRefresh = new Promise<void>((resolve) => { finishRefresh = resolve; });
@@ -187,4 +188,53 @@ test('keyboard refresh retains focus and distinguishes unknown status from a fai
     await page.emulateMedia({ colorScheme: theme });
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   }
+});
+
+test('search status failure remains unverified until a successful local refresh', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  let checks = 0;
+  const nonLocal: string[] = [];
+  await page.route('**/*', route => {
+    const target = new URL(route.request().url());
+    if (target.hostname !== '127.0.0.1' || (target.pathname.includes('/assistant/') && route.request().method() !== 'GET')) {
+      nonLocal.push(target.pathname);
+      return route.abort();
+    }
+    return route.fallback();
+  });
+  await page.route('**/api/v1/assistant/status', route => route.fulfill({ json: { enabled: false, providers: [
+    { id: 'ollama', status: 'disabled' }, { id: 'openai', status: 'not_configured' },
+  ] } }));
+  await page.route('**/api/v1/assistant/web-search/status', route => {
+    checks += 1;
+    if (checks === 1) return route.fulfill({ status: 503, json: {} });
+    if (checks === 2) return route.fulfill({ json: {} });
+    if (checks === 3) return route.fulfill({ body: 'JSON inválido', contentType: 'application/json' });
+    return route.fulfill({ json: { enabled: false } });
+  });
+  await page.goto('/settings');
+  const services = page.getByRole('article', { name: 'Estado de los servicios' });
+  const search = services.getByRole('listitem').filter({ hasText: 'Búsqueda de fuentes públicas' });
+  const retry = services.getByRole('button', { name: 'Actualizar diagnóstico' });
+  await expect(search.locator('.settings-service-state')).toHaveText('Sin comprobar');
+  await expect(services.getByText(/No se pudo comprobar el estado de todos los servicios/u)).toBeVisible();
+  await expect(services.getByText(/Diagnóstico actualizado/u)).toHaveCount(0);
+  expect(checks).toBe(1);
+  for (const expected of [2, 3]) {
+    const response = page.waitForResponse(item => item.url().endsWith('/api/v1/assistant/web-search/status'));
+    await retry.press('Enter');
+    await response;
+    await expect(retry).toHaveAttribute('aria-disabled', 'false');
+    await expect(search.locator('.settings-service-state')).toHaveText('Sin comprobar');
+    await expect(services.getByText(/No se pudo comprobar el estado de todos los servicios/u)).toBeVisible();
+    await expect(services.getByText(/Diagnóstico actualizado/u)).toHaveCount(0);
+    expect(checks).toBe(expected);
+  }
+  await retry.press('Enter');
+  await expect(search.locator('.settings-service-state')).toHaveText('Desactivado');
+  await expect(services.getByText(/Diagnóstico actualizado/u)).toBeVisible();
+  await expect(retry).toBeFocused();
+  expect(checks).toBe(4);
+  expect(nonLocal).toEqual([]);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });

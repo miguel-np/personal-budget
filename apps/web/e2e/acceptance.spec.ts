@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { syntheticOfx } from './fixtures/synthetic-ofx.js';
 const fixtureApi = 'http://127.0.0.1:3000';
 const auditedSections = [
   { route: '/', heading: 'Resumen financiero' },
@@ -16,36 +17,6 @@ const auditedSections = [
 ] as const;
 const auditedViewports = [320, 375, 390, 768, 1024, 1440] as const;
 
-
-function syntheticOfx(currencyCode = 'EUR'): Buffer {
-  return Buffer.from([
-    'OFXHEADER:100',
-    'DATA:OFXSGML',
-    'VERSION:102',
-    'SECURITY:NONE',
-    'CHARSET:1252',
-    '',
-    '<OFX>',
-    '<BANKMSGSRSV1>',
-    '<STMTTRNRS>',
-    '<STMTRS>',
-    '<CURDEF>' + currencyCode,
-    '<BANKACCTFROM><BANKID>1234<BRANCHID>01<ACCTID>synthetic-account</BANKACCTFROM>',
-    '<BANKTRANLIST>',
-    '<STMTTRN>',
-    '<DTPOSTED>20261012',
-    '<TRNAMT>-12.34',
-    '<FITID>synthetic-fitid-001',
-    '<NAME>Compra sintetica',
-    '<MEMO>Prueba local OFX',
-    '</STMTTRN>',
-    '</BANKTRANLIST>',
-    '</STMTRS>',
-    '</STMTTRNRS>',
-    '</BANKMSGSRSV1>',
-    '</OFX>',
-  ].join('\r\n'));
-}
 
 test.beforeEach(async ({ request }) => { await request.post(fixtureApi + '/__test__/reset'); });
 
@@ -73,7 +44,7 @@ test('dashboard loads synthetic finance figures and supports period changes', as
 
 test('guided periodic review can be generated, postponed, regenerated and navigated without financial writes', async ({ page, request }) => {
   await page.goto('/review');
-  await expect(page.getByRole('heading', { name: 'Revisión financiera periódica' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Revisión financiera' })).toBeVisible();
   await page.getByRole('button', { name: 'Iniciar revisión' }).click();
   await expect(page.getByRole('heading', { name: 'Qué conviene revisar' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Hay movimientos pendientes de clasificar' })).toBeVisible();

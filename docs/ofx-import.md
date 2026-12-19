@@ -31,7 +31,7 @@ Para SGML se respetan CHARSET:1252/WINDOWS-1252 cuando se declara expresamente, 
 
 ## Previsualización, conciliación y cancelación
 
-1. El navegador analiza el fichero y muestra el perfil, operaciones válidas, rechazadas, duplicados internos, avisos y campos omitidos. Los registros rechazados requieren una confirmación expresa para importar únicamente los válidos.
+1. El navegador analiza el fichero y muestra el perfil, operaciones válidas, rechazadas, duplicados internos, avisos y campos omitidos. Los registros rechazados requieren una confirmación expresa para importar únicamente los válidos. OFX interpreta fechas e importes según el extracto; los ajustes de delimitador, separador decimal, formato de fecha y signo son exclusivos de CSV.
 2. La API local ejecuta la previsualización con la opción `dryRun: true` de `@actual-app/api`. La interfaz muestra el número de nuevas operaciones y posibles coincidencias/actualizaciones detectadas por Actual.
 3. La confirmación solo envía los registros validados. Antes de importar, el adaptador busca los `imported_id` en la cuenta destino mediante AQL oficial de Actual. Una coincidencia única idéntica se omite; una coincidencia única con campos importables modificados se actualiza en la transacción existente y se verifica; varias coincidencias bloquean el envío. Para nuevas operaciones usa `importTransactions` con `reimportDeleted: false`; Actual continúa siendo la fuente de verdad.
 4. Cancelar limpia la confirmación pendiente y no hace ninguna escritura. Una segunda importación del mismo extracto genera los mismos `imported_id` mientras la exportación preserve la misma cuenta de origen y los FITID; no implica deduplicación infalible entre exportaciones bancarias distintas.

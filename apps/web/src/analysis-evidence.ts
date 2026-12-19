@@ -19,6 +19,7 @@ export interface Evidence {
   coverage: EvidenceCoverage;
   previousCoverage?: EvidenceCoverage;
   metrics: (Partial<Record<keyof typeof evidenceMoneyLabels, number>> & { operation: string; evidenceId?: string; unavailable?: readonly string[];
+    observedTrendExpense?: { period: 'current' | 'previous'; expenseMinor: number };
     candidateCount?: number; possibleFindingCount?: number; warnings?: string[]; omitted?: number;
     categories?: { label: string; amountMinor: number; movementCategoryId?: string }[] })[];
 }

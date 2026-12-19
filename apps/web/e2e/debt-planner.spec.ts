@@ -214,6 +214,7 @@ test('the Assistant links to debt planning without reading debts there, simulati
     if (path.startsWith('/api/v1/') && request.method() !== 'GET') writes.push(path);
   });
   await page.goto('/assistant');
+  await page.getByText('Ir a una tarea o consulta', { exact: true }).press('Enter');
   await page.getByRole('link', { name: 'Planificar deudas', exact: true }).press('Enter');
   const task = page.getByRole('region', { name: 'Planificar deudas' });
   await expect(task.getByRole('heading', { name: 'Planificar deudas' })).toBeFocused();
@@ -235,3 +236,62 @@ test('the Assistant links to debt planning without reading debts there, simulati
   await expect(title).not.toBeFocused();
   expect(writes).toEqual([]);
 });
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test('distinguishes a failed debt read from a confirmed count: ' + colorScheme, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 850 });
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    let release = () => {};
+    const retryReady = new Promise<void>(resolve => { release = resolve; });
+    const requests: string[] = [];
+    const debts = colorScheme === 'light' ? [] : [{
+      id: '00000000-0000-4000-8000-000000000001', name: 'Deuda sintética', status: 'active', currency: 'EUR',
+      balanceMinor: 10000, annualAprBps: 1200, minimumPaymentMinor: 1000, rateChanges: [], capitalizedFees: [],
+    }];
+    await page.route('**/api/v1/planning/debts**', async route => {
+      requests.push(route.request().method());
+      if (requests.length === 1) return route.fulfill({ status: 503, json: { error: { message: 'Comprueba la conexión local.' } } });
+      await retryReady;
+      return route.fulfill({ json: { data: { debts } } });
+    });
+    try {
+      await page.goto('/planning#planning-debts');
+      const list = page.getByRole('article', { name: 'Tus deudas' });
+      const heading = list.getByRole('heading', { name: 'Tus deudas' });
+      const retry = list.getByRole('button', { name: 'Reintentar consulta de deudas' });
+      const empty = list.getByText('Todavía no hay deudas registradas.', { exact: false });
+      const simulate = page.getByRole('button', { name: 'Comparar bola de nieve y avalancha', exact: true });
+      const name = page.getByLabel('Nombre', { exact: true });
+      await expect(list.getByRole('alert')).toContainText('No se pudo consultar la lista de deudas');
+      await expect(list.getByRole('alert')).toContainText('Comprueba la conexión local.');
+      await expect(empty).toHaveCount(0);
+      await expect(list.getByText('0 activas', { exact: true })).toHaveCount(0);
+      await expect(simulate).toBeDisabled();
+      expect(requests).toEqual(['GET']);
+
+      await name.fill('Borrador conservado');
+      await retry.press('Enter');
+      await expect(heading).toBeFocused();
+      await expect(list.getByRole('status')).toContainText('Cargando deudas locales');
+      await expect(empty).toHaveCount(0);
+      await expect(list.getByText('0 activas', { exact: true })).toHaveCount(0);
+      await name.focus();
+      release();
+      await expect(list.getByText(debts.length + ' activas', { exact: true })).toBeVisible();
+      await expect(list.getByRole('alert')).toHaveCount(0);
+      await expect(retry).toHaveCount(0);
+      await expect(name).toBeFocused();
+      await expect(name).toHaveValue('Borrador conservado');
+      if (debts.length === 0) {
+        await expect(empty).toBeVisible();
+        await expect(simulate).toBeDisabled();
+      } else {
+        await expect(list.getByText('Deuda sintética')).toBeVisible();
+        await expect(empty).toHaveCount(0);
+        await expect(simulate).toBeEnabled();
+      }
+      expect(requests).toEqual(['GET', 'GET']);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    } finally { release(); }
+  });
+}

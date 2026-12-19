@@ -2,7 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { DEFAULT_LOCAL_ACCEPTANCE_API_ORIGIN, validateLocalAcceptanceOrigin } from './local-acceptance-origin.mjs';
 import { WEB_SEARCH_ACCEPTANCE_GROUPS as groups } from './web-search-live-acceptance-config.mjs';
 import { evaluateNegativeProbe } from './web-search-live-acceptance-probes.mjs';
-import { usableSearchResponse, buildSourceAcceptanceEvidence, evaluateHostGroup, isoTimestamp } from './web-search-live-acceptance-results.mjs';
+import { probeEvidence, usableSearchResponse, buildSourceAcceptanceEvidence, evaluateHostGroup, isoTimestamp } from './web-search-live-acceptance-results.mjs';
 
 const baseValue = process.env.PERSONAL_BUDGET_LOCAL_ACCEPTANCE_API_ORIGIN ?? DEFAULT_LOCAL_ACCEPTANCE_API_ORIGIN;
 const base = validateLocalAcceptanceOrigin(baseValue);
@@ -251,10 +251,7 @@ for (const probe of negativeProbes) {
     });
     const data = response.body.data;
     if (!response.response.ok || !usableSearchResponse(data)) throw new Error('Invalid negative-probe response.');
-    const observed = data.sources.map((source) => {
-      let host = null; try { host = new URL(source.url).hostname.toLowerCase(); } catch { /* Invalid source URL remains visible as a failed probe. */ }
-      return { host, sourceAuthority: source.sourceAuthority ?? null, documentRetrieved: source.document != null };
-    });
+    const observed = data.sources.map(probeEvidence);
     const evaluation = evaluateNegativeProbe(probe, observed);
     report.negativeProbes.push({ id: probe.id, httpStatus: response.response.status, responseMime: response.contentType,
       sourceCount: observed.length, sources: observed, forbiddenHostsObserved: evaluation.forbiddenHostsObserved,

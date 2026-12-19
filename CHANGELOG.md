@@ -10,6 +10,9 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Fastify 5.12.10 incorpora el [parche preventivo de seguridad](https://github.com/fastify/fastify/security/advisories/GHSA-7qrp-hgc9-5878), sin habilitar HTTP/2.
 
 ### Añadido
+- El análisis híbrido permite descargar los cálculos locales completos en CSV, con el ámbito general pero sin nombres ni identificadores de cuentas ni el plan.
+- La guía salarial permite comparar el bruto anual de dos remuneraciones sin incluir los importes ni las notas privadas en el guion descargado.
+- La revisión de margen del Asistente permite comparar cómo afectaría un ajuste simulado a un objetivo de ahorro compatible, sin reservar ni transferir dinero.
 - El simulador de ingresos compara márgenes y ventas mínimas, separa hipótesis de evidencia y permite descargar las ideas en JSON.
 - El comparador del IPC admite el suministro de agua de red si se registra separado del saneamiento, el alcantarillado y otros servicios.
 - El CSV y el informe imprimible aclaran que la diferencia de gasto no se ajusta por días.
@@ -36,6 +39,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - El catálogo interno calcula gastos, diferencias y ahorro hipotético sobre resúmenes locales.
 
 ### Cambiado
+- El Asistente abre con la comparación de gasto y agrupa los accesos a tareas y consultas en un índice plegable.
 - Ajustes distingue un estado sin comprobar de una conexión no disponible y mantiene el foco al actualizar el diagnóstico.
 - El Asistente enlaza con el simulador de ingresos extra sin realizar cálculos ni añadir datos al presupuesto.
 - Ajustes distingue un modelo configurado, uno detectado por Ollama y uno que ya respondió en una conexión remota, sin enviar preguntas para comprobarlo.
@@ -64,6 +68,23 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- Inteligencia financiera presenta una sola cabecera para acercar los filtros de hallazgos, especialmente en móvil.
+- La navegación móvil mantiene visible el enlace enfocado y su contorno al recorrer las secciones con teclado.
+- El balance del Resumen identifica los importes registrados, los periodos en curso y las cifras parciales por falta de conversión.
+- La cabecera de Revisión financiera deja más espacio a los controles del periodo en pantallas pequeñas.
+- En Patrimonio, el inventario y el consolidado se recuperan juntos sin volver a cargar los justificantes, y los justificantes se pueden reintentar por separado.
+- Los accesos a secciones de Planificación tienen una zona pulsable de al menos 44 × 44 píxeles.
+- Cuentas no atribuye a una cuenta el motivo que impide calcular el patrimonio completo.
+- Los controles de evidencia, previsión y tabla del Resumen tienen un área más amplia para el uso táctil y un foco de teclado visible.
+- Si falla el cambio de mes en Objetivos, la agenda ofrece un único reintento sin mostrar movimientos del mes anterior.
+- Configuración distingue una búsqueda pública sin comprobar de una búsqueda desactivada.
+- La configuración inicial respeta el tema del sistema o el tema guardado en el presupuesto activo.
+- Si falla un recálculo del flujo de caja, se identifica el último resultado disponible y la reserva que utilizó.
+- Mejora el contraste del indicador de conexión en el tema claro.
+- El planificador distingue un fallo al consultar las deudas de una lista vacía y permite reintentar sin salir.
+- La preparación del anexo de movimientos se cancela al salir de Informes, cambiar el alcance o pulsar «Cancelar».
+- El plan público del Asistente no mueve el foco al terminar si ya estás usando otro control.
+- El flujo de caja pide recalcular al cambiar el horizonte antes de volver a simular y conserva el borrador del escenario.
 - El Asistente distingue Ollama desactivado, modelo sin instalar y servicio no disponible.
 - El Asistente pide elegir un modelo sin mostrar un aviso de caída si el proveedor está disponible.
 - El enlace a un escenario de ahorro no mueve el foco si ya estás navegando al terminar la carga.

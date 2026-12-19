@@ -112,6 +112,15 @@
 .summary-shell .summary-overview .decision-item:last-child { border-bottom: 0; }
 .summary-shell .summary-overview .decision-item h4 { margin-block: 4px; }
 .summary-shell .summary-overview .forecast-summary { margin-top: var(--space-3); }
+.summary-shell .summary-overview :is(.decision-evidence, .chart-data-disclosure) > summary {
+  min-block-size: var(--target-size);
+  min-inline-size: var(--target-size);
+  align-content: center;
+}
+.summary-shell .summary-overview :is(.decision-evidence, .chart-data-disclosure) > summary:focus-visible {
+  outline: 3px solid var(--summary-ink);
+  outline-offset: 2px;
+}
 .summary-lead-allocation { height: 16px; }
 @media (max-width: 930px) {
   .summary-shell .summary-overview .decision-center-grid { grid-template-columns: minmax(0, 1fr); }
@@ -177,6 +186,9 @@
 .summary-period-disclosure[open] > .period-panel { margin: 0 0 var(--space-3); }
 .summary-navigation { min-width: 0; }
 .summary-menu-toggle { display: none; }
+@media (max-width: 900px) {
+  .app-shell:not(.summary-shell) .nav-item:focus-visible { outline-offset: calc(-1 * var(--space-1)); }
+}
 @media (max-width: 600px) {
   .summary-shell .summary-menu-toggle {
     display: flex;

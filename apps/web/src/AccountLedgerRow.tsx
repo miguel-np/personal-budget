@@ -28,17 +28,15 @@ function contributionFor(account: Account, assessment: NetWorthAssessment, curre
       : !isActive ? 'Excluida: fuera del ámbito global'
         : account.offBudget && !includeOffBudget ? 'Excluida: fuera de presupuesto'
           : 'Excluida del ámbito patrimonial'
-    : contributionMinor === null ? 'Pendiente de clasificación o conversión'
+    : contributionMinor === null ? 'Contribución no mostrada'
       : formatMoney(contributionMinor, currency);
   const contributionHint = !inAssessment
     ? 'No se suma al total con las preferencias y el ámbito actuales.'
-    : assessment.status === 'unavailable'
-      ? 'La cuenta pertenece al ámbito elegido, pero la clasificación activo/pasivo no está disponible.'
-      : assessment.status === 'incomplete'
-        ? 'La cuenta pertenece al ámbito elegido; falta un saldo convertido válido para completar el cálculo.'
-        : account.classification === 'liability'
-          ? 'Contribución de pasivo: se resta el saldo absoluto.'
-          : 'Contribución de activo: usa el saldo convertido confirmado.';
+    : contributionMinor === null
+      ? 'La cuenta está incluida. La contribución solo se muestra si el patrimonio se puede calcular completo; consulta el resumen de patrimonio.'
+      : account.classification === 'liability'
+        ? 'Contribución de pasivo: se resta el saldo absoluto.'
+        : 'Contribución de activo: usa el saldo convertido confirmado.';
   return { contributionLabel, contributionHint };
 }
 

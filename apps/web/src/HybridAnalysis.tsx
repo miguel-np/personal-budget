@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { AnalysisEvidence, type Evidence } from './AnalysisEvidence.js';
+import { LocalAnalysisDownload } from './LocalAnalysisDownload.js';
 import { formatCivilDate } from './finance-format.js';
 import { localToday, spendingPeriods } from './assistant-spending.js';
 
@@ -98,7 +99,14 @@ function publicActionHints(hasPlan: boolean, hasPreview: boolean, noSavedAccount
     actionDescription: [showScopeNotice && scopeId, showPublicPreview && costId].filter(Boolean).join(' ') };
 }
 
-export function HybridAnalysis({ model, noSavedAccounts }: { model: string; noSavedAccounts: boolean }) {
+function HybridResult({ result, busy }: { result: Result; busy: boolean }) {
+  return <>
+    <AnalysisEvidence evidence={result.evidence} scope={result.accountScope.label} />
+    {!busy && <LocalAnalysisDownload evidence={result.evidence} scopeMode={result.accountScope.mode} />}
+  </>;
+}
+
+export function HybridAnalysis({ model, noSavedAccounts, chatBusy }: { model: string; noSavedAccounts: boolean; chatBusy: boolean }) {
   const [goal, setGoal] = useState<PublicGoal>('spending');
   const [month, setMonth] = useState(localToday().slice(0, 7));
   const [preview, setPreview] = useState<PublicPreview>();
@@ -112,6 +120,7 @@ export function HybridAnalysis({ model, noSavedAccounts }: { model: string; noSa
   const costNoticeId = useId();
   const scopeNoticeId = useId();
   const submitButton = useRef<HTMLButtonElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
   const [busy, setBusy] = useState(false);
   const active = useRef<{ controller: AbortController; publicSend: boolean } | null>(null);
@@ -127,9 +136,9 @@ export function HybridAnalysis({ model, noSavedAccounts }: { model: string; noSa
   useEffect(() => {
     if (!busy && restoreFocus.current) {
       restoreFocus.current = false;
-      submitButton.current?.focus();
+      if (!chatBusy) submitButton.current?.focus();
     }
-  }, [busy, chosenPlan]);
+  }, [busy, chatBusy, chosenPlan]);
 
   function requestBody(publicSend: boolean) {
     return plan && periods ? {
@@ -193,7 +202,7 @@ export function HybridAnalysis({ model, noSavedAccounts }: { model: string; noSa
   }
 
   async function submit() {
-    if (active.current || (plan && !periods)) return;
+    if (chatBusy || active.current || (plan && !periods)) return;
     const controller = new AbortController();
     const publicSend = showPublicPreview;
     active.current = { controller, publicSend };
@@ -220,7 +229,8 @@ export function HybridAnalysis({ model, noSavedAccounts }: { model: string; noSa
     } finally {
       if (active.current?.controller === controller) {
         active.current = null;
-        if (!plan || document.activeElement === document.body) restoreFocus.current = true;
+        const focused = document.activeElement;
+        restoreFocus.current = focused === document.body || focused === submitButton.current || focused === cancelButton.current;
         setBusy(false);
       }
     }
@@ -241,7 +251,8 @@ export function HybridAnalysis({ model, noSavedAccounts }: { model: string; noSa
   return <details className="panel assistant-hybrid">
     <summary>Preparar un plan público con OpenAI y calcular en local</summary>
     <p>OpenAI propone operaciones genéricas. La pregunta del asistente, tus cuentas y las cifras no se envían. Antes de calcular podrás revisar las cuentas, las fechas y la divisa.</p>
-    <fieldset disabled={busy}>
+    {chatBusy && <p className="section-footnote" role="status">La consulta del asistente está en curso. Espera a que termine para iniciar otra operación desde aquí.</p>}
+    <fieldset disabled={busy || chatBusy}>
       <legend>Objetivo público para {model}</legend>
       <label>Operación de interés
         <select value={goal} onChange={event => changeGoal(event.target.value)}>
@@ -271,9 +282,9 @@ export function HybridAnalysis({ model, noSavedAccounts }: { model: string; noSa
         <button type="button" className="button secondary" onClick={useLocalTemplate}>Usar una plantilla local</button>
       </div>}
     </fieldset>
-    {busy && <button type="button" className="button" onClick={cancel}>Cancelar operación</button>}
+    {busy && <button ref={cancelButton} type="button" className="button" onClick={cancel}>Cancelar operación</button>}
     <p role="status">{busy ? 'Operación en curso.' : notice}</p>
     {error && <p role="alert">{error}</p>}
-    {result && <AnalysisEvidence evidence={result.evidence} scope={result.accountScope.label} />}
+    {result && <HybridResult result={result} busy={busy} />}
   </details>;
 }

@@ -805,6 +805,7 @@ textarea::placeholder {
   color: var(--text-primary);
 }
 :root[data-theme="light"] body { background: #f5f7fb; color: var(--text-primary); }
+:where(:root[data-theme="light"]) .header-status { color: var(--text-secondary); }
 :root[data-theme="light"] .app-shell,
 :root[data-theme="light"] .main-content { background: #f5f7fb; color: var(--text-primary); }
 :root[data-theme="light"] .sidebar,

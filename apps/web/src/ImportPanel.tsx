@@ -136,6 +136,8 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     if (resetKey > 0) setError('');
   }, [resetKey]);
 
+  const csvPreviewSettings = fileFormat === 'csv' ? JSON.stringify([delimiter, decimalSeparator, dateFormat, invertSign, columns]) : null;
+  const previewCsvRows = fileFormat === 'csv' ? csvRows : null;
   useEffect(() => {
     version.current += 1;
     setRecords(null);
@@ -146,8 +148,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     setOfxRejectedAcknowledged(false);
     setReconciliationPreviewReady(false);
     setManualReviewAcknowledged(false);
-  }, [accountId, csvRows, fileFormat, ofxParsed, ofxAcknowledged, delimiter, decimalSeparator, dateFormat,
-    invertSign, columns.date, columns.description, columns.amount, columns.debit, columns.credit, columns.category, columns.sourceId]);
+  }, [accountId, fileFormat, ofxParsed, ofxAcknowledged, previewCsvRows, csvPreviewSettings]);
 
   useEffect(() => () => {
     fileReadVersion.current += 1;
