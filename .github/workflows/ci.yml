@@ -131,12 +131,17 @@ jobs:
         run: |
           set -euo pipefail
           docker inspect personal-budget-actual | jq -e --arg image "$ACTUAL_IMAGE" '
-            .[0] |
-            (.Config.Image == $image) and
-            (.HostConfig.ReadonlyRootfs == false) and
-            (.HostConfig.CapDrop == ["ALL"]) and
-            (.HostConfig.CapAdd == ["DAC_OVERRIDE"]) and
-            (.HostConfig.PortBindings["5006/tcp"] == [{"HostIp":"127.0.0.1","HostPort":"5006"}])
+            .[0] | {
+              image: (.Config.Image == $image),
+              readOnlyRootfs: (.HostConfig.ReadonlyRootfs == false),
+              capDrop: (.HostConfig.CapDrop == ["ALL"]),
+              # Docker may report kernel capabilities with the CAP_ prefix.
+              capAdd: (.HostConfig.CapAdd == ["DAC_OVERRIDE"] or .HostConfig.CapAdd == ["CAP_DAC_OVERRIDE"]),
+              portBindings: (.HostConfig.PortBindings["5006/tcp"] == [{"HostIp":"127.0.0.1","HostPort":"5006"}])
+            } |
+            if all(.[]; .) then true
+            else error("Unexpected Actual container settings (checks): " + tojson)
+            end
           '
       - name: Show Actual container logs on failure
         if: failure()
