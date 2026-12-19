@@ -69,3 +69,48 @@ test('a rejected allocation keeps the draft, the category and its period visible
   await expect(page.getByText('Asignación actualizada en Actual Budget.')).toBeVisible();
   expect((await (await request.get(fixture + '/__test__/state')).json()).budgetedMinor).toBe(60_000);
 });
+
+test('a saved allocation keeps the previous figures labeled until the monthly retry succeeds', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const monthly = '/api/v1/budgets/2026-10';
+  let rejectNextRead = false;
+  let writes = 0;
+  await page.route('**' + monthly + '/synthetic-food', async (route) => {
+    if (route.request().method() !== 'PUT') return route.fallback();
+    writes++;
+    const response = await route.fetch();
+    expect(response.ok()).toBe(true);
+    rejectNextRead = true;
+    return route.fulfill({ response });
+  });
+  await page.route((url) => url.pathname === monthly, async (route) => {
+    if (!rejectNextRead) return route.continue();
+    rejectNextRead = false;
+    return route.fulfill({ status: 503, json: { error: { message: 'No se pudo actualizar este mes.' } } });
+  });
+
+  await page.goto('/budgets?month=2026-10');
+  const budget = page.getByRole('region', { name: 'Presupuestos por categoría', exact: true });
+  const row = budget.getByRole('row', { name: /Alimentación sintética/ });
+  const assigned = row.getByRole('cell').nth(1);
+  const edit = row.getByRole('button', { name: /Editar asignación de Alimentación/ });
+  await expect(assigned).toHaveText(/500,00\s*€/u);
+  await edit.press('Enter');
+  const field = budget.getByLabel('Nueva asignación para Alimentación sintética');
+  await field.fill('600,00');
+  await field.press('Enter');
+
+  const failed = budget.getByRole('alert').filter({ hasText: 'No se ha podido consultar el presupuesto' });
+  await expect(failed).toBeVisible();
+  await expect(budget.getByText('Asignación actualizada en Actual Budget.')).toBeVisible();
+  await expect(budget.getByText('Importes de la última consulta.', { exact: true })).toBeVisible();
+  await expect(assigned).toHaveText(/500,00\s*€/u);
+  await expect(edit).toBeDisabled();
+
+  await failed.getByRole('button', { name: 'Reintentar' }).press('Enter');
+  await expect(assigned).toHaveText(/600,00\s*€/u);
+  await expect(edit).toBeEnabled();
+  await expect(budget.getByText('Importes de la última consulta.', { exact: true })).toHaveCount(0);
+  await expect(failed).toHaveCount(0);
+  expect(writes).toBe(1);
+});

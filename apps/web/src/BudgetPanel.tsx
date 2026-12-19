@@ -44,7 +44,8 @@ async function getBudget(month: string, signal?: AbortSignal): Promise<BudgetDat
 }
 export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; onBudgetUpdated: () => void }) {
   const [month, setMonth] = useState(() => monthInLocation(window.location.search) ?? localMonth());
-  const [budget, setBudget] = useState<BudgetData | null>(null);
+  const [budgetRead, setBudgetRead] = useState<{ data: BudgetData; generation: number } | null>(null);
+  const budget = budgetRead?.data;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -65,7 +66,7 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
     setLoading(true);
     setError('');
     void getBudget(month, controller.signal)
-      .then((result) => { if (!controller.signal.aborted) setBudget(result); })
+      .then((data) => { if (!controller.signal.aborted) setBudgetRead({ data, generation: reloadKey }); })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) setError(cause instanceof Error ? cause.message : 'No se ha podido cargar el presupuesto.');
       })
@@ -85,6 +86,7 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
     return matchesText && (!overOnly || (category.availableMinor ?? 0) < 0);
   });
   const displayedBudget = budget?.month === month ? budget : null;
+  const showingLastRead = budgetRead?.generation !== reloadKey;
 
   useEffect(() => {
     if (editingId) allocationInput.current?.focus();
@@ -154,6 +156,7 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
           setEditingId('');
           setAllocationError('');
           setMonth(event.currentTarget.value);
+          setReloadKey((value) => value + 1);
           setNotice('');
           setError('');
         }} /></label>
@@ -164,6 +167,9 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
       {notice ? <FeedbackMessage tone="success">{notice}</FeedbackMessage> : null}
       {displayedBudget ? (
         <>
+          {showingLastRead ? <p className="form-alert warning">
+            <strong>Importes de la última consulta.</strong> Todavía no se han confirmado los importes actualizados de este mes.
+          </p> : null}
           <BudgetMonthSummary totals={displayedBudget.totals} currency={currency} />
           <div className="panel budget-panel">
             <div className="panel-heading"><h3 id="budget-detail-heading" tabIndex={-1}>Categorías de gasto</h3><span className="budget-attention">{overCount === 1 ? '1 categoría en negativo' : overCount + ' categorías en negativo'}</span></div>
@@ -174,7 +180,7 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
             </div> : null}
             {editingCategory ? <BudgetAllocationEditor editingCategory={editingCategory} month={month} allocation={allocation} saving={saving}
               allocationError={allocationError} inputRef={allocationInput} onChange={setAllocation} onSave={() => { void saveAllocation(editingCategory); }} onCancel={closeEditor} /> : null}
-            {shown.length > 0 ? <BudgetLedger categories={shown} currency={currency} busy={saving || loading || Boolean(error)} onEdit={edit} /> : (
+            {shown.length > 0 ? <BudgetLedger categories={shown} currency={currency} busy={saving || loading || Boolean(error) || showingLastRead} onEdit={edit} /> : (
               <EmptyState title={expenseCategories.length ? 'No hay categorías con estos filtros' : 'No hay categorías de gasto en este mes'}
                 body={expenseCategories.length ? 'Prueba otro nombre o desactiva el filtro de saldo negativo.' : 'Comprueba que el mes contiene categorías de gasto visibles en Actual Budget.'}
                 action={expenseCategories.length ? <button className="button secondary" type="button" onClick={() => { setSearch(''); setOverOnly(false); searchInput.current?.focus(); }}>Limpiar filtros</button> : undefined} />
