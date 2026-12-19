@@ -1,3 +1,4 @@
+import { ReportHicp } from './ReportHicp.js';
 import { lazy, Suspense } from 'react';
 import { EmptyState, LoadingState } from './AsyncStates.js';
 import { ReportCategoryCpi } from './ReportCategoryCpi.js';
@@ -78,6 +79,7 @@ export function ReportsPanel({ current, previous, period, comparisonPeriod, scop
           <CategoryBars totals={current.expensesByCategory} currency={current.currency} periodLabel={reportWindow(period)} />
         </article>
         <ReportCategoryCpi key={JSON.stringify(current.accountScope?.accountIds ?? [])} />
+        <ReportHicp />
         <details className="report-method"><summary>Cómo se comparan los periodos</summary>
           <p>Se compara el periodo elegido con el anterior del mismo tipo. Los traspasos internos no se suman como ingresos ni gastos. Si los periodos usan cuentas distintas, falta actividad registrada o falta alguna conversión, no se calcula la variación.</p>
         </details>

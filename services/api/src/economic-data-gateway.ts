@@ -1,4 +1,4 @@
-import type { EconomicDownload, EconomicSeries } from './economic-data-contract.js';
+import type { EconomicDownload, EconomicSeries, EconomicSource } from './economic-data-contract.js';
 import { ineMonthlyCpi } from './economic-data-ine.js';
 import { EconomicTransportError, fetchEconomicJson } from './economic-data-transport.js';
 
@@ -33,6 +33,7 @@ export type EconomicDataResult =
     });
 
 interface GatewayOptions {
+  readonly source?: EconomicSource;
   readonly enabled?: boolean;
   readonly fetch?: typeof fetch;
   readonly now?: () => number;
@@ -45,6 +46,7 @@ interface GatewayOptions {
  * URLs, filters, credentials, or request context. No routes or model tools.
  */
 export class EconomicDataGateway {
+  private readonly source: EconomicSource;
   private readonly cache = new Map<string, Cached>();
   private readonly requests: number[] = [];
   private inFlight: string | null = null;
@@ -56,6 +58,7 @@ export class EconomicDataGateway {
   private readonly sleep: (milliseconds: number) => Promise<void>;
 
   public constructor(private readonly options: GatewayOptions = {}) {
+    this.source = options.source ?? ineMonthlyCpi;
     this.now = options.now ?? Date.now;
     this.fetcher = options.fetch ?? fetch;
     this.random = options.random ?? Math.random;
@@ -63,7 +66,7 @@ export class EconomicDataGateway {
   }
 
   public listSeries(): readonly EconomicSeries[] {
-    return structuredClone(ineMonthlyCpi.catalogue);
+    return structuredClone(this.source.catalogue);
   }
 
   private show(entry: Cached, reason?: Failure): EconomicDataResult {
@@ -109,10 +112,10 @@ export class EconomicDataGateway {
 
   public async getSeries(id: string): Promise<EconomicDataResult> {
     if (this.options.enabled !== true) return { status: 'disabled' };
-    const series = ineMonthlyCpi.catalogue.find((entry) => entry.id === id);
+    const series = this.source.catalogue.find((entry) => entry.id === id);
     if (!series) return { status: 'unknown-series' };
     const cached = this.cache.get(series.id);
-    if (cached && this.now() - cached.checkedMs < ineMonthlyCpi.ttlMs) return this.show(cached);
+    if (cached && this.now() - cached.checkedMs < this.source.ttlMs) return this.show(cached);
     if (this.blockedUntil > this.now()) return this.fallback(cached, 'offline');
     if (this.inFlight) return this.fallback(cached, 'busy');
     this.inFlight = series.id;
@@ -122,7 +125,7 @@ export class EconomicDataGateway {
   }
 
   private async refresh(series: EconomicSeries, cached: Cached | undefined): Promise<EconomicDataResult> {
-    const url = ineMonthlyCpi.requestUrl(series);
+    const url = this.source.requestUrl(series);
     let response: Awaited<ReturnType<EconomicDataGateway['download']>>;
     try { response = await this.download(url, cached); }
     catch (error) {
@@ -138,7 +141,7 @@ export class EconomicDataGateway {
       next = { ...cached, checkedMs: this.now() };
     } else {
       try {
-        const values = ineMonthlyCpi.decode(series, response.body);
+        const values = this.source.decode(series, response.body);
         const time = this.now();
         next = { series, dataUrl: url, values, downloadedMs: time, checkedMs: time, validators: response.validators };
       } catch { return this.fallback(cached, 'invalid-response'); }

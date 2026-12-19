@@ -8,6 +8,7 @@ import type { AppConfig } from './config.js';
 import type { CurrencyPreferences } from './currency-preferences.js';
 import type { AiProviderRegistry } from './ai-provider-registry.js';
 import { buildBudgetCategoryRows } from './budget-category-presentation.js';
+import { registerHicpRoute } from './hicp-route.js';
 import { registerCategoryCpiRoute } from './category-cpi-route.js';
 import { buildCategorySuggestions } from './category-suggestions.js';
 import { buildScopedSummaryReport } from './summary-report.js';
@@ -75,6 +76,7 @@ export async function registerBudgetInsightsRoutes(
   dependencies: BudgetInsightsRoutesDependencies,
 ): Promise<void> {
   registerCategoryCpiRoute(app, dependencies);
+  registerHicpRoute(app);
   const {
     config,
     repository,

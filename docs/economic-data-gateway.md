@@ -37,3 +37,15 @@ La ruta comprueba el descriptor completo del catálogo, el enlace de descarga y 
 - La única solicitud es GET HTTPS al host oficial fijo, sin credenciales ni redirecciones. No acepta una URL ni campos financieros desde el llamante. Los metadatos de texto remotos no se aprovechan como instrucciones ni se devuelven al modelo. No se registran cuerpos, importes, identificadores privados ni secretos.
 
 Al añadir un proveedor, validar códigos y metadatos con documentación oficial; crear un adaptador tipado con catálogo cerrado, definir límites, frescura y licencia, y mantener separados los presupuestos de peticiones por organismo. No aceptar URLs arbitrarias ni reutilizar el servicio de búsqueda documental.
+
+## Eurostat · catálogo histórico v1 (#237)
+
+En Informes se puede autorizar una consulta puntual de dos o tres series de España, Francia y Portugal. El backend usa una instancia separada de la pasarela con el mismo límite de peticiones, caché de 24 horas y circuito propios. El endpoint local POST `/api/v1/reports/hicp` solo acepta confirmación, países distintos y un mes de 2023–2025. No accede a Actual. La selección de mes se resuelve en local sobre 36 meses fijos por país.
+
+El candidato es el [archivo de Eurostat prc_hicp_manr](https://ec.europa.eu/eurostat/databrowser/product/page/prc_hicp_manr), frecuencia mensual M, tasa de variación anual RCH_A, agregado general CP00. El archivo termina en diciembre de 2025 y no muestra inflación actual; no se enlaza automáticamente con la serie sucesora. La tasa compara el índice con el mismo mes del año anterior. Ni el nivel de precios entre países ni el gasto de un hogar se deducen de esas tasas. Véanse la [metodología](https://ec.europa.eu/eurostat/cache/metadata/en/prc_hicp_esms.htm) y las [condiciones de reutilización](https://ec.europa.eu/eurostat/about-us/policies/copyright).
+
+La lectura JSON-stat comprueba dimensiones y posiciones. Se admiten tasas negativas, cero y marcas p o r. Las demás marcas, incluidos cortes de serie, impiden utilizar la celda. La descarga no equivale a la publicación. No se sustituye el mes solicitado por el último observado ni se comparan copias sin revalidar. Un fallo de consulta no demuestra que falte el dato para ese mes.
+
+Validación pendiente antes de publicar la función: contrastar el identificador histórico, los filtros, el esquema y los indicadores de revisión con respuestas reales de los tres países y verificar la disponibilidad del archivo y su calendario. Las pruebas sintéticas no certifican el servicio. Si el catálogo cambia se debe revisar una nueva versión antes de aceptar otros códigos.
+
+Para contrastar el archivo de diciembre de 2025 con las tres series públicas, ejecutar `PERSONAL_BUDGET_RUN_HICP_ACCEPTANCE=1 npm test -- services/api/tests/hicp.test.ts`. Esta prueba optativa exige cobertura conjunta y conserva los límites de la pasarela. El botón «Dejar de esperar» descarta la respuesta local. Las consultas públicas que ya recibió el servidor pueden terminar.
