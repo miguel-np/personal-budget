@@ -12,6 +12,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Fastify 5.12.10 incorpora el [parche preventivo de seguridad](https://github.com/fastify/fastify/security/advisories/GHSA-7qrp-hgc9-5878), sin habilitar HTTP/2.
 
 ### Añadido
+- El historial de Revisión permite preparar una semana o un mes sin volver a elegir la fecha. Solo se recalcula al confirmarlo, con los datos y las cuentas incluidos en ese momento.
 - La previsualización de extractos muestra el periodo de todas las filas preparadas y, en OFX con una única divisa verificable, sus cargos, abonos y neto antes de confirmar.
 - El análisis híbrido permite descargar los cálculos locales completos en CSV, con el ámbito general pero sin nombres ni identificadores de cuentas ni el plan.
 - La guía salarial permite comparar el bruto anual de dos remuneraciones sin incluir los importes ni las notas privadas en el guion descargado.

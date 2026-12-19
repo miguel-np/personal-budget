@@ -37,3 +37,9 @@
 .periodic-review-page .periodic-review-history-row small { display: block; color: var(--signal-muted); margin-block-start: .25rem; }
 .periodic-review-page .button[aria-disabled="true"] { opacity: .65; cursor: not-allowed; }
 .periodic-review-page :is(h3, h4)[tabindex="-1"] { scroll-margin-block-start: 1rem; }
+.periodic-review-page .periodic-review-history-actions {
+  display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .7rem; min-width: 0;
+}
+.periodic-review-page .periodic-review-history-actions .button { min-height: var(--target-size); }
+.periodic-review-page .periodic-review-history-row { color: var(--signal-ink); overflow-wrap: anywhere; }
+.periodic-review-page .periodic-review-history-actions strong { color: var(--signal-ink); }
