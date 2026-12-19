@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
-import { formatCivilDate, formatMoney as sharedFormatMoney } from './finance-format.js';
+import { formatMinorAmount } from './export-utils.js';
+import { formatCivilDate, formatMoney as sharedFormatMoney, getFinanceLocale } from './finance-format.js';
 import { focusLinkedSmallExpenses } from './summary-expenses-link.js';
 
 interface SmallExpenseTrendBucket {
@@ -75,6 +76,19 @@ interface SmallExpensesPanelProps {
 function money(amountMinor: number, currency: string): string {
   return sharedFormatMoney(amountMinor, currency);
 }
+
+function appliedThreshold(amountMinor: number, currency: string): string {
+  const unknown = 'Umbral por cargo no disponible';
+  const code = typeof currency === 'string' ? currency.trim().toUpperCase() : '';
+  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0 || !code || code === 'XXX') return unknown;
+  try {
+    const locale = getFinanceLocale();
+    if (!new Intl.DisplayNames(locale, { type: 'currency', fallback: 'none' }).of(code)) return unknown;
+    return 'Umbral aplicado por cargo: ' + formatMinorAmount(amountMinor, code, locale);
+  } catch {
+    return unknown;
+  }
+}
 export function SmallExpensesPanel({
   startDate, endDate, accountScopeKey, accountScopeLabel, reloadKey, onOpenGroup,
 }: SmallExpensesPanelProps) {
@@ -134,7 +148,7 @@ export function SmallExpensesPanel({
               <div className="comparison-meta">
                 <span>{group.occurrenceCount} cargos · {group.accountName} · {group.categoryName} · {group.currencyCode} · {group.firstDate} — {group.lastDate}</span>
                 <span>Bruto observado: {money(group.grossAmountMinor, group.currencyCode)} · Posibles reembolsos: {money(group.refundAmountMinor, group.currencyCode)} · Neto observado: {money(group.netObservedAmountMinor, group.currencyCode)}</span>
-                <span>Umbral aplicado por cargo: {money(group.thresholdMinor, group.currencyCode)}. Movimientos fuente: {group.sourceTransactionCount}{group.sourceTransactionIdsTruncated ? ' (la respuesta limita los identificadores a 25)' : ''}.</span>
+                <span>{appliedThreshold(group.thresholdMinor, group.currencyCode)}. Movimientos fuente: {group.sourceTransactionCount}{group.sourceTransactionIdsTruncated ? ' (la respuesta limita los identificadores a 25)' : ''}.</span>
                 {group.recurrence ? (
                   <>
                     <span>Candidato estadístico, no confirmado: {group.recurrence.occurrenceCount} cargos · {group.recurrence.estimatedFrequency ?? 'frecuencia irregular'}.</span>
