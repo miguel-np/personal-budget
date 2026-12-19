@@ -1,0 +1,63 @@
+import { lazy, Suspense, type ComponentProps, type Dispatch, type SetStateAction } from 'react';
+import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
+import { MovementFilters } from './MovementFilters.js';
+
+const MovementManager = lazy(() => import('./MovementManager.js').then((module) => ({ default: module.MovementManager })));
+const MovementTools = lazy(() => import('./MovementTools.js').then((module) => ({ default: module.MovementTools })));
+
+interface MovementResultsProps {
+  manager: ComponentProps<typeof MovementManager>;
+  page: number;
+  setPage: Dispatch<SetStateAction<number>>;
+}
+
+function MovementResults({ manager, page, setPage }: MovementResultsProps) {
+  const pageCount = Math.max(1, Math.ceil(manager.total / 20));
+  const currentPage = Math.min(page, pageCount);
+  return (
+    <>
+      <Suspense fallback={<LoadingState />}><MovementManager {...manager} /></Suspense>
+      <div className="table-footer">
+        <span>Página {currentPage} de {pageCount} · {manager.total} movimientos</span>
+        <div className="pagination">
+          <button className="button secondary" type="button" disabled={currentPage <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Anterior</button>
+          <button className="button secondary" type="button" disabled={currentPage >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))}>Siguiente</button>
+        </div>
+      </div>
+      <p className="section-footnote">La API limita los periodos de consulta a cinco años. Los importes conservan el signo de Actual; los traspasos se muestran en el registro, pero se excluyen de los totales consolidados.</p>
+    </>
+  );
+}
+
+interface MovementsViewProps extends MovementResultsProps {
+  filters: ComponentProps<typeof MovementFilters>;
+  tools: ComponentProps<typeof MovementTools>;
+  hasOpenAccounts: boolean;
+  hasFindingSelection: boolean;
+  onClearFinding: () => void;
+  pending: boolean;
+  error: string;
+}
+
+export function MovementsView({ manager, page, setPage, filters, tools, hasOpenAccounts, hasFindingSelection, onClearFinding, pending, error }: MovementsViewProps) {
+  const ready = !pending && !error;
+  return (
+    <section className="content-section" aria-labelledby="movements-heading">
+      <div className="section-heading"><h2 id="movements-heading">Transacciones</h2></div>
+      {hasOpenAccounts ? <MovementFilters {...filters} /> : null}
+      {ready ? <span className="date-badge">{manager.total} resultados</span> : null}
+      {ready && hasFindingSelection ? (
+        <div className="finding-transaction-filter" role="status">
+          <p>Mostrando {manager.total} {manager.total === 1 ? 'operación concreta vinculada' : 'operaciones concretas vinculadas'} a la señal. El libro no se modifica.</p>
+          <button className="button secondary" type="button" onClick={onClearFinding}>Mostrar todos los movimientos del periodo</button>
+        </div>
+      ) : null}
+      {ready ? <Suspense fallback={<LoadingState />}><MovementTools {...tools} /></Suspense> : null}
+      {pending ? <LoadingState message="Actualizando movimientos…" /> : null}
+      {!pending && error ? <FeedbackMessage tone="error" title="No se han podido actualizar los datos"
+        action={<button className="button secondary" type="button" onClick={() => window.location.reload()}>Reintentar</button>}>{error}</FeedbackMessage> : null}
+      {ready && !hasOpenAccounts ? <EmptyState title="No hay cuentas disponibles" body="Crea o abre una cuenta en Actual Budget y vuelve a cargar los datos." /> : null}
+      {ready && hasOpenAccounts ? <MovementResults manager={manager} page={page} setPage={setPage} /> : null}
+    </section>
+  );
+}
