@@ -62,7 +62,10 @@ test('guided setup configures scope, analysis currency and history without chang
     analysisHistoryMonths: 12,
   };
   let accountScope = { mode: 'all' as 'all' | 'selected', accountIds: [] as string[] };
-  let currencyPreferences = { displayCurrency: 'EUR', accountCurrencyOverrides: {}, exchangeRates: [] };
+  const storedOverrides = { 'synthetic-account-1': 'EUR' };
+  const storedRates = [{ fromCurrency: 'EUR', toCurrency: 'GBP', rate: '0.85', effectiveDate: '2026-10-01', source: 'Sintético' }];
+  let currencyPreferences = { displayCurrency: 'EUR', accountCurrencyOverrides: storedOverrides, exchangeRates: storedRates };
+  const savedCurrencyPayloads: unknown[] = [];
   const financialWrites: string[] = [];
 
   page.on('request', (requestEvent) => {
@@ -107,7 +110,14 @@ test('guided setup configures scope, analysis currency and history without chang
       await route.fulfill({ json: { data: { ...currencyPreferences, budgetCurrency: 'EUR' } } });
       return;
     }
-    currencyPreferences = route.request().postDataJSON() as typeof currencyPreferences;
+    const body = route.request().postDataJSON() as typeof currencyPreferences;
+    savedCurrencyPayloads.push(body);
+    // Production accepts only writable fields. The GET/PUT response adds the budget's own currency.
+    if (Object.keys(body).sort().join(',') !== 'accountCurrencyOverrides,displayCurrency,exchangeRates') {
+      await route.fulfill({ status: 400, json: { error: { code: 'INVALID_REQUEST', message: 'Request parameters are invalid.' } } });
+      return;
+    }
+    currencyPreferences = body;
     await route.fulfill({ json: { data: { ...currencyPreferences, budgetCurrency: 'EUR' } } });
   });
 
@@ -184,7 +194,7 @@ test('guided setup configures scope, analysis currency and history without chang
   await expect(page.locator('.period-panel input[type="date"]').nth(1)).toHaveValue(completedUrl.searchParams.get('endDate') ?? '');
   expect(appPreferences).toMatchObject({ setupCompleted: true, analysisHistoryMonths: 6 });
   expect(accountScope).toEqual({ mode: 'selected', accountIds: ['synthetic-account-2'] });
-  expect(currencyPreferences.displayCurrency).toBe('GBP');
+  expect(savedCurrencyPayloads).toEqual([{ displayCurrency: 'GBP', accountCurrencyOverrides: storedOverrides, exchangeRates: storedRates }]);
   expect(financialWrites).toEqual([]);
 
   await page.getByRole('link', { name: 'Configuración' }).click();
