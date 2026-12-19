@@ -1,6 +1,6 @@
 import { useRootTheme } from './use-root-theme.js';
 import { AssistantRoute } from './AssistantRoute.js';
-import { MovementFilters } from './MovementFilters.js';
+import { MovementsView } from './MovementsView.js';
 import { SummaryNavigation } from './SummaryNavigation.js';
 import { NAV_ITEMS, pageHeader } from './app-navigation.js';
 import { AccountScopePanel, showEarlyScope } from './AccountScopePanel.js';
@@ -27,8 +27,6 @@ const AccountsPanel = lazy(() => import('./AccountsPanel.js').then((module) => (
 const BudgetPanel = lazy(() => import('./BudgetPanel.js').then((module) => ({ default: module.BudgetPanel })));
 const FinancialIntelligencePanel = lazy(() => import('./FinancialIntelligencePanel.js').then((module) => ({ default: module.FinancialIntelligencePanel })));
 const GoalsPanel = lazy(() => import('./GoalsPanel.js').then(({ GoalsPanel }) => ({ default: GoalsPanel })));
-const MovementManager = lazy(() => import('./MovementManager.js').then((module) => ({ default: module.MovementManager })));
-const MovementTools = lazy(() => import('./MovementTools.js').then((module) => ({ default: module.MovementTools })));
 const PeriodicReviewPanel = lazy(() => import('./PeriodicReviewPanel.js').then((module) => ({ default: module.PeriodicReviewPanel })));
 const PlanningPanel = lazy(() => import('./PlanningPanel.js').then((module) => ({ default: module.PlanningPanel })));
 const ReportsPanel = lazy(() => import('./ReportsPanel.js').then((module) => ({ default: module.ReportsPanel })));
@@ -239,6 +237,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
   const [dataError, setDataError] = useState('');
   const [bootLoaded, setBootLoaded] = useState(false);
   const [dataLoading, setDataLoading] = useState(false);
+  const [settledMovementRequest, setSettledMovementRequest] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [trendPoints, setTrendPoints] = useState<TrendPoint[]>([]);
   const [trendLoading, setTrendLoading] = useState(false);
@@ -321,6 +320,10 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
   const trendWindows = useMemo(() => monthlyTrendWindows(mode, period, anchor), [mode, period, anchor]);
   const invalidPeriod = period.startDate > period.endDate;
   const summaryKey = [route, period.startDate, period.endDate, refreshKey].join(':');
+  const showMovements = !invalidPeriod && route === '/movements';
+  // Results must match the current controls even before the next request effect runs.
+  const movementRequest = JSON.stringify([summaryKey, accountFilter, categoryFilter, findingTransactionIds, page, searchText, sortAscending, sortKey, uncategorizedOnly]);
+  const movementsPending = dataLoading || settledMovementRequest !== movementRequest;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -403,9 +406,13 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
         if (!active || controller.signal.aborted) return;
         setDataError(error instanceof Error ? error.message : 'No se han podido cargar los datos del periodo.');
       })
-      .finally(() => { if (active) setDataLoading(false); });
+      .finally(() => {
+        if (!active) return;
+        setSettledMovementRequest(route === '/movements' ? movementRequest : null);
+        setDataLoading(false);
+      });
     return () => { active = false; controller.abort(); };
-  }, [accountFilter, accounts, bootLoaded, categoryFilter, connection, findingTransactionIds, invalidPeriod, page, period, previous, refreshKey, route, searchText, sortAscending, sortKey, summaryKey, uncategorizedOnly]);
+  }, [accountFilter, accounts, bootLoaded, categoryFilter, connection, findingTransactionIds, invalidPeriod, movementRequest, page, period, previous, refreshKey, route, searchText, sortAscending, sortKey, summaryKey, uncategorizedOnly]);
 
   useEffect(() => {
     if (!bootLoaded || connection !== 'connected' || route !== '/') {
@@ -434,12 +441,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
 
   const movementAccounts = useMemo(() => accounts.filter((account) => !account.closed &&
     (accountScope?.mode !== 'selected' || accountScope.accountIds.includes(account.id))), [accounts, accountScope]);
-  const filteredTransactions = transactions;
-  const pageSize = 20;
-  const pageCount = Math.max(1, Math.ceil(transactionTotal / pageSize));
-  const currentPage = Math.min(page, pageCount);
-  const visibleTransactions = filteredTransactions;
-
+  const hasOpenAccounts = accounts.some((account) => !account.closed);
 
   async function saveAccountScope(): Promise<void> {
     if (accountScopeSaving || preferencesResetting) return;
@@ -613,8 +615,8 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
             )}
 
             {invalidPeriod ? <ErrorNotice title="Periodo no válido" message="La fecha inicial debe ser anterior o igual a la fecha final." /> : null}
-            {dataError ? <ErrorNotice title="No se han podido actualizar los datos" message={dataError} onRetry={() => window.location.reload()} /> : null}
-            {dataLoading ? <LoadingState /> : null}
+            {!showMovements && dataError ? <ErrorNotice title="No se han podido actualizar los datos" message={dataError} onRetry={() => window.location.reload()} /> : null}
+            {!showMovements && dataLoading ? <LoadingState /> : null}
 
             {!dataLoading && !dataError && !invalidPeriod && route === '/' && (
               <section className="content-section summary-overview" aria-labelledby="overview-heading">
@@ -682,54 +684,30 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
               </Suspense>
             )}
 
-            {!dataLoading && !dataError && !invalidPeriod && route === '/movements' && (
-              <section className="content-section" aria-labelledby="movements-heading">
-                <div className="section-heading"><h2 id="movements-heading">Transacciones</h2><span className="date-badge">{transactionTotal} resultados</span></div>
-                {findingTransactionIds.length ? (
-                  <div className="finding-transaction-filter" role="status">
-                    <p>Mostrando {transactionTotal} {transactionTotal === 1 ? 'operación concreta vinculada' : 'operaciones concretas vinculadas'} a la señal. El libro no se modifica.</p>
-                    <button className="button secondary" type="button" onClick={() => { setFindingTransactionIds([]); setPage(1); }}>Mostrar todos los movimientos del periodo</button>
-                  </div>
-                ) : null}
-                <Suspense fallback={<LoadingState />}>
-                  <MovementTools
-                    accounts={movementAccounts} categories={categories} currency={currency} quickRequest={manualQuickRequest}
-                    onImported={(notice) => { if (notice) { setMovementOperationNotice(notice); setMovementNotice(notice); } setPage(1); setRefreshKey((value) => value + 1); }}
-                  />
-                </Suspense>
-                {accounts.filter((item) => !item.closed).length === 0 ? <EmptyState title="No hay cuentas disponibles" body="Crea o abre una cuenta en Actual Budget y vuelve a cargar los datos." /> : (
-                  <>
-                    <MovementFilters accounts={movementAccounts} categories={categories} searchText={searchText} accountFilter={accountFilter}
-                      categoryFilter={categoryFilter} uncategorizedOnly={uncategorizedOnly} setSearchText={setSearchText} setAccountFilter={setAccountFilter}
-                      setCategoryFilter={setCategoryFilter} setUncategorizedOnly={setUncategorizedOnly} setPage={setPage} />
-                    <Suspense fallback={<LoadingState />}>
-                      <MovementManager
-                        transactions={visibleTransactions}
-                        total={transactionTotal}
-                        accounts={accounts}
-                        categories={categories}
-                        currency={currency}
-                        locale={appPreferences.locale}
-                        startDate={period.startDate}
-                        endDate={period.endDate}
-                        accountFilter={accountFilter}
-                        categoryFilter={categoryFilter}
-                        searchText={searchText}
-                        uncategorizedOnly={uncategorizedOnly}
-                        sortKey={sortKey}
-                        sortAscending={sortAscending}
-                        filterKey={[period.startDate, period.endDate, accountFilter, categoryFilter, searchText, uncategorizedOnly, page, sortKey, sortAscending].join('|')}
-                        accountScopeLabel={accountScope?.label ?? (accountScope?.mode === 'selected' ? 'Cuentas seleccionadas' : 'Todas las cuentas abiertas')}
-                        onSort={changeSort}
-                        onUpdated={(notice, refresh = true) => { setMovementNotice(notice); if (refresh) setRefreshKey((value) => value + 1); }} confirm={confirm}
-                      />
-                    </Suspense>
-                    <div className="table-footer"><span>Página {currentPage} de {pageCount} · {transactionTotal} movimientos</span><div className="pagination"><button className="button secondary" type="button" disabled={currentPage <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}>Anterior</button><button className="button secondary" type="button" disabled={currentPage >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))}>Siguiente</button></div></div>
-                    <p className="section-footnote">La API limita los periodos de consulta a cinco años. Los importes conservan el signo de Actual; los traspasos se muestran en el registro, pero se excluyen de los totales consolidados.</p>
-                  </>
-                )}
-              </section>
-            )}
+            {showMovements && <MovementsView page={page} setPage={setPage} hasOpenAccounts={hasOpenAccounts}
+              pending={movementsPending} error={dataError} hasFindingSelection={findingTransactionIds.length > 0}
+              onClearFinding={() => { setFindingTransactionIds([]); setPage(1); }}
+              filters={{
+                accounts: movementAccounts, categories, searchText, accountFilter, categoryFilter, uncategorizedOnly,
+                setSearchText, setAccountFilter, setCategoryFilter, setUncategorizedOnly, setPage,
+              }}
+              tools={{
+                accounts: movementAccounts, categories, currency, quickRequest: manualQuickRequest,
+                onImported: (notice) => {
+                  if (notice) { setMovementOperationNotice(notice); setMovementNotice(notice); }
+                  setPage(1);
+                  setRefreshKey((value) => value + 1);
+                },
+              }}
+              manager={{
+                transactions, total: transactionTotal, accounts, categories, currency, locale: appPreferences.locale,
+                startDate: period.startDate, endDate: period.endDate, accountFilter, categoryFilter, searchText,
+                uncategorizedOnly, sortKey, sortAscending,
+                filterKey: [period.startDate, period.endDate, accountFilter, categoryFilter, searchText, uncategorizedOnly, page, sortKey, sortAscending].join('|'),
+                accountScopeLabel: accountScope?.label ?? (accountScope?.mode === 'selected' ? 'Cuentas seleccionadas' : 'Todas las cuentas abiertas'),
+                onSort: changeSort, confirm,
+                onUpdated: (notice, refresh = true) => { setMovementNotice(notice); if (refresh) setRefreshKey((value) => value + 1); },
+              }} />}
 
             {!dataLoading && !dataError && !invalidPeriod && route === '/reports' && (
               <Suspense fallback={<LoadingState />}>
