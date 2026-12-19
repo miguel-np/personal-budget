@@ -101,6 +101,12 @@ async function seed(): Promise<void> {
   await mkdir(acceptanceDir, { recursive: true, mode: 0o700 });
   await rm(seedCache, { recursive: true, force: true });
   await mkdir(seedCache, { recursive: true, mode: 0o700 });
+  const categoryGroupName = 'Grupo sintético original';
+  const categoryTargetGroupName = 'Grupo sintético destino';
+  const categoryName = 'Categoría sintética actualización';
+  let categoryGroupId = '';
+  let categoryTargetGroupId = '';
+  let categoryId = '';
   let accountId = '';
   let transactionIds: readonly string[] = [];
   let seededTransactions: readonly AcceptanceTransaction[] = [];
@@ -115,13 +121,11 @@ async function seed(): Promise<void> {
       })));
       seededTransactions = await api.getTransactions(accountId, '2026-01-01', '2026-01-31');
       transactionIds = seededTransactions.map((transaction) => transaction.id);
+      // Include the complete fixture in the first upload performed by runImport.
+      categoryGroupId = await api.createCategoryGroup({ name: categoryGroupName });
+      categoryTargetGroupId = await api.createCategoryGroup({ name: categoryTargetGroupName });
+      categoryId = await api.createCategory({ name: categoryName, group_id: categoryGroupId });
     });
-    const categoryGroupName = 'Grupo sintético original';
-    const categoryTargetGroupName = 'Grupo sintético destino';
-    const categoryName = 'Categoría sintética actualización';
-    const categoryGroupId = await api.createCategoryGroup({ name: categoryGroupName });
-    const categoryTargetGroupId = await api.createCategoryGroup({ name: categoryTargetGroupName });
-    const categoryId = await api.createCategory({ name: categoryName, group_id: categoryGroupId });
     await api.sync();
     const seededCategories = await api.getCategories();
     const budgets = await api.getBudgets();

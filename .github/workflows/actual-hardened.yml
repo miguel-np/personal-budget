@@ -59,9 +59,12 @@ jobs:
             -H 'content-type: application/json' \
             --data "$(node -e 'process.stdout.write(JSON.stringify({password:process.env.ACTUAL_SERVER_PASSWORD}))')" \
             -o /dev/null
-      - name: Verify synchronization and encrypted restoration
+      - name: Verify the fixture from a fresh client before backup
         run: |
           npm run test:update:acceptance -- seed
+          npm run test:update:acceptance -- verify
+      - name: Verify encrypted restoration
+        run: |
           npm run test:backup:acceptance -- seed
           npm run test:backup:acceptance -- roundtrip
           npm run test:update:acceptance -- transactions
