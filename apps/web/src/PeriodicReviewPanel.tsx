@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { formatCivilDate, formatMoney, isCivilDate } from './finance-format.js';
 import { dateForMonthlyReview, monthInLocation } from './review-navigation.js';
 import { hasReportedAmounts, reportComparison } from './report-comparison.js';
+import { currentReviewProgress, historyProgressLabel, reviewProgressLabel } from './review-progress.js';
 import './intelligence-editorial.css';
 import './periodic-review-editorial.css';
 
@@ -349,6 +350,23 @@ function canPrepareHistoricalPeriod({ periodType, startDate, endDate }: ReviewRu
   return periodType === 'weekly' && new Date(startDate + 'T00:00:00Z').getUTCDay() === 1 && endDate <= addDays(startDate, 6);
 }
 
+function ReviewProgressDetails({ progress }: { progress: ReturnType<typeof currentReviewProgress> }) {
+  if (!progress?.total) return null;
+  return <dl className="review-scope" aria-label="Progreso de los hallazgos">
+    <div><dt>Revisados</dt><dd>{progress.reviewed}</dd></div>
+    <div><dt>Aplazados</dt><dd>{progress.postponed}</dd></div>
+    <div><dt>Pendientes</dt><dd>{progress.pending}</dd></div>
+  </dl>;
+}
+
+function EmptyReviewFindings({ hasFindings }: { hasFindings: boolean }) {
+  return <div className="empty-state">
+    <span className="empty-symbol" aria-hidden="true" />
+    <h3>{hasFindings ? 'No hay puntos que requieran revisión' : 'No hay hallazgos para este periodo'}</h3>
+    <p>{hasFindings ? 'Los hallazgos esperados o descartados no forman parte de esta revisión.' : 'Puedes consultar el resumen y las limitaciones.'}</p>
+  </div>;
+}
+
 function ReviewHistoryPanel({ history, loading, error, onRetry, onPrepare, controlsBusy }: {
   history: ReviewHistory | null;
   loading: boolean;
@@ -370,7 +388,7 @@ function ReviewHistoryPanel({ history, loading, error, onRetry, onPrepare, contr
         return <div className="detail-line periodic-review-history-row" key={run.id}>
           <span>{type} · {range}<small>{formatCivilDate(run.generatedAt.slice(0, 10))} · {run.currency} · {run.accountScope.label}</small></span>
           <div className="periodic-review-history-actions">
-            <strong>{run.status === 'completed' ? 'Completada' : run.items.filter((item) => item.status === 'pending').length + ' pendientes'}</strong>
+            <strong>{historyProgressLabel(run.items)}</strong>
             {canPrepareHistoricalPeriod(run, today) ? <button className="button secondary" type="button"
               aria-label={'Preparar este periodo: ' + type + ', ' + range} disabled={controlsBusy || loading || Boolean(error)}
               onClick={() => onPrepare(run)}>Preparar este periodo</button> : null}
@@ -478,9 +496,7 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
       setPayload(result.data);
       setLoadedSelection(selectedPeriod);
       setPreparedRun(null);
-      setNotice(result.data.run.status === 'completed'
-        ? 'Revisión generada: no quedan puntos pendientes de revisar.'
-        : 'Revisión generada. Los puntos pendientes se pueden revisar o aplazar.');
+      setNotice('Revisión generada.');
       await loadHistory();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'No se pudo generar la revisión financiera.');
@@ -519,9 +535,11 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
     }
   }
 
-  const findingsById = useMemo(() => new Map((payload?.findings ?? []).map((finding) => [finding.id, finding])), [payload]);
-  const activeItems = payload?.run.items ?? [];
-  const pendingCount = activeItems.filter((item) => item.status === 'pending').length;
+  const findings = useMemo(() => payload?.findings ?? [], [payload]);
+  const findingsById = useMemo(() => new Map(findings.map((finding) => [finding.id, finding])), [findings]);
+  const runItems = payload?.run.items;
+  const activeItems = runItems ?? [];
+  const progress = currentReviewProgress(runItems, findings);
 
   return (
     <section className="content-section periodic-review-page" aria-labelledby="periodic-review-heading">
@@ -561,15 +579,15 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
             <div className="panel-heading">
               <div><h3 ref={overviewHeading} tabIndex={-1}>{payload.run.periodType === 'weekly' ? 'Revisión semanal' : 'Revisión mensual'}</h3>
                 <p className="review-range">{dateRange(payload.period.startDate, payload.period.endDate)}</p></div>
-              <span className="intelligence-review-state">{payload.run.status === 'completed' ? 'Revisión completada' : 'En curso'}</span>
+              <span className="intelligence-review-state">{reviewProgressLabel(progress, findingsById.size > 0)}</span>
             </div>
             {needsRegeneration ? <p className="setting-hint" role="status">Estás viendo la última revisión generada. Vuelve a generar la revisión para tomar decisiones con la fecha y el tipo seleccionados.</p> : null}
             <dl className="review-scope">
               <div><dt>Fecha de corte</dt><dd>{formatCivilDate(payload.asOfDate)}</dd></div>
               <div><dt>Divisa</dt><dd>{payload.currency}</dd></div>
               <div><dt>Cuentas de esta revisión</dt><dd>{payload.accountScope.label}</dd></div>
-              <div><dt>Pendientes</dt><dd>{pendingCount} de {activeItems.length}</dd></div>
             </dl>
+            <ReviewProgressDetails progress={progress} />
             <details className="review-method">
               <summary>Cómo se hizo esta revisión</summary>
               <p>La prioridad indica qué revisar primero, no la certeza. La revisión usa datos locales, no depende de la IA y registra solo tus decisiones. El resumen compara con la semana o el mes natural anterior, ajustando el tramo si el periodo sigue abierto. Los hallazgos de variación comparan periodos de la misma duración y muestran sus propias fechas.</p>
@@ -581,7 +599,7 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
           {payload.warnings.length > 0 ? <details className="intelligence-warnings" open><summary>Limitaciones y calidad de datos ({payload.warnings.length})</summary><ul>{payload.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></details> : null}
 
           <div className="section-heading periodic-review-findings-heading"><div><h3>Qué conviene revisar</h3><p className="page-subtitle">Consulta los datos de cada punto antes de marcarlo como revisado o aplazarlo.</p></div></div>
-          {activeItems.length === 0 ? <div className="empty-state"><span className="empty-symbol" aria-hidden="true" /><h3>No hay puntos pendientes para este periodo</h3><p>No hay hallazgos que requieran una decisión en esta revisión. Puedes consultar el resumen y las limitaciones.</p></div> : (
+          {progress?.total === 0 ? <EmptyReviewFindings hasFindings={findingsById.size > 0} /> : (
             <div className="intelligence-list">
               {activeItems.map((item) => {
                 const finding = findingsById.get(item.findingId);
