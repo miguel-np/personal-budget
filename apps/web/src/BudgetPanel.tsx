@@ -147,8 +147,8 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
 
   return (
     <section className="content-section budget-page" aria-labelledby="budget-heading">
-      <div className="section-heading">
-        <div><h2 id="budget-heading">Presupuestos por categoría</h2><p>Asignaciones y gastos del presupuesto completo de Actual Budget, sin filtro por cuenta.</p></div>
+      <h2 className="sr-only" id="budget-heading">Presupuestos por categoría</h2>
+      <div className="budget-month-control">
         <label className="field-label month-picker">Mes del presupuesto<input type="month" value={month} disabled={saving} onChange={(event) => {
           if (!/^\d{4}-\d{2}$/.test(event.currentTarget.value)) return;
           setEditingId('');

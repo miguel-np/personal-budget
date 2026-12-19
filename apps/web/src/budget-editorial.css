@@ -16,12 +16,7 @@
   --budget-hover: #e8f1e8;
   --budget-shortfall: #9c3430;
 }
-.budget-page > .section-heading { align-items: end; gap: .75rem 1.5rem; flex-wrap: wrap; }
-.budget-page > .section-heading h2 {
-  font: 500 1.9rem/1.12 Georgia, "Times New Roman", serif;
-  color: var(--budget-ink);
-}
-.budget-page > .section-heading p { max-width: 62ch; margin-block: .4rem 0; color: var(--budget-muted); }
+.budget-month-control { display: flex; margin-block-end: 18px; }
 .budget-page input[type="month"] { min-width: 0; width: 100%; }
 .budget-page :is(.budget-month-summary, .budget-panel, .budget-explainer, .planning-panel) {
   min-width: 0;
@@ -97,7 +92,6 @@
 .budget-page details > summary:hover { text-decoration: underline; }
 .budget-alert-help { margin-block-end: 1rem; }
 @media (max-width: 620px) {
-  .budget-page > .section-heading h2 { font-size: 1.6rem; }
   .budget-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .budget-totals > div:first-child { grid-column: 1 / -1; }
   .budget-page .budget-panel { padding-inline: .6rem; }

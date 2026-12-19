@@ -18,6 +18,7 @@ const PAGE_HEADER_TITLES = new Map([
 ]);
 
 const PAGE_HEADER_SUBTITLES = new Map([
+  ['/budgets', 'Consulta las asignaciones y los gastos de todo el presupuesto de Actual Budget, sin filtro por cuenta.'],
   ['/assistant', 'Compara gastos sin IA o consulta un modelo. Los envíos externos requieren tu autorización.'],
   ['/intelligence', 'Filtra y revisa hallazgos de tus cuentas sin cambiar movimientos ni presupuestos en Actual.'],
   ['/review', 'Compara una semana o un mes sin modificar los movimientos ni presupuestos en Actual.'],

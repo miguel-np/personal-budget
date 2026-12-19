@@ -3,6 +3,22 @@ import { expect, test } from '@playwright/test';
 const fixture = 'http://127.0.0.1:3000';
 test.beforeEach(async ({ request }) => { await request.post(fixture + '/__test__/reset'); });
 
+test('budget scope and month are visible without scrolling at a narrow width', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/budgets');
+  const heading = page.getByRole('heading', { name: 'Presupuestos', level: 1, exact: true });
+  await expect(heading).toBeVisible();
+  await expect(page.getByText('Consulta las asignaciones y los gastos de todo el presupuesto de Actual Budget, sin filtro por cuenta.')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('status').filter({ hasText: /^Actual Budget$/ })).toBeVisible();
+  const budget = page.getByRole('region', { name: 'Presupuestos por categoría' });
+  await expect(budget.getByRole('heading', { level: 2, name: 'Presupuestos por categoría' })).toHaveCount(1);
+  const month = budget.getByLabel('Mes del presupuesto');
+  await expect(month).toBeInViewport({ ratio: 1 });
+  await heading.focus();
+  await page.keyboard.press('Tab');
+  await expect(month).toBeFocused();
+});
+
 test('budget filters and contextual help work by keyboard at a narrow width', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 });
   await page.emulateMedia({ reducedMotion: 'reduce' });

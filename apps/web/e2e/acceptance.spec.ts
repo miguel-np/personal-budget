@@ -191,7 +191,7 @@ test('OFX currency mismatch disables preview and never calls the import API', as
 
 test('budgets load and an allocation write is visible after refresh', async ({ page, request }) => {
   await page.goto('/budgets');
-  await expect(page.getByRole('heading', { name: 'Presupuestos por categoría' })).toBeVisible();
+  await expect(page.getByLabel('Mes del presupuesto')).toBeVisible();
   await expect(page.getByText('Alimentación sintética')).toBeVisible();
   await page.getByRole('button', { name: 'Editar asignación' }).click();
   await page.getByLabel('Nueva asignación para Alimentación sintética').fill('600,00');
@@ -1407,7 +1407,7 @@ test('budget alerts can create, edit, trigger, snooze and deduplicate an in-app 
   });
 
   await page.goto('/budgets');
-  await expect(page.getByRole('heading', { name: 'Presupuestos por categoría' })).toBeVisible();
+  await expect(page.getByLabel('Mes del presupuesto')).toBeVisible();
   const alertsPanel = page.locator('article.planning-panel').filter({ has: page.getByRole('heading', { name: 'Alertas presupuestarias locales' }) });
   await expect(alertsPanel.getByRole('heading', { name: 'Reglas configuradas (0)' })).toBeVisible();
   await alertsPanel.getByLabel('Categoría').selectOption('synthetic-food');
