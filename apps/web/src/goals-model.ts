@@ -99,7 +99,7 @@ export interface CalendarItem {
   direction: Direction;
   frequency: string;
   frequencyLabel?: string;
-  currency: string;
+  currency: string | null;
   status: string;
   notes?: string;
 }
@@ -169,6 +169,9 @@ export function toMinor(value: string, label: string, allowNegative = false, all
 }
 export function money(amountMinor: number, currency: string): string {
   return sharedFormatMoney(amountMinor, currency);
+}
+export function calendarAmount(item: Pick<CalendarItem, 'amountMinor' | 'currency'>, sign = ''): string {
+  return item.currency ? sign + money(item.amountMinor, item.currency) : 'Importe no disponible: divisa de origen desconocida';
 }
 export function civilDate(date: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return date;

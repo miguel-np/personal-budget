@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { formatCivilDate, formatMoney as sharedFormatMoney } from './finance-format.js';
+import { calendarAmount, type CalendarItem as PlanningCalendarItem } from './goals-model.js';
 
 import { reviewDestination, type ReviewHref } from './review-navigation.js';
 
@@ -9,7 +10,7 @@ type FindingType =
   | 'commitment-upcoming' | 'recurring-candidate-upcoming' | 'goal-at-risk' | 'goal-progress' | 'financial-anomaly';
 type NavigationTarget = '/reports' | '/movements' | '/budgets' | '/planning' | '/goals';
 type FindingPriority = 'low' | 'medium' | 'high';
-type CalendarSource = 'manual_commitment' | 'actual_transaction' | 'recurring_candidate';
+type CalendarSource = PlanningCalendarItem['source'];
 
 interface Finding {
   readonly id: string;
@@ -34,16 +35,7 @@ interface FindingsPayload {
   readonly findings: readonly Finding[];
   readonly warnings: readonly string[];
 }
-interface CalendarItem {
-  readonly id: string;
-  readonly source: CalendarSource;
-  readonly title: string;
-  readonly date: string;
-  readonly amountMinor: number;
-  readonly direction: 'expense' | 'income';
-  readonly currency: string;
-  readonly notes?: string;
-}
+type CalendarItem = Pick<PlanningCalendarItem, 'id' | 'source' | 'title' | 'date' | 'amountMinor' | 'direction' | 'currency'>;
 interface PlanningPayload {
   readonly asOfDate: string;
   readonly currency: string;
@@ -262,7 +254,7 @@ export function FinancialDecisionCenter({
           {planning ? <>
             {upcoming.length ? <ol className="commitment-list">{upcoming.map((item) => <li key={item.id}>
               <div><span className="commitment-date">{date(item.date)}</span><strong>{item.title}</strong><small>{SOURCE_LABEL[item.source]}</small></div>
-              <div className={item.direction === 'expense' ? 'expense' : 'income'}><strong>{item.direction === 'expense' ? '−' : '+'}{money(item.amountMinor, item.currency || planning.currency || currency)}</strong>
+              <div className={item.direction === 'expense' ? 'expense' : 'income'}><strong>{calendarAmount(item, item.direction === 'expense' ? '−' : '+')}</strong>
                 {item.source === 'actual_transaction' ? <button type="button" className="text-button" onClick={() => onOpenMovement(item)}>Ver movimiento</button> : <button type="button" className="text-button" onClick={() => onNavigate('/planning')}>Revisar</button>}</div>
             </li>)}</ol> : <EmptyState title="Sin vencimientos próximos" body="No hay compromisos, movimientos futuros o patrones candidatos en el periodo consultado." />}
             <div className="forecast-summary">
