@@ -30,6 +30,8 @@ No existe garantía de compatibilidad universal con todos los formatos propietar
 
 El flujo propio admite CSV y OFX; QFX, QIF y CAMT siguen fuera de alcance. En la selección manual, los ficheros se leen y analizan en el navegador. El contenido original no se envía al API: únicamente se transmiten los registros normalizados cuando se solicita una previsualización o una confirmación local. Actual Budget sigue siendo la única fuente de verdad y la conciliación se realiza mediante `@actual-app/api`; no se modifican archivos internos, SQLite ni ficheros de sincronización.
 
+Antes de confirmar, comprueba el intervalo de las filas preparadas en **Comprueba el extracto**. Si un OFX declara una divisa reconocida y no indica otras divisas, también se muestran cargos, abonos y el neto de las filas. Los importes incluyen las coincidencias que Actual pueda omitir o actualizar; no representan el saldo de la cuenta. El CSV y los OFX sin una divisa verificable muestran fechas, no sumas.
+
 ### Bandeja de extractos en Linux
 
 La bandeja vigila únicamente carpetas explícitamente configuradas en el equipo que ejecuta la API. Añade a `.env` una lista JSON de rutas absolutas, por ejemplo `STATEMENT_INBOX_FOLDERS='["/home/usuario/Extractos"]'`, y reinicia la aplicación. Se admiten hasta diez carpetas. En otros sistemas la vigilancia no está disponible; la selección manual continúa funcionando.

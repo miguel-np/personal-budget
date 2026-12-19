@@ -80,17 +80,55 @@ describe('parseOfx', () => {
     expect(result.rejected).toEqual([]);
   });
 
+  it('signals optional currency details instead of inferring a single denomination', () => {
+    const plain = parseOfx(sgml(transaction()));
+    expect(plain.controlCurrencyCode).toBe('EUR');
+    for (const tag of ['CURRENCY', 'ORIGCURRENCY']) {
+      const detailed = parseOfx(sgml(transaction({ extra: `<${tag}><CURRATE>1.25<CURSYM>USD</${tag}>` })));
+      expect(detailed.controlCurrencyCode).toBeNull();
+      expect(detailed.currencyCode).toBe('EUR');
+      expect(detailed.records).toEqual(plain.records);
+    }
+  });
+
+  it('does not trust a declaration outside the only statement that encloses all records', () => {
+    const plain = sgml(transaction());
+    const second = plain.replace('<CURDEF>EUR', '<CURDEF>EUR\n</STMTRS>\n<STMTRS>');
+    const override = plain.replace('<CURDEF>EUR', '<CURDEF>EUR\n<ofx:CURRENCY>');
+    const outside = plain.replace('<STMTRS>\r\n<CURDEF>EUR', '<CURDEF>EUR\r\n<STMTRS>');
+    for (const fixture of [second, override, outside]) {
+      const detailed = parseOfx(fixture);
+      expect(detailed.currencyCode).toBe('EUR');
+      expect(detailed.controlCurrencyCode).toBeNull();
+      expect(detailed.records).toHaveLength(1);
+    }
+  });
+
+  it('does not trust commented declarations or transactions ending outside the statement', () => {
+    const plain = sgml(transaction());
+    const commented = plain.replace('<CURDEF>EUR', '<!-- <CURDEF>EUR</CURDEF> -->');
+    const crossing = plain.replace('</STMTTRN>', '').replace('</STMTRS>', '</STMTRS>\r\n</STMTTRN>');
+    expect(crossing).not.toBe(plain);
+    for (const fixture of [commented, crossing]) {
+      const detailed = parseOfx(fixture);
+      expect(detailed.currencyCode).toBe('EUR');
+      expect(detailed.controlCurrencyCode).toBeNull();
+      expect(detailed.records).toEqual(parseOfx(plain).records);
+    }
+  });
+
   it('accepts the second supported SGML profile and decodes a declared Windows-1252 byte stream', () => {
     const profile103 = sgml(transaction({ name: 'Café' })).replace('VERSION:102', 'VERSION:103');
     const encoded = Uint8Array.from([...profile103].map((character) => character.charCodeAt(0)));
     const decoded = decodeOfxBytes(encoded);
-    expect(parseOfx(decoded).profile).toBe('OFX SGML 1.03');
+    expect(parseOfx(decoded)).toMatchObject({ profile: 'OFX SGML 1.03', controlCurrencyCode: 'EUR' });
     expect(parseOfx(decoded).records[0]?.payee_name).toBe('Café');
   });
 
   it('parses OFX XML, decodes standard XML entities and preserves memo metadata', () => {
     const result = parseOfx(xmlFixture);
     expect(result.profile).toBe('OFX XML 2.x');
+    expect(result.controlCurrencyCode).toBe('EUR');
     expect(result.records[0]).toMatchObject({
       date: '2026-10-03',
       amount: -1234,
@@ -98,6 +136,13 @@ describe('parseOfx', () => {
       imported_payee: 'Mercado & Más — Compra semanal',
       notes: 'Memo: Compra semanal',
     });
+  });
+
+  it('keeps credit card OFX support for an unambiguous default currency', () => {
+    const creditCard = xmlFixture.replaceAll('STMTRS', 'CCSTMTRS').replaceAll('BANKACCTFROM', 'CCACCTFROM');
+    const parsed = parseOfx(creditCard);
+    expect(parsed.controlCurrencyCode).toBe('EUR');
+    expect(parsed.records[0]?.amount).toBe(-1234);
   });
 
   it('uses stable imported identifiers for repeated imports and omits identical duplicate FITIDs within a file', () => {
