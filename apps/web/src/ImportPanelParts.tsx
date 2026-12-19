@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import type { ChangeEvent, RefObject } from 'react';
 import { CsvDiagnostics, CsvMapping, CsvPreview, OfxSummary } from './ImportParts.js';
+import { statementControlCurrency } from './statement-preview-check.js';
 import { FormAlert } from './MovementFormAlert.js';
 import { LoadingState } from './AsyncStates.js';
 import type { DateFormat, Delimiter } from './csv-import.js';
@@ -123,7 +124,8 @@ export function ImportParsedSource(props: ImportParsedSourceProps) {
           disabled={disabled}
         />
       ) : null}
-      {records ? <CsvPreview records={records} categories={categories} accountName={selectedAccountName} result={result} currency={importCurrency} /> : null}
+      {records ? <CsvPreview records={records} categories={categories} accountName={selectedAccountName} result={result} currency={importCurrency}
+        controlCurrency={statementControlCurrency(fileFormat === 'ofx' ? ofxParsed : null)} /> : null}
     </>
   );
 }

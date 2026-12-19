@@ -1,3 +1,5 @@
+import { formatCivilDate, formatMoney } from './finance-format.js';
+import { summarizePreparedRows } from './statement-preview-check.js';
 import { FormAlert } from './MovementFormAlert.js';
 import type { CsvColumns } from './movement-csv.js';
 import type { OfxParseResult } from './ofx-import.js';
@@ -155,6 +157,7 @@ interface CsvPreviewProps {
   accountName: string | undefined;
   result: ImportResult | null;
   currency: string;
+  controlCurrency: string | null;
 }
 
 function PreviewRow({ record, categories, currency }: { record: ImportRecord; categories: readonly MovementCategory[]; currency: string }) {
@@ -171,7 +174,31 @@ function PreviewRow({ record, categories, currency }: { record: ImportRecord; ca
   );
 }
 
-export function CsvPreview({ records, categories, accountName, result, currency }: CsvPreviewProps) {
+function StatementPreviewCheck({ records, currency }: { records: readonly ImportRecord[]; currency: string | null }) {
+  const check = summarizePreparedRows(records, currency);
+  if (!check) return null;
+  const { dateRange, totals } = check;
+  return (
+    <section className="statement-preview-check" aria-label="Comprobación del extracto">
+      <h5>Comprueba el extracto</h5>
+      <dl>
+        <div><dt>Fechas de las filas</dt><dd>{dateRange.start === dateRange.end
+          ? formatCivilDate(dateRange.start)
+          : formatCivilDate(dateRange.start) + ' a ' + formatCivilDate(dateRange.end)}</dd></div>
+        {totals ? <>
+          <div><dt>Cargos</dt><dd>{formatMoney(totals.charges, totals.currency)}</dd></div>
+          <div><dt>Abonos</dt><dd>{formatMoney(totals.credits, totals.currency)}</dd></div>
+          <div><dt>Neto de las filas</dt><dd>{formatMoney(totals.net, totals.currency)}</dd></div>
+        </> : null}
+      </dl>
+      <p>{totals
+        ? 'Incluye todas las filas preparadas, también las que coincidan en Actual. No es el saldo de la cuenta.'
+        : currency ? 'Los importes exceden el límite para mostrar sumas fiables.' : 'No se muestran sumas sin una única divisa verificable en el archivo.'}</p>
+    </section>
+  );
+}
+
+export function CsvPreview({ records, categories, accountName, result, currency, controlCurrency }: CsvPreviewProps) {
   return (
     <div className="csv-preview-result">
       <div className="panel-heading"><div><p className="eyebrow">PREVISUALIZACIÓN DE CONCILIACIÓN</p><h4>Movimientos normalizados</h4></div><span className="muted-label">{records.length} filas</span></div>
@@ -179,6 +206,7 @@ export function CsvPreview({ records, categories, accountName, result, currency 
         Cuenta destino: <strong>{accountName ?? 'Cuenta no disponible'}</strong>.
         {result?.dryRun ? ' Actual informa ' + result.added + ' movimientos nuevos y ' + result.updated + ' actualizables; el análisis no ha escrito cambios.' : ' Revisa las filas antes de confirmar.'}
       </p>
+      <StatementPreviewCheck records={records} currency={controlCurrency} />
       <div className="csv-preview-table-wrap" role="region" aria-label="Previsualización de movimientos importados; desplázate horizontalmente para ver todas las columnas" tabIndex={0}>
         <table className="csv-preview-table">
           <caption className="sr-only">Previsualización de los movimientos que se importarán</caption>

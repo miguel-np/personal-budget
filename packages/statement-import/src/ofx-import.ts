@@ -14,6 +14,7 @@ export interface OfxImportRecord {
 export interface OfxParseResult {
   readonly profile: 'OFX SGML 1.02' | 'OFX SGML 1.03' | 'OFX XML 2.x';
   readonly currencyCode: string | null;
+  readonly controlCurrencyCode: string | null;
   readonly records: OfxImportRecord[];
   readonly rejected: string[];
   readonly duplicateRecords: number;
@@ -117,6 +118,24 @@ function readCurrencyCode(source: string, xml: boolean): string | null {
   const currencyCode = currencies[0] ?? null;
   if (currencyCode && !/^[A-Z]{3}$/.test(currencyCode)) fail('La divisa CURDEF del OFX no tiene un código de tres letras válido.');
   return currencyCode;
+}
+
+// A file-level CURDEF is not enough if the amount could be outside its statement or follow a local currency override.
+function readControlCurrency(source: string, xml: boolean, transactionCount: number, currencyCode: string | null): string | null {
+  if (!currencyCode || /<(?:[\w.-]+:)?(?:ORIGCURRENCY|CURRENCY|CURRATE|CURSYM)\b/i.test(source)) return null;
+  const markup = xml ? source.replace(/^\s*<\?xml\b[^?]*\?>/i, '') : source;
+  if (/<[!?]/.test(markup) || countTags(source, /<(?:STMTRS|CCSTMTRS)\b/gi) !== 1) return null;
+  const statement = /<(STMTRS|CCSTMTRS)\b[^>]*>([\s\S]*?)<\/\1\s*>/i.exec(source)?.[2];
+  if (!statement || !/^\s*<CURDEF\s*>/i.test(statement) || countTags(statement, /<STMTTRN\b/gi) !== transactionCount ||
+      countTags(statement, /<\/STMTTRN\s*>/gi) !== transactionCount ||
+      countTags(statement, /<STMTTRN\b[^>]*>[\s\S]*?<\/STMTTRN\s*>/gi) !== transactionCount) return null;
+  const declarationArea = statement.slice(0, statement.search(/<STMTTRN\b/i));
+  try {
+    return readCurrencyCode(declarationArea, xml) === currencyCode ? currencyCode : null;
+  } catch {
+    // This optional presentation check must not change OFX import acceptance.
+    return null;
+  }
 }
 
 function recordOfxValidationFailure(error: unknown, index: number, rejected: string[]): void {
@@ -327,6 +346,7 @@ export function parseOfx(input: string): OfxParseResult {
   return {
     profile,
     currencyCode,
+    controlCurrencyCode: readControlCurrency(source, xml, opens, currencyCode),
     records,
     rejected,
     duplicateRecords,
