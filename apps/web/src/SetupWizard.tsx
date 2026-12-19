@@ -24,21 +24,29 @@ interface CoverageState {
   readonly value: SetupCoverage | null;
   readonly loading: boolean;
   readonly error: string;
+  readonly retry: () => void;
 }
 
 function useSetupCoverage(months: HistoryMonths, scope: SetupScope, enabled: boolean): CoverageState {
   const [value, setValue] = useState<SetupCoverage | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const scopeKey = scope.mode + ':' + [...scope.accountIds].sort().join(',');
+  const [attempt, setAttempt] = useState(0);
+  const selectionKey = JSON.stringify([months, scope.mode, [...scope.accountIds].sort()]);
+  const failedQuery = useRef<{ selectionKey: string; query: string } | null>(null);
+  const requestedRetry = useRef<typeof failedQuery.current>(null);
 
   useEffect(() => {
+    const previous = requestedRetry.current;
+    requestedRetry.current = null;
+    failedQuery.current = null;
     if (!enabled) return;
+    const query = previous?.selectionKey === selectionKey ? previous.query : new URLSearchParams(coveragePeriod(months)).toString();
     const controller = new AbortController();
     setValue(null);
     setLoading(true);
     setError('');
-    void fetch('/api/v1/reports/summary?' + new URLSearchParams(coveragePeriod(months)), {
+    void fetch('/api/v1/reports/summary?' + query, {
       headers: { Accept: 'application/json' },
       signal: controller.signal,
     }).then(async (response) => {
@@ -46,14 +54,27 @@ function useSetupCoverage(months: HistoryMonths, scope: SetupScope, enabled: boo
       if (!response.ok || !result.data?.coverage) throw new Error(result.error?.message ?? 'No se pudo consultar la cobertura disponible.');
       if (!controller.signal.aborted) setValue(result.data.coverage);
     }).catch((reason: unknown) => {
-      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : 'No se pudo consultar la cobertura disponible.');
+      if (!controller.signal.aborted) {
+        failedQuery.current = { selectionKey, query };
+        setError(reason instanceof Error ? reason.message : 'No se pudo consultar la cobertura disponible.');
+      }
     }).finally(() => {
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [months, scopeKey, enabled]);
+  }, [months, selectionKey, enabled, attempt]);
 
-  return { value, loading, error };
+  function retry(): void {
+    const failed = failedQuery.current;
+    if (!enabled || loading || !error || failed?.selectionKey !== selectionKey) return;
+    failedQuery.current = null;
+    requestedRetry.current = failed;
+    setError('');
+    setLoading(true);
+    setAttempt((previous) => previous + 1);
+  }
+
+  return { value, loading, error, retry };
 }
 
 interface AdvanceStepArgs {
@@ -120,7 +141,7 @@ export function SetupWizard(props: SetupWizardProps) {
     <CurrencySetupStep key="currency" metadata={metadata} displayCurrency={displayCurrency}
       onChange={setDisplayCurrency} headingRef={headingRef} />,
     <CoverageSetupStep key="coverage" historyMonths={historyMonths} onChange={setHistoryMonths}
-      coverage={coverage.value} loading={coverage.loading} error={coverage.error} headingRef={headingRef} />,
+      coverage={coverage.value} loading={coverage.loading} error={coverage.error} onRetry={coverage.retry} headingRef={headingRef} />,
   ];
 
   const advance = () => advanceWizardStep({

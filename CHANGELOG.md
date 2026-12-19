@@ -43,6 +43,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - El catálogo interno calcula gastos, diferencias y ahorro hipotético sobre resúmenes locales.
 
 ### Cambiado
+- En la configuración inicial, puedes reintentar la consulta de cobertura sin cambiar el periodo ni las cuentas.
 - La configuración inicial permite guardar la divisa del análisis sin modificar la divisa del presupuesto de Actual.
 - Informes distingue una variación de gasto inferior a la precisión mostrada de un gasto que no cambió.
 - Revisión distingue los hallazgos revisados, aplazados y pendientes, también en el historial.

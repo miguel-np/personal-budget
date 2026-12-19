@@ -110,13 +110,14 @@ function displayAge(value: string | null): string {
 }
 
 export function CoverageSetupStep({
-  historyMonths, onChange, coverage, loading, error, headingRef,
+  historyMonths, onChange, coverage, loading, error, onRetry, headingRef,
 }: {
   readonly historyMonths: HistoryMonths;
   readonly onChange: (value: HistoryMonths) => void;
   readonly coverage: SetupCoverage | null;
   readonly loading: boolean;
   readonly error: string;
+  readonly onRetry: () => void;
   readonly headingRef: RefObject<HTMLHeadingElement | null>;
 }) {
   const latest = coverage?.transactions.newestObservedDate ?? null;
@@ -129,7 +130,11 @@ export function CoverageSetupStep({
         </select>
       </label>
       {loading ? <p role="status" className="setting-hint">Consultando datos disponibles…</p> : null}
-      {error ? <p role="alert" className="form-alert error">{error}</p> : null}
+      {error ? <>
+        <p role="alert" className="form-alert error">{error}</p>
+        <p className="setting-hint">Puedes volver a consultar el mismo periodo o guardar la configuración y revisar los datos más adelante.</p>
+        <button className="button secondary" type="button" onClick={() => { headingRef.current?.focus(); onRetry(); }}>Reintentar cobertura</button>
+      </> : null}
       {coverage ? (
         <>
           <div className="settings-metrics">

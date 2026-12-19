@@ -54,6 +54,7 @@ test('initial setup requires selecting one confirmed local budget before loading
 
 test('guided setup configures scope, analysis currency and history without changing financial records', async ({ page, request }) => {
   await request.post(fixtureApi + '/__test__/reset');
+  await page.clock.setFixedTime(new Date('2026-10-31T23:59:59Z'));
 
   let appPreferences = {
     theme: 'system' as const,
@@ -67,6 +68,8 @@ test('guided setup configures scope, analysis currency and history without chang
   let currencyPreferences = { displayCurrency: 'EUR', accountCurrencyOverrides: storedOverrides, exchangeRates: storedRates };
   const savedCurrencyPayloads: unknown[] = [];
   const financialWrites: string[] = [];
+  const setupSummaryQueries: string[] = [];
+  let failNextCoverage = false;
 
   page.on('request', (requestEvent) => {
     const method = requestEvent.method();
@@ -132,6 +135,12 @@ test('guided setup configures scope, analysis currency and history without chang
 
   await page.route('**/api/v1/reports/summary*', async (route) => {
     const url = new URL(route.request().url());
+    if (!appPreferences.setupCompleted) setupSummaryQueries.push(route.request().method() + ' ' + url.search);
+    if (failNextCoverage) {
+      failNextCoverage = false;
+      await route.fulfill({ status: 502, json: { error: { message: 'No se pudo consultar la cobertura del historial.' } } });
+      return;
+    }
     const startDate = url.searchParams.get('startDate') ?? '2026-10-01';
     const endDate = url.searchParams.get('endDate') ?? new Date().toISOString().slice(0, 10);
     const openCount = 3;
@@ -144,7 +153,7 @@ test('guided setup configures scope, analysis currency and history without chang
       excludedTransferCount: 0, transactionCount: 0, unconvertedTransactionCount: 0,
       exchangeRatesUsed: [], expensesByCategory: [], incomeByCategory: [], warnings: [],
       coverage: {
-        period: { startDate, endDate, temporalStatus: endDate >= new Date().toISOString().slice(0, 10) ? 'open' : 'ended', completeness: 'not_verified' },
+        period: { startDate, endDate, temporalStatus: 'open', completeness: 'not_verified' },
         accounts: { totalCount: 3, openCount, closedCount: 0, includedCount, excludedOpenCount: openCount - includedCount, unknownCurrencyCount: 0 },
         transactions: {
           observedCount: 0, oldestObservedDate: null, newestObservedDate: null, uncategorizedCount: 0,
@@ -180,9 +189,30 @@ test('guided setup configures scope, analysis currency and history without chang
   await page.getByLabel(/Divisa para el análisis/).fill('GBP');
   await page.getByRole('button', { name: 'Guardar y continuar' }).click();
 
-  await expect(page.getByRole('heading', { name: 'Define el periodo que quieres analizar' })).toBeVisible();
-  await page.getByLabel('Historial que quieres analizar').selectOption('6');
+  const coverage = page.getByRole('heading', { name: 'Define el periodo que quieres analizar' });
+  await expect(coverage).toBeVisible();
   await expect(page.getByText('1 de 3 abiertas')).toBeVisible();
+  const history = page.getByLabel('Historial que quieres analizar');
+  failNextCoverage = true;
+  await history.selectOption('6');
+  await expect(page.getByRole('alert')).toContainText('No se pudo consultar la cobertura del historial.');
+  await expect(page.getByText('1 de 3 abiertas')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Guardar configuración' })).toBeEnabled();
+  const attempted = setupSummaryQueries.at(-1);
+  const requestsBeforeRetry = setupSummaryQueries.length;
+  const retryCoverage = page.getByRole('button', { name: 'Reintentar cobertura' });
+  await page.clock.setFixedTime(new Date('2026-11-01T00:00:01Z'));
+  await retryCoverage.press('Enter');
+  await expect(coverage).toBeFocused();
+  await expect(history).toHaveValue('6');
+  await expect(page.getByText('1 de 3 abiertas')).toBeVisible();
+  await expect(retryCoverage).toHaveCount(0);
+  expect(attempted).toBe('GET ?startDate=2026-05-01&endDate=2026-10-31');
+  expect(setupSummaryQueries.slice(requestsBeforeRetry)).toEqual([attempted]);
+  await history.selectOption('3');
+  await expect.poll(() => setupSummaryQueries.at(-1)).toBe('GET ?startDate=2026-09-01&endDate=2026-11-01');
+  await history.selectOption('6');
+  await expect.poll(() => setupSummaryQueries.at(-1)).toBe('GET ?startDate=2026-06-01&endDate=2026-11-01');
   await expect(page.getByText('Estado del periodo')).toBeVisible();
   await expect(page.getByText('En curso', { exact: true })).toBeVisible();
   await expect(page.getByText('No verificada', { exact: true })).toBeVisible();
