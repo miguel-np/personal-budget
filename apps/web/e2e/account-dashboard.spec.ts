@@ -96,3 +96,40 @@ test('dashboard explains small expenses and opens the related source movement', 
   await expect(page.getByRole('heading', { name: 'Transacciones' })).toBeVisible();
   await expect(page.getByText('Cafetería sin categoría sintética')).toBeVisible();
 });
+
+test('dashboard shows the applied small-expense threshold in each native currency', async ({ page }) => {
+  const group = {
+    accountId: 'synthetic-account-1', accountName: 'Cuenta sintética', categoryId: null, categoryName: 'Sin categoría',
+    occurrenceCount: 1, refundCount: 0, refundAmountMinor: 0,
+    firstDate: '2026-10-15', lastDate: '2026-10-15', weeklyEvolution: [], monthlyEvolution: [], annualEvolution: [],
+    recurrence: null, sourceTransactionCount: 1, sourceTransactionIdsTruncated: false, warnings: [],
+  };
+  const cases = [
+    { name: 'Umbral de yenes', currencyCode: 'JPY', thresholdMinor: 5, observed: 3, displayed: /Umbral aplicado por cargo: 5\s*(?:JPY|¥)\./u },
+    { name: 'Umbral de dinares', currencyCode: 'KWD', thresholdMinor: 5000, observed: 3000, displayed: /Umbral aplicado por cargo: 5,000\s*KWD\./u },
+    { name: 'Umbral de euros', currencyCode: 'EUR', thresholdMinor: 500, observed: 300, displayed: /Umbral aplicado por cargo: 5,00\s*€\./u },
+    { name: 'Umbral sin divisa', currencyCode: 'XXX', thresholdMinor: 500, observed: 300, displayed: /Umbral por cargo no disponible\./u },
+    { name: 'Umbral de divisa no identificada', currencyCode: 'ZZZ', thresholdMinor: 500, observed: 300, displayed: /Umbral por cargo no disponible\./u },
+  ];
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/api/') && request.method() !== 'GET') writes.push(request.method());
+  });
+  await page.route('**/api/v1/insights/small-expenses?*', (route) => route.fulfill({ json: {
+    data: {
+      period: { startDate: '2026-10-01', endDate: '2026-10-31' }, thresholdMajor: 5,
+      totalSmallExpenseGroups: cases.length, returnedGroups: cases.length, truncatedGroupCount: 0, limitations: [],
+      groups: cases.map(({ name, currencyCode, thresholdMinor, observed }) => ({
+        ...group, payeeLabel: name, payeeVariants: [name], currencyCode, thresholdMinor,
+        grossAmountMinor: observed, netObservedAmountMinor: observed,
+      })),
+    },
+  } }));
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/');
+  const panel = page.getByRole('article', { name: 'Pequeños gastos que se acumulan' });
+  for (const { name, displayed } of cases) {
+    await expect(panel.locator('.comparison-row').filter({ hasText: name })).toContainText(displayed);
+  }
+  expect(writes).toEqual([]);
+});

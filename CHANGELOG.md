@@ -74,6 +74,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- Pequeños gastos muestra el umbral por cargo con la precisión de cada divisa, incluidos el yen y el dinar kuwaití.
 - Movimientos ya no atribuye la divisa de análisis a importes cuyo origen es desconocido, tampoco al revisar una edición.
 - La búsqueda de Movimientos mantiene el foco y permite seguir escribiendo mientras se actualizan los resultados.
 - Resumen y Objetivos conservan los candidatos recurrentes sin mostrar un importe si no se conoce su divisa de origen.

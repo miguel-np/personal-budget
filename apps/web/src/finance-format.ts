@@ -5,6 +5,10 @@ export function setFinanceLocale(locale: 'es-ES' | 'en-GB'): void {
   configuredLocale = locale;
 }
 
+export function getFinanceLocale(): 'es-ES' | 'en-GB' {
+  return configuredLocale;
+}
+
 export function formatMoney(amountMinor: number, currency: string, locale: 'es-ES' | 'en-GB' = configuredLocale): string {
   const normalized = currency.trim().toUpperCase();
   if (!/^[A-Z]{3}$/.test(normalized)) {
