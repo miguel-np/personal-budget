@@ -38,7 +38,7 @@ Las cifras son estimaciones deterministas, no asesoramiento financiero ni garant
 
 ## Agenda y API
 
-- GET /api/v1/planning?month=YYYY-MM: devuelve ámbito/divisa, estimación histórica, objetivos con proyecciones/avisos, compromisos y elementos de agenda para el mes.
+- GET /api/v1/planning?month=YYYY-MM: devuelve ámbito/divisa, estimación histórica, objetivos con proyecciones/avisos, compromisos y elementos de agenda para el mes. Cuando se desconoce la divisa de origen de un candidato recurrente, el elemento conserva su fecha y origen, con `currency: null`. Su `amountMinor` no se debe interpretar como un importe en la divisa de análisis; la interfaz lo oculta hasta conocer la divisa.
 - POST /api/v1/planning/goals, PUT /api/v1/planning/goals/:id, PATCH /api/v1/planning/goals/:id/status, DELETE /api/v1/planning/goals/:id.
 - POST /api/v1/planning/goals/:id/simulate: calcula otro escenario con aportación/ingreso/gasto explícitos sin persistirlo.
 - POST /api/v1/planning/commitments, PUT /api/v1/planning/commitments/:id, PATCH /api/v1/planning/commitments/:id/status, DELETE /api/v1/planning/commitments/:id.

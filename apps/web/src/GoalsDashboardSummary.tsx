@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { formatMoney as sharedFormatMoney } from './finance-format.js';
-import type { CalendarItem } from './GoalsPanel.js';
+import { calendarAmount, type CalendarItem } from './goals-model.js';
 
 interface ApiPayload<T> { data?: T; error?: { code?: string; message?: string }; }
 interface DashboardGoalSummary {
@@ -30,7 +30,7 @@ function civilDate(date: string): string {
     .format(new Date(date + 'T12:00:00.000Z'));
 }
 
-export function GoalsDashboardSummary({ currency, onNavigate, reloadKey = 0 }: { currency: string; onNavigate: (href: string) => void; reloadKey?: number }) {
+export function GoalsDashboardSummary({ onNavigate, reloadKey = 0 }: { currency: string; onNavigate: (href: string) => void; reloadKey?: number }) {
   const [summary, setSummary] = useState<DashboardGoalSummary | null>(null);
   useEffect(() => {
     const controller = new AbortController();
@@ -72,7 +72,7 @@ export function GoalsDashboardSummary({ currency, onNavigate, reloadKey = 0 }: {
           <strong>{goal.projection ? money(goal.projection.projectedBalanceMinor, goal.projection.currency) + ' estimados' : 'Revisar supuestos'}</strong>
         </div>
       ))}
-      {upcoming ? <p className="section-context">Próximo: {upcoming.title} · {upcoming.direction === 'expense' ? 'Salida' : 'Entrada'} {money(upcoming.amountMinor, summary.currency || currency)} · {upcoming.source === 'actual_transaction' ? 'registrado en Actual' : upcoming.source === 'recurring_candidate' ? 'candidato no confirmado' : 'compromiso manual'}.</p> : <p className="muted-copy">No se han detectado vencimientos futuros en el mes actual.</p>}
+      {upcoming ? <p className="section-context">Próximo: {upcoming.title} · {upcoming.direction === 'expense' ? 'Salida' : 'Entrada'} {calendarAmount(upcoming)} · {upcoming.source === 'actual_transaction' ? 'registrado en Actual' : upcoming.source === 'recurring_candidate' ? 'candidato no confirmado' : 'compromiso manual'}.</p> : <p className="muted-copy">No se han detectado vencimientos futuros en el mes actual.</p>}
       <div className="button-row"><button className="button secondary" type="button" onClick={() => onNavigate('/goals')}>Gestionar objetivos y compromisos</button></div>
     </section>
   );

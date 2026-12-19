@@ -181,7 +181,7 @@ export async function registerPlanningRoutes(
           accountId: candidate.accountId, categoryId: candidate.categoryId,
           amountMinor: Math.round(candidate.meanAbsoluteAmountMinor), direction: 'expense',
           frequency: candidate.estimatedFrequency ?? 'estimated', frequencyLabel: 'Candidato · ' + (candidate.estimatedFrequency ?? 'cadencia estimada'),
-          currency: candidate.currencyCode ?? preferences.displayCurrency, status: 'candidate',
+          currency: candidate.currencyCode, status: 'candidate',
           notes: 'Estimación estadística sin confirmar. No se añade a las proyecciones ni crea un compromiso automáticamente.',
         });
       }

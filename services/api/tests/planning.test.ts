@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BudgetAccount, BudgetCategory, BudgetRepository, BudgetTransaction } from '@personal-budget/finance-core';
+import { ActualBudgetAdapter, type ActualApiContract } from '@personal-budget/actual-adapter';
 import { buildApp } from '../src/app.js';
 import type { AppConfig } from '../src/config.js';
 
@@ -352,6 +353,44 @@ describe('local planning API', () => {
       source: 'actual_transaction', title: 'Factura real', date: nextDate, amountMinor: 15_000, direction: 'expense',
     }));
     expect(result.json().data.calendarItems.some((item: { id: string }) => item.id === 'actual:actual-future-transfer')).toBe(false);
+  });
+
+  it('keeps recurring dates and candidates without substituting the display currency', async () => {
+    vi.setSystemTime(new Date('2026-03-20T12:00:00.000Z'));
+    const directory = await mkdtemp(join(tmpdir(), 'personal-budget-planning-'));
+    temporaryDirectories.push(directory);
+    const dates = ['2025-12-15', '2026-01-12', '2026-02-09', '2026-03-09'];
+    const api: ActualApiContract = {
+      init: vi.fn(async () => undefined), downloadBudget: vi.fn(async () => undefined),
+      sync: vi.fn(async () => undefined), shutdown: vi.fn(async () => undefined),
+      getAccounts: vi.fn(async () => [{ id: 'unknown', name: 'Cuenta sintética sin divisa' }, { id: 'known', name: 'Cuenta sintética en euros', currency: 'EUR' }]),
+      getCategories: vi.fn(async () => [{ id: 'food', name: 'Alimentación', group_id: 'spend' }]),
+      getTransactions: vi.fn(async (account, startDate, endDate) => dates.filter((date) => date >= startDate && date <= endDate).map((date, index) => ({
+        id: account + '-' + index, account, date, category: 'food',
+        amount: account === 'unknown' ? -1_200 : -2_400,
+        payee_name: account === 'unknown' ? 'Patrón sin divisa' : 'Patrón en euros',
+      }))),
+      importTransactions: vi.fn(async () => ({ errors: [], added: [], updated: [] })),
+      updateTransaction: vi.fn(async () => undefined),
+    };
+    const repository = new ActualBudgetAdapter({ serverURL: 'http://127.0.0.1:5006', dataDir: directory, budgetId: 'synthetic-budget' }, api);
+    openApps.push(repository);
+    const app = await buildApp({ repository, config: { ...appConfig(directory), budgetCurrency: 'GBP' }, logger: false });
+    openApps.push(app);
+
+    const result = await app.inject({ method: 'GET', url: '/api/v1/planning?month=2026-04' });
+    expect(result.statusCode).toBe(200);
+    const data = result.json().data;
+    expect(data.currency).toBe('GBP');
+    expect(data.accountScope.accountIds).toEqual(['unknown', 'known']);
+    expect(data.calendarItems).toHaveLength(2);
+    expect(data.calendarItems).toEqual(expect.arrayContaining([
+      expect.objectContaining({ source: 'recurring_candidate', accountId: 'unknown', date: '2026-04-06', amountMinor: 1200, currency: null }),
+      expect.objectContaining({ source: 'recurring_candidate', accountId: 'known', date: '2026-04-06', amountMinor: 2400, currency: 'EUR' }),
+    ]));
+    expect(data.commitments).toEqual([]);
+    expect(api.importTransactions).not.toHaveBeenCalled();
+    expect(api.updateTransaction).not.toHaveBeenCalled();
   });
 
   it('rejects malformed month filters and unknown record identifiers', async () => {

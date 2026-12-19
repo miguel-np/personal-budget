@@ -72,6 +72,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- Resumen y Objetivos conservan los candidatos recurrentes sin mostrar un importe si no se conoce su divisa de origen.
 - El Resumen ofrece ir a Movimientos si no encuentra actividad en las cuentas incluidas para un periodo actual o pasado.
 - Presupuestos aclara que no se filtra por cuenta y acerca el selector de mes en pantallas pequeñas.
 - Inteligencia financiera presenta una sola cabecera para acercar los filtros de hallazgos, especialmente en móvil.

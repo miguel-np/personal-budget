@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { FeedbackMessage } from './AsyncStates.js';
-import { civilDate, money, monthTitle, type CalendarItem } from './goals-model.js';
+import { calendarAmount, civilDate, monthTitle, type CalendarItem } from './goals-model.js';
 
 function renderCalendarItem(item: CalendarItem) {
   const sourceLabel = item.source === 'manual_commitment'
@@ -12,7 +12,7 @@ function renderCalendarItem(item: CalendarItem) {
   return (
     <article className={className} key={item.id}>
       <div className="agenda-item-heading"><strong>{item.title}</strong><span className="agenda-source">{sourceLabel}</span></div>
-      <p>{item.direction === 'expense' ? 'Salida' : 'Entrada'} · {money(item.amountMinor, item.currency)}</p>
+      <p>{item.direction === 'expense' ? 'Salida' : 'Entrada'} · {calendarAmount(item)}</p>
       <p className="agenda-item-meta">{item.frequencyLabel ?? item.frequency} · {civilDate(item.date)}</p>
       {item.notes ? <p className="agenda-item-note">{item.notes}</p> : null}
     </article>
@@ -100,7 +100,7 @@ export function GoalsAgenda({ month, onMonth, items, loading, error, onRetry }: 
           {items.length === 0 ? <p className="muted-copy">No hay elementos de agenda para este mes.</p> : null}
         </div>
       ))}
-      <p className="section-footnote">La lista y el calendario muestran los mismos elementos, en su divisa de origen. Un candidato recurrente es solo una estimación; un movimiento registrado ya existe en Actual y no se edita aquí.</p>
+      <p className="section-footnote">La lista y el calendario muestran los mismos elementos. Los candidatos recurrentes son estimaciones en su divisa de origen; si no se conoce, se oculta el importe. Un movimiento registrado ya existe en Actual y no se edita aquí.</p>
     </section>
   );
 }
