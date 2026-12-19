@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { preview, type PreviewServer } from 'vite';
+import type { buildApp as BuildApp } from '../../services/api/src/app.js';
+import type { loadConfig as LoadConfig } from '../../services/api/src/config.js';
 
 async function startProtectedFrontend(apiUrl: string, token: string): Promise<PreviewServer> {
   const previous = process.env.APP_ACCESS_TOKEN;
@@ -28,8 +30,8 @@ async function startProtectedFrontend(apiUrl: string, token: string): Promise<Pr
 test('an authorized browser opens the protected app and reads setup and accounts', async ({ browser }) => {
   // The browser job tests the compiled runtime; the types job does not build the API.
   const [{ buildApp }, { loadConfig }] = await Promise.all([
-    import(new URL('../../services/api/dist/app.js', import.meta.url).href) as Promise<typeof import('../../services/api/src/app.js')>,
-    import(new URL('../../services/api/dist/config.js', import.meta.url).href) as Promise<typeof import('../../services/api/src/config.js')>,
+    import(new URL('../../services/api/dist/app.js', import.meta.url).href) as Promise<{ buildApp: typeof BuildApp }>,
+    import(new URL('../../services/api/dist/config.js', import.meta.url).href) as Promise<{ loadConfig: typeof LoadConfig }>,
   ]);
   const directory = await mkdtemp(join(tmpdir(), 'personal-budget-browser-access-'));
   const token = randomBytes(32).toString('hex');
