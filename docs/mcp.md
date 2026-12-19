@@ -5,6 +5,7 @@ El servidor MCP de Personal Budget (`personal-budget-readonly`, versión de serv
 ## Conexión
 
 - API de destino: `http://127.0.0.1:3000` por defecto. `PERSONAL_BUDGET_API_URL` solo admite hosts loopback (`127.0.0.1`, `localhost`, `::1`) sin credenciales en la URL; en caso contrario el servidor termina con error.
+- Si Personal Budget requiere autenticación, proporciona `APP_ACCESS_TOKEN` en el entorno privado del proceso MCP. El servidor envía la credencial Bearer a la API de loopback y rechaza redirecciones.
 - Timeout de las peticiones a la API: 5000 ms por defecto; `PERSONAL_BUDGET_MCP_API_TIMEOUT_MS` admite enteros de 100 a 30000.
 - Protocolo JSON-RPC por líneas en stdin/stdout; los diagnósticos van solo a stderr.
 - Para un cliente de escritorio, configura el comando `node` con `services/mcp/server.mjs` del checkout local.

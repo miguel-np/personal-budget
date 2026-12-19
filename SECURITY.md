@@ -63,7 +63,7 @@ El frontend servido por Vite Preview aplica una CSP efectiva: scripts, hojas de 
 
 El servidor MCP aplica denegación por defecto a las herramientas financieras. Solo entrega respuestas de las herramientas enumeradas en `PERSONAL_BUDGET_MCP_ALLOWED_TOOLS`; esta concesión autoriza la entrega al proceso cliente, pero no garantiza que el cliente no las reenvíe a un proveedor remoto.
 
-Las peticiones locales sin Origin, Referer ni Fetch Metadata se admiten para clientes de automatización no navegador. Esto es compatibilidad, no autenticación: cualquier proceso con acceso a la misma cuenta del sistema puede conectarse al loopback. Las defensas de navegador tampoco protegen frente a malware, extensiones privilegiadas o un origen legítimo comprometido.
+Las peticiones sin cabeceras de procedencia se admiten para automatización local. Configura `APP_ACCESS_TOKEN` si otros usuarios del equipo pueden alcanzar los puertos locales. La credencial es obligatoria con MagicDNS. Vite solicita HTTP Basic y la API admite Basic o Bearer. La cuenta del sistema que ejecuta la aplicación sigue teniendo acceso a sus archivos y a la credencial.
 
 ### Modelo de amenazas y riesgo residual
 
@@ -72,7 +72,7 @@ Las peticiones locales sin Origin, Referer ni Fetch Metadata se admiten para cli
 | Sitio remoto abierto en el mismo navegador | Formularios, solicitudes simples, navegación o contenido embebido hacia la API local | Host loopback exacto; Origin/Referer y Fetch Metadata; CSP; no se habilita CORS genérico | El navegador, sus extensiones y el origen permitido siguen siendo parte de la base de confianza |
 | Origen local no autorizado | Usar otro puerto/alias local o DNS rebinding para alcanzar la API | Host restringido a loopback y puertos configurados; comparación exacta del origen; aliases DNS arbitrarios rechazados | Un proceso local puede acceder directamente a loopback sin simular un navegador |
 | Dispositivo de la LAN | Acceso a API, frontend, Actual u Ollama desde otro equipo | Listeners locales ligados a loopback; puertos de servicios no publicados a interfaces externas por defecto | Túneles, proxy inverso o cambios manuales de binding pueden ampliar la exposición |
-| Proceso/usuario local distinto o malware | Lectura/escritura de ficheros, llamadas directas a la API y acceso a secretos del usuario | Permisos mínimos de ficheros, secretos locales y límites de la API | No existe autenticación de procesos ni aislamiento entre procesos con la misma cuenta |
+| Proceso/usuario local distinto o malware | Lectura o escritura de archivos y llamadas a la API | Permisos mínimos de archivos, credencial de acceso configurable y límites de la API | Un proceso de la misma cuenta puede leer los datos y la credencial |
 | Dependencia o herramienta comprometida | Código con privilegios de ejecución durante build/CI | Acciones fijadas por SHA; npm audit; Gitleaks fijado por digest, sin red, capacidades ni escritura del filesystem | Auditorías no prueban ausencia de vulnerabilidades; una dependencia ejecutada puede actuar con los permisos del job |
 
 La imagen del escáner se fija como `ghcr.io/gitleaks/gitleaks:v8.28.0@sha256:cdbb7c955abce02001a9f6c9f602fb195b7fadc1e812065883f695d1eeaba854`. La ejecución del contenedor usa red deshabilitada, capacidades eliminadas, filesystem de solo lectura y un `/tmp` efímero limitado. Para actualizarla se verifica la versión y el digest publicados por el registro oficial y se revisa el cambio explícitamente.
@@ -106,7 +106,7 @@ El carácter local no protege frente a alguien que ya tenga acceso a la cuenta d
 
 ## Gates automatizados de CI
 
-El workflow de seguridad ejecuta CodeQL para JavaScript/TypeScript con la Action fijada a un SHA completo, además de las auditorías npm y Gitleaks. Los permisos de escritura de resultados de CodeQL se conceden solo al job que publica el análisis; el resto del workflow conserva lectura de contenido.
+El workflow de seguridad ejecuta CodeQL para JavaScript/TypeScript con la Action fijada a un SHA completo, además de las auditorías npm, Gitleaks y Trivy. Los dos análisis npm, el escaneo de secretos y el de imágenes se ejecutan en trabajos independientes. El check requerido `dependency-and-secret-scan` agrega sus resultados. Los permisos de escritura de resultados de CodeQL se conceden solo al job que publica el análisis; el resto del workflow conserva lectura de contenido.
 
 Gitleaks analiza el rango de commits entrante en pull requests y pushes. Las ejecuciones programadas y manuales omiten el rango incremental para volver a inspeccionar el historial Git completo. Esto puede volver a detectar secretos históricos aunque se hayan eliminado del árbol actual; una detección debe investigarse y corregirse mediante el procedimiento privado de incidentes.
 

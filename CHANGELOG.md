@@ -5,6 +5,8 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Seguridad
+- El acceso con Tailscale Serve requiere configurar `APP_ACCESS_TOKEN`. La misma protección está disponible en equipos compartidos.
+- Actual fija las imágenes por digest y restringe los permisos del contenedor. Consulta la [preparación del volumen](docs/safe-updates.md#permisos-del-volumen-y-adopción-del-digest) antes de recrearlo.
 - Node.js 26.15.1 LTS corrige el [aviso crítico CVE-2026-143945](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability).
 - El análisis privado descarta las respuestas pendientes y revoca el permiso si falla una operación o se intenta iniciar otra en paralelo.
 - Fastify 5.12.10 incorpora el [parche preventivo de seguridad](https://github.com/fastify/fastify/security/advisories/GHSA-7qrp-hgc9-5878), sin habilitar HTTP/2.

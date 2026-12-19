@@ -26,6 +26,15 @@ export function parseActualImage(image: string): {
   };
 }
 
+export function resolveUpdateTarget(input: string, imageDigests: Readonly<Record<string, string>>): string {
+  const { version, digest } = parseActualImage(input);
+  const approvedDigest = imageDigests[version];
+  if (!approvedDigest || (digest && approvedDigest !== digest)) {
+    throw new Error('Target image digest must match the Actual update compatibility matrix.');
+  }
+  return parseActualImage('actualbudget/actual-server:' + version + '@' + approvedDigest).image;
+}
+
 export function assertSupportedTransition(
   currentImage: string,
   targetImage: string,

@@ -118,7 +118,7 @@ Las pruebas de [request-boundary.test.ts](../services/api/tests/request-boundary
 
 ### Riesgo residual explícito
 
-Las peticiones sin `Origin`, `Referer` ni `Sec-Fetch-Site` se admiten para clientes de automatización locales. Esto no es autenticación ni una frontera entre procesos: otro proceso con los permisos de la misma cuenta del sistema puede llamar directamente a la API de loopback. La aplicación no debe exponerse a LAN/Internet ni considerarse multiusuario. CORS por sí solo tampoco constituye autorización.
+La API conserva el acceso de herramientas locales sin cabeceras de navegador. Con `APP_ACCESS_TOKEN`, exige una credencial también a estas herramientas. MagicDNS requiere esa configuración. Véase [Operación local](operations.md).
 
 ## Matriz de resultados
 
@@ -128,7 +128,7 @@ Las peticiones sin `Origin`, `Referer` ni `Sec-Fetch-Site` se admiten para clien
 | Secretos | Controles presentes; historial completo no certificado | Gitleaks está fijado y aislado. PR/push son incrementales; el historial completo depende de runs programados/manuales. |
 | SSRF | Mitigaciones estáticas verificadas; aceptación live pendiente | Resolución completa, filtro de direcciones, DNS pinning, HTTPS, no redirects, límites y allowlist exacta. |
 | XSS | Sin explotación confirmada en las rutas examinadas; defensa adicional aplicada | Callers escapan los datos; CSP añadida al documento imprimible y cubierta por test. El helper sigue aceptando HTML de confianza. |
-| CSRF | Defensa de navegador presente; autenticación local no proporcionada | Host/Origin/Referer/Fetch Metadata en `onRequest`; automatización local origin-less continúa admitida. |
+| CSRF | Defensa de navegador y autenticación configurable | Host/Origin/Referer/Fetch Metadata en `onRequest`; automatización local origin-less continúa admitida. |
 
 ## Validación pendiente y criterios de cierre
 

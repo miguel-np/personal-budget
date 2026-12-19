@@ -2,16 +2,9 @@
 
 ## Política de actualización
 
-Compose conserva actualbudget/actual-server:26.10.0 como imagen de origen predeterminada. Es deliberado: no debe cambiarse el fallback a la versión objetivo 26.12.0, porque un docker compose up directo podría saltarse la matriz de compatibilidad y los controles del actualizador. Compose admite una referencia ACTUAL_IMAGE opcional en .env; el script safe-update la escribe solo después de verificar el backup cifrado.
+Compose conserva Actual 26.10.0 como imagen de origen y fija su contenido por digest. La versión objetivo sigue siendo 26.12.0. El actualizador resuelve las etiquetas semánticas exactas a los digest aprobados en [la matriz de compatibilidad](update-compatibility.json). Si se indica un digest explícito, debe coincidir con la matriz. Compose verifica el digest durante la descarga y el script compara la referencia completa con la que ejecuta el servicio.
 
-Se admiten referencias del repositorio oficial con una etiqueta semántica exacta, opcionalmente fijadas a un digest SHA-256:
-
-    actualbudget/actual-server:26.12.0
-    actualbudget/actual-server:26.12.0@sha256:<64-caracteres-hexadecimales>
-
-El marcador del segundo ejemplo debe sustituirse por el digest real publicado para esa etiqueta en el registro oficial. No se admiten latest, etiquetas flotantes, otros repositorios, algoritmos de digest distintos ni digests mal formados. Docker verifica criptográficamente el digest durante el pull; safe-update conserva y compara la referencia completa configurada y ejecutada. La versión semántica de la etiqueta, no el digest, se utiliza para consultar la matriz de compatibilidad. El digest fija el contenido exacto de la imagen, pero no demuestra por sí solo que una transición entre versiones sea compatible.
-
-No se resuelve automáticamente una etiqueta a su digest: el operador debe obtener y revisar el digest del registro de confianza y proporcionar explícitamente la referencia completa. La matriz exige transiciones concretas en `docs/update-compatibility.json`. La transición 26.10.0 → 26.11.0 está verificada mediante aceptación sintética de CI (PR #139, run 712). La transición 26.11.0 → 26.12.0 está verificada mediante aceptación sintética de CI (PR #213, run 48064526490, 8-dic-2026). Los comandos de esta guía aplican esa segunda transición; si el servidor sigue en 26.10.0, completa primero la transición ya verificada a 26.11.0. No se han utilizado presupuestos ni datos de clientes en estas pruebas.
+La matriz exige las transiciones 26.10.0 → 26.11.0 y 26.11.0 → 26.12.0. Las dos se verificaron con datos sintéticos en CI (PR #139, run 712, y PR #213, run 48064526490). Si el servidor sigue en 26.10.0, completa primero el paso a 26.11.0. Consulta la [guía de instalación](installation.md) para los dos pasos.
 
 La matriz enumera transiciones concretas validadas por una prueba de aceptación aislada. No se infiere compatibilidad porque una versión sea numéricamente más reciente. Para introducir otra transición hay que añadir una prueba real desde la versión origen a la destino, pasar la CI y revisar el impacto de migraciones. En una actualización fallida después de arrancar el nuevo contenedor, no se promete que volver a una imagen antigua sea seguro.
 
@@ -21,19 +14,11 @@ Desde la raíz del repositorio en WSL2:
 
     npm run update:actual -- preflight --to actualbudget/actual-server:26.12.0
 
-Para fijar también el contenido exacto, sustituye la referencia anterior por la etiqueta más el digest SHA-256 verificado:
-
-    npm run update:actual -- preflight --to 'actualbudget/actual-server:26.12.0@sha256:<64-caracteres-hexadecimales>'
-
 El comando comprueba que la imagen configurada coincide con la ejecutada, que la instancia local responde, que hay espacio libre suficiente y que la transición semántica exacta está en la matriz. No detiene el servicio ni cambia los datos. Si ACTUAL_IMAGE está exportada en el shell, hay que hacer unset ACTUAL_IMAGE y usar .env para que la configuración persistente no quede eclipsada por una variable externa.
 
 ## Aplicar una actualización
 
     npm run update:actual -- update --to actualbudget/actual-server:26.12.0 --confirm
-
-O, con una referencia fijada:
-
-    npm run update:actual -- update --to 'actualbudget/actual-server:26.12.0@sha256:<64-caracteres-hexadecimales>' --confirm
 
 El comando vuelve a ejecutar preflight, crea una copia cifrada con el procedimiento de backup existente, verifica el SHA-256, autentica AES-256-GCM, comprueba las rutas y los tipos del archivo y solo entonces hace pull y cambia la imagen. Docker rechaza el pull si el contenido no coincide con el digest solicitado. Tras arrancar, safe-update exige que Actual responda en localhost y verifica la referencia completa de la imagen activa. El estado de actualización, la configuración y las instrucciones de recuperación conservan la referencia completa, incluido el digest. El backup cifrado se conserva siguiendo la retención configurada.
 
@@ -57,5 +42,16 @@ Actual Budget, el adaptador, la API web, las dependencias de Node y Ollama/model
 
 ## Digest de imagen y versiones del proyecto
 
-- **Digest de la imagen (pendiente):** `scripts/update-policy.ts` solo acepta `actualbudget/actual-server:<mayor>.<menor>.<parche>`, por lo que `compose.yaml` fija solo el tag. Fijar `tag@sha256:…` exige ampliar `IMAGE_PATTERN` y registrar el digest verificado en `docs/update-compatibility.json`. Dependabot ignora `@actual-app/api` y no vigila la imagen: ambos se actualizan juntos con este procedimiento.
+- **Digest de la imagen.** Para incorporar una publicación de Actual, registra el digest del índice publicado por el repositorio oficial, analiza sus paquetes y verifica las transiciones con datos sintéticos. Actualiza la referencia inicial de Compose y las referencias de CI cuando cambie la ruta aprobada. Dependabot omite el servidor y su SDK para que se actualicen juntos con este procedimiento.
 - **Versiones de Personal Budget:** el [corte de versión del proyecto](../CONTRIBUTING.md#cortes-de-versión) no cambia la imagen ni los datos de Actual. Sigue esta guía para actualizar el servidor y su SDK conjuntamente.
+
+
+## Permisos del volumen y adopción del digest
+
+Realiza primero una [copia cifrada](backup-restore.md) con Personal Budget detenido. Para fijar el contenido de una instalación que ya usa una de las versiones de la matriz, conserva la versión y usa su referencia completa en `ACTUAL_IMAGE`. Con Actual detenido, prepara el directorio de datos para el usuario configurado en Compose y recrea el contenedor. Tras comprobar la salud y los datos de esa misma versión, puedes continuar con el actualizador.
+
+En Docker convencional, `ACTUAL_CONTAINER_USER` debe coincidir con el UID y GID de la cuenta que utiliza Personal Budget y que posee el directorio de datos. Consulta `id -u` e `id -g`. Si una instalación anterior dejó archivos de Actual pertenecientes a root, corrige la propiedad del volumen concreto mientras Actual esté detenido, tras comprobar su ruta y el backup. En Docker rootless, usa `0:0` y ejecuta el motor con la misma cuenta del host que realiza las copias y restauraciones. El UID interno se traduce a la cuenta que ejecuta el motor. La restauración crea directorios privados de esa cuenta, por lo que un motor rootless ejecutado por otra cuenta no podrá abrirlos. El contenedor conserva el sistema raíz de solo lectura y todas las capacidades retiradas en ambos casos.
+
+La CI conserva los informes Trivy de cada imagen fijada y bloquea detecciones nuevas de gravedad alta o crítica con corrección disponible. El [inventario de la auditoría](auditoria-imagenes.csv) sirve de referencia inicial por versión, paquete y ubicación. Revisa las alertas existentes con la evidencia de aplicabilidad antes de aceptar una imagen posterior.
+
+Consulta la [imagen de Actual con parches](hardened-actual.md) para la construcción y aceptación del candidato que se mantiene aparte de la ruta oficial.

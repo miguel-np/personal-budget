@@ -443,8 +443,13 @@ async function checkDocumentation() {
     }
   }
 
+  const inventory = await readDocument('DOCUMENTATION_INVENTORY.md');
+  const inventoried = new Set([...inventory.matchAll(/^- (docs\/\S+\.md) — /gmu)].map((match) => match[1]));
   for (const file of markdownFiles) {
     const relative = relativePath(file);
+    if (relative.startsWith('docs/') && !inventoried.has(relative)) {
+      errors.push(relative + ' is missing from DOCUMENTATION_INVENTORY.md.');
+    }
     const content = await readFile(file, 'utf8');
     errors.push(...await checkMarkdownFileLinks(file, relative, content));
     errors.push(...checkDocumentedCommands(relative, content, rootScripts, workspaceScripts));

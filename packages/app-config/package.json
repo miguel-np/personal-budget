@@ -7,6 +7,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./local-access": {
+      "types": "./dist/local-access.d.ts",
+      "import": "./dist/local-access.js"
     }
   },
   "scripts": {
