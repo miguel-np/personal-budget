@@ -28,6 +28,7 @@
     "test:watch": "vitest",
     "audit": "npm audit --audit-level=moderate",
     "audit:production": "npm audit --omit=dev --audit-level=moderate",
+    "build:actual:hardened": "npm ci --prefix infrastructure/actual --install-strategy=nested --ignore-scripts --omit=dev --no-audit && docker build --load --tag personal-budget-actual:26.12.0-hardened infrastructure/actual",
     "dev": "npm run build --workspace=@personal-budget/app-config && node scripts/dev.mjs",
     "dev:api": "npm run build:libs && npm run dev --workspace=@personal-budget/api",
     "dev:web": "npm run dev --workspace=@personal-budget/web",
@@ -72,7 +73,7 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.75.0",
     "vitest": "5.1.2",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@modelcontextprotocol/client": "2.5.0"
   },
   "allowScripts": {

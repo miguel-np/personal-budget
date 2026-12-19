@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assertSupportedTransition, parseActualImage, recoveryMode } from '../../../scripts/update-policy.js';
+import { assertSupportedTransition, parseActualImage, recoveryMode, resolveUpdateTarget } from '../../../scripts/update-policy.js';
 import type { TestedTransition } from '../../../scripts/update-policy.js';
 
 const transitions: readonly TestedTransition[] = [
@@ -11,6 +11,22 @@ const transitions: readonly TestedTransition[] = [
 const candidateTransitions: readonly TestedTransition[] = [
   { from: '26.12.0', to: '26.13.0', status: 'candidate', evidence: 'Synthetic acceptance required before production use' },
 ];
+
+describe('Actual update target digest', () => {
+  const tagged = 'actualbudget/actual-server:26.12.0';
+  const digest = 'sha256:' + 'a'.repeat(64);
+  const approved = { '26.12.0': digest };
+
+  it('pins short references to the reviewed digest', () => {
+    expect(resolveUpdateTarget(tagged, approved)).toBe(tagged + '@' + digest);
+    expect(resolveUpdateTarget(tagged + '@' + digest, approved)).toBe(tagged + '@' + digest);
+  });
+
+  it('rejects unknown versions and digests', () => {
+    expect(() => resolveUpdateTarget('actualbudget/actual-server:26.13.0', approved)).toThrow(/digest/);
+    expect(() => resolveUpdateTarget(tagged + '@sha256:' + 'b'.repeat(64), approved)).toThrow(/digest/);
+  });
+});
 
 describe('Actual safe-update policy', () => {
   it('accepts the official image repository with an exact semantic version tag', () => {

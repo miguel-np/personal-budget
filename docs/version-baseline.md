@@ -1,6 +1,6 @@
 # Baseline de versiones y política de seguridad
 
-**Baseline revisada: 18 de diciembre de 2026** (versiones contrastadas con los manifiestos, el lockfile y los workflows). Las dependencias directas están fijadas a versiones exactas para reproducir el entorno. La fecha de esta tabla identifica la revisión de versiones, no garantiza que sigan siendo las últimas disponibles.
+**Baseline revisada: 19 de diciembre de 2026** (versiones contrastadas con los manifiestos, el lockfile y los workflows). Las dependencias directas están fijadas a versiones exactas para reproducir el entorno. La fecha de esta tabla identifica la revisión de versiones, no garantiza que sigan siendo las últimas disponibles.
 
 ## Versiones principales
 
@@ -20,7 +20,7 @@
 | @types/node | 26.6.12 | [NPM](https://www.npmjs.com/package/@types/node) |
 | typescript-eslint | 8.75.0 | [Release](https://github.com/typescript-eslint/typescript-eslint/releases) |
 | Vitest + coverage | 5.1.2 | [Vitest 5.1](https://vitest.dev/blog/vitest-5-1) · [NPM](https://www.npmjs.com/package/vitest) |
-| Playwright Test | 1.66.0 | [Release notes](https://playwright.dev/docs/release-notes) |
+| Playwright Test | 1.66.1 | [Release oficial](https://github.com/microsoft/playwright/releases/tag/v1.66.1) |
 | SDK cliente MCP (desarrollo) | `@modelcontextprotocol/client` 2.5.0 | [SDK v2 docs](https://ts.sdk.modelcontextprotocol.io/v2/) · [Protocol versions](https://ts.sdk.modelcontextprotocol.io/v2/protocol-versions) |
 | ESLint | 10.17.0 | [Versiones ESLint](https://eslint.org/docs/latest/versions/) |
 | minimatch (override, desarrollo) | 11.0.13 | [NPM](https://www.npmjs.com/package/minimatch) · [auditoría de seguridad](security-audit.md) |
@@ -30,7 +30,7 @@
 - El servidor y `@actual-app/api` se actualizan conjuntamente a 26.12.0. La release añade claves API revocables por presupuesto, presupuestos hasta cinco años, filtros inclusivos «is between», informes trimestrales y etiquetas en móvil, además de correcciones de sincronización, búsqueda y edición. [Notas oficiales](https://actualbudget.org/blog/release-26.12.0/).
 - Actual habilita Enable Banking y Akahu para todos los usuarios en esta release. Personal Budget no activa sincronización bancaria ni configura credenciales de proveedores; la actualización no habilita esas integraciones.
 - La release corrige el escalado de importes en divisas sin decimales (por ejemplo, JPY, KRW y rial). Según las notas oficiales, algunos importes de presupuestos, reglas y programaciones introducidos antes de la corrección pueden requerir volver a introducirse; no se automatiza ninguna modificación de valores existentes.
-- `compose.yaml` conserva 26.10.0 como origen predeterminado para impedir que `docker compose up` omita el control de transición. El servidor y SDK de la aplicación tienen como objetivo 26.12.0.
+- `.env.example` fija la imagen oficial 26.10.0 por digest para instalaciones nuevas. `compose.yaml` conserva el origen heredado 26.10.0 y el mismo volumen para que los entornos existentes no cambien al actualizar Personal Budget. El servidor y SDK de la aplicación tienen como objetivo 26.12.0.
 - Para pasar de 26.10.0 a 26.12.0, utiliza la ruta 26.10.0 → 26.11.0 → 26.12.0 descrita en la [guía de actualización](safe-updates.md).
 
 ## Compatibilidad y avisos de seguridad

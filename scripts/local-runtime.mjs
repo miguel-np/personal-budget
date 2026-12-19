@@ -44,7 +44,11 @@ const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 async function waitFor(url, name, timeoutMs = 30_000) {
   const deadline = Date.now() + timeoutMs;
   while (!stopping && Date.now() < deadline) {
-    try { if ((await fetch(url, { signal: AbortSignal.timeout(1_000) })).ok) return; } catch { /* transient startup error */ }
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(1_000), redirect: 'error' });
+      if (response.ok || (process.env.APP_ACCESS_TOKEN && response.status === 401 &&
+          response.headers.get('www-authenticate')?.startsWith('Basic realm="Personal Budget"'))) return;
+    } catch { /* transient startup error */ }
     await wait(300);
   }
   throw new Error(name + ' no respondió a tiempo. Ejecuta npm run doctor para diagnosticar la instalación.');

@@ -4,6 +4,7 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   resolve: {
     alias: [
+      { find: '@personal-budget/app-config/local-access', replacement: fileURLToPath(new URL('./packages/app-config/src/local-access.ts', import.meta.url)) },
       { find: '@personal-budget/app-config', replacement: fileURLToPath(new URL('./packages/app-config/src/index.ts', import.meta.url)) },
       { find: '@personal-budget/finance-core', replacement: fileURLToPath(new URL('./packages/finance-core/src/index.ts', import.meta.url)) },
       { find: '@personal-budget/statement-import', replacement: fileURLToPath(new URL('./packages/statement-import/src/index.ts', import.meta.url)) },

@@ -102,12 +102,14 @@ export class RequestAdmissionController {
 }
 
 import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { acceptsLocalCredential, localAccessChallenge } from '@personal-budget/app-config/local-access';
 import { validateRequestBoundary } from './request-boundary.js';
 
 export interface RequestAdmissionOptions {
   readonly maxInFlight: number;
   readonly allowedOrigins: readonly string[];
   readonly port: number;
+  readonly localAccessToken?: string;
   readonly environment: 'development' | 'test' | 'production';
 }
 
@@ -123,6 +125,7 @@ export function registerRequestAdmissionHooks(
   }
 
   const admission = new RequestAdmissionController(options.maxInFlight);
+  const acceptsCredential = options.localAccessToken && acceptsLocalCredential(options.localAccessToken);
   const leases = new WeakMap<FastifyRequest, AdmissionLease>();
   const release = (request: FastifyRequest): void => {
     const lease = leases.get(request);
@@ -153,7 +156,17 @@ export function registerRequestAdmissionHooks(
     }
 
     const pathname = request.url.split('?', 1)[0];
-    if (pathname === '/health' || pathname === '/ready' || pathname === '/api/v1/setup' ||
+    if (pathname === '/health') return;
+    if (acceptsCredential) {
+      reply.header('cache-control', 'no-store');
+      if (!acceptsCredential(request.headers.authorization)) {
+        return reply.code(401).header('www-authenticate', localAccessChallenge).send({
+          error: { code: 'AUTH_REQUIRED', message: 'Introduce la credencial de acceso a Personal Budget.' },
+        });
+      }
+    }
+
+    if (pathname === '/ready' || pathname === '/api/v1/setup' ||
         pathname === '/api/v1/budgets' || pathname === '/api/v1/budgets/active') return;
 
     const abort = new AbortController();

@@ -37,7 +37,7 @@ Abre http://127.0.0.1:4173. El runtime compila, inicia API y web y coordina el c
 
 ## Acceso opcional con Tailscale Serve
 
-Tailscale Serve puede publicar la web compilada por HTTPS dentro de tu tailnet, manteniendo Vite y la API en loopback. Configura MagicDNS y HTTPS en Tailscale y, en `.env`, establece el origin exacto del dispositivo, por ejemplo `APP_MAGICDNS_ORIGIN=https://dispositivo.tailnet.ts.net` (sin barra final). Reinicia Personal Budget. En el mismo entorno de red donde escucha la web, comprueba primero `tailscale serve status` y que no vas a sobrescribir una publicación existente; después configura Serve:
+Tailscale Serve puede publicar la web compilada por HTTPS dentro de tu tailnet, manteniendo Vite y la API en loopback. Configura MagicDNS y HTTPS en Tailscale y, en `.env`, establece el origin exacto del dispositivo, por ejemplo `APP_MAGICDNS_ORIGIN=https://dispositivo.tailnet.ts.net` (sin barra final). Configura `APP_ACCESS_TOKEN` como se indica abajo y reinicia Personal Budget. En el mismo entorno de red donde escucha la web, comprueba primero `tailscale serve status` y que no vas a sobrescribir una publicación existente; después configura Serve:
 
 ```bash
 tailscale serve --bg 4173
@@ -48,9 +48,13 @@ Accede mediante el origin configurado. El navegador usa ese mismo origin para la
 
 El ejemplo utiliza HTTPS en el puerto 443. Si se usa otro puerto, debe coincidir en el origin y en la opción `--https` de Serve.
 
-**Riesgo de `APP_MAGICDNS_ORIGIN`:** activarlo elimina el aislamiento de "solo este equipo": el origin configurado pasa a ser un Host/Origin válido, y la API no tiene autenticación ni rate limiting global. Actívalo solo con ACLs de tailnet restrictivas, sin dispositivos compartidos, y déjalo vacío cuando no uses Serve.
+Genera la credencial para `APP_ACCESS_TOKEN` con `openssl rand -hex 32`. El navegador pedirá el usuario `budget` y la credencial como contraseña. Limita la publicación con las ACL de la tailnet y conserva la credencial con los mismos permisos que las claves de Actual. Para revocar el acceso, cambia la credencial y reinicia web y API. Retira la publicación Serve cuando dejes de usarla.
 
-**La aplicación no autentica usuarios:** cualquier dispositivo o usuario autorizado a acceder a ese servicio mediante Tailscale puede leer y modificar los datos. Limita el acceso con las políticas de la tailnet, verifica el estado de Serve y desactívalo cuando no lo necesites. Las cabeceras Host/Origin no sustituyen esa autorización y un proceso local también puede llamar a la API. Para retirar la publicación, consulta la configuración de Serve y elimina solo el servicio correspondiente.
+## Autenticación en un equipo compartido
+
+Configura `APP_ACCESS_TOKEN` también cuando otros usuarios del equipo puedan alcanzar los puertos de loopback. Restringe `.env`, los datos y las copias a la cuenta que ejecuta Personal Budget. Comparte la credencial únicamente con quien pueda leer y editar todo el presupuesto. La aplicación usa una credencial única por instalación.
+
+En HTTP, usa la credencial solo en loopback. Para automatizaciones y el cliente de MCP local, configura la misma variable en el entorno privado del proceso y envía la cabecera `Authorization: Bearer …` en solicitudes a la API. El servidor MCP añade la cabecera a sus llamadas locales automáticamente si recibe esa variable. `/health` sigue accesible sin credenciales para supervisar el proceso. `/ready` requiere credenciales cuando la protección está activa.
 
 ## Desarrollo
 
