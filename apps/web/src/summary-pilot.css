@@ -220,3 +220,12 @@
     overflow-wrap: anywhere;
   }
 }
+
+.summary-lead-empty {
+  display: grid;
+  justify-items: start;
+  gap: .5rem;
+  margin-block: .9rem;
+}
+
+.summary-lead-empty p { margin: 0; }
