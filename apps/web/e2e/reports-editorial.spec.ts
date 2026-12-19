@@ -45,6 +45,36 @@ test('different analysis currencies are shown separately without a misleading di
   await expect(comparison.getByText('Diferencia:', { exact: true })).toHaveCount(0);
 });
 
+test('a spending change smaller than the displayed precision does not read as zero', async ({ page, request }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const reportUrl = '/reports?startDate=2026-11-01&endDate=2026-11-30';
+  const response = await request.get(fixture + '/api/v1/reports/summary?startDate=2026-11-01&endDate=2026-11-30');
+  expect(response.ok()).toBe(true);
+  const { data } = await response.json();
+  let expense = 10001;
+  await page.route('**/api/v1/reports/summary?*', (route) => {
+    const dates = new URL(route.request().url()).searchParams;
+    const from = dates.get('startDate');
+    const amount = from === '2026-11-01' ? expense : 10000;
+    return route.fulfill({ json: { data: { ...data, startDate: from, endDate: dates.get('endDate'), currency: 'EUR',
+      incomeMinor: 20000, savingsMinor: 20000 - amount, expenseMinor: amount,
+      transactionCount: 2, unconvertedTransactionCount: 0 } } });
+  });
+  for (const [amount, conclusion, difference] of [
+    [10001, 'Aumentó menos del 0,1 %', /[+]0,01\s*€/u],
+    [9999, 'Disminuyó menos del 0,1 %', /-0,01\s*€/u],
+    [10000, 'No cambió', /^0,00\s*€$/u],
+    [10100, 'Aumentó un 1 %', /[+]1,00\s*€/u],
+  ] as const) {
+    expense = amount;
+    await page.goto(reportUrl);
+    const comparison = page.locator('.report-comparison');
+    await expect(comparison.getByText('Gasto frente al periodo anterior: ' + conclusion + '.', { exact: true })).toBeVisible();
+    const differenceValue = comparison.locator('.comparison-row').filter({ hasText: 'Gastos' }).locator('dd').last().locator('strong');
+    await expect(differenceValue).toHaveText(difference);
+  }
+});
+
 function worksheet(archive: Buffer, name: string): string {
   let offset = 0;
   while (archive.readUInt32LE(offset) === 0x04034b50) {
