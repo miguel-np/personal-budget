@@ -45,6 +45,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - El catálogo interno calcula gastos, diferencias y ahorro hipotético sobre resúmenes locales.
 
 ### Cambiado
+- Los informes CSV, Excel e imprimibles distinguen los importes sin datos del cero registrado.
 - Revisión conserva el foco donde lo hayas llevado mientras termina de actualizarse el historial.
 - Objetivos conserva el borrador al volver al formulario y pide permiso antes de perder cambios al abrir otro.
 - Ajustes distingue un presupuesto activo sin comprobar de una lista vacía y permite volver a consultar sin perder el foco.

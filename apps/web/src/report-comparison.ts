@@ -37,7 +37,7 @@ function coverageNote(state: PeriodCoverage, count: number, excluded: number | u
   }
 }
 
-export function hasReportedAmounts(summary: Coverage): boolean {
+export function hasReportedAmounts(summary: Pick<Coverage, 'transactionCount' | 'unconvertedTransactionCount'>): boolean {
   return summary.transactionCount !== 0 && summary.transactionCount !== summary.unconvertedTransactionCount;
 }
 
@@ -106,13 +106,18 @@ interface ReportMetricSummary {
 export function reportMetrics(current: ReportMetricSummary, previous: ReportMetricSummary): readonly {
   label: string; current: number | null; previous: number | null; unit: 'amount' | 'percent' | 'count';
 }[] {
+  const currentKnown = hasReportedAmounts(current);
+  const previousKnown = hasReportedAmounts(previous);
+  const amount = (label: string, actual: number, prior: number) => ({
+    label, current: currentKnown ? actual : null, previous: previousKnown ? prior : null, unit: 'amount' as const,
+  });
   return [
-    { label: 'Ingresos', current: current.incomeMinor, previous: previous.incomeMinor, unit: 'amount' },
-    { label: 'Gastos', current: current.expenseMinor, previous: previous.expenseMinor, unit: 'amount' },
-    { label: 'Ahorro neto', current: current.savingsMinor, previous: previous.savingsMinor, unit: 'amount' },
+    amount('Ingresos', current.incomeMinor, previous.incomeMinor),
+    amount('Gastos', current.expenseMinor, previous.expenseMinor),
+    amount('Ahorro neto', current.savingsMinor, previous.savingsMinor),
     { label: 'Tasa de ahorro', current: current.savingsRatePercent, previous: previous.savingsRatePercent, unit: 'percent' },
-    { label: 'Gasto sin categoría', current: current.uncategorizedOutflowMinor, previous: previous.uncategorizedOutflowMinor, unit: 'amount' },
-    { label: 'Ingreso sin categoría', current: current.unclassifiedInflowMinor, previous: previous.unclassifiedInflowMinor, unit: 'amount' },
+    amount('Gasto sin categoría', current.uncategorizedOutflowMinor, previous.uncategorizedOutflowMinor),
+    amount('Ingreso sin categoría', current.unclassifiedInflowMinor, previous.unclassifiedInflowMinor),
     { label: 'Movimientos del periodo', current: current.transactionCount, previous: previous.transactionCount, unit: 'count' },
     { label: 'Movimientos sin conversión', current: current.unconvertedTransactionCount ?? null, previous: previous.unconvertedTransactionCount ?? null, unit: 'count' },
     { label: 'Traspasos excluidos', current: current.excludedTransferCount, previous: previous.excludedTransferCount, unit: 'count' },
