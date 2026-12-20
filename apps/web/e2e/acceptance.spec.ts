@@ -103,7 +103,7 @@ test('movement search, pagination and section navigation preserve filters', asyn
 
 test('CSV import requires preview and explicit confirmation; errors preserve entered data', async ({ page, request }) => {
   await page.goto('/movements');
-  await page.getByRole('button', { name: 'Importar CSV' }).click();
+  await page.getByRole('button', { name: /^Importar un/ }).click();
   await page.getByLabel('Archivo CSV').setInputFiles({
     name: 'extracto-sintetico.csv', mimeType: 'text/csv',
     buffer: Buffer.from('date;description;amount\n2026-10-12;Movimiento sintético de prueba;12,50\n'),
@@ -131,7 +131,7 @@ test('CSV import requires preview and explicit confirmation; errors preserve ent
 
 test('OFX import parses locally, previews normalized records and commits only after confirmation', async ({ page, request }) => {
   await page.goto('/movements');
-  await page.getByRole('button', { name: /Importar CSV/ }).click();
+  await page.getByRole('button', { name: /^Importar un/ }).click();
   await page.getByLabel('Archivo CSV u OFX').setInputFiles({
     name: 'extracto-sintetico.ofx',
     mimeType: 'application/x-ofx',
@@ -174,7 +174,7 @@ test('OFX import parses locally, previews normalized records and commits only af
 
 test('OFX currency mismatch disables preview and never calls the import API', async ({ page, request }) => {
   await page.goto('/movements');
-  await page.getByRole('button', { name: /Importar CSV/ }).click();
+  await page.getByRole('button', { name: /^Importar un/ }).click();
   await page.getByLabel('Archivo CSV u OFX').setInputFiles({
     name: 'extracto-sintetico.ofx',
     mimeType: 'application/x-ofx',

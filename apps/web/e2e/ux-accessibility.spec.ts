@@ -31,7 +31,7 @@ test('financial form groups are named and import mapping stays read-only before 
   await expect(page.getByRole('group', { name: 'Datos del movimiento' })).toBeVisible();
   await page.getByRole('button', { name: 'Cancelar', exact: true }).click();
 
-  await page.getByRole('button', { name: 'Importar CSV / OFX' }).click();
+  await page.getByRole('button', { name: 'Importar un extracto' }).click();
   await expect(page.getByRole('group', { name: 'Archivo, cuenta y formato' })).toBeVisible();
   await page.getByLabel('Archivo CSV u OFX').setInputFiles({
     name: 'movimientos-sinteticos.csv',

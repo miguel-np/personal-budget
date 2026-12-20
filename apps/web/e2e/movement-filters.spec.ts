@@ -94,7 +94,7 @@ test('opening and closing more filters does not discard an open entry draft', as
   await page.setViewportSize({ width: 320, height: 667 });
   await page.goto('/movements');
   const panel = page.getByRole('region', { name: 'Transacciones' });
-  const register = panel.getByRole('button', { name: 'Registrar movimiento' });
+  const register = panel.getByRole('button', { name: 'Añadir un movimiento' });
   await register.press('Enter');
   const draft = panel.getByRole('textbox', { name: 'Concepto', exact: true });
   await draft.fill('Compra anotada sin guardar');

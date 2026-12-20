@@ -59,7 +59,7 @@ test('Movimientos keeps keyboard focus and replaces results only after the curre
     expect(Math.abs(await inputTop() - initialTop)).toBeLessThanOrEqual(1);
     await expect(result).toHaveCount(0);
     await expect(section.getByText(/\d+ resultados/)).toHaveCount(0);
-    await expect(section.getByRole('button', { name: 'Importar CSV' })).toHaveCount(0);
+    await expect(section.getByRole('button', { name: 'Importar un extracto' })).toHaveCount(0);
 
     // Page keyboard events do not refocus a remounted input for each key.
     const final = page.waitForRequest((entry) => {
