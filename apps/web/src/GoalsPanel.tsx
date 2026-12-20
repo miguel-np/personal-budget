@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, type RefObject, type SetStateAction } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, type RefObject, type SetStateAction } from 'react';
 import { confirmDeleteAllPlanning, confirmGoalDeletion, confirmCommitmentDeletion, type ConfirmFunction } from './goals-confirmations.js';
 import { GoalCard } from './GoalCard.js';
 import { GoalsAgenda } from './GoalsAgenda.js';
@@ -134,7 +134,7 @@ function GoalsList({ goals, shownGoals, filter, onFilter, busy, editGoal, toggle
   filter: 'all' | PlanningStatus;
   onFilter: (value: 'all' | PlanningStatus) => void;
   busy: boolean;
-  editGoal: (goal: Goal) => void;
+  editGoal: (goal: Goal, trigger: HTMLButtonElement) => void;
   toggleGoal: (goal: Goal) => void;
   deleteGoal: (goal: Goal) => void;
 }) {
@@ -155,7 +155,7 @@ function GoalsList({ goals, shownGoals, filter, onFilter, busy, editGoal, toggle
       </p> : null}
       <div className="goals-cards-grid">
         {shownGoals.map((goal) => (
-          <GoalCard key={goal.id} goal={goal} busy={busy} onEdit={() => editGoal(goal)}
+          <GoalCard key={goal.id} goal={goal} busy={busy} onEdit={(trigger) => editGoal(goal, trigger)}
             onToggle={() => toggleGoal(goal)} onDelete={() => deleteGoal(goal)} />
         ))}
       </div>
@@ -258,6 +258,22 @@ function goalAgendaLoad(data: PlanningData | undefined, query: PlanningQuery, lo
 }
 
 
+function draftForGoal(goal: Goal): GoalDraft {
+  return {
+    name: goal.name,
+    targetAmount: inputAmount(goal.targetAmountMinor),
+    initialAmount: inputAmount(goal.initialAmountMinor),
+    monthlyContribution: inputAmount(goal.monthlyContributionMinor),
+    targetDate: goal.targetDate,
+    monthlyIncome: inputAmount(goal.monthlyIncomeMinor),
+    monthlyExpense: inputAmount(goal.monthlyExpenseMinor),
+  };
+}
+
+function goalDraftChanged(draft: GoalDraft, baseline: GoalDraft): boolean {
+  return (Object.keys(baseline) as (keyof GoalDraft)[]).some((key) => draft[key] !== baseline[key]);
+}
+
 export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunction; scopeRevision: number }) {
   const [result, setResult] = useState<{ data: PlanningData; revision: number } | null>(null);
   const data = result?.data;
@@ -272,12 +288,19 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
   const [errorTarget, setErrorTarget] = useState<'page' | 'goal' | 'commitment'>('page');
   const [notice, setNotice] = useState('');
   const [goalDraft, setGoalDraft] = useState<GoalDraft>(emptyGoalDraft);
+  const goalBaseline = useRef(goalDraft);
+  const goalDiscardPending = useRef(false);
+  const goalTransitionVersion = useRef(0);
   const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
   const [commitmentDraft, setCommitmentDraft] = useState<CommitmentDraft>(emptyCommitmentDraft);
   const [editingCommitmentId, setEditingCommitmentId] = useState<string | null>(null);
   const [goalFilter, setGoalFilter] = useState<'all' | PlanningStatus>('all');
   const goalEditor = useRef<HTMLDetailsElement>(null);
   const commitmentEditor = useRef<HTMLDetailsElement>(null);
+
+  useLayoutEffect(() => {
+    goalTransitionVersion.current += 1;
+  }, [mutationBlocked, scopeRevision]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -342,6 +365,7 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
 
   async function saveGoal(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+    if (goalDiscardPending.current) return;
     try {
       const body = {
         name: goalDraft.name.trim(),
@@ -355,8 +379,7 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
       const saved = await runMutation(editingGoalId ? '/api/v1/planning/goals/' + editingGoalId : '/api/v1/planning/goals',
         editingGoalId ? 'PUT' : 'POST', body, editingGoalId ? 'Objetivo actualizado y recalculado con el ámbito actual.' : 'Objetivo guardado localmente.', 'goal');
       if (!saved) return;
-      setGoalDraft(emptyGoalDraft());
-      setEditingGoalId(null);
+      replaceGoalDraft();
       closeEditor(goalEditor.current, 'goals-list-heading');
     } catch (caught) {
       setErrorTarget('goal');
@@ -387,19 +410,45 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
     }
   }
 
-  function editGoal(goal: Goal): void {
-    setEditingGoalId(goal.id);
-    setGoalDraft({
-      name: goal.name,
-      targetAmount: inputAmount(goal.targetAmountMinor),
-      initialAmount: inputAmount(goal.initialAmountMinor),
-      monthlyContribution: inputAmount(goal.monthlyContributionMinor),
-      targetDate: goal.targetDate,
-      monthlyIncome: inputAmount(goal.monthlyIncomeMinor),
-      monthlyExpense: inputAmount(goal.monthlyExpenseMinor),
-    });
-    setError(''); setNotice('');
-    showEditor(goalEditor.current);
+  function replaceGoalDraft(draft = emptyGoalDraft(), id: string | null = null): void {
+    goalBaseline.current = draft;
+    setGoalDraft(draft);
+    setEditingGoalId(id);
+  }
+
+  async function openGoal(goal: Goal | null, trigger: HTMLButtonElement): Promise<void> {
+    const editor = goalEditor.current;
+    if (!editor || mutationBlocked || goalDiscardPending.current) return;
+    const id = goal?.id ?? null;
+    if (id === editingGoalId) {
+      showEditor(editor);
+      return;
+    }
+    const version = goalTransitionVersion.current;
+    const dirty = goalDraftChanged(goalDraft, goalBaseline.current);
+    if (dirty) {
+      goalDiscardPending.current = true;
+      trigger.focus();
+      try {
+        const accepted = await confirm('¿Descartar los cambios del objetivo?',
+          'Se perderán solo los cambios sin guardar de este formulario.', 'Descartar cambios');
+        if (!accepted || !editor.isConnected || version !== goalTransitionVersion.current) return;
+      } finally {
+        goalDiscardPending.current = false;
+      }
+    }
+    replaceGoalDraft(goal ? draftForGoal(goal) : emptyGoalDraft(), id);
+    setError('');
+    if (goal) setNotice('');
+    if (!dirty) {
+      showEditor(editor);
+      return;
+    }
+    // The shared dialog restores its opener first, including on confirmation.
+    window.setTimeout(() => {
+      if (editor.isConnected && version === goalTransitionVersion.current &&
+          (document.activeElement === trigger || document.activeElement === document.body)) showEditor(editor);
+    }, 0);
   }
 
   function editCommitment(commitment: Commitment): void {
@@ -417,8 +466,7 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
   }
 
   function cancelGoal(): void {
-    setEditingGoalId(null);
-    setGoalDraft(emptyGoalDraft());
+    replaceGoalDraft();
     setError('');
     closeEditor(goalEditor.current, 'goals-list-heading');
   }
@@ -448,7 +496,7 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
     if (!accepted) return;
     const deleted = await runMutation('/api/v1/planning/reset', 'POST', { confirmation: 'DELETE_PLANNING_DATA' }, 'Planificación local eliminada.');
     if (!deleted) return;
-    setEditingGoalId(null); setGoalDraft(emptyGoalDraft());
+    replaceGoalDraft();
     setEditingCommitmentId(null); setCommitmentDraft(emptyCommitmentDraft());
   }
 
@@ -463,10 +511,8 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
       </div>
 
       {data ? <nav className="goals-jump" aria-label="En esta sección">
-        <button className="button primary" type="button" disabled={mutationBlocked} onClick={() => {
-          if (editingGoalId) { setEditingGoalId(null); setGoalDraft(emptyGoalDraft()); setError(''); }
-          showEditor(goalEditor.current);
-        }}>Nuevo objetivo</button>
+        <button className="button primary" type="button" disabled={mutationBlocked}
+          onClick={(event) => { void openGoal(null, event.currentTarget); }}>Nuevo objetivo</button>
         <a href="#commitment-list-heading" onClick={() => document.getElementById('commitment-list-heading')?.focus()}>Compromisos</a>
         <a href="#agenda-heading" onClick={() => document.getElementById('agenda-heading')?.focus()}>Agenda</a>
       </nav> : null}
@@ -484,7 +530,7 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
           {data.warnings.length ? <ul className="warning-list goals-warning-list">{[...new Set(data.warnings)].map((warning) => <li key={warning}>{warning}</li>)}</ul> : null}
 
           <GoalsList goals={data.goals} shownGoals={shownGoals} filter={goalFilter} onFilter={setGoalFilter}
-            busy={mutationBlocked} editGoal={editGoal} toggleGoal={toggleGoal} deleteGoal={deleteGoal}
+            busy={mutationBlocked} editGoal={(goal, trigger) => { void openGoal(goal, trigger); }} toggleGoal={toggleGoal} deleteGoal={deleteGoal}
             scenarioUnavailable={scenarioUnavailable} />
 
           <GoalEditor editor={goalEditor} draft={goalDraft} setDraft={setGoalDraft} editing={Boolean(editingGoalId)}

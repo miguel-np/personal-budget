@@ -131,7 +131,7 @@ function GoalProjectionDetails({ goal, projection }: { goal: Goal; projection: G
 export function GoalCard({ goal, busy, onEdit, onToggle, onDelete }: {
   goal: Goal;
   busy: boolean;
-  onEdit: () => void;
+  onEdit: (trigger: HTMLButtonElement) => void;
   onToggle: () => void;
   onDelete: () => void;
 }) {
@@ -169,7 +169,7 @@ export function GoalCard({ goal, busy, onEdit, onToggle, onDelete }: {
       ) : <p className="section-footnote">No se genera una proyección: {goal.planningWarnings.join(' ') || 'el objetivo está en pausa o falta un ámbito válido.'}</p>}
       {(!goal.scopeMatches || !goal.currencyMatches) ? <p className="form-alert error" role="alert">El contexto guardado no coincide con la configuración actual. Edita el objetivo para revisar los importes y confirmar el contexto nuevo. No se convierte el importe automáticamente.</p> : null}
       <div className="button-row goal-actions">
-        <button className="button secondary" type="button" disabled={busy} onClick={onEdit}>Editar</button>
+        <button className="button secondary" type="button" disabled={busy} onClick={(event) => onEdit(event.currentTarget)}>Editar</button>
         <button className="button secondary" type="button" disabled={busy} onClick={onToggle}>{goal.status === 'active' ? 'Pausar' : 'Reanudar'}</button>
         <button className="button danger" type="button" disabled={busy} onClick={onDelete}>Eliminar</button>
       </div>

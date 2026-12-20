@@ -98,7 +98,7 @@ La fecha de referencia elige una semana o un mes, no programa tareas. El periodo
 
 ## Objetivos
 
-El listado y el filtro de estado preceden al formulario. Las dos barras se distinguen por etiqueta y tratamiento visual: ahorro inicial registrado y progreso estimado para la fecha objetivo. El saldo futuro no se presenta como dinero ya ahorrado. Editar abre el formulario correspondiente y sitúa el foco en el primer campo. El cálculo de otro escenario no modifica la meta guardada. Lista y calendario comparten origen y divisa por elemento; la agenda no mezcla datos de distintos meses y el calendario se desplaza dentro de su región en pantallas estrechas.
+El listado y el filtro de estado preceden al formulario. Las dos barras se distinguen por etiqueta y tratamiento visual: ahorro inicial registrado y progreso estimado para la fecha objetivo. El saldo futuro no se presenta como dinero ya ahorrado. Editar abre el formulario correspondiente y sitúa el foco en el primer campo. Volver al mismo formulario conserva el borrador; para abrir otro objetivo o uno nuevo con cambios sin guardar, se pide confirmación. El cálculo de otro escenario no modifica la meta guardada. Lista y calendario comparten origen y divisa por elemento; la agenda no mezcla datos de distintos meses y el calendario se desplaza dentro de su región en pantallas estrechas.
 
 ## Asistente
 
