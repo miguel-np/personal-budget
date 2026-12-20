@@ -38,6 +38,7 @@ test('reuses local diagnosis and only simulates the explicitly selected flexible
   await page.goto('/assistant');
   const panel = page.getByRole('region', { name: 'Revisar margen del presupuesto' });
   await page.getByText('Ir a una tarea o consulta', { exact: true }).press('Enter');
+  await page.getByText('Planificar mi dinero', { exact: true }).press('Enter');
   await page.getByRole('link', { name: 'Revisar presupuesto', exact: true }).press('Enter');
   await expect(panel.getByRole('heading', { name: 'Revisar margen del presupuesto' })).toBeFocused();
   expect(calls).toHaveLength(0);

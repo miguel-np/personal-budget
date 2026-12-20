@@ -1,22 +1,26 @@
 import { useEffect, type MouseEvent } from 'react';
 
-const taskGroups = [
-  { label: 'Tareas sin IA', links: [
-    ['Comparar gasto', 'assistant-spending-heading'],
-    ['Revisar el mes', 'assistant-review-task-heading'],
-    ['Revisar cargos', 'assistant-recurring-heading'],
-    ['Revisar presupuesto', 'assistant-budget-heading'],
-    ['Revisar objetivo', 'assistant-goal-heading'],
-    ['Planificar deudas', 'assistant-debt-heading'],
-    ['Explorar ingresos extra', 'assistant-extra-income-heading'],
-  ] },
-  { label: 'Consultas opcionales', links: [
-    ['Consulta al asistente', 'assistant-consultation'],
-    ['Buscar fuentes públicas', 'web-research-heading'],
-  ] },
-] as const;
+type TaskLink = readonly [label: string, id: string];
 
-const targetIds = new Set<string>(taskGroups.flatMap(group => group.links.map(([, id]) => id)));
+const everydayTasks = [
+  ['Comparar mis gastos', 'assistant-spending-heading'],
+  ['Revisar el mes', 'assistant-review-task-heading'],
+  ['Encontrar cargos que se repiten', 'assistant-recurring-heading'],
+] as const satisfies readonly TaskLink[];
+
+const planningTasks = [
+  ['Revisar presupuesto', 'assistant-budget-heading'],
+  ['Revisar objetivo', 'assistant-goal-heading'],
+  ['Planificar deudas', 'assistant-debt-heading'],
+  ['Explorar ingresos extra', 'assistant-extra-income-heading'],
+] as const satisfies readonly TaskLink[];
+
+const optionalConsultations = [
+  ['Hacer una pregunta', 'assistant-consultation'],
+  ['Buscar fuentes públicas', 'web-research-heading'],
+] as const satisfies readonly TaskLink[];
+
+const targetIds = new Set<string>([...everydayTasks, ...planningTasks, ...optionalConsultations].map(([, id]) => id));
 
 function focusTarget(id: string) {
   const target = document.getElementById(id);
@@ -29,6 +33,12 @@ function followTask(event: MouseEvent<HTMLAnchorElement>, id: string) {
   focusTarget(id);
 }
 
+function TaskLinks({ links }: { readonly links: readonly TaskLink[] }) {
+  return <ul>{links.map(([label, id]) => <li key={id}>
+    <a href={'#' + id} onClick={(event) => followTask(event, id)}>{label}</a>
+  </li>)}</ul>;
+}
+
 export function AssistantTaskIndex() {
   useEffect(() => {
     const id = window.location.hash.slice(1);
@@ -39,12 +49,19 @@ export function AssistantTaskIndex() {
   return <details className="assistant-task-index">
     <summary>Ir a una tarea o consulta</summary>
     <nav className="assistant-jump" aria-label="En el asistente">
-      {taskGroups.map(group => <div key={group.label}>
-        <p>{group.label}</p>
-        <ul>{group.links.map(([label, id]) => <li key={id}>
-          <a href={'#' + id} onClick={event => followTask(event, id)}>{label}</a>
-        </li>)}</ul>
-      </div>)}
+      <div>
+        <p>Estas tareas no envían tus datos fuera del equipo.</p>
+        <TaskLinks links={everydayTasks} />
+      </div>
+      <details className="assistant-task-group">
+        <summary>Planificar mi dinero</summary>
+        <TaskLinks links={planningTasks} />
+      </details>
+      <details className="assistant-task-group">
+        <summary>Preguntar o buscar información</summary>
+        <p>Si usas un servicio externo, podrás revisar qué se enviará antes de decidir.</p>
+        <TaskLinks links={optionalConsultations} />
+      </details>
     </nav>
   </details>;
 }

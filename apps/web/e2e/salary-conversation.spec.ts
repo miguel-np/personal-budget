@@ -134,6 +134,7 @@ test('the income task opens the salary guide without generating or saving anythi
   });
   await page.goto('/assistant');
   await page.getByText('Ir a una tarea o consulta', { exact: true }).press('Enter');
+  await page.getByText('Planificar mi dinero', { exact: true }).press('Enter');
   await page.getByRole('link', { name: 'Explorar ingresos extra', exact: true }).press('Enter');
   const task = page.getByRole('region', { name: 'Explorar ingresos extra' });
   const link = task.getByRole('link', { name: 'preparar una conversación salarial', exact: true });
