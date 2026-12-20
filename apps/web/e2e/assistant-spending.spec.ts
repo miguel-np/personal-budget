@@ -44,7 +44,7 @@ test('compares the same elapsed days without a model and opens the matching loca
   await page.goto('/assistant');
   const guide = page.getByRole('region', { name: '¿En qué cambió mi gasto?' });
   await page.getByText('Ir a una tarea o consulta', { exact: true }).press('Enter');
-  await page.getByRole('link', { name: 'Comparar gasto', exact: true }).click();
+  await page.getByRole('link', { name: 'Comparar mis gastos', exact: true }).click();
   await expect(guide.getByRole('heading', { name: '¿En qué cambió mi gasto?' })).toBeFocused();
   await expect(guide.getByText('hasta el 12.')).toBeVisible();
   await guide.getByRole('button', { name: 'Comparar gasto' }).press('Enter');

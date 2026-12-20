@@ -115,7 +115,7 @@ En **Patrimonio y documentos**, registra activos, pasivos, valoraciones y justif
 
 ### 9. Asistente e integraciones opcionales
 
-La comparación de gasto está al inicio. Usa **Ir a una tarea o consulta** para llegar a las demás tareas sin IA, preparar una consulta a un modelo o buscar fuentes públicas. Los accesos no inician cálculos ni envían consultas.
+La comparación de gasto está al inicio. En **Ir a una tarea o consulta** tienes también la revisión del mes y los cargos que se repiten. Abre **Planificar mi dinero** para ver presupuesto, ahorro, deudas e ingresos extra, o **Preguntar o buscar información** para llegar a las consultas. Estos accesos no inician cálculos ni envían datos.
 
 En **Revisar objetivo**, el selector muestra objetivos activos con una estimación para las cuentas y la divisa actuales. Usa **Revisar todos los objetivos** para ir a la lista completa. Elige un objetivo y abre **Comparar otro escenario** para probar una aportación distinta en ese mismo objetivo. Abrir el enlace no calcula ni guarda cambios. Si el objetivo ya no está disponible para las cuentas o la divisa actuales, volverás a la lista de objetivos.
 

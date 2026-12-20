@@ -59,7 +59,7 @@ Puedes elegir un modelo local distinto para cada tarea con `OLLAMA_PLANNING_MODE
 
 ## Proveedores compatibles con Chat Completions
 
-En el archivo local `.env`, sustituye los identificadores de modelo por los que ofrece tu cuenta e introduce cada clave en su variable. Reinicia la aplicación y abre **Asistente → Consulta al asistente**. Selecciona proveedor y modelo, revisa el destino y el texto y confirma el envío de una pregunta pública. Para comprobar un modelo sin exponer datos reales puedes preguntar «¿Qué significa TAE?».
+En el archivo local `.env`, sustituye los identificadores de modelo por los que ofrece tu cuenta e introduce cada clave en su variable. Reinicia la aplicación y abre **Asistente → Ir a una tarea o consulta → Preguntar o buscar información → Hacer una pregunta**. Selecciona proveedor y modelo, revisa el destino y el texto y confirma el envío de una pregunta pública. Para comprobar un modelo sin exponer datos reales puedes preguntar «¿Qué significa TAE?».
 
 ```dotenv
 AI_COMPATIBLE_PROVIDERS='[{"id":"custom-groq","endpoint":"https://api.groq.com/openai/v1/chat/completions","models":[{"id":"modelo-groq"}]},{"id":"custom-gemini","endpoint":"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions","models":[{"id":"modelo-gemini"}]}]'

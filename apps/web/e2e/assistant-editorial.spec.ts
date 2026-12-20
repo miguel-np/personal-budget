@@ -103,6 +103,7 @@ test('changing fiscal context resets the one-use external search consent', async
   } }));
   await page.goto('/assistant');
   await page.getByText('Ir a una tarea o consulta', { exact: true }).press('Enter');
+  await page.getByText('Preguntar o buscar información', { exact: true }).press('Enter');
   await page.getByRole('link', { name: 'Buscar fuentes públicas' }).click();
   await expect(page.getByRole('heading', { name: 'Buscar y contrastar fuentes' })).toBeFocused();
   await page.getByLabel('Tipo de investigación').selectOption('tax');
@@ -220,8 +221,8 @@ for (const state of ['empty', 'unconverted', 'partial', 'observed-zero'] as cons
   });
 }
 
-test('keeps the first comparison above the fold and all nine tasks keyboard reachable', async ({ page }) => {
-  await page.setViewportSize({ width: 320, height: 850 });
+test('keeps the first comparison above the fold and reveals optional tasks on demand', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 667 });
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   const actions: string[] = [];
   page.on('request', request => {
@@ -239,21 +240,32 @@ test('keeps the first comparison above the fold and all nine tasks keyboard reac
   await expect.poll(() => summary.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
   await summary.press('Enter');
   await expect(summary).toBeFocused();
-  await expect(nav.getByRole('link')).toHaveCount(9);
+  await expect(nav.getByRole('link')).toHaveCount(3);
+  await expect(nav.getByText('Estas tareas no envían tus datos fuera del equipo.')).toBeVisible();
+  const externalNotice = nav.getByText('Si usas un servicio externo, podrás revisar qué se enviará antes de decidir.');
+  await expect(externalNotice).toBeHidden();
+  const planning = nav.getByText('Planificar mi dinero', { exact: true });
+  const questions = nav.getByText('Preguntar o buscar información', { exact: true });
+  for (const toggle of [planning, questions]) {
+    const size = await toggle.boundingBox();
+    expect(size?.width).toBeGreaterThanOrEqual(44);
+    expect(size?.height).toBeGreaterThanOrEqual(44);
+  }
   await page.keyboard.press('Tab');
-  await expect(nav.getByRole('link', { name: 'Comparar gasto' })).toBeFocused();
+  await expect(nav.getByRole('link', { name: 'Comparar mis gastos' })).toBeFocused();
   const destinations = [
-    ['Comparar gasto', 'assistant-spending-heading'],
-    ['Revisar el mes', 'assistant-review-task-heading'],
-    ['Revisar cargos', 'assistant-recurring-heading'],
-    ['Revisar presupuesto', 'assistant-budget-heading'],
-    ['Revisar objetivo', 'assistant-goal-heading'],
-    ['Planificar deudas', 'assistant-debt-heading'],
-    ['Explorar ingresos extra', 'assistant-extra-income-heading'],
-    ['Consulta al asistente', 'assistant-consultation'],
-    ['Buscar fuentes públicas', 'web-research-heading'],
+    ['Comparar mis gastos', 'assistant-spending-heading', null],
+    ['Revisar el mes', 'assistant-review-task-heading', null],
+    ['Encontrar cargos que se repiten', 'assistant-recurring-heading', null],
+    ['Revisar presupuesto', 'assistant-budget-heading', planning],
+    ['Revisar objetivo', 'assistant-goal-heading', planning],
+    ['Planificar deudas', 'assistant-debt-heading', planning],
+    ['Explorar ingresos extra', 'assistant-extra-income-heading', planning],
+    ['Hacer una pregunta', 'assistant-consultation', questions],
+    ['Buscar fuentes públicas', 'web-research-heading', questions],
   ] as const;
-  for (const [label, id] of destinations) {
+  for (const [label, id, group] of destinations) {
+    if (group && !await group.evaluate((element) => (element.parentElement as HTMLDetailsElement).open)) await group.press('Enter');
     const link = nav.getByRole('link', { name: label, exact: true });
     await expect(link).toHaveAttribute('href', '#' + id);
     await expect.poll(() => link.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
@@ -262,9 +274,16 @@ test('keeps the first comparison above the fold and all nine tasks keyboard reac
     await expect(target).toBeFocused();
     await expect(target).toBeInViewport({ ratio: 0.99 });
   }
+  await expect(externalNotice).toBeVisible();
   await summary.press('Space');
   await expect(summary).toBeFocused();
   await expect(nav).toHaveCount(0);
+  await summary.press('Enter');
+  await expect(nav.getByRole('link')).toHaveCount(9);
+  await expect(nav.getByRole('link', { name: 'Buscar fuentes públicas' })).toBeVisible();
+  await questions.press('Enter');
+  await expect(externalNotice).toBeHidden();
+  await expect(nav.getByRole('link')).toHaveCount(7);
 
   for (const [, id] of destinations) {
     await page.goto('about:blank');

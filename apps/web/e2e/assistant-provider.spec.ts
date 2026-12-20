@@ -477,6 +477,7 @@ for (const { localStatus, configured, missing } of [
       await expect(setup).toContainText('Puedes seguir usando las tareas sin IA.');
       await expect(composer.getByRole('link', { name: 'Revisar el estado de los servicios' })).toHaveAttribute('href', '/settings#settings-services');
       await page.getByText('Ir a una tarea o consulta', { exact: true }).press('Enter');
+      await page.getByText('Planificar mi dinero', { exact: true }).press('Enter');
       await expect(page.getByRole('link', { name: 'Revisar objetivo', exact: true })).toBeVisible();
       await composer.getByRole('checkbox', { name: 'Solo local para esta consulta' }).press('Space');
       await expect(composer.getByRole('status').filter({ hasText: 'No hay un proveedor local habilitado y configurado.' })).toBeVisible();

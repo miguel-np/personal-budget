@@ -39,6 +39,7 @@ test('reviews a compatible goal without changing it and separates registered fro
   await page.goto('/assistant');
   const panel = page.getByRole('region', { name: 'Revisar un objetivo de ahorro' });
   await page.getByText('Ir a una tarea o consulta', { exact: true }).press('Enter');
+  await page.getByText('Planificar mi dinero', { exact: true }).press('Enter');
   await page.getByRole('link', { name: 'Revisar objetivo', exact: true }).press('Enter');
   await expect(panel.getByRole('heading', { name: 'Revisar un objetivo de ahorro' })).toBeFocused();
   expect(calls).toEqual([]);
@@ -142,6 +143,7 @@ test('shows only an estimated contribution limited by cash, not the final amount
   await page.goto('/assistant');
   const panel = page.getByRole('region', { name: 'Revisar un objetivo de ahorro' });
   await page.getByText('Ir a una tarea o consulta', { exact: true }).press('Enter');
+  await page.getByText('Planificar mi dinero', { exact: true }).press('Enter');
   await page.getByRole('link', { name: 'Revisar objetivo', exact: true }).press('Enter');
   await panel.getByRole('button', { name: 'Consultar objetivos' }).press('Enter');
   const select = panel.getByRole('combobox', { name: 'Objetivo a revisar' });
