@@ -10,6 +10,7 @@ import type {
   SetupMetadata, SetupScope,
 } from './setup-contracts.js';
 import { historyPeriod } from './setup-contracts.js';
+import type { SummaryEmptyScope } from './summary-response.js';
 
 interface LocalBudgetOption {
   readonly key: string;
@@ -62,6 +63,7 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
   const [budgetSelectionRequired, setBudgetSelectionRequired] = useState(false);
   const [budgetSelectionBusy, setBudgetSelectionBusy] = useState(false);
   const [budgetSelectionError, setBudgetSelectionError] = useState('');
+  const [firstSummary, setFirstSummary] = useState<SummaryEmptyScope | null>(null);
 
   const reviewMode = window.location.pathname.replace(/\/+$/, '') === '/setup';
   const showWizard = boot !== null && (boot.appPreferences.setupCompleted === false || reviewMode);
@@ -150,6 +152,7 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
 
   async function completeSetup(historyMonths: HistoryMonths): Promise<void> {
     if (!boot) throw new Error('La configuración local todavía no está disponible.');
+    const firstCompletion = !boot.appPreferences.setupCompleted;
     const appPreferences = await writeApi<SetupAppPreferences>('/api/v1/preferences/app', {
       ...boot.appPreferences,
       setupCompleted: true,
@@ -158,7 +161,19 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
     const period = historyPeriod(historyMonths);
     const query = new URLSearchParams(period);
     setBoot((current) => current ? { ...current, appPreferences } : current);
-    window.location.assign('/?' + query.toString());
+    const summaryUrl = '/?' + query.toString();
+    if (firstCompletion && appPreferences.setupCompleted) {
+      // Mount Resumen with the configured dates, without persisting the welcome or marking its URL.
+      window.history.replaceState(null, '', summaryUrl);
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      setFirstSummary({
+        mode: boot.accountScope.mode,
+        accounts: boot.accounts.filter((account) => !account.closed &&
+          (boot.accountScope.mode === 'all' || boot.accountScope.accountIds.includes(account.id))).map(({ id }) => ({ id })),
+      });
+    } else {
+      window.location.assign(summaryUrl);
+    }
   }
 
   if (loading) return <LoadingState />;
@@ -213,7 +228,7 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
       </main>
     );
   }
-  if (!boot) return <App confirm={confirm} />;
+  if (!boot) return <App confirm={confirm} firstSummary={null} />;
 
   return showWizard ? (
     <main className="app-shell setup-shell" id="main-content">
@@ -229,5 +244,5 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
         onClose={() => window.location.assign('/settings')}
       />
     </main>
-  ) : <App confirm={confirm} />;
+  ) : <App confirm={confirm} firstSummary={firstSummary} />;
 }

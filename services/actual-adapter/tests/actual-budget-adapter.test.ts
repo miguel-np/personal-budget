@@ -28,7 +28,7 @@ describe('ActualBudgetAdapter', () => {
   it('returns read-only active-budget metadata without exposing provider identifiers', async () => {
     const api = createApi({
       getBudgets: vi.fn(async () => [
-        { name: 'Presupuesto sintético', cloudFileId: 'budget-uuid', groupId: 'local-group', id: 'local-id' },
+        { name: 'Presupuesto sintético', cloudFileId: 'local-file', groupId: 'budget-uuid', id: 'local-id' },
         { name: 'Presupuesto remoto', cloudFileId: 'remote-id', groupId: 'remote-group', state: 'remote' },
       ]),
       getPreferences: vi.fn(async () => ({ defaultCurrencyCode: 'eur' })),
@@ -55,7 +55,7 @@ describe('ActualBudgetAdapter', () => {
   it('enumerates only local budgets without requiring an active budget id', async () => {
     const api = createApi({
       getBudgets: vi.fn(async () => [
-        { name: 'Presupuesto local', cloudFileId: 'local-sync-id', id: 'device-local-id' },
+        { name: 'Presupuesto local', cloudFileId: 'local-file-id', groupId: 'local-sync-id', id: 'device-local-id' },
         { name: 'Presupuesto remoto', cloudFileId: 'remote-sync-id', state: 'remote' },
         { name: 'Entrada local sin ID', cloudFileId: 'local-without-id' },
         { name: 'Entrada local sin identidad', name2: 'ignored' } as never,
@@ -63,7 +63,7 @@ describe('ActualBudgetAdapter', () => {
     });
     const adapter = new ActualBudgetAdapter({ serverURL: 'http://127.0.0.1:5006', dataDir: resolve(tmpdir(), 'personal-budget-unselected-tests') }, api);
     await expect(adapter.listLocalBudgets()).resolves.toEqual([
-      { cloudFileId: 'local-sync-id', name: 'Presupuesto local' },
+      { cloudFileId: 'local-file-id', syncId: 'local-sync-id', name: 'Presupuesto local' },
     ]);
     expect(api.downloadBudget).not.toHaveBeenCalled();
     expect(api.sync).not.toHaveBeenCalled();
@@ -73,8 +73,8 @@ describe('ActualBudgetAdapter', () => {
   it('reports ambiguous active-budget metadata as unavailable instead of guessing', async () => {
     const api = createApi({
       getBudgets: vi.fn(async () => [
-        { name: 'Primero', cloudFileId: 'budget-uuid' },
-        { name: 'Segundo', cloudFileId: 'budget-uuid' },
+        { name: 'Primero', cloudFileId: 'file-1', groupId: 'budget-uuid' },
+        { name: 'Segundo', cloudFileId: 'file-2', groupId: 'budget-uuid' },
       ]),
     });
     const adapter = new ActualBudgetAdapter(config, api);

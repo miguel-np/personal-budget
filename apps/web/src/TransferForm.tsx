@@ -156,7 +156,7 @@ export function TransferForm({ open, openAccounts, currency, command, onImported
   const tooFew = openAccounts.length < 2;
   return (
     <form className="tool-panel" onSubmit={preview}>
-      <div className="panel-heading"><div><p className="eyebrow">TRANSFERENCIA VINCULADA</p><h4>Entre cuentas de Actual Budget</h4></div><span className="muted-label">Importe en moneda de las cuentas</span></div>
+      <div className="panel-heading"><h4>Traspaso entre cuentas</h4><span className="muted-label">Importe en moneda de las cuentas</span></div>
       {tooFew ? <FormAlert error>Necesitas al menos dos cuentas abiertas dentro del ámbito global para registrar una transferencia.</FormAlert> : null}
       <div className="manual-form-grid">
         <label className="field-label">Cuenta de origen<select value={sourceId} onChange={(event) => { const nextSource = event.currentTarget.value; setSourceId(nextSource); setDestinationId(destinationFor(openAccounts, nextSource)); clearFeedback(); }} required><option value="">Selecciona origen…</option>{accountOptions(openAccounts)}</select></label>
@@ -165,7 +165,7 @@ export function TransferForm({ open, openAccounts, currency, command, onImported
         <label className="field-label">Importe positivo ({transferCurrency})<input type="text" inputMode="decimal" autoComplete="off" placeholder="Por ejemplo, 125,00" value={amount} onChange={(event) => { setAmount(event.currentTarget.value); clearFeedback(); }} required /></label>
         <label className="field-label">Notas (opcional)<input type="text" maxLength={2000} value={notes} onChange={(event) => { setNotes(event.currentTarget.value); clearFeedback(); }} /></label>
       </div>
-      <p className="tool-hint">El importe se introduce en la divisa nativa del origen ({transferCurrency}); se descuenta del origen y Actual crea la contrapartida vinculada en el destino a través del beneficiario de transferencia oficial. Solo se admiten dos cuentas abiertas del ámbito activo, de la misma divisa y ambas dentro o ambas fuera de presupuesto. No se guarda nada hasta confirmar.</p>
+      <p className="tool-hint">Solo anota la salida y la entrada en Actual Budget; no mueve dinero en tu banco. Elige dos cuentas abiertas de la misma moneda, ambas en el presupuesto o ambas fuera. No se guarda nada hasta confirmar.</p>
       <div className="tool-actions">
         <button className="button primary" type="submit" disabled={busy || tooFew}>{busy ? 'Comprobando…' : 'Previsualizar transferencia'}</button>
         {canConfirm(result)

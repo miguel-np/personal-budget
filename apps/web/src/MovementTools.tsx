@@ -76,11 +76,11 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
   return (
     <section className="movement-tools" aria-label="Registro e importación de movimientos">
       <div className="movement-tools-header">
-        <h3>Añadir al registro</h3>
+        <h3>Registro de movimientos</h3>
         <div className="tool-actions">
-          <button className="button primary" type="button" aria-expanded={manualOpen} onClick={toggleManual}><MovementActionIcon kind="add" />{manualOpen ? 'Cerrar formulario' : 'Registrar movimiento'}</button>
-          <button className="button secondary" type="button" disabled={openAccounts.length < 2} aria-expanded={transferOpen} onClick={toggleTransfer}><MovementActionIcon kind="transfer" />{transferOpen ? 'Cerrar transferencia' : 'Registrar transferencia'}</button>
-          <button className="button secondary" type="button" aria-expanded={csvOpen} onClick={toggleImport}><MovementActionIcon kind="import" />{csvOpen ? 'Cerrar importación' : 'Importar CSV / OFX'}</button>
+          <button className="button primary" type="button" aria-expanded={manualOpen} onClick={toggleManual}><MovementActionIcon kind="add" /><span>{manualOpen ? 'Cerrar formulario' : 'Añadir un movimiento'}</span></button>
+          <button className="button secondary" type="button" disabled={openAccounts.length < 2} aria-expanded={transferOpen} onClick={toggleTransfer}><MovementActionIcon kind="transfer" /><span>{transferOpen ? 'Cerrar traspaso' : 'Registrar un traspaso'}</span></button>
+          <button className="button secondary" type="button" aria-expanded={csvOpen} onClick={toggleImport}><MovementActionIcon kind="import" /><span>{csvOpen ? 'Cerrar importación' : 'Importar un extracto'}</span></button>
         </div>
       </div>
       <ManualMovementForm open={manualOpen} kind={manualKind} openAccounts={openAccounts} categories={categories} command={manualCommand} onImported={onImported} />

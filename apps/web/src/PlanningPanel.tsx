@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { FeedbackMessage } from './AsyncStates.js';
 import { formatMoney as sharedFormatMoney } from './finance-format.js';
 import { PlanningConversationPanel } from './PlanningConversationPanel.js';
-import { CashFlowPanel } from './CashFlowPanel.js';
+import { CashFlowPanel, type CashFlowAccountContext } from './CashFlowPanel.js';
 import { BudgetImprovementPanel } from './BudgetImprovementPanel.js';
 import { DebtPlannerPanel } from './DebtPlannerPanel.js';
 import { IncomeScenarioPanel } from './IncomeScenarioPanel.js';
@@ -84,7 +84,7 @@ async function jsonResponse<T>(response: Response): Promise<ApiPayload<T>> {
   return payload;
 }
 
-export function PlanningPanel({ currency }: { currency: string }) {
+export function PlanningPanel({ currency, accountContext }: { currency: string; accountContext: CashFlowAccountContext }) {
   const [categories, setCategories] = useState<readonly Category[]>([]);
   const [accounts, setAccounts] = useState<readonly Account[]>([]);
   const [candidates, setCandidates] = useState<readonly RecurringCandidate[]>([]);
@@ -253,7 +253,7 @@ export function PlanningPanel({ currency }: { currency: string }) {
         <SalaryGuideJumpLink />
         <a href="#planning-suggestions">Sugerencias</a>
       </nav>
-      <CashFlowPanel currency={currency} />
+      <CashFlowPanel currency={currency} accountContext={accountContext} />
       {loadError ? <FeedbackMessage tone="error" title="Sugerencias no disponibles">{loadError}</FeedbackMessage> : null}
       <PlanningConversationPanel currency={currency} />
       <BudgetImprovementPanel currency={currency} />

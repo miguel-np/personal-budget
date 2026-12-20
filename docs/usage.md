@@ -23,6 +23,8 @@ Lee la cobertura observada y sus limitaciones antes de interpretar los totales. 
 
 Puedes volver a abrir el asistente desde **Configuración → Revisar configuración inicial**. Completarlo o revisarlo solo guarda preferencias locales; no modifica tus movimientos ni los envía a servicios de IA.
 
+En móvil, abre **Todas las secciones** para encontrar los enlaces agrupados por lo que quieres hacer: ver cómo vas, buscar y revisar, o preparar lo que viene. El Asistente y Configuración quedan en **Asistente y ajustes**. También puedes deslizar la barra horizontal de accesos rápidos.
+
 ### 1. Resumen: entiende el periodo
 
 El balance muestra la diferencia entre ingresos y gastos registrados de las cuentas y fechas seleccionadas, no un saldo bancario. Si la fecha actual está dentro del intervalo, se indica **Periodo en curso**. Cuando faltan conversiones, los importes son parciales y la tasa de ahorro, si aparece, usa solo las cifras incluidas.
@@ -43,7 +45,7 @@ Una selección vacía representa cero cuentas. Si una cuenta seleccionada deja d
 
 ### 3. Movimientos: consulta y registra operaciones
 
-Utiliza los filtros de periodo, cuenta y categoría para localizar operaciones. Antes de crear o editar un movimiento, comprueba la cuenta, fecha, importe, divisa, categoría y tipo.
+Usa **Buscar** para localizar un movimiento. Abre **Más filtros** para limitar la lista por cuenta, categoría o movimientos sin categoría. **Quitar filtros de esta lista** conserva el texto de búsqueda y el periodo. Para cambiar qué cuentas se usan también en otras pantallas, elige **Elegir qué cuentas se analizan**. Antes de crear o editar un movimiento, comprueba la cuenta, fecha, importe, divisa, categoría y tipo.
 
 Las operaciones que escriben en Actual requieren una acción explícita. Para importaciones CSV/OFX:
 1. Exporta el fichero desde la web de tu banco; no entregues credenciales bancarias a Personal Budget.
@@ -115,7 +117,7 @@ En **Patrimonio y documentos**, registra activos, pasivos, valoraciones y justif
 
 ### 9. Asistente e integraciones opcionales
 
-La comparación de gasto está al inicio. Usa **Ir a una tarea o consulta** para llegar a las demás tareas sin IA, preparar una consulta a un modelo o buscar fuentes públicas. Los accesos no inician cálculos ni envían consultas.
+La comparación de gasto está al inicio. En **Ir a una tarea o consulta** tienes también la revisión del mes y los cargos que se repiten. Abre **Planificar mi dinero** para ver presupuesto, ahorro, deudas e ingresos extra, o **Preguntar o buscar información** para llegar a las consultas. Estos accesos no inician cálculos ni envían datos.
 
 En **Revisar objetivo**, el selector muestra objetivos activos con una estimación para las cuentas y la divisa actuales. Usa **Revisar todos los objetivos** para ir a la lista completa. Elige un objetivo y abre **Comparar otro escenario** para probar una aportación distinta en ese mismo objetivo. Abrir el enlace no calcula ni guarda cambios. Si el objetivo ya no está disponible para las cuentas o la divisa actuales, volverás a la lista de objetivos.
 

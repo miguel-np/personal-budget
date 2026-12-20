@@ -44,7 +44,7 @@ test('compares the same elapsed days without a model and opens the matching loca
   await page.goto('/assistant');
   const guide = page.getByRole('region', { name: '¿En qué cambió mi gasto?' });
   await page.getByText('Ir a una tarea o consulta', { exact: true }).press('Enter');
-  await page.getByRole('link', { name: 'Comparar gasto', exact: true }).click();
+  await page.getByRole('link', { name: 'Comparar mis gastos', exact: true }).click();
   await expect(guide.getByRole('heading', { name: '¿En qué cambió mi gasto?' })).toBeFocused();
   await expect(guide.getByText('hasta el 12.')).toBeVisible();
   await guide.getByRole('button', { name: 'Comparar gasto' }).press('Enter');
@@ -77,8 +77,17 @@ test('opens category evidence with its period and no inherited filters using the
   page.on('request', (request) => {
     if (new URL(request.url()).pathname.startsWith('/api/') && request.method() !== 'GET') writes.push(request.url());
   });
+  const filterPanel = page.locator('.movement-filter-details');
+  const category = filterPanel.getByRole('combobox', { name: 'Categoría', exact: true });
+  const openFilters = async () => {
+    await expect(filterPanel).toHaveJSProperty('open', false);
+    await filterPanel.locator('summary').press('Enter');
+    await expect(filterPanel).toHaveJSProperty('open', true);
+  };
   await page.goto('/movements');
-  await page.getByRole('combobox', { name: 'Categoría', exact: true }).selectOption('synthetic-restaurants');
+  await openFilters();
+  await category.selectOption('synthetic-restaurants');
+  await expect(category).toHaveValue('synthetic-restaurants');
   await page.getByRole('link', { name: 'Asistente', exact: true }).click();
   const guide = page.getByRole('region', { name: '¿En qué cambió mi gasto?' });
   await guide.getByRole('button', { name: 'Comparar gasto' }).press('Enter');
@@ -101,13 +110,16 @@ test('opens category evidence with its period and no inherited filters using the
   expect(filters.get('categoryId')).toBe('synthetic-food');
   for (const filter of ['accountId', 'search', 'uncategorized', 'transactionId']) expect(filters.has(filter)).toBe(false);
   await expect(page.getByRole('heading', { name: 'Movimientos', level: 1 })).toBeFocused();
-  await expect(page.getByRole('combobox', { name: 'Categoría', exact: true })).toHaveValue('synthetic-food');
+  await openFilters();
+  await expect(category).toHaveValue('synthetic-food');
   await page.reload();
-  await expect(page.getByRole('combobox', { name: 'Categoría', exact: true })).toHaveValue('synthetic-food');
+  await openFilters();
+  await expect(category).toHaveValue('synthetic-food');
   await page.goBack();
   await expect(page).toHaveURL('/assistant');
   await page.goForward();
-  await expect(page.getByRole('combobox', { name: 'Categoría', exact: true })).toHaveValue('synthetic-food');
+  await openFilters();
+  await expect(category).toHaveValue('synthetic-food');
   expect(writes).toEqual([]);
 });
 

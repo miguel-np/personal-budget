@@ -8,7 +8,7 @@ test.beforeEach(async ({ request }) => {
 
 async function loadSingleCsv(page: Page): Promise<void> {
   await page.goto('/movements');
-  await page.getByRole('button', { name: /Importar CSV/ }).click();
+  await page.getByRole('button', { name: 'Importar un extracto' }).click();
   await page.getByLabel('Archivo CSV u OFX').setInputFiles({
     name: 'extracto-sintetico.csv',
     mimeType: 'text/csv',
@@ -21,7 +21,7 @@ async function loadSingleCsv(page: Page): Promise<void> {
 
 test('tab-delimited CSV can be mapped and previewed without writing', async ({ page, request }) => {
   await page.goto('/movements');
-  await page.getByRole('button', { name: /Importar CSV/ }).click();
+  await page.getByRole('button', { name: 'Importar un extracto' }).click();
   await page.getByLabel('Archivo CSV u OFX').setInputFiles({
     name: 'extracto-tab-sintetico.csv',
     mimeType: 'text/csv',
@@ -44,7 +44,7 @@ test('tab-delimited CSV can be mapped and previewed without writing', async ({ p
 test('CSV duplicate and invalid rows require explicit choices before read-only preview', async ({ page, request }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/movements');
-  await page.getByRole('button', { name: /Importar CSV/ }).click();
+  await page.getByRole('button', { name: 'Importar un extracto' }).click();
   await page.getByLabel('Archivo CSV u OFX').setInputFiles({
     name: 'duplicados-sinteticos.csv',
     mimeType: 'text/csv',
@@ -218,7 +218,7 @@ test('a late file read cannot replace a more recently selected statement', async
     });
   });
   await page.goto('/movements');
-  await page.getByRole('button', { name: /Importar CSV/ }).click();
+  await page.getByRole('button', { name: 'Importar un extracto' }).click();
   const file = page.getByLabel('Archivo CSV u OFX');
   await file.setInputFiles({
     name: 'extracto-lento.csv',

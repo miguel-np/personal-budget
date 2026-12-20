@@ -24,6 +24,21 @@
 .cash-flow-controls .button, .cash-flow-scenario .button { margin-block-start: .65rem; }
 .cash-flow-result-header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .35rem 1rem; border-block-end: 1px solid var(--cash-border); padding-block-end: .6rem; }
 .cash-flow-result-header span { font-size: .875rem; color: var(--cash-muted); }
+.cash-flow-upcoming { border-block-end: 1px solid var(--cash-border); min-width: 0; overflow-wrap: anywhere; }
+.cash-flow-upcoming > summary {
+  display: list-item; min-height: var(--target-size); align-content: center;
+  cursor: pointer; color: var(--cash-ink); font-weight: 650;
+}
+.cash-flow-upcoming > summary:hover { text-decoration: underline; text-underline-offset: .2em; }
+.cash-flow-upcoming > summary:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+.cash-flow-upcoming :is(p, ol) { margin: 0; }
+.cash-flow-upcoming p { color: var(--cash-muted); font-size: .875rem; line-height: 1.5; }
+.cash-flow-upcoming ol { padding: 0; list-style: none; }
+.cash-flow-upcoming li { padding-block: var(--space-2); }
+.cash-flow-upcoming li + li { border-block-start: 1px solid var(--cash-border); }
+.cash-flow-upcoming li > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .15rem var(--space-3); }
+.cash-flow-upcoming li strong { min-width: 0; }
+.cash-flow-upcoming li strong + strong { font-variant-numeric: tabular-nums; }
 .cash-flow-lead .stats-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
 .cash-flow-lead .stat-card:first-child, .cash-flow-scenario {
   background: var(--cash-mint);

@@ -1,15 +1,17 @@
 import { useRootTheme } from './use-root-theme.js';
 import { AssistantRoute } from './AssistantRoute.js';
+import { PlanningRoute } from './PlanningRoute.js';
 import { MovementsView } from './MovementsView.js';
 import { SummaryNavigation } from './SummaryNavigation.js';
 import { NAV_ITEMS, pageHeader } from './app-navigation.js';
 import { AccountScopePanel, showEarlyScope } from './AccountScopePanel.js';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { confirmPreferencesReset, type ConfirmFunction } from './settings-confirmations.js';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { CategoryBars } from './CategoryBars.js';
 import { SummaryLead } from './SummaryLead.js';
-import { summaryEmptyScope, summaryValue, type Summary, type SummaryRun } from './summary-response.js';
+import { MonthlyTrendPanel } from './MonthlyTrendPanel.js';
+import { summaryEmptyScope, summaryValue, type Summary, type SummaryEmptyScope, type SummaryRun } from './summary-response.js';
 import './summary-pilot.css';
 import { DashboardSignals } from './DashboardSignals.js';
 import { FinancialDecisionCenter } from './FinancialDecisionCenter.js';
@@ -17,7 +19,7 @@ import { createFindingNavigation } from './finding-navigation.js';
 import { PeriodPanel, type PeriodMode } from './PeriodPanel.js';
 import { createDashboardNavigation } from './small-expense-navigation.js';
 import { focusMovementRoute, movementCategoryFromLocation } from './movement-category-link.js';
-import { formatMoney, setFinanceLocale, urlPeriod as p } from './finance-format.js';
+import { setFinanceLocale, urlPeriod as p } from './finance-format.js';
 import { useReportHistorySync } from './use-report-history-sync.js';
 import type { AppPreferences } from './SettingsCenter.js';
 import type { CurrencyPreferences } from './CurrencySettings.js';
@@ -28,7 +30,6 @@ const BudgetPanel = lazy(() => import('./BudgetPanel.js').then((module) => ({ de
 const FinancialIntelligencePanel = lazy(() => import('./FinancialIntelligencePanel.js').then((module) => ({ default: module.FinancialIntelligencePanel })));
 const GoalsPanel = lazy(() => import('./GoalsPanel.js').then(({ GoalsPanel }) => ({ default: GoalsPanel })));
 const PeriodicReviewPanel = lazy(() => import('./PeriodicReviewPanel.js').then((module) => ({ default: module.PeriodicReviewPanel })));
-const PlanningPanel = lazy(() => import('./PlanningPanel.js').then((module) => ({ default: module.PlanningPanel })));
 const ReportsPanel = lazy(() => import('./ReportsPanel.js').then((module) => ({ default: module.ReportsPanel })));
 const SettingsCenter = lazy(() => import('./SettingsCenter.js').then((module) => ({ default: module.SettingsCenter })));
 const WealthDocumentsPanel = lazy(() => import('./WealthDocumentsPanel.js').then((module) => ({ default: module.WealthDocumentsPanel })));
@@ -110,34 +111,6 @@ class ApiError extends Error {
     this.name = 'ApiError';
   }
 }
-type NavIconName =
-  | 'overview' | 'movements' | 'accounts' | 'patrimony' | 'reports' | 'budgets'
-  | 'planning' | 'intelligence' | 'review' | 'goals' | 'assistant' | 'settings';
-
-const NAV_ICON_MARKS: Record<NavIconName, ReactNode> = {
-  overview: <><rect x="3.5" y="3.5" width="7" height="7" rx="1" /><rect x="13.5" y="3.5" width="7" height="5" rx="1" /><rect x="13.5" y="11.5" width="7" height="9" rx="1" /><rect x="3.5" y="13.5" width="7" height="7" rx="1" /></>,
-  movements: <><path d="M7 4v15m0 0-3-3m3 3 3-3" /><path d="M17 20V5m0 0 3 3m-3-3-3 3" /></>,
-  accounts: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 9h18m-5 5h2" /><path d="M6 5V3h12v2" /></>,
-  patrimony: <><path d="M3 20h18M5 20V9l7-5 7 5v11" /><path d="M9 20v-7h6v7M8 10h.01M16 10h.01" /></>,
-  reports: <><path d="M4 20V4m0 16h17" /><path d="m7 15 4-4 3 2 5-6" /><path d="M16 7h3v3" /></>,
-  budgets: <><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 7h8M8 11h2m4 0h2M8 15h2m4 0h2M8 18h8" /></>,
-  planning: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4m10-4v4M3 10h18" /><path d="M8 14h3m-3 3h6" /></>,
-  intelligence: <><path d="M9 18h6m-5 3h4" /><path d="M8.5 14.5a7 7 0 1 1 7 0c-.9.7-1.5 1.5-1.5 2.5h-4c0-1-.6-1.8-1.5-2.5Z" /><path d="M12 7v4m-2-2h4" /></>,
-  review: <><rect x="5" y="4" width="14" height="17" rx="2" /><path d="M9 4V3h6v1M8 11h3m-3 4h2m3-1 1.5 1.5L18 12" /></>,
-  goals: <><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="4.5" /><path d="m12 12 7-7m-3 0h3v3" /></>,
-  assistant: <><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-6.5A7.5 7.5 0 1 1 20 11.5Z" /><path d="M8 11h.01M12 11h.01M16 11h.01" /></>,
-  settings: <><circle cx="12" cy="12" r="3" /><path d="m19.4 15 .1.1 1 1.7-1.8 1.8-1.7-1-.2-.1a7.6 7.6 0 0 1-1.3.5l-.3.1-.5 2h-2.5l-.5-2-.3-.1a7.6 7.6 0 0 1-1.3-.5l-.2.1-1.7 1-1.8-1.8 1-1.7.1-.2a7.6 7.6 0 0 1-.5-1.3l-.1-.3-2-.5v-2.5l2-.5.1-.3a7.6 7.6 0 0 1 .5-1.3l-.1-.2-1-1.7 1.8-1.8 1.7 1 .2.1a7.6 7.6 0 0 1 1.3-.5l.3-.1.5-2h2.5l.5 2 .3.1a7.6 7.6 0 0 1 1.3.5l.2-.1 1.7-1 1.8 1.8-1 1.7-.1.2a7.6 7.6 0 0 1 .5 1.3l.1.3 2 .5v2.5l-2 .5-.1.3a7.6 7.6 0 0 1-.5 1.3Z" /></>,
-};
-
-function NavigationIcon({ name }: { name: NavIconName }) {
-  return (
-    <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" width="18" height="18"
-      fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-      {NAV_ICON_MARKS[name]}
-    </svg>
-  );
-}
-
 function isoDate(date: Date): string {
   return date.toISOString().slice(0, 10);
 }
@@ -224,7 +197,12 @@ function ErrorNotice({ title, message, onRetry }: { title: string; message: stri
 }
 const APP_SHELL_CLASSES = new Map([['/', 'app-shell summary-shell'], ['/movements', 'app-shell movements-shell']]);
 
-export function App({ confirm }: { confirm: ConfirmFunction }) {
+export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; firstSummary: SummaryEmptyScope | null }) {
+  const [firstSummaryScope, setFirstSummaryScope] = useState(firstSummary);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (firstSummary) titleRef.current?.focus();
+  }, [firstSummary]);
   const [connection, setConnection] = useState<ConnectionState>('checking');
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -287,7 +265,10 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
 
   useReportHistorySync(setRoute, setMode, setCustomStart, setCustomEnd);
 
-  useEffect(() => focusMovementRoute(route, previousRoute), [route]);
+  useEffect(() => {
+    focusMovementRoute(route, previousRoute);
+    if (route !== '/') setFirstSummaryScope(null);
+  }, [route]);
 
   function navigate(event: MouseEvent<HTMLAnchorElement>, href: string): void {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -562,26 +543,11 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
     accountScopeDraft={accountScopeDraft} setAccountScopeDraft={setAccountScopeDraft} accountScopeSaving={accountScopeSaving || preferencesResetting}
     accountScopeSaveError={accountScopeSaveError} accountScopeSaveNotice={accountScopeSaveNotice} saveAccountScope={saveAccountScope} />;
 
-  const navigation = (
-    <nav id="app-navigation" className="nav-list" aria-label="Secciones de la aplicación">
-      {NAV_ITEMS.map((item) => (
-        <a className={'nav-item' + (item.href === route ? ' active' : '')} href={item.href} onClick={(event) => navigate(event, item.href)}
-          aria-current={item.href === route ? 'page' : undefined} key={item.href}>
-          <span className="nav-icon"><NavigationIcon name={item.icon} /></span><span>{item.label}</span>
-        </a>
-      ))}
-    </nav>
-  );
-
   return (
     <div className={APP_SHELL_CLASSES.get(route) ?? 'app-shell'}>
       <a className="skip-link" href="#main-content">Saltar al contenido principal</a>
       <aside className="sidebar" aria-label="Navegación principal">
-        <a className="brand" href="/" onClick={(event) => navigate(event, '/')} aria-label="personal-budget, ir al resumen">
-          <span className="brand-mark" aria-hidden="true">pb</span>
-          <span><strong>personal-budget</strong><small>FINANZAS LOCALES</small></span>
-        </a>
-        <SummaryNavigation key={route}>{navigation}</SummaryNavigation>
+        <SummaryNavigation key={route} route={route} navigate={navigate} />
         <div className="sidebar-footer">
           <span className={'connection-indicator ' + connection} aria-hidden="true" />
           <span><strong>{connection === 'connected' ? 'Conexión local' : connection === 'checking' ? 'Comprobando' : connection === 'unconfigured' ? 'Sin presupuesto' : 'Sin conexión'}</strong>
@@ -592,7 +558,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
       <main id="main-content" className="main-content" tabIndex={-1}>
         <header className="page-header">
           <div>
-            <h1 tabIndex={-1}>{headerTitle}</h1>
+            <h1 ref={titleRef} tabIndex={-1}>{headerTitle}</h1>
             <p className="page-subtitle">{headerSubtitle}</p>
           </div>
           <div className="header-status" role="status"><span className={'status-dot ' + connection} />
@@ -625,6 +591,7 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
                     <SummaryLead summary={summary} currency={currency} locale={appPreferences.locale} mode={mode}
                       scopeLabel={accountScope?.label ?? 'Ámbito pendiente'}
                       emptyScope={summaryEmptyScope(summaryRun, summaryKey, period, accountScope, movementAccounts)}
+                      firstSummaryScope={firstSummaryScope} onDismissWelcome={() => setFirstSummaryScope(null)}
                       onNavigate={navigate} />
                     <FinancialDecisionCenter key={[summary.startDate, summary.endDate, refreshKey].join(':')}
                       startDate={summary.startDate}
@@ -722,10 +689,9 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
             )}
 
             {route === '/assistant' && <AssistantRoute currency={currency} revision={refreshKey} scope={accountScope} />}
-            {route === '/planning' && <>
-              <a className="button secondary planning-scope-link" href="#account-scope-heading">Cambiar cuentas del análisis</a>
-              <Suspense fallback={<LoadingState />}><PlanningPanel currency={currency} /></Suspense>
-            </>}
+            {route === '/planning' && <PlanningRoute currency={currency} accountContext={{
+              scope: accountScope, revision: refreshKey, saving: accountScopeSaving, resetting: preferencesResetting,
+            }} />}
             {route === '/intelligence' && <Suspense fallback={<LoadingState />}><FinancialIntelligencePanel key={period.startDate + ':' + period.endDate} startDate={period.startDate} endDate={period.endDate} refreshKey={refreshKey} onNavigate={openFindingSource} /></Suspense>}
             {route === '/review' && <Suspense fallback={<LoadingState />}><PeriodicReviewPanel key={refreshKey} onNavigate={openFindingSource} /></Suspense>}
             {route === '/goals' && <Suspense fallback={<LoadingState />}><GoalsPanel scopeRevision={refreshKey} confirm={confirm} /></Suspense>}
@@ -757,49 +723,5 @@ export function App({ confirm }: { confirm: ConfirmFunction }) {
         <footer className="app-footer"><span>personal-budget</span><span>Local-first · Sin analítica de terceros</span></footer>
       </main>
     </div>
-  );
-}
-
-function MonthlyTrendPanel({ points, currency, loading, error }: { points: readonly TrendPoint[]; currency: string; loading: boolean; error: string }) {
-  const maxValue = Math.max(1, ...points.flatMap((point) => [
-    Math.max(0, point.summary.incomeMinor),
-    Math.max(0, point.summary.expenseMinor),
-  ]));
-  return (
-    <article className="panel monthly-trend-panel">
-      <div className="panel-heading">
-        <div><p className="eyebrow">HISTÓRICO</p><h3>Tendencia mensual de ingresos, gastos y ahorro</h3></div>
-        <span className="muted-label">{points.length ? points.length + ' meses' : 'Sin datos'}</span>
-      </div>
-      {loading && points.length === 0 ? <LoadingState /> : null}
-      {error ? <p className="form-alert error" role="alert">{error}</p> : null}
-      {!loading && !error && points.length === 0 ? <EmptyState title="Tendencia no disponible" body="No hay meses para comparar en este momento." /> : null}
-      {points.length ? (
-        <div className="trend-table-wrap" role="region" aria-label="Tabla de tendencia mensual; desplázate horizontalmente para ver todas las columnas" tabIndex={0}>
-          <table className="trend-table">
-            <thead><tr><th scope="col">Mes</th><th scope="col">Comparación visual</th><th scope="col">Ingresos</th><th scope="col">Gastos</th><th scope="col">Ahorro neto</th></tr></thead>
-            <tbody>{points.map((point) => {
-              const label = new Intl.DateTimeFormat('es-ES', { month: 'short', year: '2-digit', timeZone: 'UTC' }).format(new Date(point.month + '-01T00:00:00.000Z'));
-              const income = Math.max(0, point.summary.incomeMinor);
-              const expense = Math.max(0, point.summary.expenseMinor);
-              return (
-                <tr key={point.month}>
-                  <td>{label}</td>
-                  <td><div className="trend-bars" role="img" aria-label={point.month + ': ingresos ' + formatMoney(income, currency) + ', gastos ' + formatMoney(expense, currency) + ', ahorro ' + formatMoney(point.summary.savingsMinor, currency)}>
-                    <span className="trend-label">I</span><div className="trend-track"><span className="income" style={{ width: income / maxValue * 100 + '%' }} /></div>
-                    <span className="trend-label">G</span><div className="trend-track"><span className="expense" style={{ width: expense / maxValue * 100 + '%' }} /></div>
-                    <span className="trend-label">A</span><div className="trend-track"><span className={point.summary.savingsMinor < 0 ? 'expense' : 'income'} style={{ width: Math.min(100, Math.abs(point.summary.savingsMinor) / maxValue * 100) + '%' }} /></div>
-                  </div></td>
-                  <td className="trend-number income-text">{formatMoney(point.summary.incomeMinor, currency)}</td>
-                  <td className="trend-number expense-text">{formatMoney(point.summary.expenseMinor, currency)}</td>
-                  <td className={'trend-number ' + (point.summary.savingsMinor < 0 ? 'expense-text' : 'income-text')}>{formatMoney(point.summary.savingsMinor, currency)}</td>
-                </tr>
-              );
-            })}</tbody>
-          </table>
-        </div>
-      ) : null}
-      <p className="section-footnote">Cada barra tiene su valor exacto en la tabla. Los traspasos internos se excluyen del resumen; no se mezclan importes de divisas distintas.</p>
-    </article>
   );
 }

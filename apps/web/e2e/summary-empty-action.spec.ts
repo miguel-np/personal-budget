@@ -46,7 +46,7 @@ test('guides a verified empty period while preserving its account scope', async 
   expect(await action(page).evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
   await action(page).press('Enter');
   await expect(page).toHaveURL('/movements');
-  await expect(page.getByRole('button', { name: 'Importar CSV / OFX' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Importar un extracto' })).toBeVisible();
   expect((await (await request.get(fixture + '/api/v1/preferences/accounts')).json()).data.accountIds).toEqual(accountIds);
   expect(writes).toEqual([]);
 });

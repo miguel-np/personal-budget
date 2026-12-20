@@ -42,6 +42,22 @@ async function getBudget(month: string, signal?: AbortSignal): Promise<BudgetDat
   if (!payload.data) throw new Error('La API no devolvió un presupuesto válido.');
   return payload.data;
 }
+function BudgetMonthPicker({ month, saving, alertWritePending, onChange }: {
+  month: string; saving: boolean; alertWritePending: boolean; onChange: (month: string) => void;
+}) {
+  const disabled = saving || alertWritePending;
+  return <>
+    <div className="budget-month-control">
+      <label className="field-label month-picker">Mes del presupuesto<input type="month" value={month} disabled={disabled}
+        aria-describedby={alertWritePending ? 'budget-alert-write-status' : undefined} onChange={(event) => {
+          const value = event.currentTarget.value;
+          if (!disabled && /^\d{4}-\d{2}$/.test(value)) onChange(value);
+        }} /></label>
+    </div>
+    {alertWritePending ? <p id="budget-alert-write-status" role="status">Espera a que termine el cambio en los avisos antes de elegir otro mes.</p> : null}
+  </>;
+}
+
 export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; onBudgetUpdated: () => void }) {
   const [month, setMonth] = useState(() => monthInLocation(window.location.search) ?? localMonth());
   const [budgetRead, setBudgetRead] = useState<{ data: BudgetData; generation: number } | null>(null);
@@ -59,6 +75,7 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
   const [editingId, setEditingId] = useState('');
   const [allocation, setAllocation] = useState('');
   const [saving, setSaving] = useState(false);
+  const [alertWritePending, setAlertWritePending] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -150,17 +167,14 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
   return (
     <section className="content-section budget-page" aria-labelledby="budget-heading">
       <h2 className="sr-only" id="budget-heading">Presupuestos por categoría</h2>
-      <div className="budget-month-control">
-        <label className="field-label month-picker">Mes del presupuesto<input type="month" value={month} disabled={saving} onChange={(event) => {
-          if (!/^\d{4}-\d{2}$/.test(event.currentTarget.value)) return;
-          setEditingId('');
-          setAllocationError('');
-          setMonth(event.currentTarget.value);
-          setReloadKey((value) => value + 1);
-          setNotice('');
-          setError('');
-        }} /></label>
-      </div>
+      <BudgetMonthPicker month={month} saving={saving} alertWritePending={alertWritePending} onChange={(value) => {
+        setEditingId('');
+        setAllocationError('');
+        setMonth(value);
+        setReloadKey((key) => key + 1);
+        setNotice('');
+        setError('');
+      }} />
       {loading ? <LoadingState message="Consultando el presupuesto de Actual Budget…" compact /> : null}
       {error ? <FeedbackMessage tone="error" title="No se ha podido consultar el presupuesto"
         action={<button className="button secondary" type="button" onClick={() => setReloadKey((value) => value + 1)}>Reintentar</button>}>{error}</FeedbackMessage> : null}
@@ -196,7 +210,7 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
           </div>
         </>
       ) : null}
-      <BudgetAlertsPanel month={month} currency={currency} onCategoryLink={showCategory} />
+      <BudgetAlertsPanel key={month} month={month} currency={currency} onCategoryLink={showCategory} onWritePending={setAlertWritePending} />
     </section>
   );
 }

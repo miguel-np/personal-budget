@@ -30,11 +30,12 @@ for (const [width, colorScheme] of [[320, 'dark'], [390, 'light']] as const) {
       const nav = page.getByRole('navigation', navigation);
       const links = nav.getByRole('link');
       await expect(links).toHaveCount(12);
-      await expect(page.getByRole('button', { name: 'Todas las secciones' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Todas las secciones' })).toHaveAttribute('aria-expanded', 'false');
       await expect(nav.getByRole('link', { name: 'Revisión financiera' })).toHaveAttribute('aria-current', 'page');
       const originalHeight = (await nav.boundingBox())!.height;
       await page.keyboard.press('Tab'); // Skip link
       await page.keyboard.press('Tab'); // Brand
+      await page.keyboard.press('Tab'); // All sections
       for (let index = 0; index < 12; index++) {
         await page.keyboard.press('Tab');
         const link = links.nth(index);
@@ -54,6 +55,104 @@ for (const [width, colorScheme] of [[320, 'dark'], [390, 'light']] as const) {
       await page.keyboard.press('Enter');
       await expect(page).toHaveURL(/\/settings$/u);
       await expect(page.getByRole('heading', { level: 1, name: 'Configuración' })).toBeFocused();
+      expect(blocked).toEqual([]);
+    });
+
+    test('one disclosure reveals all links, honors modified clicks and closes without losing focus', async ({ page, baseURL }) => {
+      const blocked = await allowOnlyLocalReads(page, baseURL);
+      await page.goto('/review');
+      const nav = page.getByRole('navigation', navigation);
+      const toggle = page.getByRole('button', { name: 'Todas las secciones' });
+      const open = page.getByRole('button', { name: 'Cerrar menú' });
+      const links = nav.getByRole('link');
+      const brand = page.getByRole('link', { name: 'personal-budget, ir al resumen' });
+      const selected = nav.getByRole('link', { name: 'Revisión financiera' });
+      const before = await nav.evaluate(element => element.scrollLeft);
+      const [brandArea, toggleArea] = await Promise.all([brand.boundingBox(), toggle.boundingBox()]);
+      expect(toggleArea!.width).toBeGreaterThanOrEqual(44);
+      expect(toggleArea!.height).toBeGreaterThanOrEqual(44);
+      expect(toggleArea!.x).toBeGreaterThanOrEqual(brandArea!.x + brandArea!.width);
+      expect(toggleArea!.y).toBeLessThan(brandArea!.y + brandArea!.height);
+      await toggle.press('Enter');
+      await expect(open).toBeFocused();
+      await expect(open).toHaveAttribute('aria-controls', 'app-navigation');
+      await expect(open).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.getByRole('navigation', navigation)).toHaveCount(1);
+      expect(await nav.evaluate(element => element.scrollWidth)).toBe(await nav.evaluate(element => element.clientWidth));
+      await expect(links).toHaveCount(12);
+      await expect(selected).toHaveAttribute('aria-current', 'page');
+      await page.keyboard.press('Tab');
+      await expect(links.first()).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(toggle).toBeFocused();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(await nav.evaluate(element => element.scrollLeft)).toBe(before);
+
+      await toggle.tap();
+      const config = nav.getByRole('link', { name: 'Configuración' });
+      const opened = page.context().waitForEvent('page');
+      await config.click({ modifiers: ['Control'] });
+      const newTab = await opened;
+      await newTab.waitForURL(/\/settings$/u);
+      await newTab.close();
+      await expect(page).toHaveURL(/\/review$/u);
+      await expect(open).toHaveAttribute('aria-expanded', 'true');
+      await config.tap();
+      await expect(page).toHaveURL(/\/settings$/u);
+      await expect(page.getByRole('heading', { level: 1, name: 'Configuración' })).toBeFocused();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await page.goBack();
+      await expect(page).toHaveURL(/\/review$/u);
+      await expect(selected).toHaveAttribute('aria-current', 'page');
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(blocked).toEqual([]);
+    });
+
+    test('the open menu groups each link by task in reading and keyboard order', async ({ page, baseURL }) => {
+      const blocked = await allowOnlyLocalReads(page, baseURL);
+      await page.goto('/review');
+      const nav = page.getByRole('navigation', navigation);
+      const toggle = page.getByRole('button', { name: 'Todas las secciones' });
+      await toggle.press('Enter');
+      const groups = [
+        ['Ver cómo voy', ['/', '/accounts', '/patrimony', '/reports']],
+        ['Buscar y revisar', ['/movements', '/intelligence', '/review']],
+        ['Preparar lo que viene', ['/budgets', '/planning', '/goals']],
+        ['Asistente y ajustes', ['/assistant', '/settings']],
+      ] as const;
+      await expect(nav.getByRole('group')).toHaveCount(groups.length);
+      expect(await nav.getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('href'))))
+        .toEqual(groups.flatMap(([, paths]) => [...paths]));
+      for (const [label, paths] of groups) {
+        const group = nav.getByRole('group', { name: label });
+        await expect(group.getByRole('heading', { name: label })).toBeVisible();
+        const links = group.getByRole('link');
+        await expect(links).toHaveCount(paths.length);
+        for (const [index, path] of paths.entries()) {
+          await page.keyboard.press('Tab');
+          const link = links.nth(index);
+          await expect(link).toHaveAttribute('href', path);
+          await expect(link).toBeFocused();
+          const box = (await link.boundingBox())!;
+          expect(box.width).toBeGreaterThanOrEqual(44);
+          expect(box.height).toBeGreaterThanOrEqual(44);
+          expect(box.x).toBeGreaterThanOrEqual(0);
+          expect(box.x + box.width).toBeLessThanOrEqual(width);
+          await expect(link).toHaveCSS('outline-width', '3px');
+        }
+      }
+      await nav.evaluate(element => {
+        for (const text of element.querySelectorAll<HTMLElement>('.nav-group-label, .nav-item > span:last-child')) {
+          text.style.fontSize = parseFloat(getComputedStyle(text).fontSize) * 2 + 'px';
+        }
+      });
+      expect(await nav.evaluate(element => element.scrollWidth)).toBe(await nav.evaluate(element => element.clientWidth));
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await nav.locator('a[aria-current="page"]').press('Enter');
+      await expect(toggle).toBeFocused();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await expect(nav.getByRole('group')).toHaveCount(0);
+      await expect(page).toHaveURL(/\/review$/u);
       expect(blocked).toEqual([]);
     });
 
@@ -100,6 +199,7 @@ test('desktop keeps its external focus ring and all twelve links', async ({ page
   await page.goto('/review');
   const nav = page.getByRole('navigation', navigation);
   await expect(nav.getByRole('link')).toHaveCount(12);
+  await expect(page.getByRole('button', { name: 'Todas las secciones' })).toHaveCount(0);
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
@@ -107,4 +207,30 @@ test('desktop keeps its external focus ring and all twelve links', async ({ page
   await expect(first).toBeFocused();
   await expect(first).toHaveCSS('outline-offset', '3px');
   expect(await nav.evaluate(element => element.scrollWidth)).toBe(await nav.evaluate(element => element.clientWidth));
+});
+
+
+test('resize to desktop preserves a focused menu destination without stealing outside focus', async ({ page, baseURL }) => {
+  const blocked = await allowOnlyLocalReads(page, baseURL);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/accounts');
+  const nav = page.getByRole('navigation', navigation);
+  const toggle = page.getByRole('button', { name: 'Todas las secciones' });
+  await toggle.press('Enter');
+  const goals = nav.getByRole('link', { name: 'Objetivos' });
+  await goals.focus();
+  await page.setViewportSize({ width: 1340, height: 900 });
+  await expect(nav.getByRole('group')).toHaveCount(0);
+  await expect(goals).toBeFocused();
+  expect(await nav.getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('href'))))
+    .toEqual(['/', '/movements', '/accounts', '/patrimony', '/reports', '/budgets', '/planning', '/intelligence',
+      '/review', '/goals', '/assistant', '/settings']);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await toggle.press('Enter');
+  const title = page.getByRole('heading', { level: 1 });
+  await title.focus();
+  await page.setViewportSize({ width: 1340, height: 900 });
+  await expect(nav.getByRole('group')).toHaveCount(0);
+  await expect(title).toBeFocused();
+  expect(blocked).toEqual([]);
 });

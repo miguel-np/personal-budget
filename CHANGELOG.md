@@ -12,6 +12,8 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Fastify 5.12.10 incorpora el [parche preventivo de seguridad](https://github.com/fastify/fastify/security/advisories/GHSA-7qrp-hgc9-5878), sin habilitar HTTP/2.
 
 ### Añadido
+- La proyección de saldo muestra, si están disponibles, los primeros cobros y pagos del cálculo sin mezclarlos con simulaciones.
+- Al terminar la configuración inicial, Resumen orienta hacia el siguiente paso sin abrir un recorrido obligatorio.
 - El historial de Revisión permite preparar una semana o un mes sin volver a elegir la fecha. Solo se recalcula al confirmarlo, con los datos y las cuentas incluidos en ese momento.
 - La previsualización de extractos muestra el periodo de todas las filas preparadas y, en OFX con una única divisa verificable, sus cargos, abonos y neto antes de confirmar.
 - El análisis híbrido permite descargar los cálculos locales completos en CSV, con el ámbito general pero sin nombres ni identificadores de cuentas ni el plan.
@@ -43,6 +45,14 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - El catálogo interno calcula gastos, diferencias y ahorro hipotético sobre resúmenes locales.
 
 ### Cambiado
+- Los avisos de Presupuestos permanecen ligados al mes consultado aunque las respuestas se retrasen.
+- Presupuestos destaca el dinero pendiente de asignar y lo distingue de la diferencia entre lo asignado y lo gastado.
+- Movimientos destaca «Añadir un movimiento» y distingue registrar un traspaso de importar un extracto.
+- En móvil, «Todas las secciones» agrupa los enlaces por lo que quieres hacer, sin añadir pasos.
+- Movimientos muestra primero la búsqueda; «Más filtros» indica cuántos filtros de la lista están activos y permite quitarlos sin cambiar el periodo ni las cuentas del análisis.
+- El selector del Asistente pone primero las tareas del día a día y permite desplegar aparte la planificación y las consultas.
+- En móvil, «Todas las secciones» abre la navegación completa desde cualquier pantalla sin quitar la barra de accesos rápidos.
+- En Movimientos, los controles para cambiar categorías aparecen al seleccionar gastos de la página. La exportación sigue disponible por separado.
 - En la configuración inicial, puedes reintentar la consulta de cobertura sin cambiar el periodo ni las cuentas.
 - La configuración inicial permite guardar la divisa del análisis sin modificar la divisa del presupuesto de Actual.
 - Informes distingue una variación de gasto inferior a la precisión mostrada de un gasto que no cambió.
@@ -77,6 +87,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- La configuración y el cambio de presupuesto usan el identificador de sincronización de Actual para abrir el presupuesto seleccionado.
 - Presupuestos identifica los importes de la última consulta cuando guarda una asignación pero aún no puede confirmar las cifras actualizadas.
 - Pequeños gastos muestra el umbral por cargo con la precisión de cada divisa, incluidos el yen y el dinar kuwaití.
 - Movimientos ya no atribuye la divisa de análisis a importes cuyo origen es desconocido, tampoco al revisar una edición.

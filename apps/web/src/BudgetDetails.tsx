@@ -13,17 +13,27 @@ export interface BudgetTotals {
 }
 
 export function BudgetMonthSummary({ totals, currency }: { totals: BudgetTotals; currency: string }) {
-  const { totalBudgetedMinor, totalSpentMinor } = totals;
+  const { totalBudgetedMinor, totalSpentMinor, toBudgetMinor } = totals;
   const variance = totalBudgetedMinor !== null && totalSpentMinor !== null ? totalBudgetedMinor - totalSpentMinor : null;
   const isOver = variance !== null && variance < 0;
   return (
           <div className="panel budget-month-summary">
             <h3>Balance del mes</h3>
             <dl className="budget-totals">
+              <div>
+                <dt>Por asignar</dt>
+                <dd className={toBudgetMinor !== null && toBudgetMinor < 0 ? 'budget-negative' : undefined}>
+                  {formatNullableMoney(toBudgetMinor, currency)}
+                </dd>
+                <dd className="budget-total-hint">{toBudgetMinor === null
+                  ? 'Actual Budget no ha indicado cuánto queda por asignar.'
+                  : toBudgetMinor < 0 ? 'Las asignaciones superan el dinero disponible para repartir.'
+                    : toBudgetMinor === 0 ? 'No queda dinero por repartir entre categorías.'
+                      : 'Dinero que todavía puedes repartir entre categorías.'}</dd>
+              </div>
               <div><dt>{isOver ? 'Gasto por encima de lo asignado' : 'Asignado menos gastado'}</dt><dd className={isOver ? 'budget-negative' : undefined}>{formatNullableMoney(variance, currency)}</dd></div>
               <div><dt>Asignado</dt><dd>{formatNullableMoney(totals.totalBudgetedMinor, currency)}</dd></div>
               <div><dt>Gastado</dt><dd>{formatNullableMoney(totals.totalSpentMinor, currency)}</dd></div>
-              <div><dt>Por asignar</dt><dd>{formatNullableMoney(totals.toBudgetMinor, currency)}</dd></div>
             </dl>
           </div>
   );

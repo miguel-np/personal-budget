@@ -215,6 +215,7 @@ test('the Assistant links to debt planning without reading debts there, simulati
   });
   await page.goto('/assistant');
   await page.getByText('Ir a una tarea o consulta', { exact: true }).press('Enter');
+  await page.getByText('Planificar mi dinero', { exact: true }).press('Enter');
   await page.getByRole('link', { name: 'Planificar deudas', exact: true }).press('Enter');
   const task = page.getByRole('region', { name: 'Planificar deudas' });
   await expect(task.getByRole('heading', { name: 'Planificar deudas' })).toBeFocused();

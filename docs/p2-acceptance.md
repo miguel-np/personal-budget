@@ -77,11 +77,11 @@ No detengas el contenedor que utiliza el presupuesto habitual para provocar el e
 Registra sistema operativo, versión del navegador y versión del lector de pantalla. Usa NVDA con Firefox o Chrome; si hay un equipo macOS disponible, añade VoiceOver con Safari.
 
 1. Abre **Movimientos**, selecciona un movimiento sintético y asigna una categoría distinta.
-2. Pulsa **Previsualizar lote**. Comprueba que se anuncia la previsualización y que Actual no ha recibido escrituras.
-3. Pulsa **Confirmar lote** para abrir el diálogo.
+2. Pulsa **Revisar cambio**. Comprueba que se anuncia la previsualización y que Actual no ha recibido escrituras.
+3. Pulsa **Confirmar cambio** para abrir el diálogo.
 4. Comprueba que el lector anuncia un diálogo de alerta, el título con el número de movimientos, la consecuencia completa y los nombres accesibles de **Cancelar** y **Cambiar categoría**.
 5. Comprueba que el foco inicial está en **Cancelar**. Con Tab y Mayús+Tab, recorre ambos botones y verifica que el foco no escapa del diálogo.
-6. Pulsa Escape. El diálogo debe cerrarse, no debe haber escrituras y el foco debe volver a **Confirmar lote**.
+6. Pulsa Escape. El diálogo debe cerrarse, no debe haber escrituras y el foco debe volver a **Confirmar cambio**.
 7. Abre el diálogo de nuevo y cancela con el botón **Cancelar**. Debe producir el mismo resultado: cero escrituras y foco restaurado.
 8. Repite la operación y confirma una sola vez. El lector debe anunciar el resultado en la región de estado; Actual debe reflejar exactamente un cambio.
 
