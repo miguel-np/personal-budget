@@ -286,7 +286,13 @@ function FindingFilters({
   );
 }
 
-function FindingPrioritySummary({ findings }: { findings: readonly Finding[] }) {
+function FindingPrioritySummary({ findings, loading, error, invalidRange }: {
+  findings: readonly Finding[];
+  loading: boolean;
+  error: string;
+  invalidRange: boolean;
+}) {
+  if (loading || error || invalidRange || findings.length === 0) return null;
   const priorities = ['high', 'medium', 'low'] as const;
   return <section className="finding-priority-summary" aria-labelledby="finding-priority-heading">
     <h3 id="finding-priority-heading">Prioridades en esta página</h3>
@@ -486,7 +492,7 @@ export function FinancialIntelligencePanel({
       </div>
       <FindingsState notice={notice} actionError={actionError} loading={loading} error={error} invalidRange={invalidRange} filtered={filtered} onReset={resetFilters} findingsCount={findings.length} payload={payload} onRetry={() => setReloadKey((value) => value + 1)} />
 
-      {!loading && !error && !invalidRange && findings.length > 0 ? <FindingPrioritySummary findings={findings} /> : null}
+      <FindingPrioritySummary findings={findings} loading={loading} error={error} invalidRange={invalidRange} />
       <div className="intelligence-list">
         {!loading && !error && !invalidRange ? findings.map((finding, index) => (
           <article className={'panel intelligence-card priority-' + finding.priority} key={finding.id}>
