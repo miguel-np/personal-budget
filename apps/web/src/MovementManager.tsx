@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { EmptyState } from './AsyncStates.js';
 import { FormAlert } from './MovementFormAlert.js';
+import { MovementHistoryActions } from './MovementHistoryActions.js';
 import { confirmBatchCategoryChange, type ConfirmFunction } from './movement-confirmations.js';
 import { formatCivilDate, formatMoney } from './finance-format.js';
 import { MovementEditAmount, nativeLedgerAmount } from './movement-ledger-amount.js';
@@ -292,9 +293,13 @@ function SortDirectionIcon({ ascending }: { ascending: boolean }) {
   );
 }
 
+function returnFocusAfterCategorySave(trigger: HTMLButtonElement): void {
+  if (document.activeElement === trigger) document.getElementById('movements-heading')?.focus();
+}
+
 export function MovementManager(props: MovementManagerProps) {
   const {
-    transactions, total, accounts, categories, currency, locale, startDate, endDate,
+    transactions, accounts, categories, currency, locale, startDate, endDate,
     accountFilter, categoryFilter, searchText, uncategorizedOnly, sortKey, sortAscending,
     filterKey, accountScopeLabel, onSort, onUpdated, confirm,
   } = props;
@@ -316,6 +321,7 @@ export function MovementManager(props: MovementManagerProps) {
   const [editBusy, setEditBusy] = useState(false);
   const [editError, setEditError] = useState('');
   const [editNotice, setEditNotice] = useState('');
+  const managerRegion = useRef<HTMLElement>(null);
   const lastEditId = useRef<string | null>(null);
   const dateInput = useRef<HTMLInputElement>(null);
   const visibleIdKey = JSON.stringify(transactions.map((item) => item.id));
@@ -355,7 +361,7 @@ export function MovementManager(props: MovementManagerProps) {
     const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-transaction-edit]'));
     const target = buttons.find((button) => button.getAttribute('data-transaction-edit') === id);
     if (target) target.focus();
-    else document.querySelector<HTMLElement>('[data-movement-manager-heading]')?.focus();
+    else managerRegion.current?.focus();
   }, [editing?.id]);
 
   function openEditor(transaction: MovementTransaction): void {
@@ -570,7 +576,7 @@ export function MovementManager(props: MovementManagerProps) {
       setBatchError(error instanceof Error ? error.message : 'No se ha podido validar el lote.');
     } finally { setBatchBusy(false); }
   }
-  async function commitBatch(): Promise<void> {
+  async function commitBatch(trigger: HTMLButtonElement): Promise<void> {
     if (batchBusy || !batchPreview || !batchCategoryId || selectedTransactions.length === 0) return;
     if (selectedTransactions.some((item) => !Object.hasOwn(batchExpectedCategories, item.id))) {
       setBatchPreview(false);
@@ -612,6 +618,7 @@ export function MovementManager(props: MovementManagerProps) {
         setBatchExpectedCategories({});
         setBatchCategoryId('');
         setBatchNotice(batchMessage);
+        returnFocusAfterCategorySave(trigger);
       }
       onUpdated(batchMessage, !(outcome.partial || outcome.applied !== outcome.requested || outcome.persisted === false));
     } catch (error) {
@@ -779,26 +786,13 @@ export function MovementManager(props: MovementManagerProps) {
   }
 
   return (
-    <section className="movement-manager" aria-label="Gestión de movimientos">
+    <section className="movement-manager" aria-label="Gestión de movimientos" ref={managerRegion} tabIndex={-1}>
       <div className="movement-actions-toolbar panel">
-        <div className="movement-actions-heading">
-          <h3 tabIndex={-1} data-movement-manager-heading>Selección y exportación</h3>
-          <span className="date-badge">{total} resultados · {selectedIds.length} seleccionados</span>
-        </div>
-        <p className="setting-hint">Solo se selecciona esta página. Puedes categorizar gastos ordinarios en lote, pero no ingresos, traspasos ni movimientos divididos.</p>
-        <div className="movement-actions-controls">
-          <label className="field-label">Categoría de gasto para el lote
-            <select value={batchCategoryId} onChange={(event) => { setBatchCategoryId(event.currentTarget.value); setBatchPreview(false); setBatchExpectedCategories({}); setBatchNotice(''); setBatchError(''); }}>
-              <option value="">Selecciona categoría…</option>
-              {expenseCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-            </select>
-          </label>
-          <div className="button-row">
-            <button className="button secondary" type="button" disabled={!selectedTransactions.length || !batchCategoryId || batchBusy} onClick={() => { void previewBatch(); }}>Previsualizar lote</button>
-            <button className="button primary" type="button" disabled={!batchPreview || !selectedTransactions.length || !batchCategoryId || batchBusy} onClick={() => { void commitBatch(); }}>{batchBusy ? 'Procesando…' : 'Confirmar lote'}</button>
-            <button className="button secondary" type="button" disabled={exportBusy} onClick={() => { void prepareExport(); }}>{exportBusy ? 'Preparando…' : 'Preparar exportación'}</button>
-          </div>
-        </div>
+        <MovementHistoryActions selectedCount={selectedTransactions.length} hasEligibleExpenses={selectableTransactions.length > 0}
+          expenseCategories={expenseCategories} categoryId={batchCategoryId} previewReady={batchPreview} batchBusy={batchBusy}
+          exportBusy={exportBusy} onExport={() => { void prepareExport(); }}
+          onSelectCategory={(id) => { setBatchCategoryId(id); setBatchPreview(false); setBatchExpectedCategories({}); setBatchNotice(''); setBatchError(''); }}
+          onReview={() => { void previewBatch(); }} onConfirm={(trigger) => { void commitBatch(trigger); }} />
         {batchError ? <FormAlert error>{batchError}</FormAlert> : null}
         {batchNotice ? <FormAlert>{batchNotice}</FormAlert> : null}
         {exportError ? <FormAlert error>{exportError}</FormAlert> : null}
