@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { formatMoney } from './finance-format.js';
 import { ledgerAmountInput, parseLedgerAmount } from './ledger-amount.js';
 
@@ -40,29 +40,41 @@ function dateAfter(days: number): string {
   const date = new Date(); date.setDate(date.getDate() + days);
   return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
 }
-export function BudgetAlertsPanel({ month, currency, onCategoryLink }: { month: string; currency: string; onCategoryLink?: (id: string) => void }) {
+export function BudgetAlertsPanel({ month, currency, onCategoryLink, onWritePending }: { month: string; currency: string; onCategoryLink?: (id: string) => void; onWritePending: (pending: boolean) => void }) {
   const [data, setData] = useState<AlertsData | null>(null);
   const [rules, setRules] = useState<readonly Rule[]>([]);
   const [categoryId, setCategoryId] = useState('');
   const [metric, setMetric] = useState<Metric>('percent_used');
   const [threshold, setThreshold] = useState('80');
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(true);
+  const lifetime = useRef<AbortController | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  async function load(): Promise<void> {
+  async function load(signal: AbortSignal): Promise<void> {
+    if (signal.aborted) return;
     setBusy(true); setError('');
     try {
-      const response = await fetch('/api/v1/budget-alerts?month=' + encodeURIComponent(month), { headers: { Accept: 'application/json' } });
+      const response = await fetch('/api/v1/budget-alerts?month=' + encodeURIComponent(month), { headers: { Accept: 'application/json' }, signal });
       const payload = await response.json() as ApiPayload<AlertsData>;
       if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? 'No se pudieron evaluar las alertas presupuestarias.');
-      setData(payload.data); setRules(payload.data.rules);
-      if (!categoryId) setCategoryId(payload.data.categories.find((item) => !item.hidden)?.categoryId ?? '');
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudieron cargar las alertas.'); }
-    finally { setBusy(false); }
+      if (signal.aborted) return;
+      const next = payload.data;
+      if (next.month !== month || next.alerts.some(alert => alert.month !== month)) {
+        throw new Error('Las alertas recibidas no corresponden al mes seleccionado.');
+      }
+      setData(next); setRules(next.rules);
+      setCategoryId(current => current || next.categories.find((item) => !item.hidden)?.categoryId || '');
+    } catch (cause) { if (!signal.aborted) setError(cause instanceof Error ? cause.message : 'No se pudieron cargar las alertas.'); }
+    finally { if (!signal.aborted) setBusy(false); }
   }
-  useEffect(() => { void load(); }, [month]);
+  useEffect(() => {
+    const controller = new AbortController();
+    lifetime.current = controller;
+    void load(controller.signal);
+    return () => { controller.abort(); onWritePending(false); };
+  }, [month, onWritePending]);
 
   function addRule(): void {
     if (!categoryId) { setError('Selecciona una categoría de gasto.'); return; }
@@ -84,7 +96,9 @@ export function BudgetAlertsPanel({ month, currency, onCategoryLink }: { month: 
   }
 
   async function saveRules(): Promise<void> {
-    if (busy) return;
+    const signal = lifetime.current?.signal;
+    if (busy || !signal || signal.aborted) return;
+    onWritePending(true);
     setBusy(true); setError(''); setNotice('');
     try {
       const response = await fetch('/api/v1/budget-alerts/rules', {
@@ -93,14 +107,17 @@ export function BudgetAlertsPanel({ month, currency, onCategoryLink }: { month: 
       });
       const payload = await response.json() as ApiPayload<readonly Rule[]>;
       if (!response.ok) throw new Error(payload.error?.message ?? 'No se pudieron guardar las reglas.');
+      if (signal.aborted) return;
       setNotice('Reglas guardadas en el almacenamiento local. Se evaluarán al consultar este periodo.');
-      await load();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudieron guardar las reglas.'); }
-    finally { setBusy(false); }
+      await load(signal);
+    } catch (cause) { if (!signal.aborted) setError(cause instanceof Error ? cause.message : 'No se pudieron guardar las reglas.'); }
+    finally { if (!signal.aborted) { setBusy(false); onWritePending(false); } }
   }
 
   async function decide(alert: Alert, status: 'dismissed' | 'snoozed'): Promise<void> {
-    if (busy) return;
+    const signal = lifetime.current?.signal;
+    if (busy || !signal || signal.aborted) return;
+    onWritePending(true);
     setBusy(true); setError(''); setNotice('');
     try {
       const response = await fetch('/api/v1/budget-alerts/events/' + encodeURIComponent(alert.eventId), {
@@ -112,10 +129,11 @@ export function BudgetAlertsPanel({ month, currency, onCategoryLink }: { month: 
       });
       const payload = await response.json() as ApiPayload<unknown>;
       if (!response.ok) throw new Error(payload.error?.message ?? 'No se pudo actualizar la alerta.');
+      if (signal.aborted) return;
       setNotice(status === 'snoozed' ? 'Aviso pospuesto siete días.' : 'Aviso silenciado para este periodo.');
-      await load();
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo actualizar la alerta.'); }
-    finally { setBusy(false); }
+      await load(signal);
+    } catch (cause) { if (!signal.aborted) setError(cause instanceof Error ? cause.message : 'No se pudo actualizar la alerta.'); }
+    finally { if (!signal.aborted) { setBusy(false); onWritePending(false); } }
   }
 
   return (
@@ -123,6 +141,7 @@ export function BudgetAlertsPanel({ month, currency, onCategoryLink }: { month: 
       <div className="panel-heading"><div><h3>Alertas presupuestarias locales</h3></div><span className="date-badge">{month}</span></div>
       <p className="section-footnote">Los avisos aparecen aquí al consultar el mes. No modifican asignaciones ni envían notificaciones externas.</p>
       <details className="budget-alert-help"><summary>¿Cómo se guarda una regla?</summary><p>Elige una categoría, la medida y el umbral. Para importes, usa como máximo dos decimales. Si quieres un umbral restante de cero, escribe 0. Añade la regla y después pulsa «Guardar reglas» para aplicarla. Las reglas se guardan en esta aplicación, no en Actual Budget.</p></details>
+      {busy && !data ? <p role="status">Consultando los avisos del mes…</p> : null}
       {data ? <p className="section-footnote">Última evaluación: {new Date(data.evaluatedAt).toLocaleString('es-ES')} · periodo {data.month} · divisa {data.currency}.</p> : null}
       {data ? (
         <>

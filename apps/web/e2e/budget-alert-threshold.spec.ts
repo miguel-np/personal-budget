@@ -69,3 +69,97 @@ test('adds and edits a monetary rule in the same scale as the budget amounts', a
   expect(writes[2]).toMatchObject([retained, { metric: 'remaining_minor', threshold: 0 }]);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test('budget alerts never expose a different month during loading, failure or a late response', async ({ page }) => {
+  let releaseOld = () => {};
+  let releaseFailure = () => {};
+  let finishOld = () => {};
+  const oldFinished = new Promise<void>(resolve => { finishOld = resolve; });
+  const old = new Promise<void>(resolve => { releaseOld = resolve; });
+  const failure = new Promise<void>(resolve => { releaseFailure = resolve; });
+  await page.route('**/api/v1/budget-alerts?month=*', async route => {
+    const month = new URL(route.request().url()).searchParams.get('month');
+    if (month === '2026-02') await old;
+    if (month === '2026-04') {
+      await failure;
+      await route.fulfill({ status: 503, json: { error: { message: 'No se pudo consultar abril' } } });
+      return;
+    }
+    await route.fulfill({ json: { data: {
+      month, evaluatedAt: '2026-01-01', currency: 'EUR', rules: [], categories: [], warnings: ['Aviso sintético ' + month],
+      alerts: [{ eventId: 'alert-' + month, ruleId: 'test', categoryId: 'test', categoryName: 'Prueba',
+        metric: 'remaining_minor', threshold: 1, observedValue: 0, month, message: 'Detalle del aviso',
+        status: 'active', currency: 'EUR' }],
+    } } }).catch(() => undefined); // An obsolete request may already be aborted.
+    if (month === '2026-02') finishOld();
+  });
+  await page.goto('/budgets?month=2026-01');
+  const panel = page.getByRole('heading', { name: 'Alertas presupuestarias locales' }).locator('../..').locator('..');
+  const month = page.getByLabel('Mes del presupuesto');
+  await expect(panel.getByText('Aviso sintético 2026-01')).toBeVisible();
+  const oldRequested = page.waitForRequest(r => r.url().endsWith('budget-alerts?month=2026-02'));
+  await month.fill('2026-02');
+  await oldRequested;
+  await expect(panel.getByText('Consultando los avisos del mes…')).toBeVisible();
+  await expect(panel.getByText('Aviso sintético 2026-01')).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'Silenciar periodo' })).toHaveCount(0);
+  await month.fill('2026-03');
+  await expect(panel.getByText('Aviso sintético 2026-03')).toBeVisible();
+  releaseOld();
+  await oldFinished;
+  await expect(panel.getByText('Aviso sintético 2026-03')).toBeVisible();
+  await expect(panel.getByText('Aviso sintético 2026-02')).toHaveCount(0);
+  await month.fill('2026-04');
+  await expect(panel.getByText('Aviso sintético 2026-03')).toHaveCount(0);
+  releaseFailure();
+  await expect(panel.getByRole('alert')).toHaveText('No se pudo consultar abril');
+  await expect(panel.getByText(/^Aviso sintético/u)).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'Guardar reglas' })).toHaveCount(0);
+  await month.fill('2026-03');
+  await expect(panel.getByText('Aviso sintético 2026-03')).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Silenciar periodo' })).toBeEnabled();
+});
+
+for (const method of ['PUT', 'PATCH'] as const) {
+  test('keeps the month fixed during an explicit alert ' + method + ' and its refresh', async ({ page }) => {
+    let finishWrite = () => {};
+    let finishReload = () => {};
+    const write = new Promise<void>(resolve => { finishWrite = resolve; });
+    const reload = new Promise<void>(resolve => { finishReload = resolve; });
+    const reads: string[] = [];
+    let writes = 0;
+    await page.route('**/api/v1/budget-alerts**', async route => {
+      const req = route.request();
+      if (req.method() === method) {
+        writes++;
+        await write;
+        return route.fulfill({ json: { data: [] } });
+      }
+      const month = new URL(req.url()).searchParams.get('month')!;
+      reads.push(month);
+      if (reads.length === 2) await reload;
+      return route.fulfill({ json: { data: {
+        month, evaluatedAt: '2026-01-01', currency: 'EUR', rules: [], categories: [], warnings: [],
+        alerts: [{ eventId: 'alert-' + month, ruleId: 'test', categoryId: 'test', categoryName: 'Prueba',
+          metric: 'remaining_minor', threshold: 1, observedValue: 0, month, message: 'Detalle del aviso',
+          status: 'active', currency: 'EUR' }],
+      } } });
+    });
+    await page.goto('/budgets?month=2026-01');
+    const month = page.getByLabel('Mes del presupuesto');
+    const action = page.getByRole('button', { name: method === 'PUT' ? 'Guardar reglas' : 'Silenciar periodo' });
+    await action.press('Enter');
+    await expect.poll(() => writes).toBe(1);
+    await expect(month).toBeDisabled();
+    await expect(month).toHaveAccessibleDescription(/Espera a que termine el cambio en los avisos/u);
+    expect(reads).toEqual(['2026-01']);
+    finishWrite();
+    await expect.poll(() => reads.length).toBe(2);
+    await expect(month).toBeDisabled();
+    finishReload();
+    await expect(month).toBeEnabled();
+    await month.fill('2026-02');
+    await expect.poll(() => reads).toEqual(['2026-01', '2026-01', '2026-02']);
+    expect(writes).toBe(1);
+  });
+}
