@@ -103,3 +103,96 @@ test('financial intelligence distinguishes empty filters, an empty period and a 
   await expect(page.getByRole('heading', { name: 'No hay hallazgos con estos filtros' })).toBeVisible();
   await expect(page.getByRole('alert')).toHaveCount(0);
 });
+
+for (const staleStatus of [200, 503] as const) {
+  test('an explanation cannot cross finding versions, older HTTP ' + staleStatus, async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 320, height: 667 });
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    const firstStarted = Promise.withResolvers<void>();
+    const secondStarted = Promise.withResolvers<void>();
+    const releaseFirst = Promise.withResolvers<void>();
+    const releaseSecond = Promise.withResolvers<void>();
+    const origin = new URL(baseURL!).origin;
+    const foreign: string[] = [];
+    const requests: Record<string, unknown>[] = [];
+    let refreshed = false;
+    await page.route('**/*', (route) => {
+      if (new URL(route.request().url()).origin === origin) return route.fallback();
+      foreign.push(route.request().url());
+      return route.abort();
+    });
+    await page.route('**/api/v1/intelligence/findings?*', async (route) => {
+      const response = await route.fetch();
+      const { data } = await response.json();
+      const original = data.findings[0];
+      expect(original).toBeDefined();
+      const finding = { ...original, id: 'fi-v1-synthetic-stable-id', title: 'Señal sintética',
+        fingerprint: refreshed ? '2222222222222222' : '1111111111111111', impactMinor: refreshed ? 2200 : 1100 };
+      await route.fulfill({ json: { data: { ...data, aiEnabled: true, findings: [finding],
+        pagination: { offset: 0, limit: 20, total: 1 } } } });
+    });
+    await page.route('**/api/v1/intelligence/explain', async (route) => {
+      requests.push(route.request().postDataJSON() as Record<string, unknown>);
+      if (requests.length === 1) {
+        firstStarted.resolve();
+        await releaseFirst.promise;
+        return staleStatus === 503
+          ? route.fulfill({ status: 503, json: { error: { message: 'Error anterior sin vigencia' } } })
+          : route.fulfill({ json: { data: { findingId: 'fi-v1-synthetic-stable-id', explanation: 'Explicación anterior sin vigencia' } } });
+      }
+      secondStarted.resolve();
+      await releaseSecond.promise;
+      return route.fulfill({ json: { data: { findingId: 'fi-v1-synthetic-stable-id', explanation: 'Explicación de la evidencia vigente' } } });
+    });
+
+    await page.goto('/intelligence');
+    const card = page.locator('.intelligence-card').filter({ has: page.getByRole('heading', { name: 'Señal sintética' }) });
+    const impact = card.locator('.intelligence-impact');
+    const explain = card.getByRole('button', { name: 'Explicar con IA local' });
+    const pending = card.getByRole('button', { name: 'Generando explicación…' });
+    const status = page.getByLabel('Estado de revisión');
+    try {
+      await expect(impact).toContainText('11,00');
+      await explain.press('Enter');
+      await firstStarted.promise;
+      await expect(pending).toBeDisabled();
+
+      refreshed = true;
+      await status.selectOption('all');
+      await expect(impact).toContainText('22,00');
+      await expect(explain).toBeEnabled();
+      expect(requests).toHaveLength(1);
+      await explain.press('Enter');
+      await secondStarted.promise;
+      const previous = page.waitForResponse(response => response.url().endsWith('/api/v1/intelligence/explain'));
+      releaseFirst.resolve();
+      await (await previous).finished();
+      await expect(pending).toBeDisabled();
+      await expect(card).not.toContainText('anterior sin vigencia');
+
+      // Presentation-only filtering preserves the same comparison and evidence.
+      await status.selectOption('new');
+      await expect(pending).toBeDisabled();
+      releaseSecond.resolve();
+      await expect(card.getByRole('status')).toContainText('Explicación de la evidencia vigente');
+      await expect(explain).toBeEnabled();
+      await expect(card).not.toContainText('anterior sin vigencia');
+
+      const sameFinding = page.waitForResponse(response => response.url().includes('/api/v1/intelligence/findings?'));
+      await status.selectOption('all');
+      await sameFinding;
+      await expect(card.getByRole('status')).toContainText('Explicación de la evidencia vigente');
+      expect(requests).toHaveLength(2);
+      expect(requests[0]).toEqual(requests[1]);
+      expect(Object.keys(requests[0]!).sort()).toEqual([
+        'enabledAnomalyKinds', 'endDate', 'findingId', 'minimumAbsoluteChangeMinor',
+        'minimumRelativeChangePercent', 'referenceWindows', 'startDate',
+      ]);
+      expect(foreign).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    } finally {
+      releaseFirst.resolve();
+      releaseSecond.resolve();
+    }
+  });
+}
