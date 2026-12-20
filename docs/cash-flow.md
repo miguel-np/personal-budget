@@ -38,6 +38,8 @@ Si fecha, importe y dirección coinciden pero el título no permite confirmar co
 
 ## Interpretación del resultado
 
+Si el cálculo no incluye hipótesis ni posibles duplicados, **Próximos cobros y pagos** puede mostrar hasta tres de los primeros movimientos registrados o compromisos incluidos en el periodo y en las cuentas seleccionadas para el cálculo. No es una lista completa, una confirmación bancaria ni incluye transferencias. El detalle de la proyección sigue mostrando todas las fuentes del cálculo.
+
 - **Saldo proyectado**: saldo inicial conocido más entradas y salidas conocidas acumuladas por fecha.
 - **Mínimo proyectado**: menor saldo diario dentro del horizonte.
 - **Déficit potencial**: primera fecha en que el saldo estimado sería negativo.

@@ -1,5 +1,6 @@
 import { useRootTheme } from './use-root-theme.js';
 import { AssistantRoute } from './AssistantRoute.js';
+import { PlanningRoute } from './PlanningRoute.js';
 import { MovementsView } from './MovementsView.js';
 import { SummaryNavigation } from './SummaryNavigation.js';
 import { NAV_ITEMS, pageHeader } from './app-navigation.js';
@@ -29,7 +30,6 @@ const BudgetPanel = lazy(() => import('./BudgetPanel.js').then((module) => ({ de
 const FinancialIntelligencePanel = lazy(() => import('./FinancialIntelligencePanel.js').then((module) => ({ default: module.FinancialIntelligencePanel })));
 const GoalsPanel = lazy(() => import('./GoalsPanel.js').then(({ GoalsPanel }) => ({ default: GoalsPanel })));
 const PeriodicReviewPanel = lazy(() => import('./PeriodicReviewPanel.js').then((module) => ({ default: module.PeriodicReviewPanel })));
-const PlanningPanel = lazy(() => import('./PlanningPanel.js').then((module) => ({ default: module.PlanningPanel })));
 const ReportsPanel = lazy(() => import('./ReportsPanel.js').then((module) => ({ default: module.ReportsPanel })));
 const SettingsCenter = lazy(() => import('./SettingsCenter.js').then((module) => ({ default: module.SettingsCenter })));
 const WealthDocumentsPanel = lazy(() => import('./WealthDocumentsPanel.js').then((module) => ({ default: module.WealthDocumentsPanel })));
@@ -728,10 +728,9 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
             )}
 
             {route === '/assistant' && <AssistantRoute currency={currency} revision={refreshKey} scope={accountScope} />}
-            {route === '/planning' && <>
-              <a className="button secondary planning-scope-link" href="#account-scope-heading">Cambiar cuentas del análisis</a>
-              <Suspense fallback={<LoadingState />}><PlanningPanel currency={currency} /></Suspense>
-            </>}
+            {route === '/planning' && <PlanningRoute currency={currency} accountContext={{
+              scope: accountScope, revision: refreshKey, saving: accountScopeSaving, resetting: preferencesResetting,
+            }} />}
             {route === '/intelligence' && <Suspense fallback={<LoadingState />}><FinancialIntelligencePanel key={period.startDate + ':' + period.endDate} startDate={period.startDate} endDate={period.endDate} refreshKey={refreshKey} onNavigate={openFindingSource} /></Suspense>}
             {route === '/review' && <Suspense fallback={<LoadingState />}><PeriodicReviewPanel key={refreshKey} onNavigate={openFindingSource} /></Suspense>}
             {route === '/goals' && <Suspense fallback={<LoadingState />}><GoalsPanel scopeRevision={refreshKey} confirm={confirm} /></Suspense>}
