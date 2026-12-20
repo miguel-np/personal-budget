@@ -26,8 +26,8 @@ interface SettingsCenterProps {
   currencySaving: boolean;
   scopeSaving: boolean;
 }
-async function readStatus(url: string): Promise<Record<string, unknown>> {
-  const response = await fetch(url, { headers: { Accept: 'application/json' } });
+async function readStatus(url: string, signal?: AbortSignal): Promise<Record<string, unknown>> {
+  const response = await fetch(url, { headers: { Accept: 'application/json' }, ...(signal ? { signal } : {}) });
   const data = await response.json().catch(() => ({})) as Record<string, unknown>;
   if (!response.ok) throw new Error(String((data.error as { message?: string } | undefined)?.message ?? 'El servicio no respondió correctamente.'));
   return data;
@@ -138,6 +138,33 @@ async function collectServiceStates(): Promise<ServiceState[]> {
 }
 
 interface LocalBudgetOption { key: string; name: string; active: boolean }
+function isLocalBudgetOption(option: unknown): option is LocalBudgetOption {
+  if (typeof option !== 'object' || option === null) return false;
+  const item = option as Partial<LocalBudgetOption>;
+  return typeof item.key === 'string' && /^[a-f0-9]{64}$/u.test(item.key) &&
+    typeof item.name === 'string' && item.name.length > 0 && typeof item.active === 'boolean';
+}
+
+function budgetOptions(payload: unknown): LocalBudgetOption[] {
+  const value = typeof payload === 'object' && payload !== null && !Array.isArray(payload)
+    ? (payload as { data?: unknown }).data : undefined;
+  if (!Array.isArray(value) || !value.every(isLocalBudgetOption) ||
+      new Set(value.map(item => item.key)).size !== value.length || value.filter(item => item.active).length > 1) {
+    throw new Error('No se pudo verificar la lista de presupuestos locales.');
+  }
+  return value;
+}
+
+function BudgetListStatus({ loading, listFailed, active }: {
+  loading: boolean; listFailed: boolean; active: LocalBudgetOption | undefined;
+}) {
+  if (!loading && !listFailed) return <p className="setting-hint">Activo: <strong>{active?.name ?? 'Ninguno seleccionado'}</strong></p>;
+  return <>
+    <p role="status" className="muted-copy">{loading ? 'Consultando presupuestos locales…' : 'No se pudo comprobar el presupuesto activo.'}</p>
+    {active ? <p className="setting-hint">Activo en la última consulta: <strong>{active.name}</strong></p> : null}
+  </>;
+}
+
 function BudgetSwitcher() {
   const [budgets, setBudgets] = useState<LocalBudgetOption[]>([]);
   const [selectedKey, setSelectedKey] = useState('');
@@ -145,26 +172,42 @@ function BudgetSwitcher() {
   const [switching, setSwitching] = useState(false);
   const [error, setError] = useState('');
   const [listFailed, setListFailed] = useState(false);
+  const read = useRef<AbortController | null>(null);
 
   const refresh = useCallback(async () => {
+    if (read.current) return;
+    const controller = new AbortController();
+    read.current = controller;
     setLoading(true);
     setError('');
     setListFailed(false);
     try {
-      const response = await readStatus('/api/v1/budgets');
-      const list = Array.isArray(response.data) ? response.data as LocalBudgetOption[] : [];
+      const response = await readStatus('/api/v1/budgets', controller.signal);
+      if (controller.signal.aborted) return;
+      const list = budgetOptions(response);
       setBudgets(list);
       setSelectedKey((previous) => list.some((item) => item.key === previous) ? previous : list.find((item) => item.active)?.key ?? '');
     } catch (caught) {
+      if (controller.signal.aborted) return;
       setListFailed(true);
       setError(caught instanceof Error ? caught.message : 'No se pudieron consultar los presupuestos locales.');
-    } finally { setLoading(false); }
+    } finally {
+      if (read.current === controller) { read.current = null; setLoading(false); }
+    }
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    void refresh();
+    return () => { read.current?.abort(); read.current = null; };
+  }, [refresh]);
+
+  const active = budgets.find((item) => item.active);
+  const listCurrent = !loading && !listFailed;
+  const selectionDisabled = switching || !listCurrent;
+  const canChange = Boolean(selectedKey) && !selectionDisabled && selectedKey !== active?.key;
 
   const changeBudget = async () => {
-    if (!selectedKey || switching || loading || listFailed || selectedKey === active?.key) return;
+    if (!canChange || read.current) return;
     setSwitching(true);
     setError('');
     try {
@@ -182,7 +225,6 @@ function BudgetSwitcher() {
     }
   };
 
-  const active = budgets.find((item) => item.active);
   return (
     <article className="panel settings-panel" aria-labelledby="budget-switcher-heading">
       <h3 id="budget-switcher-heading" tabIndex={-1}>Presupuesto local activo</h3>
@@ -191,24 +233,22 @@ function BudgetSwitcher() {
         <summary>Qué ocurre al cambiar de presupuesto</summary>
         <p className="setting-hint">Actual confirma el nuevo presupuesto antes de recargar. Si hay estado local de una versión anterior, se asigna una sola vez al primer presupuesto activado y no se replica.</p>
       </details>
-      {loading ? <p role="status" className="muted-copy">Consultando presupuestos locales…</p> : (
-        <>
-          <p className="setting-hint">Activo: <strong>{active?.name ?? 'Ninguno seleccionado'}</strong></p>
+      <BudgetListStatus loading={loading} listFailed={listFailed} active={active} />
+      {budgets.length > 0 ? (
           <label className="field-label">Presupuesto disponible
-            <select value={selectedKey} onChange={(event) => setSelectedKey(event.currentTarget.value)} disabled={switching || listFailed || budgets.length === 0}>
+            <select value={selectedKey} onChange={(event) => setSelectedKey(event.currentTarget.value)} disabled={selectionDisabled}>
               <option value="">Elige un presupuesto local</option>
-              {budgets.map((budget) => <option key={budget.key} value={budget.key}>{budget.name}{budget.active ? ' · Activo' : ''}</option>)}
+              {budgets.map((budget) => <option key={budget.key} value={budget.key}>{budget.name}{budget.active && listCurrent ? ' · Activo' : ''}</option>)}
             </select>
           </label>
-          <div className="button-row">
-            <button className="button primary" type="button" disabled={switching || listFailed || !selectedKey || selectedKey === active?.key} onClick={() => { void changeBudget(); }}>
-              {switching ? 'Cambiando presupuesto…' : 'Cambiar presupuesto activo'}
-            </button>
-            <button className="button secondary" type="button" disabled={switching} onClick={() => { void refresh(); }}>Actualizar lista</button>
-          </div>
-          {!listFailed && budgets.length === 0 ? <p className="setting-hint">No hay presupuestos locales disponibles. Los presupuestos remotos no se muestran.</p> : null}
-        </>
-      )}
+      ) : null}
+      <div className="button-row">
+        <button className="button primary" type="button" disabled={!canChange} onClick={() => { void changeBudget(); }}>
+          {switching ? 'Cambiando presupuesto…' : 'Cambiar presupuesto activo'}
+        </button>
+        <button className="button secondary" type="button" aria-disabled={switching || loading} onClick={() => { if (!switching) void refresh(); }}>Actualizar lista</button>
+      </div>
+      {listCurrent && budgets.length === 0 ? <p className="setting-hint">No hay presupuestos locales disponibles. Los presupuestos remotos no se muestran.</p> : null}
       {error ? <p role="alert" className="form-alert error">{error}</p> : null}
       {switching ? <p className="setting-hint" role="status">Esperando a que Actual confirme el cambio…</p> : null}
     </article>
