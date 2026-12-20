@@ -329,3 +329,56 @@ test('different account sets block amount and count deltas in Reports and export
   await expect(count.getByRole('cell')).toHaveText(['3', '7', 'Variación omitida']);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+for (const [label, currentCount, currentExcluded, currentMinor, previousCount, previousExcluded, previousMinor] of [
+  ['no activity now, real zero before', 0, 0, 0, 2, 0, 0],
+  ['real zero now, no activity before', 2, 0, 0, 0, 0, 0],
+  ['all unconverted now, partial before', 2, 2, 0, 2, 1, 15000],
+  ['partial now, all unconverted before', 2, 1, 15000, 2, 2, 0],
+] as const) {
+  test('human report exports distinguish missing amounts: ' + label, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.clock.setFixedTime(new Date('2026-12-14T12:00:00Z'));
+    await page.route('**/api/v1/reports/summary?*', async route => {
+      const previous = new URL(route.request().url()).searchParams.get('startDate')?.startsWith('2026-11');
+      const response = await route.fetch();
+      const payload = await response.json();
+      Object.assign(payload.data, {
+        expenseMinor: previous ? previousMinor : currentMinor,
+        transactionCount: previous ? previousCount : currentCount,
+        unconvertedTransactionCount: previous ? previousExcluded : currentExcluded,
+      });
+      await route.fulfill({ response, json: payload });
+    });
+    const currentKnown = currentCount > currentExcluded;
+    const previousKnown = previousCount > previousExcluded;
+    await page.goto('/reports');
+    const panel = page.getByRole('region', { name: 'Exportación de informes' });
+    await panel.getByRole('button', { name: 'Preparar exportación del informe' }).press('Enter');
+    const [csv] = await Promise.all([page.waitForEvent('download'), panel.getByRole('button', { name: 'Descargar informe CSV' }).press('Enter')]);
+    const csvText = await readFile(await csv.path(), 'utf8');
+    const csvRow = csvText.split(/\r?\n/u).find(row => row.includes(';"Gastos";'))?.slice(1, -1).split('";"');
+    expect(csvRow?.[9]).toBe(currentKnown ? String(currentMinor) : '');
+    expect(csvRow?.slice(13, 16)).toEqual([previousKnown ? String(previousMinor) : '', '', '']);
+    const [xlsx] = await Promise.all([page.waitForEvent('download'), panel.getByRole('button', { name: 'Descargar libro Excel (XLSX)' }).press('Enter')]);
+    const sheet = worksheet(await readFile(await xlsx.path()), 'xl/worksheets/sheet1.xml');
+    for (const [cell, known, minor] of [['B3', currentKnown, currentMinor], ['D3', previousKnown, previousMinor]] as const) {
+      const numeric = new RegExp('r="' + cell + '"[^>]*><v>([^<]+)</v>', 'u').exec(sheet)?.[1];
+      expect(numeric).toBe(known ? String(minor / 100) : undefined);
+    }
+    const [pdf] = await Promise.all([page.waitForEvent('popup'), panel.getByRole('button', { name: 'Imprimir / Guardar como PDF' }).press('Enter')]);
+    const printExpense = pdf.getByRole('row').filter({ has: pdf.getByRole('rowheader', { name: 'Gastos', exact: true }) });
+    await expect(printExpense.getByRole('cell')).toHaveText([
+      currentKnown ? new RegExp('^' + currentMinor / 100 + ',00\\s*€$', 'u') : 'No disponible',
+      previousKnown ? new RegExp('^' + previousMinor / 100 + ',00\\s*€$', 'u') : 'No disponible',
+      'Variación omitida',
+    ]);
+    await pdf.close();
+    if (currentExcluded === 1 || previousExcluded === 1) expect(csvText).toContain('Importes parciales');
+    const [json] = await Promise.all([page.waitForEvent('download'), panel.getByRole('button', { name: 'Descargar informe JSON' }).press('Enter')]);
+    const raw = JSON.parse(await readFile(await json.path(), 'utf8'));
+    expect(raw).toMatchObject({ schema: 'personal-budget.report-export.v1',
+      current: { metrics: { expenseMinor: currentMinor } }, comparison: { metrics: { expenseMinor: previousMinor } },
+    });
+  });
+}

@@ -73,7 +73,8 @@ Abre «Comparar gasto con el IPC», elige un índice oficial y una categoría qu
 En la exportación:
 - PDF: se abre una vista imprimible; selecciona «Guardar como PDF» en el diálogo del navegador.
 - XLSX: genera un libro de Excel con hojas de resumen y categorías; el anexo de movimientos es opcional cuando está disponible.
-- CSV/JSON: sirven para consultar o procesar los datos exportados.
+- CSV y XLSX dejan vacíos los importes del resumen cuando el periodo no tiene actividad registrada o no se pudo convertir ningún movimiento. La vista imprimible indica «No disponible». Un cero registrado se conserva como cifra.
+- JSON conserva los campos y valores del resumen de la API junto con los datos de cobertura, para su procesamiento.
 
 Mientras se prepara el anexo de movimientos para PDF o Excel, puedes pulsar «Cancelar». Si sales de Informes o cambias el periodo o las cuentas, se cancela la preparación y no se crea el archivo.
 
