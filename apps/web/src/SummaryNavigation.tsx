@@ -46,6 +46,8 @@ export function SummaryNavigation({ route, navigate }: {
   navigate: (event: MouseEvent<HTMLAnchorElement>, href: string) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const [desktop, setDesktop] = useState(() => window.matchMedia('(min-width: 901px)').matches);
+  const grouped = desktop || expanded;
   const navigation = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
   const stripOffset = useRef<number | null>(null);
@@ -63,6 +65,14 @@ export function SummaryNavigation({ route, navigate }: {
       restoreHref.current = null;
     }
   }, [expanded]);
+
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 901px)');
+    function updateDesktop() { setDesktop(media.matches); }
+    updateDesktop();
+    media.addEventListener('change', updateDesktop);
+    return () => media.removeEventListener('change', updateDesktop);
+  }, []);
 
   useEffect(() => {
     if (!expanded) return;
@@ -125,12 +135,12 @@ export function SummaryNavigation({ route, navigate }: {
         </button>
       </div>
       <nav id="app-navigation" className="nav-list" aria-label="Secciones de la aplicación">
-        {expanded ? NAV_GROUPS.map(({ id, label }) => (
-          <div className="nav-group" key={id} role="group" aria-labelledby={'nav-group-' + id}>
-            <h2 className="nav-group-label" id={'nav-group-' + id}>{label}</h2>
+        {NAV_GROUPS.map(({ id, label }) => (
+          <div className="nav-group" key={id} role={grouped ? 'group' : undefined} aria-labelledby={grouped ? 'nav-group-' + id : undefined}>
+            <h2 className="nav-group-label" id={'nav-group-' + id} hidden={!grouped}>{label}</h2>
             <div className="nav-group-links">{NAV_ITEMS.filter(item => item.group === id).map(renderLink)}</div>
           </div>
-        )) : NAV_ITEMS.map(renderLink)}
+        ))}
       </nav>
     </div>
   );

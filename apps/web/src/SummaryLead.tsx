@@ -30,11 +30,11 @@ function FlowIcon({ kind }: { kind: 'in' | 'out' | 'net' }) {
   </svg>;
 }
 
-function summaryOutcome(convertedCount: number, savingsMinor: number, currency: string): string {
+function summaryOutcome(convertedCount: number, savingsMinor: number, currency: string) {
   if (convertedCount <= 0) return 'Sin movimientos consolidados';
   if (savingsMinor === 0) return 'Ingresos y gastos incluidos coinciden';
   const label = savingsMinor > 0 ? 'Ahorro neto registrado: ' : 'Diferencia registrada: ';
-  return label + formatMoney(savingsMinor, currency);
+  return <>{label}<strong className={savingsMinor > 0 ? 'summary-outcome-positive' : 'summary-outcome-negative'}>{formatMoney(savingsMinor, currency)}</strong></>;
 }
 
 function includesCurrentDay(start: string, end: string): boolean {

@@ -60,13 +60,15 @@ La referencia viva es la propia aplicación; las capturas no sustituyen componen
 - `ConfirmDialog` sigue siendo el patrón único para confirmaciones financieras/destructivas. Importar sigue exigiendo previsualización y una acción explícita de confirmación.
 - La revisión manual con tecnología asistiva y zoom continúa en #196; la aceptación específica de los cambios de confirmación de #195 está registrada en #201.
 
-## Piloto editorial del Resumen
+## Identidad compartida y Resumen editorial
 
-El Resumen usa una paleta marfil, petróleo y menta sin cambiar el tema del resto de la aplicación. La cifra principal se refiere al periodo seleccionado; la agenda de próximos cargos e ingresos conserva su propio horizonte. La barra de gasto y ahorro solo aparece cuando los importes permiten representar un reparto completo de ingresos. El bloque de atención muestra hasta tres señales pendientes y distingue una falta de cobertura de un análisis sin señales. Cada señal prioriza el título y la acción, y conserva periodo, ámbito y criterio en su evidencia. El acceso a Revisión financiera prepara el mismo mes cuando el intervalo pertenece a un solo mes ya iniciado, sin generar la revisión al abrirlo.
+La navegación, las acciones principales y el lienzo comparten una paleta marfil, petróleo y menta; las superficies de cada sección conservan sus estados semánticos y contrastes. `ui-refinement.css` mantiene esta capa común separada de las reglas del dominio. La navegación agrupa las doce rutas en Día a día, Mi dinero, Planificar, Analizar y Herramientas tanto en escritorio como en el menú ampliado de móvil. La lista compacta conserva el mismo orden y los mismos enlaces para evitar pérdida de foco al cambiar de tamaño.
+
+El Resumen refuerza el importe registrado con un contraste alto y distingue ahorro positivo de diferencia negativa; no colorea una cifra no disponible como éxito. La cifra principal se refiere al periodo seleccionado; la agenda de próximos cargos e ingresos conserva su propio horizonte. La barra de gasto y ahorro solo aparece cuando los importes permiten representar un reparto completo de ingresos. El bloque de atención muestra hasta tres señales pendientes y distingue una falta de cobertura de un análisis sin señales. Cada señal prioriza el título y la acción, y conserva periodo, ámbito y criterio en su evidencia. El acceso a Revisión financiera prepara el mismo mes cuando el intervalo pertenece a un solo mes ya iniciado, sin generar la revisión al abrirlo.
 
 ## Movimientos y flujo de caja
 
-Movimientos presenta primero el registro y la importación. Distingue el filtro de la lista del ámbito global de cuentas y ofrece acceso al ámbito en la propia sección. Los importes se alinean en una columna; en pantallas estrechas se desplaza la tabla dentro de su región, no toda la página.
+Movimientos presenta primero el registro y la importación. Distingue el filtro de la lista del ámbito global de cuentas y ofrece acceso al ámbito en la propia sección. Los importes se alinean en una columna; las unidades menores sin divisa nativa se mantienen visibles y su explicación se separa tipográficamente del importe sin atribuirles ninguna moneda. En pantallas estrechas se desplaza la tabla dentro de su región, no toda la página.
 
 Planificación abre con el flujo de caja y ofrece accesos a deudas y sugerencias. El saldo mínimo, la reserva y sus avisos se leen junto al resultado. Los escenarios se identifican como simulaciones que no guardan movimientos; el detalle y la procedencia siguen disponibles.
 
@@ -88,7 +90,7 @@ El resumen distingue patrimonio, liquidez y valoraciones fechadas. Los elementos
 
 ## Inteligencia financiera
 
-Los filtros identifican periodo, cuentas y divisa antes de los resultados. Cada hallazgo distingue la prioridad de su grado de certeza y conserva la regla, la fuente y las limitaciones en el propio detalle. Cambiar el estado de revisión o clasificar un comercio no modifica movimientos ni presupuestos en Actual. Los ajustes de detección y la explicación de los criterios se abren cuando hacen falta; la revisión no depende de la IA local.
+Los filtros identifican periodo, cuentas y divisa antes de los resultados. El resumen de prioridades corresponde únicamente a los hallazgos de la página visible y permite saltar al primero de cada prioridad, sin presentar ese recuento como total global. Cada hallazgo distingue la prioridad de su grado de certeza y conserva la regla, la fuente y las limitaciones en el propio detalle. Cambiar el estado de revisión o clasificar un comercio no modifica movimientos ni presupuestos en Actual. Los ajustes de detección y la explicación de los criterios se abren cuando hacen falta; la revisión no depende de la IA local.
 
 ## Revisión financiera
 
@@ -100,7 +102,7 @@ El listado y el filtro de estado preceden al formulario. La barra muestra solo e
 
 ## Asistente
 
-La consulta financiera local, la pregunta pública a un proveedor externo y la investigación web tienen borradores y permisos separados. La previsualización externa identifica el destino, el texto exacto y los datos que no salen. Editar los datos de una consulta externa vuelve a pedir consentimiento. La respuesta del modelo se distingue de los importes, el periodo y las cuentas calculados por la aplicación. La búsqueda pública mantiene a la vista las fuentes y sus limitaciones documentales.
+El acceso «Hacer una pregunta» lleva al formulario existente sin seleccionar automáticamente un proveedor ni enviar una consulta. La consulta financiera local, la pregunta pública a un proveedor externo y la investigación web tienen borradores y permisos separados. La previsualización externa identifica el destino, el texto exacto y los datos que no salen. Editar los datos de una consulta externa vuelve a pedir consentimiento. La respuesta del modelo se distingue de los importes, el periodo y las cuentas calculados por la aplicación. La búsqueda pública mantiene a la vista las fuentes y sus limitaciones documentales.
 
 ## Ajustes
 

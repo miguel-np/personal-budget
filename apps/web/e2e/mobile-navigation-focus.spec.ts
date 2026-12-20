@@ -115,10 +115,11 @@ for (const [width, colorScheme] of [[320, 'dark'], [390, 'light']] as const) {
       const toggle = page.getByRole('button', { name: 'Todas las secciones' });
       await toggle.press('Enter');
       const groups = [
-        ['Ver cómo voy', ['/', '/accounts', '/patrimony', '/reports']],
-        ['Buscar y revisar', ['/movements', '/intelligence', '/review']],
-        ['Preparar lo que viene', ['/budgets', '/planning', '/goals']],
-        ['Asistente y ajustes', ['/assistant', '/settings']],
+        ['Día a día', ['/', '/movements']],
+        ['Mi dinero', ['/accounts', '/patrimony']],
+        ['Planificar', ['/budgets', '/planning', '/goals']],
+        ['Analizar', ['/reports', '/intelligence', '/review']],
+        ['Herramientas', ['/assistant', '/settings']],
       ] as const;
       await expect(nav.getByRole('group')).toHaveCount(groups.length);
       expect(await nav.getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('href'))))
@@ -199,6 +200,7 @@ test('desktop keeps its external focus ring and all twelve links', async ({ page
   await page.goto('/review');
   const nav = page.getByRole('navigation', navigation);
   await expect(nav.getByRole('link')).toHaveCount(12);
+  await expect(nav.getByRole('group')).toHaveCount(5);
   await expect(page.getByRole('button', { name: 'Todas las secciones' })).toHaveCount(0);
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
@@ -220,17 +222,17 @@ test('resize to desktop preserves a focused menu destination without stealing ou
   const goals = nav.getByRole('link', { name: 'Objetivos' });
   await goals.focus();
   await page.setViewportSize({ width: 1340, height: 900 });
-  await expect(nav.getByRole('group')).toHaveCount(0);
+  await expect(nav.getByRole('group')).toHaveCount(5);
   await expect(goals).toBeFocused();
   expect(await nav.getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('href'))))
-    .toEqual(['/', '/movements', '/accounts', '/patrimony', '/reports', '/budgets', '/planning', '/intelligence',
-      '/review', '/goals', '/assistant', '/settings']);
+    .toEqual(['/', '/movements', '/accounts', '/patrimony', '/budgets', '/planning', '/goals', '/reports',
+      '/intelligence', '/review', '/assistant', '/settings']);
   await page.setViewportSize({ width: 390, height: 844 });
   await toggle.press('Enter');
   const title = page.getByRole('heading', { level: 1 });
   await title.focus();
   await page.setViewportSize({ width: 1340, height: 900 });
-  await expect(nav.getByRole('group')).toHaveCount(0);
+  await expect(nav.getByRole('group')).toHaveCount(5);
   await expect(title).toBeFocused();
   expect(blocked).toEqual([]);
 });

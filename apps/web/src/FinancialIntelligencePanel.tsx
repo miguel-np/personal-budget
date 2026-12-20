@@ -286,6 +286,22 @@ function FindingFilters({
   );
 }
 
+function FindingPrioritySummary({ findings }: { findings: readonly Finding[] }) {
+  const priorities = ['high', 'medium', 'low'] as const;
+  return <section className="finding-priority-summary" aria-labelledby="finding-priority-heading">
+    <h3 id="finding-priority-heading">Prioridades en esta página</h3>
+    <ul>{priorities.map(priority => {
+      const count = findings.filter(finding => finding.priority === priority).length;
+      const firstIndex = findings.findIndex(finding => finding.priority === priority);
+      const label = <><span>{PRIORITY_LABELS[priority]}</span><strong>{count}</strong></>;
+      return <li key={priority} className={'finding-priority-' + priority}>{firstIndex === -1 ? <span className="finding-priority-count">{label}</span> :
+        <a href={'#finding-heading-' + firstIndex} onClick={(event) => {
+          if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) document.getElementById('finding-heading-' + firstIndex)?.focus();
+        }} aria-label={'Ver primer hallazgo de prioridad ' + PRIORITY_LABELS[priority] + ' (' + count + ' en esta página)'}>{label}</a>}</li>;
+    })}</ul>
+  </section>;
+}
+
 export function FinancialIntelligencePanel({
   startDate, endDate, refreshKey, onNavigate,
 }: {
@@ -470,12 +486,13 @@ export function FinancialIntelligencePanel({
       </div>
       <FindingsState notice={notice} actionError={actionError} loading={loading} error={error} invalidRange={invalidRange} filtered={filtered} onReset={resetFilters} findingsCount={findings.length} payload={payload} onRetry={() => setReloadKey((value) => value + 1)} />
 
+      {!loading && !error && !invalidRange && findings.length > 0 ? <FindingPrioritySummary findings={findings} /> : null}
       <div className="intelligence-list">
-        {!loading && !error && !invalidRange ? findings.map((finding) => (
+        {!loading && !error && !invalidRange ? findings.map((finding, index) => (
           <article className={'panel intelligence-card priority-' + finding.priority} key={finding.id}>
             <div className="intelligence-card-heading">
               <div>
-                <h3>{finding.title}</h3>
+                <h3 id={'finding-heading-' + index} tabIndex={-1}>{finding.title}</h3>
                 <div className="intelligence-badges">
                   <span className={'intelligence-priority ' + finding.priority}>Prioridad {PRIORITY_LABELS[finding.priority]}</span>
                   <span className="intelligence-confidence">{CONFIDENCE_LABELS[finding.confidence]}</span>
