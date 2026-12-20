@@ -42,7 +42,7 @@ function contributionFor(account: Account, assessment: NetWorthAssessment, curre
 
 function accountAccess(account: Account, inScope: boolean): string {
   if (account.closed) return 'El acceso a movimientos no está disponible para cuentas cerradas.';
-  return inScope ? 'Incluida en el análisis' : 'Fuera del ámbito de análisis. Añádela al ámbito para ver sus movimientos.';
+  return inScope ? 'Incluida en el análisis' : 'No está incluida en el análisis. Puedes elegirla para ver sus movimientos.';
 }
 
 export function AccountLedgerRow({ account, currency, assessment, inScope, includeOffBudget, onOpenMovements }: {
@@ -71,8 +71,10 @@ export function AccountLedgerRow({ account, currency, assessment, inScope, inclu
       </div></dl>
       <div className="account-ledger-actions">
         <p>{accountAccess(account, inScope)}</p>
-        <button className="button secondary" type="button" aria-label={'Ver movimientos de ' + account.name}
-          disabled={account.closed || !inScope} onClick={() => onOpenMovements(account.id)}>Ver movimientos</button>
+        {!account.closed && !inScope
+          ? <a className="button secondary" href="#account-scope-heading" aria-label={'Cambiar cuentas del análisis para ' + account.name}>Cambiar cuentas del análisis</a>
+          : <button className="button secondary" type="button" aria-label={'Ver movimientos de ' + account.name}
+            disabled={account.closed} onClick={() => onOpenMovements(account.id)}>Ver movimientos</button>}
       </div>
       <details className="account-ledger-detail">
         <summary>Procedencia y patrimonio<span className="sr-only"> de {account.name}</span></summary>
