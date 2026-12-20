@@ -41,6 +41,7 @@ export interface ActualCategoryRecord {
 export interface ActualBudgetFileRecord {
   readonly name: string;
   readonly cloudFileId?: string;
+  readonly groupId?: string;
   readonly state?: string;
   readonly id?: string;
 }

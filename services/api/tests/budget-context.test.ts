@@ -6,8 +6,8 @@ import type { ActualBudgetAdapter } from '@personal-budget/actual-adapter';
 import { BudgetContextManager } from '../src/budget-context.js';
 
 const budgets = [
-  { cloudFileId: 'synthetic-sync-budget-a', name: 'Synthetic Budget A' },
-  { cloudFileId: 'synthetic-sync-budget-b', name: 'Synthetic Budget B' },
+  { cloudFileId: 'synthetic-file-budget-a', syncId: 'synthetic-sync-budget-a', name: 'Synthetic Budget A' },
+  { cloudFileId: 'synthetic-file-budget-b', syncId: 'synthetic-sync-budget-b', name: 'Synthetic Budget B' },
 ] as const;
 const directories: string[] = [];
 const adapters: Array<{ closed: boolean }> = [];
@@ -18,7 +18,7 @@ function createAdapter(budgetId?: string): ActualBudgetAdapter {
     closed: false,
     async listLocalBudgets() { return budgets; },
     async getSetupInfo() {
-      const active = budgets.find((item) => item.cloudFileId === budgetId);
+      const active = budgets.find((item) => item.syncId === budgetId);
       return {
         activeBudgetName: active?.name ?? null,
         budgetNameAvailable: true,
@@ -123,12 +123,13 @@ describe('BudgetContextManager', () => {
     const root = await mkdtemp(join(tmpdir(), 'budget-context-discovery-'));
     directories.push(root);
     let adapterCreations = 0;
-    const oneBudget = { cloudFileId: 'synthetic-only-local-budget', name: 'Only local budget' };
+    const oneBudget = { cloudFileId: 'synthetic-only-local-file', syncId: 'synthetic-only-local-budget', name: 'Only local budget' };
     const manager = new BudgetContextManager({
       serverURL: 'http://127.0.0.1:5006',
       cacheDirectory: join(root, 'cache'),
       stateDirectory: join(root, 'state'),
       legacyStateDirectory: join(root, 'legacy'),
+      initialBudgetId: oneBudget.syncId,
       createAdapter: (budgetId) => {
         adapterCreations += 1;
         return {
