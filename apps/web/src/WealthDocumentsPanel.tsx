@@ -1,9 +1,9 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { formatCivilDate } from './finance-format.js';
 import './wealth-editorial.css';
 import { useConfirm } from './ConfirmDialog.js';
-import { downloadTextFile, exportDateStamp } from './export-utils.js';
+import { currencyMinorUnitExponent, downloadTextFile, exportDateStamp } from './export-utils.js';
 
 import { WealthBreakdown } from './WealthBreakdown.js';
 import type { Account, LocalDocument, Valuation, WealthAsset, WealthData, WealthKind, WealthSummary } from './wealth-types.js';
@@ -71,6 +71,58 @@ function WealthHeadline({ summary }: { summary: WealthSummary | null }) {
           <p className="section-footnote">La liquidez se presenta separada del patrimonio: efectivo externo identificado {money(summary.liquidity.cashLikeExternalMinor, summary.currency)}. No se considera dinero disponible para gastar ni se infiere rentabilidad.</p>
           {summary.warnings.length ? <ul className="warning-list">{summary.warnings.map((item) => <li key={item}>{item}</li>)}</ul> : null}
         </article>
+  );
+}
+
+function valuationMinor(raw: string, currency: string): number {
+  const digits = currencyMinorUnitExponent(currency);
+  const match = /^(\d+)(?:[,.](\d+))?$/.exec(raw.trim());
+  const fraction = match?.[2] ?? '';
+  if (!match || fraction.length > digits) {
+    const precision = digits === 0 ? 'sin decimales' : 'con hasta ' + digits + ' decimales';
+    throw new Error('Importe: escribe cero o un número positivo ' + precision + ', sin separadores de miles.');
+  }
+  const exact = Number(match[1]! + fraction.padEnd(digits, '0'));
+  if (!Number.isSafeInteger(exact)) throw new Error('Importe: supera el rango admitido.');
+  return exact;
+}
+
+function ValuationForm({ asset, today, busy, onSubmitAttempt, onSave }: {
+  asset: WealthAsset;
+  today: string;
+  busy: boolean;
+  onSubmitAttempt: () => void;
+  onSave: (form: HTMLFormElement, valuedAt: FormDataEntryValue | null, asset: WealthAsset, amountMinor: number) => Promise<void>;
+}) {
+  const [amountError, setAmountError] = useState('');
+  const amountErrorId = useId();
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    onSubmitAttempt();
+    const form = event.currentTarget;
+    const draft = new FormData(form);
+    let amountMinor: number;
+    try {
+      amountMinor = valuationMinor(String(draft.get('amount') ?? ''), asset.currency);
+    } catch (caught) {
+      setAmountError(caught instanceof Error ? caught.message : 'Importe: escribe un número válido.');
+      form.querySelector<HTMLInputElement>('input[name="amount"]')?.focus();
+      return;
+    }
+    setAmountError('');
+    void onSave(form, draft.get('date'), asset, amountMinor);
+  }
+
+  return (
+    <form className="wealth-valuation-form" aria-label={'Valoración de ' + asset.name} onSubmit={submit}>
+      <div>
+        <label className="field-label">Importe ({asset.currency})<input name="amount" required inputMode="decimal" disabled={busy} placeholder="0"
+          aria-invalid={Boolean(amountError) || undefined} aria-describedby={amountError ? amountErrorId : undefined} onInput={() => setAmountError('')} /></label>
+        {amountError ? <div id={amountErrorId}><FeedbackMessage tone="error">{amountError}</FeedbackMessage></div> : null}
+      </div>
+      <label className="field-label">Fecha de valoración<input name="date" required type="date" max={today} defaultValue={today} disabled={busy} /></label>
+      <button className="button secondary" type="submit" disabled={busy}>Guardar valoración</button>
+    </form>
   );
 }
 
@@ -217,20 +269,11 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
     } catch (caught) { setError(caught instanceof Error ? caught.message : 'No se pudo guardar el elemento.'); }
     finally { setBusy(false); }
   }
-  async function saveValuation(event: FormEvent<HTMLFormElement>, asset: WealthAsset) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const draft = new FormData(form);
-    const rawAmount = String(draft.get('amount') ?? '').trim();
-    setBusy(true); setError(''); setNotice('');
+  async function saveValuation(form: HTMLFormElement, valuedAt: FormDataEntryValue | null, asset: WealthAsset, amountMinor: number) {
+    setBusy(true);
     try {
-      const parsed = rawAmount ? Number(rawAmount.replace(',', '.')) : NaN;
-      if (!Number.isFinite(parsed) || parsed < 0) throw new Error('Introduce un importe no negativo.');
-      const fraction = new Intl.NumberFormat('en-US', { style: 'currency', currency: asset.currency }).resolvedOptions().maximumFractionDigits ?? 2;
-      const amountMinor = Math.round(parsed * (10 ** fraction));
-      if (!Number.isSafeInteger(amountMinor)) throw new Error('El importe supera el rango admitido.');
       await mutate('/api/v1/wealth/assets/' + asset.id + '/valuations', 'POST', {
-        valuedAt: draft.get('date'), amountMinor, currency: asset.currency, source: 'manual',
+        valuedAt, amountMinor, currency: asset.currency, source: 'manual',
       });
       form.reset(); setNotice('Valoración guardada. El historial anterior se conserva.');
       await load();
@@ -439,11 +482,8 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
                   {asset.valuations.length > 1 ? <details><summary>Historial de {asset.valuations.length} valoraciones</summary><ul>{[...asset.valuations].sort((a,b)=>b.valuedAt.localeCompare(a.valuedAt)).map((item)=><li key={item.id}>{item.valuedAt} · {money(item.amountMinor,item.currency)} · {item.source}</li>)}</ul></details> : null}
                   {asset.status === 'active' && !asset.actualAccountId ? <details className="wealth-row-details">
                     <summary>Añadir valoración</summary>
-                    <form className="wealth-valuation-form" aria-label={'Valoración de ' + asset.name} onSubmit={(event) => { void saveValuation(event, asset); }}>
-                      <label className="field-label">Importe ({asset.currency})<input name="amount" required inputMode="decimal" disabled={busy} placeholder="0,00" /></label>
-                      <label className="field-label">Fecha de valoración<input name="date" required type="date" max={today} defaultValue={today} disabled={busy} /></label>
-                      <button className="button secondary" type="submit" disabled={busy}>Guardar valoración</button>
-                    </form>
+                    <ValuationForm asset={asset} today={today} busy={busy}
+                      onSubmitAttempt={() => { setError(''); setNotice(''); }} onSave={saveValuation} />
                   </details> : null}
                   <div className="button-row"><button className="button secondary" type="button" disabled={busy} onClick={()=>{void archiveAsset(asset);}}>{asset.status === 'active' ? 'Archivar' : 'Reactivar'}</button><button className="button danger" type="button" disabled={busy} onClick={()=>{void removeAsset(asset);}}>Eliminar historial</button></div>
                 </article>;
