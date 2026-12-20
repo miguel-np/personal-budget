@@ -45,6 +45,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - El catálogo interno calcula gastos, diferencias y ahorro hipotético sobre resúmenes locales.
 
 ### Cambiado
+- Presupuestos destaca el dinero pendiente de asignar y lo distingue de la diferencia entre lo asignado y lo gastado.
 - Movimientos destaca «Añadir un movimiento» y distingue registrar un traspaso de importar un extracto.
 - En móvil, «Todas las secciones» agrupa los enlaces por lo que quieres hacer, sin añadir pasos.
 - Movimientos muestra primero la búsqueda; «Más filtros» indica cuántos filtros de la lista están activos y permite quitarlos sin cambiar el periodo ni las cuentas del análisis.
