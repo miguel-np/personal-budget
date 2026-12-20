@@ -73,6 +73,19 @@ test('a spending change smaller than the displayed precision does not read as ze
     const differenceValue = comparison.locator('.comparison-row').filter({ hasText: 'Gastos' }).locator('dd').last().locator('strong');
     await expect(differenceValue).toHaveText(difference);
   }
+
+  await page.route('**/api/v1/preferences/app', async (route) => {
+    const response = await route.fetch();
+    const payload = await response.json();
+    await route.fulfill({ response, json: { ...payload, data: { ...payload.data, locale: 'en-GB' } } });
+  });
+  const comparison = page.locator('.report-comparison');
+  expense = 10001;
+  await page.goto(reportUrl);
+  await expect(comparison.getByText('Gasto frente al periodo anterior: Aumentó menos del 0.1 %.')).toBeVisible();
+  expense = 10020;
+  await page.goto(reportUrl);
+  await expect(comparison.getByText('Gasto frente al periodo anterior: Aumentó un 0.2 %.')).toBeVisible();
 });
 
 function worksheet(archive: Buffer, name: string): string {

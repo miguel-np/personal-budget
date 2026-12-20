@@ -103,7 +103,7 @@ export class ActualBudgetAdapter implements BudgetRepository {
   }
 
   /** Read-only metadata for setup; provider identifiers never cross this boundary. */
-  public async listLocalBudgets(): Promise<readonly { readonly cloudFileId: string; readonly name: string }[]> {
+  public async listLocalBudgets(): Promise<readonly { readonly cloudFileId: string; readonly syncId: string; readonly name: string }[]> {
     const result = this.operationQueue.then(async () => {
       if (this.closing || this.closed) throw new ActualAdapterError('CLOSED', 'Actual Budget adapter is closed.');
       await this.ensureInitialized();
@@ -113,9 +113,10 @@ export class ActualBudgetAdapter implements BudgetRepository {
         .filter((budget) =>
           budget.state !== 'remote' &&
           typeof budget.id === 'string' && budget.id.trim().length > 0 &&
+          typeof budget.groupId === 'string' && budget.groupId.trim().length > 0 &&
           typeof budget.cloudFileId === 'string' && budget.cloudFileId.trim().length > 0,
         )
-        .map((budget) => ({ cloudFileId: budget.cloudFileId!.trim(), name: budget.name.trim().slice(0, 120) }))
+        .map((budget) => ({ cloudFileId: budget.cloudFileId!.trim(), syncId: budget.groupId!.trim(), name: budget.name.trim().slice(0, 120) }))
         .filter((budget) => budget.name.length > 0);
     });
     this.operationQueue = result.then(() => undefined, () => undefined);
@@ -137,7 +138,7 @@ export class ActualBudgetAdapter implements BudgetRepository {
       ]);
       const budgets = budgetsResult.status === 'fulfilled' ? budgetsResult.value : [];
       const matchingBudgets = budgets.filter((budget) =>
-        budget.state !== 'remote' && budget.cloudFileId === this.config.budgetId,
+        budget.state !== 'remote' && budget.groupId === this.config.budgetId,
       );
       const activeBudgetName = matchingBudgets.length === 1
         ? matchingBudgets[0]?.name.trim().slice(0, 120) || null

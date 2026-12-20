@@ -88,6 +88,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- La configuración y el cambio de presupuesto usan el identificador de sincronización de Actual para abrir el presupuesto seleccionado.
 - Presupuestos identifica los importes de la última consulta cuando guarda una asignación pero aún no puede confirmar las cifras actualizadas.
 - Pequeños gastos muestra el umbral por cargo con la precisión de cada divisa, incluidos el yen y el dinar kuwaití.
 - Movimientos ya no atribuye la divisa de análisis a importes cuyo origen es desconocido, tampoco al revisar una edición.

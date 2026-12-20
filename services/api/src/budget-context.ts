@@ -13,6 +13,7 @@ export interface LocalBudgetOption {
 }
 interface LocalBudgetRecord {
   readonly cloudFileId: string;
+  readonly syncId: string;
   readonly name: string;
 }
 export interface BudgetContextOptions {
@@ -116,7 +117,7 @@ export class BudgetContextManager {
     }
     this.localBudgets = available;
     const configuredMatches = this.options.initialBudgetId
-      ? available.filter((budget) => budget.cloudFileId === this.options.initialBudgetId)
+      ? available.filter((budget) => budget.syncId === this.options.initialBudgetId)
       : [];
     const selected = this.options.initialBudgetId
       ? configuredMatches.length === 1 ? configuredMatches[0]! : null
@@ -211,7 +212,7 @@ export class BudgetContextManager {
   }
   private async activate(budget: LocalBudgetRecord): Promise<void> {
     const key = opaqueBudgetKey(budget.cloudFileId);
-    const candidate = this.createAdapter(budget.cloudFileId);
+    const candidate = this.createAdapter(budget.syncId);
     try {
       const setup = await candidate.getSetupInfo();
       if (!setup.budgetNameAvailable || !setup.activeBudgetName || setup.activeBudgetName !== budget.name.trim().slice(0, 120)) {

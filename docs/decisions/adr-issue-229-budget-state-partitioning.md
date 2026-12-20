@@ -10,7 +10,7 @@ Los nueve almacenes JSON propios y los documentos se guardaban en el mismo direc
 
 ## Decisión
 
-1. **Identidad**: usar cloudFileId (identificador de sincronización de Actual) como identidad estable del presupuesto local. No usar id local del cliente ni el nombre visible. La aplicación calcula una clave opaca SHA-256 con separación de dominio (personal-budget:actual:); el identificador original permanece dentro del backend y no aparece en endpoints, logs ni UI.
+1. **Identidad**: usar cloudFileId (identificador del archivo de Actual) como identidad estable del presupuesto local. Para abrir el presupuesto mediante el SDK se usa groupId (Sync ID). No usar id local del cliente ni el nombre visible. La aplicación calcula una clave opaca SHA-256 con separación de dominio (personal-budget:actual:); los identificadores originales permanecen dentro del backend y no aparecen en endpoints, logs ni UI.
 2. **Particionado**: separar la caché del SDK (ACTUAL_DATA_DIR) del estado propio (APP_STATE_DIR). El estado de la aplicación vive en APP_STATE_DIR/budgets/<sha256>/; cada partición tiene un marcador de identidad. Las rutas de estado resuelven la partición activa en cada petición.
 3. **Ciclo de vida**: una sola sesión del SDK está abierta. Un cambio bloquea nuevas peticiones, drena las existentes, cierra la sesión anterior, carga y verifica el nuevo presupuesto, y solo entonces publica el contexto activo. Ante fallo se intenta reabrir el presupuesto anterior; si no puede verificarse, se deja sin presupuesto activo.
 4. **Selección**: solo se anuncian presupuestos locales que devuelve getBudgets() y que no tengan state=remote. No se acepta un nombre ni un identificador de Actual desde el cliente: la API recibe la clave opaca calculada localmente.
