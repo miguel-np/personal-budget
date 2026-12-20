@@ -15,12 +15,14 @@ export interface BudgetTotals {
 function BudgetConsumption({ assigned, spent }: { assigned: number | null; spent: number | null }) {
   if (assigned === null || spent === null || assigned <= 0 || spent < 0) return null;
   const used = spent / assigned * 100;
+  const over = used > 100;
   const label = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(used) + ' %';
   return (
     <div className="budget-month-consumption">
       <div><span>Consumo de lo asignado</span><strong>{label}</strong></div>
-      <progress className={'budget-consumption-progress' + (used > 100 ? ' over' : '')} max={100}
-        value={Math.min(100, used)} aria-label={'Consumo de lo asignado: ' + label} />
+      <progress className={'budget-consumption-progress' + (over ? ' over' : '')} max={100}
+        value={Math.min(100, used)} aria-hidden={over || undefined}
+        aria-label={over ? undefined : 'Consumo de lo asignado: ' + label} />
     </div>
   );
 }
