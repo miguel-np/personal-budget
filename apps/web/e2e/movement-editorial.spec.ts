@@ -16,7 +16,8 @@ test('movement actions and ledger remain usable by keyboard on a narrow screen',
   await ledger.focus();
   await expect(ledger).toBeFocused();
   await expect(ledger.getByRole('table', { name: 'Movimientos de la página actual' })).toBeVisible();
-  const scopeLink = page.getByRole('link', { name: 'Cambiar cuentas del análisis' });
+  await page.getByText('Más filtros', { exact: true }).press('Enter');
+  const scopeLink = page.getByRole('link', { name: 'Elegir qué cuentas se analizan' });
   await scopeLink.focus();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('heading', { name: 'Cuentas incluidas' })).toBeFocused();
