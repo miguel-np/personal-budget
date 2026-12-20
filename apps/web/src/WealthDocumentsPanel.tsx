@@ -5,6 +5,7 @@ import './wealth-editorial.css';
 import { useConfirm } from './ConfirmDialog.js';
 import { downloadTextFile, exportDateStamp } from './export-utils.js';
 
+import { WealthBreakdown } from './WealthBreakdown.js';
 import type { Account, LocalDocument, Valuation, WealthAsset, WealthData, WealthKind, WealthSummary } from './wealth-types.js';
 
 interface ApiPayload<T> { readonly data?: T; readonly error?: { readonly message?: string }; }
@@ -66,11 +67,7 @@ function WealthHeadline({ summary }: { summary: WealthSummary | null }) {
         <article className="panel wealth-summary" aria-labelledby="wealth-summary-heading">
           <div className="panel-heading"><div><h3 id="wealth-summary-heading">Patrimonio neto en {summary.currency}</h3><p className="wealth-coverage-date">Valorado a {formatCivilDate(summary.asOfDate)}</p></div><span className="status-chip">{summary.status === 'available' ? 'Cobertura completa' : 'Cobertura incompleta'}</span></div>
           <strong className="wealth-net-worth">{money(summary.netWorthMinor, summary.currency)}</strong>
-          <div className="stats-grid wealth-breakdown">
-            <article className="stat-card"><p>Actual Budget</p><strong>{money(summary.actual.netWorthMinor, summary.currency)}</strong><span>{summary.actual.accountCount} cuentas consideradas</span></article>
-            <article className="stat-card"><p>Activos externos</p><strong>{money(summary.external.assetsMinor, summary.currency)}</strong><span>Valoraciones recientes convertibles</span></article>
-            <article className="stat-card"><p>Pasivos externos</p><strong>{money(summary.external.liabilitiesMinor, summary.currency)}</strong><span>Deudas y obligaciones manuales</span></article>
-          </div>
+          <WealthBreakdown summary={summary} format={money} />
           <p className="section-footnote">La liquidez se presenta separada del patrimonio: efectivo externo identificado {money(summary.liquidity.cashLikeExternalMinor, summary.currency)}. No se considera dinero disponible para gastar ni se infiere rentabilidad.</p>
           {summary.warnings.length ? <ul className="warning-list">{summary.warnings.map((item) => <li key={item}>{item}</li>)}</ul> : null}
         </article>

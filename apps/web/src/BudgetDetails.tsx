@@ -12,6 +12,19 @@ export interface BudgetTotals {
   toBudgetMinor: number | null;
 }
 
+function BudgetConsumption({ assigned, spent }: { assigned: number | null; spent: number | null }) {
+  if (assigned === null || spent === null || assigned <= 0 || spent < 0) return null;
+  const used = spent / assigned * 100;
+  const label = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(used) + ' %';
+  return (
+    <div className="budget-month-consumption">
+      <div><span>Consumo de lo asignado</span><strong>{label}</strong></div>
+      <progress className={'budget-consumption-progress' + (used > 100 ? ' over' : '')} max={100}
+        value={Math.min(100, used)} aria-label={'Consumo de lo asignado: ' + label} />
+    </div>
+  );
+}
+
 export function BudgetMonthSummary({ totals, currency }: { totals: BudgetTotals; currency: string }) {
   const { totalBudgetedMinor, totalSpentMinor, toBudgetMinor } = totals;
   const variance = totalBudgetedMinor !== null && totalSpentMinor !== null ? totalBudgetedMinor - totalSpentMinor : null;
@@ -35,6 +48,7 @@ export function BudgetMonthSummary({ totals, currency }: { totals: BudgetTotals;
               <div><dt>Asignado</dt><dd>{formatNullableMoney(totals.totalBudgetedMinor, currency)}</dd></div>
               <div><dt>Gastado</dt><dd>{formatNullableMoney(totals.totalSpentMinor, currency)}</dd></div>
             </dl>
+            <BudgetConsumption assigned={totalBudgetedMinor} spent={totalSpentMinor} />
           </div>
   );
 }

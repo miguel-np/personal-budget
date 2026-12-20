@@ -132,3 +132,13 @@
 .salary-prep .check-field { white-space: normal; align-items: flex-start; }
 .salary-prep .check-field input { flex-shrink: 0; }
 .salary-prep > .button { max-width: 100%; white-space: normal; }
+
+.cash-flow-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .65rem 1rem; }
+.cash-flow-controls .button { margin-block-start: 0; }
+.cash-flow-lead .stat-card:first-child { padding: 1rem; }
+.cash-flow-lead .stat-card:first-child strong { font-size: clamp(1.4rem, 3vw, 2rem); letter-spacing: -.025em; }
+.cash-flow-lead .cash-flow-reserve-warning { border-inline-start-width: 1px; }
+@media (max-width: 760px) {
+  .cash-flow-controls { grid-template-columns: minmax(0, 1fr); }
+  .cash-flow-controls > .button { justify-self: start; }
+}

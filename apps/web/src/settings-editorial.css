@@ -126,3 +126,7 @@
 @media (max-width: 560px) {
   .settings-model-evidence dl > div { grid-template-columns: minmax(0, 1fr); }
 }
+
+.settings-center .settings-grid { align-items: start; }
+.settings-top-controls { display: grid; gap: 1rem; align-content: start; min-width: 0; }
+.settings-center .settings-services .panel-heading .button { white-space: normal; }

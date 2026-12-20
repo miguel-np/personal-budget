@@ -137,3 +137,14 @@
 @media (max-width: 620px) {
   .assistant-entry > .button { width: 100%; }
 }
+
+/* Common zero-baseline bars, used only with comparable reported values. */
+.signed-amount-bar { position: relative; display: block; height: .6rem; width: 100%; margin-block: .3rem; background: #42605d; border-radius: .2rem; }
+:root[data-theme="light"] .signed-amount-bar { background: #d3dfd3; }
+.signed-amount-fill { position: absolute; inset-block: 0; border-radius: .2rem; background: #9cddbd; }
+.signed-amount-fill.previous { background: #8fa9a7; }
+.signed-amount-fill.negative { background: #ffb2a3; }
+:root[data-theme="light"] .signed-amount-fill { background: #236d53; }
+:root[data-theme="light"] .signed-amount-fill.previous { background: #587d7a; }
+:root[data-theme="light"] .signed-amount-fill.negative { background: #a7493a; }
+.signed-amount-zero { position: absolute; inset-block: -.12rem; width: 1px; background: currentColor; }

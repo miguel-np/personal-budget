@@ -43,6 +43,7 @@ test('different analysis currencies are shown separately without a misleading di
   const comparison = page.locator('.report-comparison-rows');
   await expect(comparison).toContainText('GBP');
   await expect(comparison.getByText('Diferencia:', { exact: true })).toHaveCount(0);
+  await expect(comparison.locator('.signed-amount-bar')).toHaveCount(0);
 });
 
 test('a spending change smaller than the displayed precision does not read as zero', async ({ page, request }) => {
@@ -72,6 +73,7 @@ test('a spending change smaller than the displayed precision does not read as ze
     await expect(comparison.getByText('Gasto frente al periodo anterior: ' + conclusion + '.', { exact: true })).toBeVisible();
     const differenceValue = comparison.locator('.comparison-row').filter({ hasText: 'Gastos' }).locator('dd').last().locator('strong');
     await expect(differenceValue).toHaveText(difference);
+    await expect(comparison.locator('.comparison-row').filter({ hasText: 'Gastos' }).locator('.signed-amount-bar')).toHaveCount(2);
   }
 
   await page.route('**/api/v1/preferences/app', async (route) => {

@@ -137,6 +137,7 @@ test('puts money to assign first and keeps category balances and delayed months 
   await expect(lead).toContainText('Por asignar');
   await expect(lead.locator('dd').first()).toHaveText(/100,00\s*€/u);
   await expect(summary).toContainText(/Asignado menos gastado\s*250,00/u);
+  await expect(summary.getByRole('progressbar', { name: 'Consumo de lo asignado: 50 %' })).toHaveAttribute('value', '50');
   const negative = page.getByLabel('Solo con saldo negativo');
   await negative.press('Space');
   await expect(negative).toBeFocused();

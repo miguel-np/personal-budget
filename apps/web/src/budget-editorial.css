@@ -115,3 +115,15 @@
 @media (min-width: 900px) {
   .budget-page .budget-table tbody th { width: 23%; }
 }
+
+.budget-totals > div:first-child { grid-column: 1 / -1; border-block-start: 0; padding-block-start: 0; }
+.budget-totals { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem 1.25rem; }
+.budget-totals > div:first-child dd:not(.budget-total-hint) { font-size: clamp(1.8rem, 4vw, 2.6rem); letter-spacing: -.025em; line-height: 1.15; }
+.budget-month-consumption { margin-block-start: 1rem; padding-block-start: .7rem; border-block-start: 1px solid var(--budget-border); }
+.budget-month-consumption > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .35rem 1rem; color: var(--budget-muted); font-size: .875rem; }
+.budget-month-consumption strong { color: var(--budget-ink); font-variant-numeric: tabular-nums; }
+.budget-consumption-progress { display: block; width: 100%; height: .65rem; margin-block-start: .45rem; accent-color: var(--action-fill); }
+.budget-consumption-progress.over { accent-color: var(--budget-shortfall); }
+@media (max-width: 620px) {
+  .budget-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

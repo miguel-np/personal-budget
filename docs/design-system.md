@@ -86,7 +86,7 @@ La comparativa identifica los dos periodos, el ámbito de cuentas y la divisa an
 
 ## Patrimonio y documentos
 
-El resumen distingue patrimonio, liquidez y valoraciones fechadas. Los elementos y justificantes archivados se muestran con filtros independientes. La valoración se redacta dentro de su propio elemento; un fallo al consultar el inventario no oculta los justificantes que sí se han cargado. La exportación distingue metadatos de archivos: incluir el contenido de los justificantes es una decisión explícita que se vuelve a pedir si se desmarca el conjunto.
+El resumen distingue patrimonio, liquidez y valoraciones fechadas. Las magnitudes de Actual, activos y pasivos se representan en una escala común con cero explícito solo con cobertura completa; los pasivos se restan. Los elementos y justificantes archivados se muestran con filtros independientes. La valoración se redacta dentro de su propio elemento; un fallo al consultar el inventario no oculta los justificantes que sí se han cargado. La exportación distingue metadatos de archivos: incluir el contenido de los justificantes es una decisión explícita que se vuelve a pedir si se desmarca el conjunto.
 
 ## Inteligencia financiera
 
@@ -94,11 +94,11 @@ Los filtros identifican periodo, cuentas y divisa antes de los resultados. El re
 
 ## Revisión financiera
 
-La fecha de referencia elige una semana o un mes, no programa tareas. El periodo, el corte, las cuentas y la divisa preceden los puntos de revisión. Las decisiones y sus efectos se explican junto a los controles; el resumen y el historial quedan separados de los puntos que requieren atención. Un fallo al generar una revisión no borra el resultado anterior. El historial distingue metadatos de datos financieros y explica cuándo se conservan las decisiones al regenerar.
+La fecha de referencia elige una semana o un mes, no programa tareas. El periodo, el corte, las cuentas y la divisa preceden los puntos de revisión. El progreso cuenta exclusivamente puntos revisados; los aplazados y pendientes quedan separados. El acceso al primer pendiente lleva el foco a su título y no cambia su estado. Las decisiones y sus efectos se explican junto a los controles; el resumen y el historial quedan separados de los puntos que requieren atención. Un fallo al generar una revisión no borra el resultado anterior. El historial distingue metadatos de datos financieros y explica cuándo se conservan las decisiones al regenerar.
 
 ## Objetivos
 
-El listado y el filtro de estado preceden al formulario. La barra muestra solo el ahorro inicial registrado; el saldo futuro y su porcentaje se identifican como estimados. Editar abre el formulario correspondiente y sitúa el foco en el primer campo. El cálculo de otro escenario no modifica la meta guardada. Lista y calendario comparten origen y divisa por elemento; la agenda no mezcla datos de distintos meses y el calendario se desplaza dentro de su región en pantallas estrechas.
+El listado y el filtro de estado preceden al formulario. Las dos barras se distinguen por etiqueta y tratamiento visual: ahorro inicial registrado y progreso estimado para la fecha objetivo. El saldo futuro no se presenta como dinero ya ahorrado. Editar abre el formulario correspondiente y sitúa el foco en el primer campo. El cálculo de otro escenario no modifica la meta guardada. Lista y calendario comparten origen y divisa por elemento; la agenda no mezcla datos de distintos meses y el calendario se desplaza dentro de su región en pantallas estrechas.
 
 ## Asistente
 
@@ -106,4 +106,8 @@ El acceso «Hacer una pregunta» lleva al formulario existente sin seleccionar a
 
 ## Ajustes
 
-Los enlaces de sección llevan a interfaz, presupuesto, divisa, servicios, privacidad y recuperación. Los cambios de interfaz y divisa se editan en un borrador hasta guardar; al descartarlos no se envía ninguna solicitud. Las tasas se identifican por divisas, fecha y fuente. El diagnóstico diferencia configuración de disponibilidad y no ejecuta consultas externas. Las copias restaurables y el restablecimiento de preferencias se presentan por separado; restablecer requiere confirmación y no elimina los movimientos.
+Los enlaces de sección llevan a interfaz, presupuesto, divisa, servicios, privacidad y recuperación. Los cambios de interfaz y divisa se editan en un borrador hasta guardar; al descartarlos no se envía ninguna solicitud. Las tasas se identifican por divisas, fecha y fuente. El diagnóstico queda junto a las preferencias principales y diferencia configuración de disponibilidad y no ejecuta consultas externas. Las copias restaurables y el restablecimiento de preferencias se presentan por separado; restablecer requiere confirmación y no elimina los movimientos.
+
+### Comparación de importes
+
+Las cuentas se distribuyen en una cuadrícula adaptable de saldos, sin ocultar moneda, ámbito ni procedencia. En Presupuestos, «Por asignar» se prioriza y el consumo de lo asignado solo se representa con importes conocidos y una asignación positiva. En Informes, las barras de cada fila comparten escala y origen en cero; no se muestran si la comparación no es válida. Los valores exactos y los avisos permanecen visibles.

@@ -86,3 +86,25 @@
 @media (max-width: 620px) {
   .accounts-jump-links { column-gap: .5rem; }
 }
+
+/* Account groups scan as a responsive ledger of balances, without nested panels. */
+.accounts-page .accounts-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: 1.15rem 1.4rem;
+  align-items: start;
+}
+.accounts-page .account-ledger-row {
+  grid-template-columns: minmax(0, 1fr);
+  border-block-start: 1px solid var(--accounts-border);
+  padding-block: .85rem .1rem;
+  gap: .55rem;
+}
+.accounts-page .account-ledger-row > div:first-child { min-height: 3.25rem; }
+.accounts-page .account-ledger-balance dd { font-size: clamp(1.35rem, 2.4vw, 1.8rem); line-height: 1.18; letter-spacing: -.025em; }
+.accounts-page .account-ledger-actions { display: grid; gap: .35rem; align-items: start; justify-items: start; }
+.accounts-page .account-ledger-actions .button { margin: 0; }
+.accounts-page .account-ledger-detail { border-top: 1px solid var(--accounts-border); }
+@media (max-width: 620px) {
+  .accounts-page .account-ledger-row > div:first-child { min-height: 0; }
+}
