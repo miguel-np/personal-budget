@@ -12,7 +12,7 @@ test.beforeEach(async ({ request }) => {
 
 async function completeSetup(page: Page, start = '/') {
   await page.goto(start);
-  await page.getByRole('button', { name: 'Continuar', exact: true }).click();
+  await page.getByRole('button', { name: 'Personalizar análisis', exact: true }).click();
   await page.getByRole('button', { name: 'Guardar y continuar' }).click();
   await page.getByRole('button', { name: 'Guardar y continuar' }).click();
   await expect(page.getByRole('heading', { name: 'Define el periodo que quieres analizar' })).toBeVisible();
@@ -61,7 +61,8 @@ test('first success offers one read-only next step and does not repeat after rev
     requests.push(path);
     if (request.method() !== 'GET') writes.push(request.method() + ' ' + path);
   });
-  await completeSetup(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Ver mi resumen' }).click();
   await expect(page.getByRole('heading', { name: 'Resumen financiero' })).toBeFocused();
   await expect(guide(page)).toBeVisible();
   await expect(reviewLink(page)).toHaveCount(1);
@@ -89,7 +90,7 @@ test('first success offers one read-only next step and does not repeat after rev
   await expect(page.getByRole('heading', { name: 'Balance del periodo' })).toBeFocused();
   await expect(guide(page)).toHaveCount(0);
   expect(writes).toEqual([
-    'PUT /api/v1/preferences/accounts', 'PUT /api/v1/preferences/currency', 'PUT /api/v1/preferences/app',
+    'PUT /api/v1/preferences/app',
   ]);
   await completeSetup(page, '/setup');
   await expect(page.getByRole('heading', { name: 'Balance del periodo' })).toBeVisible();

@@ -79,6 +79,9 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
     setBudgetSelectionError('');
     void (async () => {
       try {
+        // Avoid starting a request if the initial effect is immediately cleaned up.
+        await Promise.resolve();
+        if (controller.signal.aborted) return;
         const ready = await fetch('/ready', { headers: { Accept: 'application/json' }, signal: controller.signal });
         if (!ready.ok) {
           if (!controller.signal.aborted) setLoading(false);
@@ -104,7 +107,8 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
           readApi<SetupMetadata>('/api/v1/setup', controller.signal),
         ]);
         if (!controller.signal.aborted) {
-          setBoot({ accounts, accountScope, currencyPreferences, appPreferences, metadata });
+          setBoot({ accounts, accountScope, currencyPreferences, appPreferences,
+            metadata: { ...metadata, activeBudgetName: metadata.activeBudgetName ?? activeBudget.name } });
           setLoading(false);
         }
       } catch (reason) {
@@ -181,14 +185,12 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
     return (
       <main className="app-shell setup-shell" id="main-content">
         <section className="content-section setup-wizard" aria-labelledby="budget-selection-heading">
-          <h1 id="budget-selection-heading">Selecciona un presupuesto local</h1>
-          <p className="setup-intro">Elige el presupuesto de Actual que quieres analizar. Cada presupuesto conserva sus propias preferencias de Personal Budget.</p>
-          <details className="setup-details">
-            <summary>Qué presupuestos aparecen y qué pasa con los datos anteriores</summary>
-            <p className="setting-hint">Solo se muestran los presupuestos que Actual confirma como disponibles localmente. Si existen datos globales de una versión anterior, se asignan al primer presupuesto que actives y no se copian a los demás.</p>
-          </details>
+          <h1 id="budget-selection-heading">Bienvenido a Personal Budget</h1>
+          <p className="setup-intro">Consulta tus ingresos, gastos y ahorros a partir de los datos de Actual Budget.</p>
+          <h2>Elige tu presupuesto</h2>
           {budgets.length > 0 ? (
             <>
+              <p className="setup-intro">Elige el presupuesto que quieres usar para empezar.</p>
               <label className="field-label" htmlFor="initial-budget-selection">Presupuesto de Actual</label>
               <select id="initial-budget-selection" value={selectedBudgetKey} disabled={budgetSelectionBusy}
                 onChange={(event) => setSelectedBudgetKey(event.currentTarget.value)}>
@@ -206,12 +208,16 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
             </>
           ) : (
             <>
-              <p className="form-alert" role="status">Actual no encontró ningún presupuesto local. Abre o sincroniza un presupuesto en Actual Budget y vuelve a consultar.</p>
+              <p className="form-alert" role="status">Para empezar, abre o crea un presupuesto en Actual Budget. Cuando esté disponible, vuelve a consultar la lista.</p>
               <button className="button secondary" type="button" disabled={budgetSelectionBusy}
                 onClick={() => setRetry((value) => value + 1)}>Volver a consultar Actual</button>
             </>
           )}
           {budgetSelectionError ? <p className="form-alert error" role="alert">{budgetSelectionError}</p> : null}
+          <details className="setup-details">
+            <summary>Qué presupuestos aparecen y qué pasa con los datos anteriores</summary>
+            <p className="setting-hint">Solo se muestran los presupuestos que Actual confirma como disponibles localmente. Si existen datos globales de una versión anterior, se asignan al primer presupuesto que actives y no se copian a los demás.</p>
+          </details>
         </section>
       </main>
     );
