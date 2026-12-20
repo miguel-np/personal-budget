@@ -36,7 +36,7 @@ Antes de confirmar, comprueba el intervalo de las filas preparadas en **Comprueb
 
 La bandeja vigila únicamente carpetas explícitamente configuradas en el equipo que ejecuta la API. Añade a `.env` una lista JSON de rutas absolutas, por ejemplo `STATEMENT_INBOX_FOLDERS='["/home/usuario/Extractos"]'`, y reinicia la aplicación. Se admiten hasta diez carpetas. En otros sistemas la vigilancia no está disponible; la selección manual continúa funcionando.
 
-En Movimientos, abre **Importar CSV / OFX**, activa la carpeta y explórala. La API lee los archivos autorizados y los envía al navegador para analizarlos con los mismos parsers que la selección manual. No se piden credenciales bancarias ni se envían extractos a IA. Selecciona la cuenta destino, revisa las filas y advertencias, previsualiza y confirma expresamente la escritura. Activar o explorar una carpeta no importa movimientos.
+En Movimientos, abre **Importar un extracto**, activa la carpeta y explórala. La API lee los archivos autorizados y los envía al navegador para analizarlos con los mismos parsers que la selección manual. No se piden credenciales bancarias ni se envían extractos a IA. Selecciona la cuenta destino, revisa las filas y advertencias, previsualiza y confirma expresamente la escritura. Activar o explorar una carpeta no importa movimientos.
 
 Cada exploración admite como máximo 2.000 entradas de directorio, 200 extractos y 20 MB en total; cada fichero conserva el límite de 350.000 bytes. Solo se examinan archivos CSV u OFX del directorio configurado, sin recorrer subdirectorios ni seguir enlaces de archivo. Si se alcanza un límite o falla la exploración, reduce el contenido de la carpeta o corrige el problema indicado antes de volver a explorar.
 

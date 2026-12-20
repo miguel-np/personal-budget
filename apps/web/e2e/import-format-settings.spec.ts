@@ -9,7 +9,7 @@ test('OFX hides CSV settings and changing file format requires a new preview', a
   await page.setViewportSize({ width: 320, height: 780 });
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await page.goto('/movements');
-  await page.getByRole('button', { name: /Importar CSV/ }).press('Enter');
+  await page.getByRole('button', { name: 'Importar un extracto' }).press('Enter');
   const file = page.getByLabel('Archivo CSV u OFX');
   const account = page.getByLabel('Cuenta destino');
   const delimiter = page.getByLabel('Delimitador');

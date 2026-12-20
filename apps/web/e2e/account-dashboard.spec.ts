@@ -27,7 +27,7 @@ test('dashboard shortcuts preserve transfer preview and signed manual movement v
 
   await expect(page.getByRole('button', { name: 'Registrar transferencia' })).toBeEnabled();
   await page.getByRole('button', { name: 'Registrar transferencia' }).click();
-  await expect(page.getByRole('heading', { name: 'Entre cuentas de Actual Budget' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Traspaso entre cuentas' })).toBeVisible();
   await page.getByLabel('Importe positivo (EUR)').fill('125,00');
   await page.getByRole('button', { name: 'Previsualizar transferencia' }).click();
   await expect(page.getByRole('button', { name: 'Confirmar transferencia' })).toBeVisible();

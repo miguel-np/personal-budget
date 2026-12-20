@@ -30,7 +30,7 @@ Incluye movimientos, transferencias y operaciones divididas. Permite registrar y
 
 #### Bandeja local de extractos (Linux)
 
-La bandeja puede explorar periódicamente carpetas locales configuradas en el equipo que ejecuta la API. Añade hasta diez rutas absolutas a `STATEMENT_INBOX_FOLDERS` en `.env` (consulta [Configuración](configuration.md)) y reinicia la aplicación. La configuración por sí sola no concede acceso: en **Movimientos → Importar CSV / OFX** debes activar cada carpeta expresamente.
+La bandeja puede explorar periódicamente carpetas locales configuradas en el equipo que ejecuta la API. Añade hasta diez rutas absolutas a `STATEMENT_INBOX_FOLDERS` en `.env` (consulta [Configuración](configuration.md)) y reinicia la aplicación. La configuración por sí sola no concede acceso: en **Movimientos → Importar un extracto** debes activar cada carpeta expresamente.
 
 Mientras está activada, la carpeta se explora cada 30 segundos. La bandeja detecta archivos CSV/OFX y permite seleccionarlos para analizarlos con el flujo habitual. Activar o explorar una carpeta no importa movimientos: siempre debes revisar la cuenta destino, las filas y advertencias, ejecutar la previsualización y confirmar expresamente la escritura. Puedes pausar o revocar el acceso; después de reiniciar la aplicación, las carpetas vuelven a quedar pausadas. La selección manual sigue disponible en otros sistemas.
 
