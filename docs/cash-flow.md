@@ -26,7 +26,7 @@ Cada evento conserva una procedencia diferenciada:
 | Compromiso manual puntual activo | Se expande según fecha; requiere coincidencia de ámbito y conversión a la divisa de análisis. |
 | Recurrencia confirmada | Compromiso activo mensual, trimestral o anual guardado por el usuario; se proyecta en una fuente propia. |
 | Candidato recurrente estimado | Se detecta sobre hasta 800 días de historial local. Se ofrece como hipótesis separada y solo se proyecta si el usuario la selecciona expresamente. |
-| Escenario hipotético | Se suma únicamente a esa petición; no crea movimientos ni compromisos persistentes. |
+| Escenario hipotético | **Simular un cobro o un pago** muestra cómo cambiaría el saldo proyectado, sin guardar movimientos o compromisos ni modificar el presupuesto. |
 
 Los movimientos divididos se normalizan por sus líneas para no sumar el padre dos veces. Los importes se mantienen en unidades menores enteras.
 
