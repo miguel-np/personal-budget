@@ -156,3 +156,70 @@ test('keeps the general retry for initial and changed account scope failures', a
   await expect(agenda.getByLabel('Elementos de agenda para octubre de 2030')).toBeVisible();
   await expect(retry).toHaveCount(0);
 });
+
+test('changing goal editors keeps drafts until an explicit, read-only discard', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 667 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/api/') && request.method() !== 'GET') writes.push(request.method());
+  });
+  await page.route(/\/api\/v1\/planning\?month=/u, async (route) => {
+    const response = await route.fetch();
+    const payload = await response.json();
+    payload.data.goals = [sampleGoal, { ...sampleGoal, id: 'editorial-other', name: 'Fondo de mudanza' }];
+    await route.fulfill({ response, json: payload });
+  });
+  await page.goto('/goals');
+  const edit = (name: string) => page.locator('.goal-card').filter({ hasText: name }).getByRole('button', { name: 'Editar' });
+  const study = edit('Fondo de estudio');
+  const move = edit('Fondo de mudanza');
+  const create = page.getByRole('button', { name: 'Nuevo objetivo' });
+  const dialog = page.getByRole('alertdialog', { name: '¿Descartar los cambios del objetivo?' });
+  const field = page.getByRole('textbox', { name: 'Nombre del objetivo' });
+  await study.press('Enter');
+  await field.fill('Cambio sin guardar');
+  await study.press('Enter');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('Cambio sin guardar');
+  await expect(dialog).toHaveCount(0);
+
+  await create.press('Enter');
+  const cancel = dialog.getByRole('button', { name: 'Cancelar' });
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(create).toBeFocused();
+  await expect(field).toHaveValue('Cambio sin guardar');
+
+  await move.press('Enter');
+  await cancel.press('Enter');
+  await expect(move).toBeFocused();
+  await expect(field).toHaveValue('Cambio sin guardar');
+  await move.press('Enter');
+  await dialog.getByRole('button', { name: 'Descartar cambios' }).press('Enter');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('Fondo de mudanza');
+
+  await field.fill('Edición temporal');
+  await field.fill('Fondo de mudanza');
+  await create.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('');
+  await field.fill('Borrador nuevo');
+  await create.press('Enter');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('Borrador nuevo');
+
+  await study.press('Enter');
+  await dialog.getByRole('button', { name: 'Descartar cambios' }).press('Enter');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('Fondo de estudio');
+  await field.fill('Otra edición sin guardar');
+  await create.press('Enter');
+  await dialog.getByRole('button', { name: 'Descartar cambios' }).press('Enter');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('');
+  expect(writes).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
