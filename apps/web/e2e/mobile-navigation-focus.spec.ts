@@ -30,11 +30,12 @@ for (const [width, colorScheme] of [[320, 'dark'], [390, 'light']] as const) {
       const nav = page.getByRole('navigation', navigation);
       const links = nav.getByRole('link');
       await expect(links).toHaveCount(12);
-      await expect(page.getByRole('button', { name: 'Todas las secciones' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Todas las secciones' })).toHaveAttribute('aria-expanded', 'false');
       await expect(nav.getByRole('link', { name: 'Revisión financiera' })).toHaveAttribute('aria-current', 'page');
       const originalHeight = (await nav.boundingBox())!.height;
       await page.keyboard.press('Tab'); // Skip link
       await page.keyboard.press('Tab'); // Brand
+      await page.keyboard.press('Tab'); // All sections
       for (let index = 0; index < 12; index++) {
         await page.keyboard.press('Tab');
         const link = links.nth(index);
@@ -54,6 +55,56 @@ for (const [width, colorScheme] of [[320, 'dark'], [390, 'light']] as const) {
       await page.keyboard.press('Enter');
       await expect(page).toHaveURL(/\/settings$/u);
       await expect(page.getByRole('heading', { level: 1, name: 'Configuración' })).toBeFocused();
+      expect(blocked).toEqual([]);
+    });
+
+    test('one disclosure reveals all links, honors modified clicks and closes without losing focus', async ({ page, baseURL }) => {
+      const blocked = await allowOnlyLocalReads(page, baseURL);
+      await page.goto('/review');
+      const nav = page.getByRole('navigation', navigation);
+      const toggle = page.getByRole('button', { name: 'Todas las secciones' });
+      const open = page.getByRole('button', { name: 'Cerrar menú' });
+      const links = nav.getByRole('link');
+      const brand = page.getByRole('link', { name: 'personal-budget, ir al resumen' });
+      const selected = nav.getByRole('link', { name: 'Revisión financiera' });
+      const before = await nav.evaluate(element => element.scrollLeft);
+      const [brandArea, toggleArea] = await Promise.all([brand.boundingBox(), toggle.boundingBox()]);
+      expect(toggleArea!.width).toBeGreaterThanOrEqual(44);
+      expect(toggleArea!.height).toBeGreaterThanOrEqual(44);
+      expect(toggleArea!.x).toBeGreaterThanOrEqual(brandArea!.x + brandArea!.width);
+      expect(toggleArea!.y).toBeLessThan(brandArea!.y + brandArea!.height);
+      await toggle.press('Enter');
+      await expect(open).toBeFocused();
+      await expect(open).toHaveAttribute('aria-controls', 'app-navigation');
+      await expect(open).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.getByRole('navigation', navigation)).toHaveCount(1);
+      expect(await nav.evaluate(element => element.scrollWidth)).toBe(await nav.evaluate(element => element.clientWidth));
+      await expect(links).toHaveCount(12);
+      await expect(selected).toHaveAttribute('aria-current', 'page');
+      await page.keyboard.press('Tab');
+      await expect(links.first()).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(toggle).toBeFocused();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(await nav.evaluate(element => element.scrollLeft)).toBe(before);
+
+      await toggle.tap();
+      const config = nav.getByRole('link', { name: 'Configuración' });
+      const opened = page.context().waitForEvent('page');
+      await config.click({ modifiers: ['Control'] });
+      const newTab = await opened;
+      await newTab.waitForURL(/\/settings$/u);
+      await newTab.close();
+      await expect(page).toHaveURL(/\/review$/u);
+      await expect(open).toHaveAttribute('aria-expanded', 'true');
+      await config.tap();
+      await expect(page).toHaveURL(/\/settings$/u);
+      await expect(page.getByRole('heading', { level: 1, name: 'Configuración' })).toBeFocused();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await page.goBack();
+      await expect(page).toHaveURL(/\/review$/u);
+      await expect(selected).toHaveAttribute('aria-current', 'page');
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
       expect(blocked).toEqual([]);
     });
 
@@ -100,6 +151,7 @@ test('desktop keeps its external focus ring and all twelve links', async ({ page
   await page.goto('/review');
   const nav = page.getByRole('navigation', navigation);
   await expect(nav.getByRole('link')).toHaveCount(12);
+  await expect(page.getByRole('button', { name: 'Todas las secciones' })).toHaveCount(0);
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
