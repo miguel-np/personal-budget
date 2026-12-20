@@ -4,25 +4,34 @@ const fixtureApi = 'http://127.0.0.1:3000';
 
 test.beforeEach(async ({ request }) => { await request.post(fixtureApi + '/__test__/reset'); });
 
-test('distinguishes recorded inputs, projected reserve and a non-persisted scenario on mobile', async ({ page }) => {
+test('distinguishes recorded inputs, projected reserve and a non-persisted scenario on mobile', async ({ page, request }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   let calls = 0;
+  const nonReads: string[] = [];
+  page.on('request', (entry) => {
+    const url = new URL(entry.url());
+    if (url.pathname.startsWith('/api/') && entry.method() !== 'GET') nonReads.push(entry.method() + ' ' + url.pathname);
+  });
   await page.route('**/api/v1/cash-flow/project', async (route) => {
-    const body = route.request().postDataJSON() as { reserveMinor: number; scenario?: { date: string; direction: string; amountMinor: number } };
+    const body = route.request().postDataJSON() as { reserveMinor: number; scenario?: { date: string; direction: 'expense' | 'income'; amountMinor: number; label: string } };
     calls += 1;
-    const simulated = Boolean(body.scenario);
-    const minimum = calls === 1 ? null : 8_000;
+    const scenario = body.scenario;
+    const scenarioMinor = scenario ? (scenario.direction === 'expense' ? -scenario.amountMinor : scenario.amountMinor) : 0;
+    const ending = scenario ? 13_000 + scenarioMinor : null;
+    const minimum = ending === null ? null : Math.min(13_000, ending);
     expect(body.reserveMinor).toBe(10_000);
-    if (simulated) expect(body.scenario).toMatchObject({ date: '2027-01-03', direction: 'expense', amountMinor: 5_000 });
+    if (calls === 1) expect(scenario).toBeUndefined();
+    else expect(scenario).toMatchObject({ date: '2027-01-03', direction: calls === 2 ? 'expense' : 'income', amountMinor: 5_000 });
     const dates = { asOfDate: '2027-01-01', startDate: '2027-01-01', endDate: '2027-01-30' };
     await route.fulfill({ json: { data: {
       ...dates, currency: 'EUR', unknownOpeningAccounts: [], actualEvents: [], manualEvents: [],
       duplicateCommitmentIds: [], possibleDuplicateCommitments: [], notes: [],
-      scenarioEvents: simulated ? [{ id: 'scenario', date: '2027-01-03', amountMinor: -5_000, source: 'scenario', label: 'Pago hipotético' }] : [],
-      projection: { ...dates, openingBalanceMinor: minimum === null ? null : 13_000, endingBalanceMinor: minimum,
-        minimumProjectedBalanceMinor: minimum, minimumBalanceDate: minimum === null ? null : '2027-01-03', reserveMinor: 10_000,
-        firstReserveBreachDate: simulated ? '2027-01-03' : null,
-        totalInflowMinor: 0, totalOutflowMinor: simulated ? 5_000 : 0, netChangeMinor: simulated ? -5_000 : 0,
+      scenarioEvents: scenario ? [{ ...scenario, id: 'scenario', amountMinor: scenarioMinor, source: 'scenario' }] : [],
+      projection: { ...dates, openingBalanceMinor: minimum === null ? null : 13_000, endingBalanceMinor: ending,
+        minimumProjectedBalanceMinor: minimum, minimumBalanceDate: minimum === null ? null : scenarioMinor < 0 ? '2027-01-03' : '2027-01-01', reserveMinor: 10_000,
+        firstReserveBreachDate: scenarioMinor < 0 ? '2027-01-03' : null,
+        totalInflowMinor: Math.max(0, scenarioMinor), totalOutflowMinor: Math.max(0, -scenarioMinor), netChangeMinor: scenarioMinor,
         warnings: [], assumptions: [], timeline: [], sourceTotals: {} },
     } } });
   });
@@ -31,14 +40,25 @@ test('distinguishes recorded inputs, projected reserve and a non-persisted scena
   await page.getByLabel('Reserva mínima opcional (EUR)').press('Enter');
   await expect(page.getByText('No puede evaluarse sin conocer el saldo inicial.', { exact: false })).toBeVisible();
   await expect(page.getByText('Proyección con datos registrados')).toBeVisible();
-  const scenario = page.getByRole('region', { name: '¿Qué pasa si añado un gasto?' });
+  const scenario = page.getByRole('region', { name: 'Simular un cobro o un pago' });
   await scenario.getByLabel('Fecha').fill('2027-01-03');
   await scenario.getByLabel('Importe (EUR)').fill('50');
   await scenario.getByRole('button', { name: 'Simular sin guardar' }).focus();
   await page.keyboard.press('Enter');
   await expect(page.getByText('Escenario de gasto o ingreso')).toBeVisible();
   await expect(page.getByText('El saldo caería por debajo de la reserva el 2027-01-03.')).toBeVisible();
-  await expect(page.getByText('Pago hipotético', { exact: true })).toBeVisible();
+  await expect(scenario.getByText('Comprueba cómo cambiaría el saldo proyectado, sin guardar movimientos o compromisos ni modificar el presupuesto.', { exact: true })).toBeVisible();
+  const expense = page.getByRole('row').filter({ hasText: 'Pago hipotético' });
+  await expect(expense.getByRole('cell', { name: /-50,00\s*€/u })).toBeVisible();
+
+  await page.setViewportSize({ width: 320, height: 667 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await scenario.getByLabel('Tipo', { exact: true }).selectOption('income');
+  await scenario.getByLabel('Descripción', { exact: true }).fill('Cobro hipotético');
+  await scenario.getByRole('button', { name: 'Simular sin guardar' }).press('Enter');
+  const income = page.getByRole('row').filter({ hasText: 'Cobro hipotético' });
+  await expect(income.getByRole('cell', { name: /^50,00\s*€$/u })).toBeVisible();
+  await expect(page.getByText('El saldo caería por debajo de la reserva el 2027-01-03.')).toHaveCount(0);
   const jumps = page.getByRole('navigation', { name: 'En esta página' });
   await jumps.getByRole('link', { name: 'Deudas' }).focus();
   await page.keyboard.press('Enter');
@@ -46,7 +66,12 @@ test('distinguishes recorded inputs, projected reserve and a non-persisted scena
   await jumps.getByRole('link', { name: 'Flujo de caja' }).focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#planning-cash-flow$/);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect(calls).toBe(3);
+  expect(nonReads).toEqual(Array(3).fill('POST /api/v1/cash-flow/project'));
+  const state = await (await request.get(fixtureApi + '/__test__/state')).json();
+  expect(state.transactionWrites).toBe(0);
+  expect(state.commitCount).toBe(0);
 });
 
 test('cash-flow projection separates actual movements, commitments and unsaved scenarios', async ({ page, request }) => {
@@ -224,7 +249,7 @@ for (const { currency, amount, reserveMinor, scenarioAmount, scenarioMinor } of 
     if (currency === 'JPY') await expect(panel.locator('.cash-flow-reserve')).toContainText(/100\s*(JPY|¥)/u);
     expect(calls[0]).toMatchObject({ reserveMinor });
 
-    const scenario = panel.getByRole('region', { name: '¿Qué pasa si añado un gasto?' });
+    const scenario = panel.getByRole('region', { name: 'Simular un cobro o un pago' });
     await scenario.getByLabel('Fecha').fill('2027-01-03');
     const field = scenario.getByLabel('Importe (' + currency + ')', { exact: true });
     const simulate = scenario.getByRole('button', { name: 'Simular sin guardar' });

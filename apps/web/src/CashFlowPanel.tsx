@@ -354,8 +354,8 @@ function CashFlowCurrencyPanel({ currency, compactScope }: { currency: string; c
           <CashFlowSnapshot result={result} failed={Boolean(error)} reserve={reserve}
             currentBase={currentBaseProjection(calculation, busy, error, horizonDays, reserve, compactScope)} />
           <section className="cash-flow-scenario" aria-labelledby="cash-flow-scenario-heading">
-            <h4 id="cash-flow-scenario-heading">¿Qué pasa si añado un gasto?</h4>
-            <p className="section-footnote">El escenario se añade solo a esta simulación; no crea un movimiento ni un compromiso.</p>
+            <h4 id="cash-flow-scenario-heading">Simular un cobro o un pago</h4>
+            <p className="section-footnote">Comprueba cómo cambiaría el saldo proyectado, sin guardar movimientos o compromisos ni modificar el presupuesto.</p>
             <div className="form-grid">
               <label className="field-label">Fecha<input type="date" value={scenarioDate} onChange={(event) => setScenarioDate(event.currentTarget.value)} disabled={busy || horizonChanged} min={result.asOfDate} max={result.endDate} /></label>
               <label className="field-label">Tipo<select value={scenarioDirection} onChange={(event) => setScenarioDirection(event.currentTarget.value as 'expense' | 'income')}><option value="expense">Gasto</option><option value="income">Ingreso</option></select></label>
