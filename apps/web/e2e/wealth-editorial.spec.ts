@@ -77,3 +77,62 @@ test('a document can be linked despite an inventory error and its export attachm
   await metadata.check();
   await expect(files).not.toBeChecked();
 });
+
+for (const example of [
+  { currency: 'EUR', valid: [['12,34', 1234], ['12.34', 1234], ['0', 0], ['90071992547409,91', Number.MAX_SAFE_INTEGER]], invalid: ['1e3', '0x10', '12,345', '-12', '1 2', '90071992547409,92'] },
+  { currency: 'JPY', valid: [['12', 12]], invalid: ['12,5'] },
+  { currency: 'KWD', valid: [['12,345', 12345]], invalid: ['12.3456'] },
+] as const) {
+  test('a valuation validates native precision before saving ' + example.currency, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.emulateMedia({ colorScheme: example.currency === 'KWD' ? 'dark' : 'light' });
+    const assetInCurrency = { ...asset, currency: example.currency };
+    const saved: { valuedAt: string; amountMinor: number; currency: string; source: string }[] = [];
+    await page.route('**/api/v1/wealth', (route) => route.fulfill({ json: { data: {
+      version: 1, settings: { staleAfterDays: 180, includeOffBudgetAccounts: true },
+      assets: [assetInCurrency], accountClassifications: [],
+    } } }));
+    await page.route('**/api/v1/wealth/assets/' + asset.id + '/valuations', (route) => {
+      expect(route.request().method()).toBe('POST');
+      saved.push(route.request().postDataJSON());
+      return route.fulfill({ status: 201, json: { data: saved.at(-1) } });
+    });
+
+    await page.goto('/patrimony');
+    await page.getByText('Añadir valoración', { exact: true }).press('Enter');
+    const form = page.getByRole('form', { name: 'Valoración de ' + asset.name });
+    const amount = form.getByLabel('Importe (' + example.currency + ')');
+    const date = form.getByLabel('Fecha de valoración');
+    const save = form.getByRole('button', { name: 'Guardar valoración' });
+    await date.fill('2026-12-05');
+    await amount.press('Enter');
+    expect(saved).toHaveLength(0);
+    await expect(amount).toBeFocused();
+    for (const invalid of example.invalid) {
+      await amount.fill(invalid);
+      await save.press('Enter');
+      await expect(page.getByRole('alert')).toContainText('Importe');
+      expect(saved).toHaveLength(0);
+      await expect(amount).toBeFocused();
+      await expect(amount).toHaveAttribute('aria-invalid', 'true');
+      await expect(amount).toHaveAccessibleDescription(/Importe:/);
+      await expect(amount).toHaveValue(invalid);
+      await expect(date).toHaveValue('2026-12-05');
+    }
+    for (const [valid, minor] of example.valid) {
+      await date.fill('2026-12-05');
+      await amount.fill(valid);
+      const response = page.waitForResponse((response) => response.url().endsWith('/valuations'));
+      await save.press('Enter');
+      expect((await response).status()).toBe(201);
+      await expect(page.getByText('Valoración guardada. El historial anterior se conserva.')).toBeVisible();
+      expect(saved.at(-1)).toEqual({ valuedAt: '2026-12-05', amountMinor: minor, currency: example.currency, source: 'manual' });
+    }
+    await amount.fill(example.invalid[0]);
+    await save.press('Enter');
+    await expect(form.getByRole('alert')).toContainText('Importe');
+    await expect(page.getByText('Valoración guardada. El historial anterior se conserva.')).toHaveCount(0);
+    expect(saved).toHaveLength(example.valid.length);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  });
+}
