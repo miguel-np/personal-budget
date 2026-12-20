@@ -6,6 +6,7 @@ import { currentReviewProgress, historyProgressLabel, reviewProgressLabel } from
 import './intelligence-editorial.css';
 import './periodic-review-editorial.css';
 import { ReviewProgressDetails } from './ReviewProgressDetails.js';
+import { trackReviewFocus, type ReviewFocus } from './review-focus.js';
 
 type FindingType =
   | 'expense-change' | 'income-change' | 'budget-overspend' | 'pending-categorization'
@@ -412,7 +413,7 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
   const [busyItem, setBusyItem] = useState('');
   const dateInput = useRef<HTMLInputElement>(null);
   const overviewHeading = useRef<HTMLHeadingElement>(null);
-  const focusOverview = useRef(false);
+  const focusOverview = useRef<{ tracking: ReviewFocus; succeeded: boolean } | null>(null);
   const [notice, setNotice] = useState('');
   const controlsBusy = loading || Boolean(busyItem);
   const needsRegeneration = preparedRun !== null || loadedSelection !== selectedPeriod;
@@ -455,19 +456,27 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
   useEffect(() => {
     const controller = new AbortController();
     void loadHistory(controller.signal);
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      focusOverview.current?.tracking.dispose();
+      focusOverview.current = null;
+    };
   }, []);
 
   useEffect(() => {
-    if (!loading && focusOverview.current) {
-      focusOverview.current = false;
-      overviewHeading.current?.focus();
-    }
+    const request = focusOverview.current;
+    if (loading || !request) return;
+    focusOverview.current = null;
+    if (request.tracking.finish() && request.succeeded) overviewHeading.current?.focus();
   }, [loading]);
 
-  async function startReview(event?: FormEvent): Promise<void> {
+  async function startReview(trigger: HTMLElement, event?: FormEvent<HTMLFormElement>): Promise<void> {
     event?.preventDefault();
-    if (controlsBusy || !anchorDate || anchorDate > todayLocal()) return;
+    if (controlsBusy || focusOverview.current || !anchorDate || anchorDate > todayLocal()) return;
+    const active = document.activeElement;
+    const owner = active instanceof HTMLElement && event?.currentTarget.contains(active) ? active : trigger;
+    const request = { tracking: trackReviewFocus(owner), succeeded: false };
+    focusOverview.current = request;
     setLoading(true);
     setError('');
     setActionError(null);
@@ -484,7 +493,7 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
       });
       const result = await response.json() as ApiPayload<ReviewPayload>;
       if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'No se pudo generar la revisión financiera.');
-      focusOverview.current = true;
+      request.succeeded = true;
       setPayload(result.data);
       setLoadedSelection(selectedPeriod);
       setPreparedRun(null);
@@ -543,7 +552,9 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
         <a href="#review-history" onClick={() => document.getElementById('review-history')?.focus()}>Consultar historial</a>
       </nav>
 
-      <form className="filters-panel periodic-review-controls" onSubmit={(event) => { void startReview(event); }}>
+      <form className="filters-panel periodic-review-controls" onSubmit={(event) => {
+        void startReview((event.nativeEvent as SubmitEvent).submitter ?? event.currentTarget, event);
+      }}>
         <label className="field-label">Periodo de revisión
           <select value={periodType} disabled={controlsBusy} onChange={(event) => changeSelection(event.currentTarget.value === 'weekly' ? 'weekly' : 'monthly', anchorDate)}>
             <option value="weekly">Semanal (lunes a domingo)</option>
@@ -562,7 +573,7 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
       </form>
 
       {notice ? <p className="form-alert success" role="status">{notice}</p> : null}
-      {error ? <div className="notice notice-error" role="alert"><div><strong>No se ha podido generar la revisión</strong><p>{error}</p></div><button className="button secondary" type="button" disabled={controlsBusy} onClick={() => { void startReview(); }}>Reintentar</button></div> : null}
+      {error ? <div className="notice notice-error" role="alert"><div><strong>No se ha podido generar la revisión</strong><p>{error}</p></div><button className="button secondary" type="button" disabled={controlsBusy} onClick={(event) => { void startReview(event.currentTarget); }}>Reintentar</button></div> : null}
       {loading ? <div className="loading-state" role="status"><span className="spinner" aria-hidden="true" /> Calculando el resumen y los hallazgos locales…</div> : null}
 
       {payload ? (
