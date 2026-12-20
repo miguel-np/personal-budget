@@ -53,7 +53,9 @@ test('distinguishes recorded inputs, projected reserve and a non-persisted scena
 
   await page.setViewportSize({ width: 320, height: 667 });
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
-  await scenario.getByLabel('Tipo', { exact: true }).selectOption('income');
+  const direction = scenario.getByRole('combobox');
+  await direction.selectOption({ label: 'Ingreso' });
+  await expect(direction).toHaveValue('income');
   await scenario.getByLabel('Descripción', { exact: true }).fill('Cobro hipotético');
   await scenario.getByRole('button', { name: 'Simular sin guardar' }).press('Enter');
   const income = page.getByRole('row').filter({ hasText: 'Cobro hipotético' });
