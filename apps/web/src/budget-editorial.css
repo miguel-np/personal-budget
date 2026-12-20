@@ -42,7 +42,8 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.budget-totals > div:first-child dd { font-size: 1.4rem; }
+.budget-totals > div:first-child dd:not(.budget-total-hint) { font-size: 1.4rem; }
+.budget-totals dd.budget-total-hint { color: var(--budget-muted); font: inherit; font-size: .875rem; margin-block-start: .25rem; }
 .budget-page .budget-negative { color: var(--budget-shortfall); }
 .budget-filter-bar { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem 1rem; margin-block: 0 1rem; }
 .budget-filter-bar .field-label { flex: 1 1 14rem; min-width: 0; max-width: 24rem; }

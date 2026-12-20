@@ -114,3 +114,51 @@ test('a saved allocation keeps the previous figures labeled until the monthly re
   await expect(failed).toHaveCount(0);
   expect(writes).toBe(1);
 });
+
+test('puts money to assign first and keeps category balances and delayed months distinct', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  let release = () => {};
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  const amounts: Record<string, number | null> = {
+    '2026-01': 10000, '2026-02': null, '2026-03': 0, '2026-04': -10000,
+  };
+  await page.route(/\/api\/v1\/budgets\/2026-0[1-4]$/u, async route => {
+    const month = new URL(route.request().url()).pathname.split('/').at(-1)!;
+    if (month === '2026-02') await wait;
+    const response = await route.fetch();
+    const payload = await response.json();
+    Object.assign(payload.data.totals, { toBudgetMinor: amounts[month], totalBudgetedMinor: 50000, totalSpentMinor: 25000 });
+    Object.assign(payload.data.categories[0], { availableMinor: -1500, budgetedMinor: 50000, spentMinor: 25000 });
+    await route.fulfill({ response, json: payload });
+  });
+  await page.goto('/budgets?month=2026-01');
+  const summary = page.locator('.budget-month-summary');
+  const lead = summary.locator('dl > div').first();
+  await expect(lead).toContainText('Por asignar');
+  await expect(lead.locator('dd').first()).toHaveText(/100,00\s*€/u);
+  await expect(summary).toContainText(/Asignado menos gastado\s*250,00/u);
+  const negative = page.getByLabel('Solo con saldo negativo');
+  await negative.press('Space');
+  await expect(negative).toBeFocused();
+  await expect(page.getByText('1 categoría en negativo')).toBeVisible();
+  const edit = page.getByRole('button', { name: /Editar asignación de Alimentación/ });
+  await edit.press('Enter');
+  await expect(page.getByLabel('Nueva asignación para Alimentación sintética')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(edit).toBeFocused();
+  const month = page.getByLabel('Mes del presupuesto');
+  await month.fill('2026-02');
+  await expect(summary).toHaveCount(0);
+  release();
+  await expect(lead).toContainText('Desconocido');
+  await month.fill('2026-03');
+  await expect(lead.locator('dd').first()).toHaveText(/^0,00\s*€$/u);
+  await month.fill('2026-04');
+  await expect(lead.locator('dd').first()).toHaveText(/^-100,00\s*€$/u);
+  await expect(lead).toContainText('superan el dinero disponible');
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: theme });
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+});
