@@ -13,7 +13,7 @@ En **Informes del periodo → Exportar informe**:
 
 ## Movimientos
 
-En **Movimientos → Selección y exportación → Preparar exportación**, la previsualización aplica el periodo, cuenta, categoría, búsqueda, filtro de movimientos sin categoría y orden que se muestran en pantalla. La exportación vuelve a consultar todas las páginas del conjunto, comprueba el total y los identificadores y no crea archivos si el resultado supera el límite o cambia durante la lectura.
+En **Movimientos → Preparar exportación**, la previsualización aplica el periodo, cuenta, categoría, búsqueda, filtro de movimientos sin categoría y orden que se muestran en pantalla. La exportación vuelve a consultar todas las páginas del conjunto, comprueba el total y los identificadores y no crea archivos si el resultado supera el límite o cambia durante la lectura.
 
 - **XLSX** incluye las filas filtradas en la hoja Movimientos y una hoja Notas y criterios. Las fechas son celdas de fecha; los importes con precisión conocida son celdas numéricas expresadas en unidades principales de la divisa, con el valor entero original en unidades menores en una columna separada. Si falta la divisa o no se conoce su precisión, el importe en unidades principales queda vacío y se conserva el valor original en unidades menores; el libro cuantifica estos casos en la hoja de notas.
 - **Imprimir / Guardar como PDF** crea un listado legible, con fecha, concepto, cuenta/categoría, importe nativo, importe de análisis y estado de conciliación. Para evitar generar documentos impracticablemente grandes, el PDF está limitado a 1.000 movimientos por exportación. Acota los filtros si se supera el límite.

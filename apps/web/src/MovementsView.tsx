@@ -43,7 +43,7 @@ export function MovementsView({ manager, page, setPage, filters, tools, hasOpenA
   const ready = !pending && !error;
   return (
     <section className="content-section" aria-labelledby="movements-heading">
-      <div className="section-heading"><h2 id="movements-heading">Transacciones</h2></div>
+      <div className="section-heading"><h2 id="movements-heading" tabIndex={-1}>Transacciones</h2></div>
       {hasOpenAccounts ? <MovementFilters {...filters} /> : null}
       {ready ? <span className="date-badge">{manager.total} resultados</span> : null}
       {ready && hasFindingSelection ? (

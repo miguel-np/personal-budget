@@ -718,8 +718,6 @@ textarea::placeholder {
 /* Issue #41 — accessible movement actions and safe edit confirmation. */
 .movement-manager { display: grid; gap: var(--space-4, 16px); margin-top: var(--space-4, 16px); }
 .movement-actions-toolbar { display: grid; gap: 12px; }
-.movement-actions-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
-.movement-actions-heading h3 { margin: 0; font-size: 15px; }
 .movement-actions-controls { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(0, 2fr); align-items: end; gap: 14px; }
 .movement-actions-controls .field-label { min-width: 0; }
 .movement-actions-controls .button-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
