@@ -316,3 +316,73 @@ test('does not count missing findings as gone on an open monthly review', async 
   expect(reviews).toBe(2);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+for (const status of [200, 503] as const) {
+  test('a separate history response does not move keyboard focus, HTTP ' + status, async ({ page, baseURL }) => {
+    await page.setViewportSize({ width: 320, height: 667 });
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    const waiting = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const calls: string[] = [];
+    const otherWrites: string[] = [];
+    let posts = 0;
+    let reads = 0;
+    const endpoint = '/api/v1/reviews/periodic';
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      if (url.origin !== new URL(baseURL!).origin || (request.method() !== 'GET' && url.pathname !== endpoint)) {
+        otherWrites.push(request.method() + ' ' + url.pathname);
+      }
+    });
+    await page.route('**' + endpoint, async (route) => {
+      const method = route.request().method();
+      calls.push(method);
+      if (method === 'POST' && ++posts === 1 && status === 503) {
+        return route.fulfill({ status: 503, json: { error: { message: 'No se pudo generar la revisión.' } } });
+      }
+      if (method === 'GET' && ++reads === 2) {
+        waiting.resolve();
+        await release.promise;
+        if (status === 503) {
+          return route.fulfill({ status, json: { error: { message: 'El historial no está disponible.' } } });
+        }
+      }
+      return route.fallback();
+    });
+
+    await page.goto('/review');
+    await expect(page.getByText('Todavía no hay revisiones guardadas.')).toBeVisible();
+    const regenerate = page.getByRole('button', { name: 'Volver a generar' });
+    const overview = page.getByRole('heading', { name: 'Revisión mensual', exact: true });
+    const destination = status === 200
+      ? page.getByRole('heading', { name: 'Revisiones anteriores' })
+      : page.getByRole('heading', { name: 'Resumen financiero', exact: true });
+    try {
+      await page.getByRole('button', { name: 'Iniciar revisión' }).press('Enter');
+      if (status === 503) {
+        const failed = page.getByRole('alert').filter({ hasText: 'No se ha podido generar la revisión' });
+        await failed.getByRole('button', { name: 'Reintentar', exact: true }).press('Enter');
+      }
+      await waiting.promise;
+      await expect(page.getByRole('status').filter({ hasText: 'Revisión generada.' })).toBeVisible();
+      await expect(overview).toBeVisible();
+      await page.getByRole('link', { name: status === 200 ? 'Consultar historial' : 'Ver resumen financiero' }).press('Enter');
+      await expect(destination).toBeFocused();
+    } finally {
+      release.resolve();
+    }
+    await expect(regenerate).toBeEnabled();
+    if (status === 503) {
+      await expect(page.getByRole('alert')).toContainText('El historial no está disponible.');
+    } else {
+      await expect(page.locator('.periodic-review-history-row')).toHaveCount(1);
+    }
+    await expect(destination).toBeFocused();
+
+    await regenerate.press('Enter');
+    await expect(overview).toBeFocused();
+    expect(calls).toEqual(status === 200 ? ['GET', 'POST', 'GET', 'POST', 'GET'] : ['GET', 'POST', 'POST', 'GET', 'POST', 'GET']);
+    expect(otherWrites).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  });
+}
