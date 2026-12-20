@@ -1,5 +1,5 @@
 import { formatMoney, isCivilDate, localIsoDate } from './finance-format.js';
-import type { MouseEvent } from 'react';
+import { useRef, type MouseEvent } from 'react';
 import type { Summary, SummaryEmptyScope } from './summary-response.js';
 import type { PeriodMode } from './PeriodPanel.js';
 
@@ -11,6 +11,8 @@ interface SummaryLeadProps {
   readonly locale: string;
   readonly mode: PeriodMode;
   readonly scopeLabel: string;
+  readonly firstSummaryScope: SummaryEmptyScope | null;
+  readonly onDismissWelcome: () => void;
 }
 
 function publicPeriod(start: string, end: string, locale: string, mode: PeriodMode): string {
@@ -47,7 +49,7 @@ function conversionNote(hasMissingConversions: boolean, convertedCount: number):
     : 'No se incluyen los movimientos sin conversión.';
 }
 
-function matchesEmptyScope(summary: Summary, scope: SummaryLeadProps['emptyScope']): boolean {
+function matchesReportScope(summary: Summary, scope: SummaryLeadProps['emptyScope']): boolean {
   const reported = summary.accountScope;
   if (!scope?.accounts.length || !Array.isArray(reported?.accountIds) || reported.mode !== scope.mode) return false;
   const active = new Set(scope.accounts.map(({ id }) => id));
@@ -59,12 +61,35 @@ function matchesEmptyScope(summary: Summary, scope: SummaryLeadProps['emptyScope
 
 function isObservedEmpty(summary: Summary, scope: SummaryLeadProps['emptyScope']): boolean {
   const observed = summary.coverage?.transactions;
-  return matchesEmptyScope(summary, scope) && observed?.observedCount === 0 && observed.unconvertedCount === 0 &&
+  return matchesReportScope(summary, scope) && observed?.observedCount === 0 && observed.unconvertedCount === 0 &&
     observed.excludedTransferCount === 0 && summary.transactionCount === 0 &&
     summary.unconvertedTransactionCount === 0 && summary.excludedTransferCount === 0;
 }
 
-export function SummaryLead({ summary, currency, locale, mode, scopeLabel, emptyScope, onNavigate }: SummaryLeadProps) {
+function SummaryGuide({ summary, emptyScope, firstSummaryScope, offerNextAction, onNavigate, onDismissWelcome }:
+  Pick<SummaryLeadProps, 'summary' | 'emptyScope' | 'firstSummaryScope' | 'onNavigate' | 'onDismissWelcome'> & {
+    readonly offerNextAction: boolean;
+  }) {
+  const matchesWelcome = matchesReportScope(summary, firstSummaryScope) && matchesReportScope(summary, emptyScope);
+  const suggestReview = matchesWelcome && summary.transactionCount > 0 && summary.unconvertedTransactionCount === 0
+    && summary.coverage?.transactions.unconvertedCount === 0;
+  const showWelcome = matchesWelcome && (offerNextAction || suggestReview);
+  if (!showWelcome && !offerNextAction) return null;
+  return (
+    <div className="summary-lead-empty">
+      {showWelcome ? <p><strong>Configuración guardada.</strong>{suggestReview ? ' Puedes revisar los avisos del periodo sin modificar tus movimientos.' : null}</p> : null}
+      {offerNextAction ? <p>Puedes añadir un movimiento o importar un extracto de tu banco.</p> : null}
+      <div className="button-row summary-guide-actions">
+        {offerNextAction ? <a className="button secondary" href="/movements" onClick={(event) => onNavigate(event, '/movements')}>Ir a Movimientos</a> : null}
+        {suggestReview ? <a className="button secondary" href="#decision-priorities-heading">Ver qué merece atención</a> : null}
+        {showWelcome ? <button className="text-button summary-guide-dismiss" type="button" onClick={onDismissWelcome}>Cerrar bienvenida</button> : null}
+      </div>
+    </div>
+  );
+}
+
+export function SummaryLead({ summary, currency, locale, mode, scopeLabel, emptyScope, firstSummaryScope, onDismissWelcome, onNavigate }: SummaryLeadProps) {
+  const headingRef = useRef<HTMLHeadingElement>(null);
   const period = publicPeriod(summary.startDate, summary.endDate, locale, mode);
   const convertedCount = summary.transactionCount - summary.unconvertedTransactionCount;
   const empty = isObservedEmpty(summary, emptyScope);
@@ -83,15 +108,16 @@ export function SummaryLead({ summary, currency, locale, mode, scopeLabel, empty
   const displayedMoney = (value: number) => convertedCount > 0 ? formatMoney(value, currency) : 'Sin datos';
   return (
     <article className="summary-lead" aria-labelledby="overview-heading">
-      <div className="summary-lead-meta"><h2 id="overview-heading">Balance del periodo</h2><a href="#account-scope-heading">{scopeLabel}<span className="sr-only">. Cambiar cuentas incluidas</span></a></div>
+      <div className="summary-lead-meta"><h2 id="overview-heading" ref={headingRef} tabIndex={-1}>Balance del periodo</h2><a href="#account-scope-heading">{scopeLabel}<span className="sr-only">. Cambiar cuentas incluidas</span></a></div>
       {coverage && <p className="summary-lead-coverage">{coverage}</p>}
       <p className="summary-lead-outcome">{outcome}</p>
       <p className="summary-lead-period">{period}{current && ' · Periodo en curso'}{rate === null || convertedCount <= 0 ? null :
         <> · {rateLabel}: <strong>{rate}</strong></>}</p>
-      {offerNextAction ? <div className="summary-lead-empty">
-        <p>En Movimientos puedes registrar uno o importar un extracto CSV / OFX.</p>
-        <a className="button secondary" href="/movements" onClick={(event) => onNavigate(event, '/movements')}>Ir a Movimientos</a>
-      </div> : null}
+      <SummaryGuide summary={summary} emptyScope={emptyScope} firstSummaryScope={firstSummaryScope}
+        offerNextAction={offerNextAction} onNavigate={onNavigate} onDismissWelcome={() => {
+          headingRef.current?.focus();
+          onDismissWelcome();
+        }} />
       {spendShare === null ? null : <div className="summary-lead-allocation" aria-hidden="true">
         <span className="summary-lead-spent" style={{ flexBasis: spendShare + '%' }} />
         <span className="summary-lead-saved" />

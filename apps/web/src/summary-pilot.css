@@ -229,3 +229,11 @@
 }
 
 .summary-lead-empty p { margin: 0; }
+
+.summary-guide-actions .summary-guide-dismiss {
+  min-height: var(--target-size);
+  color: var(--summary-muted);
+  text-decoration-color: currentColor;
+  padding-inline: var(--space-2);
+}
+.summary-guide-actions .summary-guide-dismiss:hover { color: var(--summary-ink); }
