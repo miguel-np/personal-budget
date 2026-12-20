@@ -23,7 +23,7 @@ Lee la cobertura observada y sus limitaciones antes de interpretar los totales. 
 
 Puedes volver a abrir el asistente desde **Configuración → Revisar configuración inicial**. Completarlo o revisarlo solo guarda preferencias locales; no modifica tus movimientos ni los envía a servicios de IA.
 
-En móvil, **Todas las secciones** abre la navegación completa sin salir de la pantalla en la que estás. También puedes deslizar la barra horizontal de accesos rápidos.
+En móvil, abre **Todas las secciones** para encontrar los enlaces agrupados por lo que quieres hacer: ver cómo vas, buscar y revisar, o preparar lo que viene. El Asistente y Configuración quedan en **Asistente y ajustes**. También puedes deslizar la barra horizontal de accesos rápidos.
 
 ### 1. Resumen: entiende el periodo
 

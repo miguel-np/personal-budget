@@ -1,16 +1,23 @@
 export const NAV_ITEMS = [
-  { href: '/', label: 'Resumen', icon: 'overview' },
-  { href: '/movements', label: 'Movimientos', icon: 'movements' },
-  { href: '/accounts', label: 'Cuentas', icon: 'accounts' },
-  { href: '/patrimony', label: 'Patrimonio y documentos', icon: 'patrimony' },
-  { href: '/reports', label: 'Informes', icon: 'reports' },
-  { href: '/budgets', label: 'Presupuestos', icon: 'budgets' },
-  { href: '/planning', label: 'Planificación', icon: 'planning' },
-  { href: '/intelligence', label: 'Inteligencia financiera', icon: 'intelligence' },
-  { href: '/review', label: 'Revisión financiera', icon: 'review' },
-  { href: '/goals', label: 'Objetivos', icon: 'goals' },
-  { href: '/assistant', label: 'Asistente', icon: 'assistant' },
-  { href: '/settings', label: 'Configuración', icon: 'settings' },
+  { href: '/', label: 'Resumen', icon: 'overview', group: 'overview' },
+  { href: '/movements', label: 'Movimientos', icon: 'movements', group: 'review' },
+  { href: '/accounts', label: 'Cuentas', icon: 'accounts', group: 'overview' },
+  { href: '/patrimony', label: 'Patrimonio y documentos', icon: 'patrimony', group: 'overview' },
+  { href: '/reports', label: 'Informes', icon: 'reports', group: 'overview' },
+  { href: '/budgets', label: 'Presupuestos', icon: 'budgets', group: 'planning' },
+  { href: '/planning', label: 'Planificación', icon: 'planning', group: 'planning' },
+  { href: '/intelligence', label: 'Inteligencia financiera', icon: 'intelligence', group: 'review' },
+  { href: '/review', label: 'Revisión financiera', icon: 'review', group: 'review' },
+  { href: '/goals', label: 'Objetivos', icon: 'goals', group: 'planning' },
+  { href: '/assistant', label: 'Asistente', icon: 'assistant', group: 'tools' },
+  { href: '/settings', label: 'Configuración', icon: 'settings', group: 'tools' },
+] as const;
+
+export const NAV_GROUPS = [
+  { id: 'overview', label: 'Ver cómo voy' },
+  { id: 'review', label: 'Buscar y revisar' },
+  { id: 'planning', label: 'Preparar lo que viene' },
+  { id: 'tools', label: 'Asistente y ajustes' },
 ] as const;
 
 const PAGE_HEADER_TITLES = new Map([

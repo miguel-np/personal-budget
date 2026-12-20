@@ -45,6 +45,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - El catálogo interno calcula gastos, diferencias y ahorro hipotético sobre resúmenes locales.
 
 ### Cambiado
+- En móvil, «Todas las secciones» agrupa los enlaces por lo que quieres hacer, sin añadir pasos.
 - Movimientos muestra primero la búsqueda; «Más filtros» indica cuántos filtros de la lista están activos y permite quitarlos sin cambiar el periodo ni las cuentas del análisis.
 - El selector del Asistente pone primero las tareas del día a día y permite desplegar aparte la planificación y las consultas.
 - En móvil, «Todas las secciones» abre la navegación completa desde cualquier pantalla sin quitar la barra de accesos rápidos.
