@@ -17,7 +17,7 @@ El archivo wealth-data.json usa version: 1 e incluye:
 - Configuración explícita: antigüedad máxima de valoración (30–365 días, 90 por defecto) e inclusión o no de cuentas fuera de presupuesto.
 - Clasificación asset/liability por ID de cuenta Actual. No se deduce a partir del nombre o signo del saldo.
 - Elementos externos con UUID, tipo, nombre, propietario/notas, divisa, estado activo/archivado y referencia opcional a una cuenta Actual duplicada.
-- Historial de snapshots con UUID, fecha civil, importe en unidades monetarias menores, divisa, fuente y notas. Cuando se facilita cantidad y precio unitario, el importe se calcula de forma determinista con aritmética entera y redondeo half-up a unidades menores.
+- Historial de snapshots con UUID, fecha civil, importe en unidades monetarias menores de la divisa del elemento (por ejemplo, yenes enteros para JPY o milésimas para KWD), divisa, fuente y notas. Cuando se facilita cantidad y precio unitario, el importe se calcula de forma determinista con aritmética entera y redondeo half-up a unidades menores.
 
 El archivo se valida con Zod, límites de tamaño y cardinalidad, IDs únicos, clasificación de tipos, importes enteros seguros y coincidencia entre divisa del elemento y de cada snapshot. Las escrituras usan fichero temporal, permisos 0700/0600, rename y un lock serializado por directorio dentro del proceso API.
 
@@ -29,9 +29,10 @@ GET /api/v1/wealth/summary consolida los saldos de las cuentas Actual incluidas 
 
 - Las cuentas Actual requieren clasificación explícita, saldo conocido y conversión válida. Si Actual no proporciona una divisa nativa válida, se utiliza la divisa manual configurada para esa cuenta; una divisa nativa válida de Actual tiene precedencia.
 - La conversión usa solo los tipos de cambio locales cuya fecha efectiva sea igual o anterior a la fecha del saldo/valoración. No se consultan tipos de cambio ni precios externos.
+- Los campos monetarios del consolidado conservan dos decimales implícitos en la divisa de análisis, como los saldos de Actual. Cada valoración externa se ajusta desde la precisión de su divisa y se redondea una vez, después de aplicar el cambio. Si la divisa no se reconoce o el importe convertido supera el rango seguro, la valoración no se suma y se advierte que la cobertura es incompleta.
 - Cada valoración tiene una fecha de vigencia. Si falta, está fuera del periodo configurable o no tiene conversión fechada, el patrimonio neto consolidado se marca incomplete y netWorthMinor pasa a null; no se presenta un total parcial como si fuera completo.
 - El subtotal neto de Actual también pasa a null si alguna cuenta incluida carece de clasificación, saldo o conversión; un subtotal parcial no se presenta como patrimonio de Actual. Si la cobertura de Actual es completa pero la externa no, el subtotal completo de Actual sigue disponible.
-- Activos y pasivos se muestran por separado. El patrimonio neto descuenta pasivos con signo. Efectivo externo se identifica como liquidez separada, pero no se interpreta como saldo presupuestario ni como dinero automáticamente disponible.
+- Activos y pasivos se muestran por separado. El patrimonio neto descuenta pasivos con signo. El efectivo externo solo suma las valoraciones recientes que se pudieron convertir. Con cobertura incompleta, ese subtotal no acredita el saldo total ni que sea cero; tampoco se interpreta como saldo presupuestario ni como dinero automáticamente disponible.
 - Elementos archivados, duplicados por Actual o excluidos expresamente no contribuyen al total y se identifican en la cobertura.
 
 No se debe confundir el patrimonio neto con el saldo de caja, la liquidez disponible, el valor de compra o la rentabilidad.

@@ -138,3 +138,40 @@ export function convertAmountMinor(
     inverseRate: applicable.inverseRate,
   };
 }
+
+let knownNativeCurrencies: ReadonlySet<string> | undefined;
+
+function knownNativeExponent(currency: string): number | null {
+  const digits = new Intl.NumberFormat('en-US', { style: 'currency', currency })
+    .resolvedOptions().maximumFractionDigits;
+  // Intl uses two decimals for unrecognized codes. Non-default runtime precision
+  // also identifies accounting units such as CLF and UYW outside the currency list.
+  if (digits === undefined) return null;
+  knownNativeCurrencies ??= new Set(Intl.supportedValuesOf('currency'));
+  return knownNativeCurrencies.has(currency) || digits !== 2 ? digits : null;
+}
+
+/** Convert a native-minor valuation to the consolidated amount's two implicit decimals. */
+export function convertNativeValuationToHundredths(
+  amountMinor: number,
+  fromInput: string,
+  toInput: string,
+  date: string,
+  rates: readonly ExchangeRate[],
+): number | null {
+  const from = normalizeCurrencyCode(fromInput);
+  const to = normalizeCurrencyCode(toInput);
+  if (!Number.isSafeInteger(amountMinor) || !from || !to || !isIsoDate(date)) return null;
+  const exponent = knownNativeExponent(from);
+  if (exponent === null || knownNativeExponent(to) === null) return null;
+  const fraction = from === to ? { numerator: 1n, denominator: 1n } : selectRate(from, to, date, rates)?.fraction;
+  if (!fraction) return null;
+
+  // Keep the native scale and FX ratio exact until the single final rounding.
+  const numerator = BigInt(amountMinor) * fraction.numerator * 100n;
+  const denominator = fraction.denominator * (10n ** BigInt(exponent));
+  const absolute = numerator < 0n ? -numerator : numerator;
+  const rounded = (absolute + denominator / 2n) / denominator;
+  const converted = Number(numerator < 0n ? -rounded : rounded);
+  return Number.isSafeInteger(converted) ? converted : null;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { convertAmountMinor } from '../src/currency.js';
+import { convertAmountMinor, convertNativeValuationToHundredths } from '../src/currency.js';
 import type { ExchangeRate } from '../src/currency.js';
 
 const rates: readonly ExchangeRate[] = [
@@ -41,5 +41,48 @@ describe('currency conversion', () => {
     expect(() => convertAmountMinor(100, 'EUR', 'eur', '2026-10-25', [])).not.toThrow();
     expect(() => convertAmountMinor(100, 'EUR', 'bad!', '2026-10-25', [])).toThrow(/Target currency/i);
     expect(() => convertAmountMinor(100, 'EUR', 'USD', 'not-a-date', rates)).toThrow(/Conversion date/i);
+  });
+});
+
+describe('native valuation conversion to ledger hundredths', () => {
+  const date = '2026-10-25';
+  const rate = (fromCurrency: string, toCurrency: string, value: string, effectiveDate = date) =>
+    ({ fromCurrency, toCurrency, rate: value, effectiveDate, source: 'manual' });
+
+  it.each([
+    [1250, 'JPY', 125000],
+    [12345, 'KWD', 1235],
+    [-12345, 'KWD', -1235],
+    [123456, 'CLF', 1235],
+    [123456, 'UYW', 1235],
+    [1234, 'EUR', 1234],
+    [0, 'JPY', 0],
+  ] as const)('uses the native scale in %s %s without needing a rate', (amount, currency, expected) => {
+    expect(convertNativeValuationToHundredths(amount, currency, currency, date, [])).toBe(expected);
+    expect(convertAmountMinor(amount, currency, currency, date, [])).toMatchObject({
+      amountMinor: amount, rate: '1', effectiveDate: date, source: 'identity', inverseRate: false,
+    });
+  });
+
+  it('selects the most recent eligible rate and rounds only after scaling and conversion', () => {
+    const dated = [rate('JPY', 'EUR', '0.005', '2026-10-04'), rate('JPY', 'EUR', '0.006', '2026-10-20'),
+      rate('JPY', 'EUR', '0.007', '2026-10-26')];
+    expect(convertNativeValuationToHundredths(1250, 'JPY', 'EUR', date, dated)).toBe(750);
+    expect(convertAmountMinor(1250, 'JPY', 'EUR', date, dated)).toMatchObject({ amountMinor: 8, rate: '0.006' });
+    expect(convertNativeValuationToHundredths(12345, 'KWD', 'EUR', date, [rate('KWD', 'EUR', '3')])).toBe(3704);
+    expect(convertNativeValuationToHundredths(1, 'KWD', 'EUR', date, [rate('KWD', 'EUR', '5')])).toBe(1);
+    expect(convertNativeValuationToHundredths(-1, 'KWD', 'EUR', date, [rate('KWD', 'EUR', '5')])).toBe(-1);
+    expect(convertNativeValuationToHundredths(1234, 'EUR', 'JPY', date, [rate('JPY', 'EUR', '0.005')])).toBe(246800);
+    expect(convertNativeValuationToHundredths(1234, 'EUR', 'KWD', date, [rate('KWD', 'EUR', '4')])).toBe(309);
+  });
+
+  it('returns unavailable instead of assuming precision, a rate or a representable output', () => {
+    expect(convertNativeValuationToHundredths(100, 'ZZZ', 'EUR', date, [rate('ZZZ', 'EUR', '1')])).toBeNull();
+    expect(convertNativeValuationToHundredths(100, 'EUR', 'ZZZ', date, [rate('EUR', 'ZZZ', '1')])).toBeNull();
+    expect(convertNativeValuationToHundredths(100, 'JPY', 'EUR', date, [rate('JPY', 'EUR', '1', '2026-10-26')])).toBeNull();
+    expect(convertNativeValuationToHundredths(Number.MAX_SAFE_INTEGER, 'JPY', 'JPY', date, [])).toBeNull();
+    expect(convertNativeValuationToHundredths(Number.MAX_SAFE_INTEGER, 'EUR', 'KWD', date, [rate('EUR', 'KWD', '3')])).toBeNull();
+    expect(convertNativeValuationToHundredths(Number.MAX_SAFE_INTEGER, 'EUR', 'EUR', date, [])).toBe(Number.MAX_SAFE_INTEGER);
+    expect(convertNativeValuationToHundredths(1.5, 'JPY', 'JPY', date, [])).toBeNull();
   });
 });

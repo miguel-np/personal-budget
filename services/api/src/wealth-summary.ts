@@ -1,4 +1,4 @@
-import { convertAmountMinor, normalizeCurrencyCode } from '@personal-budget/finance-core';
+import { convertAmountMinor, convertNativeValuationToHundredths, normalizeCurrencyCode } from '@personal-budget/finance-core';
 import type { BudgetAccount } from '@personal-budget/finance-core';
 import type { AccountScopePreference } from './account-scope.js';
 import { resolveAccountScope } from './account-scope.js';
@@ -41,6 +41,7 @@ interface ActualTotals extends Totals {
   readonly unconvertibleAccountIds: string[];
 }
 interface ExternalTotals extends Totals {
+  cashLikeMinor: number;
   readonly staleAssets: string[];
   readonly missingValuations: string[];
   readonly excludedAsDuplicates: string[];
@@ -70,33 +71,26 @@ function sumActualAccounts(input: WealthSummaryInput, includedAccounts: readonly
 function sumExternalItems(input: WealthSummaryInput, externalItems: readonly ExternalAsset[]): ExternalTotals {
   const { wealth, preferences, todayDate } = input;
   const totals: ExternalTotals = {
-    complete: true, assetsMinor: 0, liabilitiesMinor: 0, netMinor: 0, staleAssets: [], missingValuations: [], excludedAsDuplicates: [],
+    complete: true, assetsMinor: 0, liabilitiesMinor: 0, netMinor: 0, cashLikeMinor: 0, staleAssets: [], missingValuations: [], excludedAsDuplicates: [],
   };
   for (const item of externalItems) {
     if (!item.includeInNetWorth || item.actualAccountId) { totals.excludedAsDuplicates.push(item.id); continue; }
     const valuation = latestValuation(item);
     if (!valuation) { totals.complete = false; totals.missingValuations.push(item.id); continue; }
-    const conversion = isFreshValuation(valuation.valuedAt, todayDate, wealth.settings.staleAfterDays)
-      ? convertAmountMinor(valuation.amountMinor, valuation.currency, preferences.displayCurrency, valuation.valuedAt, preferences.exchangeRates)
+    const amount = isFreshValuation(valuation.valuedAt, todayDate, wealth.settings.staleAfterDays)
+      ? convertNativeValuationToHundredths(valuation.amountMinor, valuation.currency, preferences.displayCurrency, valuation.valuedAt, preferences.exchangeRates)
       : null;
-    if (conversion === null || conversion.amountMinor === null) { totals.complete = false; totals.staleAssets.push(item.id); continue; }
-    totals.netMinor += isLiability(item.kind) ? -Math.abs(conversion.amountMinor) : conversion.amountMinor;
-    if (isLiability(item.kind)) totals.liabilitiesMinor += conversion.amountMinor;
-    else totals.assetsMinor += conversion.amountMinor;
+    if (amount === null) { totals.complete = false; totals.staleAssets.push(item.id); continue; }
+    if (isLiability(item.kind)) {
+      totals.netMinor -= amount;
+      totals.liabilitiesMinor += amount;
+    } else {
+      totals.netMinor += amount;
+      totals.assetsMinor += amount;
+      if (item.kind === 'cash_external') totals.cashLikeMinor += amount;
+    }
   }
   return totals;
-}
-
-function sumCashLikeExternal(input: WealthSummaryInput, externalItems: readonly ExternalAsset[]): number {
-  const { wealth, preferences, todayDate } = input;
-  return externalItems
-    .filter((item) => item.kind === 'cash_external' && item.includeInNetWorth && !item.actualAccountId)
-    .reduce((sum, item) => {
-      const value = latestValuation(item);
-      if (!value || !isFreshValuation(value.valuedAt, todayDate, wealth.settings.staleAfterDays)) return sum;
-      const conversion = convertAmountMinor(value.amountMinor, value.currency, preferences.displayCurrency, value.valuedAt, preferences.exchangeRates);
-      return conversion.amountMinor === null ? sum : sum + conversion.amountMinor;
-    }, 0);
 }
 
 function buildWealthWarnings(
@@ -132,7 +126,7 @@ export function buildWealthSummary(input: WealthSummaryInput) {
     netWorthMinor: complete && Number.isSafeInteger(totalMinor) ? totalMinor : null,
     actual: { netWorthMinor: actualComplete ? actual.netMinor : null, assetsMinor: actual.assetsMinor, liabilitiesMinor: actual.liabilitiesMinor, accountCount: includedAccounts.length },
     external: { netWorthMinor: Number.isSafeInteger(external.netMinor) ? external.netMinor : null, assetsMinor: external.assetsMinor, liabilitiesMinor: external.liabilitiesMinor, itemCount: externalItems.length },
-    liquidity: { cashLikeExternalMinor: sumCashLikeExternal(input, externalItems) },
+    liquidity: { cashLikeExternalMinor: external.cashLikeMinor },
     coverage: {
       includedActualAccounts: includedAccounts.length, unclassifiedAccountIds: actual.unclassifiedAccountIds,
       unconvertibleAccountIds: actual.unconvertibleAccountIds, staleAssetIds: external.staleAssets,
