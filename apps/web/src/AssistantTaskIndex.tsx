@@ -46,9 +46,7 @@ export function AssistantTaskIndex() {
     if (targetIds.has(id) && document.activeElement === document.body) focusTarget(id);
   }, []);
 
-  return <div className="assistant-entry">
-    <a className="button primary" href="#assistant-consultation" onClick={(event) => followTask(event, 'assistant-consultation')}>Hacer una pregunta</a>
-    <details className="assistant-task-index">
+  return <details className="assistant-task-index">
       <summary>Ir a una tarea o consulta</summary>
       <nav className="assistant-jump" aria-label="En el asistente">
         <div>
@@ -65,6 +63,11 @@ export function AssistantTaskIndex() {
           <TaskLinks links={optionalConsultations} />
         </details>
       </nav>
-    </details>
+  </details>;
+}
+
+export function AssistantQuestionShortcut() {
+  return <div className="assistant-entry">
+    <a className="button primary" href="#assistant-consultation" onClick={(event) => followTask(event, 'assistant-consultation')}>Hacer una pregunta</a>
   </div>;
 }

@@ -3,6 +3,7 @@ import { compareSpending, localToday, observedSpendingDates, rememberSpendingRet
 import { AssistantSpendingSignals } from './AssistantSpendingSignals.js';
 import { AssistantBudgetTask } from './AssistantBudgetTask.js';
 import { AssistantGoalTask } from './AssistantGoalTask.js';
+import { AssistantQuestionShortcut } from './AssistantTaskIndex.js';
 import { AssistantRecurringTask } from './AssistantRecurringTask.js';
 import { FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { formatCivilDate, formatMoney } from './finance-format.js';
@@ -237,7 +238,7 @@ export function AssistantLocalTasks() {
       <section className="panel assistant-panel assistant-spending" aria-labelledby="assistant-spending-heading" ref={panel}>
         <div>
           <h3 id="assistant-spending-heading" ref={spendingHeading} tabIndex={-1}>¿En qué cambió mi gasto?</h3>
-          <p>Compara con el mes anterior y descubre qué categorías explican la diferencia. No requiere IA ni envía datos fuera del equipo.</p>
+          <p>Compara categorías con el mes anterior. No requiere IA ni envía datos fuera del equipo.</p>
         </div>
         <form className="assistant-spending-form" onSubmit={(event) => { void submit(event); }}>
           <label className="field-label">Mes a comparar
@@ -257,6 +258,7 @@ export function AssistantLocalTasks() {
         {error ? <FeedbackMessage tone="error" title="No se pudo comparar el gasto">Comprueba que Actual Budget está disponible y vuelve a intentarlo.</FeedbackMessage> : null}
         {result ? <SpendingEvidence result={result} headingRef={resultHeading} onOpenSettings={openCurrencySettings} /> : null}
       </section>
+      <AssistantQuestionShortcut />
       <MonthlyReviewTask period={periods?.current} today={today} />
       <AssistantRecurringTask />
       <AssistantBudgetTask />

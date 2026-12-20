@@ -125,7 +125,6 @@
 /* Direct access to the existing composer; local tasks remain available without IA. */
 .assistant-entry { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-3); max-width: 54rem; }
 .assistant-entry > .button { flex: 0 1 auto; }
-.assistant-entry > .assistant-task-index { flex: 1 1 16rem; min-width: 0; }
 .assistant-editorial .assistant-panel.assistant-review-task {
   background: transparent;
   border: 0;
@@ -136,6 +135,8 @@
 .assistant-editorial .assistant-panel.assistant-spending h3 { font-size: 1.25rem; }
 @media (max-width: 620px) {
   .assistant-entry > .button { width: 100%; }
+  .assistant-editorial .assistant-panel.assistant-spending h3 { font-size: 1.1rem; }
+  .assistant-editorial .assistant-spending { gap: .55rem; }
 }
 
 /* Common zero-baseline bars, used only with comparable reported values. */
@@ -148,3 +149,14 @@
 :root[data-theme="light"] .signed-amount-fill.previous { background: #587d7a; }
 :root[data-theme="light"] .signed-amount-fill.negative { background: #a7493a; }
 .signed-amount-zero { position: absolute; inset-block: -.12rem; width: 1px; background: currentColor; }
+
+/* Non-spatial interaction feedback also avoids transient active colors in reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  :root .app-shell .button.primary:not(.danger):is(:hover, :active):not(:disabled) {
+    background: var(--action-fill);
+    border-color: var(--action-fill);
+    color: var(--action-text);
+    text-decoration: underline;
+    text-underline-offset: .15em;
+  }
+}

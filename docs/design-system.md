@@ -102,7 +102,7 @@ El listado y el filtro de estado preceden al formulario. Las dos barras se disti
 
 ## Asistente
 
-El acceso «Hacer una pregunta» lleva al formulario existente sin seleccionar automáticamente un proveedor ni enviar una consulta. La consulta financiera local, la pregunta pública a un proveedor externo y la investigación web tienen borradores y permisos separados. La previsualización externa identifica el destino, el texto exacto y los datos que no salen. Editar los datos de una consulta externa vuelve a pedir consentimiento. La respuesta del modelo se distingue de los importes, el periodo y las cuentas calculados por la aplicación. La búsqueda pública mantiene a la vista las fuentes y sus limitaciones documentales.
+El acceso «Hacer una pregunta» aparece inmediatamente después de la comparación de gastos para no desplazar los controles de la primera tarea en móvil; lleva al formulario existente sin seleccionar automáticamente un proveedor ni enviar una consulta. La consulta financiera local, la pregunta pública a un proveedor externo y la investigación web tienen borradores y permisos separados. La previsualización externa identifica el destino, el texto exacto y los datos que no salen. Editar los datos de una consulta externa vuelve a pedir consentimiento. La respuesta del modelo se distingue de los importes, el periodo y las cuentas calculados por la aplicación. La búsqueda pública mantiene a la vista las fuentes y sus limitaciones documentales.
 
 ## Ajustes
 
