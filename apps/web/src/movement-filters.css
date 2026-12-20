@@ -1,0 +1,52 @@
+[aria-labelledby="movements-heading"] .movement-filter-panel {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+:root [aria-labelledby="movements-heading"] .movement-filter-panel {
+  background: var(--ledger-paper, var(--surface-panel));
+  border-color: var(--ledger-line, var(--border));
+  box-shadow: none;
+}
+.movement-filter-panel .search-field { min-width: 0; max-width: 36rem; }
+.movement-filter-details { border-block-start: 1px solid var(--ledger-line, var(--border)); }
+.movement-filter-details summary {
+  display: list-item;
+  width: fit-content;
+  max-width: 100%;
+  min-height: var(--target-size);
+  align-content: center;
+  cursor: pointer;
+  color: var(--ledger-accent, var(--text-primary));
+  font-weight: 650;
+}
+.movement-filter-details > summary:hover { text-decoration: underline; text-underline-offset: .2em; }
+.movement-filter-details > summary:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+.movement-filter-details[open] > summary { margin-block-end: var(--space-2); }
+.movement-filter-details summary .date-badge { margin-inline-start: var(--space-2); }
+.movement-filter-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+  gap: var(--space-2) var(--space-3);
+}
+.movement-filter-options > .check-field { grid-column: auto; }
+.movement-filter-related {
+  display: grid;
+  gap: var(--space-1);
+  margin-block-start: var(--space-2);
+}
+.movement-filter-related p { margin: 0; color: var(--ledger-muted, var(--text-secondary)); font-size: .875rem; line-height: 1.5; }
+.movement-filter-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+@media (min-width: 1000px) {
+  [aria-labelledby="movements-heading"] .movement-filter-panel {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--space-4);
+  }
+  .movement-filter-details {
+    padding-inline-start: var(--space-3);
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--ledger-line, var(--border));
+  }
+}

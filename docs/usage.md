@@ -45,7 +45,7 @@ Una selección vacía representa cero cuentas. Si una cuenta seleccionada deja d
 
 ### 3. Movimientos: consulta y registra operaciones
 
-Utiliza los filtros de periodo, cuenta y categoría para localizar operaciones. Antes de crear o editar un movimiento, comprueba la cuenta, fecha, importe, divisa, categoría y tipo.
+Usa **Buscar** para localizar un movimiento. Abre **Más filtros** para limitar la lista por cuenta, categoría o movimientos sin categoría. **Quitar filtros de esta lista** conserva el texto de búsqueda y el periodo. Para cambiar qué cuentas se usan también en otras pantallas, elige **Elegir qué cuentas se analizan**. Antes de crear o editar un movimiento, comprueba la cuenta, fecha, importe, divisa, categoría y tipo.
 
 Las operaciones que escriben en Actual requieren una acción explícita. Para importaciones CSV/OFX:
 1. Exporta el fichero desde la web de tu banco; no entregues credenciales bancarias a Personal Budget.
