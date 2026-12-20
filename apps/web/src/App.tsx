@@ -586,11 +586,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
     <div className={APP_SHELL_CLASSES.get(route) ?? 'app-shell'}>
       <a className="skip-link" href="#main-content">Saltar al contenido principal</a>
       <aside className="sidebar" aria-label="Navegación principal">
-        <a className="brand" href="/" onClick={(event) => navigate(event, '/')} aria-label="personal-budget, ir al resumen">
-          <span className="brand-mark" aria-hidden="true">pb</span>
-          <span><strong>personal-budget</strong><small>FINANZAS LOCALES</small></span>
-        </a>
-        <SummaryNavigation key={route}>{navigation}</SummaryNavigation>
+        <SummaryNavigation key={route} onHome={(event) => navigate(event, '/')}>{navigation}</SummaryNavigation>
         <div className="sidebar-footer">
           <span className={'connection-indicator ' + connection} aria-hidden="true" />
           <span><strong>{connection === 'connected' ? 'Conexión local' : connection === 'checking' ? 'Comprobando' : connection === 'unconfigured' ? 'Sin presupuesto' : 'Sin conexión'}</strong>

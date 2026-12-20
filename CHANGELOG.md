@@ -45,6 +45,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ### Cambiado
 - El selector del Asistente pone primero las tareas del día a día y permite desplegar aparte la planificación y las consultas.
+- En móvil, «Todas las secciones» abre la navegación completa desde cualquier pantalla sin quitar la barra de accesos rápidos.
 - En Movimientos, los controles para cambiar categorías aparecen al seleccionar gastos de la página. La exportación sigue disponible por separado.
 - En la configuración inicial, puedes reintentar la consulta de cobertura sin cambiar el periodo ni las cuentas.
 - La configuración inicial permite guardar la divisa del análisis sin modificar la divisa del presupuesto de Actual.

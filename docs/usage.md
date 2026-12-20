@@ -23,6 +23,8 @@ Lee la cobertura observada y sus limitaciones antes de interpretar los totales. 
 
 Puedes volver a abrir el asistente desde **Configuración → Revisar configuración inicial**. Completarlo o revisarlo solo guarda preferencias locales; no modifica tus movimientos ni los envía a servicios de IA.
 
+En móvil, **Todas las secciones** abre la navegación completa sin salir de la pantalla en la que estás. También puedes deslizar la barra horizontal de accesos rápidos.
+
 ### 1. Resumen: entiende el periodo
 
 El balance muestra la diferencia entre ingresos y gastos registrados de las cuentas y fechas seleccionadas, no un saldo bancario. Si la fecha actual está dentro del intervalo, se indica **Periodo en curso**. Cuando faltan conversiones, los importes son parciales y la tasa de ahorro, si aparece, usa solo las cifras incluidas.
