@@ -45,6 +45,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - El catálogo interno calcula gastos, diferencias y ahorro hipotético sobre resúmenes locales.
 
 ### Cambiado
+- Ajustes distingue un presupuesto activo sin comprobar de una lista vacía y permite volver a consultar sin perder el foco.
 - En Planificación, el escenario de flujo de caja indica que puedes simular un cobro o un pago sin modificar el presupuesto.
 - Los avisos de Presupuestos permanecen ligados al mes consultado aunque las respuestas se retrasen.
 - Presupuestos destaca el dinero pendiente de asignar y lo distingue de la diferencia entre lo asignado y lo gastado.

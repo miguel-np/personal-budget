@@ -72,8 +72,8 @@ test('diagnostics distinguish configuration from availability without a provider
 
 test('a failed budget switch leaves the current budget and the chosen alternative visible', async ({ page }) => {
   await page.route('**/api/v1/budgets', (route) => route.fulfill({ json: { data: [
-    { key: 'first', name: 'Original sintético', active: true },
-    { key: 'second', name: 'Alternativo sintético', active: false },
+    { key: 'a'.repeat(64), name: 'Original sintético', active: true },
+    { key: 'b'.repeat(64), name: 'Alternativo sintético', active: false },
   ] } }));
   await page.route('**/api/v1/budgets/active', (route) => route.fulfill({
     status: 503, json: { error: { message: 'Actual no confirmó el cambio.' } },
@@ -82,11 +82,11 @@ test('a failed budget switch leaves the current budget and the chosen alternativ
   const budget = page.getByRole('article', { name: 'Presupuesto local activo' });
   const switchButton = budget.getByRole('button', { name: 'Cambiar presupuesto activo' });
   await expect(switchButton).toBeDisabled();
-  await budget.getByLabel('Presupuesto disponible').selectOption('second');
+  await budget.getByLabel('Presupuesto disponible').selectOption('b'.repeat(64));
   await switchButton.click();
   await expect(budget.getByRole('alert')).toContainText('Actual no confirmó el cambio.');
   await expect(budget.getByText('Activo:', { exact: false })).toContainText('Original sintético');
-  await expect(budget.getByLabel('Presupuesto disponible')).toHaveValue('second');
+  await expect(budget.getByLabel('Presupuesto disponible')).toHaveValue('b'.repeat(64));
 });
 
 test('model evidence in Settings distinguishes local detection from past responses', async ({ page }) => {
@@ -237,4 +237,67 @@ test('search status failure remains unverified until a successful local refresh'
   expect(checks).toBe(4);
   expect(nonLocal).toEqual([]);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('budget list recovery distinguishes unknown from empty and retains focus and choice', async ({ page }) => {
+  let requests = 0;
+  let bootstrapping = true;
+  const localBudgets = [
+    { key: 'a'.repeat(64), name: 'Presupuesto habitual', active: true },
+    { key: 'b'.repeat(64), name: 'Otro presupuesto', active: false },
+  ];
+  let writes = 0;
+  let release = () => {};
+  const delayed = new Promise<void>(resolve => { release = resolve; });
+  await page.route(/\/api\/v1\/budgets(?:\/active)?$/u, async route => {
+    if (route.request().method() === 'POST') { writes++; return route.fulfill({ status: 500, json: {} }); }
+    if (bootstrapping) {
+      bootstrapping = false;
+      return route.fulfill({ json: { data: localBudgets } });
+    }
+    if (++requests === 2) await delayed;
+    if (requests === 1 || requests === 3) return route.fulfill({ status: 503, json: { error: { message: 'No se pudo consultar la lista' } } });
+    if (requests === 4) return route.fulfill({ contentType: 'application/json', body: 'null' });
+    if (requests === 5) return route.fulfill({ json: { data: [{ ...localBudgets[0], key: 'not-an-opaque-key' }] } });
+    const data = requests === 6 ? [] : localBudgets;
+    return route.fulfill({ json: { data } });
+  });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/settings');
+  const panel = page.getByRole('article', { name: 'Presupuesto local activo' });
+  const refresh = panel.getByRole('button', { name: 'Actualizar lista' });
+  const change = panel.getByRole('button', { name: 'Cambiar presupuesto activo' });
+  await expect(panel.getByRole('alert')).toHaveText('No se pudo consultar la lista');
+  await expect(panel.getByText('Ninguno seleccionado')).toHaveCount(0);
+  await expect(change).toBeDisabled();
+  await refresh.press('Enter');
+  await expect(refresh).toBeFocused();
+  await expect(refresh).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Enter');
+  expect(requests).toBe(2);
+  release();
+  await expect(panel.getByText('Presupuesto habitual', { exact: true })).toBeVisible();
+  const select = panel.getByLabel('Presupuesto disponible');
+  await select.selectOption('b'.repeat(64));
+  await expect(change).toBeEnabled();
+  await refresh.press('Enter');
+  await expect(panel.getByText('Activo en la última consulta:', { exact: false })).toBeVisible();
+  await expect(select).toHaveValue('b'.repeat(64));
+  await expect(change).toBeDisabled();
+  await expect(select).toBeDisabled();
+  await expect(refresh).toBeFocused();
+  await refresh.press('Enter');
+  await expect(panel.getByRole('alert')).toHaveText('No se pudo verificar la lista de presupuestos locales.');
+  await expect(panel.getByText('Ninguno seleccionado')).toHaveCount(0);
+  await expect(select).toHaveValue('b'.repeat(64));
+  await refresh.press('Enter');
+  await expect.poll(() => requests).toBe(5);
+  await expect(panel.getByRole('alert')).toHaveText('No se pudo verificar la lista de presupuestos locales.');
+  await expect(change).toBeDisabled();
+  await expect(select).toHaveValue('b'.repeat(64));
+  await refresh.press('Enter');
+  await expect(panel.getByText('Ninguno seleccionado')).toBeVisible();
+  await expect(panel.getByText(/No hay presupuestos locales disponibles/u)).toBeVisible();
+  await expect(change).toBeDisabled();
+  expect(writes).toBe(0);
 });
