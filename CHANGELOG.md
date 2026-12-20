@@ -45,6 +45,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - El catálogo interno calcula gastos, diferencias y ahorro hipotético sobre resúmenes locales.
 
 ### Cambiado
+- Desde una cuenta abierta que no está incluida, puedes ir a la selección de cuentas sin cambiarla automáticamente.
 - El patrimonio consolidado ajusta la precisión de las valoraciones externas antes de sumarlas a los saldos de Actual.
 - Patrimonio respeta los decimales de la divisa original tanto en la última valoración como en su historial.
 - Patrimonio comprueba los decimales de cada divisa antes de guardar una valoración, sin redondear lo escrito.

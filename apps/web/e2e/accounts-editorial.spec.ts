@@ -42,3 +42,56 @@ test('native amounts disclose unavailable conversion and keyboard reaches the sc
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   }
 });
+
+test('an excluded open account links to scope without selecting or saving it on mobile', async ({ page, request }) => {
+  const preferences = fixture + '/api/v1/preferences/accounts';
+  const originalScope = { mode: 'selected', accountIds: ['synthetic-account-1'] };
+  const finalScope = { mode: 'selected', accountIds: ['synthetic-account-2'] };
+  expect((await request.put(preferences, { data: originalScope })).ok()).toBe(true);
+  await page.setViewportSize({ width: 320, height: 667 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const writes: string[] = [];
+  page.on('request', (entry) => {
+    const { pathname } = new URL(entry.url());
+    if (pathname.startsWith('/api/') && !['GET', 'HEAD', 'OPTIONS'].includes(entry.method())) {
+      writes.push(entry.method() + ' ' + pathname);
+    }
+  });
+
+  await page.goto('/accounts');
+  const chosen = page.getByRole('article', { name: 'Cuenta sintética secundaria' });
+  const previous = page.getByRole('article', { name: 'Cuenta sintética', exact: true });
+  const scopeLink = chosen.getByRole('link', { name: 'Cambiar cuentas del análisis para Cuenta sintética secundaria' });
+  await expect(previous.getByRole('button', { name: 'Ver movimientos de Cuenta sintética', exact: true })).toBeEnabled();
+  await expect(chosen.getByRole('button', { name: /Ver movimientos/ })).toHaveCount(0);
+  await expect(scopeLink).toHaveAttribute('href', '#account-scope-heading');
+  await scopeLink.press('Enter');
+  const heading = page.getByRole('heading', { name: 'Cuentas incluidas', exact: true });
+  await expect(heading).toBeFocused();
+  await expect(heading).toBeInViewport();
+  await expect(page).toHaveURL(/\/accounts#account-scope-heading$/);
+
+  const chooser = page.getByRole('group', { name: 'Cuentas seleccionadas para análisis' });
+  const previousCheck = chooser.getByRole('checkbox', { name: 'Cuenta sintética', exact: true });
+  const chosenCheck = chooser.getByRole('checkbox', { name: 'Cuenta sintética secundaria', exact: true });
+  await expect(previousCheck).toBeChecked();
+  await expect(chosenCheck).not.toBeChecked();
+  await chosenCheck.press('Space');
+  await previousCheck.press('Space');
+  await expect(chosenCheck).toBeChecked();
+  await expect(previousCheck).not.toBeChecked();
+  expect(writes).toEqual([]);
+  expect((await (await request.get(fixture + '/__test__/state')).json()).accountScope).toEqual(originalScope);
+  await expect(scopeLink).toBeVisible();
+
+  await page.getByRole('button', { name: 'Guardar ámbito' }).press('Enter');
+  const movements = chosen.getByRole('button', { name: 'Ver movimientos de Cuenta sintética secundaria' });
+  await expect(movements).toBeEnabled();
+  await expect(scopeLink).toHaveCount(0);
+  expect((await (await request.get(fixture + '/__test__/state')).json()).accountScope).toEqual(finalScope);
+  await movements.press('Enter');
+  await expect(page).toHaveURL(/\/movements$/);
+  await expect(page.getByText('Ingreso sintético')).toBeVisible();
+  await expect(page.getByText('Supermercado sintético')).toHaveCount(0);
+  expect(writes).toEqual(['PUT /api/v1/preferences/accounts']);
+});
