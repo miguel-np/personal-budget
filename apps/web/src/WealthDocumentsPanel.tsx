@@ -6,6 +6,7 @@ import { useConfirm } from './ConfirmDialog.js';
 import { currencyMinorUnitExponent, downloadTextFile, exportDateStamp } from './export-utils.js';
 
 import { WealthBreakdown } from './WealthBreakdown.js';
+import { formatValuationAmount } from './wealth-valuation-display.js';
 import type { Account, LocalDocument, Valuation, WealthAsset, WealthData, WealthKind, WealthSummary } from './wealth-types.js';
 
 interface ApiPayload<T> { readonly data?: T; readonly error?: { readonly message?: string }; }
@@ -476,10 +477,10 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
                 const valuation = latest(asset);
                 const liability = ['loan', 'mortgage', 'other_liability'].includes(asset.kind);
                 return <article className="wealth-asset-card" key={asset.id}>
-                  <div className="wealth-asset-title"><div><h4>{asset.name}</h4><p>{liability ? 'Pasivo externo' : 'Activo externo'} · {asset.status === 'active' ? 'Vigente' : 'Archivado'}</p></div><strong>{valuation ? money(valuation.amountMinor, asset.currency) : 'Sin valoración'}</strong></div>
+                  <div className="wealth-asset-title"><div><h4>{asset.name}</h4><p>{liability ? 'Pasivo externo' : 'Activo externo'} · {asset.status === 'active' ? 'Vigente' : 'Archivado'}</p></div><strong>{valuation ? formatValuationAmount(valuation) : 'Sin valoración'}</strong></div>
                   <p>{WEALTH_KINDS.find((kind) => kind.value === asset.kind)?.label} · {valuation ? 'Valorado el ' + valuation.valuedAt : 'Añade una valoración fechada'}{asset.actualAccountId ? ' · Referenciado en Actual (excluido del total)' : ''}</p>
                   {asset.description ? <p>{asset.description}</p> : null}
-                  {asset.valuations.length > 1 ? <details><summary>Historial de {asset.valuations.length} valoraciones</summary><ul>{[...asset.valuations].sort((a,b)=>b.valuedAt.localeCompare(a.valuedAt)).map((item)=><li key={item.id}>{item.valuedAt} · {money(item.amountMinor,item.currency)} · {item.source}</li>)}</ul></details> : null}
+                  {asset.valuations.length > 1 ? <details><summary>Historial de {asset.valuations.length} valoraciones</summary><ul>{[...asset.valuations].sort((a,b)=>b.valuedAt.localeCompare(a.valuedAt)).map((item)=><li key={item.id}>{item.valuedAt} · {formatValuationAmount(item)} · {item.source}</li>)}</ul></details> : null}
                   {asset.status === 'active' && !asset.actualAccountId ? <details className="wealth-row-details">
                     <summary>Añadir valoración</summary>
                     <ValuationForm asset={asset} today={today} busy={busy}
