@@ -26,6 +26,7 @@ test('recorded savings and estimated savings are distinct, including when filter
   await page.goto('/goals');
   const goal = page.locator('.goal-card').filter({ hasText: 'Fondo de estudio' });
   await expect(goal.getByRole('progressbar', { name: 'Ahorro inicial registrado para Fondo de estudio' })).toHaveAttribute('value', '25');
+  await expect(goal.getByRole('progressbar', { name: 'Progreso estimado para Fondo de estudio' })).toHaveAttribute('value', '75');
   await expect(goal.getByText('75 %', { exact: false })).toBeVisible();
   await expect(goal.getByText('Objetivo alcanzado', { exact: true })).toHaveCount(0);
   await page.getByLabel('Estado del objetivo').selectOption('paused');

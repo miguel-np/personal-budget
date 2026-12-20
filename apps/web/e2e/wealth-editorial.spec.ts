@@ -30,6 +30,8 @@ test.beforeEach(async ({ request, page }) => {
 test('wealth archives and valuation forms remain independent at a narrow width', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 900 });
   await page.goto('/patrimony');
+  await expect(page.locator('.wealth-composition')).toContainText('Activos externos');
+  await expect(page.locator('.wealth-composition .signed-amount-bar')).toHaveCount(0);
   await page.getByRole('link', { name: 'Ir al inventario' }).press('Enter');
   await expect(page.getByRole('heading', { name: /Activos y pasivos externos/ })).toBeFocused();
   await page.getByRole('checkbox', { name: 'Mostrar archivados', exact: true }).check();

@@ -4,7 +4,7 @@ import { FormAlert } from './MovementFormAlert.js';
 import { MovementHistoryActions } from './MovementHistoryActions.js';
 import { confirmBatchCategoryChange, type ConfirmFunction } from './movement-confirmations.js';
 import { formatCivilDate, formatMoney } from './finance-format.js';
-import { MovementEditAmount, nativeLedgerAmount } from './movement-ledger-amount.js';
+import { MissingConversion, MovementEditAmount, nativeLedgerAmount } from './movement-ledger-amount.js';
 import { downloadTextFile, downloadXlsxFile, exportDateStamp, escapeHtml, formatMinorAmount, minorUnitsToMajor, printHtmlDocument, serializeCsv, type XlsxCellValue, type XlsxSheet } from './export-utils.js';
 
 type SortKey = 'date' | 'amount' | 'description';
@@ -858,7 +858,7 @@ export function MovementManager(props: MovementManagerProps) {
                 <td>{category?.name ?? <span className="uncategorized">Sin categoría</span>}</td>
                 <td className={'amount-cell ' + (transaction.amount < 0 ? 'expense' : 'income')}>{transaction.displayAmountMinor !== null && transaction.displayAmountMinor !== undefined
                   ? formatMoney(transaction.displayAmountMinor, transaction.displayCurrency ?? currency, locale)
-                  : <span title="No hay conversión válida">{nativeLedgerAmount(transaction.amount, transaction, locale)}<small className="warning-text">Sin conversión de análisis</small></span>}</td>
+                  : <MissingConversion amount={transaction.amount} source={transaction} locale={locale} />}</td>
                 <td><span className={'cleared-badge ' + (transaction.cleared ? 'cleared' : '')}>{transaction.cleared ? 'Conciliado' : 'Pendiente'}</span></td>
                 <td><button className="button small secondary" type="button" data-transaction-edit={transaction.id} disabled={!editable} title={!editable ? reason : 'Editar movimiento'} onClick={() => openEditor(transaction)}>Editar</button></td>
               </tr>;

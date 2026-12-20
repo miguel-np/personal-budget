@@ -37,6 +37,7 @@ test('names recorded savings and a period containing the local civil date', asyn
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   const { lead, reads, actions } = await showSummary(page, '2026-12-01', '2026-12-31', {});
   await expect(lead.locator('.summary-lead-outcome')).toHaveText(/Ahorro neto registrado: 300,00\s*€/u);
+  await expect(lead.locator('.summary-outcome-positive')).toHaveText(/300,00\s*€/u);
   await expect(lead.locator('.summary-lead-period')).toContainText('Periodo en curso');
   await expect(lead.locator('.summary-lead-period')).toContainText(/Tasa de ahorro: 60\s*%/u);
   await expect(lead.locator('.summary-lead-allocation')).toBeVisible();
@@ -53,6 +54,7 @@ test('labels partial amounts before showing a negative difference and its unchan
     expenseMinor: 65000, savingsMinor: -15000, savingsRatePercent: -30, unconvertedTransactionCount: 1,
   });
   await expect(lead.locator('.summary-lead-coverage + .summary-lead-outcome')).toHaveText(/Diferencia registrada: [-−]150,00\s*€/u);
+  await expect(lead.locator('.summary-outcome-negative')).toHaveText(/[-−]150,00\s*€/u);
   await expect(lead.locator('.summary-lead-coverage')).toHaveText('Importes parciales: no incluyen movimientos sin convertir.');
   await expect(lead.locator('.summary-lead-period')).toContainText(/Tasa de ahorro sobre importes incluidos: [-−]30\s*%/u);
   await expect(lead).not.toContainText('Periodo en curso');

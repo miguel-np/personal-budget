@@ -5,6 +5,7 @@ import { hasReportedAmounts, reportComparison } from './report-comparison.js';
 import { currentReviewProgress, historyProgressLabel, reviewProgressLabel } from './review-progress.js';
 import './intelligence-editorial.css';
 import './periodic-review-editorial.css';
+import { ReviewProgressDetails } from './ReviewProgressDetails.js';
 
 type FindingType =
   | 'expense-change' | 'income-change' | 'budget-overspend' | 'pending-categorization'
@@ -350,15 +351,6 @@ function canPrepareHistoricalPeriod({ periodType, startDate, endDate }: ReviewRu
   return periodType === 'weekly' && new Date(startDate + 'T00:00:00Z').getUTCDay() === 1 && endDate <= addDays(startDate, 6);
 }
 
-function ReviewProgressDetails({ progress }: { progress: ReturnType<typeof currentReviewProgress> }) {
-  if (!progress?.total) return null;
-  return <dl className="review-scope" aria-label="Progreso de los hallazgos">
-    <div><dt>Revisados</dt><dd>{progress.reviewed}</dd></div>
-    <div><dt>Aplazados</dt><dd>{progress.postponed}</dd></div>
-    <div><dt>Pendientes</dt><dd>{progress.pending}</dd></div>
-  </dl>;
-}
-
 function EmptyReviewFindings({ hasFindings }: { hasFindings: boolean }) {
   return <div className="empty-state">
     <span className="empty-symbol" aria-hidden="true" />
@@ -587,7 +579,7 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
               <div><dt>Divisa</dt><dd>{payload.currency}</dd></div>
               <div><dt>Cuentas de esta revisión</dt><dd>{payload.accountScope.label}</dd></div>
             </dl>
-            <ReviewProgressDetails progress={progress} />
+            <ReviewProgressDetails progress={progress} items={activeItems} />
             <details className="review-method">
               <summary>Cómo se hizo esta revisión</summary>
               <p>La prioridad indica qué revisar primero, no la certeza. La revisión usa datos locales, no depende de la IA y registra solo tus decisiones. El resumen compara con la semana o el mes natural anterior, ajustando el tramo si el periodo sigue abierto. Los hallazgos de variación comparan periodos de la misma duración y muestran sus propias fechas.</p>

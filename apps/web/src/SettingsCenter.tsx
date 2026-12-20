@@ -338,9 +338,12 @@ export function SettingsCenter(props: SettingsCenterProps) {
       </div>
       <SettingsNavigation />
       <div className="settings-grid">
-        <AppearanceSettings preferences={props.preferences} onSave={props.onSave} saving={saving} blocked={resetting}
-          saveError={props.saveError} saveNotice={props.saveNotice} />
-        <BudgetSwitcher />
+        <div className="settings-top-controls">
+          <AppearanceSettings preferences={props.preferences} onSave={props.onSave} saving={saving} blocked={resetting}
+            saveError={props.saveError} saveNotice={props.saveNotice} />
+          <BudgetSwitcher />
+        </div>
+        <ServiceDiagnostics />
       </div>
       <article className="panel settings-panel">
         <h3>Estado de los datos financieros</h3>
@@ -359,7 +362,6 @@ export function SettingsCenter(props: SettingsCenterProps) {
       </article>
       {scopePanel}
       {currencyPanel}
-      <ServiceDiagnostics />
       <article className="panel settings-panel">
         <h3 id="settings-privacy" tabIndex={-1}>Qué guarda esta aplicación</h3>
         <ul className="privacy-list">

@@ -89,3 +89,6 @@
 .reports-page .report-cpi-form .check-field { white-space: normal; align-items: flex-start; color: var(--report-ink); }
 .report-cpi-form .button[aria-disabled="true"] { opacity: .58; cursor: not-allowed; }
 .report-cpi-form .button { justify-self: start; white-space: normal; }
+
+.report-comparison-rows .comparison-row { align-items: start; }
+.report-comparison-rows .comparison-row dt { padding-block-start: .15rem; }

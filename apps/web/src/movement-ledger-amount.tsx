@@ -17,6 +17,19 @@ export function nativeLedgerAmount(amount: number | null, source: NativeCurrency
   return currency ? formatMoney(amount, currency, locale) : amount + ' unidades menores (divisa de origen desconocida)';
 }
 
+export function MissingConversion({ amount, source, locale }: {
+  amount: number;
+  source: NativeCurrencySource;
+  locale: 'es-ES' | 'en-GB';
+}) {
+  const known = Boolean(nativeCurrency(source));
+  return <span className="ledger-native-amount" title="No hay conversión válida">
+    <strong>{known ? nativeLedgerAmount(amount, source, locale) : amount + ' unidades menores'}</strong>
+    {!known && <>{' '}<small>(divisa de origen desconocida)</small></>}
+    <small>Sin conversión de análisis</small>
+  </span>;
+}
+
 export function MovementEditAmount({ source, value, onChange }: {
   source: NativeCurrencySource;
   value: string;

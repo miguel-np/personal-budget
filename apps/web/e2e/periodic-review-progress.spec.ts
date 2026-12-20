@@ -25,7 +25,10 @@ test('postponement is not a review, even when the sole finding stays postponed a
   const overview = page.getByRole('article', { name: overviewName });
   const counts = overview.locator('dl[aria-label="Progreso de los hallazgos"] dd');
   await expect(counts).toHaveText(['0', '0', '1']);
+  await expect(overview.getByRole('progressbar', { name: 'Hallazgos revisados' })).toHaveAttribute('value', '0');
   const finding = page.locator('[data-review-finding]').first();
+  await overview.getByRole('button', { name: 'Ir al primer pendiente' }).press('Enter');
+  await expect(finding.getByRole('heading')).toBeFocused();
   const patch = page.waitForResponse((response) => response.url().includes(endpoint + '/') && response.request().method() === 'PATCH');
   await finding.getByRole('button', { name: 'Aplazar 7 días' }).press('Enter');
   const saved = await (await patch).json();
@@ -33,6 +36,8 @@ test('postponement is not a review, even when the sole finding stays postponed a
   await expect(finding.getByRole('heading')).toBeFocused();
   await expect(overview.getByText('Con puntos aplazados', { exact: true })).toBeVisible();
   await expect(counts).toHaveText(['0', '1', '0']);
+  await expect(overview.getByRole('progressbar', { name: 'Hallazgos revisados' })).toHaveAttribute('value', '0');
+  await expect(overview.getByRole('button', { name: 'Ir al primer pendiente' })).toHaveCount(0);
   const history = page.locator('.periodic-review-history');
   await expect(history.getByText('Revisados: 0 · Aplazados: 1 · Pendientes: 0')).toBeVisible();
   await page.getByRole('button', { name: 'Volver a generar' }).press('Enter');

@@ -1,0 +1,162 @@
+/* Shared visual refinement: preserve local data surfaces and use a consistent shell and action palette. */
+:root {
+  --brand-sidebar: #103336;
+  --brand-sidebar-text: #e7f2eb;
+  --brand-sidebar-muted: #b6ccc3;
+  --brand-mint: #9cddbd;
+  --brand-ink: #112d25;
+  --main-canvas: #101f21;
+  --action-fill: #9cddbd;
+  --action-hover: #b6e4cc;
+  --action-text: #112d25;
+  --focus-ring: #9cddbd;
+}
+:root[data-theme="light"] {
+  --main-canvas: #f3f5ec;
+  --action-fill: #145949;
+  --action-hover: #104737;
+  --action-text: #fff;
+  --focus-ring: #245c4e;
+}
+:root .app-shell .main-content,
+:root .app-shell { background: var(--main-canvas); }
+:root .app-shell .sidebar {
+  background: var(--brand-sidebar);
+  border-color: #42605d;
+  box-shadow: none;
+  color: var(--brand-sidebar-text);
+}
+:root .app-shell .sidebar :is(.brand, .nav-item) { color: var(--brand-sidebar-text); }
+:root .app-shell .sidebar :is(.brand small, .sidebar-footer small, .nav-group-label, .nav-icon) { color: var(--brand-sidebar-muted); }
+:root .app-shell .sidebar .brand-mark {
+  background: var(--brand-mint);
+  border-color: var(--brand-mint);
+  color: var(--brand-ink);
+}
+:root .app-shell .sidebar .brand strong { font-weight: 720; letter-spacing: -.02em; }
+:root .app-shell .sidebar .nav-item:hover { background: #294b48; }
+:root .app-shell .sidebar .nav-item.active { background: var(--brand-mint); color: var(--brand-ink); border-color: var(--brand-mint); }
+:root .app-shell .sidebar .nav-item.active .nav-icon { color: var(--brand-ink); }
+:root .app-shell .sidebar :focus-visible { outline-color: var(--brand-mint); }
+:root .app-shell .sidebar .nav-group-label { margin: 0 0 var(--space-1); padding-inline: var(--space-2); font-size: .75rem; line-height: 1.4; font-weight: 650; }
+:root .app-shell .sidebar .summary-menu-toggle { color: var(--brand-sidebar-text); border-color: #638680; }
+:root .app-shell .sidebar .summary-menu-toggle:is(:hover, [aria-expanded="true"]) { background: #294b48; }
+:root .app-shell .sidebar .sidebar-footer { border-color: #42605d; }
+:root .app-shell .page-header h1 { font: 600 2rem/1.15 Georgia, "Times New Roman", serif; letter-spacing: -.025em; overflow-wrap: anywhere; }
+:root .app-shell .page-subtitle { font-size: .875rem; line-height: 1.5; max-width: 70ch; }
+:root .app-shell .header-status { font-size: .75rem; }
+:root .app-shell .button.primary:not(.danger) {
+  background: var(--action-fill);
+  border-color: var(--action-fill);
+  color: var(--action-text);
+}
+:root .app-shell .button.primary:not(.danger):hover:not(:disabled) {
+  background: var(--action-hover);
+  border-color: var(--action-hover);
+  color: var(--action-text);
+}
+:root .app-shell ::selection { background: var(--brand-mint); color: var(--brand-ink); }
+
+@media (min-width: 901px) {
+  :root .app-shell .sidebar { overflow-y: auto; }
+  .summary-navigation .nav-list { gap: var(--space-3); margin-top: var(--space-6); }
+  .summary-navigation .nav-group-links { display: grid; gap: var(--space-1); min-width: 0; }
+  .summary-navigation .nav-item { padding-block: var(--space-2); }
+  .summary-navigation .nav-item > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+  .sidebar-footer { flex-shrink: 0; }
+}
+@media (max-width: 900px) {
+  .summary-navigation:not([data-expanded="true"]) :is(.nav-group, .nav-group-links) { display: contents; }
+  .summary-navigation[data-expanded="true"] .nav-group { min-width: 0; }
+}
+@media (max-width: 620px) {
+  :root .app-shell .page-header h1 { font-size: 1.65rem; }
+}
+
+/* The balance is the semantic focal point; warnings and unavailable amounts stay explicit. */
+:root .summary-shell .summary-lead {
+  --summary-paper: #103336;
+  --summary-ink: #e7f2eb;
+  --summary-muted: #b6ccc3;
+  --summary-border: #42605d;
+}
+:root .summary-shell .summary-lead .summary-lead-outcome { max-width: 34ch; font-size: 2.25rem; line-height: 1.15; }
+.summary-outcome-positive { color: var(--brand-mint); font-weight: 650; }
+.summary-outcome-negative { color: #ffb2a3; font-weight: 650; }
+.summary-lead-flow > div:nth-child(2) dt { color: #ffb2a3; }
+.summary-lead:has(.summary-outcome-positive) .summary-lead-flow > div:nth-child(3) dt { color: var(--brand-mint); }
+.summary-lead:has(.summary-outcome-negative) .summary-lead-flow > div:nth-child(3) dt { color: #ffb2a3; }
+.summary-lead-spent { background: #ffb2a3; }
+.summary-lead-saved { background: var(--brand-mint); }
+@media (max-width: 600px) {
+  :root .summary-shell .summary-lead .summary-lead-outcome { font-size: 1.75rem; }
+}
+
+/* Raw units remain visible, but their explanation no longer competes with the amount. */
+[aria-labelledby="movements-heading"] .transactions-table .ledger-native-amount {
+  display: block;
+  max-width: 20ch;
+  margin-inline-start: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+[aria-labelledby="movements-heading"] .transactions-table .ledger-native-amount strong { font-size: .875rem; }
+[aria-labelledby="movements-heading"] .transactions-table .ledger-native-amount small { line-height: 1.4; }
+
+/* A quick entry into the review; only current, visible results are summarized. */
+.finding-priority-summary { border-block: 1px solid var(--signal-border); padding-block: var(--space-3); }
+.finding-priority-summary h3 { margin: 0 0 var(--space-2); font-size: .9rem; }
+.finding-priority-summary ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
+.finding-priority-summary li { min-width: 0; }
+.finding-priority-summary :is(a, .finding-priority-count) {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: var(--space-1); min-height: var(--target-size); padding: var(--space-2);
+  border: 1px solid var(--signal-border); border-radius: var(--radius-md);
+  color: var(--signal-ink); font-size: .85rem;
+}
+.finding-priority-summary a { text-underline-offset: .2em; background: var(--signal-paper); }
+.finding-priority-summary a:hover { background: var(--signal-tint); }
+.finding-priority-summary .finding-priority-high strong { color: var(--signal-priority); }
+.finding-priority-summary strong { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.intelligence-card h3[id^="finding-heading-"] { scroll-margin-block-start: var(--space-4); }
+.intelligence-card h3[id^="finding-heading-"]:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 3px; }
+.intelligence-page .intelligence-impact strong { font-size: 1.25rem; overflow-wrap: anywhere; }
+
+/* Direct access to the existing composer; local tasks remain available without IA. */
+.assistant-entry { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-3); max-width: 54rem; }
+.assistant-entry > .button { flex: 0 1 auto; }
+.assistant-editorial .assistant-panel.assistant-review-task {
+  background: transparent;
+  border: 0;
+  border-block-end: 1px solid var(--assistant-border);
+  border-radius: 0;
+  padding-inline: var(--space-1);
+}
+.assistant-editorial .assistant-panel.assistant-spending h3 { font-size: 1.25rem; }
+@media (max-width: 620px) {
+  .assistant-entry > .button { width: 100%; }
+  .assistant-editorial .assistant-panel.assistant-spending h3 { font-size: 1.1rem; }
+  .assistant-editorial .assistant-spending { gap: .55rem; }
+}
+
+/* Common zero-baseline bars, used only with comparable reported values. */
+.signed-amount-bar { position: relative; display: block; height: .6rem; width: 100%; margin-block: .3rem; background: #42605d; border-radius: .2rem; }
+:root[data-theme="light"] .signed-amount-bar { background: #d3dfd3; }
+.signed-amount-fill { position: absolute; inset-block: 0; border-radius: .2rem; background: #9cddbd; }
+.signed-amount-fill.previous { background: #8fa9a7; }
+.signed-amount-fill.negative { background: #ffb2a3; }
+:root[data-theme="light"] .signed-amount-fill { background: #236d53; }
+:root[data-theme="light"] .signed-amount-fill.previous { background: #587d7a; }
+:root[data-theme="light"] .signed-amount-fill.negative { background: #a7493a; }
+.signed-amount-zero { position: absolute; inset-block: -.12rem; width: 1px; background: currentColor; }
+
+/* Non-spatial interaction feedback also avoids transient active colors in reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  :root .app-shell .button.primary:not(.danger):is(:hover, :active):not(:disabled) {
+    background: var(--action-fill);
+    border-color: var(--action-fill);
+    color: var(--action-text);
+    text-decoration: underline;
+    text-underline-offset: .15em;
+  }
+}

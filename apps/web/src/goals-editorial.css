@@ -102,3 +102,9 @@
     to { border-color: var(--goal-border); }
   }
 }
+
+.goals-page .goal-projected-progress .goal-progress { border-style: dashed; }
+.goals-page .goal-projected-progress .goal-progress::-webkit-progress-value { background: #759b99; }
+.goals-page .goal-projected-progress .goal-progress::-moz-progress-bar { background: #759b99; }
+:root[data-theme="light"] .goals-page .goal-projected-progress .goal-progress::-webkit-progress-value { background: #587d7a; }
+:root[data-theme="light"] .goals-page .goal-projected-progress .goal-progress::-moz-progress-bar { background: #587d7a; }

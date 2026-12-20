@@ -64,3 +64,13 @@
 .wealth-documents .button.danger { color: #ffcabf; }
 .wealth-documents .button.danger:disabled { color: var(--wealth-muted); }
 :root[data-theme="light"] .wealth-documents .button.danger:not(:disabled) { color: #842b24; }
+
+.wealth-documents .wealth-net-worth { display: block; font-size: clamp(1.9rem, 4vw, 2.7rem); line-height: 1.15; letter-spacing: -.025em; margin-block: .65rem 1.15rem; }
+.wealth-composition { display: grid; margin-block: 0 .45rem; }
+.wealth-composition > div { display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr) minmax(0, 1fr); align-items: center; gap: .4rem 1rem; padding-block: .7rem; border-block-start: 1px solid var(--wealth-border); }
+.wealth-composition dd { margin: 0; display: grid; gap: .15rem; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.wealth-composition small { color: var(--wealth-muted); font-size: .82rem; }
+@media (max-width: 620px) {
+  .wealth-composition > div { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .wealth-composition .wealth-composition-bar { grid-column: 1 / -1; }
+}

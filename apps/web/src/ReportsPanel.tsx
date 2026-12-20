@@ -3,6 +3,7 @@ import { lazy, Suspense } from 'react';
 import { EmptyState, LoadingState } from './AsyncStates.js';
 import { ReportCategoryCpi } from './ReportCategoryCpi.js';
 import { hasReportedAmounts, reportComparison, reportOpenPeriodNotice } from './report-comparison.js';
+import { SignedAmountBar } from './SignedAmountBar.js';
 import { CategoryBars } from './CategoryBars.js';
 import { formatCivilDate, formatMoney, getFinanceLocale } from './finance-format.js';
 import type { ReportExportPanelProps } from './ReportExportPanel.js';
@@ -45,13 +46,14 @@ function ReportComparison({ current, previous, periodNotice }: { current: Report
       {previousNote ? <p className="report-comparison-note"><strong>Anterior:</strong> {previousNote}</p> : null}
       {periodNotice ? <p className="form-alert">{periodNotice}</p> : null}
       {!notice ? <SpendingChange current={current} previous={previous} /> : null}
+      {!notice ? <p className="report-comparison-note">Barras a la misma escala dentro de cada fila; los negativos quedan a la izquierda del cero.</p> : null}
       <dl className="report-comparison-rows">
         {metrics.map((metric) => {
           const delta = metric.current - metric.previous;
           return <div className="comparison-row" key={metric.label}>
             <dt>{metric.label}</dt>
-            <dd><span>Actual:</span><strong>{displayAmount(metric.current, current)}</strong></dd>
-            <dd><span>Anterior:</span><strong>{displayAmount(metric.previous, previous)}</strong></dd>
+            <dd><span>Actual:</span><strong>{displayAmount(metric.current, current)}</strong>{!notice ? <SignedAmountBar value={metric.current} values={[metric.current, metric.previous]} /> : null}</dd>
+            <dd><span>Anterior:</span><strong>{displayAmount(metric.previous, previous)}</strong>{!notice ? <SignedAmountBar value={metric.previous} values={[metric.current, metric.previous]} tone="previous" /> : null}</dd>
             {!notice ? <dd><span>Diferencia:</span><strong>{delta > 0 ? '+' : ''}{formatMoney(delta, current.currency)}</strong></dd> : null}
           </div>;
         })}
