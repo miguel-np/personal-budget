@@ -136,3 +136,89 @@ for (const example of [
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   });
 }
+
+test('native amounts keep their own scale in the latest valuation and keyboard history', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 667 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  const fixtures = [
+    { id: 'jpy', name: 'Valoración en yenes', currency: 'JPY', current: 1250, previous: 500,
+      latestText: /(?:1[.\s]?250\s*(?:JPY|¥)|¥\s*1[.\s]?250)/u, previousText: /(?:500\s*(?:JPY|¥)|¥\s*500)/u },
+    { id: 'kwd', name: 'Valoración en dinares', currency: 'KWD', current: 12345, previous: 7001,
+      latestText: /12,345\s*KWD/u, previousText: /7,001\s*KWD/u },
+    { id: 'eur', name: 'Valoración en euros', currency: 'EUR', current: 1234, previous: 250,
+      latestText: /12,34\s*€/u, previousText: /2,50\s*€/u },
+    { id: 'upper-eur', name: 'Límite exacto en euros', currency: 'EUR', current: Number.MAX_SAFE_INTEGER, previous: Number.MAX_SAFE_INTEGER - 2,
+      latestText: /90[.\s]071[.\s]992[.\s]547[.\s]409,91\s*€/u, previousText: /90[.\s]071[.\s]992[.\s]547[.\s]409,89\s*€/u },
+    { id: 'upper-kwd', name: 'Límite exacto en dinares', currency: 'KWD', current: Number.MAX_SAFE_INTEGER, previous: Number.MAX_SAFE_INTEGER - 1,
+      latestText: /9[.\s]007[.\s]199[.\s]254[.\s]740,991\s*KWD/u, previousText: /9[.\s]007[.\s]199[.\s]254[.\s]740,990\s*KWD/u },
+    { id: 'clf', name: 'Valoración en unidades de fomento', currency: 'CLF', current: 123456, previous: 10001,
+      latestText: /12,3456\s*CLF/u, previousText: /1,0001\s*CLF/u },
+    { id: 'zero', name: 'Valoración de cero', currency: 'EUR', current: 0, previous: 0,
+      latestText: /0,00\s*€/u, previousText: /0,00\s*€/u },
+    { id: 'unknown', name: 'Valoración sin precisión', currency: 'ZZZ', current: 100, previous: 0,
+      latestText: /No disponible/u, previousText: /No disponible/u },
+  ] as const;
+  const snapshot = (id: string, currency: string, amountMinor: number, valuedAt: string) => ({
+    id, currency, amountMinor, valuedAt, source: 'manual', createdAt: valuedAt + 'T12:00:00Z',
+  });
+  const assets = fixtures.map(({ id, name, currency, current, previous }) => ({ ...active, id, name, currency,
+    valuations: [snapshot(id + '-older', currency, previous, '2026-11-10'),
+      snapshot(id + '-latest', currency, current, '2026-12-10')],
+  }));
+  const withoutValuation = { ...active, id: 'no-valuation', name: 'Todavía sin valoración' };
+  const writes: string[] = [];
+  let inventoryReads = 0;
+  let summaryReads = 0;
+  page.on('request', (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path.startsWith('/api/') && request.method() !== 'GET') writes.push(request.method() + ' ' + path);
+    if (path === '/api/v1/wealth') inventoryReads++;
+    if (path === '/api/v1/wealth/summary') summaryReads++;
+  });
+  await page.route('**/api/v1/wealth', (route) => route.fulfill({ json: { data: {
+    version: 1, settings: { staleAfterDays: 180, includeOffBudgetAccounts: true },
+    assets: [...assets, withoutValuation], accountClassifications: [],
+  } } }));
+  await page.route('**/api/v1/wealth/summary', (route) => route.fulfill({ json: { data: {
+    asOfDate: '2026-12-14', currency: 'JPY', status: 'available', netWorthMinor: 250000,
+    actual: { netWorthMinor: 200000, assetsMinor: 200000, liabilitiesMinor: 0, accountCount: 3 },
+    external: { netWorthMinor: 50000, assetsMinor: 50000, liabilitiesMinor: 0, itemCount: assets.length },
+    liquidity: { cashLikeExternalMinor: 11100 }, warnings: [],
+  } } }));
+
+  await page.goto('/patrimony');
+  const aggregate = page.getByRole('article', { name: 'Patrimonio neto en JPY' });
+  const expectedAggregate = /(?:2[.\s]?500\s*(?:JPY|¥)|¥\s*2[.\s]?500)/u;
+  await expect(aggregate.locator('.wealth-net-worth')).toHaveText(expectedAggregate);
+  await expect(aggregate).toContainText(/(?:111\s*(?:JPY|¥)|¥\s*111)/u);
+  await expect(aggregate.locator('.signed-amount-bar')).toHaveCount(3);
+  await page.getByRole('link', { name: 'Ir al inventario' }).press('Enter');
+  await expect(page.getByRole('heading', { name: /Activos y pasivos externos/ })).toBeFocused();
+  const card = (name: string) => page.locator('.wealth-asset-card').filter({ has: page.getByRole('heading', { name, exact: true }) });
+  await expect(card(withoutValuation.name).locator('.wealth-asset-title > strong')).toHaveText('Sin valoración');
+  const before = [inventoryReads, summaryReads];
+
+  for (const { name, latestText, previousText } of fixtures) {
+    const item = card(name);
+    await expect(item.locator('.wealth-asset-title > strong')).toHaveText(latestText);
+    const history = item.locator('details').filter({ hasText: 'Historial de 2 valoraciones' });
+    const toggle = history.locator('summary');
+    await expect(history).not.toHaveAttribute('open', '');
+    await toggle.press('Enter');
+    await expect(toggle).toBeFocused();
+    const rows = history.getByRole('listitem');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.first()).toContainText('2026-12-10');
+    await expect(rows.first()).toContainText(latestText);
+    await expect(rows.last()).toContainText('2026-11-10');
+    await expect(rows.last()).toContainText(previousText);
+    await toggle.press('Space');
+    await expect(toggle).toBeFocused();
+    await expect(history).not.toHaveAttribute('open', '');
+  }
+  expect([inventoryReads, summaryReads]).toEqual(before);
+  expect(writes).toEqual([]);
+  await expect(aggregate.locator('.wealth-net-worth')).toHaveText(expectedAggregate);
+  await expect(aggregate.locator('.signed-amount-bar')).toHaveCount(3);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});

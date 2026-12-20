@@ -45,6 +45,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - El catálogo interno calcula gastos, diferencias y ahorro hipotético sobre resúmenes locales.
 
 ### Cambiado
+- Patrimonio respeta los decimales de la divisa original tanto en la última valoración como en su historial.
 - Patrimonio comprueba los decimales de cada divisa antes de guardar una valoración, sin redondear lo escrito.
 - Inteligencia financiera no muestra explicaciones de IA local de una versión anterior del hallazgo al recalcular los datos.
 - Los informes CSV, Excel e imprimibles distinguen los importes sin datos del cero registrado.
