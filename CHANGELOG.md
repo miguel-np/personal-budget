@@ -54,6 +54,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - En móvil, «Todas las secciones» abre la navegación completa desde cualquier pantalla sin quitar la barra de accesos rápidos.
 - En Movimientos, los controles para cambiar categorías aparecen al seleccionar gastos de la página. La exportación sigue disponible por separado.
 - En la configuración inicial, puedes reintentar la consulta de cobertura sin cambiar el periodo ni las cuentas.
+- La bienvenida permite abrir el primer resumen con las preferencias actuales o personalizar las cuentas, la moneda y el periodo de análisis.
 - La configuración inicial permite guardar la divisa del análisis sin modificar la divisa del presupuesto de Actual.
 - Informes distingue una variación de gasto inferior a la precisión mostrada de un gasto que no cambió.
 - Revisión distingue los hallazgos revisados, aplazados y pendientes, también en el historial.

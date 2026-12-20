@@ -5,7 +5,7 @@ import type {
 } from './setup-contracts.js';
 import { coveragePeriod } from './setup-contracts.js';
 import {
-  AccountSetupStep, BudgetSetupStep, CoverageSetupStep, CurrencySetupStep,
+  AccountSetupStep, CoverageSetupStep, CurrencySetupStep, SetupOverview,
 } from './SetupWizardSteps.js';
 
 interface SetupWizardProps {
@@ -111,7 +111,7 @@ async function advanceWizardStep(args: AdvanceStepArgs): Promise<void> {
       accountCurrencyOverrides: args.preferences.accountCurrencyOverrides,
       exchangeRates: args.preferences.exchangeRates,
     });
-    if (args.step === 3) await args.onComplete(args.historyMonths);
+    if (args.step === 0 || args.step === 3) await args.onComplete(args.historyMonths);
     else args.setStep((step) => step + 1);
   } catch (reason) {
     args.setError(reason instanceof Error ? reason.message : 'No se pudo guardar esta preferencia.');
@@ -136,7 +136,8 @@ export function SetupWizard(props: SetupWizardProps) {
   useEffect(() => { headingRef.current?.focus(); }, [step]);
 
   const stepContent = [
-    <BudgetSetupStep key="budget" metadata={metadata} headingRef={headingRef} />,
+    <SetupOverview key="overview" metadata={metadata} accounts={accounts} scope={accountScope}
+      currencyPreferences={currencyPreferences} appPreferences={appPreferences} />,
     <AccountSetupStep key="accounts" accounts={accounts} scope={scope} onChange={setScope} headingRef={headingRef} />,
     <CurrencySetupStep key="currency" metadata={metadata} displayCurrency={displayCurrency}
       onChange={setDisplayCurrency} headingRef={headingRef} />,
@@ -145,35 +146,49 @@ export function SetupWizard(props: SetupWizardProps) {
   ];
 
   const advance = () => advanceWizardStep({
-    step, saving, scope, displayCurrency, preferences: currencyPreferences, historyMonths,
+    step, saving, scope, displayCurrency, preferences: currencyPreferences,
+    historyMonths: step === 0 ? appPreferences.analysisHistoryMonths : historyMonths,
     onSaveScope, onSaveCurrency, onComplete, setStep, setSaving, setError: setSaveError,
   });
   const canContinue = !saving && !(step === 1 && scope.mode === 'selected' && scope.accountIds.length === 0);
-  const nextLabel = saving ? 'Guardando…' : step === 3 ? 'Guardar configuración' : step === 1 || step === 2 ? 'Guardar y continuar' : 'Continuar';
+  const nextLabel = saving ? 'Guardando…' : step === 3 ? 'Guardar configuración' : 'Guardar y continuar';
+  const personalize = () => { setSaveError(''); setStep(1); };
 
   return (
-    <section className="content-section setup-wizard" aria-labelledby="setup-heading">
+    <section className={'content-section setup-wizard' + (step === 0 ? ' setup-welcome' : '')} aria-labelledby="setup-heading">
       <div className="section-heading">
         <div>
-          <h1 id="setup-heading">Prepara tu análisis financiero</h1>
-          <p className="setup-intro">Elige qué cuentas y qué periodo quieres ver en tu resumen. Puedes cambiarlo más adelante en Configuración.</p>
+          <h1 id="setup-heading" ref={step === 0 ? headingRef : undefined} tabIndex={step === 0 ? -1 : undefined}>
+            {step === 0 && !appPreferences.setupCompleted ? 'Bienvenido a Personal Budget' : 'Personaliza tu análisis'}
+          </h1>
+          <p className="setup-intro">{step === 0 && !appPreferences.setupCompleted
+            ? 'Descubre cuánto ingresas, en qué gastas y cuánto ahorras con tus datos de Actual Budget.'
+            : 'Elige las cuentas, la moneda y el periodo de tu resumen financiero.'}</p>
         </div>
         {appPreferences.setupCompleted ? <button className="button secondary" type="button" onClick={onClose}>Volver a Configuración</button> : null}
       </div>
-      <ol className="setup-progress" aria-label="Pasos de configuración">
-        {['Presupuesto', 'Cuentas', 'Divisa', 'Historial y cobertura'].map((name, index) => (
-          <li aria-current={index === step ? 'step' : undefined} key={name}><span className="setup-step-number">{index + 1}.</span> {name}</li>
+      {step > 0 ? <ol className="setup-progress" aria-label="Pasos de configuración">
+        {['Cuentas', 'Moneda', 'Periodo'].map((name, index) => (
+          <li aria-current={index + 1 === step ? 'step' : undefined} key={name}><span className="setup-step-number">{index + 1}.</span> {name}</li>
         ))}
-      </ol>
+      </ol> : null}
       {stepContent[step]}
       {saveError ? <p role="alert" className="form-alert error">{saveError}</p> : null}
-      <div className="button-row setup-actions">
-        {step > 0 ? <button className="button secondary" type="button" disabled={saving}
-          onClick={() => { setSaveError(''); setStep((current) => current - 1); }}>Anterior</button> : null}
-        <button className="button primary" type="button" disabled={!canContinue} onClick={() => { void advance(); }}>
-          {nextLabel}
-        </button>
-      </div>
+      {step === 0 ? (
+        <>
+          <div className="button-row setup-welcome-actions">
+            {!appPreferences.setupCompleted ? <button className="button primary" type="button" disabled={saving} onClick={() => { void advance(); }}>
+              {saving ? 'Abriendo resumen…' : 'Ver mi resumen'}
+            </button> : null}
+            <button className={'button ' + (appPreferences.setupCompleted ? 'primary' : 'secondary')} type="button" disabled={saving} onClick={personalize}>Personalizar análisis</button>
+          </div>
+          {!appPreferences.setupCompleted ? <p className="setup-note">Puedes cambiar estas preferencias en Configuración. Al empezar, solo se guardan tus preferencias de análisis.</p> : null}
+        </>
+      ) : <div className="button-row setup-actions">
+        <button className="button secondary" type="button" disabled={saving}
+          onClick={() => { setSaveError(''); setStep((current) => current - 1); }}>Anterior</button>
+        <button className="button primary" type="button" disabled={!canContinue} onClick={() => { void advance(); }}>{nextLabel}</button>
+      </div>}
     </section>
   );
 }

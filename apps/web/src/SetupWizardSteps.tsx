@@ -1,33 +1,50 @@
 import type { RefObject } from 'react';
 import type {
-  HistoryMonths, SetupAccount, SetupCoverage, SetupMetadata, SetupScope,
+  HistoryMonths, SetupAccount, SetupAppPreferences, SetupCoverage, SetupCurrencyPreferences, SetupMetadata, SetupScope,
 } from './setup-contracts.js';
 
-export function BudgetSetupStep({
-  metadata, headingRef,
+export function SetupOverview({
+  metadata, accounts, scope, currencyPreferences, appPreferences,
 }: {
   readonly metadata: SetupMetadata;
-  readonly headingRef: RefObject<HTMLHeadingElement | null>;
+  readonly accounts: readonly SetupAccount[];
+  readonly scope: SetupScope;
+  readonly currencyPreferences: SetupCurrencyPreferences;
+  readonly appPreferences: SetupAppPreferences;
 }) {
+  const includedCount = accounts.filter((account) => !account.closed &&
+    (scope.mode === 'all' || scope.accountIds.includes(account.id))).length;
+  const accountLabel = scope.mode === 'all' ? `Todas las abiertas (${includedCount})`
+    : includedCount === 1 ? '1 cuenta seleccionada' : `${includedCount} cuentas seleccionadas`;
+  const currency = currencyPreferences.displayCurrency;
+  const currencyName = new Intl.DisplayNames('es', { type: 'currency', fallback: 'none' }).of(currency);
   const syncTime = metadata.lastSuccessfulSyncAt && Number.isFinite(Date.parse(metadata.lastSuccessfulSyncAt))
     ? new Intl.DateTimeFormat('es-ES', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(metadata.lastSuccessfulSyncAt))
-    : 'Todavía no hay una sincronización registrada en esta ejecución.';
+    : 'Sin sincronización registrada en esta sesión';
   return (
-    <article className="panel settings-panel">
-      <h2 ref={headingRef} tabIndex={-1}>Tu presupuesto de Actual</h2>
-      <p>Personal Budget lee el presupuesto local de Actual Budget para calcular tu resumen.</p>
-      <p className="setup-boundary"><strong>Qué se guarda:</strong> solo las preferencias de análisis. Esta guía no modifica tus movimientos ni tu presupuesto, ni los envía a servicios de IA.</p>
-      <div className="settings-metrics">
-        <div><span>Presupuesto activo</span><strong>{metadata.activeBudgetName ?? (metadata.budgetNameAvailable ? 'Nombre no disponible' : 'No se pudo identificar')}</strong></div>
-        <div><span>Divisa predeterminada de Actual</span><strong>{metadata.actualDefaultCurrencyCode ?? 'Desconocida'}</strong></div>
-        <div><span>Versión del servidor</span><strong>{metadata.serverVersion ?? 'No disponible'}</strong></div>
-        <div><span>Última sincronización local con Actual</span><strong>{syncTime}</strong></div>
-      </div>
-      <details className="setup-details">
-        <summary>Qué significa la sincronización con Actual</summary>
-        <p className="setting-hint">La sincronización indicada corresponde a la copia local de Actual con su servidor, ejecutada por Personal Budget. No es una sincronización bancaria ni inicia una descarga de movimientos bancarios. No se permite cambiar aquí el presupuesto activo.</p>
-      <p className="setting-hint">No hay un registro histórico global de extractos o importaciones en esta aplicación; no se puede certificar qué periodos se importaron desde un banco.</p>
-      </details>
+    <article className="panel settings-panel setup-overview">
+      <h2>{appPreferences.setupCompleted ? 'Preferencias actuales' : 'Tu primer resumen'}</h2>
+      <p className="setup-intro">{appPreferences.setupCompleted ? 'Revisa o personaliza los datos que quieres incluir en el análisis.' : 'Ya puedes empezar con estas preferencias.'}</p>
+      <dl className="setup-preferences">
+        <div><dt>Presupuesto</dt><dd>{metadata.activeBudgetName ?? 'Presupuesto conectado'}</dd></div>
+        <div><dt>Cuentas incluidas</dt><dd>{accountLabel}</dd></div>
+        <div><dt>Moneda del resumen</dt><dd>{currencyName ? `${currencyName} (${currency})` : currency}</dd></div>
+        <div><dt>Periodo inicial</dt><dd>Últimos {appPreferences.analysisHistoryMonths} meses</dd></div>
+      </dl>
+      {includedCount === 0 ? <p className="setup-intro">{accounts.some((account) => !account.closed)
+        ? 'Personaliza el análisis para incluir al menos una cuenta.'
+        : 'Cuando añadas una cuenta en Actual Budget, podrás consultar aquí sus movimientos.'}</p> : null}
+      {appPreferences.setupCompleted ? (
+        <details className="setup-details">
+          <summary>Información técnica de Actual Budget</summary>
+          <dl className="setup-preferences">
+            <div><dt>Divisa informada por Actual</dt><dd>{metadata.actualDefaultCurrencyCode ?? 'Desconocida'}</dd></div>
+            <div><dt>Versión del servidor</dt><dd>{metadata.serverVersion ?? 'No disponible'}</dd></div>
+            <div><dt>Última sincronización local</dt><dd>{syncTime}</dd></div>
+          </dl>
+          <p className="setting-hint">La sincronización indicada corresponde a la copia local de Actual con su servidor. La descarga de movimientos bancarios se gestiona en Actual Budget.</p>
+        </details>
+      ) : null}
     </article>
   );
 }
@@ -43,8 +60,8 @@ export function AccountSetupStep({
   const openAccounts = accounts.filter((account) => !account.closed);
   return (
     <article className="panel settings-panel">
-      <h2 ref={headingRef} tabIndex={-1}>Elige las cuentas que participan</h2>
-      <p>Esta elección filtra los análisis de Personal Budget. No oculta ni elimina cuentas y no modifica las cuentas de Actual.</p>
+      <h2 ref={headingRef} tabIndex={-1}>Elige las cuentas que quieres analizar</h2>
+      <p>Incluye todas tus cuentas abiertas o selecciona las que quieres ver en el resumen. Puedes cambiar esta selección en Configuración.</p>
       <div className="account-scope-mode" role="radiogroup" aria-label="Ámbito global de cuentas">
         <label className="check-field"><input type="radio" name="setup-account-scope" checked={scope.mode === 'all'} onChange={() => onChange({ mode: 'all', accountIds: [] })} /> Todas las cuentas abiertas ({openAccounts.length})</label>
         <label className="check-field"><input type="radio" name="setup-account-scope" checked={scope.mode === 'selected'} onChange={() => onChange({ mode: 'selected', accountIds: [...scope.accountIds] })} /> Seleccionar cuentas</label>
@@ -83,12 +100,15 @@ export function CurrencySetupStep({
 }) {
   return (
     <article className="panel settings-panel">
-      <h2 ref={headingRef} tabIndex={-1}>Elige la divisa del análisis</h2>
-      <label className="field-label">Divisa para el análisis (código ISO de tres letras)
+      <h2 ref={headingRef} tabIndex={-1}>Elige la moneda del resumen</h2>
+      <label className="field-label">Moneda del resumen (por ejemplo, EUR)
         <input value={displayCurrency} onChange={(event) => onChange(event.currentTarget.value.toUpperCase())} maxLength={3} minLength={3} pattern="[A-Za-z]{3}" required autoComplete="off" />
       </label>
-      <p className="setting-hint">La divisa predeterminada informada por Actual es {metadata.actualDefaultCurrencyCode ?? 'desconocida'}. Las divisas nativas conocidas de cada cuenta se conservan; los importes solo se convierten cuando existe una tasa aplicable. La configuración de presentación no reescribe los importes originales.</p>
-      <p className="setting-hint">Las cuentas o movimientos sin divisa identificable y las conversiones sin tasa se muestran como limitaciones; no se interpretan como cero ni se suman entre divisas incompatibles.</p>
+      <p className="setting-hint">Los importes se expresarán en la moneda elegida cuando exista un tipo de cambio disponible. Cada cuenta conserva su moneda original.</p>
+      <details className="setup-details">
+        <summary>Cómo se convierten los importes</summary>
+        <p className="setting-hint">Divisa predeterminada informada por Actual: {metadata.actualDefaultCurrencyCode ?? 'desconocida'}. Las monedas sin identificar y las conversiones sin tipo de cambio se indican en el resumen. Los importes originales se conservan.</p>
+      </details>
     </article>
   );
 }
@@ -156,9 +176,6 @@ export function CoverageSetupStep({
           <p className="setting-hint">Estas cifras describen los movimientos que Actual devuelve en el periodo y ámbito elegidos. Las fechas mínima y máxima no prueban que todos los días o extractos intermedios estén presentes; el periodo se considera de cobertura no verificada.</p>
         </>
       ) : !loading && !error ? <p className="setting-hint">Aún no hay métricas de cobertura disponibles.</p> : null}
-      <p className="setting-hint">Observado: movimientos que Actual devuelve en esta consulta. Estimado: un cálculo derivado de esos datos y sus supuestos. Candidato: un patrón que aún requiere revisión. Desconocido: una divisa, conversión o antecedente que no se ha podido determinar.</p>
-      <p className="setting-hint">Historial de extractos/importaciones: no registrado globalmente. La aplicación no puede confirmar qué importaciones históricas faltan.</p>
-      <p className="setting-hint">El último sync local con Actual es distinto de la sincronización bancaria. Personal Budget no inicia la sincronización bancaria.</p>
     </article>
   );
 }

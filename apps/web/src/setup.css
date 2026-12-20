@@ -14,9 +14,35 @@
 .setup-wizard .section-heading { align-items: start; gap: var(--space-4); margin: 0; }
 .setup-wizard .section-heading > div { display: grid; gap: var(--space-2); min-width: 0; }
 
+.setup-welcome {
+  width: min(100%, 44rem);
+  margin-inline: auto;
+  padding-top: clamp(var(--space-6), 7vh, 4rem);
+  gap: var(--space-5);
+}
+.setup-welcome h1 { font-size: clamp(1.75rem, 4vw, 2.5rem); line-height: 1.15; letter-spacing: -.025em; text-wrap: balance; }
+.setup-wizard :is(h1, h2)[tabindex="-1"]:focus { outline: none; }
+.setup-welcome .section-heading { flex-wrap: wrap; }
+.setup-welcome .section-heading > div { gap: var(--space-3); }
+.setup-welcome .setup-overview { display: grid; gap: var(--space-3); }
+.setup-preferences { margin: 0; }
+.setup-preferences > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  align-items: baseline;
+  gap: var(--space-3);
+  border-top: 1px solid var(--border-subtle);
+  padding-block: var(--space-3);
+}
+.setup-preferences dt { color: var(--text-secondary); font-size: .875rem; line-height: 1.5; }
+.setup-preferences dd { margin: 0; font-weight: 600; line-height: 1.5; }
+.setup-preferences > div:last-child { padding-bottom: 0; }
+.setup-welcome-actions > .button { min-height: var(--target-size); font-size: .9375rem; padding-inline: var(--space-4); }
+.setup-note { margin: 0; color: var(--text-secondary); font-size: .875rem; line-height: 1.6; max-width: 60ch; }
+
 .setup-progress {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-2);
   margin: 0;
   padding: 0;
@@ -45,12 +71,6 @@
 .setup-wizard input:not([type="radio"], [type="checkbox"]) { min-height: var(--target-size); }
 .setup-wizard .check-field { min-height: var(--target-size); }
 
-.setup-wizard .setup-boundary {
-  border-inline-start: 2px solid var(--accent);
-  background: var(--surface-recessed);
-  padding: var(--space-3);
-}
-
 .setup-details summary {
   display: list-item;
   min-height: var(--target-size);
@@ -64,11 +84,13 @@
 .setup-wizard .setup-actions { justify-content: flex-end; }
 
 @media (max-width: 34rem) {
+  .setup-welcome { padding-top: var(--space-6); }
+  .setup-preferences > div { padding-block: var(--space-2); }
   .setup-wizard .section-heading { align-items: stretch; }
-  .setup-progress { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .setup-wizard .button-row { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; }
 }
 
 @media (max-width: 22rem) {
   .setup-wizard .settings-metrics { grid-template-columns: minmax(0, 1fr); }
+  .setup-preferences > div { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
 }

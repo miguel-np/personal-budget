@@ -45,7 +45,7 @@ test('initial screens follow the system without consulting a budget before it is
   await expectVisibleTheme(page, 'light');
   releaseReady();
 
-  await expect(page.getByRole('heading', { name: 'Selecciona un presupuesto local' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Elige tu presupuesto' })).toBeVisible();
   expect(reads).toEqual(['/ready', '/api/v1/budgets']);
   await expectVisibleTheme(page, 'light');
   await page.emulateMedia({ colorScheme: 'dark' });
@@ -59,7 +59,7 @@ test('the first-run wizard follows system changes with no writes', async ({ page
   } }));
   const { reads, blocked } = await trackLocalReads(page, baseURL);
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Prepara tu análisis financiero' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Bienvenido a Personal Budget' })).toBeVisible();
   await expectVisibleTheme(page, 'light');
   await page.emulateMedia({ colorScheme: 'dark' });
   await expectVisibleTheme(page, 'dark');
@@ -82,7 +82,7 @@ test('reopening initial setup from settings preserves the budget theme', async (
   await expectVisibleTheme(page, 'light');
   reads.length = 0;
   await review.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Prepara tu análisis financiero' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Personaliza tu análisis' })).toBeVisible();
   await expectVisibleTheme(page, 'light');
   await page.emulateMedia({ colorScheme: 'light' });
   await page.emulateMedia({ colorScheme: 'dark' });
