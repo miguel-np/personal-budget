@@ -20,10 +20,10 @@ function SpendingChange({ current, previous }: { current: ReportSummary; previou
   const percent = ((current.expenseMinor - previous.expenseMinor) / Math.abs(previous.expenseMinor)) * 100;
   const label = percent > 0 ? 'Aumentó' : percent < 0 ? 'Disminuyó' : 'No cambió';
   const maximumFractionDigits = 1;
-  const formatter = new Intl.NumberFormat('es-ES', { maximumFractionDigits });
+  const formatter = new Intl.NumberFormat(getFinanceLocale(), { maximumFractionDigits });
   const displayed = formatter.format(Math.abs(percent));
   const renderedChange = displayed === formatter.format(0)
-    ? ' menos del ' + new Intl.NumberFormat(getFinanceLocale(), { maximumFractionDigits }).format(10 ** -maximumFractionDigits) + ' %'
+    ? ' menos del ' + formatter.format(10 ** -maximumFractionDigits) + ' %'
     : ' un ' + displayed + ' %';
   return <p className="report-comparison-note">Gasto frente al periodo anterior: <strong>{label}{percent ? renderedChange : ''}</strong>.</p>;
 }
