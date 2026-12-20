@@ -37,19 +37,51 @@ test('initial setup requires selecting one confirmed local budget before loading
   });
 
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Selecciona un presupuesto local' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Elige tu presupuesto' })).toBeVisible();
   const budgetSelect = page.getByLabel('Presupuesto de Actual');
   await expect(budgetSelect).toBeVisible();
   await expect(budgetSelect).toHaveValue('');
   await expect(page.getByRole('button', { name: 'Activar presupuesto' })).toBeDisabled();
   await expect(budgetSelect.locator('option:not(:disabled)')).toHaveCount(2);
-  await expect(page.getByRole('heading', { name: 'Prepara tu análisis financiero' })).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Tu primer resumen' })).toHaveCount(0);
 
   await budgetSelect.selectOption(budgetB);
   await page.getByRole('button', { name: 'Activar presupuesto' }).click();
-  await expect(page.getByRole('heading', { name: 'Prepara tu análisis financiero' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tu primer resumen' })).toBeVisible();
   expect(activeKey).toBe(budgetB);
   expect(switchRequests).toBe(1);
+});
+
+test('opening the first summary preserves existing preferences and can be retried', async ({ page, request }) => {
+  await request.post(fixtureApi + '/__test__/reset');
+  const scope = { mode: 'selected', accountIds: ['synthetic-account-2'] };
+  const currency = { displayCurrency: 'GBP', accountCurrencyOverrides: {}, exchangeRates: [] };
+  expect((await request.put(fixtureApi + '/api/v1/preferences/accounts', { data: scope })).ok()).toBe(true);
+  expect((await request.put(fixtureApi + '/api/v1/preferences/currency', { data: currency })).ok()).toBe(true);
+  expect((await request.put(fixtureApi + '/api/v1/preferences/app', { data: { setupCompleted: false, analysisHistoryMonths: 6 } })).ok()).toBe(true);
+  let failSave = true;
+  await page.route('**/api/v1/preferences/app', async (route) => {
+    if (failSave && route.request().method() === 'PUT') {
+      failSave = false;
+      return route.fulfill({ status: 503, json: { error: { message: 'No se pudo guardar la configuración.' } } });
+    }
+    return route.continue();
+  });
+  await page.goto('/');
+  await expect(page.getByText('1 cuenta seleccionada')).toBeVisible();
+  await expect(page.getByText(/\(GBP\)/)).toBeVisible();
+  await expect(page.getByText('Últimos 6 meses')).toBeVisible();
+  const start = page.getByRole('button', { name: 'Ver mi resumen' });
+  await start.click();
+  await expect(page.getByRole('alert')).toHaveText('No se pudo guardar la configuración.');
+  await start.click();
+  await expect(page.getByRole('heading', { name: 'Resumen financiero' })).toBeVisible();
+  expect((await (await request.get(fixtureApi + '/api/v1/preferences/accounts')).json()).data).toMatchObject(scope);
+  expect((await (await request.get(fixtureApi + '/api/v1/preferences/currency')).json()).data).toMatchObject(currency);
+  expect((await (await request.get(fixtureApi + '/api/v1/preferences/app')).json()).data).toMatchObject({ setupCompleted: true, analysisHistoryMonths: 6 });
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Resumen financiero' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Bienvenido a Personal Budget' })).toHaveCount(0);
 });
 
 test('guided setup configures scope, analysis currency and history without changing financial records', async ({ page, request }) => {
@@ -165,28 +197,29 @@ test('guided setup configures scope, analysis currency and history without chang
   });
 
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Prepara tu análisis financiero' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Tu presupuesto de Actual' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Tu primer resumen' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Bienvenido a Personal Budget' })).toBeVisible();
   await expect(page.getByText('Presupuesto sintético', { exact: true })).toBeVisible();
-  await expect(page.getByText('Qué se guarda:', { exact: true })).toBeVisible();
+  await expect(page.getByText('Versión del servidor')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Personalizar análisis' })).toBeVisible();
   for (const width of [360, 390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    const action = await page.getByRole('button', { name: 'Continuar' }).boundingBox();
+    const action = await page.getByRole('button', { name: 'Ver mi resumen' }).boundingBox();
     expect(action?.height).toBeGreaterThanOrEqual(44);
   }
-  await expect(page.getByRole('heading', { name: 'Tu presupuesto de Actual' })).toBeFocused();
-  await expect(page.locator('[aria-current="step"]')).toHaveText(/Presupuesto/);
-  await page.getByRole('button', { name: 'Continuar' }).click();
+  await expect(page.getByRole('heading', { name: 'Bienvenido a Personal Budget' })).toBeFocused();
+  await expect(page.locator('[aria-current="step"]')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Personalizar análisis' }).click();
 
-  await expect(page.getByRole('heading', { name: 'Elige las cuentas que participan' })).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Elige las cuentas que quieres analizar' })).toBeFocused();
   await expect(page.locator('[aria-current="step"]')).toHaveText(/Cuentas/);
   await page.getByRole('radio', { name: 'Seleccionar cuentas' }).check();
   await page.getByRole('checkbox', { name: /Cuenta sintética secundaria/ }).check();
   await page.getByRole('button', { name: 'Guardar y continuar' }).click();
 
-  await expect(page.getByRole('heading', { name: 'Elige la divisa del análisis' })).toBeVisible();
-  await page.getByLabel(/Divisa para el análisis/).fill('GBP');
+  await expect(page.getByRole('heading', { name: 'Elige la moneda del resumen' })).toBeVisible();
+  await page.getByLabel(/Moneda del resumen/).fill('GBP');
   await page.getByRole('button', { name: 'Guardar y continuar' }).click();
 
   const coverage = page.getByRole('heading', { name: 'Define el periodo que quieres analizar' });
@@ -229,7 +262,9 @@ test('guided setup configures scope, analysis currency and history without chang
 
   await page.getByRole('link', { name: 'Configuración' }).click();
   await page.getByRole('link', { name: 'Revisar configuración inicial' }).click();
-  await expect(page.getByRole('heading', { name: 'Tu presupuesto de Actual' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Preferencias actuales' })).toBeVisible();
+  await page.getByText('Información técnica de Actual Budget').click();
+  await expect(page.getByText('Versión del servidor')).toBeVisible();
   await page.getByRole('button', { name: 'Volver a Configuración' }).click();
   await expect(page.getByRole('heading', { name: 'Centro de configuración' })).toBeVisible();
 });
