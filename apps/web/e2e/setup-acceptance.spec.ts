@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
 
+test.use({ timezoneId: 'UTC' });
+
 const fixtureApi = 'http://127.0.0.1:3000';
 
 
@@ -101,6 +103,7 @@ test('guided setup configures scope, analysis currency and history without chang
   const savedCurrencyPayloads: unknown[] = [];
   const financialWrites: string[] = [];
   const setupSummaryQueries: string[] = [];
+  const completedSummaryQueries: string[] = [];
   let failNextCoverage = false;
 
   page.on('request', (requestEvent) => {
@@ -168,6 +171,7 @@ test('guided setup configures scope, analysis currency and history without chang
   await page.route('**/api/v1/reports/summary*', async (route) => {
     const url = new URL(route.request().url());
     if (!appPreferences.setupCompleted) setupSummaryQueries.push(route.request().method() + ' ' + url.search);
+    else completedSummaryQueries.push(url.search);
     if (failNextCoverage) {
       failNextCoverage = false;
       await route.fulfill({ status: 502, json: { error: { message: 'No se pudo consultar la cobertura del historial.' } } });
@@ -272,13 +276,22 @@ test('guided setup configures scope, analysis currency and history without chang
   await expect(disclosure).toBeVisible();
   await disclosure.press('Enter');
   await expect(details.getByText('Movimientos sin conversión', { exact: true })).toBeVisible();
+  await page.clock.setFixedTime(new Date('2026-12-08T12:00:00Z'));
+  await history.selectOption('3');
+  await expect.poll(() => setupSummaryQueries.at(-1)).toBe('GET ?startDate=2026-10-01&endDate=2026-12-08');
+  await history.selectOption('12');
+  await expect.poll(() => setupSummaryQueries.at(-1)).toBe('GET ?startDate=2026-01-01&endDate=2026-12-08');
+  await expect(page.getByText('1 de 3 abiertas')).toBeVisible();
+  await page.clock.setFixedTime(new Date('2026-12-09T00:00:01Z'));
   await page.getByRole('button', { name: 'Guardar configuración' }).click();
 
   await expect(page.getByRole('heading', { name: 'Resumen financiero' })).toBeVisible();
   const completedUrl = new URL(page.url());
+  expect(completedUrl.search).toBe('?startDate=2026-01-01&endDate=2026-12-08');
+  await expect.poll(() => completedSummaryQueries).toContain(completedUrl.search);
   await expect(page.locator('.period-panel input[type="date"]').nth(0)).toHaveValue(completedUrl.searchParams.get('startDate') ?? '');
   await expect(page.locator('.period-panel input[type="date"]').nth(1)).toHaveValue(completedUrl.searchParams.get('endDate') ?? '');
-  expect(appPreferences).toMatchObject({ setupCompleted: true, analysisHistoryMonths: 6 });
+  expect(appPreferences).toMatchObject({ setupCompleted: true, analysisHistoryMonths: 12 });
   expect(accountScope).toEqual({ mode: 'selected', accountIds: ['synthetic-account-2'] });
   expect(savedCurrencyPayloads).toEqual([{ displayCurrency: 'GBP', accountCurrencyOverrides: storedOverrides, exchangeRates: storedRates }]);
   expect(financialWrites).toEqual([]);

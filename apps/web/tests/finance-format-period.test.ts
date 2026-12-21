@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { urlPeriod } from './finance-format.js';
+import { urlPeriod } from '../src/finance-format.js';
 
 describe('urlPeriod', () => {
   it('uses a valid explicit historical period', () => {

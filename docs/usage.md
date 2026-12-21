@@ -19,7 +19,7 @@ Si no hay un presupuesto activo, selecciona uno de los que Actual ofrece localme
 
 Comprueba el nombre del presupuesto activo. Si eliges **Personalizar análisis**, selecciona las cuentas que quieras incluir y la divisa del resumen. La ventana histórica modifica el periodo inicial de los informes; no descarga datos ni cambia el presupuesto en Actual.
 
-En el último paso, comprueba las cuentas incluidas, el número de movimientos y la fecha del último. **Ver detalle de los datos** muestra el resto. Si hay movimientos sin conversión, no se incluyen en los importes del resumen. Las fechas encontradas no garantizan que el historial esté completo. La aplicación no conserva un registro global de extractos/importaciones.
+El historial incluye el mes en curso. El primer Resumen usa las mismas fechas que la consulta de cobertura del último paso. Allí, comprueba las cuentas incluidas, el número de movimientos y la fecha del último. **Ver detalle de los datos** muestra el resto. Si hay movimientos sin conversión, no se incluyen en los importes del resumen. Las fechas encontradas no garantizan que el historial esté completo. La aplicación no conserva un registro global de extractos/importaciones.
 
 Puedes volver a abrir el asistente desde **Configuración → Revisar configuración inicial**. Completarlo o revisarlo solo guarda preferencias locales; no modifica tus movimientos ni los envía a servicios de IA.
 
