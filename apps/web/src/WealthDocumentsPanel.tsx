@@ -265,7 +265,9 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
         ...(assetAccount ? { actualAccountId: assetAccount, includeInNetWorth: false } : { includeInNetWorth: true }),
       });
       setAssetName(''); setAssetDescription(''); setAssetAccount('');
-      setNotice('Elemento patrimonial guardado. Añade una valoración fechada para incorporarlo al patrimonio.');
+      setNotice(assetAccount
+        ? 'Elemento vinculado a una cuenta. No se suma como elemento externo. El saldo de la cuenta solo se refleja si está incluida en Patrimonio.'
+        : 'Elemento patrimonial guardado. Añade una valoración fechada para que pueda sumarse al patrimonio.');
       await load();
     } catch (caught) { setError(caught instanceof Error ? caught.message : 'No se pudo guardar el elemento.'); }
     finally { setBusy(false); }
@@ -475,10 +477,14 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
               <div className="panel-heading"><h3 id="wealth-register-heading" tabIndex={-1}>Activos y pasivos externos ({activeAssets.length})</h3><label className="check-field"><input type="checkbox" checked={includeArchived} onChange={(event) => setIncludeArchived(event.currentTarget.checked)} /> Mostrar archivados</label></div>
               {activeAssets.length ? <div className="wealth-asset-list">{activeAssets.map((asset) => {
                 const valuation = latest(asset);
-                const liability = ['loan', 'mortgage', 'other_liability'].includes(asset.kind);
+                const type = ['loan', 'mortgage', 'other_liability'].includes(asset.kind) ? 'Pasivo' : 'Activo';
+                const source = asset.actualAccountId ? 'vinculado' : 'externo';
                 return <article className="wealth-asset-card" key={asset.id}>
-                  <div className="wealth-asset-title"><div><h4>{asset.name}</h4><p>{liability ? 'Pasivo externo' : 'Activo externo'} · {asset.status === 'active' ? 'Vigente' : 'Archivado'}</p></div><strong>{valuation ? formatValuationAmount(valuation) : 'Sin valoración'}</strong></div>
-                  <p>{WEALTH_KINDS.find((kind) => kind.value === asset.kind)?.label} · {valuation ? 'Valorado el ' + valuation.valuedAt : 'Añade una valoración fechada'}{asset.actualAccountId ? ' · Vinculado a una cuenta (no suma como elemento externo)' : ''}</p>
+                  <div className="wealth-asset-title"><div><h4>{asset.name}</h4><p>{type} {source} · {asset.status === 'active' ? 'Vigente' : 'Archivado'}</p></div><strong>{valuation ? formatValuationAmount(valuation) : asset.actualAccountId ? 'Sin importe propio' : 'Sin valoración'}</strong></div>
+                  <p>{WEALTH_KINDS.find((kind) => kind.value === asset.kind)?.label}
+                    {valuation ? ' · Valorado el ' + valuation.valuedAt : !asset.actualAccountId && asset.status === 'active' ? ' · Añade una valoración fechada' : ''}
+                    {asset.actualAccountId ? ' · Vinculado a una cuenta (no suma como elemento externo)' : ''}
+                  </p>
                   {asset.description ? <p>{asset.description}</p> : null}
                   {asset.valuations.length > 1 ? <details><summary>Historial de {asset.valuations.length} valoraciones</summary><ul>{[...asset.valuations].sort((a,b)=>b.valuedAt.localeCompare(a.valuedAt)).map((item)=><li key={item.id}>{item.valuedAt} · {formatValuationAmount(item)} · {item.source}</li>)}</ul></details> : null}
                   {asset.status === 'active' && !asset.actualAccountId ? <details className="wealth-row-details">
