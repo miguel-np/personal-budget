@@ -123,7 +123,7 @@ function CommitmentList({ commitments, busy, editBlocked, editCommitment, toggle
   commitments: readonly Commitment[];
   busy: boolean;
   editBlocked: boolean;
-  editCommitment: (value: Commitment) => void;
+  editCommitment: (value: Commitment, trigger: HTMLButtonElement) => void;
   toggleCommitment: (value: Commitment) => void;
   deleteCommitment: (value: Commitment) => void;
 }) {
@@ -148,7 +148,7 @@ function CommitmentList({ commitments, busy, editBlocked, editCommitment, toggle
               </p>
             ) : null}
             <div className="button-row">
-              <button className="button secondary" type="button" disabled={editBlocked} onClick={() => editCommitment(commitment)}>Editar</button>
+              <button className="button secondary" type="button" disabled={editBlocked} onClick={(event) => editCommitment(commitment, event.currentTarget)}>Editar</button>
               <button className="button secondary" type="button" disabled={busy} onClick={() => toggleCommitment(commitment)}>{commitment.status === 'active' ? 'Pausar' : 'Reanudar'}</button>
               <button className="button danger" type="button" disabled={busy} onClick={() => deleteCommitment(commitment)}>Eliminar</button>
             </div>
@@ -252,6 +252,11 @@ export function GoalsPanel({ confirm, scopeRevision, scopeUpdating, currencyUpda
   const goalTransitionVersion = useRef(0);
   const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
   const [commitmentDraft, setCommitmentDraft] = useState<CommitmentDraft>(emptyCommitmentDraft);
+  const commitmentBaseline = useRef(commitmentDraft);
+  const commitmentDiscardPending = useRef(false);
+  const commitmentTransitionVersion = useRef(0);
+  const commitmentDirty = (Object.keys(commitmentDraft) as (keyof CommitmentDraft)[])
+    .some((key) => commitmentDraft[key] !== commitmentBaseline.current[key]);
   const [editingCommitmentId, setEditingCommitmentId] = useState<string | null>(null);
   const [commitmentOrigin, setCommitmentOrigin] = useState<CommitmentContext | null>(null);
   const [checkingCommitmentContext, setCheckingCommitmentContext] = useState(false);
@@ -266,6 +271,10 @@ export function GoalsPanel({ confirm, scopeRevision, scopeUpdating, currencyUpda
   useLayoutEffect(() => {
     goalTransitionVersion.current += 1;
   }, [mutationBlocked, scopeRevision]);
+
+  useLayoutEffect(() => {
+    commitmentTransitionVersion.current += 1;
+  }, [scopeRevision, scopeUpdating, currencyUpdating, checkingCommitmentContext, commitmentStatus, busy]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -362,15 +371,16 @@ export function GoalsPanel({ confirm, scopeRevision, scopeUpdating, currencyUpda
     setCommitmentDraft(update);
   }
 
-  function resetCommitmentDraft(): void {
-    setCommitmentOrigin(null);
-    setCommitmentDraft(emptyCommitmentDraft());
-    setEditingCommitmentId(null);
+  function replaceCommitmentDraft(draft = emptyCommitmentDraft(), id: string | null = null, origin: CommitmentContext | null = null): void {
+    commitmentBaseline.current = draft;
+    setCommitmentOrigin(origin);
+    setCommitmentDraft(draft);
+    setEditingCommitmentId(id);
   }
 
   async function saveCommitment(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (commitmentBlocked || !commitmentContext) return;
+    if (commitmentBlocked || !commitmentContext || commitmentDiscardPending.current) return;
     try {
       const body = {
         title: commitmentDraft.title.trim(),
@@ -384,7 +394,7 @@ export function GoalsPanel({ confirm, scopeRevision, scopeUpdating, currencyUpda
       const saved = await runMutation(editingCommitmentId ? '/api/v1/planning/commitments/' + editingCommitmentId : '/api/v1/planning/commitments',
         editingCommitmentId ? 'PUT' : 'POST', body, editingCommitmentId ? 'Compromiso actualizado.' : 'Compromiso guardado como hipótesis local.', 'commitment');
       if (!saved) return;
-      resetCommitmentDraft();
+      replaceCommitmentDraft();
       closeEditor(commitmentEditor.current, 'commitment-list-heading');
     } catch (caught) {
       setErrorTarget('commitment');
@@ -433,20 +443,45 @@ export function GoalsPanel({ confirm, scopeRevision, scopeUpdating, currencyUpda
     }, 0);
   }
 
-  function editCommitment(commitment: Commitment): void {
-    if (commitmentBlocked || !commitmentContext) return;
-    setCommitmentOrigin(commitmentContext);
-    setEditingCommitmentId(commitment.id);
-    setCommitmentDraft({
+  async function askBeforeDiscardingCommitment(trigger: HTMLButtonElement, editor: HTMLDetailsElement, version: number): Promise<boolean> {
+    commitmentDiscardPending.current = true;
+    trigger.focus();
+    try {
+      const confirmed = await confirm('¿Descartar los cambios del compromiso?',
+        'Se perderán solo los cambios sin guardar de este formulario.', 'Descartar cambios');
+      return confirmed && editor.isConnected && version === commitmentTransitionVersion.current;
+    } finally {
+      commitmentDiscardPending.current = false;
+    }
+  }
+
+  async function editCommitment(commitment: Commitment, trigger: HTMLButtonElement): Promise<void> {
+    const editor = commitmentEditor.current;
+    if (!editor || commitmentBlocked || !commitmentContext || commitmentDiscardPending.current) return;
+    if (commitment.id === editingCommitmentId) {
+      showEditor(editor);
+      return;
+    }
+    const version = commitmentTransitionVersion.current;
+    if (commitmentDirty && !await askBeforeDiscardingCommitment(trigger, editor, version)) return;
+    replaceCommitmentDraft({
       title: commitment.title,
       amount: inputAmount(commitment.amountMinor),
       date: commitment.date,
       direction: commitment.direction,
       frequency: commitment.frequency,
       notes: commitment.notes ?? '',
-    });
+    }, commitment.id, commitmentContext);
     setError(''); setNotice('');
-    showEditor(commitmentEditor.current);
+    if (!commitmentDirty) {
+      showEditor(editor);
+      return;
+    }
+    // Focus the new form only after the dialog has restored its opener.
+    window.setTimeout(() => {
+      if (editor.isConnected && version === commitmentTransitionVersion.current &&
+          (document.activeElement === trigger || document.activeElement === document.body)) showEditor(editor);
+    }, 0);
   }
 
   function cancelGoal(): void {
@@ -459,10 +494,13 @@ export function GoalsPanel({ confirm, scopeRevision, scopeUpdating, currencyUpda
     reload();
   }
 
-  function cancelCommitment(): void {
-    resetCommitmentDraft();
+  async function cancelCommitment(trigger: HTMLButtonElement): Promise<void> {
+    const editor = commitmentEditor.current;
+    if (!editor || busy || commitmentDiscardPending.current) return;
+    if (commitmentDirty && !await askBeforeDiscardingCommitment(trigger, editor, commitmentTransitionVersion.current)) return;
+    replaceCommitmentDraft();
     setError('');
-    closeEditor(commitmentEditor.current, 'commitment-list-heading');
+    closeEditor(editor, 'commitment-list-heading');
   }
   function toggleGoal(goal: Goal): void {
     const active = goal.status === 'active';
@@ -485,7 +523,7 @@ export function GoalsPanel({ confirm, scopeRevision, scopeUpdating, currencyUpda
     const deleted = await runMutation('/api/v1/planning/reset', 'POST', { confirmation: 'DELETE_PLANNING_DATA' }, 'Planificación local eliminada.');
     if (!deleted) return;
     replaceGoalDraft();
-    resetCommitmentDraft();
+    replaceCommitmentDraft();
   }
 
 
@@ -534,13 +572,13 @@ export function GoalsPanel({ confirm, scopeRevision, scopeUpdating, currencyUpda
             </div>
           </details>
 
-          <CommitmentList commitments={sortedCommitments} busy={mutationBlocked} editBlocked={commitmentBlocked} editCommitment={editCommitment}
+          <CommitmentList commitments={sortedCommitments} busy={mutationBlocked} editBlocked={commitmentBlocked} editCommitment={(commitment, trigger) => { void editCommitment(commitment, trigger); }}
             toggleCommitment={toggleCommitment} deleteCommitment={deleteCommitment} />
 
           <CommitmentEditor editor={commitmentEditor} draft={commitmentDraft} setDraft={updateCommitmentDraft}
-            editing={Boolean(editingCommitmentId)} data={data} busy={busy} blocked={commitmentBlocked}
+            editing={Boolean(editingCommitmentId)} dirty={commitmentDirty} data={data} busy={busy} blocked={commitmentBlocked}
             status={commitmentStatus} draftCurrency={commitmentOrigin?.currency ?? data.currency}
-            error={commitmentError} onSave={saveCommitment} onCancel={cancelCommitment} onRefresh={refreshCommitmentContext} />
+            error={commitmentError} onSave={saveCommitment} onCancel={(trigger) => { void cancelCommitment(trigger); }} onRefresh={refreshCommitmentContext} />
 
           <GoalsAgenda {...agenda} month={month} onMonth={changeMonth} loading={loading} />
 

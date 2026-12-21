@@ -223,3 +223,96 @@ test('changing goal editors keeps drafts until an explicit, read-only discard', 
   expect(writes).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test('switching commitment editors never replaces an unsaved draft without consent', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 667 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  const writes: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/api/') && request.method() !== 'GET') writes.push(request.method());
+  });
+  const sampleCommitment = {
+    title: 'Seguro del hogar', amountMinor: 36_000, date: '2099-12-01', direction: 'expense',
+    frequency: 'yearly', notes: 'Anotado', status: 'active', currency: 'EUR', scopeMatches: true, currencyMatches: true,
+  };
+  await page.route(/\/api\/v1\/planning\?month=/u, async (route) => {
+    const response = await route.fetch();
+    const payload = await response.json();
+    payload.data.commitments = [
+      { ...sampleCommitment, id: 'editorial-insurance' },
+      { ...sampleCommitment, id: 'editorial-tax', title: 'Impuesto municipal' },
+    ];
+    await route.fulfill({ response, json: payload });
+  });
+  await page.goto('/goals');
+  const edit = (name: string) => page.locator('.commitment-card')
+    .filter({ has: page.getByRole('heading', { name, exact: true }) }).getByRole('button', { name: 'Editar', exact: true });
+  const insurance = edit('Seguro del hogar');
+  const tax = edit('Impuesto municipal');
+  const field = page.getByRole('textbox', { name: 'Concepto', exact: true });
+  const dialog = page.getByRole('alertdialog', { name: '¿Descartar los cambios del compromiso?' });
+  const cancel = dialog.getByRole('button', { name: 'Cancelar', exact: true });
+  const accept = dialog.getByRole('button', { name: 'Descartar cambios' });
+  const endEdit = page.getByRole('button', { name: 'Cancelar edición', exact: true });
+  const create = page.getByText('Añadir compromiso futuro', { exact: true });
+
+  await insurance.press('Enter');
+  await expect(field).toBeFocused();
+  await field.fill('Seguro revisado sin guardar');
+  await page.getByText('Editar compromiso', { exact: true }).press('Enter');
+  await expect(field).toBeHidden();
+  await insurance.press('Enter');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('Seguro revisado sin guardar');
+  await expect(dialog).toHaveCount(0);
+
+  await tax.press('Enter');
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(tax).toBeFocused();
+  await expect(field).toHaveValue('Seguro revisado sin guardar');
+
+  await endEdit.press('Enter');
+  await cancel.press('Enter');
+  await expect(endEdit).toBeFocused();
+  await expect(field).toHaveValue('Seguro revisado sin guardar');
+
+  await tax.press('Enter');
+  await accept.press('Enter');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue('Impuesto municipal');
+  await endEdit.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Compromisos guardados (2)' })).toBeFocused();
+
+  await create.press('Enter');
+  await field.fill('Nuevo compromiso sin guardar');
+  await insurance.press('Enter');
+  await cancel.press('Enter');
+  await expect(insurance).toBeFocused();
+  await expect(field).toHaveValue('Nuevo compromiso sin guardar');
+  await insurance.press('Enter');
+  await accept.press('Enter');
+  await expect(field).toHaveValue('Seguro del hogar');
+  await field.fill('Otro borrador');
+  await endEdit.press('Enter');
+  await accept.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Compromisos guardados (2)' })).toBeFocused();
+  await create.press('Enter');
+  await expect(field).toHaveValue('');
+  await expect(page.getByRole('button', { name: 'Descartar borrador' })).toHaveCount(0);
+  await field.fill('Borrador nuevo para descartar');
+  const discardNew = page.getByRole('button', { name: 'Descartar borrador' });
+  await discardNew.press('Enter');
+  await expect(cancel).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(discardNew).toBeFocused();
+  await expect(field).toHaveValue('Borrador nuevo para descartar');
+  await discardNew.press('Enter');
+  await accept.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Compromisos guardados (2)' })).toBeFocused();
+  await create.press('Enter');
+  await expect(field).toHaveValue('');
+  expect(writes).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});

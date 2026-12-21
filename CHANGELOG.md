@@ -101,6 +101,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- Volver a editar el mismo compromiso conserva el borrador. El formulario solo pide confirmación si se perderían cambios sin guardar.
 - Los borradores de compromisos no se guardan bajo otras cuentas o divisa; se conservan para volver al contexto original o descartarlos.
 - Presupuestos avisa de importes mal escritos antes de guardar una asignación; no interpreta separadores o símbolos ambiguos.
 - La configuración y el cambio de presupuesto usan el identificador de sincronización de Actual para abrir el presupuesto seleccionado.
