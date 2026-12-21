@@ -199,11 +199,6 @@ function ReviewDeltas({ payload, coverage }: { payload: ReviewPayload; coverage:
   </>;
 }
 
-function focusReviewedItem(id: string): void {
-  const card = document.activeElement?.closest<HTMLElement>('[data-review-finding]');
-  if (card?.dataset.reviewFinding === id) card.querySelector<HTMLElement>('h4')?.focus();
-}
-
 function openReviewEvidence(finding: Finding, open: OpenFinding): void {
   const ids = finding.relatedTransactions?.map((item) => item.transactionId) ?? [];
   open(finding.navigationTarget, finding.period, ids, finding.type === 'pending-categorization' && ids.length === 0);
@@ -230,7 +225,7 @@ function ReviewFinding({ item, finding, disabled, historicalDraft, saving, error
   saving: boolean;
   error: string;
   onNavigate: OpenFinding;
-  onUpdate: (item: ReviewItem, status: 'reviewed' | 'postponed') => void;
+  onUpdate: (item: ReviewItem, status: 'reviewed' | 'postponed', trigger: HTMLButtonElement) => void;
 }) {
   const isChange = finding.type === 'expense-change' || finding.type === 'income-change';
   const { previousStartDate, previousEndDate } = finding.metrics;
@@ -256,8 +251,8 @@ function ReviewFinding({ item, finding, disabled, historicalDraft, saving, error
       <div className="intelligence-actions">
         <button className="button secondary" type="button" disabled={historicalDraft} onClick={() => openReviewEvidence(finding, onNavigate)}>Abrir detalle</button>
         {item.status === 'pending' ? <>
-          <button className="button secondary" type="button" aria-disabled={disabled} onClick={() => { onUpdate(item, 'reviewed'); }}>Marcar revisado</button>
-          <button className="button secondary" type="button" aria-disabled={disabled} onClick={() => { onUpdate(item, 'postponed'); }}>Aplazar 7 días</button>
+          <button className="button secondary" type="button" aria-disabled={disabled} onClick={(event) => onUpdate(item, 'reviewed', event.currentTarget)}>Marcar revisado</button>
+          <button className="button secondary" type="button" aria-disabled={disabled} onClick={(event) => onUpdate(item, 'postponed', event.currentTarget)}>Aplazar 7 días</button>
         </> : null}
         {saving ? <span role="status" className="muted-copy">Guardando decisión…</span> : null}
       </div>
@@ -414,6 +409,7 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
   const dateInput = useRef<HTMLInputElement>(null);
   const overviewHeading = useRef<HTMLHeadingElement>(null);
   const focusOverview = useRef<{ tracking: ReviewFocus; succeeded: boolean } | null>(null);
+  const decisionFocus = useRef<ReviewFocus | null>(null);
   const [notice, setNotice] = useState('');
   const controlsBusy = loading || Boolean(busyItem);
   const needsRegeneration = preparedRun !== null || loadedSelection !== selectedPeriod;
@@ -460,6 +456,8 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
       controller.abort();
       focusOverview.current?.tracking.dispose();
       focusOverview.current = null;
+      decisionFocus.current?.dispose();
+      decisionFocus.current = null;
     };
   }, []);
 
@@ -506,8 +504,11 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
     }
   }
 
-  async function updateItem(item: ReviewItem, status: 'reviewed' | 'postponed'): Promise<void> {
-    if (!payload || controlsBusy || needsRegeneration) return;
+  async function updateItem(item: ReviewItem, status: 'reviewed' | 'postponed', trigger: HTMLButtonElement): Promise<void> {
+    if (!payload || controlsBusy || needsRegeneration || decisionFocus.current) return;
+    const heading = trigger.closest('[data-review-finding]')?.querySelector<HTMLHeadingElement>('h4');
+    const tracking = trackReviewFocus(trigger);
+    decisionFocus.current = tracking;
     setBusyItem(item.findingId);
     setActionError(null);
     setNotice('');
@@ -524,14 +525,18 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
       });
       const result = await response.json() as ApiPayload<ReviewRun>;
       if (!response.ok || !result.data) throw new Error(result.error?.message ?? 'No se pudo guardar el estado del punto de revisión.');
-      focusReviewedItem(item.findingId);
       const run = result.data;
+      // Only replace focus when the successful update removes the action button.
+      if (tracking.finish() && heading?.isConnected &&
+          run.items.some((current) => current.findingId === item.findingId && current.status !== 'pending')) heading.focus();
       setPayload((current) => current ? { ...current, run } : current);
       setNotice(status === 'reviewed' ? 'Punto marcado como revisado.' : 'Punto aplazado durante siete días.');
       await loadHistory();
     } catch (cause) {
       setActionError({ itemId: item.findingId, message: cause instanceof Error ? cause.message : 'No se pudo guardar el estado del punto de revisión.' });
     } finally {
+      tracking.dispose();
+      if (decisionFocus.current === tracking) decisionFocus.current = null;
       setBusyItem('');
     }
   }
@@ -609,7 +614,7 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
                 return finding ? <ReviewFinding key={item.findingId} item={item} finding={finding}
                   disabled={controlsBusy || needsRegeneration} historicalDraft={preparedRun !== null} saving={busyItem === item.findingId}
                   error={actionError?.itemId === item.findingId ? actionError.message : ''}
-                  onNavigate={onNavigate} onUpdate={(entry, status) => { void updateItem(entry, status); }} /> : null;
+                  onNavigate={onNavigate} onUpdate={(entry, status, trigger) => { void updateItem(entry, status, trigger); }} /> : null;
               })}
             </div>
           )}
