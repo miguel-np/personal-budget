@@ -52,7 +52,7 @@ export function AccountsPanel({ accounts, currency, activeAccountIds, onOpenMove
   return (
     <section className="content-section accounts-page" aria-labelledby="accounts-heading">
       <div className="section-heading">
-        <div><h2 id="accounts-heading">Cuentas y saldos</h2><p>El saldo de una cuenta puede incluir dinero ya comprometido.</p></div>
+        <div><h2 id="accounts-heading">Cuentas y saldos</h2><p>Es el saldo registrado en el presupuesto, no el dinero disponible para gastar.</p></div>
         <span className="date-badge">Divisa de análisis: {currency}</span>
       </div>
 

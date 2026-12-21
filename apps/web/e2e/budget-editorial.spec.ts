@@ -8,7 +8,7 @@ test('budget scope and month are visible without scrolling at a narrow width', a
   await page.goto('/budgets');
   const heading = page.getByRole('heading', { name: 'Presupuestos', level: 1, exact: true });
   await expect(heading).toBeVisible();
-  await expect(page.getByText('Las asignaciones y los gastos incluyen todas las cuentas del presupuesto.')).toBeInViewport({ ratio: 1 });
+  await expect(page.getByText('Consulta las asignaciones y los gastos del presupuesto completo, sin el filtro de cuentas.')).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('status').filter({ hasText: /^Conexión local$/ })).toBeVisible();
   const budget = page.getByRole('region', { name: 'Presupuestos por categoría' });
   await expect(budget.getByRole('heading', { level: 2, name: 'Presupuestos por categoría' })).toHaveCount(1);

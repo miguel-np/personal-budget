@@ -478,7 +478,7 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
                 const liability = ['loan', 'mortgage', 'other_liability'].includes(asset.kind);
                 return <article className="wealth-asset-card" key={asset.id}>
                   <div className="wealth-asset-title"><div><h4>{asset.name}</h4><p>{liability ? 'Pasivo externo' : 'Activo externo'} · {asset.status === 'active' ? 'Vigente' : 'Archivado'}</p></div><strong>{valuation ? formatValuationAmount(valuation) : 'Sin valoración'}</strong></div>
-                  <p>{WEALTH_KINDS.find((kind) => kind.value === asset.kind)?.label} · {valuation ? 'Valorado el ' + valuation.valuedAt : 'Añade una valoración fechada'}{asset.actualAccountId ? ' · Ya incluido en una cuenta (excluido del total externo)' : ''}</p>
+                  <p>{WEALTH_KINDS.find((kind) => kind.value === asset.kind)?.label} · {valuation ? 'Valorado el ' + valuation.valuedAt : 'Añade una valoración fechada'}{asset.actualAccountId ? ' · Vinculado a una cuenta (no suma como elemento externo)' : ''}</p>
                   {asset.description ? <p>{asset.description}</p> : null}
                   {asset.valuations.length > 1 ? <details><summary>Historial de {asset.valuations.length} valoraciones</summary><ul>{[...asset.valuations].sort((a,b)=>b.valuedAt.localeCompare(a.valuedAt)).map((item)=><li key={item.id}>{item.valuedAt} · {formatValuationAmount(item)} · {item.source}</li>)}</ul></details> : null}
                   {asset.status === 'active' && !asset.actualAccountId ? <details className="wealth-row-details">
@@ -492,7 +492,7 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
             </article>
             <article className="panel">
               <h3>Añadir activo o pasivo externo</h3>
-              <p>Si el valor ya figura en una cuenta, vincúlala para evitar que se sume dos veces.</p>
+              <p>Vincula una cuenta solo si el valor ya figura en ella. Si la vinculas, el elemento no suma como externo.</p>
               <form onSubmit={(event) => { void saveAsset(event); }}>
                 <label className="field-label">Nombre<input required maxLength={120} value={assetName} onChange={(event) => setAssetName(event.currentTarget.value)} /></label>
                 <label className="field-label">Tipo<select value={assetKind} onChange={(event) => setAssetKind(event.currentTarget.value as WealthKind)}>{WEALTH_KINDS.map((kind) => <option key={kind.value} value={kind.value}>{kind.label}</option>)}</select></label>
