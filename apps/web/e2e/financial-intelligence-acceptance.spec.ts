@@ -229,3 +229,60 @@ test('findings name the destination before navigation and preserve the linked da
   expect(dates.get('startDate')).toBe(period.startDate);
   expect(dates.get('endDate')).toBe(period.endDate);
 });
+
+test('uses the unit of financial evidence instead of guessing from the label', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const calls: string[] = [];
+  page.on('request', (entry) => {
+    if (new URL(entry.url()).pathname.startsWith('/api/')) calls.push(entry.method());
+  });
+  const threshold = 'Umbral de activación';
+  const observed = 'Valor observado en el periodo';
+  const inflow = 'Entrada sin categoría';
+  const chargeLimit = 'Límite por cargo';
+  const observations = 'Observaciones históricas válidas';
+  const evidence = (label: string, value: number) => ({ label, value, source: 'finance-core', rule: 'Evidencia sintética.' });
+  await page.route('**/api/v1/intelligence/findings?*', async (route) => {
+    const response = await route.fetch();
+    const payload = await response.json();
+    const common = { ...payload.data.findings[0], relatedTransactions: undefined, merchantReview: undefined };
+    const findings = [
+      { ...common, id: 'frequency-units', type: 'financial-anomaly', title: 'Frecuencia sintética',
+        metrics: { anomalyKind: 'frequency-change', triggerThresholdCount: 3 }, impactMinor: null, currency: 'EUR',
+        evidence: [evidence(threshold, 3)] },
+      { ...common, id: 'amount-units', type: 'financial-anomaly', title: 'Importe agregado sintético',
+        metrics: { anomalyKind: 'category-change', currentMinor: 12345, triggerThresholdMinor: 5000, historicalObservationCount: 5 }, impactMinor: 12345, currency: 'KWD',
+        evidence: [evidence(observed, 12345), evidence(threshold, 5000), evidence(observations, 5)] },
+      { ...common, id: 'inflow-units', type: 'pending-categorization', title: 'Entrada sintética',
+        metrics: { unclassifiedInflowMinor: 9876 }, impactMinor: 9876, currency: 'GBP',
+        evidence: [evidence(inflow, 9876)] },
+      { ...common, id: 'charge-units', type: 'financial-anomaly', title: 'Cargos sintéticos',
+        metrics: { anomalyKind: 'repeated-small-charges', maximumChargeMinor: 1000 }, impactMinor: 1000, currency: 'EUR',
+        evidence: [evidence(chargeLimit, 1000)] },
+    ];
+    await route.fulfill({ response, json: { ...payload, data: { ...payload.data, findings } } });
+  });
+
+  await page.goto('/intelligence');
+  const card = (name: string) => page.locator('.intelligence-card').filter({
+    has: page.getByRole('heading', { name, exact: true }),
+  });
+  await expect(card('Frecuencia sintética')).toBeVisible();
+  const priorRequests = calls.length;
+  for (const [name, expectations] of [
+    ['Frecuencia sintética', [[threshold, '3']]],
+    ['Importe agregado sintético', [[observed, /123,45\s*KWD/u], [threshold, /50,00\s*KWD/u], [observations, '5']]],
+    ['Entrada sintética', [[inflow, /98,76\s*GBP/u]]],
+    ['Cargos sintéticos', [[chargeLimit, /10,00\s*€/u]]],
+  ] as const) {
+    const current = card(name);
+    const detail = current.getByText('Ver evidencia y criterio', { exact: true });
+    await detail.press('Enter');
+    await expect(detail).toBeFocused();
+    for (const [label, expected] of expectations) {
+      await expect(current.getByText(label, { exact: true }).locator('..').locator('dd')).toHaveText(expected);
+    }
+  }
+  expect(calls).toHaveLength(priorRequests);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
