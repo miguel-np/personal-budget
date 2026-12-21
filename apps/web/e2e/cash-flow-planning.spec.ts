@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 
 const fixtureApi = 'http://127.0.0.1:3000';
+const allScope = { mode: 'all', accountIds: ['synthetic-account-1', 'synthetic-account-transfer-eur', 'synthetic-account-2'],
+  label: 'Todas las cuentas abiertas (3)' };
 
 test.beforeEach(async ({ request }) => { await request.post(fixtureApi + '/__test__/reset'); });
 
@@ -25,7 +27,7 @@ test('distinguishes recorded inputs, projected reserve and a non-persisted scena
     else expect(scenario).toMatchObject({ date: '2027-01-03', direction: calls === 2 ? 'expense' : 'income', amountMinor: 5_000 });
     const dates = { asOfDate: '2027-01-01', startDate: '2027-01-01', endDate: '2027-01-30' };
     await route.fulfill({ json: { data: {
-      ...dates, currency: 'EUR', unknownOpeningAccounts: [], actualEvents: [], manualEvents: [],
+      ...dates, currency: 'EUR', accountScope: allScope, unknownOpeningAccounts: [], actualEvents: [], manualEvents: [],
       duplicateCommitmentIds: [], possibleDuplicateCommitments: [], notes: [],
       scenarioEvents: scenario ? [{ ...scenario, id: 'scenario', amountMinor: scenarioMinor, source: 'scenario' }] : [],
       projection: { ...dates, openingBalanceMinor: minimum === null ? null : 13_000, endingBalanceMinor: ending,
@@ -111,7 +113,7 @@ test('cash-flow projection separates actual movements, commitments and unsaved s
     return route.fulfill({
       status: 200, contentType: 'application/json',
       body: JSON.stringify({ data: {
-        asOfDate: '2026-11-01', endDate: '2026-11-30', currency: 'EUR', openingBalanceMinor: 200_000,
+        asOfDate: '2026-11-01', endDate: '2026-11-30', currency: 'EUR', accountScope: allScope, openingBalanceMinor: 200_000,
         unknownOpeningAccounts: [],
         actualEvents: [{ id: 'actual:internet', date: '2026-11-05', amountMinor: -12_000, source: 'actual_transaction', label: 'Internet', clearedStatus: 'pending' }],
         manualEvents: [{ id: 'manual:rent', date: '2026-11-05', amountMinor: -50_000, source: 'manual_commitment', label: 'Alquiler' }],
@@ -173,7 +175,7 @@ test('does not present a projection returned in a different currency from the am
     reserves.push(body.reserveMinor);
     const date = '2027-01-03';
     await route.fulfill({ json: { data: {
-      asOfDate: date, endDate: date, currency: responseCurrency, unknownOpeningAccounts: [],
+      asOfDate: date, endDate: date, currency: responseCurrency, accountScope: allScope, unknownOpeningAccounts: [],
       actualEvents: [], manualEvents: [], scenarioEvents: [], duplicateCommitmentIds: [], possibleDuplicateCommitments: [],
       notes: [], projection: { openingBalanceMinor: 77700, endingBalanceMinor: 77700, minimumProjectedBalanceMinor: 77700,
         reserveMinor: body.reserveMinor, totalInflowMinor: 0, totalOutflowMinor: 0, netChangeMinor: 0,
@@ -223,7 +225,7 @@ for (const { currency, amount, reserveMinor, scenarioAmount, scenarioMinor } of 
       calls.push(body);
       const asOfDate = '2027-01-03';
       await route.fulfill({ json: { data: {
-        asOfDate, endDate: asOfDate, currency, unknownOpeningAccounts: [],
+        asOfDate, endDate: asOfDate, currency, accountScope: allScope, unknownOpeningAccounts: [],
         actualEvents: [], manualEvents: [], scenarioEvents: [], duplicateCommitmentIds: [], possibleDuplicateCommitments: [],
         notes: [], projection: { openingBalanceMinor: 70700, endingBalanceMinor: 70700, minimumProjectedBalanceMinor: 70700,
           reserveMinor: body.reserveMinor, totalInflowMinor: 0, totalOutflowMinor: 0, netChangeMinor: 0,
@@ -279,7 +281,7 @@ test('keeps the previous projection separate until an explicit horizon update', 
     if (calls.length === 2) await refresh;
     const dates = { asOfDate: '2027-01-01', endDate: body.horizonDays === 7 ? '2027-01-07' : '2027-03-31' };
     await route.fulfill({ json: { data: {
-      ...dates, currency: 'EUR', unknownOpeningAccounts: [], actualEvents: [], manualEvents: [], scenarioEvents: [],
+      ...dates, currency: 'EUR', accountScope: allScope, unknownOpeningAccounts: [], actualEvents: [], manualEvents: [], scenarioEvents: [],
       duplicateCommitmentIds: [], possibleDuplicateCommitments: [], notes: [],
       recurringCandidates: [{ id: 'candidate', payee: 'Suscripción sintética', occurrenceCount: 4, upcomingEventsCount: 1, warnings: [] }],
       projection: { ...dates, openingBalanceMinor: 70700, endingBalanceMinor: 70700, minimumProjectedBalanceMinor: 70700,
@@ -351,7 +353,7 @@ test('labels the last cash projection and its applied reserve when a recalculati
     const balance = calls.length === 1 ? 25000 : 28000;
     const dates = { asOfDate: '2027-01-01', endDate: '2027-01-30' };
     return route.fulfill({ json: { data: {
-      ...dates, currency: 'EUR', unknownOpeningAccounts: [], actualEvents: [], manualEvents: [], scenarioEvents: [],
+      ...dates, currency: 'EUR', accountScope: allScope, unknownOpeningAccounts: [], actualEvents: [], manualEvents: [], scenarioEvents: [],
       duplicateCommitmentIds: [], possibleDuplicateCommitments: [], notes: [],
       projection: { ...dates, openingBalanceMinor: 28000, endingBalanceMinor: balance, minimumProjectedBalanceMinor: balance,
         minimumBalanceDate: dates.endDate, reserveMinor, totalInflowMinor: 0, totalOutflowMinor: 0, netChangeMinor: 0,
