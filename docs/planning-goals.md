@@ -42,6 +42,7 @@ Las cifras son estimaciones deterministas, no asesoramiento financiero ni garant
 - POST /api/v1/planning/goals, PUT /api/v1/planning/goals/:id, PATCH /api/v1/planning/goals/:id/status, DELETE /api/v1/planning/goals/:id.
 - POST /api/v1/planning/goals/:id/simulate: calcula otro escenario con aportación/ingreso/gasto explícitos sin persistirlo.
 - POST /api/v1/planning/commitments, PUT /api/v1/planning/commitments/:id, PATCH /api/v1/planning/commitments/:id/status, DELETE /api/v1/planning/commitments/:id.
+- Al crear o editar un compromiso, `expectedContext` es opcional: permite comprobar la divisa y el ámbito de cuentas del borrador antes de guardar. Si ya no coinciden con la configuración activa, la API devuelve 409 y no guarda el compromiso.
 - POST /api/v1/planning/reset: requiere confirmación exacta.
 
 ## Copias de seguridad

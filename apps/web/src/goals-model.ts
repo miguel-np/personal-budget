@@ -4,7 +4,7 @@ export type Direction = 'expense' | 'income';
 export type Frequency = 'once' | 'monthly' | 'quarterly' | 'yearly';
 export type PlanningStatus = 'active' | 'paused';
 interface AccountScope { mode: 'all' | 'selected'; accountIds: readonly string[]; }
-interface ScopeMetadata { label: string; accountIds: readonly string[]; accountNames?: readonly string[]; }
+interface ScopeMetadata { mode: AccountScope['mode']; label: string; accountIds: readonly string[]; accountNames?: readonly string[]; }
 interface MonthlyProjectionRow {
   month: string;
   incomeMinor: number;
@@ -188,12 +188,17 @@ export function emptyGoalDraft(): GoalDraft {
 export function emptyCommitmentDraft(): CommitmentDraft {
   return { title: '', amount: '', date: futureDate(1), direction: 'expense', frequency: 'once', notes: '' };
 }
+export class PlanningApiError extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message);
+  }
+}
 export async function apiRequest<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     ...init,
     headers: { Accept: 'application/json', ...(init?.body ? { 'content-type': 'application/json' } : {}), ...(init?.headers ?? {}) },
   });
   const payload = await response.json() as ApiPayload<T>;
-  if (!response.ok || payload.data === undefined) throw new Error(payload.error?.message ?? 'La API local no pudo completar la operación.');
+  if (!response.ok || payload.data === undefined) throw new PlanningApiError(payload.error?.message ?? 'La API local no pudo completar la operación.', payload.error?.code);
   return payload.data;
 }

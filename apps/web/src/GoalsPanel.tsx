@@ -2,10 +2,12 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, t
 import { confirmDeleteAllPlanning, confirmGoalDeletion, confirmCommitmentDeletion, type ConfirmFunction } from './goals-confirmations.js';
 import { GoalCard } from './GoalCard.js';
 import { GoalsAgenda } from './GoalsAgenda.js';
+import { CommitmentEditor } from './CommitmentEditor.js';
+import { commitmentContextFor, commitmentContextStatus, type CommitmentContext } from './commitment-context.js';
 import {
   comparableGoalProjection, goalScenarioHeadingId, linkedGoalScenarioId,
-  apiRequest, civilDate, emptyCommitmentDraft, emptyGoalDraft, futureDate, inputAmount, money, monthNow, toMinor,
-  type ApiPayload, type Commitment, type CommitmentDraft, type Direction, type Frequency, type Goal, type GoalDraft,
+  apiRequest, civilDate, emptyCommitmentDraft, emptyGoalDraft, futureDate, inputAmount, money, monthNow, PlanningApiError, toMinor,
+  type ApiPayload, type Commitment, type CommitmentDraft, type Goal, type GoalDraft,
   type PlanningData, type PlanningStatus,
 } from './goals-model.js';
 import './goals-editorial.css';
@@ -81,52 +83,6 @@ function GoalEditor({ editor, editing, draft, setDraft, data, busy, blocked, err
   );
 }
 
-function CommitmentEditor({ editor, editing, draft, setDraft, data, busy, blocked, error, onSave, onCancel }: EditorProps<CommitmentDraft>) {
-  return (
-    <details ref={editor} className="panel goals-form-panel">
-      <summary>{editing ? 'Editar compromiso' : 'Añadir compromiso futuro'}</summary>
-      <p className="setting-hint">Registra pagos o ingresos previstos conocidos, como seguros, tasas o una paga extra. Son hipótesis locales: no crean transacciones ni ejecutan pagos.</p>
-      <form onSubmit={(event) => { void onSave(event); }}>
-        <div className="form-grid goals-form-grid">
-          <label className="field-label">Concepto
-            <input value={draft.title} maxLength={100} required onChange={(event) => { const value = event.currentTarget.value; setDraft((prev) => ({ ...prev, title: value })); }} placeholder="Seguro anual del hogar" />
-          </label>
-          <label className="field-label">Importe positivo ({data.currency})
-            <input value={draft.amount} required inputMode="decimal" onChange={(event) => { const value = event.currentTarget.value; setDraft((prev) => ({ ...prev, amount: value })); }} placeholder="360,00" />
-          </label>
-          <label className="field-label">Fecha inicial
-            <input type="date" required min={draft.frequency === 'once' ? futureDate(1) : undefined} value={draft.date} onChange={(event) => { const value = event.currentTarget.value; setDraft((prev) => ({ ...prev, date: value })); }} />
-          </label>
-          <label className="field-label">Tipo de flujo
-            <select value={draft.direction} onChange={(event) => { const value = event.currentTarget.value; setDraft((prev) => ({ ...prev, direction: value as Direction })); }}>
-              <option value="expense">Pago / salida</option>
-              <option value="income">Ingreso previsto</option>
-            </select>
-          </label>
-          <label className="field-label">Frecuencia
-            <select value={draft.frequency} onChange={(event) => { const value = event.currentTarget.value; setDraft((prev) => ({ ...prev, frequency: value as Frequency })); }}>
-              <option value="once">Una vez</option>
-              <option value="monthly">Mensual</option>
-              <option value="quarterly">Trimestral</option>
-              <option value="yearly">Anual</option>
-            </select>
-          </label>
-          <label className="field-label">Notas (opcional)
-            <input value={draft.notes} maxLength={500} onChange={(event) => { const value = event.currentTarget.value; setDraft((prev) => ({ ...prev, notes: value })); }} placeholder="Hipótesis introducida manualmente" />
-          </label>
-        </div>
-        {error ? <p className="form-alert error" role="alert">{error}</p> : null}
-        <p className="section-footnote">Se guarda en {data.currency} para {data.accountScope.label}. Guardar con otra divisa no convierte el importe.</p>
-        <p className="section-footnote">Los compromisos activos afectan a los meses correspondientes de los objetivos compatibles con la misma divisa y el mismo ámbito de cuentas.</p>
-        <div className="button-row">
-          <button className="button primary" type="submit" disabled={blocked}>{busy ? 'Guardando…' : editing ? 'Guardar compromiso' : 'Añadir compromiso'}</button>
-          {editing ? <button className="button secondary" type="button" disabled={busy} onClick={onCancel}>Cancelar edición</button> : null}
-        </div>
-      </form>
-    </details>
-  );
-}
-
 function GoalsList({ goals, shownGoals, filter, onFilter, busy, editGoal, toggleGoal, deleteGoal, scenarioUnavailable }: {
   goals: readonly Goal[];
   shownGoals: readonly Goal[];
@@ -163,9 +119,10 @@ function GoalsList({ goals, shownGoals, filter, onFilter, busy, editGoal, toggle
   );
 }
 
-function CommitmentList({ commitments, busy, editCommitment, toggleCommitment, deleteCommitment }: {
+function CommitmentList({ commitments, busy, editBlocked, editCommitment, toggleCommitment, deleteCommitment }: {
   commitments: readonly Commitment[];
   busy: boolean;
+  editBlocked: boolean;
   editCommitment: (value: Commitment) => void;
   toggleCommitment: (value: Commitment) => void;
   deleteCommitment: (value: Commitment) => void;
@@ -191,7 +148,7 @@ function CommitmentList({ commitments, busy, editCommitment, toggleCommitment, d
               </p>
             ) : null}
             <div className="button-row">
-              <button className="button secondary" type="button" disabled={busy} onClick={() => editCommitment(commitment)}>Editar</button>
+              <button className="button secondary" type="button" disabled={editBlocked} onClick={() => editCommitment(commitment)}>Editar</button>
               <button className="button secondary" type="button" disabled={busy} onClick={() => toggleCommitment(commitment)}>{commitment.status === 'active' ? 'Pausar' : 'Reanudar'}</button>
               <button className="button danger" type="button" disabled={busy} onClick={() => deleteCommitment(commitment)}>Eliminar</button>
             </div>
@@ -274,7 +231,9 @@ function goalDraftChanged(draft: GoalDraft, baseline: GoalDraft): boolean {
   return (Object.keys(baseline) as (keyof GoalDraft)[]).some((key) => draft[key] !== baseline[key]);
 }
 
-export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunction; scopeRevision: number }) {
+export function GoalsPanel({ confirm, scopeRevision, scopeUpdating, currencyUpdating }: {
+  confirm: ConfirmFunction; scopeRevision: number; scopeUpdating: boolean; currencyUpdating: boolean;
+}) {
   const [result, setResult] = useState<{ data: PlanningData; revision: number } | null>(null);
   const data = result?.data;
   const changingScope = result !== null && result.revision !== scopeRevision;
@@ -294,6 +253,12 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
   const [editingGoalId, setEditingGoalId] = useState<string | null>(null);
   const [commitmentDraft, setCommitmentDraft] = useState<CommitmentDraft>(emptyCommitmentDraft);
   const [editingCommitmentId, setEditingCommitmentId] = useState<string | null>(null);
+  const [commitmentOrigin, setCommitmentOrigin] = useState<CommitmentContext | null>(null);
+  const [checkingCommitmentContext, setCheckingCommitmentContext] = useState(false);
+  const commitmentContext = commitmentContextFor(data);
+  const commitmentStatus = commitmentContextStatus(commitmentContext, commitmentOrigin,
+    [scopeUpdating, currencyUpdating, changingScope, checkingCommitmentContext]);
+  const commitmentBlocked = mutationBlocked || commitmentStatus !== 'ready';
   const [goalFilter, setGoalFilter] = useState<'all' | PlanningStatus>('all');
   const goalEditor = useRef<HTMLDetailsElement>(null);
   const commitmentEditor = useRef<HTMLDetailsElement>(null);
@@ -315,6 +280,7 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
         if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? 'No se pudo consultar la planificación local.');
         if (controller.signal.aborted) return;
         setResult({ data: payload.data, revision: scopeRevision });
+        setCheckingCommitmentContext(false);
         setLoadError('');
       } catch (caught) {
         if (!controller.signal.aborted) setLoadError(caught instanceof Error ? caught.message : 'No se pudo consultar la planificación local.');
@@ -357,6 +323,10 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
       return true;
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'La operación no se pudo completar.');
+      if (target === 'commitment' && caught instanceof PlanningApiError && caught.code === 'PLANNING_CONTEXT_CHANGED') {
+        setCheckingCommitmentContext(true);
+        reload();
+      }
       return false;
     } finally {
       setBusy(false);
@@ -387,8 +357,20 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
     }
   }
 
+  function updateCommitmentDraft(update: SetStateAction<CommitmentDraft>): void {
+    setCommitmentOrigin((original) => original ?? commitmentContext);
+    setCommitmentDraft(update);
+  }
+
+  function resetCommitmentDraft(): void {
+    setCommitmentOrigin(null);
+    setCommitmentDraft(emptyCommitmentDraft());
+    setEditingCommitmentId(null);
+  }
+
   async function saveCommitment(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
+    if (commitmentBlocked || !commitmentContext) return;
     try {
       const body = {
         title: commitmentDraft.title.trim(),
@@ -397,12 +379,12 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
         direction: commitmentDraft.direction,
         frequency: commitmentDraft.frequency,
         notes: commitmentDraft.notes.trim(),
+        expectedContext: commitmentOrigin ?? commitmentContext,
       };
       const saved = await runMutation(editingCommitmentId ? '/api/v1/planning/commitments/' + editingCommitmentId : '/api/v1/planning/commitments',
         editingCommitmentId ? 'PUT' : 'POST', body, editingCommitmentId ? 'Compromiso actualizado.' : 'Compromiso guardado como hipótesis local.', 'commitment');
       if (!saved) return;
-      setCommitmentDraft(emptyCommitmentDraft());
-      setEditingCommitmentId(null);
+      resetCommitmentDraft();
       closeEditor(commitmentEditor.current, 'commitment-list-heading');
     } catch (caught) {
       setErrorTarget('commitment');
@@ -452,6 +434,8 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
   }
 
   function editCommitment(commitment: Commitment): void {
+    if (commitmentBlocked || !commitmentContext) return;
+    setCommitmentOrigin(commitmentContext);
     setEditingCommitmentId(commitment.id);
     setCommitmentDraft({
       title: commitment.title,
@@ -470,9 +454,13 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
     setError('');
     closeEditor(goalEditor.current, 'goals-list-heading');
   }
+  function refreshCommitmentContext(): void {
+    setCheckingCommitmentContext(true);
+    reload();
+  }
+
   function cancelCommitment(): void {
-    setEditingCommitmentId(null);
-    setCommitmentDraft(emptyCommitmentDraft());
+    resetCommitmentDraft();
     setError('');
     closeEditor(commitmentEditor.current, 'commitment-list-heading');
   }
@@ -497,7 +485,7 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
     const deleted = await runMutation('/api/v1/planning/reset', 'POST', { confirmation: 'DELETE_PLANNING_DATA' }, 'Planificación local eliminada.');
     if (!deleted) return;
     replaceGoalDraft();
-    setEditingCommitmentId(null); setCommitmentDraft(emptyCommitmentDraft());
+    resetCommitmentDraft();
   }
 
 
@@ -546,12 +534,13 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
             </div>
           </details>
 
-          <CommitmentList commitments={sortedCommitments} busy={mutationBlocked} editCommitment={editCommitment}
+          <CommitmentList commitments={sortedCommitments} busy={mutationBlocked} editBlocked={commitmentBlocked} editCommitment={editCommitment}
             toggleCommitment={toggleCommitment} deleteCommitment={deleteCommitment} />
 
-          <CommitmentEditor editor={commitmentEditor} draft={commitmentDraft} setDraft={setCommitmentDraft}
-            editing={Boolean(editingCommitmentId)} data={data} busy={busy} blocked={mutationBlocked}
-            error={commitmentError} onSave={saveCommitment} onCancel={cancelCommitment} />
+          <CommitmentEditor editor={commitmentEditor} draft={commitmentDraft} setDraft={updateCommitmentDraft}
+            editing={Boolean(editingCommitmentId)} data={data} busy={busy} blocked={commitmentBlocked}
+            status={commitmentStatus} draftCurrency={commitmentOrigin?.currency ?? data.currency}
+            error={commitmentError} onSave={saveCommitment} onCancel={cancelCommitment} onRefresh={refreshCommitmentContext} />
 
           <GoalsAgenda {...agenda} month={month} onMonth={changeMonth} loading={loading} />
 
