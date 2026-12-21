@@ -291,3 +291,150 @@ test('guided setup configures scope, analysis currency and history without chang
   await page.getByRole('button', { name: 'Volver a Configuración' }).click();
   await expect(page.getByRole('heading', { name: 'Centro de configuración' })).toBeVisible();
 });
+
+for (const context of [
+  { path: '/', completed: false, heading: 'Bienvenido a Personal Budget' },
+  { path: '/', completed: true, heading: 'Resumen financiero' },
+  { path: '/setup', completed: true, heading: 'Personaliza tu análisis' },
+  { path: '/setup', completed: false, heading: 'Bienvenido a Personal Budget' },
+] as const) {
+  test('recovers readiness without skipping setup: ' + context.path + '/' + context.completed, async ({ page, request }) => {
+    await request.post(fixtureApi + '/__test__/reset');
+    await page.setViewportSize({ width: 320, height: 900 });
+    let readiness = 0;
+    let budgetReads = 0;
+    const writes: string[] = [];
+    page.on('request', (entry) => {
+      const path = new URL(entry.url()).pathname;
+      if (path === '/api/v1/budgets' && entry.method() === 'GET') budgetReads += 1;
+      if (path.startsWith('/api/') && entry.method() !== 'GET') writes.push(path);
+    });
+    await page.route('**/ready', async (route) => {
+      readiness += 1;
+      if (readiness !== 1) return route.continue();
+      return context.path === '/setup' && context.completed
+        ? route.fulfill({ status: 503, json: { status: 'not_configured' } })
+        : route.fulfill({ status: 503, contentType: 'text/plain', body: 'Unavailable' });
+    });
+    await page.route('**/api/v1/preferences/app', (route) => route.fulfill({ json: { data: {
+      theme: 'system', locale: 'es-ES', setupCompleted: context.completed, analysisHistoryMonths: 12,
+    } } }));
+
+    await page.goto(context.path);
+    await expect(page.getByRole('heading', { name: 'Configuración inicial', exact: true })).toBeFocused();
+    await expect(page.getByRole('alert')).toContainText('No se pudo comprobar la conexión local para abrir la configuración.');
+    await expect(page.getByRole('heading', { name: context.heading, exact: true })).toHaveCount(0);
+    expect(readiness).toBe(1);
+    expect(budgetReads).toBe(0);
+    expect(writes).toEqual([]);
+
+    const retry = page.getByRole('button', { name: 'Reintentar', exact: true });
+    if (context.path === '/setup' && context.completed) await retry.dispatchEvent('click');
+    else await retry.press('Enter');
+    const destination = page.getByRole('heading', { name: context.heading, exact: true });
+    await expect(destination).toBeVisible();
+    if (context.path === '/' && context.completed) await expect(page.getByRole('main')).toBeFocused();
+    else await expect(destination).toBeFocused();
+    await expect(page.getByRole('heading', { name: 'Sección no encontrada' })).toHaveCount(0);
+    await expect(page).toHaveURL(context.path);
+    await expect.poll(() => readiness).toBe(context.path === '/' && context.completed ? 3 : 2);
+    expect(budgetReads).toBe(1);
+    expect(writes).toEqual([]);
+  });
+}
+
+test('direct setup retains the recovery route if preferences fail after successful readiness', async ({ page, request }) => {
+  await request.post(fixtureApi + '/__test__/reset');
+  let reads = 0;
+  const writes: string[] = [];
+  page.on('request', (entry) => {
+    if (new URL(entry.url()).pathname.startsWith('/api/') && entry.method() !== 'GET') writes.push(entry.method());
+  });
+  await page.route('**/api/v1/preferences/app', (route) => {
+    reads += 1;
+    return reads === 1
+      ? route.fulfill({ status: 503, json: { error: { message: 'No se pudieron leer las preferencias.' } } })
+      : route.continue();
+  });
+  await page.goto('/setup');
+  await expect(page.getByRole('alert')).toContainText('No se pudieron leer las preferencias.');
+  await expect(page.getByRole('heading', { name: 'Configuración inicial', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'Reintentar', exact: true }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Personaliza tu análisis' })).toBeFocused();
+  await expect(page).toHaveURL('/setup');
+  expect(reads).toBe(2);
+  expect(writes).toEqual([]);
+});
+
+test('retry does not steal focus after the person moves it during the readiness check', async ({ page, request }) => {
+  await request.post(fixtureApi + '/__test__/reset');
+  await page.setViewportSize({ width: 320, height: 900 });
+  const held = Promise.withResolvers<void>();
+  let readiness = 0;
+  await page.route('**/ready', async (route) => {
+    readiness += 1;
+    if (readiness === 1) return route.fulfill({ status: 503, body: '' });
+    await held.promise;
+    return route.continue();
+  });
+  await page.goto('/setup');
+  await expect(page.getByRole('heading', { name: 'Configuración inicial', exact: true })).toBeFocused();
+  // Model real focus moving to a different control outside this short-lived loading panel.
+  await page.evaluate(() => {
+    const button = document.createElement('button');
+    button.id = 'external-focus-fixture';
+    button.textContent = 'Otro control';
+    document.body.append(button);
+  });
+  const otherControl = page.getByRole('button', { name: 'Otro control' });
+  try {
+    await page.getByRole('button', { name: 'Reintentar', exact: true }).press('Enter');
+    await expect.poll(() => readiness).toBe(2);
+    await page.keyboard.press('Tab');
+    await expect(otherControl).toBeFocused();
+  } finally { held.resolve(); }
+  await expect(page.getByRole('heading', { name: 'Personaliza tu análisis' })).toBeVisible();
+  await expect(otherControl).toBeFocused();
+  expect(readiness).toBe(2);
+});
+
+test('official not configured status still shows navigation and how to connect from home', async ({ page, request }) => {
+  await request.post(fixtureApi + '/__test__/reset');
+  await request.post(fixtureApi + '/__test__/mode', { data: { readiness: 'not_configured' } });
+  let readiness = 0;
+  let budgets = 0;
+  const writes: string[] = [];
+  page.on('request', (entry) => {
+    const path = new URL(entry.url()).pathname;
+    if (path === '/ready') readiness += 1;
+    if (path === '/api/v1/budgets') budgets += 1;
+    if (path.startsWith('/api/') && entry.method() !== 'GET') writes.push(path);
+  });
+  await page.goto('/');
+  await expect(page.getByRole('alert')).toContainText('Actual Budget aún no está conectado');
+  await expect(page.getByRole('link', { name: 'Movimientos', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Configuración inicial', exact: true })).toHaveCount(0);
+  expect(readiness).toBe(2);
+  expect(budgets).toBe(0);
+  expect(writes).toEqual([]);
+});
+
+test('a report deep link retains its route and dates after the normal readiness fallback', async ({ page, request }) => {
+  await request.post(fixtureApi + '/__test__/reset');
+  let reads = 0;
+  const writes: string[] = [];
+  page.on('request', (entry) => {
+    if (new URL(entry.url()).pathname.startsWith('/api/') && entry.method() !== 'GET') writes.push(entry.method());
+  });
+  await page.route('**/ready', (route) => {
+    reads += 1;
+    return reads === 1 ? route.fulfill({ status: 503, body: '' }) : route.continue();
+  });
+  const url = '/reports?startDate=2026-04-01&endDate=2026-04-30';
+  await page.goto(url);
+  await expect(page.getByRole('heading', { name: 'Informes', level: 1 })).toBeVisible();
+  await expect(page.locator('.report-context dd').first()).toHaveText('1 abr 2026 a 30 abr 2026');
+  await expect(page).toHaveURL(url);
+  expect(reads).toBe(2);
+  expect(writes).toEqual([]);
+});
