@@ -80,6 +80,9 @@
   cursor: pointer;
 }
 
+.setup-coverage-details summary:focus-visible { outline: 3px solid var(--text-primary); outline-offset: 3px; border-radius: var(--radius-md); }
+.setup-coverage-details[open] > summary { margin-block-end: var(--space-2); }
+
 .setup-details > p { margin-block: var(--space-2); }
 .setup-wizard .setup-actions { justify-content: flex-end; }
 

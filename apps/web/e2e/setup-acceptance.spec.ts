@@ -175,6 +175,7 @@ test('guided setup configures scope, analysis currency and history without chang
     }
     const startDate = url.searchParams.get('startDate') ?? '2026-10-01';
     const endDate = url.searchParams.get('endDate') ?? new Date().toISOString().slice(0, 10);
+    const unconvertedCount = startDate === '2026-09-01' ? 2 : 0;
     const openCount = 3;
     const includedCount = accountScope.mode === 'all' ? openCount : accountScope.accountIds.length;
     await route.fulfill({ json: { data: {
@@ -182,14 +183,15 @@ test('guided setup configures scope, analysis currency and history without chang
       startDate, endDate,
       incomeMinor: 0, expenseMinor: 0, savingsMinor: 0, savingsRatePercent: null,
       uncategorizedOutflowMinor: 0, unclassifiedInflowMinor: 0,
-      excludedTransferCount: 0, transactionCount: 0, unconvertedTransactionCount: 0,
+      excludedTransferCount: 0, transactionCount: unconvertedCount, unconvertedTransactionCount: unconvertedCount,
       exchangeRatesUsed: [], expensesByCategory: [], incomeByCategory: [], warnings: [],
       coverage: {
         period: { startDate, endDate, temporalStatus: 'open', completeness: 'not_verified' },
         accounts: { totalCount: 3, openCount, closedCount: 0, includedCount, excludedOpenCount: openCount - includedCount, unknownCurrencyCount: 0 },
         transactions: {
-          observedCount: 0, oldestObservedDate: null, newestObservedDate: null, uncategorizedCount: 0,
-          unknownCurrencyCount: 0, unconvertedCount: 0, excludedTransferCount: 0,
+          observedCount: unconvertedCount, oldestObservedDate: unconvertedCount ? '2026-10-10' : null,
+          newestObservedDate: unconvertedCount ? '2026-10-12' : null, uncategorizedCount: 0,
+          unknownCurrencyCount: unconvertedCount, unconvertedCount, excludedTransferCount: 0,
         },
         importHistoryStatus: 'not_recorded',
       },
@@ -242,13 +244,34 @@ test('guided setup configures scope, analysis currency and history without chang
   await expect(retryCoverage).toHaveCount(0);
   expect(attempted).toBe('GET ?startDate=2026-05-01&endDate=2026-10-31');
   expect(setupSummaryQueries.slice(requestsBeforeRetry)).toEqual([attempted]);
+  await page.setViewportSize({ width: 320, height: 900 });
   await history.selectOption('3');
   await expect.poll(() => setupSummaryQueries.at(-1)).toBe('GET ?startDate=2026-09-01&endDate=2026-11-01');
+  await expect(page.getByText('Cuentas incluidas', { exact: true })).toBeVisible();
+  await expect(page.getByText('Movimientos encontrados', { exact: true })).toBeVisible();
+  await expect(page.getByText('Último movimiento encontrado', { exact: true })).toBeVisible();
+  await expect(page.getByText('Movimientos sin conversión: 2.', { exact: true })).toBeVisible();
+  await expect(page.getByText('No se incluyen en los importes del resumen.')).toBeVisible();
+  await expect(page.getByText('No podemos saber si faltan movimientos o extractos', { exact: false })).toBeVisible();
+  const details = page.locator('.setup-coverage-details');
+  const disclosure = details.getByText('Ver detalle de los datos', { exact: true });
+  const requestsBeforeDisclosure = setupSummaryQueries.length;
+  await expect(details).not.toHaveAttribute('open');
+  await expect(details.getByText('Estado del periodo')).toBeHidden();
+  await disclosure.press('Enter');
+  await expect(disclosure).toBeFocused();
+  await expect(details.getByText('En curso', { exact: true })).toBeVisible();
+  await expect(details.getByText('Movimientos sin conversión', { exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  await disclosure.press('Space');
+  await expect(details).not.toHaveAttribute('open');
+  expect(setupSummaryQueries).toHaveLength(requestsBeforeDisclosure);
   await history.selectOption('6');
   await expect.poll(() => setupSummaryQueries.at(-1)).toBe('GET ?startDate=2026-06-01&endDate=2026-11-01');
-  await expect(page.getByText('Estado del periodo')).toBeVisible();
-  await expect(page.getByText('En curso', { exact: true })).toBeVisible();
-  await expect(page.getByText('No verificada', { exact: true })).toBeVisible();
+  await expect(page.getByText('Movimientos sin conversión: 2.', { exact: true })).toHaveCount(0);
+  await expect(disclosure).toBeVisible();
+  await disclosure.press('Enter');
+  await expect(details.getByText('Movimientos sin conversión', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Guardar configuración' }).click();
 
   await expect(page.getByRole('heading', { name: 'Resumen financiero' })).toBeVisible();
