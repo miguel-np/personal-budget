@@ -90,13 +90,26 @@ function percent(value: number): string {
 
 function GoalMetrics({ goal, projection }: { goal: Goal; projection: GoalProjection | null }) {
   return (
-    <div className="goal-metrics">
-      <div><span>Ahorro inicial</span><strong>{money(goal.initialAmountMinor, goal.currency)}</strong></div>
-      <div><span>Aportación deseada</span><strong>{money(goal.monthlyContributionMinor, goal.currency)}/mes</strong></div>
-      <div><span>Saldo estimado para la fecha objetivo</span><strong>{projection ? money(projection.projectedBalanceMinor, goal.currency) : 'Sin proyección'}</strong></div>
-      <div><span>Aportación necesaria aprox.</span><strong>{projection?.requiredMonthlyContributionMinor === null || !projection ? 'No calculable' : money(projection.requiredMonthlyContributionMinor, goal.currency) + '/mes'}</strong></div>
-      <div><span>Diferencia estimada al vencimiento</span><strong>{!projection ? 'No calculable' : projection.projectedBalanceMinor >= projection.targetAmountMinor ? 'La proyección alcanza la meta' : 'Faltarían ' + money(projection.targetAmountMinor - projection.projectedBalanceMinor, goal.currency)}</strong></div>
-      <div><span>Ritmo vs. necesario</span><strong>{!projection || projection.requiredMonthlyContributionMinor === null ? 'No calculable' : goal.monthlyContributionMinor >= projection.requiredMonthlyContributionMinor ? '+' + money(goal.monthlyContributionMinor - projection.requiredMonthlyContributionMinor, goal.currency) + '/mes' : '−' + money(projection.requiredMonthlyContributionMinor - goal.monthlyContributionMinor, goal.currency) + '/mes'}</strong></div>
+    <dl className="goal-metrics goal-primary-metrics">
+      <div><dt>Ahorro inicial registrado</dt><dd>{money(goal.initialAmountMinor, goal.currency)}</dd></div>
+      <div><dt>Aportación prevista al mes</dt><dd>{money(goal.monthlyContributionMinor, goal.currency)}</dd></div>
+      <div><dt>Estimación para {civilDate(goal.targetDate)}</dt><dd>{projection ? money(projection.projectedBalanceMinor, goal.currency) : 'Sin proyección'}</dd></div>
+    </dl>
+  );
+}
+
+function GoalProgress({ goal, projection }: { goal: Goal; projection: GoalProjection | null }) {
+  const progress = projection?.progressPercent ?? Math.min(100, goal.initialAmountMinor / goal.targetAmountMinor * 100);
+  return (
+    <div className="goal-progress-comparison">
+      <div className="goal-progress-wrap">
+        <div><span>Ahorro inicial registrado</span><strong>{percent(progress)}</strong></div>
+        <progress className="goal-progress" aria-label={'Ahorro inicial registrado para ' + goal.name} max={100} value={Math.max(0, Math.min(100, progress))} />
+      </div>
+      {projection ? <div className="goal-progress-wrap goal-projected-progress">
+        <div><span>Proyección para la fecha objetivo</span><strong>{percent(projection.projectedProgressPercent)}</strong></div>
+        <progress className="goal-progress" aria-label={'Progreso estimado para ' + goal.name} max={100} value={Math.max(0, Math.min(100, projection.projectedProgressPercent))} />
+      </div> : null}
     </div>
   );
 }
@@ -105,6 +118,12 @@ function GoalProjectionDetails({ goal, projection }: { goal: Goal; projection: G
   return (
     <details className="goal-projection-details">
       <summary>Ver evolución mensual y supuestos</summary>
+      <GoalProgress goal={goal} projection={projection} />
+      <dl className="goal-metrics goal-detail-metrics">
+        <div><dt>Aportación necesaria aprox.</dt><dd>{projection.requiredMonthlyContributionMinor === null ? 'No calculable' : money(projection.requiredMonthlyContributionMinor, goal.currency) + '/mes'}</dd></div>
+        <div><dt>Ritmo vs. necesario</dt><dd>{projection.requiredMonthlyContributionMinor === null ? 'No calculable' : goal.monthlyContributionMinor >= projection.requiredMonthlyContributionMinor ? '+' + money(goal.monthlyContributionMinor - projection.requiredMonthlyContributionMinor, goal.currency) + '/mes' : '−' + money(projection.requiredMonthlyContributionMinor - goal.monthlyContributionMinor, goal.currency) + '/mes'}</dd></div>
+      </dl>
+      <p className="section-footnote">Máximo estimado según el efectivo disponible: {money(projection.maximumAchievableBalanceMinor, goal.currency)}. Horizonte: {monthsLabel(projection.months)}.</p>
       {projection.monthlyProjection.length ? (
         <div className="goal-projection-table-wrap" role="region" tabIndex={0} aria-label={'Proyección mensual de ' + goal.name}>
           <table className="goal-projection-table" aria-label={'Proyección de ' + goal.name}>
@@ -136,7 +155,6 @@ export function GoalCard({ goal, busy, onEdit, onToggle, onDelete }: {
   onDelete: () => void;
 }) {
   const projection = goal.projection;
-  const progress = projection?.progressPercent ?? Math.min(100, goal.initialAmountMinor / goal.targetAmountMinor * 100);
   return (
     <article className="panel goal-card">
       <div className="goal-card-top">
@@ -144,14 +162,6 @@ export function GoalCard({ goal, busy, onEdit, onToggle, onDelete }: {
         <span className={'status-label ' + (goal.status === 'active' ? 'status-active' : 'status-paused')}>{goal.status === 'active' ? 'Activo' : 'En pausa'}</span>
       </div>
       <div className="goal-amount-row"><strong>{money(goal.targetAmountMinor, goal.currency)}</strong><span>Objetivo · {civilDate(goal.targetDate)}</span></div>
-      <div className="goal-progress-wrap">
-        <div><span>Ahorro inicial registrado</span><strong>{percent(progress)}</strong></div>
-        <progress className="goal-progress" aria-label={'Ahorro inicial registrado para ' + goal.name} max={100} value={Math.max(0, Math.min(100, progress))} />
-      </div>
-      {projection ? <div className="goal-progress-wrap goal-projected-progress">
-        <div><span>Proyección para la fecha objetivo</span><strong>{percent(projection.projectedProgressPercent)}</strong></div>
-        <progress className="goal-progress" aria-label={'Progreso estimado para ' + goal.name} max={100} value={Math.max(0, Math.min(100, projection.projectedProgressPercent))} />
-      </div> : null}
       <GoalMetrics goal={goal} projection={projection} />
       {projection ? (
         <>
@@ -162,12 +172,20 @@ export function GoalCard({ goal, busy, onEdit, onToggle, onDelete }: {
               : projection.achievableUnderCashFlow
                 ? 'El flujo estimado podría permitir alcanzar la meta; la aportación configurada se queda corta.'
                 : 'La meta no es alcanzable con los supuestos actuales.'}</p>
-          <p className="section-footnote">Máximo estimado según el efectivo disponible: {money(projection.maximumAchievableBalanceMinor, goal.currency)}. Horizonte: {monthsLabel(projection.months)}. No es una garantía.</p>
+          {projection.projectedBalanceMinor < projection.targetAmountMinor
+            ? <p className="goal-outcome"><strong>Faltarían {money(projection.targetAmountMinor - projection.projectedBalanceMinor, goal.currency)}</strong> para alcanzar el objetivo en la fecha elegida.</p>
+            : null}
+          <p className="section-footnote">La estimación no es una garantía.</p>
           {projection.warnings.length ? <ul className="warning-list">{projection.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul> : null}
-          <GoalProjectionDetails goal={goal} projection={projection} />
         </>
       ) : <p className="section-footnote">No se genera una proyección: {goal.planningWarnings.join(' ') || 'el objetivo está en pausa o falta un ámbito válido.'}</p>}
       {(!goal.scopeMatches || !goal.currencyMatches) ? <p className="form-alert error" role="alert">El contexto guardado no coincide con la configuración actual. Edita el objetivo para revisar los importes y confirmar el contexto nuevo. No se convierte el importe automáticamente.</p> : null}
+      {projection ? <GoalProjectionDetails goal={goal} projection={projection} /> : (
+        <details className="goal-projection-details">
+          <summary>Ver progreso registrado</summary>
+          <GoalProgress goal={goal} projection={null} />
+        </details>
+      )}
       <div className="button-row goal-actions">
         <button className="button secondary" type="button" disabled={busy} onClick={(event) => onEdit(event.currentTarget)}>Editar</button>
         <button className="button secondary" type="button" disabled={busy} onClick={onToggle}>{goal.status === 'active' ? 'Pausar' : 'Reanudar'}</button>

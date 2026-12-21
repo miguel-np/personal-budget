@@ -12,6 +12,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Fastify 5.12.10 incorpora el [parche preventivo de seguridad](https://github.com/fastify/fastify/security/advisories/GHSA-7qrp-hgc9-5878), sin habilitar HTTP/2.
 
 ### Añadido
+- Las tarjetas de Objetivos muestran primero el ahorro anotado, la aportación prevista y la estimación fechada, con el detalle del cálculo aparte.
 - En Informes puedes desplegar una categoría del gráfico para ver cuántos movimientos incluye, sin abrir la tabla completa.
 - En el último paso de la personalización inicial, las cuentas incluidas y los movimientos encontrados aparecen primero; el resto de los datos se puede consultar aparte.
 - Los avisos de Inteligencia indican qué sección se abrirá al consultar el detalle.
