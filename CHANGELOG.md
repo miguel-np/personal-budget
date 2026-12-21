@@ -101,6 +101,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- Revisión mantiene el foco si abres la evidencia mientras se guarda una decisión.
 - El acceso a Movimientos desde una tarjeta de Cuentas no arrastra búsquedas ni filtros de categoría del historial anterior.
 - Volver a editar el mismo compromiso conserva el borrador. El formulario solo pide confirmación si se perderían cambios sin guardar.
 - Los borradores de compromisos no se guardan bajo otras cuentas o divisa; se conservan para volver al contexto original o descartarlos.

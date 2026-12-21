@@ -106,3 +106,73 @@ test('history blocks invalid and future ranges and locks a prepared month even i
   await expect(dateField(page)).toHaveValue(monthStart);
   await expect(review).toBeDisabled();
 });
+
+for (const mode of ['evidence', 'action', 'error', 'error-evidence', 'unmount'] as const) {
+  test('saving a review decision preserves deliberate focus: ' + mode, async ({ request, page }) => {
+    const { fixtureTime } = await (await request.post(fixture + '/__test__/reset')).json() as { fixtureTime: string };
+    await page.clock.setFixedTime(new Date(fixtureTime));
+    await page.setViewportSize({ width: 320, height: 640 });
+    const pause = mode === 'action';
+    const fails = mode === 'error' || mode === 'error-evidence';
+    const movesToEvidence = mode === 'evidence' || mode === 'error-evidence';
+    const { promise: release, resolve } = Promise.withResolvers<void>();
+    let decisionRequests = 0;
+    await page.route('**/api/v1/reviews/periodic/*/items', async (route) => {
+      if (route.request().method() !== 'PATCH') return route.continue();
+      decisionRequests += 1;
+      await release;
+      if (fails) {
+        return route.fulfill({ status: 503, json: { error: { message: 'No se pudo guardar la decisión.' } } });
+      }
+      return route.continue();
+    });
+
+    await page.goto('/review');
+    await page.getByRole('button', { name: 'Iniciar revisión' }).press('Enter');
+    const card = page.locator('[data-review-finding]').filter({
+      has: page.getByRole('heading', { name: 'Hay movimientos pendientes de clasificar' }),
+    });
+    const heading = card.getByRole('heading', { level: 4 });
+    const action = card.getByRole('button', { name: pause ? 'Aplazar 7 días' : 'Marcar revisado' });
+    const evidence = card.locator('summary').filter({ hasText: 'Ver evidencia y criterio' });
+    const accountsSearch = page.getByRole('searchbox', { name: 'Buscar cuentas' });
+    let completedDecision: ReturnType<Page['waitForResponse']> | undefined;
+    try {
+      await action.press('Enter');
+      await expect(card.getByText('Guardando decisión…')).toBeVisible();
+      await expect(action).toBeFocused();
+      if (movesToEvidence) {
+        await evidence.press('Enter');
+        await expect(evidence).toBeFocused();
+        await expect(evidence.locator('..')).toHaveAttribute('open', '');
+      }
+      if (mode === 'unmount') {
+        await page.getByRole('link', { name: 'Cuentas', exact: true }).press('Enter');
+        await expect(card).toHaveCount(0);
+        await accountsSearch.focus();
+        completedDecision = page.waitForResponse((response) =>
+          response.request().method() === 'GET' && new URL(response.url()).pathname === endpoint);
+      }
+    } finally { resolve(); }
+
+    if (completedDecision) {
+      expect((await completedDecision).ok()).toBe(true);
+      await expect(accountsSearch).toBeFocused();
+    } else if (fails) {
+      await expect(card.getByRole('alert')).toHaveText('No se pudo guardar la decisión.');
+      await expect(action).toBeEnabled();
+      await expect(movesToEvidence ? evidence : action).toBeFocused();
+      await expect(card.getByText('Pendiente', { exact: true })).toBeVisible();
+    } else {
+      await expect(card.getByText(pause ? /^Aplazado hasta /u : 'Revisado', { exact: !pause })).toBeVisible();
+      await expect(action).toHaveCount(0);
+      if (movesToEvidence) {
+        await expect(evidence).toBeFocused();
+        await expect(evidence.locator('..')).toHaveAttribute('open', '');
+      } else {
+        await expect(heading).toBeFocused();
+      }
+    }
+    expect(decisionRequests).toBe(1);
+  });
+}
