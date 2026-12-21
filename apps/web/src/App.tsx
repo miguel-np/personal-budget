@@ -1,3 +1,4 @@
+import { currentDate, periodFor, monthlyTrendWindows, previousPeriod, type Period, type TrendWindow } from './app-period.js';
 import { useRootTheme } from './use-root-theme.js';
 import { AssistantRoute } from './AssistantRoute.js';
 import { PlanningRoute } from './PlanningRoute.js';
@@ -86,13 +87,6 @@ interface AccountScopePreference {
   accountNames?: string[];
   warning?: string;
 }
-interface Period {
-  startDate: string;
-  endDate: string;
-}
-interface TrendWindow extends Period {
-  month: string;
-}
 interface TrendPoint extends TrendWindow {
   summary: Summary;
 }
@@ -107,63 +101,7 @@ class ApiError extends Error {
     this.name = 'ApiError';
   }
 }
-function isoDate(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
-function currentDate(): string {
-  const now = new Date();
-  return [String(now.getFullYear()).padStart(4, '0'), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
-}
-function periodFor(mode: PeriodMode, anchor: string, customStart: string, customEnd: string): Period {
-  if (mode === 'custom') return { startDate: customStart, endDate: customEnd };
-  if (mode === 'day') return { startDate: anchor, endDate: anchor };
-  const parts = anchor.split('-').map(Number);
-  const year = parts[0] ?? new Date().getUTCFullYear();
-  const month = parts[1] ?? 1;
-  if (mode === 'year') return { startDate: String(year).padStart(4, '0') + '-01-01', endDate: String(year).padStart(4, '0') + '-12-31' };
-  const first = new Date(Date.UTC(year, month - 1, 1));
-  const last = new Date(Date.UTC(year, month, 0));
-  return { startDate: isoDate(first), endDate: isoDate(last) };
-}
-function monthPeriod(month: string): Period {
-  const [yearText, monthText] = month.split('-');
-  const year = Number(yearText);
-  const monthNumber = Number(monthText);
-  return {
-    startDate: month + '-01',
-    endDate: isoDate(new Date(Date.UTC(year, monthNumber, 0))),
-  };
-}
-function monthlyTrendWindows(mode: PeriodMode, period: Period, anchor: string): TrendWindow[] {
-  const lastMonth = (mode === 'year' ? period.endDate : mode === 'custom' ? period.endDate : anchor).slice(0, 7);
-  const count = mode === 'year' ? 12 : 6;
-  const [yearText, monthText] = lastMonth.split('-');
-  const endYear = Number(yearText);
-  const endMonth = Number(monthText);
-  return Array.from({ length: count }, (_, index) => {
-    const date = new Date(Date.UTC(endYear, endMonth - count + index, 1));
-    const month = isoDate(date).slice(0, 7);
-    return { month, ...monthPeriod(month) };
-  });
-}
-function previousPeriod(mode: PeriodMode, period: Period): Period {
-  if (mode === 'month') {
-    const start = new Date(period.startDate + 'T00:00:00Z');
-    const previous = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() - 1, 1));
-    return periodFor('month', isoDate(previous), '', '');
-  }
-  if (mode === 'year') {
-    const year = Number(period.startDate.slice(0, 4)) - 1;
-    return { startDate: String(year).padStart(4, '0') + '-01-01', endDate: String(year).padStart(4, '0') + '-12-31' };
-  }
-  const startMs = Date.parse(period.startDate + 'T00:00:00Z');
-  const endMs = Date.parse(period.endDate + 'T00:00:00Z');
-  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) return period;
-  const days = Math.round((endMs - startMs) / 86_400_000) + 1;
-  const end = new Date(startMs - 86_400_000);
-  const start = new Date(startMs - days * 86_400_000);
-  return { startDate: isoDate(start), endDate: isoDate(end) };
-}
+
 async function apiResponse<T>(url: string, signal?: AbortSignal): Promise<ApiPayload<T>> {
   const response = await fetch(url, { ...(signal ? { signal } : {}), headers: { Accept: 'application/json' } });
   const payload = await response.json().catch(() => ({})) as ApiPayload<T> & { status?: string };
@@ -193,6 +131,23 @@ function ErrorNotice({ title, message, onRetry }: { title: string; message: stri
 }
 const APP_SHELL_CLASSES = new Map([['/', 'app-shell summary-shell'], ['/movements', 'app-shell movements-shell']]);
 
+function PeriodReadState({ accounts, invalidPeriod, showMovements, dataError, dataLoading }: {
+  accounts: boolean; invalidPeriod: boolean; showMovements: boolean; dataError: string; dataLoading: boolean;
+}) {
+  if (accounts) return null;
+  return <>
+    {invalidPeriod ? <ErrorNotice title="Periodo no válido" message="La fecha inicial debe ser anterior o igual a la fecha final." /> : null}
+    {!showMovements && dataError ? <ErrorNotice title="No se han podido actualizar los datos" message={dataError} onRetry={() => window.location.reload()} /> : null}
+    {!showMovements && dataLoading ? <LoadingState /> : null}
+  </>;
+}
+
+function accountsScreenState(route: string, current: boolean, updating: boolean) {
+  const active = route === '/accounts';
+  return { active, pending: active && updating, failed: active && !updating && !current,
+    available: active && !updating && current, hideScope: active && (!current || updating) };
+}
+
 export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; firstSummary: SummaryEmptyScope | null }) {
   const [firstSummaryScope, setFirstSummaryScope] = useState(firstSummary);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -201,6 +156,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
   }, [firstSummary]);
   const [connection, setConnection] = useState<ConnectionState>('checking');
   const [accounts, setAccounts] = useState<Account[]>([]);
+  const [accountsCurrent, setAccountsCurrent] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [transactionTotal, setTransactionTotal] = useState(0);
@@ -315,6 +271,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
         ]);
         if (controller.signal.aborted) return;
         setAccounts(accountsResult);
+        setAccountsCurrent(true);
         setCategories(categoriesResult);
         setCurrencyPreferences({
           displayCurrency: currencyResult.displayCurrency,
@@ -503,7 +460,11 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
       setRefreshKey((value) => value + 1);
       const notice = 'Preferencias locales restablecidas. El presupuesto y sus movimientos no se han modificado.';
       setPreferencesResetNotice(notice);
-      await apiData<Account[]>('/api/v1/accounts').then(setAccounts).catch(() => {
+      setAccountsCurrent(false);
+      await apiData<Account[]>('/api/v1/accounts').then((current) => {
+        setAccounts(current);
+        setAccountsCurrent(true);
+      }).catch(() => {
         setPreferencesResetNotice(notice + ' Los saldos no se han actualizado; vuelve a cargar la página.');
       });
     } catch (error) {
@@ -528,13 +489,16 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
   }
   const currency = summary?.currency ?? currencyPreferences.displayCurrency ?? 'EUR';
   async function applyCurrencySettings(saved: CurrencyPreferences): Promise<void> {
+    setAccountsCurrent(false);
     setCurrencyPreferences(saved);
     setRefreshKey((previous) => previous + 1);
     setAccounts(await apiData<Account[]>('/api/v1/accounts'));
+    setAccountsCurrent(true);
   }
 
   const lead = /^\/(?:movements|planning|accounts|reports|patrimony|intelligence|review|goals|assistant)?$/.test(route);
-  const accountScopeControl = <AccountScopePanel accounts={accounts} accountScope={accountScope}
+  const accountsScreen = accountsScreenState(route, accountsCurrent, currencySaving || preferencesResetting);
+  const accountScopeControl = accountsScreen.hideScope ? null : <AccountScopePanel accounts={accounts} accountScope={accountScope}
     accountScopeDraft={accountScopeDraft} setAccountScopeDraft={setAccountScopeDraft} accountScopeSaving={scopeSaving}
     accountScopeSaveError={accountScopeSaveError} accountScopeSaveNotice={accountScopeSaveNotice} saveAccountScope={saveAccountScope} />;
 
@@ -570,9 +534,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
                 updateMode={updateMode} setAnchor={setAnchor} setCustomStart={setCustomStart} setCustomEnd={setCustomEnd} setPage={setPage} />
             )}
 
-            {invalidPeriod ? <ErrorNotice title="Periodo no válido" message="La fecha inicial debe ser anterior o igual a la fecha final." /> : null}
-            {!showMovements && dataError ? <ErrorNotice title="No se han podido actualizar los datos" message={dataError} onRetry={() => window.location.reload()} /> : null}
-            {!showMovements && dataLoading ? <LoadingState /> : null}
+            <PeriodReadState accounts={accountsScreen.active} invalidPeriod={invalidPeriod} showMovements={showMovements} dataError={dataError} dataLoading={dataLoading} />
 
             {!dataLoading && !dataError && !invalidPeriod && route === '/' && (
               <section className="content-section summary-overview" aria-labelledby="overview-heading">
@@ -630,11 +592,15 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
               </section>
             )}
 
-            {!dataLoading && !dataError && !invalidPeriod && route === '/accounts' && (
+            {accountsScreen.failed ? (
+              <ErrorNotice title="No se han podido actualizar las cuentas" message="Vuelve a cargar para consultar los saldos actuales." onRetry={retryBoot} />
+            ) : null}
+            {accountsScreen.pending ? <LoadingState /> : null}
+            {accountsScreen.available && (
               <Suspense fallback={<LoadingState />}>
                 <AccountsPanel
                   accounts={accounts}
-                  currency={currency}
+                  currency={currencyPreferences.displayCurrency}
                   activeAccountIds={accountScope?.activeAccountIds ?? accounts.filter((account) => !account.closed).map((account) => account.id)}
                   onOpenMovements={openLedger}
                 />
