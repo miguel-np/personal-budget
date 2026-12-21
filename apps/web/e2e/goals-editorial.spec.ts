@@ -17,18 +17,51 @@ const sampleGoal = {
 test.beforeEach(async ({ request }) => { await request.post(fixture + '/__test__/reset'); });
 
 test('recorded savings and estimated savings are distinct, including when filtering', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const calls: string[] = [];
+  page.on('request', (entry) => {
+    const path = new URL(entry.url()).pathname;
+    if (path.startsWith('/api/v1/planning')) calls.push(entry.method() + ' ' + path);
+  });
   await page.route(/\/api\/v1\/planning\?month=/, async (route) => {
     const response = await route.fetch();
     const payload = await response.json();
-    payload.data.goals = [sampleGoal];
+    payload.data.goals = [{ ...sampleGoal, projection: { ...sampleGoal.projection, warnings: ['El cálculo usa estimaciones de ingresos.'] } }];
     await route.fulfill({ response, json: payload });
   });
   await page.goto('/goals');
   const goal = page.locator('.goal-card').filter({ hasText: 'Fondo de estudio' });
+  const metrics = goal.locator('.goal-primary-metrics');
+  await expect(metrics.locator('dt')).toHaveText(['Ahorro inicial registrado', 'Aportación prevista al mes', /Estimación para .*dic 2099/u]);
+  await expect(metrics.locator('dd')).toHaveText([/25,00\s*€/u, /10,00\s*€/u, /75,00\s*€/u]);
+  await expect(goal.getByText(/Faltarían 25,00\s*€/u)).toBeVisible();
+  await expect(goal.getByText('El cálculo usa estimaciones de ingresos.')).toBeVisible();
+  const details = goal.getByText('Ver evolución mensual y supuestos', { exact: true });
+  const initialCalls = calls.length;
+  await expect(goal.getByRole('progressbar')).toHaveCount(0);
+  await expect(goal.getByRole('button', { name: 'Editar', exact: true })).toBeVisible();
+  await details.press('Enter');
+  await expect(details).toBeFocused();
+  expect(await details.evaluate((node) => getComputedStyle(node).outlineStyle)).toBe('solid');
+  expect(await details.evaluate((node) => node.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  await expect(goal.getByRole('button', { name: 'Comparar escenario' })).toBeVisible();
   await expect(goal.getByRole('progressbar', { name: 'Ahorro inicial registrado para Fondo de estudio' })).toHaveAttribute('value', '25');
   await expect(goal.getByRole('progressbar', { name: 'Progreso estimado para Fondo de estudio' })).toHaveAttribute('value', '75');
   await expect(goal.getByText('75 %', { exact: false })).toBeVisible();
   await expect(goal.getByText('Objetivo alcanzado', { exact: true })).toHaveCount(0);
+  await details.press('Space');
+  await expect(goal.getByRole('progressbar')).toHaveCount(0);
+  expect(calls).toHaveLength(initialCalls);
+  for (const [width, colorScheme] of [[320, 'dark'], [768, 'light'], [1280, 'dark']] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await details.press('Space');
+    await expect(goal.getByRole('button', { name: 'Comparar escenario' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await details.press('Space');
+  }
+  expect(calls).toHaveLength(initialCalls);
   await page.getByLabel('Estado del objetivo').selectOption('paused');
   await expect(page.getByText('No hay objetivos con ese estado.')).toBeVisible();
   await page.getByLabel('Estado del objetivo').selectOption('all');
@@ -36,6 +69,78 @@ test('recorded savings and estimated savings are distinct, including when filter
   await expect(page.getByRole('textbox', { name: 'Nombre del objetivo' })).toBeFocused();
   await page.getByRole('button', { name: 'Cancelar edición' }).click();
   await expect(page.getByRole('heading', { name: 'Tus objetivos (1)' })).toBeFocused();
+});
+
+test('paused and incompatible goals keep recorded amounts without a projected zero', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.route(/\/api\/v1\/planning\?month=/u, async (route) => {
+    const response = await route.fetch();
+    const payload = await response.json();
+    payload.data.goals = [
+      { ...sampleGoal, name: 'Objetivo en pausa', status: 'paused', projection: null },
+      { ...sampleGoal, id: 'mismatch', name: 'Objetivo con cuentas o divisa distintas', scopeMatches: false, currencyMatches: false, projection: null,
+        planningWarnings: ['El ámbito de cuentas guardado ha cambiado.', 'La divisa de análisis ha cambiado.'] },
+      { ...sampleGoal, id: 'reached', name: 'Objetivo ya alcanzado', initialAmountMinor: 10_000,
+        projection: { ...sampleGoal.projection, progressPercent: 100, goalReachedInitially: true, projectedBalanceMinor: 10_000, projectedProgressPercent: 100 } },
+    ];
+    await route.fulfill({ response, json: payload });
+  });
+  await page.goto('/goals');
+  const card = (name: string) => page.locator('.goal-card').filter({
+    has: page.getByRole('heading', { name, exact: true }),
+  });
+  for (const name of ['Objetivo en pausa', 'Objetivo con cuentas o divisa distintas']) {
+    const goal = card(name);
+    await expect(goal.locator('.goal-primary-metrics dd')).toHaveText([/25,00\s*€/u, /10,00\s*€/u, 'Sin proyección']);
+    await expect(goal.getByText(/No se genera una proyección/u)).toBeVisible();
+    await goal.getByText('Ver progreso registrado', { exact: true }).press('Enter');
+    await expect(goal.getByRole('progressbar')).toHaveCount(1);
+    await expect(goal.getByRole('button', { name: 'Comparar escenario' })).toHaveCount(0);
+  }
+  await expect(card('Objetivo con cuentas o divisa distintas').getByRole('alert')).toContainText('No se convierte el importe automáticamente');
+  const reached = card('Objetivo ya alcanzado');
+  await expect(reached.getByText('El saldo inicial ya alcanza el objetivo.')).toBeVisible();
+  await expect(reached.getByText(/Faltarían/u)).toHaveCount(0);
+});
+
+test('a goal scenario opened from a direct link never changes the saved goal', async ({ page }) => {
+  await page.setViewportSize({ width: 768, height: 900 });
+  const linkedGoal = {
+    ...sampleGoal, id: '36ed28bf-1203-45a6-a67f-9fbe09ac1033',
+    projection: { ...sampleGoal.projection, currency: 'EUR', isEstimate: true },
+  };
+  const requested: string[] = [];
+  let simulation: unknown;
+  page.on('request', (entry) => {
+    const path = new URL(entry.url()).pathname;
+    if (path.startsWith('/api/') && entry.method() !== 'GET') requested.push(entry.method() + ' ' + path);
+  });
+  await page.route(/\/api\/v1\/planning\?month=/u, async (route) => {
+    const response = await route.fetch();
+    const payload = await response.json();
+    payload.data.goals = [linkedGoal];
+    await route.fulfill({ response, json: payload });
+  });
+  const scenarioPath = '/api/v1/planning/goals/' + linkedGoal.id + '/simulate';
+  await page.route('**' + scenarioPath, (route) => {
+    simulation = route.request().postDataJSON();
+    return route.fulfill({ json: { data: { saved: false, label: 'Escenario sintético', inputs: simulation,
+      projection: { ...linkedGoal.projection, projectedBalanceMinor: 9_750 } } } });
+  });
+
+  await page.goto('/goals#escenario-' + linkedGoal.id);
+  const card = page.locator('.goal-card').filter({ has: page.getByRole('heading', { name: sampleGoal.name, exact: true }) });
+  const scenario = card.getByRole('region', { name: 'Comparar otro escenario de ' + sampleGoal.name });
+  await expect(scenario.getByRole('heading')).toBeFocused();
+  expect(requested).toEqual([]);
+  const contribution = scenario.getByRole('textbox', { name: 'Aportación mensual (EUR)', exact: true });
+  await contribution.fill('15,50');
+  await scenario.getByRole('button', { name: 'Comparar escenario' }).press('Enter');
+  await expect(scenario.getByRole('status')).toContainText('No se ha guardado ni cambiado el objetivo.');
+  await expect(scenario.getByText('Escenario sin guardar', { exact: true })).toBeVisible();
+  expect(simulation).toEqual({ monthlyContributionMinor: 1_550, monthlyIncomeMinor: 100_000, monthlyExpenseMinor: 40_000 });
+  await expect(card.locator('.goal-primary-metrics dd')).toHaveText([/25,00\s*€/u, /10,00\s*€/u, /75,00\s*€/u]);
+  expect(requested).toEqual(['POST ' + scenarioPath]);
 });
 
 test('a failed save keeps the complete draft and names the error in the form', async ({ page }) => {
