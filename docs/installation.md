@@ -123,9 +123,9 @@ Comprueba que no hay errores, que **Servidor Actual** responde y que no falta el
 npm run start:local
 ```
 
-Cuando la terminal indique **personal-budget listo**, abre **http://127.0.0.1:4173** desde el navegador de Windows. Mantén abierta la terminal. Sigue la configuración inicial para elegir cuentas, divisa y periodo, y abre **Resumen**. Si estás usando un presupuesto recién creado, verás un estado vacío hasta que registres movimientos; no necesitas importar un extracto para comprobar la conexión.
+Cuando la terminal indique **personal-budget listo**, abre **http://127.0.0.1:4173** desde el navegador de Windows. Mantén abierta la terminal. Pulsa **Ver mi resumen** para empezar con las preferencias actuales. Si quieres elegir las cuentas, la divisa o el periodo, pulsa **Personalizar análisis**. Si estás usando un presupuesto recién creado, verás un estado vacío hasta que registres movimientos; no necesitas importar un extracto para comprobar la conexión.
 
-**Has terminado cuando** puedes abrir **Resumen**, ver el periodo y la divisa elegidos y encontrar tus cuentas en **Cuentas** si ya las has creado. Sigue con la [guía de uso](usage.md) para añadir o importar movimientos y revisar presupuestos.
+**Has terminado cuando** puedes abrir **Resumen**, ver el periodo y la divisa en uso y encontrar tus cuentas en **Cuentas** si ya las has creado. Sigue con la [guía de uso](usage.md) para añadir o importar movimientos y revisar presupuestos.
 
 ## Volver a abrir la aplicación
 

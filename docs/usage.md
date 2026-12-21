@@ -5,7 +5,7 @@ Esta guía explica cómo orientarte en Personal Budget y cómo interpretar sus r
 ## Antes de utilizarla
 
 - Actual Budget debe estar iniciado y el presupuesto debe estar configurado.
-- En la primera ejecución, completa la configuración guiada para elegir las cuentas, la divisa de análisis y el periodo histórico.
+- En la primera ejecución, abre **Ver mi resumen** con las preferencias actuales o elige **Personalizar análisis** para cambiarlas.
 - Comprueba que el ámbito de cuentas y la divisa son los correctos.
 - Recuerda que Actual es la fuente de verdad de cuentas, movimientos, categorías y presupuestos.
 - No confundas una estimación con un saldo bancario disponible.
@@ -17,9 +17,9 @@ Esta guía explica cómo orientarte en Personal Budget y cómo interpretar sus r
 
 Si no hay un presupuesto activo, selecciona uno de los que Actual ofrece localmente y pulsa **Activar presupuesto**. Si no aparece ninguno, abre o sincroniza tu presupuesto en Actual Budget y vuelve a consultarlo.
 
-Comprueba el nombre del presupuesto activo y que Actual sigue siendo la fuente de verdad. Selecciona solo las cuentas que deban participar en el análisis y una divisa de presentación válida. La ventana histórica modifica el periodo inicial de los informes; no descarga datos ni cambia el presupuesto en Actual.
+Comprueba el nombre del presupuesto activo. Si eliges **Personalizar análisis**, selecciona las cuentas que quieras incluir y la divisa del resumen. La ventana histórica modifica el periodo inicial de los informes; no descarga datos ni cambia el presupuesto en Actual.
 
-Lee la cobertura observada y sus limitaciones antes de interpretar los totales. Una fecha mínima y máxima no garantiza que el historial esté completo; los datos sin categoría, divisa o tipo de cambio no equivalen a cero. La aplicación no conserva un registro global de extractos/importaciones.
+En el último paso, comprueba las cuentas incluidas, el número de movimientos y la fecha del último. **Ver detalle de los datos** muestra el resto. Si hay movimientos sin conversión, no se incluyen en los importes del resumen. Las fechas encontradas no garantizan que el historial esté completo. La aplicación no conserva un registro global de extractos/importaciones.
 
 Puedes volver a abrir el asistente desde **Configuración → Revisar configuración inicial**. Completarlo o revisarlo solo guarda preferencias locales; no modifica tus movimientos ni los envía a servicios de IA.
 
@@ -66,6 +66,8 @@ En **Alertas presupuestarias locales**, introduce los umbrales monetarios en la 
 
 ### 5. Informes: compara y exporta
 
+En **Gasto por categoría**, abre una categoría para ver cuántos movimientos incluye su importe. Usa **Ver datos en tabla** si quieres consultar todas las cifras juntas.
+
 Selecciona un periodo y revisa el periodo de comparación, el ámbito de cuentas y la divisa. Comprueba que la comparación utiliza intervalos equivalentes. Si los periodos usan cuentas distintas, el informe y su exportación muestran los valores disponibles por separado, sin variaciones. Si falta actividad registrada o alguna conversión, el informe y su exportación muestran los importes disponibles con su contexto, pero no calculan variaciones financieras. Un importe parcial no es el total del periodo. Si un periodo seleccionado termina después de hoy, el informe mantiene las fechas elegidas y no ajusta la comparación por los días transcurridos. Selecciona periodos cerrados para evitar esa diferencia de cobertura.
 
 Abre «Comparar gasto con el IPC», elige un índice oficial y una categoría que solo recoja ese gasto. Para electricidad o gas natural, selecciona una categoría de la vivienda principal que solo recoja ese suministro. No uses facturas mixtas ni incluyas butano, propano o gasóleo en gas natural. Para agua de red, separa el suministro doméstico del saneamiento, el alcantarillado y otros servicios. No incluyas agua embotellada. Elige un mes cerrado y revisa las fechas exactas de ambos periodos antes de confirmar la categoría y autorizar la consulta al INE. La aplicación no adivina la categoría. Verás el gasto registrado, el índice oficial y la variación ajustada aproximada frente al mismo mes del año anterior. También puedes elegir dos periodos de doce meses y señalar el último mes del periodo reciente. Se usa la media del IPC de cada periodo; si falta actividad registrada en algún mes no se calcula la comparación. Si no se puede comparar con los datos locales, el aviso indica si debes revisar la categoría y las cuentas, el historial, la divisa registrada o los cargos y abonos. No se consulta al INE en ese caso. Si faltan índices, puede aparecer un mes anterior con cobertura oficial. Seleccionarlo solo cambia la fecha; debes volver a autorizar para comprobar el historial local y comparar. El IPC de cada suministro refleja precios en España, no tu tarifa, consumo ni el importe de tu factura. La categoría y los importes se quedan en tu equipo.
@@ -104,7 +106,7 @@ Una previsualización no escribe datos. Cuando una operación requiere confirmac
 
 ### 7. Inteligencia financiera y Revisión financiera
 
-En **Inteligencia financiera**, abre cada hallazgo y lee la regla, el periodo y la evidencia. Una variación no explica por sí sola su causa.
+En **Inteligencia financiera**, usa **Ver evidencia y criterio** para consultar la regla y la fuente de un hallazgo. El botón de cada ficha indica la sección a la que te lleva, como **Ver informe del periodo** o **Abrir movimientos señalados**. Una variación no explica por sí sola su causa.
 
 Desde **Resumen > Qué merece tu atención** puedes abrir las señales más prioritarias o preparar una revisión. En la evidencia de un comercio nuevo o un importe inusual, el importe observado se muestra en la divisa del hallazgo, separado de las fechas y los recuentos. Si el periodo de Resumen pertenece a un solo mes y ese mes ya ha empezado, el acceso preselecciona ese mes; no genera la revisión automáticamente.
 
