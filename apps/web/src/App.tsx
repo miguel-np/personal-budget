@@ -213,7 +213,6 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
   useEffect(() => {
     setFinanceLocale(appPreferences.locale);
     setFormattingRevision((value) => value + 1);
-    document.documentElement.lang = appPreferences.locale;
   }, [appPreferences]);
 
   useReportHistorySync(setRoute, setMode, setCustomStart, setCustomEnd);

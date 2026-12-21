@@ -105,7 +105,7 @@ export function SummaryLead({ summary, currency, locale, mode, scopeLabel, empty
       <div className="summary-lead-meta"><h2 id="overview-heading" ref={headingRef} tabIndex={-1}>Balance del periodo</h2><a href="#account-scope-heading">{scopeLabel}<span className="sr-only">. Cambiar cuentas incluidas</span></a></div>
       {coverage && <p className="summary-lead-coverage">{coverage}</p>}
       <p className="summary-lead-outcome">{outcome}</p>
-      <p className="summary-lead-period">{period}{current && ' · Periodo en curso'}{rate === null || convertedCount <= 0 ? null :
+      <p className="summary-lead-period"><span lang={locale === 'en-GB' && mode !== 'year' ? locale : undefined}>{period}</span>{current && ' · Periodo en curso'}{rate === null || convertedCount <= 0 ? null :
         <> · {rateLabel}: <strong>{rate}</strong></>}</p>
       <SummaryGuide summary={summary} emptyScope={emptyScope} firstSummaryScope={firstSummaryScope}
         offerNextAction={offerNextAction} onNavigate={onNavigate} onDismissWelcome={() => {

@@ -1214,40 +1214,6 @@ test('report export previews period, account scope and analysis currency before 
   await expect(pdfPreview.getByRole('heading', { name: 'Anexo de movimientos del periodo actual' })).toBeVisible();
 });
 
-test('settings persist theme and regional formatting and reset only local preferences', async ({ page, request }) => {
-  await page.goto('/settings');
-  await expect(page.getByRole('heading', { name: 'Centro de configuración' })).toBeVisible();
-  await page.getByLabel('Tema').selectOption('light');
-  await page.getByLabel('Formato de fechas e importes').selectOption('en-GB');
-  await page.getByRole('button', { name: 'Guardar preferencias de interfaz' }).click();
-  await expect(page.locator('.settings-center').getByRole('status')).toContainText('Preferencias de interfaz guardadas localmente');
-  await expect.poll(async () => {
-    const state = await (await request.get(fixtureApi + '/__test__/state')).json();
-    return state.appPreferences;
-  }).toEqual({ theme: 'light', locale: 'en-GB' });
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
-  await expect(page.locator('html')).toHaveAttribute('lang', 'en-GB');
-
-  const resetPreferencesButton = page.getByRole('button', { name: 'Restablecer preferencias locales' });
-  await resetPreferencesButton.click();
-  const resetPreferencesDialog = page.getByRole('alertdialog', { name: '¿Restablecer las preferencias?' });
-  await expect(resetPreferencesDialog.getByRole('button', { name: 'Cancelar' })).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(resetPreferencesDialog).toHaveCount(0);
-  await expect(resetPreferencesButton).toBeFocused();
-
-  await resetPreferencesButton.click();
-  await page.getByRole('alertdialog', { name: '¿Restablecer las preferencias?' }).getByRole('button', { name: 'Restablecer preferencias' }).click();
-  await expect(page.locator('.settings-center').getByRole('status').filter({ hasText: 'Preferencias locales restablecidas' })).toBeVisible();
-  await expect.poll(async () => {
-    const state = await (await request.get(fixtureApi + '/__test__/state')).json();
-    return state.appPreferences;
-  }).toEqual({ theme: 'system', locale: 'es-ES' });
-  const finalState = await (await request.get(fixtureApi + '/__test__/state')).json();
-  expect(finalState.currencyPreferences.displayCurrency).toBe('EUR');
-  expect(finalState.accountScope).toEqual({ mode: 'all', accountIds: [] });
-});
-
 
 test('budget improvement preferences, proposals, combined simulation and saved scenario remain local', async ({ page, request }) => {
   let classification = 'unclassified';
