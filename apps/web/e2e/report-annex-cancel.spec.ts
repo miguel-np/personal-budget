@@ -77,7 +77,7 @@ test('leaving reports closes only the print window reserved for the pending anne
     await expect(popup.getByText('Preparando el anexo de movimientos localmente…')).toBeVisible();
     const aborted = page.waitForEvent('requestfailed', { predicate: entry => transactions(entry.url()) });
     const closed = popup.waitForEvent('close');
-    await page.getByRole('link', { name: 'personal-budget, ir al resumen' }).press('Enter');
+    await page.getByRole('link', { name: 'Personal Budget, ir al resumen' }).press('Enter');
     await Promise.all([aborted, closed]);
     await expect(page.getByRole('heading', { name: 'Resumen financiero' })).toBeVisible();
     pending.release();

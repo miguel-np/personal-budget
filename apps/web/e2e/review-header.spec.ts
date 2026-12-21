@@ -26,7 +26,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     const region = page.getByRole('region', { name: 'Preparación, resultados e historial' });
     const start = region.getByRole('button', { name: 'Iniciar revisión' });
     await expect(title).toBeVisible();
-    await expect(page.locator('.page-subtitle').filter({ hasText: 'sin modificar los movimientos ni presupuestos en Actual' })).toBeVisible();
+    await expect(page.locator('.page-subtitle').filter({ hasText: 'sin modificar tus movimientos ni presupuestos' })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Revisión financiera periódica' })).toHaveCount(0);
     await expect(start).toBeEnabled();
     await expect(start).toBeInViewport({ ratio: 0.99 });

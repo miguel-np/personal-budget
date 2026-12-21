@@ -23,7 +23,7 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto('/intelligence');
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
       await expect(page.getByRole('heading', { level: 1 })).toHaveText('Inteligencia financiera');
-      await expect(page.getByText('Filtra y revisa hallazgos de tus cuentas sin cambiar movimientos ni presupuestos en Actual.')).toBeVisible();
+      await expect(page.getByText('Revisa los avisos por prioridad sin cambiar tus movimientos ni presupuestos.')).toBeVisible();
       const region = page.getByRole('region', { name: 'Hallazgos', exact: true });
       await expect(region.getByRole('heading', { name: 'Hallazgos', level: 2 })).toBeVisible();
       await expect(page.getByText('Centro de inteligencia financiera', { exact: true })).toHaveCount(0);

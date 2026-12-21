@@ -56,7 +56,7 @@ const CONFIDENCE_LABEL = {
 } as const;
 const SOURCE_LABEL: Record<CalendarSource, string> = {
   manual_commitment: 'Compromiso previsto',
-  actual_transaction: 'Registrado en Actual Budget',
+  actual_transaction: 'Anotado en la cuenta',
   recurring_candidate: 'Patrón sin confirmar',
 };
 

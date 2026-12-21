@@ -163,7 +163,7 @@ export function SetupWizard(props: SetupWizardProps) {
             {firstWelcome ? 'Bienvenido a Personal Budget' : 'Personaliza tu análisis'}
           </h1>
           <p className="setup-intro">{firstWelcome
-            ? 'Descubre cuánto ingresas, en qué gastas y cuánto ahorras con tus datos de Actual Budget.'
+            ? 'Descubre cuánto ingresas, en qué gastas y cuánto ahorras.'
             : 'Elige las cuentas, la moneda y el periodo de tu resumen financiero.'}</p>
         </div>
         {appPreferences.setupCompleted ? <button className="button secondary" type="button" onClick={onClose}>Volver a Configuración</button> : null}

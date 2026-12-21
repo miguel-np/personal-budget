@@ -69,7 +69,7 @@ export function ReportsPanel({ current, previous, period, comparisonPeriod, scop
   const scopesDiffer = current && previous && reportComparison(current, previous).reason === 'different-accounts';
   return (
     <section className="content-section reports-page" aria-labelledby="reports-heading">
-      <div className="section-heading"><h2 id="reports-heading">Informes del periodo</h2></div>
+      <h2 className="sr-only" id="reports-heading">Informes del periodo</h2>
       {current && previous ? <>
         <dl className="report-context">
           <div><dt>Periodo actual</dt><dd>{reportWindow(period)}</dd></div>
@@ -92,7 +92,7 @@ export function ReportsPanel({ current, previous, period, comparisonPeriod, scop
           <p>Se compara el periodo elegido con el anterior del mismo tipo. Los traspasos internos no se suman como ingresos ni gastos. Si los periodos usan cuentas distintas, falta actividad registrada o falta alguna conversión, no se calcula la variación.</p>
         </details>
         <Suspense fallback={<LoadingState compact />}><ReportExportPanel current={current} previous={previous} period={period} comparisonPeriod={comparisonPeriod} periodNotice={periodNotice} /></Suspense>
-      </> : <EmptyState title="No hay datos suficientes" body="El informe necesita un presupuesto configurado y datos devueltos por Actual Budget." />}
+      </> : <EmptyState title="No hay datos suficientes" body="Comprueba que el presupuesto esté conectado y que haya datos para los dos periodos." />}
     </section>
   );
 }

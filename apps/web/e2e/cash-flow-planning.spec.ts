@@ -151,7 +151,7 @@ test('cash-flow projection separates actual movements, commitments and unsaved s
   await cashPanel.getByLabel('Importe (EUR)', { exact: true }).fill('12.50');
   await cashPanel.getByLabel('Descripción', { exact: true }).fill('Compra hipotética');
   await cashPanel.getByRole('button', { name: 'Simular sin guardar' }).click();
-  await expect(cashPanel.getByRole('status')).toContainText('No se ha guardado ni modificado Actual Budget');
+  await expect(cashPanel.getByRole('status')).toContainText('No se ha guardado ni se ha modificado el presupuesto');
   await expect(cashPanel.getByText('Escenario de gasto o ingreso', { exact: true })).toBeVisible();
   expect(submittedBodies).toHaveLength(3);
   expect(submittedBodies[0]).not.toHaveProperty('scenario');

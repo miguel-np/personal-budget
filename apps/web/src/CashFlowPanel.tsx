@@ -152,7 +152,7 @@ function CashFlowSnapshot({ result, failed, reserve, currentBase }: {
       <CashFlowUpcoming result={currentBase} />
       <div className="stats-grid">
         <article className={'stat-card ' + (projection.minimumProjectedBalanceMinor !== null && projection.minimumProjectedBalanceMinor < 0 ? 'negative' : '')}><p>Mínimo proyectado</p><strong>{amount(projection.minimumProjectedBalanceMinor, currency)}</strong><span>{projection.minimumBalanceDate ?? 'No calculable'}</span></article>
-        <article className="stat-card"><p>Saldo inicial estimado</p><strong>{amount(projection.openingBalanceMinor, currency)}</strong><span>Saldo actual de Actual convertido al corte</span></article>
+        <article className="stat-card"><p>Saldo inicial estimado</p><strong>{amount(projection.openingBalanceMinor, currency)}</strong><span>Saldo registrado y convertido a la fecha de corte</span></article>
         <article className="stat-card"><p>Saldo final proyectado</p><strong>{amount(projection.endingBalanceMinor, currency)}</strong><span>Entradas menos salidas conocidas</span></article>
       </div>
       <p className="cash-flow-reserve"><strong>Reserva aplicada a esta proyección:</strong> {projection.reserveMinor === null ? 'No configurada' : amount(projection.reserveMinor, currency)}.
@@ -176,7 +176,7 @@ function ProjectionTotals({ result }: { result: CashFlowResponse }) {
     {projection.firstDeficitDate ? <FeedbackMessage tone="error">El saldo proyectado sería negativo por primera vez el {projection.firstDeficitDate}.</FeedbackMessage> : null}
     {projection.warnings.map((warning) => <FeedbackMessage key={warning} tone="warning">{warning}</FeedbackMessage>)}
     {result.possibleDuplicateCommitments.length ? <FeedbackMessage tone="warning">Posibles duplicados conservados en el cálculo: {result.possibleDuplicateCommitments.join(', ')}. Revisa estos elementos antes de interpretar el saldo.</FeedbackMessage> : null}
-    {result.duplicateCommitmentIds.length ? <p className="section-footnote">{result.duplicateCommitmentIds.length} compromiso(s) con coincidencia exacta se han contado una sola vez, usando el movimiento real de Actual.</p> : null}
+    {result.duplicateCommitmentIds.length ? <p className="section-footnote">{result.duplicateCommitmentIds.length} compromiso(s) con coincidencia exacta se han contado una sola vez, usando el movimiento registrado.</p> : null}
   </>;
 }
 
@@ -223,7 +223,7 @@ function ProjectionEvents({ result, projectedRecurringIds }: {
           ...(result.actualEvents ?? []), ...(result.manualEvents ?? []), ...(result.confirmedRecurringEvents ?? []),
           ...(result.recurringCandidateEvents ?? []).filter((event) => projectedRecurringIds.includes(event.candidateId)), ...(result.scenarioEvents ?? []),
         ].sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id)).map((event) => (
-          <tr key={event.id}><td>{event.date}</td><td>{event.isTransfer ? 'Transferencia entre cuentas' : event.source === 'actual_transaction' ? 'Movimiento Actual' : event.source === 'manual_commitment' ? 'Compromiso puntual' : event.source === 'confirmed_recurring' ? 'Recurrente confirmado' : event.source === 'recurring_candidate' ? 'Candidato hipotético' : 'Escenario'}</td><td>{event.label}</td><td>{formatMoney(event.amountMinor, currency)}</td><td>{event.clearedStatus === 'cleared' ? 'Confirmado' : event.clearedStatus === 'pending' ? 'Pendiente' : event.source === 'actual_transaction' ? 'Desconocido' : '—'}</td></tr>
+          <tr key={event.id}><td>{event.date}</td><td>{event.isTransfer ? 'Transferencia entre cuentas' : event.source === 'actual_transaction' ? 'Movimiento registrado' : event.source === 'manual_commitment' ? 'Compromiso puntual' : event.source === 'confirmed_recurring' ? 'Recurrente confirmado' : event.source === 'recurring_candidate' ? 'Candidato hipotético' : 'Escenario'}</td><td>{event.label}</td><td>{formatMoney(event.amountMinor, currency)}</td><td>{event.clearedStatus === 'cleared' ? 'Confirmado' : event.clearedStatus === 'pending' ? 'Pendiente' : event.source === 'actual_transaction' ? 'Desconocido' : '—'}</td></tr>
         ))}</tbody>
       </table></div>
     </div>
@@ -235,11 +235,11 @@ function ProjectionDetails({ result, projectedRecurringIds }: {
 }) {
   const { projection, currency } = result;
   return <>
-    <p className="section-footnote">Entradas y salidas externas excluyen transferencias. La variación neta de Actual sí incluye las patas de transferencias; las columnas de traspasos muestran su importe bruto por separado. Las transferencias dentro del ámbito se compensan en el saldo consolidado.</p>
+    <p className="section-footnote">Entradas y salidas externas excluyen transferencias. La variación neta incluye las entradas y salidas de las transferencias. Las columnas de traspasos muestran sus importes brutos por separado. Las transferencias dentro del ámbito se compensan en el saldo consolidado.</p>
     <div className="trend-table-wrap" role="region" tabIndex={0} aria-label="Proyección diaria de saldo; desplázate horizontalmente para ver todas las columnas">
       <table className="trend-table">
         <caption className="sr-only">Proyección diaria de saldo con eventos confirmados, pendientes e hipotéticos</caption>
-        <thead><tr><th scope="col">Fecha</th><th scope="col">Variación neta Actual</th><th scope="col">Estado (confirmado / pendiente / desconocido)</th><th scope="col">Transferencias entrantes / salientes</th><th scope="col">Compromisos puntuales</th><th scope="col">Recurrente confirmado</th><th scope="col">Candidato hipotético</th><th scope="col">Escenario</th><th scope="col">Saldo estimado</th></tr></thead>
+        <thead><tr><th scope="col">Fecha</th><th scope="col">Variación neta registrada</th><th scope="col">Estado (confirmado / pendiente / desconocido)</th><th scope="col">Transferencias entrantes / salientes</th><th scope="col">Compromisos puntuales</th><th scope="col">Recurrente confirmado</th><th scope="col">Candidato hipotético</th><th scope="col">Escenario</th><th scope="col">Saldo estimado</th></tr></thead>
         <tbody>{projection.timeline.map((day) => (
           <tr key={day.date}>
             <td>{day.date}</td><td>{amount(day.actualNetChangeMinor, currency)}</td>
@@ -307,7 +307,7 @@ function CashFlowCurrencyPanel({ currency, compactScope }: { currency: string; c
       setProjectedRecurringIds(candidateIds);
       if (horizonChanged) setSelectedRecurringCandidateIds([]);
       setNotice(includeScenario || candidateIds.length > 0
-        ? 'Escenario calculado en memoria con hipótesis seleccionadas. No se ha guardado ni modificado Actual Budget.'
+        ? 'Simulación calculada con las hipótesis seleccionadas. No se ha guardado ni se ha modificado el presupuesto.'
         : 'Proyección actualizada con los datos locales disponibles.');
     } catch (cause) {
       if (!controller.signal.aborted) {

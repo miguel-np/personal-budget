@@ -186,7 +186,7 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
       <main className="app-shell setup-shell" id="main-content">
         <section className="content-section setup-wizard" aria-labelledby="budget-selection-heading">
           <h1 id="budget-selection-heading">Bienvenido a Personal Budget</h1>
-          <p className="setup-intro">Consulta tus ingresos, gastos y ahorros a partir de los datos de Actual Budget.</p>
+          <p className="setup-intro">Selecciona el presupuesto que quieres consultar en este equipo.</p>
           <h2>Elige tu presupuesto</h2>
           {budgets.length > 0 ? (
             <>

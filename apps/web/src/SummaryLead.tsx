@@ -24,12 +24,6 @@ function publicPeriod(start: string, end: string, locale: string, mode: PeriodMo
   return start === end ? format.format(first) : format.formatRange(first, last);
 }
 
-function FlowIcon({ kind }: { kind: 'in' | 'out' | 'net' }) {
-  return <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    {kind === 'in' ? <path d="M17 7 7 17m0-7v7h7" /> : kind === 'out' ? <path d="M7 17 17 7m-7 0h7v7" /> : <path d="M5 10h14M5 14h14" />}
-  </svg>;
-}
-
 function summaryOutcome(convertedCount: number, savingsMinor: number, currency: string) {
   if (convertedCount <= 0) return 'Sin movimientos consolidados';
   if (savingsMinor === 0) return 'Ingresos y gastos incluidos coinciden';
@@ -123,9 +117,9 @@ export function SummaryLead({ summary, currency, locale, mode, scopeLabel, empty
         <span className="summary-lead-saved" />
       </div>}
       <dl className="summary-lead-flow">
-        <div><dt><FlowIcon kind="in" /> Ingresos</dt><dd>{displayedMoney(summary.incomeMinor)}</dd></div>
-        <div><dt><FlowIcon kind="out" /> Gastos</dt><dd>{displayedMoney(summary.expenseMinor)}</dd></div>
-        <div><dt><FlowIcon kind="net" /> Ahorro neto</dt><dd>{displayedMoney(summary.savingsMinor)}</dd></div>
+        <div><dt>Ingresos</dt><dd>{displayedMoney(summary.incomeMinor)}</dd></div>
+        <div><dt>Gastos</dt><dd>{displayedMoney(summary.expenseMinor)}</dd></div>
+        <div><dt>Ahorro neto</dt><dd>{displayedMoney(summary.savingsMinor)}</dd></div>
       </dl>
     </article>
   );

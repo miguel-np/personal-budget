@@ -40,7 +40,7 @@ test('dashboard shortcuts preserve transfer preview and signed manual movement v
   expect(transferState.transferCommitCount).toBe(1);
   expect(transferState.lastTransferPayload).toMatchObject({ sourceAccountId: 'synthetic-account-1', destinationAccountId: 'synthetic-account-transfer-eur', amountMinor: 12500 });
 
-  await page.getByRole('link', { name: /personal-budget, ir al resumen/ }).click();
+  await page.getByRole('link', { name: /Personal Budget, ir al resumen/ }).click();
   await page.getByRole('button', { name: 'Registrar gasto' }).click();
   await expect(page).toHaveURL(/\/movements$/);
   await expect(page.getByRole('heading', { name: 'Registrar gasto' })).toBeVisible();

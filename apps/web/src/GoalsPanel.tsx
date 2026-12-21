@@ -506,7 +506,7 @@ export function GoalsPanel({ confirm, scopeRevision }: { confirm: ConfirmFunctio
       <div className="section-heading goals-page-heading">
         <div>
           <h2 id="goals-heading">Objetivos de ahorro y compromisos</h2>
-          <p className="section-context">Distingue lo que has anotado de lo que podrías ahorrar. Los objetivos y compromisos se guardan localmente y no generan pagos ni movimientos en Actual.</p>
+          <p className="section-context">Los objetivos y compromisos se guardan en este equipo sin generar pagos ni movimientos.</p>
         </div>
       </div>
 

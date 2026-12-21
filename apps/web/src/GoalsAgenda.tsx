@@ -5,7 +5,7 @@ import { calendarAmount, civilDate, monthTitle, type CalendarItem } from './goal
 function renderCalendarItem(item: CalendarItem) {
   const sourceLabel = item.source === 'manual_commitment'
     ? 'Compromiso manual'
-    : item.source === 'actual_transaction' ? 'Registrado en Actual' : 'Candidato recurrente';
+    : item.source === 'actual_transaction' ? 'Movimiento registrado' : 'Candidato recurrente';
   const className = item.source === 'manual_commitment'
     ? 'agenda-item agenda-manual'
     : item.source === 'actual_transaction' ? 'agenda-item agenda-actual' : 'agenda-item agenda-candidate';
@@ -57,7 +57,7 @@ export function GoalsAgenda({ month, onMonth, items, loading, error, onRetry }: 
       </div>
       <div className="agenda-legend" aria-label="Origen de los elementos">
         <span><i className="agenda-legend-mark agenda-manual-mark" aria-hidden="true" /> Compromiso manual</span>
-        <span><i className="agenda-legend-mark agenda-actual-mark" aria-hidden="true" /> Movimiento registrado en Actual</span>
+        <span><i className="agenda-legend-mark agenda-actual-mark" aria-hidden="true" /> Movimiento registrado</span>
         <span><i className="agenda-legend-mark agenda-candidate-mark" aria-hidden="true" /> Candidato recurrente no confirmado</span>
       </div>
       <div className="agenda-view-controls" role="group" aria-label="Vista de agenda">
@@ -100,7 +100,7 @@ export function GoalsAgenda({ month, onMonth, items, loading, error, onRetry }: 
           {items.length === 0 ? <p className="muted-copy">No hay elementos de agenda para este mes.</p> : null}
         </div>
       ))}
-      <p className="section-footnote">La lista y el calendario muestran los mismos elementos. Los candidatos recurrentes son estimaciones en su divisa de origen; si no se conoce, se oculta el importe. Un movimiento registrado ya existe en Actual y no se edita aquí.</p>
+      <p className="section-footnote">La lista y el calendario muestran los mismos elementos. Los candidatos recurrentes son estimaciones en su divisa de origen; si no se conoce, se oculta el importe. Los movimientos registrados no se editan aquí.</p>
     </section>
   );
 }

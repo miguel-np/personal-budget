@@ -24,7 +24,7 @@ function MovementResults({ manager, page, setPage }: MovementResultsProps) {
           <button className="button secondary" type="button" disabled={currentPage >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))}>Siguiente</button>
         </div>
       </div>
-      <p className="section-footnote">La API limita los periodos de consulta a cinco años. Los importes conservan el signo de Actual; los traspasos se muestran en el registro, pero se excluyen de los totales consolidados.</p>
+      <p className="section-footnote">Puedes consultar hasta cinco años a la vez. Los importes conservan su signo original. Los traspasos aparecen en el registro y se excluyen de los totales consolidados.</p>
     </>
   );
 }

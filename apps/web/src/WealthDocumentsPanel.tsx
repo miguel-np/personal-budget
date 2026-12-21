@@ -428,7 +428,7 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
         <div><h2 id="wealth-documents-heading">Patrimonio y justificantes</h2></div>
         <span className="date-badge">Datos locales</span>
       </div>
-      <p className="section-context">Consulta qué cuenta en tu patrimonio, registra valoraciones y guarda justificantes en este equipo. Estas acciones no crean movimientos en Actual Budget.</p>
+      <p className="section-context">Las valoraciones y los justificantes se guardan en este equipo sin crear movimientos.</p>
       <nav className="wealth-jump" aria-label="En esta página">
         {wealth ? <a href="#wealth-register-heading">Ir al inventario</a> : null}<a href="#wealth-documents-list-heading">Ir a justificantes</a>
         <a href="#wealth-export-heading">Ir a exportar</a><a href="#account-scope-heading">Cambiar cuentas del análisis</a>
@@ -445,7 +445,7 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
           <article className="panel wealth-settings">
             <h3>Clasificación y vigencia</h3>
             <details><summary>Configurar qué cuenta en el patrimonio</summary>
-            <p>Clasifica cada cuenta de Actual explícitamente. No se deduce la naturaleza patrimonial por el nombre ni por el signo del saldo.</p>
+            <p>Indica si cada cuenta es un activo o un pasivo. El nombre y el signo del saldo no bastan para clasificarla.</p>
             <div className="wealth-account-classifications">
               {openAccounts.map((account) => (
                 <label className="field-label" key={account.id}>{account.name}
@@ -454,7 +454,7 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
                   </select>
                 </label>
               ))}
-              {!openAccounts.length ? <p className="muted-copy">No hay cuentas abiertas cargadas desde Actual.</p> : null}
+              {!openAccounts.length ? <p className="muted-copy">No hay cuentas abiertas disponibles.</p> : null}
             </div>
             <div className="form-grid">
               <label className="field-label">Antigüedad máxima de valoración (días)
@@ -478,7 +478,7 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
                 const liability = ['loan', 'mortgage', 'other_liability'].includes(asset.kind);
                 return <article className="wealth-asset-card" key={asset.id}>
                   <div className="wealth-asset-title"><div><h4>{asset.name}</h4><p>{liability ? 'Pasivo externo' : 'Activo externo'} · {asset.status === 'active' ? 'Vigente' : 'Archivado'}</p></div><strong>{valuation ? formatValuationAmount(valuation) : 'Sin valoración'}</strong></div>
-                  <p>{WEALTH_KINDS.find((kind) => kind.value === asset.kind)?.label} · {valuation ? 'Valorado el ' + valuation.valuedAt : 'Añade una valoración fechada'}{asset.actualAccountId ? ' · Referenciado en Actual (excluido del total)' : ''}</p>
+                  <p>{WEALTH_KINDS.find((kind) => kind.value === asset.kind)?.label} · {valuation ? 'Valorado el ' + valuation.valuedAt : 'Añade una valoración fechada'}{asset.actualAccountId ? ' · Vinculado a una cuenta (no suma como elemento externo)' : ''}</p>
                   {asset.description ? <p>{asset.description}</p> : null}
                   {asset.valuations.length > 1 ? <details><summary>Historial de {asset.valuations.length} valoraciones</summary><ul>{[...asset.valuations].sort((a,b)=>b.valuedAt.localeCompare(a.valuedAt)).map((item)=><li key={item.id}>{item.valuedAt} · {formatValuationAmount(item)} · {item.source}</li>)}</ul></details> : null}
                   {asset.status === 'active' && !asset.actualAccountId ? <details className="wealth-row-details">
@@ -488,16 +488,16 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
                   </details> : null}
                   <div className="button-row"><button className="button secondary" type="button" disabled={busy} onClick={()=>{void archiveAsset(asset);}}>{asset.status === 'active' ? 'Archivar' : 'Reactivar'}</button><button className="button danger" type="button" disabled={busy} onClick={()=>{void removeAsset(asset);}}>Eliminar historial</button></div>
                 </article>;
-              })}</div> : <p className="muted-copy">No hay elementos externos en esta vista. Las cuentas de Actual se gestionan y concilian en Cuentas.</p>}
+              })}</div> : <p className="muted-copy">No hay elementos externos en esta vista. Consulta los saldos registrados en Cuentas.</p>}
             </article>
             <article className="panel">
               <h3>Añadir activo o pasivo externo</h3>
-              <p>Registra solo elementos que no estén ya representados en una cuenta de Actual. Si vinculas una cuenta existente como referencia, se excluye automáticamente del cálculo para evitar duplicidades.</p>
+              <p>Vincula una cuenta solo si el valor ya figura en ella. Si la vinculas, el elemento no suma como externo.</p>
               <form onSubmit={(event) => { void saveAsset(event); }}>
                 <label className="field-label">Nombre<input required maxLength={120} value={assetName} onChange={(event) => setAssetName(event.currentTarget.value)} /></label>
                 <label className="field-label">Tipo<select value={assetKind} onChange={(event) => setAssetKind(event.currentTarget.value as WealthKind)}>{WEALTH_KINDS.map((kind) => <option key={kind.value} value={kind.value}>{kind.label}</option>)}</select></label>
                 <label className="field-label">Divisa<input required maxLength={3} minLength={3} pattern="[A-Za-z]{3}" value={assetCurrency} onChange={(event) => setAssetCurrency(event.currentTarget.value.toUpperCase())} /></label>
-                <label className="field-label">Cuenta de Actual ya representada (opcional)<select value={assetAccount} onChange={(event) => setAssetAccount(event.currentTarget.value)}><option value="">No está representado en Actual</option>{openAccounts.map((account) => <option value={account.id} key={account.id}>{account.name}</option>)}</select></label>
+                <label className="field-label">Cuenta que ya incluye este valor (opcional)<select value={assetAccount} onChange={(event) => setAssetAccount(event.currentTarget.value)}><option value="">Ninguna cuenta</option>{openAccounts.map((account) => <option value={account.id} key={account.id}>{account.name}</option>)}</select></label>
                 <label className="field-label">Notas<input maxLength={2_000} value={assetDescription} onChange={(event) => setAssetDescription(event.currentTarget.value)} /></label>
                 <button className="button primary" type="submit" disabled={busy}>Guardar elemento</button>
               </form>

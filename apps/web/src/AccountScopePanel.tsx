@@ -29,7 +29,7 @@ export function AccountScopePanel({
         <div><h2 id="account-scope-heading" tabIndex={-1}>Cuentas incluidas</h2></div>
         <span className="date-badge">{accountScope?.label ?? 'Cargando ámbito…'}</span>
       </div>
-      <p className="setting-hint">El ámbito se aplica a resumen, tendencias, informes, asistente y planificación. El filtro de Movimientos solo puede estrechar esta selección. Los presupuestos por categoría siguen siendo los del presupuesto completo de Actual.</p>
+      <p className="setting-hint">Esta selección se aplica al resumen, las tendencias, los informes, el asistente y la planificación. En Movimientos puedes acotarla aún más. Los presupuestos por categoría no usan esta selección.</p>
       {accountScope?.warning ? <p className="form-alert error" role="alert">{accountScope.warning} Selecciona «Todas las cuentas abiertas» o guarda una selección válida para volver a habilitar los análisis.</p> : null}
       <div className="account-scope-mode" role="radiogroup" aria-label="Modo del ámbito de cuentas">
         <label className="check-field">
