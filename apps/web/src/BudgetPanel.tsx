@@ -3,6 +3,7 @@ import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { BudgetAlertsPanel } from './BudgetAlertsPanel.js';
 import { BudgetLedger, type BudgetCategory } from './BudgetLedger.js';
 import { BudgetAllocationEditor, BudgetMonthSummary, type BudgetTotals } from './BudgetDetails.js';
+import { parseBudgetAllocation } from './budget-allocation-amount.js';
 import { monthInLocation } from './review-navigation.js';
 import './budget-editorial.css';
 
@@ -19,19 +20,6 @@ interface ApiResponse<T> {
 function localMonth(): string {
   const now = new Date();
   return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
-}
-function parseAllocation(raw: string): number | null {
-  let value = raw.trim().replace(/[\s€$£]/g, '');
-  if (!value) return null;
-  if (value.includes(',') && value.includes('.')) {
-    if (value.lastIndexOf(',') > value.lastIndexOf('.')) value = value.replace(/\./g, '').replace(',', '.');
-    else value = value.replace(/,/g, '');
-  } else if (value.includes(',')) value = value.replace(',', '.');
-  if (!/^\+?\d+(?:\.\d{1,2})?$/.test(value)) return null;
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1_000_000_000_000) return null;
-  const minor = Math.round(parsed * 100);
-  return Number.isSafeInteger(minor) ? minor : null;
 }
 async function getBudget(month: string, signal?: AbortSignal): Promise<BudgetData> {
   const response = await fetch('/api/v1/budgets/' + encodeURIComponent(month), {
@@ -137,9 +125,10 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
 
   async function saveAllocation(category: BudgetCategory) {
     if (saving) return;
-    const amountMinor = parseAllocation(allocation);
+    const amountMinor = parseBudgetAllocation(allocation);
     if (amountMinor === null) {
-      setAllocationError('Introduce una asignación igual o superior a cero, con un máximo de dos decimales.');
+      setAllocationError('Introduce una asignación válida entre 0 y 1.000.000.000.000, con hasta dos decimales y sin símbolos de moneda. Para evitar confusiones, escribe los miles sin separar (por ejemplo, 1000 o 1234,56).');
+      allocationInput.current?.focus();
       return;
     }
     setSaving(true);

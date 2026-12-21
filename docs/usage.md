@@ -58,7 +58,7 @@ Consulta [Movimientos e importaciones](transactions-and-imports.md) y [perfiles 
 
 ### 4. Presupuestos: compara lo previsto con lo observado
 
-Revisa la asignación de cada categoría y el gasto del periodo. Las alertas locales señalan umbrales configurados; no cambian asignaciones ni envían notificaciones fuera de la aplicación.
+Revisa la asignación de cada categoría y el gasto del periodo. Para editar una asignación, escribe el importe sin símbolo de moneda y con hasta dos decimales, por ejemplo `1234,56` o `1234.56`. Las alertas locales señalan umbrales configurados; no cambian asignaciones ni envían notificaciones fuera de la aplicación.
 
 Si una categoría no tiene presupuesto conocido, no interpretes ese dato como presupuesto cero.
 
