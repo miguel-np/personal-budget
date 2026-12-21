@@ -12,6 +12,14 @@ type MerchantReviewStatus = 'recognized' | 'unknown' | 'pending';
 type Confidence = 'observed' | 'estimated' | 'candidate' | 'suggestion';
 type NavigationTarget = '/reports' | '/movements' | '/budgets' | '/planning' | '/goals';
 
+const FINDING_DESTINATION_LABELS: Record<NavigationTarget, string> = {
+  '/reports': 'Ver informe del periodo',
+  '/movements': 'Ver movimientos del periodo',
+  '/budgets': 'Ver presupuesto del mes',
+  '/planning': 'Ir a Planificación',
+  '/goals': 'Ir a Objetivos',
+};
+
 interface Finding {
   schemaVersion: 1;
   id: string;
@@ -51,6 +59,13 @@ interface Finding {
   };
   navigationTarget: NavigationTarget;
 }
+
+function findingDestinationLabel({ navigationTarget, relatedTransactions }: Pick<Finding, 'navigationTarget' | 'relatedTransactions'>): string {
+  return navigationTarget === '/movements' && relatedTransactions?.length
+    ? 'Abrir movimientos señalados (' + relatedTransactions.length + ')'
+    : FINDING_DESTINATION_LABELS[navigationTarget];
+}
+
 interface FindingsPayload {
   schemaVersion: 1;
   findings: readonly Finding[];
@@ -586,7 +601,7 @@ export function FinancialIntelligencePanel({
             <div className="intelligence-actions">
               <button className="button secondary" type="button" onClick={() => onNavigate(
                 finding.navigationTarget, finding.period, finding.relatedTransactions?.map((transaction) => transaction.transactionId),
-              )}>{finding.relatedTransactions?.length ? 'Abrir movimientos señalados (' + finding.relatedTransactions.length + ')' : 'Abrir detalle'}</button>
+              )}>{findingDestinationLabel(finding)}</button>
               {hasAi ? <button className="button secondary" type="button" disabled={explanationKey === null || Boolean(currentExplanations?.pending) || !currentExplanations?.eligible.has(explanationKey)} onClick={() => explainLocally(finding, explanationKey)}>{currentExplanations?.pending?.key === explanationKey ? 'Generando explicación…' : 'Explicar con IA local'}</button> : null}
               {finding.reviewStatus === 'new' ? (
                 <>
