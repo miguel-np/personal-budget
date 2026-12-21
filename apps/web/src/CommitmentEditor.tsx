@@ -8,11 +8,11 @@ const COMMITMENT_CONTEXT_MESSAGES = {
   unavailable: 'No se han podido comprobar las cuentas y la divisa. No se guardará el compromiso.',
 };
 
-export function CommitmentEditor({ editor, editing, draft, setDraft, data, busy, blocked, status, draftCurrency, error, onSave, onCancel, onRefresh }: {
-  editor: RefObject<HTMLDetailsElement | null>; editing: boolean; draft: CommitmentDraft;
+export function CommitmentEditor({ editor, editing, dirty, draft, setDraft, data, busy, blocked, status, draftCurrency, error, onSave, onCancel, onRefresh }: {
+  editor: RefObject<HTMLDetailsElement | null>; editing: boolean; dirty: boolean; draft: CommitmentDraft;
   setDraft: Dispatch<SetStateAction<CommitmentDraft>>; data: PlanningData; busy: boolean; blocked: boolean;
   status: CommitmentContextStatus; draftCurrency: string; error: string;
-  onSave: (event: FormEvent<HTMLFormElement>) => Promise<void>; onCancel: () => void; onRefresh: () => void;
+  onSave: (event: FormEvent<HTMLFormElement>) => Promise<void>; onCancel: (trigger: HTMLButtonElement) => void; onRefresh: () => void;
 }) {
   const refreshTrigger = useRef<HTMLButtonElement | null>(null);
   useLayoutEffect(() => {
@@ -67,8 +67,8 @@ export function CommitmentEditor({ editor, editing, draft, setDraft, data, busy,
               refreshTrigger.current = event.currentTarget;
               onRefresh();
             }}>Comprobar cuentas y divisa</button> : null}
-          {editing || status === 'changed' ? <button className="button secondary" type="button" disabled={busy} onClick={onCancel}>
-            {status === 'changed' ? 'Descartar borrador' : 'Cancelar edición'}
+          {editing || dirty || status === 'changed' ? <button className="button secondary" type="button" disabled={busy} onClick={(event) => onCancel(event.currentTarget)}>
+            {editing && status !== 'changed' ? 'Cancelar edición' : 'Descartar borrador'}
           </button> : null}
         </div>
       </form>

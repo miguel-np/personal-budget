@@ -78,7 +78,15 @@ test('an unfinished commitment cannot move to another account scope, even during
 
   await selectAccounts();
   await expect(save).toBeDisabled();
-  await page.getByRole('button', { name: 'Descartar borrador' }).press('Enter');
+  const discard = page.getByRole('button', { name: 'Descartar borrador' });
+  await discard.press('Enter');
+  const dialog = page.getByRole('alertdialog', { name: '¿Descartar los cambios del compromiso?' });
+  await expect(dialog.getByRole('button', { name: 'Cancelar', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(discard).toBeFocused();
+  await dialog.waitFor({ state: 'hidden' });
+  await discard.press('Enter');
+  await dialog.getByRole('button', { name: 'Descartar cambios' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Compromisos guardados (1)' })).toBeFocused();
   expect(calls).toEqual([]);
   await edit.press('Enter');
