@@ -1,3 +1,4 @@
+import { movementEditSuccessNotice } from './movement-edit-notice.js';
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { EmptyState } from './AsyncStates.js';
 import { FormAlert } from './MovementFormAlert.js';
@@ -317,6 +318,11 @@ export function MovementManager(props: MovementManagerProps) {
   const [editing, setEditing] = useState<MovementTransaction | null>(null);
   const [draft, setDraft] = useState<EditDraft | null>(null);
   const [editPreview, setEditPreview] = useState(false);
+  const editPreviewHeading = useRef<HTMLHeadingElement>(null);
+  const savingEdit = useRef(false);
+  useEffect(() => {
+    if (editPreview) editPreviewHeading.current?.focus();
+  }, [editPreview]);
   const [syncTransferDate, setSyncTransferDate] = useState(false);
   const [editBusy, setEditBusy] = useState(false);
   const [editError, setEditError] = useState('');
@@ -450,21 +456,23 @@ export function MovementManager(props: MovementManagerProps) {
     return fields;
   }
 
-  async function handleEditSubmit(event: FormEvent<HTMLFormElement>): Promise<void> {
+  function handleEditSubmit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
-    if (!editing || !draft || editBusy) return;
+    if (!editing || !draft || editBusy || editPreview || savingEdit.current) return;
     setEditError('');
     setEditNotice('');
-    if (!editPreview) {
-      try {
-        const changes = buildChanges();
-        if (!changes) return;
-        setEditPreview(true);
-      } catch (error) {
-        setEditError(error instanceof Error ? error.message : 'No se han podido validar los cambios.');
-      }
-      return;
+    try {
+      if (!buildChanges()) return;
+      setEditPreview(true);
+    } catch (error) {
+      setEditError(error instanceof Error ? error.message : 'No se han podido validar los cambios.');
     }
+  }
+
+  async function confirmEdit(): Promise<void> {
+    if (!editing || !draft || !editPreview || editBusy || savingEdit.current) return;
+    setEditError('');
+    setEditNotice('');
     let changes: UpdateFields;
     try {
       const parsed = buildChanges();
@@ -475,6 +483,11 @@ export function MovementManager(props: MovementManagerProps) {
       setEditError(error instanceof Error ? error.message : 'No se han podido validar los cambios.');
       return;
     }
+    await commitEdit(editing, changes);
+  }
+
+  async function commitEdit(editing: MovementTransaction, changes: UpdateFields): Promise<void> {
+    savingEdit.current = true;
     setEditBusy(true);
     try {
       const { response, payload } = await requestJson<{
@@ -511,19 +524,7 @@ export function MovementManager(props: MovementManagerProps) {
         onUpdated(warning);
         throw new Error(warning);
       }
-      const transferNotice = [
-        ...(changes.amount !== undefined ? ['El importe se ha sincronizado y verificado en ambas cuentas.'] : []),
-        ...(changes.notes !== undefined ? ['Las notas se han sincronizado y verificado en ambas partes.'] : []),
-        ...(changes.date !== undefined ? [syncTransferDate
-          ? 'La fecha se ha sincronizado en ambas cuentas.'
-          : 'La fecha solo se ha cambiado en esta cuenta; la otra conserva su fecha.'] : []),
-        ...(changes.cleared !== undefined ? ['La conciliación solo se ha cambiado en esta cuenta.'] : []),
-      ].join(' ');
-      const notice = editing.transfer_id
-        ? 'Transferencia actualizada y verificada. ' + transferNotice
-        : editing.is_split_child
-          ? 'Parte del desglose actualizada; el conjunto completo se ha conservado y verificado en Actual Budget.'
-          : 'Cambios validados y verificados en Actual Budget.';
+      const notice = movementEditSuccessNotice(editing, changes, syncTransferDate);
       setEditNotice(notice);
       lastEditId.current = editing.id;
       setEditing(null);
@@ -535,6 +536,7 @@ export function MovementManager(props: MovementManagerProps) {
     } catch (error) {
       setEditError(error instanceof Error ? error.message : 'No se han podido guardar los cambios.');
     } finally {
+      savingEdit.current = false;
       setEditBusy(false);
     }
   }
@@ -898,7 +900,7 @@ export function MovementManager(props: MovementManagerProps) {
               </fieldset>
               {editPreview ? (
                 <section className="confirmation-panel" aria-label="Previsualización de cambios">
-                  <h4>Previsualización — todavía sin guardar</h4>
+                  <h3 ref={editPreviewHeading} tabIndex={-1}>Previsualización — todavía sin guardar</h3>
                   <p><strong>{transactionDescription(editing)}</strong> · {formatCivilDate(editing.date, locale)} · {nativeLedgerAmount(editing.amount, editing, locale)}</p>
                   <p>Nuevo valor: <strong>{draft.concept.trim() || 'Sin concepto'}</strong> · {formatCivilDate(draft.date, locale)} · {nativeLedgerAmount(parseAmountInput(draft.amount), editing, locale)}</p>
                   {editing.transfer_id && draft.date !== editing.date ? <p>{syncTransferDate
@@ -912,7 +914,7 @@ export function MovementManager(props: MovementManagerProps) {
               {editNotice ? <FormAlert>{editNotice}</FormAlert> : null}
               <div className="button-row">
                 <button className="button secondary" type="button" disabled={editBusy} onClick={closeEditor}>Cancelar</button>
-                {editPreview ? <button className="button primary" type="submit" disabled={editBusy}>{editBusy ? 'Guardando…' : 'Confirmar y guardar'}</button> : <button className="button primary" type="submit" disabled={editBusy}>Previsualizar cambios</button>}
+                {editPreview ? <button className="button primary" type="button" disabled={editBusy} onClick={() => { void confirmEdit(); }}>{editBusy ? 'Guardando…' : 'Confirmar y guardar'}</button> : <button className="button primary" type="submit" disabled={editBusy}>Previsualizar cambios</button>}
               </div>
             </form>
           </div>
