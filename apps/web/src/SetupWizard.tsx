@@ -3,7 +3,7 @@ import type {
   HistoryMonths, SetupAccount, SetupAppPreferences, SetupCoverage, SetupCurrencyPreferences,
   SetupMetadata, SetupScope,
 } from './setup-contracts.js';
-import { coveragePeriod } from './setup-contracts.js';
+import { setupPeriod, type SetupPeriod } from './setup-contracts.js';
 import {
   AccountSetupStep, CoverageSetupStep, CurrencySetupStep, SetupOverview,
 } from './SetupWizardSteps.js';
@@ -16,7 +16,7 @@ interface SetupWizardProps {
   readonly appPreferences: SetupAppPreferences;
   readonly onSaveScope: (scope: SetupScope) => Promise<void>;
   readonly onSaveCurrency: (preferences: SetupCurrencyPreferences) => Promise<void>;
-  readonly onComplete: (historyMonths: HistoryMonths) => Promise<void>;
+  readonly onComplete: (historyMonths: HistoryMonths, period: SetupPeriod) => Promise<void>;
   readonly onClose: () => void;
   readonly focusInitialStep: () => boolean;
 }
@@ -26,6 +26,7 @@ interface CoverageState {
   readonly loading: boolean;
   readonly error: string;
   readonly retry: () => void;
+  readonly period: () => SetupPeriod;
 }
 
 function useSetupCoverage(months: HistoryMonths, scope: SetupScope, enabled: boolean): CoverageState {
@@ -34,7 +35,8 @@ function useSetupCoverage(months: HistoryMonths, scope: SetupScope, enabled: boo
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const selectionKey = JSON.stringify([months, scope.mode, [...scope.accountIds].sort()]);
-  const failedQuery = useRef<{ selectionKey: string; query: string } | null>(null);
+  const activePeriod = useRef<{ selectionKey: string; period: SetupPeriod } | null>(null);
+  const failedQuery = useRef<typeof activePeriod.current>(null);
   const requestedRetry = useRef<typeof failedQuery.current>(null);
 
   useEffect(() => {
@@ -42,7 +44,9 @@ function useSetupCoverage(months: HistoryMonths, scope: SetupScope, enabled: boo
     requestedRetry.current = null;
     failedQuery.current = null;
     if (!enabled) return;
-    const query = previous?.selectionKey === selectionKey ? previous.query : new URLSearchParams(coveragePeriod(months)).toString();
+    const period = previous?.selectionKey === selectionKey ? previous.period : setupPeriod(months);
+    activePeriod.current = { selectionKey, period };
+    const query = new URLSearchParams({ ...period }).toString();
     const controller = new AbortController();
     setValue(null);
     setLoading(true);
@@ -56,7 +60,7 @@ function useSetupCoverage(months: HistoryMonths, scope: SetupScope, enabled: boo
       if (!controller.signal.aborted) setValue(result.data.coverage);
     }).catch((reason: unknown) => {
       if (!controller.signal.aborted) {
-        failedQuery.current = { selectionKey, query };
+        failedQuery.current = { selectionKey, period };
         setError(reason instanceof Error ? reason.message : 'No se pudo consultar la cobertura disponible.');
       }
     }).finally(() => {
@@ -75,7 +79,7 @@ function useSetupCoverage(months: HistoryMonths, scope: SetupScope, enabled: boo
     setAttempt((previous) => previous + 1);
   }
 
-  return { value, loading, error, retry };
+  return { value, loading, error, retry, period: () => activePeriod.current?.selectionKey === selectionKey ? activePeriod.current.period : setupPeriod(months) };
 }
 
 interface AdvanceStepArgs {
@@ -85,9 +89,10 @@ interface AdvanceStepArgs {
   readonly displayCurrency: string;
   readonly preferences: SetupCurrencyPreferences;
   readonly historyMonths: HistoryMonths;
+  readonly period: () => SetupPeriod;
   readonly onSaveScope: (scope: SetupScope) => Promise<void>;
   readonly onSaveCurrency: (preferences: SetupCurrencyPreferences) => Promise<void>;
-  readonly onComplete: (months: HistoryMonths) => Promise<void>;
+  readonly onComplete: (months: HistoryMonths, period: SetupPeriod) => Promise<void>;
   readonly setStep: (update: (step: number) => number) => void;
   readonly setSaving: (value: boolean) => void;
   readonly setError: (message: string) => void;
@@ -112,7 +117,7 @@ async function advanceWizardStep(args: AdvanceStepArgs): Promise<void> {
       accountCurrencyOverrides: args.preferences.accountCurrencyOverrides,
       exchangeRates: args.preferences.exchangeRates,
     });
-    if (args.step === 0 || args.step === 3) await args.onComplete(args.historyMonths);
+    if (args.step === 0 || args.step === 3) await args.onComplete(args.historyMonths, args.period());
     else args.setStep((step) => step + 1);
   } catch (reason) {
     args.setError(reason instanceof Error ? reason.message : 'No se pudo guardar esta preferencia.');
@@ -155,6 +160,7 @@ export function SetupWizard(props: SetupWizardProps) {
   const advance = () => advanceWizardStep({
     step, saving, scope, displayCurrency, preferences: currencyPreferences,
     historyMonths: step === 0 ? appPreferences.analysisHistoryMonths : historyMonths,
+    period: step === 0 ? () => setupPeriod(appPreferences.analysisHistoryMonths) : coverage.period,
     onSaveScope, onSaveCurrency, onComplete, setStep, setSaving, setError: setSaveError,
   });
   const canContinue = !saving && !(step === 1 && scope.mode === 'selected' && scope.accountIds.length === 0);

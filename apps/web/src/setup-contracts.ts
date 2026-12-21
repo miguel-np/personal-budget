@@ -1,3 +1,5 @@
+import { localToday } from './assistant-spending.js';
+
 export type HistoryMonths = 3 | 6 | 12 | 24 | 60;
 
 export interface SetupAccount {
@@ -68,23 +70,13 @@ export interface SetupAppPreferences {
   readonly analysisHistoryMonths: HistoryMonths;
 }
 
-export function coveragePeriod(months: HistoryMonths, now = new Date()): {
+export interface SetupPeriod {
   readonly startDate: string;
   readonly endDate: string;
-} {
-  const endDate = now.toISOString().slice(0, 10);
-  const start = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - months + 1, 1));
-  return { startDate: start.toISOString().slice(0, 10), endDate };
 }
 
-export function historyPeriod(months: HistoryMonths, today = new Date().toISOString().slice(0, 10)): {
-  readonly startDate: string;
-  readonly endDate: string;
-} {
+export function setupPeriod(months: HistoryMonths, today = localToday()): SetupPeriod {
   const year = Number(today.slice(0, 4));
   const month = Number(today.slice(5, 7));
-  return {
-    startDate: new Date(Date.UTC(year, month - months + 1, 1)).toISOString().slice(0, 10),
-    endDate: today,
-  };
+  return { startDate: new Date(Date.UTC(year, month - months, 1)).toISOString().slice(0, 10), endDate: today };
 }

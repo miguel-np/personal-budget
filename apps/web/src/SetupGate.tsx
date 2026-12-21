@@ -10,7 +10,7 @@ import type {
   HistoryMonths, SetupAccount, SetupAppPreferences, SetupCurrencyPreferences,
   SetupMetadata, SetupScope,
 } from './setup-contracts.js';
-import { historyPeriod } from './setup-contracts.js';
+import type { SetupPeriod } from './setup-contracts.js';
 import type { SummaryEmptyScope } from './summary-response.js';
 
 interface LocalBudgetOption {
@@ -186,7 +186,7 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
     setBoot((current) => current ? { ...current, currencyPreferences: saved } : current);
   }
 
-  async function completeSetup(historyMonths: HistoryMonths): Promise<void> {
+  async function completeSetup(historyMonths: HistoryMonths, period: SetupPeriod): Promise<void> {
     if (!boot) throw new Error('La configuración local todavía no está disponible.');
     const firstCompletion = !boot.appPreferences.setupCompleted;
     const appPreferences = await writeApi<SetupAppPreferences>('/api/v1/preferences/app', {
@@ -194,8 +194,7 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
       setupCompleted: true,
       analysisHistoryMonths: historyMonths,
     });
-    const period = historyPeriod(historyMonths);
-    const query = new URLSearchParams(period);
+    const query = new URLSearchParams({ ...period });
     setBoot((current) => current ? { ...current, appPreferences } : current);
     const summaryUrl = '/?' + query.toString();
     if (firstCompletion && appPreferences.setupCompleted) {
