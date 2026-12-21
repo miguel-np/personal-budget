@@ -1,5 +1,5 @@
 import { localToday, spendingReturnHref, spendingReturnMonth } from './assistant-spending.js';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { formatAccountBalance } from './finance-format.js';
 
 export interface CurrencyRate {
@@ -34,6 +34,24 @@ interface CurrencyDraft {
   rates: RateDraft[];
 }
 const isoCode = /^[A-Z]{3}$/u;
+const currencyErrorId = 'currency-preferences-error';
+const currencyInputId = 'currency-display-code';
+const accountCurrencyId = (id: string) => 'currency-account-' + encodeURIComponent(id);
+const rateFieldId = (key: number, field: keyof CurrencyRate) => field === 'fromCurrency'
+  ? 'currency-rate-start-' + key : 'currency-rate-' + key + '-' + field;
+
+class CurrencyFieldError extends Error {
+  readonly fieldId: string;
+
+  constructor(fieldId: string, message: string) {
+    super(message);
+    this.fieldId = fieldId;
+  }
+}
+
+function currencyFieldProps(id: string, invalidField: string | undefined) {
+  return { id, 'aria-invalid': id === invalidField || undefined, 'aria-describedby': id === invalidField ? currencyErrorId : undefined };
+}
 
 function draftFrom(value: CurrencyPreferences): CurrencyDraft {
   return {
@@ -52,22 +70,27 @@ function parseRates(rates: readonly RateDraft[]): CurrencyRate[] {
     };
     const label = 'Tasa ' + (index + 1) + ': ';
     if (!isoCode.test(rate.fromCurrency) || !isoCode.test(rate.toCurrency) || rate.fromCurrency === rate.toCurrency) {
-      throw new Error(label + 'indica dos divisas distintas de tres letras.');
+      const field = !isoCode.test(rate.fromCurrency) ? 'fromCurrency' : 'toCurrency';
+      throw new CurrencyFieldError(rateFieldId(entry.key, field), label + 'indica dos divisas distintas de tres letras.');
     }
     if (!/^(?:0|[1-9]\d{0,8})(?:\.\d{1,12})?$/u.test(rate.rate) || Number(rate.rate) <= 0) {
-      throw new Error(label + 'introduce una tasa positiva sin separadores de miles.');
+      throw new CurrencyFieldError(rateFieldId(entry.key, 'rate'), label + 'introduce una tasa positiva sin separadores de miles.');
     }
-    if (!rate.effectiveDate || !rate.source) throw new Error(label + 'indica cuándo se aplica y la fuente.');
+    if (!rate.effectiveDate || !rate.source) {
+      const field = !rate.effectiveDate ? 'effectiveDate' : 'source';
+      throw new CurrencyFieldError(rateFieldId(entry.key, field), label + 'indica cuándo se aplica y la fuente.');
+    }
     const identity = [rate.fromCurrency, rate.toCurrency, rate.effectiveDate].join('|');
-    if (identities.has(identity)) throw new Error(label + 'ya hay una tasa con esas divisas y fecha.');
+    if (identities.has(identity)) throw new CurrencyFieldError(rateFieldId(entry.key, 'effectiveDate'), label + 'ya hay una tasa con esas divisas y fecha.');
     identities.add(identity);
     return rate;
   });
 }
 
-function RateEditor({ rate, index, onChange, onRemove }: {
+function RateEditor({ rate, index, invalidField, onChange, onRemove }: {
   rate: RateDraft;
   index: number;
+  invalidField: string | undefined;
   onChange: (field: keyof CurrencyRate, value: string) => void;
   onRemove: () => void;
 }) {
@@ -75,20 +98,21 @@ function RateEditor({ rate, index, onChange, onRemove }: {
     <fieldset className="currency-rate-editor">
       <legend>Tasa {index + 1}</legend>
       <div className="currency-rate-fields">
-        <label className="field-label">Origen<input id={'currency-rate-start-' + rate.key} maxLength={3} value={rate.fromCurrency} onChange={(event) => onChange('fromCurrency', event.currentTarget.value.toUpperCase())} /></label>
-        <label className="field-label">Destino<input maxLength={3} value={rate.toCurrency} onChange={(event) => onChange('toCurrency', event.currentTarget.value.toUpperCase())} /></label>
-        <label className="field-label">Tasa<input inputMode="decimal" value={rate.rate} onChange={(event) => onChange('rate', event.currentTarget.value)} /></label>
-        <label className="field-label">Aplicable desde<input type="date" value={rate.effectiveDate} onChange={(event) => onChange('effectiveDate', event.currentTarget.value)} /></label>
-        <label className="field-label">Fuente<input maxLength={100} value={rate.source} onChange={(event) => onChange('source', event.currentTarget.value)} /></label>
+        <label className="field-label">Origen<input {...currencyFieldProps(rateFieldId(rate.key, 'fromCurrency'), invalidField)} maxLength={3} value={rate.fromCurrency} onChange={(event) => onChange('fromCurrency', event.currentTarget.value.toUpperCase())} /></label>
+        <label className="field-label">Destino<input {...currencyFieldProps(rateFieldId(rate.key, 'toCurrency'), invalidField)} maxLength={3} value={rate.toCurrency} onChange={(event) => onChange('toCurrency', event.currentTarget.value.toUpperCase())} /></label>
+        <label className="field-label">Tasa<input {...currencyFieldProps(rateFieldId(rate.key, 'rate'), invalidField)} inputMode="decimal" value={rate.rate} onChange={(event) => onChange('rate', event.currentTarget.value)} /></label>
+        <label className="field-label">Aplicable desde<input {...currencyFieldProps(rateFieldId(rate.key, 'effectiveDate'), invalidField)} type="date" value={rate.effectiveDate} onChange={(event) => onChange('effectiveDate', event.currentTarget.value)} /></label>
+        <label className="field-label">Fuente<input {...currencyFieldProps(rateFieldId(rate.key, 'source'), invalidField)} maxLength={100} value={rate.source} onChange={(event) => onChange('source', event.currentTarget.value)} /></label>
       </div>
       <button className="button secondary" type="button" aria-label={'Eliminar tasa ' + (index + 1)} onClick={onRemove}>Eliminar tasa</button>
     </fieldset>
   );
 }
 
-function AccountCurrencies({ accounts, overrides, onChange }: {
+function AccountCurrencies({ accounts, overrides, invalidField, onChange }: {
   accounts: readonly CurrencyAccount[];
   overrides: Record<string, string>;
+  invalidField: string | undefined;
   onChange: (accountId: string, value: string) => void;
 }) {
   const active = accounts.filter((account) => !account.closed);
@@ -102,7 +126,7 @@ function AccountCurrencies({ accounts, overrides, onChange }: {
           {account.nativeCurrencyCode ? <strong>{account.nativeCurrencyCode}</strong> : (
             <label className="field-label">
               <span className="sr-only">Divisa nativa de {account.name}</span>
-              <input value={overrides[account.id] ?? ''} placeholder="Desconocida" maxLength={3}
+              <input {...currencyFieldProps(accountCurrencyId(account.id), invalidField)} value={overrides[account.id] ?? ''} placeholder="Desconocida" maxLength={3}
                 onChange={(event) => onChange(account.id, event.currentTarget.value.toUpperCase())} />
             </label>
           )}
@@ -127,6 +151,20 @@ function CurrencyBalances({ accounts, currency }: { accounts: readonly CurrencyA
   );
 }
 
+function currencyPayload(draft: CurrencyDraft) {
+  if (!isoCode.test(draft.displayCurrency)) {
+    throw new CurrencyFieldError(currencyInputId, 'Indica la divisa de análisis con un código de tres letras, como EUR.');
+  }
+  const invalidOverride = Object.entries(draft.accountCurrencyOverrides).find(([, value]) => !isoCode.test(value));
+  if (invalidOverride) {
+    throw new CurrencyFieldError(accountCurrencyId(invalidOverride[0]), 'Las divisas por cuenta deben tener tres letras. Si no conoces una, déjala vacía.');
+  }
+  return {
+    displayCurrency: draft.displayCurrency, accountCurrencyOverrides: draft.accountCurrencyOverrides,
+    exchangeRates: parseRates(draft.rates),
+  };
+}
+
 export function CurrencySettings({ preferences, accounts, saving, blocked, onSaving, onSaved }: {
   preferences: CurrencyPreferences;
   accounts: readonly CurrencyAccount[];
@@ -136,7 +174,7 @@ export function CurrencySettings({ preferences, accounts, saving, blocked, onSav
   onSaved: (result: CurrencyPreferences) => Promise<void>;
 }) {
   const [draft, setDraft] = useState(() => draftFrom(preferences));
-  const [error, setError] = useState('');
+  const [error, setError] = useState<{ message: string; fieldId?: string } | null>(null);
   const [notice, setNotice] = useState<{ forPreferences: CurrencyPreferences; text: string } | null>(null);
   const nextId = useRef(preferences.exchangeRates.length);
   const addButton = useRef<HTMLButtonElement>(null);
@@ -154,10 +192,24 @@ export function CurrencySettings({ preferences, accounts, saving, blocked, onSav
   useEffect(() => {
     nextId.current = preferences.exchangeRates.length;
     setDraft(draftFrom(preferences));
-    setError('');
+    setError(null);
   }, [preferences]);
 
+  useLayoutEffect(() => {
+    if (!error?.fieldId) return;
+    const field = document.getElementById(error.fieldId);
+    if (!field) return;
+    const disclosure = field.closest('details');
+    if (disclosure) disclosure.open = true;
+    field.focus();
+  }, [error]);
+
+  function clearFieldError(fieldId: string) {
+    setError((current) => current?.fieldId === fieldId ? null : current);
+  }
+
   function updateCurrency(accountId: string, value: string) {
+    clearFieldError(accountCurrencyId(accountId));
     setDraft((previous) => {
       const updated = { ...previous.accountCurrencyOverrides };
       if (value) updated[accountId] = value;
@@ -179,23 +231,25 @@ export function CurrencySettings({ preferences, accounts, saving, blocked, onSav
   function discard() {
     setDraft(draftFrom(preferences));
     nextId.current = preferences.exchangeRates.length;
-    setError(''); setNotice(null);
+    setError(null); setNotice(null);
     currencyInput.current?.focus();
   }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!dirty || saving || blocked) return;
-    setError(''); setNotice(null); onSaving(true);
+    setError(null); setNotice(null);
+    let payload: ReturnType<typeof currencyPayload>;
     try {
-      if (!isoCode.test(draft.displayCurrency)) throw new Error('Indica la divisa de análisis con un código de tres letras, como EUR.');
-      if (Object.values(draft.accountCurrencyOverrides).some((value) => !isoCode.test(value))) {
-        throw new Error('Las divisas por cuenta deben tener tres letras. Si no conoces una, déjala vacía.');
-      }
-      const payload = {
-        displayCurrency: draft.displayCurrency, accountCurrencyOverrides: draft.accountCurrencyOverrides,
-        exchangeRates: parseRates(draft.rates),
-      };
+      payload = currencyPayload(draft);
+    } catch (caught) {
+      setError(caught instanceof CurrencyFieldError
+        ? { message: caught.message, fieldId: caught.fieldId }
+        : { message: 'No se pudieron validar las preferencias monetarias.' });
+      return;
+    }
+    onSaving(true);
+    try {
       const response = await fetch('/api/v1/preferences/currency', {
         method: 'PUT', headers: { 'content-type': 'application/json', Accept: 'application/json' }, body: JSON.stringify(payload),
       });
@@ -207,7 +261,7 @@ export function CurrencySettings({ preferences, accounts, saving, blocked, onSav
         ? 'Preferencias monetarias guardadas localmente.'
         : 'Preferencias monetarias guardadas localmente. Los saldos no se han actualizado; vuelve a cargar la página.' });
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'No se pudieron guardar las preferencias monetarias.');
+      setError({ message: caught instanceof Error ? caught.message : 'No se pudieron guardar las preferencias monetarias.' });
     } finally { onSaving(false); }
   }
 
@@ -220,19 +274,23 @@ export function CurrencySettings({ preferences, accounts, saving, blocked, onSav
         <fieldset className="settings-fields" disabled={saving || blocked}>
           <legend className="sr-only">Preferencias de divisa</legend>
           <label className="field-label">Divisa de análisis (código ISO de 3 letras)
-            <input ref={currencyInput} value={draft.displayCurrency} maxLength={3} autoCapitalize="characters" onChange={(event) => {
+            <input ref={currencyInput} {...currencyFieldProps(currencyInputId, error?.fieldId)} value={draft.displayCurrency} maxLength={3} autoCapitalize="characters" onChange={(event) => {
               const displayCurrency = event.currentTarget.value.toUpperCase();
+              clearFieldError(currencyInputId);
               setDraft((previous) => ({ ...previous, displayCurrency }));
             }} />
           </label>
-          <AccountCurrencies accounts={accounts} overrides={draft.accountCurrencyOverrides} onChange={updateCurrency} />
+          <AccountCurrencies accounts={accounts} overrides={draft.accountCurrencyOverrides} invalidField={error?.fieldId} onChange={updateCurrency} />
           <details className="settings-disclosure">
             <summary>Tipos de cambio manuales ({draft.rates.length})</summary>
             <p className="setting-hint">Indica cuántas unidades de destino equivalen a 1 de origen. Por ejemplo, 0,92 EUR por 1 USD. La tasa se aplica desde la fecha indicada.</p>
             {draft.rates.map((rate, index) => (
-              <RateEditor key={rate.key} rate={rate} index={index} onChange={(field, value) => {
+              <RateEditor key={rate.key} rate={rate} index={index} invalidField={error?.fieldId} onChange={(field, value) => {
+                clearFieldError(rateFieldId(rate.key, field));
                 setDraft((previous) => ({ ...previous, rates: previous.rates.map((entry) => entry.key === rate.key ? { ...entry, [field]: value } : entry) }));
               }} onRemove={() => {
+                setError((current) => current?.fieldId && (Object.keys(rate) as (keyof RateDraft)[])
+                  .some((field) => field !== 'key' && rateFieldId(rate.key, field) === current.fieldId) ? null : current);
                 setDraft((previous) => ({ ...previous, rates: previous.rates.filter((entry) => entry.key !== rate.key) }));
                 addButton.current?.focus();
               }} />
@@ -245,7 +303,7 @@ export function CurrencySettings({ preferences, accounts, saving, blocked, onSav
           </div>
         </fieldset>
       </form>
-      {error ? <p role="alert" className="form-alert error">{error}</p> : null}
+      {error ? <p id={currencyErrorId} role="alert" className="form-alert error">{error.message}</p> : null}
       {notice?.forPreferences === preferences && !dirty ? <p role="status" className="form-alert success">{notice.text}</p> : null}
     </article>
     <CurrencyBalances accounts={accounts} currency={preferences.displayCurrency} />

@@ -31,6 +31,18 @@ test('keyboard navigation reaches settings groups and unsaved theme changes stay
 });
 
 test('a rate keeps its focus while editing and a comma decimal is normalized on save', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  let writes = 0;
+  page.on('request', (entry) => {
+    if (entry.method() === 'PUT' && new URL(entry.url()).pathname === '/api/v1/preferences/currency') writes += 1;
+  });
+  await page.route('**/api/v1/accounts', async (route) => {
+    const response = await route.fetch();
+    const payload = await response.json();
+    const account = payload.data.find((entry: { id: string }) => entry.id === 'synthetic-account-1');
+    account.nativeCurrencyCode = null;
+    await route.fulfill({ response, json: payload });
+  });
   await page.goto('/settings');
   const editor = page.locator('.currency-settings');
   await editor.getByText('Tipos de cambio manuales (0)', { exact: true }).click();
@@ -40,17 +52,92 @@ test('a rate keeps its focus while editing and a comma decimal is normalized on 
   await origin.pressSequentially('usd');
   await expect(origin).toBeFocused();
   await expect(origin).toHaveValue('USD');
-  await editor.getByRole('button', { name: 'Guardar preferencias', exact: true }).click();
+  const source = editor.getByLabel('Fuente', { exact: true });
+  const amount = editor.getByLabel('Tasa', { exact: true });
+  const display = editor.getByLabel('Divisa de análisis (código ISO de 3 letras)', { exact: true });
+  const disclosure = editor.getByText('Tipos de cambio manuales (1)', { exact: true });
+  const save = editor.getByRole('button', { name: 'Guardar preferencias', exact: true });
+  await source.fill('');
+  await disclosure.press('Enter');
+  await expect(origin).toBeHidden();
+  const nativeDisclosure = editor.getByText('Divisa nativa por cuenta', { exact: true });
+  const nativeCode = editor.getByLabel('Divisa nativa de Cuenta sintética', { exact: true });
+  await nativeDisclosure.press('Enter');
+  await nativeCode.fill('US');
+  await nativeDisclosure.press('Enter');
+  await expect(nativeCode).toBeHidden();
+  await display.fill('EU');
+  await save.press('Enter');
+  await expect(display).toBeFocused();
+  await expect(display).toHaveAccessibleDescription(/Indica la divisa de análisis/u);
+  await expect(origin).toBeHidden();
+  expect(writes).toBe(0);
+  await display.fill('EUR');
+  await expect(display).not.toHaveAttribute('aria-invalid');
+
+  await save.press('Enter');
+  await expect(nativeCode).toBeFocused();
+  await expect(nativeCode).toHaveAccessibleDescription(/Las divisas por cuenta deben tener tres letras/u);
+  await expect(origin).toBeHidden();
+  expect(writes).toBe(0);
+  await nativeCode.fill('');
+  await expect(nativeCode).not.toHaveAttribute('aria-invalid');
+
+  await save.press('Enter');
   await expect(editor.getByRole('alert')).toContainText('Tasa 1: introduce una tasa positiva');
-  await editor.getByLabel('Tasa', { exact: true }).fill('0,92');
+  await expect(amount).toBeFocused();
+  await expect(amount).toHaveAttribute('aria-invalid', 'true');
+  await expect(amount).toHaveAccessibleDescription(/Tasa 1: introduce una tasa positiva/u);
+  await expect(origin).toHaveValue('USD');
+  expect(writes).toBe(0);
+  await amount.fill('0,92');
+  await expect(amount).not.toHaveAttribute('aria-invalid');
+
+  await disclosure.press('Enter');
+  await expect(source).toBeHidden();
+  await save.press('Enter');
+  await expect(editor.getByRole('alert')).toContainText('Tasa 1: indica cuándo se aplica y la fuente');
+  await expect(source).toBeFocused();
+  await expect(source).toHaveAttribute('aria-invalid', 'true');
+  await expect(amount).toHaveValue('0,92');
+  expect(writes).toBe(0);
+  await source.fill('manual');
   const saved = page.waitForRequest((request) => request.method() === 'PUT' && request.url().endsWith('/preferences/currency'));
   await editor.getByRole('button', { name: 'Guardar preferencias', exact: true }).click();
-  expect((await saved).postDataJSON()).toMatchObject({
-    displayCurrency: 'EUR',
+  const payload = (await saved).postDataJSON();
+  expect(Object.keys(payload).sort()).toEqual(['accountCurrencyOverrides', 'displayCurrency', 'exchangeRates']);
+  expect(payload).toMatchObject({
+    displayCurrency: 'EUR', accountCurrencyOverrides: {},
     exchangeRates: [{ fromCurrency: 'USD', toCurrency: 'EUR', rate: '0.92', source: 'manual' }],
   });
   await expect(editor.getByRole('status')).toContainText('Preferencias monetarias guardadas localmente.');
+  expect(writes).toBe(1);
+  await expect(editor.locator('[aria-invalid="true"]')).toHaveCount(0);
   await expect(editor.getByRole('button', { name: 'Guardar preferencias', exact: true })).toBeDisabled();
+});
+
+test('a remote currency save error preserves the draft and does not redirect focus', async ({ page }) => {
+  const { promise: release, resolve } = Promise.withResolvers<void>();
+  await page.route('**/api/v1/preferences/currency', async (route) => {
+    if (route.request().method() !== 'PUT') return route.continue();
+    await release;
+    return route.fulfill({ status: 503, json: { error: { message: 'No se pudieron guardar las preferencias monetarias.' } } });
+  });
+  await page.goto('/settings');
+  const editor = page.locator('.currency-settings');
+  const display = editor.getByLabel('Divisa de análisis (código ISO de 3 letras)', { exact: true });
+  const destination = editor.getByRole('heading', { name: 'Divisa de análisis y conversiones' });
+  await display.fill('GBP');
+  try {
+    await editor.getByRole('button', { name: 'Guardar preferencias', exact: true }).press('Enter');
+    await expect(editor.getByRole('button', { name: 'Guardando…', exact: true })).toBeVisible();
+    await destination.focus();
+    await expect(destination).toBeFocused();
+  } finally { resolve(); }
+  await expect(editor.getByRole('alert')).toContainText('No se pudieron guardar las preferencias monetarias.');
+  await expect(destination).toBeFocused();
+  await expect(display).toHaveValue('GBP');
+  await expect(display).not.toHaveAttribute('aria-invalid');
 });
 
 test('diagnostics distinguish configuration from availability without a provider request', async ({ page }) => {
