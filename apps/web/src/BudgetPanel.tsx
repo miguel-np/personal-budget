@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
+import { useConfirm } from './ConfirmDialog.js';
 import { BudgetAlertsPanel } from './BudgetAlertsPanel.js';
 import { BudgetLedger, type BudgetCategory } from './BudgetLedger.js';
 import { BudgetAllocationEditor, BudgetMonthSummary, type BudgetTotals } from './BudgetDetails.js';
@@ -30,8 +31,14 @@ async function getBudget(month: string, signal?: AbortSignal): Promise<BudgetDat
   if (!payload.data) throw new Error('La API no devolvió un presupuesto válido.');
   return payload.data;
 }
+function allocationChanged(value: string, original: string): boolean {
+  if (value === original) return false;
+  const amount = parseBudgetAllocation(value);
+  return amount === null || amount !== parseBudgetAllocation(original);
+}
+
 function BudgetMonthPicker({ month, saving, alertWritePending, onChange }: {
-  month: string; saving: boolean; alertWritePending: boolean; onChange: (month: string) => void;
+  month: string; saving: boolean; alertWritePending: boolean; onChange: (month: string, trigger: HTMLInputElement) => void;
 }) {
   const disabled = saving || alertWritePending;
   return <>
@@ -39,7 +46,7 @@ function BudgetMonthPicker({ month, saving, alertWritePending, onChange }: {
       <label className="field-label month-picker">Mes del presupuesto<input type="month" value={month} disabled={disabled}
         aria-describedby={alertWritePending ? 'budget-alert-write-status' : undefined} onChange={(event) => {
           const value = event.currentTarget.value;
-          if (!disabled && /^\d{4}-\d{2}$/.test(value)) onChange(value);
+          if (!disabled && /^\d{4}-\d{2}$/.test(value)) onChange(value, event.currentTarget);
         }} /></label>
     </div>
     {alertWritePending ? <p id="budget-alert-write-status" role="status">Espera a que termine el cambio en los avisos antes de elegir otro mes.</p> : null}
@@ -47,6 +54,7 @@ function BudgetMonthPicker({ month, saving, alertWritePending, onChange }: {
 }
 
 export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; onBudgetUpdated: () => void }) {
+  const { confirm } = useConfirm();
   const [month, setMonth] = useState(() => monthInLocation(window.location.search) ?? localMonth());
   const [budgetRead, setBudgetRead] = useState<{ data: BudgetData; generation: number } | null>(null);
   const budget = budgetRead?.data;
@@ -60,6 +68,8 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
   const allocationInput = useRef<HTMLInputElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const editTrigger = useRef<HTMLButtonElement | null>(null);
+  const originalAllocation = useRef('');
+  const pendingDiscard = useRef(false);
   const [editingId, setEditingId] = useState('');
   const [allocation, setAllocation] = useState('');
   const [saving, setSaving] = useState(false);
@@ -109,12 +119,49 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
     else document.getElementById('budget-detail-heading')?.focus();
   }
 
-  function edit(category: BudgetCategory, trigger: HTMLButtonElement) {
+  async function confirmDiscard(trigger: HTMLElement): Promise<boolean> {
+    pendingDiscard.current = true;
+    trigger.focus();
+    try {
+      return await confirm('¿Descartar los cambios de asignación?',
+        'El importe escrito aún no se ha guardado. Cambiar de categoría o de mes no modifica el presupuesto.',
+        'Descartar cambios') && trigger.isConnected;
+    } finally {
+      pendingDiscard.current = false;
+    }
+  }
+
+  async function edit(category: BudgetCategory, trigger: HTMLButtonElement): Promise<void> {
+    if (pendingDiscard.current || saving) return;
+    if (editingId === category.categoryId) {
+      editTrigger.current = trigger;
+      allocationInput.current?.focus();
+      return;
+    }
+    const dirty = Boolean(editingId) && allocationChanged(allocation, originalAllocation.current);
+    if (dirty && !await confirmDiscard(trigger)) return;
+    const initial = category.budgetedMinor === null ? '' : (category.budgetedMinor / 100).toFixed(2).replace('.', ',');
     editTrigger.current = trigger;
+    originalAllocation.current = initial;
     setEditingId(category.categoryId);
-    setAllocation(category.budgetedMinor === null ? '' : (category.budgetedMinor / 100).toFixed(2).replace('.', ','));
+    setAllocation(initial);
     setAllocationError('');
     setNotice('');
+    if (dirty) window.setTimeout(() => {
+      // The dialog returns focus to its opener first, including on confirmation.
+      if (document.activeElement === trigger || document.activeElement === document.body) allocationInput.current?.focus();
+    }, 0);
+  }
+
+  async function changeBudgetMonth(value: string, trigger: HTMLInputElement): Promise<void> {
+    if (value === month || saving || alertWritePending || pendingDiscard.current) return;
+    if (editingId && allocationChanged(allocation, originalAllocation.current) && !await confirmDiscard(trigger)) return;
+    setEditingId('');
+    setAllocationError('');
+    setMonth(value);
+    setReloadKey((key) => key + 1);
+    setNotice('');
+    setError('');
   }
 
   function showCategory(categoryId: string) {
@@ -124,7 +171,7 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
   }
 
   async function saveAllocation(category: BudgetCategory) {
-    if (saving) return;
+    if (saving || pendingDiscard.current) return;
     const amountMinor = parseBudgetAllocation(allocation);
     if (amountMinor === null) {
       setAllocationError('Introduce una asignación válida entre 0 y 1.000.000.000.000, con hasta dos decimales y sin símbolos de moneda. Para evitar confusiones, escribe los miles sin separar (por ejemplo, 1000 o 1234,56).');
@@ -156,14 +203,8 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
   return (
     <section className="content-section budget-page" aria-labelledby="budget-heading">
       <h2 className="sr-only" id="budget-heading">Presupuestos por categoría</h2>
-      <BudgetMonthPicker month={month} saving={saving} alertWritePending={alertWritePending} onChange={(value) => {
-        setEditingId('');
-        setAllocationError('');
-        setMonth(value);
-        setReloadKey((key) => key + 1);
-        setNotice('');
-        setError('');
-      }} />
+      <BudgetMonthPicker month={month} saving={saving} alertWritePending={alertWritePending}
+        onChange={(value, trigger) => { void changeBudgetMonth(value, trigger); }} />
       {loading ? <LoadingState message="Cargando el presupuesto…" compact /> : null}
       {error ? <FeedbackMessage tone="error" title="No se ha podido consultar el presupuesto"
         action={<button className="button secondary" type="button" onClick={() => setReloadKey((value) => value + 1)}>Reintentar</button>}>{error}</FeedbackMessage> : null}
@@ -183,7 +224,7 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
             </div> : null}
             {editingCategory ? <BudgetAllocationEditor editingCategory={editingCategory} month={month} allocation={allocation} saving={saving}
               allocationError={allocationError} inputRef={allocationInput} onChange={setAllocation} onSave={() => { void saveAllocation(editingCategory); }} onCancel={closeEditor} /> : null}
-            {shown.length > 0 ? <BudgetLedger categories={shown} currency={currency} busy={saving || loading || Boolean(error) || showingLastRead} onEdit={edit} /> : (
+            {shown.length > 0 ? <BudgetLedger categories={shown} currency={currency} busy={saving || loading || Boolean(error) || showingLastRead} onEdit={(category, trigger) => { void edit(category, trigger); }} /> : (
               <EmptyState title={expenseCategories.length ? 'No hay categorías con estos filtros' : 'No hay categorías de gasto en este mes'}
                 body={expenseCategories.length ? 'Prueba otro nombre o desactiva el filtro de saldo negativo.' : 'Comprueba si hay categorías de gasto visibles este mes.'}
                 action={expenseCategories.length ? <button className="button secondary" type="button" onClick={() => { setSearch(''); setOverOnly(false); searchInput.current?.focus(); }}>Limpiar filtros</button> : undefined} />

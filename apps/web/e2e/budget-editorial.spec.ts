@@ -176,3 +176,90 @@ test('puts money to assign first and keeps category balances and delayed months 
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   }
 });
+
+test('only an explicit discard replaces an unsaved allocation when switching category or month', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const monthlyReads: string[] = [];
+  const { promise: otherMonth, resolve: releaseMonth } = Promise.withResolvers<void>();
+  const writes: string[] = [];
+  page.on('request', (entry) => {
+    const path = new URL(entry.url()).pathname;
+    if (path.startsWith('/api/') && entry.method() !== 'GET') writes.push(entry.method());
+    if (/^\/api\/v1\/budgets\/\d{4}-\d{2}$/u.test(path)) monthlyReads.push(path);
+  });
+  await page.route(/\/api\/v1\/budgets\/\d{4}-\d{2}$/u, async (route) => {
+    if (new URL(route.request().url()).pathname.endsWith('/2026-11')) await otherMonth;
+    const response = await route.fetch();
+    const payload = await response.json();
+    const food = payload.data.categories.find((category: { categoryId: string }) => category.categoryId === 'synthetic-food');
+    payload.data.categories.push({ ...food, categoryId: 'editorial-synthetic-trip', categoryName: 'Viajes de ejemplo', budgetedMinor: 12500 });
+    await route.fulfill({ response, json: payload });
+  });
+  await page.goto('/budgets?month=2026-10');
+  const current = page.getByRole('button', { name: /Editar asignación de Alimentación/ });
+  const other = page.getByRole('button', { name: 'Editar asignación de Viajes de ejemplo', exact: true });
+  const month = page.getByLabel('Mes del presupuesto');
+  const dialog = page.getByRole('alertdialog', { name: '¿Descartar los cambios de asignación?' });
+  const cancel = dialog.getByRole('button', { name: 'Cancelar', exact: true });
+  const discard = dialog.getByRole('button', { name: 'Descartar cambios' });
+  const nextAmount = page.getByLabel('Nueva asignación para Viajes de ejemplo');
+  await current.press('Enter');
+  await other.press('Enter');
+  await expect(nextAmount).toHaveValue('125,00');
+  await expect(dialog).toHaveCount(0);
+  await nextAmount.fill('125.00');
+  await current.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  const amount = page.getByLabel('Nueva asignación para Alimentación sintética');
+  const readsBeforeChange = monthlyReads.length;
+  await amount.fill('1.234');
+  await page.getByRole('form', { name: /Editar asignación de Alimentación/u }).getByRole('button', { name: 'Guardar', exact: true }).press('Enter');
+  const error = page.getByRole('alert').filter({ hasText: 'Introduce una asignación válida' });
+  await expect(error).toBeVisible();
+  expect(writes).toEqual([]);
+  await current.press('Enter');
+  await expect(amount).toBeFocused();
+  await expect(amount).toHaveValue('1.234');
+  await expect(error).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+
+  await other.press('Enter');
+  await expect(cancel).toBeFocused();
+  await cancel.press('Enter');
+  await expect(other).toBeFocused();
+  await expect(amount).toHaveValue('1.234');
+  await expect(error).toBeVisible();
+
+  await month.fill('2026-11');
+  await expect(cancel).toBeFocused();
+  await expect(month).toHaveValue('2026-10');
+  expect(monthlyReads).toHaveLength(readsBeforeChange);
+  await page.keyboard.press('Escape');
+  await expect(month).toBeFocused();
+  await expect(month).toHaveValue('2026-10');
+  await expect(amount).toHaveValue('1.234');
+  expect(monthlyReads).toHaveLength(readsBeforeChange);
+  expect(writes).toEqual([]);
+
+  await expect(error).toBeVisible();
+  await other.press('Enter');
+  await discard.press('Enter');
+  await expect(error).toHaveCount(0);
+  await expect(nextAmount).toBeFocused();
+  await expect(nextAmount).toHaveValue('125,00');
+  expect(monthlyReads).toHaveLength(readsBeforeChange);
+  await nextAmount.fill('130,25');
+  try {
+    await month.fill('2026-11');
+    await discard.press('Enter');
+    await expect(month).toHaveValue('2026-11');
+    await expect(month).toBeFocused();
+    await expect(nextAmount).toHaveCount(0);
+    await expect(current).toHaveCount(0);
+    await expect.poll(() => monthlyReads.filter((path) => path.endsWith('/2026-11')).length).toBe(1);
+  } finally { releaseMonth(); }
+  await expect(current).toBeEnabled();
+  await expect(month).toBeFocused();
+  await expect(nextAmount).toHaveCount(0);
+  expect(writes).toEqual([]);
+});
