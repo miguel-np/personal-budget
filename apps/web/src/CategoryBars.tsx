@@ -8,20 +8,33 @@ interface CategoryTotal {
   transactionCount: number;
 }
 
-export function CategoryBars({ totals, currency, periodLabel }: { totals: readonly CategoryTotal[]; currency: string; periodLabel: string }) {
+export function CategoryBars({ totals, currency, periodLabel, explore = false }: { totals: readonly CategoryTotal[]; currency: string; periodLabel: string; explore?: boolean }) {
   if (!totals.length) return <EmptyState title="Sin movimientos por categoría" body="No hay importes clasificados para mostrar en este periodo." />;
   const maxValue = Math.max(1, ...totals.map((item) => Math.abs(item.amountMinor)));
   return (
     <>
       <div className="category-bars">
-        {totals.map((item) => (
-          <div className="category-bar-row" key={item.categoryId ?? 'uncategorized'}>
-            <div className="category-bar-label"><span>{item.categoryName}</span><strong>{formatMoney(item.amountMinor, currency)}</strong></div>
-            <div className="bar-track" role="img" aria-label={item.categoryName + ': ' + formatMoney(item.amountMinor, currency)}>
-              <span style={{ width: Math.max(2, Math.abs(item.amountMinor) / maxValue * 100) + '%' }} />
+        {totals.map((item) => {
+          const key = item.categoryId ?? 'uncategorized';
+          const label = <><span>{item.categoryName}</span><strong>{formatMoney(item.amountMinor, currency)}</strong></>;
+          const width = Math.abs(item.amountMinor) / maxValue * 100;
+          return explore ? (
+            <div className="category-bar-row" key={key}>
+              <details className="report-category-detail">
+                <summary><span className="category-bar-label">{label}</span></summary>
+                <p>{item.transactionCount} {item.transactionCount === 1 ? 'movimiento' : 'movimientos'}</p>
+              </details>
+              <div className="bar-track" aria-hidden="true"><span style={{ width: width + '%' }} /></div>
             </div>
-          </div>
-        ))}
+          ) : (
+            <div className="category-bar-row" key={key}>
+              <div className="category-bar-label">{label}</div>
+              <div className="bar-track" role="img" aria-label={item.categoryName + ': ' + formatMoney(item.amountMinor, currency)}>
+                <span style={{ width: Math.max(2, width) + '%' }} />
+              </div>
+            </div>
+          );
+        })}
       </div>
       <details className="chart-data-disclosure">
         <summary>Ver datos en tabla</summary>

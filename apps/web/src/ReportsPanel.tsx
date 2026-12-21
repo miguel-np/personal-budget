@@ -84,7 +84,7 @@ export function ReportsPanel({ current, previous, period, comparisonPeriod, scop
           <h3 id="report-warnings-heading">Avisos sobre los datos</h3><ul>{current.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul>
         </section> : null}
         <article className="panel report-distribution"><h3>Gasto por categoría</h3>
-          <CategoryBars totals={current.expensesByCategory} currency={current.currency} periodLabel={reportWindow(period)} />
+          <CategoryBars explore totals={current.expensesByCategory} currency={current.currency} periodLabel={reportWindow(period)} />
         </article>
         <ReportCategoryCpi key={JSON.stringify(current.accountScope?.accountIds ?? [])} />
         <ReportHicp />

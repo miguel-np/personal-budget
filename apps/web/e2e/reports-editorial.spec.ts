@@ -382,3 +382,44 @@ for (const [label, currentCount, currentExcluded, currentMinor, previousCount, p
     });
   });
 }
+
+test('report category rows reveal exact counts without replacing the data table', async ({ page, request }) => {
+  const start = '2026-11-01';
+  const end = '2026-11-30';
+  const response = await request.get(fixture + '/api/v1/reports/summary?startDate=' + start + '&endDate=' + end);
+  expect(response.ok()).toBe(true);
+  const { data } = await response.json();
+  await page.route('**/api/v1/reports/summary?*', (route) => {
+    const dates = new URL(route.request().url()).searchParams;
+    return route.fulfill({ json: { data: { ...data, startDate: dates.get('startDate'), endDate: dates.get('endDate'),
+      expensesByCategory: [
+        { categoryId: 'food', categoryName: 'Compra del hogar', transactionCount: 3, amountMinor: 12550 },
+        { categoryId: 'refunds', categoryName: 'Devoluciones', transactionCount: 1, amountMinor: 0 },
+      ] } } });
+  });
+  await page.goto('/reports?startDate=' + start + '&endDate=' + end);
+  const chart = page.locator('.report-distribution');
+  const food = chart.locator('.report-category-detail summary').filter({ hasText: 'Compra del hogar' });
+  const refunds = chart.locator('.report-category-detail summary').filter({ hasText: 'Devoluciones' });
+  await expect(food).toContainText(/125,50\s*€/u);
+  const count = chart.getByText('3 movimientos', { exact: true });
+  await expect(count).toBeHidden();
+  await food.press('Enter');
+  await expect(food).toBeFocused();
+  expect(await food.evaluate((element) => getComputedStyle(element).display)).toBe('list-item');
+  await expect(count).toBeVisible();
+  await food.press('Space');
+  await expect(count).toBeHidden();
+  await expect(chart.locator('.category-bar-row').filter({ hasText: 'Devoluciones' }).locator('.bar-track span')).toHaveCSS('width', '0px');
+  for (const [width, theme] of [[320, 'dark'], [768, 'light'], [1280, 'dark']] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
+    await refunds.click();
+    await expect(chart.getByText('1 movimiento', { exact: true })).toBeVisible();
+    await refunds.click();
+    expect((await refunds.boundingBox())?.height).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  await chart.getByText('Ver datos en tabla', { exact: true }).press('Enter');
+  await expect(chart.getByRole('row', { name: /Compra del hogar.*125,50.*3/u })).toBeVisible();
+});
