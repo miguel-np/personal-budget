@@ -18,7 +18,7 @@
 | tsx (comandos locales) | 4.23.16 | [Release oficial](https://github.com/privatenumber/tsx/releases/tag/v4.23.16) |
 | TypeScript | 6.0.3 | [Release oficial](https://github.com/microsoft/TypeScript/releases) |
 | @types/node | 26.6.12 | [NPM](https://www.npmjs.com/package/@types/node) |
-| typescript-eslint | 8.75.0 | [Release](https://github.com/typescript-eslint/typescript-eslint/releases) |
+| typescript-eslint | 8.76.0 | [Release](https://github.com/typescript-eslint/typescript-eslint/releases) |
 | Vitest + coverage | 5.1.2 | [Vitest 5.1](https://vitest.dev/blog/vitest-5-1) · [NPM](https://www.npmjs.com/package/vitest) |
 | Playwright Test | 1.66.1 | [Release oficial](https://github.com/microsoft/playwright/releases/tag/v1.66.1) |
 | SDK cliente MCP (desarrollo) | `@modelcontextprotocol/client` 2.6.0 | [SDK v2 docs](https://ts.sdk.modelcontextprotocol.io/v2/) · [Protocol versions](https://ts.sdk.modelcontextprotocol.io/v2/protocol-versions) |
