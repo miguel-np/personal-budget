@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react';
 
-interface AccountScopeDraft {
+export interface AccountScopeDraft {
   mode: 'all' | 'selected';
   accountIds: string[];
 }

@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -235,6 +235,53 @@ describe('local planning API', () => {
     const deleted = await app.inject({ method: 'DELETE', url: '/api/v1/planning/commitments/' + commitmentId });
     expect(deleted.statusCode).toBe(200);
     expect(deleted.json().data.deleted).toBe(true);
+    expect(repository.updateTransaction).not.toHaveBeenCalled();
+    expect(repository.updateTransactionSafely).not.toHaveBeenCalled();
+  });
+
+  it('can require that commitment writes match the current accounts and currency without changing legacy clients', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'personal-budget-commitment-context-'));
+    temporaryDirectories.push(directory);
+    const repository = createRepository();
+    const app = await createTestApp(directory, repository);
+    const base = '/api/v1/planning/commitments';
+    const record = { title: 'Pago sintético', amountMinor: 36_000, date: futureMonth(1), direction: 'expense', frequency: 'yearly' };
+    const original = { currency: 'EUR', scope: { mode: 'all', accountIds: [] } };
+    const legacy = await app.inject({ method: 'POST', url: base, payload: record });
+    expect(legacy.statusCode).toBe(201);
+    const id = legacy.json().data.id as string;
+    const url = base + '/' + id;
+    const legacyEdit = await app.inject({ method: 'PUT', url, payload: { ...record, title: 'Edición compatible' } });
+    expect(legacyEdit.statusCode).toBe(200);
+    const matching = await app.inject({ method: 'POST', url: base, payload: { ...record, expectedContext: original } });
+    expect(matching.statusCode).toBe(201);
+    expect(matching.json().data).not.toHaveProperty('expectedContext');
+
+    const accountChange = await app.inject({ method: 'PUT', url: '/api/v1/preferences/accounts',
+      payload: { mode: 'selected', accountIds: ['account-1'] } });
+    const currencyChange = await app.inject({ method: 'PUT', url: '/api/v1/preferences/currency',
+      payload: { displayCurrency: 'USD', accountCurrencyOverrides: {}, exchangeRates: [] } });
+    expect([accountChange.statusCode, currencyChange.statusCode]).toEqual([200, 200]);
+
+    const current = { currency: 'USD', scope: { mode: 'selected', accountIds: ['account-1'] } };
+    const path = join(directory, 'planning-data.json');
+    const before = await readFile(path);
+    for (const expectedContext of [{ ...current, scope: original.scope }, { ...current, currency: original.currency }]) {
+      for (const [method, target] of [['POST', base], ['PUT', url]] as const) {
+        const denied = await app.inject({ method, url: target, payload: { ...record, expectedContext } });
+        expect(denied.statusCode).toBe(409);
+        expect(denied.json()).toEqual({ error: {
+          code: 'PLANNING_CONTEXT_CHANGED',
+          message: 'Han cambiado las cuentas o la divisa del análisis. No se ha guardado el compromiso.',
+        } });
+        expect(await readFile(path)).toEqual(before);
+      }
+    }
+
+    const compatible = await app.inject({ method: 'PUT', url, payload: { ...record, expectedContext: current } });
+    expect(compatible.statusCode).toBe(200);
+    expect(compatible.json().data).toMatchObject({ id, amountMinor: 36_000, ...current });
+    expect(compatible.json().data).not.toHaveProperty('expectedContext');
     expect(repository.updateTransaction).not.toHaveBeenCalled();
     expect(repository.updateTransactionSafely).not.toHaveBeenCalled();
   });

@@ -4,7 +4,7 @@ import { PlanningRoute } from './PlanningRoute.js';
 import { MovementsView } from './MovementsView.js';
 import { SummaryNavigation } from './SummaryNavigation.js';
 import { NAV_ITEMS, pageHeader } from './app-navigation.js';
-import { AccountScopePanel, showEarlyScope } from './AccountScopePanel.js';
+import { AccountScopePanel, showEarlyScope, type AccountScopeDraft } from './AccountScopePanel.js';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { confirmPreferencesReset, type ConfirmFunction } from './settings-confirmations.js';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
@@ -85,10 +85,6 @@ interface AccountScopePreference {
   activeAccountIds?: string[];
   accountNames?: string[];
   warning?: string;
-}
-interface AccountScopeDraft {
-  mode: 'all' | 'selected';
-  accountIds: string[];
 }
 interface Period {
   startDate: string;
@@ -247,6 +243,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
   const [accountScope, setAccountScope] = useState<AccountScopePreference | null>(null);
   const [accountScopeDraft, setAccountScopeDraft] = useState<AccountScopeDraft>({ mode: 'all', accountIds: [] });
   const [accountScopeSaving, setAccountScopeSaving] = useState(false);
+  const scopeSaving = accountScopeSaving || preferencesResetting;
   const [accountScopeSaveError, setAccountScopeSaveError] = useState('');
   const [accountScopeSaveNotice, setAccountScopeSaveNotice] = useState('');
   const [manualQuickRequest, setManualQuickRequest] = useState<{ key: number; kind: 'income' | 'expense' | 'transfer' } | null>(null);
@@ -425,7 +422,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
   const hasOpenAccounts = accounts.some((account) => !account.closed);
 
   async function saveAccountScope(): Promise<void> {
-    if (accountScopeSaving || preferencesResetting) return;
+    if (scopeSaving) return;
     setAccountScopeSaving(true);
     setAccountScopeSaveError('');
     setAccountScopeSaveNotice('');
@@ -474,7 +471,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
   }
 
   async function resetApplicationPreferences(): Promise<void> {
-    if (preferencesResetting || appPreferencesSaving || currencySaving || accountScopeSaving) return;
+    if (scopeSaving || appPreferencesSaving || currencySaving) return;
     const confirmed = await confirmPreferencesReset(confirm);
     if (!confirmed) return;
     setPreferencesResetting(true); setPreferencesResetError(''); setPreferencesResetNotice(''); setAppPreferencesError(''); setAppPreferencesNotice('');
@@ -540,7 +537,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
 
   const lead = /^\/(?:movements|planning|accounts|reports|patrimony|intelligence|review|goals|assistant)?$/.test(route);
   const accountScopeControl = <AccountScopePanel accounts={accounts} accountScope={accountScope}
-    accountScopeDraft={accountScopeDraft} setAccountScopeDraft={setAccountScopeDraft} accountScopeSaving={accountScopeSaving || preferencesResetting}
+    accountScopeDraft={accountScopeDraft} setAccountScopeDraft={setAccountScopeDraft} accountScopeSaving={scopeSaving}
     accountScopeSaveError={accountScopeSaveError} accountScopeSaveNotice={accountScopeSaveNotice} saveAccountScope={saveAccountScope} />;
 
   return (
@@ -689,7 +686,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
             }} />}
             {route === '/intelligence' && <Suspense fallback={<LoadingState />}><FinancialIntelligencePanel key={period.startDate + ':' + period.endDate} startDate={period.startDate} endDate={period.endDate} refreshKey={refreshKey} onNavigate={openFindingSource} /></Suspense>}
             {route === '/review' && <Suspense fallback={<LoadingState />}><PeriodicReviewPanel key={refreshKey} onNavigate={openFindingSource} /></Suspense>}
-            {route === '/goals' && <Suspense fallback={<LoadingState />}><GoalsPanel scopeRevision={refreshKey} confirm={confirm} /></Suspense>}
+            {route === '/goals' && <Suspense fallback={<LoadingState />}><GoalsPanel scopeRevision={refreshKey} scopeUpdating={scopeSaving} currencyUpdating={currencySaving} confirm={confirm} /></Suspense>}
             {route === '/patrimony' && <Suspense fallback={<LoadingState />}><WealthDocumentsPanel accounts={accounts} currency={currency} scopeRevision={refreshKey} /></Suspense>}
 
             {lead && !accountScope?.warning ? accountScopeControl : null}

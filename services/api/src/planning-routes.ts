@@ -11,7 +11,7 @@ import type { BudgetRepository, BudgetTransaction, PlanningCommitment } from '@p
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { AccountScopePreference } from './account-scope.js';
-import { resolveAccountScope } from './account-scope.js';
+import { AccountScopePreferenceSchema, resolveAccountScope } from './account-scope.js';
 import type { AppConfig } from './config.js';
 import type { CurrencyPreferences } from './currency-preferences.js';
 import {
@@ -38,6 +38,20 @@ const PlanningScenarioRequestSchema = z.object({
   monthlyExpenseMinor: SafeMinorAmountSchema.nonnegative(),
 }).strict();
 const DeletePlanningDataRequestSchema = z.object({ confirmation: z.literal('DELETE_PLANNING_DATA') }).strict();
+
+const CommitmentContextSchema = z.object({
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  scope: AccountScopePreferenceSchema,
+}).strict();
+const CommitmentWriteRequestSchema = PlanningCommitmentInputSchema.extend({
+  expectedContext: CommitmentContextSchema.optional(),
+});
+const COMMITMENT_CONTEXT_CONFLICT = {
+  error: {
+    code: 'PLANNING_CONTEXT_CHANGED',
+    message: 'Han cambiado las cuentas o la divisa del análisis. No se ha guardado el compromiso.',
+  },
+};
 
 type SanitizedErrorResponse = {
   readonly statusCode: number;
@@ -348,10 +362,13 @@ export async function registerPlanningRoutes(
 
   app.post('/api/v1/planning/commitments', async (request, reply) => {
     try {
-      const body = PlanningCommitmentInputSchema.parse(request.body);
+      const { expectedContext, ...body } = CommitmentWriteRequestSchema.parse(request.body);
       const asOfDate = new Date().toISOString().slice(0, 10);
       if (body.frequency === 'once' && body.date <= asOfDate) throw new RangeError('Un compromiso puntual debe tener una fecha futura.');
       const [preferences, scope] = await Promise.all([currencyPreferences(), accountScopePreference()]);
+      if (expectedContext && (expectedContext.currency !== preferences.displayCurrency || !planningScopeMatches(expectedContext.scope, scope))) {
+        return reply.code(409).send(COMMITMENT_CONTEXT_CONFLICT);
+      }
       const now = new Date().toISOString();
       const commitment = StoredPlanningCommitmentSchema.parse({
         ...body, id: randomUUID(), currency: preferences.displayCurrency,
@@ -372,10 +389,13 @@ export async function registerPlanningRoutes(
   app.put('/api/v1/planning/commitments/:id', async (request, reply) => {
     try {
       const params = z.object({ id: z.string().uuid() }).strict().parse(request.params);
-      const body = PlanningCommitmentInputSchema.parse(request.body);
+      const { expectedContext, ...body } = CommitmentWriteRequestSchema.parse(request.body);
       const asOfDate = new Date().toISOString().slice(0, 10);
       if (body.frequency === 'once' && body.date <= asOfDate) throw new RangeError('Un compromiso puntual debe tener una fecha futura.');
       const [preferences, scope] = await Promise.all([currencyPreferences(), accountScopePreference()]);
+      if (expectedContext && (expectedContext.currency !== preferences.displayCurrency || !planningScopeMatches(expectedContext.scope, scope))) {
+        return reply.code(409).send(COMMITMENT_CONTEXT_CONFLICT);
+      }
       const now = new Date().toISOString();
       const result = await updatePlanningData(config.actualDataDir, (current) => {
         const existing = current.commitments.find((item) => item.id === params.id);

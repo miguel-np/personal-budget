@@ -5,7 +5,7 @@ export function handlePlanningFixture({ res, url, currentMonthStart, now, iso, c
       commitmentDate.setDate(commitmentDate.getDate() + 5);
       return send(res, 200, { data: {
         asOfDate: iso(now), month, currency: currencyPreferences.displayCurrency,
-        accountScope: { label: 'Todas las cuentas abiertas', accountIds: accounts.filter((item) => !item.closed).map((item) => item.id) },
+        accountScope: { mode: 'all', label: 'Todas las cuentas abiertas', accountIds: accounts.filter((item) => !item.closed).map((item) => item.id) },
         history: {
           startDate: currentMonthStart, endDate: iso(now), monthlyIncomeMinor: 425000, monthlyExpenseMinor: 48500,
           emptyMonths: 0, assumptions: ['Estimación sintética basada en el historial de pruebas.'], warnings: [],
