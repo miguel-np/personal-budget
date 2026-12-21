@@ -129,6 +129,39 @@ function displayAge(value: string | null): string {
   return days === 0 ? 'Hoy' : days === 1 ? 'Hace 1 día' : 'Hace ' + days + ' días';
 }
 
+function SetupCoveragePreview({ coverage }: { readonly coverage: SetupCoverage }) {
+  const latest = coverage.transactions.newestObservedDate;
+  const unconverted = coverage.transactions.unconvertedCount;
+  return (
+    <>
+      <div className="settings-metrics">
+        <div><span>Cuentas incluidas</span><strong>{coverage.accounts.includedCount} de {coverage.accounts.openCount} abiertas</strong></div>
+        <div><span>Movimientos encontrados</span><strong>{coverage.transactions.observedCount}</strong></div>
+        <div><span>Último movimiento encontrado</span><strong>{displayDate(latest)}</strong></div>
+      </div>
+      {unconverted > 0 ? <p className="setup-note">
+        <strong>Movimientos sin conversión: {unconverted}.</strong> No se incluyen en los importes del resumen.
+      </p> : null}
+      <p className="setup-note">Estos datos son los que devuelve Actual Budget. No podemos saber si faltan movimientos o extractos en este periodo.</p>
+      <details className="setup-details setup-coverage-details">
+        <summary>Ver detalle de los datos</summary>
+        <div className="settings-metrics">
+          <div><span>Cuentas cerradas</span><strong>{coverage.accounts.closedCount}</strong></div>
+          <div><span>Movimientos sin categoría</span><strong>{coverage.transactions.uncategorizedCount}</strong></div>
+          <div><span>Cuentas sin divisa conocida</span><strong>{coverage.accounts.unknownCurrencyCount}</strong></div>
+          <div><span>Movimientos sin divisa conocida</span><strong>{coverage.transactions.unknownCurrencyCount}</strong></div>
+          <div><span>Traspasos excluidos de los totales</span><strong>{coverage.transactions.excludedTransferCount}</strong></div>
+          <div><span>Movimiento observado más antiguo</span><strong>{displayDate(coverage.transactions.oldestObservedDate)}</strong></div>
+          <div><span>Antigüedad del último movimiento</span><strong>{displayAge(latest)}</strong></div>
+          <div><span>Cuentas abiertas excluidas</span><strong>{coverage.accounts.excludedOpenCount}</strong></div>
+          <div><span>Estado del periodo</span><strong>{coverage.period.temporalStatus === 'open' ? 'En curso' : 'Finalizado'}</strong></div>
+          {unconverted === 0 ? <div><span>Movimientos sin conversión</span><strong>{unconverted}</strong></div> : null}
+        </div>
+      </details>
+    </>
+  );
+}
+
 export function CoverageSetupStep({
   historyMonths, onChange, coverage, loading, error, onRetry, headingRef,
 }: {
@@ -140,7 +173,6 @@ export function CoverageSetupStep({
   readonly onRetry: () => void;
   readonly headingRef: RefObject<HTMLHeadingElement | null>;
 }) {
-  const latest = coverage?.transactions.newestObservedDate ?? null;
   return (
     <article className="panel settings-panel">
       <h2 ref={headingRef} tabIndex={-1}>Define el periodo que quieres analizar</h2>
@@ -155,27 +187,7 @@ export function CoverageSetupStep({
         <p className="setting-hint">Puedes volver a consultar el mismo periodo o guardar la configuración y revisar los datos más adelante.</p>
         <button className="button secondary" type="button" onClick={() => { headingRef.current?.focus(); onRetry(); }}>Reintentar cobertura</button>
       </> : null}
-      {coverage ? (
-        <>
-          <div className="settings-metrics">
-            <div><span>Cuentas incluidas</span><strong>{coverage.accounts.includedCount} de {coverage.accounts.openCount} abiertas</strong></div>
-            <div><span>Cuentas cerradas</span><strong>{coverage.accounts.closedCount}</strong></div>
-            <div><span>Movimientos observados</span><strong>{coverage.transactions.observedCount}</strong></div>
-            <div><span>Movimientos sin categoría</span><strong>{coverage.transactions.uncategorizedCount}</strong></div>
-            <div><span>Cuentas sin divisa conocida</span><strong>{coverage.accounts.unknownCurrencyCount}</strong></div>
-            <div><span>Movimientos sin divisa conocida</span><strong>{coverage.transactions.unknownCurrencyCount}</strong></div>
-            <div><span>Movimientos sin conversión</span><strong>{coverage.transactions.unconvertedCount}</strong></div>
-            <div><span>Traspasos excluidos de los totales</span><strong>{coverage.transactions.excludedTransferCount}</strong></div>
-            <div><span>Movimiento observado más antiguo</span><strong>{displayDate(coverage.transactions.oldestObservedDate)}</strong></div>
-            <div><span>Movimiento observado más reciente</span><strong>{displayDate(latest)}</strong></div>
-            <div><span>Antigüedad del último movimiento</span><strong>{displayAge(latest)}</strong></div>
-            <div><span>Cuentas abiertas excluidas</span><strong>{coverage.accounts.excludedOpenCount}</strong></div>
-            <div><span>Estado del periodo</span><strong>{coverage.period.temporalStatus === 'open' ? 'En curso' : 'Finalizado'}</strong></div>
-            <div><span>Cobertura histórica</span><strong>No verificada</strong></div>
-          </div>
-          <p className="setting-hint">Estas cifras describen los movimientos que Actual devuelve en el periodo y ámbito elegidos. Las fechas mínima y máxima no prueban que todos los días o extractos intermedios estén presentes; el periodo se considera de cobertura no verificada.</p>
-        </>
-      ) : !loading && !error ? <p className="setting-hint">Aún no hay métricas de cobertura disponibles.</p> : null}
+      {coverage ? <SetupCoveragePreview coverage={coverage} /> : !loading && !error ? <p className="setting-hint">Aún no hay métricas de cobertura disponibles.</p> : null}
     </article>
   );
 }

@@ -13,6 +13,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ### Añadido
 - En Informes puedes desplegar una categoría del gráfico para ver cuántos movimientos incluye, sin abrir la tabla completa.
+- En el último paso de la personalización inicial, las cuentas incluidas y los movimientos encontrados aparecen primero; el resto de los datos se puede consultar aparte.
 - La proyección de saldo muestra, si están disponibles, los primeros cobros y pagos del cálculo sin mezclarlos con simulaciones.
 - Al terminar la configuración inicial, Resumen orienta hacia el siguiente paso sin abrir un recorrido obligatorio.
 - El historial de Revisión permite preparar una semana o un mes sin volver a elegir la fecha. Solo se recalcula al confirmarlo, con los datos y las cuentas incluidos en ese momento.
