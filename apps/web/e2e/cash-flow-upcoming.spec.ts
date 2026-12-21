@@ -161,8 +161,8 @@ test('withholds the quick view for an old calculation or possible duplicate paym
   await expect(quickView).toHaveCount(0);
 });
 
-for (const delayed of [false, true]) {
-  test('does not expose quick events from the previous account scope: ' + (delayed ? 'late response' : 'settled response'), async ({ page, request }) => {
+for (const stage of ['settled', 'late base', 'late scenario'] as const) {
+  test('does not show results from the previous account scope: ' + stage, async ({ page, request }) => {
     await request.post(fixture + '/__test__/reset');
     await request.put(fixture + '/api/v1/preferences/accounts', { data: { mode: 'selected', accountIds: [accountA] } });
     await page.clock.setFixedTime(new Date('2026-11-01T12:00:00Z'));
@@ -170,12 +170,17 @@ for (const delayed of [false, true]) {
     const waiting = Promise.withResolvers<void>();
     const release = Promise.withResolvers<void>();
     let projections = 0;
+    const delayed = stage !== 'settled';
     await page.route('**/api/v1/cash-flow/project', async (route) => {
       const preferences = await (await request.get(fixture + '/api/v1/preferences/accounts')).json();
       const scope = { mode: preferences.data.mode, accountIds: preferences.data.activeAccountIds, label: 'Cuentas seleccionadas: Mismo nombre' };
-      const example = exampleResponse(false, false, scope);
-      if (scope.accountIds.includes(accountB)) example.data.manualEvents = example.data.manualEvents.map((event) =>
-        event.id === 'rent' ? { ...event, label: 'Alquiler de la segunda cuenta' } : event);
+      const input = route.request().postDataJSON();
+      const example = exampleResponse(Boolean(input.scenario), false, scope);
+      if (scope.accountIds.includes(accountB)) {
+        example.data.projection.endingBalanceMinor = 450000;
+        example.data.manualEvents = example.data.manualEvents.map((event) =>
+          event.id === 'rent' ? { ...event, label: 'Alquiler de la segunda cuenta' } : event);
+      }
       if (++projections === 2 && delayed) {
         waiting.resolve();
         await release.promise;
@@ -191,9 +196,15 @@ for (const delayed of [false, true]) {
       await calculate.press('Enter');
       await quickView.getByText('Próximos cobros y pagos').press('Enter');
       await expect(quickView).toContainText('Alquiler anotado');
-
+      const final = panel.locator('.stat-card').filter({ hasText: 'Saldo final proyectado' });
+      await expect(final).toContainText(/3[.\s]?000,00\s*€/u);
+      const simulate = panel.getByRole('button', { name: 'Simular sin guardar' });
+      const amount = panel.getByLabel('Importe (EUR)', { exact: true });
+      await panel.getByLabel('Fecha', { exact: true }).fill('2026-11-08');
+      await amount.fill('12,50');
       if (delayed) {
-        await calculate.press('Enter');
+        if (stage === 'late scenario') await simulate.press('Enter');
+        else await calculate.press('Enter');
         await waiting.promise;
       }
       const accounts = page.getByRole('region', { name: 'Cuentas incluidas' });
@@ -201,14 +212,25 @@ for (const delayed of [false, true]) {
       await accounts.getByRole('checkbox', { name: 'Cuenta sintética secundaria', exact: true }).check();
       await accounts.getByRole('button', { name: 'Guardar ámbito' }).press('Enter');
       await expect(accounts.getByRole('status')).toContainText('Ámbito de análisis guardado localmente.');
+      const guidance = panel.getByText('Las cuentas o sus datos han cambiado.', { exact: false });
+      await expect(guidance).toBeVisible();
       await expect(quickView).toHaveCount(0);
+      await expect(final).toHaveCount(0);
+      await expect(simulate).toHaveCount(0);
+      await expect(panel.getByRole('heading', { name: 'Detalle de eventos que alimentan la proyección' })).toHaveCount(0);
 
       release.resolve();
       await expect(calculate).toBeEnabled();
-      await expect(panel.locator('.cash-flow-result-header')).toContainText('Cuentas seleccionadas: Mismo nombre');
-      await expect(quickView).toHaveCount(0);
+      await expect(guidance).toBeVisible();
+      await expect(panel.locator('.cash-flow-result-header')).toHaveCount(0);
+      await expect(simulate).toHaveCount(0);
+      expect(projections).toBe(delayed ? 2 : 1);
 
       await calculate.press('Enter');
+      await expect(final).toContainText(/4[.\s]?500,00\s*€/u);
+      await expect(guidance).toHaveCount(0);
+      await expect(amount).toHaveValue('12,50');
+      await expect(simulate).toBeEnabled();
       await expect(panel.locator('.cash-flow-result-header')).toContainText('Cuentas seleccionadas: Mismo nombre');
       await quickView.getByText('Próximos cobros y pagos').press('Enter');
       await expect(quickView).toContainText('Alquiler de la segunda cuenta');
@@ -219,3 +241,92 @@ for (const delayed of [false, true]) {
     }
   });
 }
+
+test('cash-flow withholds amounts when the returned account identity cannot be verified', async ({ page, request }) => {
+  await request.post(fixture + '/__test__/reset');
+  await page.clock.setFixedTime(new Date('2026-11-01T12:00:00Z'));
+  let attempts = 0;
+  await page.route('**/api/v1/cash-flow/project', (route) => {
+    attempts += 1;
+    const response = exampleResponse(false);
+    if (attempts === 1) return route.fulfill({ json: { data: { ...response.data, accountScope: undefined } } });
+    if (attempts === 2) return route.fulfill({ json: { data: { ...response.data, accountScope: { mode: 'all', label: allScope.label } } } });
+    if (attempts === 3) response.data.accountScope = { ...allScope, accountIds: [accountB] };
+    if (attempts === 4) response.data.accountScope = { ...allScope, mode: 'selected' };
+    if (attempts === 5) response.data.accountScope = { ...allScope, accountIds: [...allScope.accountIds].reverse() };
+    return route.fulfill({ json: response });
+  });
+
+  await page.goto('/planning');
+  const panel = page.locator('#planning-cash-flow');
+  const calculate = panel.getByRole('button', { name: 'Calcular flujo de caja' });
+  for (const stage of [1, 2, 3, 4]) {
+    await calculate.press('Enter');
+    await expect(panel.getByRole('alert')).toContainText('No se pudo confirmar con qué cuentas se calculó la proyección.');
+    await expect(calculate).toBeEnabled();
+    await expect(panel.locator('.cash-flow-result-header')).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'Simular sin guardar' })).toHaveCount(0);
+    expect(attempts).toBe(stage);
+  }
+  await calculate.press('Enter');
+  await expect(panel.locator('.cash-flow-result-header')).toBeVisible();
+  expect(attempts).toBe(5);
+});
+
+
+for (const mode of ['all', 'selected'] as const) {
+  test('an explicitly empty ' + mode + ' scope keeps the unknown balance and no quick agenda', async ({ page, request }) => {
+    await request.post(fixture + '/__test__/reset');
+    await page.setViewportSize({ width: 320, height: 667 });
+    await page.clock.setFixedTime(new Date('2026-11-01T12:00:00Z'));
+    const label = mode === 'all' ? 'Todas las cuentas abiertas (0)' : 'Ninguna cuenta seleccionada';
+    const writes: string[] = [];
+    page.on('request', (entry) => {
+      const path = new URL(entry.url()).pathname;
+      if (path.startsWith('/api/') && entry.method() !== 'GET') writes.push(entry.method() + ' ' + path);
+    });
+    if (mode === 'selected') {
+      expect((await request.put(fixture + '/api/v1/preferences/accounts', { data: { mode, accountIds: [] } })).ok()).toBe(true);
+    } else {
+      await page.route('**/api/v1/accounts', (route) => route.fulfill({ json: { data: [] } }));
+      await page.route('**/api/v1/preferences/accounts', (route) =>
+        route.fulfill({ json: { data: { mode, accountIds: [], activeAccountIds: [], accountNames: [], label } } }));
+    }
+    await page.route('**/api/v1/cash-flow/project', (route) => {
+      const response = exampleResponse(false, false, { mode, accountIds: [], label });
+      return route.fulfill({ json: { data: {
+        ...response.data, openingBalanceMinor: null, actualEvents: [], manualEvents: [], confirmedRecurringEvents: [], recurringCandidateEvents: [],
+        projection: { ...response.data.projection, openingBalanceMinor: null, endingBalanceMinor: null, minimumProjectedBalanceMinor: null,
+          minimumBalanceDate: null, totalInflowMinor: 0, totalOutflowMinor: 0, netChangeMinor: 0, timeline: [],
+          warnings: ['El ámbito no contiene cuentas; selecciona cuentas antes de estimar saldo.'] },
+      } } });
+    });
+
+    await page.goto('/planning');
+    const panel = page.locator('#planning-cash-flow');
+    await panel.getByRole('button', { name: 'Calcular flujo de caja' }).press('Enter');
+    await expect(panel.locator('.cash-flow-result-header')).toContainText(label);
+    await expect(panel.locator('.stat-card').filter({ hasText: 'Saldo final proyectado' })).toContainText('Desconocido');
+    await expect(panel.getByText('El ámbito no contiene cuentas; selecciona cuentas antes de estimar saldo.')).toBeVisible();
+    await expect(panel.getByRole('alert')).toHaveCount(0);
+    await expect(panel.locator('.cash-flow-upcoming')).toHaveCount(0);
+    expect(writes).toEqual(['POST /api/v1/cash-flow/project']);
+  });
+}
+
+test('missing preference account IDs are not treated as an explicit empty scope', async ({ page, request }) => {
+  await request.post(fixture + '/__test__/reset');
+  await page.route('**/api/v1/preferences/accounts', (route) =>
+    route.fulfill({ json: { data: { mode: 'all', accountIds: [], label: 'Ámbito sin verificar' } } }));
+  const writes: string[] = [];
+  page.on('request', (entry) => {
+    const path = new URL(entry.url()).pathname;
+    if (path.startsWith('/api/') && entry.method() !== 'GET') writes.push(entry.method() + ' ' + path);
+  });
+  await page.goto('/planning');
+  const panel = page.locator('#planning-cash-flow');
+  await panel.getByRole('button', { name: 'Calcular flujo de caja' }).press('Enter');
+  await expect(panel.getByRole('alert')).toContainText('No se pudo confirmar con qué cuentas se calcularía la proyección.');
+  await expect(panel.locator('.cash-flow-result-header')).toHaveCount(0);
+  expect(writes).toEqual([]);
+});

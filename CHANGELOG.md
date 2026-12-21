@@ -102,6 +102,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- Planificación deja de mostrar el cálculo anterior al cambiar las cuentas y pide calcular de nuevo antes de simular.
 - Presupuestos conserva la asignación al reabrir la categoría y pide confirmación si se perdería al cambiar de categoría o mes.
 - La evidencia de Inteligencia distingue los umbrales de número de movimientos de los importes y muestra la divisa del hallazgo cuando corresponde.
 - Patrimonio ya no pide una valoración para elementos vinculados a una cuenta.

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { parseLedgerAmount } from './ledger-amount.js';
 import { FeedbackMessage } from './AsyncStates.js';
 import { CashFlowUpcoming, type CashFlowEvent } from './CashFlowUpcoming.js';
@@ -54,6 +54,16 @@ function isBaseProjection(body: ReturnType<typeof projectionBody>): boolean {
 }
 
 class RecurringCandidatesChanged extends Error {}
+class ProjectionCurrencyChanged extends Error {
+  constructor() {
+    super('La proyección llegó en una divisa distinta a la del formulario. Revisa la divisa en Configuración y vuelve a introducir los importes antes de calcular.');
+  }
+}
+class UnverifiedProjectionScope extends Error {
+  constructor() {
+    super('No se pudo confirmar con qué cuentas se calculó la proyección. Revisa las cuentas incluidas y vuelve a calcular.');
+  }
+}
 
 async function requestCashFlow(body: ReturnType<typeof projectionBody>, signal: AbortSignal) {
   const response = await fetch('/api/v1/cash-flow/project', {
@@ -94,6 +104,7 @@ export interface CashFlowAccountContext {
 interface CompactScope {
   readonly identity: string;
   readonly revision: number;
+  readonly hasAccounts: boolean;
 }
 
 interface CashFlowCalculation {
@@ -104,7 +115,7 @@ interface CashFlowCalculation {
 }
 
 function accountScopeIdentity(mode: unknown, ids: readonly string[] | undefined): string | null {
-  if ((mode !== 'all' && mode !== 'selected') || !Array.isArray(ids) || !ids.length ||
+  if ((mode !== 'all' && mode !== 'selected') || !Array.isArray(ids) ||
       ids.some((id) => typeof id !== 'string' || !id.trim()) || new Set(ids).size !== ids.length) return null;
   return JSON.stringify([mode, [...ids].sort()]);
 }
@@ -113,7 +124,7 @@ function savedCompactScope(context: CashFlowAccountContext): CompactScope | null
   const { scope } = context;
   if (!scope || scope.warning || context.saving || context.resetting) return null;
   const identity = accountScopeIdentity(scope.mode, scope.activeAccountIds);
-  return identity === null ? null : { identity, revision: context.revision };
+  return identity === null ? null : { identity, revision: context.revision, hasAccounts: Boolean(scope.activeAccountIds?.length) };
 }
 
 function resultMatchesHorizon(result: CashFlowResponse, horizonDays: number): boolean {
@@ -123,19 +134,26 @@ function resultMatchesHorizon(result: CashFlowResponse, horizonDays: number): bo
   return elapsed === (horizonDays - 1) * 86_400_000;
 }
 
-function scopeOfResult(result: CashFlowResponse, requested: CompactScope | null, horizonDays: number): CompactScope | null {
+function requireProjectionContext(result: CashFlowResponse, requested: CompactScope, currency: string): void {
+  if (result.currency !== currency) throw new ProjectionCurrencyChanged();
   const scope = result.accountScope;
-  return requested?.identity === accountScopeIdentity(scope?.mode, scope?.accountIds) &&
-    resultMatchesHorizon(result, horizonDays) ? requested : null;
+  if (requested.identity !== accountScopeIdentity(scope?.mode, scope?.accountIds)) throw new UnverifiedProjectionScope();
+}
+
+function matchesSavedScope(previous: CompactScope | null, current: CompactScope | null): boolean {
+  return previous !== null && current !== null && previous.identity === current.identity && previous.revision === current.revision;
+}
+
+function projectionScopeChanged(calculation: CashFlowCalculation | null, currentScope: CompactScope | null): boolean {
+  return calculation !== null && !matchesSavedScope(calculation.compactScope, currentScope);
 }
 
 function currentBaseProjection(calculation: CashFlowCalculation | null, busy: boolean, error: string,
   horizonDays: number, reserve: string, currentScope: CompactScope | null): CashFlowResponse | null {
   if (!calculation?.base || busy || error || calculation.horizonDays !== horizonDays ||
       reserveDiffers(reserve, calculation.result.projection.reserveMinor)) return null;
-  const previous = calculation.compactScope;
-  if (!previous || previous.identity !== currentScope?.identity || previous.revision !== currentScope.revision) return null;
-  return calculation.result;
+  return currentScope?.hasAccounts && matchesSavedScope(calculation.compactScope, currentScope) && resultMatchesHorizon(calculation.result, horizonDays)
+    ? calculation.result : null;
 }
 
 function CashFlowSnapshot({ result, failed, reserve, currentBase }: {
@@ -271,22 +289,52 @@ function CashFlowCurrencyPanel({ currency, compactScope }: { currency: string; c
   const [scenarioLabel, setScenarioLabel] = useState('Pago hipotético');
   const [selectedRecurringCandidateIds, setSelectedRecurringCandidateIds] = useState<readonly string[]>([]);
   const [calculation, setCalculation] = useState<CashFlowCalculation | null>(null);
-  const result = calculation?.result ?? null;
+  const [scopeRecalculation, setScopeRecalculation] = useState(false);
+  const scopeChanged = scopeRecalculation || projectionScopeChanged(calculation, compactScope);
+  const result = scopeChanged ? null : calculation?.result ?? null;
   const horizonChanged = calculation !== null && calculation.horizonDays !== horizonDays;
   const [projectedRecurringIds, setProjectedRecurringIds] = useState<readonly string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const activeRequest = useRef<AbortController | null>(null);
+  const latestScope = useRef(compactScope);
+  useLayoutEffect(() => { latestScope.current = compactScope; }, [compactScope]);
   useEffect(() => () => activeRequest.current?.abort(), []);
+
+  function reportCalculationError(cause: unknown): void {
+    if (cause instanceof ProjectionCurrencyChanged) {
+      setReserve(''); setScenarioAmount('');
+    }
+    if (cause instanceof ProjectionCurrencyChanged || cause instanceof UnverifiedProjectionScope) {
+      setCalculation(null);
+      setProjectedRecurringIds([]);
+    }
+    if (cause instanceof ProjectionCurrencyChanged || cause instanceof UnverifiedProjectionScope || cause instanceof RecurringCandidatesChanged) {
+      setSelectedRecurringCandidateIds([]);
+    }
+    setError(cause instanceof Error ? cause.message : 'No se pudo calcular el flujo de caja.');
+  }
 
   async function calculate(event?: FormEvent<HTMLFormElement>, includeScenario = false): Promise<void> {
     event?.preventDefault();
-    if (activeRequest.current || (includeScenario && horizonChanged)) return;
-    const candidateIds = horizonChanged ? [] : selectedRecurringCandidateIds;
+    if (activeRequest.current || (includeScenario && (horizonChanged || !result))) return;
+    const requestedScope = compactScope;
+    if (!requestedScope) {
+      setError('No se pudo confirmar con qué cuentas se calcularía la proyección. Revisa las cuentas incluidas y vuelve a calcular.');
+      return;
+    }
+    const refreshRecurring = horizonChanged || scopeChanged;
+    const candidateIds = refreshRecurring ? [] : selectedRecurringCandidateIds;
     const controller = new AbortController();
     activeRequest.current = controller;
     setBusy(true); setError(''); setNotice('');
+    const responseBelongsToCurrentScope = () => {
+      if (controller.signal.aborted) return false;
+      if (matchesSavedScope(requestedScope, latestScope.current)) return true;
+      setScopeRecalculation(true);
+      return false;
+    };
     try {
       if (includeScenario) assertScenarioDate(scenarioDate, result);
       const body = projectionBody({
@@ -294,26 +342,19 @@ function CashFlowCurrencyPanel({ currency, compactScope }: { currency: string; c
         scenario: includeScenario ? { date: scenarioDate, value: scenarioAmount, direction: scenarioDirection, label: scenarioLabel } : undefined,
       });
       const data = await requestCashFlow(body, controller.signal);
-      if (controller.signal.aborted) return;
-      if (data.currency !== currency) {
-        setCalculation(null);
-        setReserve(''); setScenarioAmount('');
-        setProjectedRecurringIds([]); setSelectedRecurringCandidateIds([]);
-        throw new Error('La proyección llegó en una divisa distinta a la del formulario. Revisa la divisa en Configuración y vuelve a introducir los importes antes de calcular.');
-      }
+      if (!responseBelongsToCurrentScope()) return;
+      requireProjectionContext(data, requestedScope, currency);
+      setScopeRecalculation(false);
       setCalculation({
-        result: data, horizonDays, base: isBaseProjection(body), compactScope: scopeOfResult(data, compactScope, body.horizonDays),
+        result: data, horizonDays, base: isBaseProjection(body), compactScope: requestedScope,
       });
       setProjectedRecurringIds(candidateIds);
-      if (horizonChanged) setSelectedRecurringCandidateIds([]);
+      if (refreshRecurring) setSelectedRecurringCandidateIds([]);
       setNotice(includeScenario || candidateIds.length > 0
         ? 'Simulación calculada con las hipótesis seleccionadas. No se ha guardado ni se ha modificado el presupuesto.'
         : 'Proyección actualizada con los datos locales disponibles.');
     } catch (cause) {
-      if (!controller.signal.aborted) {
-        if (cause instanceof RecurringCandidatesChanged) setSelectedRecurringCandidateIds([]);
-        setError(cause instanceof Error ? cause.message : 'No se pudo calcular el flujo de caja.');
-      }
+      if (responseBelongsToCurrentScope()) reportCalculationError(cause);
     } finally {
       if (activeRequest.current === controller) activeRequest.current = null;
       if (!controller.signal.aborted) setBusy(false);
@@ -331,7 +372,7 @@ function CashFlowCurrencyPanel({ currency, compactScope }: { currency: string; c
       <form className="cash-flow-controls" onSubmit={(event) => { void calculate(event); }}>
         <div className="form-grid">
           <label className="field-label">Horizonte
-            <select value={horizonDays} disabled={busy} aria-describedby={horizonChanged ? 'cash-flow-horizon-help' : undefined} onChange={(event) => {
+            <select value={horizonDays} disabled={busy} aria-describedby={horizonChanged && !scopeChanged ? 'cash-flow-horizon-help' : undefined} onChange={(event) => {
               setHorizonDays(Number(event.currentTarget.value) as 7 | 30 | 90);
               setNotice(''); setError('');
             }}>
@@ -344,11 +385,12 @@ function CashFlowCurrencyPanel({ currency, compactScope }: { currency: string; c
         </div>
         <button className="button primary" type="submit" disabled={busy}>{busy ? 'Calculando…' : 'Calcular flujo de caja'}</button>
       </form>
-      <div id="cash-flow-horizon-help" aria-live="polite" aria-atomic="true">{horizonChanged && (
+      <div id="cash-flow-horizon-help" aria-live="polite" aria-atomic="true">{horizonChanged && !scopeChanged && (
         <p className="section-footnote">Ves el cálculo anterior. Pulsa «Calcular flujo de caja» para actualizar las fechas y volver a elegir recurrencias si quieres incluirlas. Conservamos tu borrador del escenario.</p>
       )}</div>
+      {scopeChanged ? <p className="form-alert" role="status">Las cuentas o sus datos han cambiado. Vuelve a calcular el flujo de caja antes de simular.</p> : null}
       {error ? <FeedbackMessage tone="error">{error}</FeedbackMessage> : null}
-      {notice ? <FeedbackMessage tone="success">{notice}</FeedbackMessage> : null}
+      {notice && !scopeChanged ? <FeedbackMessage tone="success">{notice}</FeedbackMessage> : null}
       {result ? (
         <div className="forecast-result">
           <CashFlowSnapshot result={result} failed={Boolean(error)} reserve={reserve}
