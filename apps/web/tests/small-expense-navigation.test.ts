@@ -11,6 +11,7 @@ function createActions() {
     setCategoryFilter: vi.fn<StateSetter<string>>(),
     setSearchText: vi.fn<StateSetter<string>>(),
     setUncategorizedOnly: vi.fn<StateSetter<boolean>>(),
+    setFindingTransactionIds: vi.fn<StateSetter<readonly string[]>>(),
     setPage: vi.fn<StateSetter<number>>(),
     navigateTo: vi.fn<(href: string) => void>(),
   };
@@ -40,6 +41,30 @@ describe('dashboard navigation', () => {
     expect(actions.navigateTo).toHaveBeenCalledWith('/movements');
   });
 
+  it('opens the account card ledger without local filters from the previous movement list', () => {
+    const actions = createActions();
+
+    createDashboardNavigation(actions).openLedger('account-1');
+
+    expect(actions.setAccountFilter).toHaveBeenCalledWith('account-1');
+    expect(actions.setCategoryFilter).toHaveBeenCalledWith('all');
+    expect(actions.setSearchText).toHaveBeenCalledWith('');
+    expect(actions.setUncategorizedOnly).toHaveBeenCalledWith(false);
+    expect(actions.setFindingTransactionIds).toHaveBeenCalledWith([]);
+    expect(actions.setPage).toHaveBeenCalledWith(1);
+    expect(actions.navigateTo).toHaveBeenCalledWith('/movements');
+  });
+
+  it('clears only the finding and pagination when closing its filter', () => {
+    const actions = createActions();
+    createDashboardNavigation(actions).clearFinding();
+    expect(actions.setFindingTransactionIds).toHaveBeenCalledWith([]);
+    expect(actions.setPage).toHaveBeenCalledWith(1);
+    expect(actions.setAccountFilter).not.toHaveBeenCalled();
+    expect(actions.setSearchText).not.toHaveBeenCalled();
+    expect(actions.navigateTo).not.toHaveBeenCalled();
+  });
+
   it('applies account, category and beneficiary filters to a small expense group', () => {
     const actions = createActions();
 
@@ -51,6 +76,7 @@ describe('dashboard navigation', () => {
 
     expect(actions.setAccountFilter).toHaveBeenCalledWith('account-1');
     expect(actions.setCategoryFilter).toHaveBeenCalledWith('food');
+    expect(actions.setFindingTransactionIds).not.toHaveBeenCalled();
     expect(actions.setSearchText).toHaveBeenCalledWith('Cafe Norte');
     expect(actions.setUncategorizedOnly).toHaveBeenCalledWith(false);
     expect(actions.setPage).toHaveBeenCalledWith(1);

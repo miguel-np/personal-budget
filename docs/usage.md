@@ -39,7 +39,7 @@ Si un total no coincide con tus expectativas, comprueba primero:
 
 ### 2. Cuentas: elige el ámbito del análisis
 
-Abre **Cuentas** y comprueba qué cuentas están abiertas, cerradas o fuera de presupuesto. La preferencia de ámbito permite analizar todas las cuentas abiertas o una selección.
+Abre **Cuentas** y comprueba qué cuentas están abiertas, cerradas o fuera de presupuesto. La preferencia de ámbito permite analizar todas las cuentas abiertas o una selección. Si una cuenta está incluida, **Ver movimientos** abre su historial en el periodo elegido sin aplicar búsquedas ni filtros de categoría usados antes.
 
 Una selección vacía representa cero cuentas. Si una cuenta seleccionada deja de existir o se cierra, la aplicación puede pedirte que revises la selección en lugar de ampliar el ámbito silenciosamente.
 

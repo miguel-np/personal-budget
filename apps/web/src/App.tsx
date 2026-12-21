@@ -286,11 +286,9 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
     setSearchText, setUncategorizedOnly, setPage, setFindingTransactionIds, navigateTo,
   });
 
-
-  const { openAccountMovements, quickRegister } = createDashboardNavigation({
-    setAccountFilter, setCategoryFilter, setSearchText, setUncategorizedOnly, setPage, navigateTo,
-    setManualQuickRequest,
-  });
+  const { openAccountMovements, openLedger, quickRegister, clearFinding } = createDashboardNavigation({
+    setAccountFilter, setCategoryFilter, setSearchText, setUncategorizedOnly,
+    setPage, setManualQuickRequest, setFindingTransactionIds, navigateTo });
   const navigationItem = NAV_ITEMS.find((item) => item.href === route);
   const { title: headerTitle, subtitle: headerSubtitle } = pageHeader(route, navigationItem?.label);
   const period = useMemo(() => periodFor(mode, anchor, customStart, customEnd), [mode, anchor, customStart, customEnd]);
@@ -638,14 +636,14 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
                   accounts={accounts}
                   currency={currency}
                   activeAccountIds={accountScope?.activeAccountIds ?? accounts.filter((account) => !account.closed).map((account) => account.id)}
-                  onOpenMovements={openAccountMovements}
+                  onOpenMovements={openLedger}
                 />
               </Suspense>
             )}
 
             {showMovements && <MovementsView page={page} setPage={setPage} hasOpenAccounts={hasOpenAccounts}
               pending={movementsPending} error={dataError} hasFindingSelection={findingTransactionIds.length > 0}
-              onClearFinding={() => { setFindingTransactionIds([]); setPage(1); }}
+              onClearFinding={clearFinding}
               filters={{
                 accounts: movementAccounts, categories, searchText, accountFilter, categoryFilter, uncategorizedOnly,
                 setSearchText, setAccountFilter, setCategoryFilter, setUncategorizedOnly, setPage,
