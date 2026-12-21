@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { formatCivilDate, formatMoney as sharedFormatMoney } from './finance-format.js';
+import { formatCivilDate, formatMoney as money } from './finance-format.js';
 import { ANOMALY_KIND_DEFAULTS, AnomalySettings, type AnomalyKind } from './AnomalySettings.js';
+import { formatEvidence } from './intelligence-evidence-format.js';
 import { findingExplanationKey, useFindingExplanations } from './finding-explanations.js';
 import './intelligence-editorial.css';
 
@@ -111,47 +112,6 @@ const REVIEW_LABELS: Record<ReviewStatus, string> = {
 const MERCHANT_REVIEW_LABELS: Record<MerchantReviewStatus, string> = {
   recognized: 'Comercio reconocido', unknown: 'Comercio no reconocido', pending: 'Pendiente de confirmar',
 };
-const MONEY_KEYS = new Set([
-  'currentMinor', 'previousMinor', 'deltaMinor', 'budgetedMinor', 'spentMinor', 'overByMinor',
-  'repeatedTotalMinor', 'maximumChargeMinor',
-  'uncategorizedOutflowMinor', 'unclassifiedInflowMinor', 'amountMinor', 'meanAbsoluteAmountMinor',
-  'targetAmountMinor', 'projectedBalanceMinor', 'gapMinor', 'baselineMedianMinor', 'observedMinor',
-  'minimumAbsoluteChangeMinor', 'triggerThresholdMinor', 'medianAbsoluteDeviationMinor', 'potentiallyRepeatedAmountMinor',
-]);
-
-function money(value: number, currency: string): string {
-  return sharedFormatMoney(value, currency);
-}
-function valueText(key: string, value: number | string | boolean | null, currency: string): string {
-  if (value === null) return 'No disponible';
-  if (typeof value === 'boolean') return value ? 'Sí' : 'No';
-  if (typeof value === 'number') {
-    if (MONEY_KEYS.has(key) || key === 'impactMinor') return money(value, currency);
-    if (key.toLowerCase().includes('percent') || key === 'percentageChange' || key === 'percentUsed') {
-      return new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value) + ' %';
-    }
-    return new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);
-  }
-  return value;
-}
-function formatEvidence(value: string | number, label: string, currency: string): string {
-  if (typeof value === 'string') {
-    if (label.toLocaleLowerCase('es').includes('serie histórica')) {
-      try {
-        const series: unknown = JSON.parse(value);
-        if (Array.isArray(series)) return series.flatMap((point: unknown) => {
-          if (!point || typeof point !== 'object') return [];
-          const item = point as { date?: unknown; amountMinor?: unknown };
-          return typeof item.date === 'string' && typeof item.amountMinor === 'number' && Number.isFinite(item.amountMinor)
-            ? [item.date + ': ' + money(item.amountMinor, currency)] : [];
-        }).join(' · ');
-      } catch { return value; }
-    }
-    return value;
-  }
-  const key = /valor del periodo|variación absoluta|umbral de activación|importe|gasto|ingreso|presupuesto|saldo|exceso|brecha estimada|mediana de importes|mediana de referencia/i.test(label) ? 'impactMinor' : label.toLowerCase().includes('%') ? 'percentageChange' : 'count';
-  return valueText(key, value, currency);
-}
 function dateRange(period: { startDate: string; endDate: string }): string {
   return period.startDate === period.endDate
     ? formatCivilDate(period.startDate)
@@ -171,7 +131,7 @@ function FindingEvidenceDetails({ finding }: { finding: Finding }) {
         <dl>
           {finding.evidence.map((item, index) => (
             <div key={item.label + '-' + index}>
-              <dt>{item.label}</dt><dd>{formatEvidence(item.value, item.label, finding.currency)}</dd>
+              <dt>{item.label}</dt><dd>{formatEvidence(item.value, item.label, finding)}</dd>
               <small>{item.rule} · Fuente: {item.source}</small>
             </div>
           ))}
