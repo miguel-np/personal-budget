@@ -614,7 +614,7 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
             </div>
           )}
           <ReviewFinancialSummary payload={payload} />
-          <p className="section-footnote">Los movimientos sin categoría se muestran como agregado; el detalle se abre en Movimientos. Los traspasos internos se excluyen de ingresos y gastos. La revisión se puede regenerar sin IA y no cambia datos de Actual Budget.</p>
+          <p className="section-footnote">Los movimientos sin categoría se muestran como agregado; el detalle se abre en Movimientos. Los traspasos internos se excluyen de ingresos y gastos. Puedes repetir la revisión sin IA y sin modificar el presupuesto.</p>
         </>
       ) : null}
 

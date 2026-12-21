@@ -50,6 +50,11 @@ for (const [width, colorScheme] of [[320, 'dark'], [390, 'light']] as const) {
         await expect(link).toHaveCSS('outline-width', '3px');
         await expect(link).toHaveCSS('outline-offset', '-4px');
       }
+      await page.keyboard.press('Home');
+      await expect(links.first()).toBeFocused();
+      await page.keyboard.press('End');
+      await expect(links.last()).toBeFocused();
+      await expect(links.last()).toBeInViewport({ ratio: .99 });
       expect((await nav.boundingBox())!.height).toBe(originalHeight);
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       await page.keyboard.press('Enter');
@@ -65,7 +70,7 @@ for (const [width, colorScheme] of [[320, 'dark'], [390, 'light']] as const) {
       const toggle = page.getByRole('button', { name: 'Todas las secciones' });
       const open = page.getByRole('button', { name: 'Cerrar menú' });
       const links = nav.getByRole('link');
-      const brand = page.getByRole('link', { name: 'personal-budget, ir al resumen' });
+      const brand = page.getByRole('link', { name: 'Personal Budget, ir al resumen' });
       const selected = nav.getByRole('link', { name: 'Revisión financiera' });
       const before = await nav.evaluate(element => element.scrollLeft);
       const [brandArea, toggleArea] = await Promise.all([brand.boundingBox(), toggle.boundingBox()]);
@@ -115,8 +120,7 @@ for (const [width, colorScheme] of [[320, 'dark'], [390, 'light']] as const) {
       const toggle = page.getByRole('button', { name: 'Todas las secciones' });
       await toggle.press('Enter');
       const groups = [
-        ['Día a día', ['/', '/movements']],
-        ['Mi dinero', ['/accounts', '/patrimony']],
+        ['Mi dinero', ['/', '/movements', '/accounts', '/patrimony']],
         ['Planificar', ['/budgets', '/planning', '/goals']],
         ['Analizar', ['/reports', '/intelligence', '/review']],
         ['Herramientas', ['/assistant', '/settings']],
@@ -200,7 +204,9 @@ test('desktop keeps its external focus ring and all twelve links', async ({ page
   await page.goto('/review');
   const nav = page.getByRole('navigation', navigation);
   await expect(nav.getByRole('link')).toHaveCount(12);
-  await expect(nav.getByRole('group')).toHaveCount(5);
+  await expect(nav.locator('a svg')).toHaveCount(0);
+  await expect(page.locator('.sidebar-footer')).toHaveCount(0);
+  await expect(nav.getByRole('group')).toHaveCount(4);
   await expect(page.getByRole('button', { name: 'Todas las secciones' })).toHaveCount(0);
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');
@@ -209,6 +215,11 @@ test('desktop keeps its external focus ring and all twelve links', async ({ page
   await expect(first).toBeFocused();
   await expect(first).toHaveCSS('outline-offset', '3px');
   expect(await nav.evaluate(element => element.scrollWidth)).toBe(await nav.evaluate(element => element.clientWidth));
+  await page.keyboard.press('End');
+  await expect(nav.getByRole('link', { name: 'Configuración' })).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(first).toBeFocused();
+  await expect(page).toHaveURL(/\/review$/u);
 });
 
 
@@ -222,7 +233,7 @@ test('resize to desktop preserves a focused menu destination without stealing ou
   const goals = nav.getByRole('link', { name: 'Objetivos' });
   await goals.focus();
   await page.setViewportSize({ width: 1340, height: 900 });
-  await expect(nav.getByRole('group')).toHaveCount(5);
+  await expect(nav.getByRole('group')).toHaveCount(4);
   await expect(goals).toBeFocused();
   expect(await nav.getByRole('link').evaluateAll(links => links.map(link => link.getAttribute('href'))))
     .toEqual(['/', '/movements', '/accounts', '/patrimony', '/budgets', '/planning', '/goals', '/reports',
@@ -232,7 +243,7 @@ test('resize to desktop preserves a focused menu destination without stealing ou
   const title = page.getByRole('heading', { level: 1 });
   await title.focus();
   await page.setViewportSize({ width: 1340, height: 900 });
-  await expect(nav.getByRole('group')).toHaveCount(5);
+  await expect(nav.getByRole('group')).toHaveCount(4);
   await expect(title).toBeFocused();
   expect(blocked).toEqual([]);
 });

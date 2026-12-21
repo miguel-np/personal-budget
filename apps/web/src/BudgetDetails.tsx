@@ -41,7 +41,7 @@ export function BudgetMonthSummary({ totals, currency }: { totals: BudgetTotals;
                   {formatNullableMoney(toBudgetMinor, currency)}
                 </dd>
                 <dd className="budget-total-hint">{toBudgetMinor === null
-                  ? 'Actual Budget no ha indicado cuánto queda por asignar.'
+                  ? 'Falta el importe por asignar de este mes.'
                   : toBudgetMinor < 0 ? 'Las asignaciones superan el dinero disponible para repartir.'
                     : toBudgetMinor === 0 ? 'No queda dinero por repartir entre categorías.'
                       : 'Dinero que todavía puedes repartir entre categorías.'}</dd>

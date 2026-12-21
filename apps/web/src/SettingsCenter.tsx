@@ -270,7 +270,7 @@ function AppearanceSettings({ preferences, onSave, saving, blocked, saveError, s
   return (
     <article className="panel settings-panel" aria-labelledby="settings-appearance">
       <h3 id="settings-appearance" tabIndex={-1}>Apariencia y formato regional</h3>
-      <p className="setting-hint">El tema y el formato se aplican al guardar. No modifican los importes ni otros datos de Actual.</p>
+      <p className="setting-hint">El tema y el formato se aplican al guardar. Tus datos financieros se mantienen intactos.</p>
       <form onSubmit={(event) => { event.preventDefault(); if (dirty && !blocked && !saving) onSave(draft); }}>
         <fieldset className="settings-fields" disabled={saving || blocked}>
           <legend className="sr-only">Preferencias de interfaz</legend>
@@ -371,11 +371,7 @@ export function SettingsCenter(props: SettingsCenterProps) {
 
   return (
     <section className="content-section settings-center" aria-labelledby="settings-center-heading">
-      <div className="section-heading settings-editorial-heading">
-        <div><h2 id="settings-center-heading">Centro de configuración</h2>
-          <p className="page-subtitle">Ajusta la interfaz, el presupuesto y sus divisas. Consulta los permisos y las opciones de recuperación sin modificar tus movimientos.</p>
-        </div>
-      </div>
+      <h2 className="sr-only" id="settings-center-heading">Centro de configuración</h2>
       <SettingsNavigation />
       <div className="settings-grid">
         <div className="settings-top-controls">

@@ -52,7 +52,7 @@ export function AccountsPanel({ accounts, currency, activeAccountIds, onOpenMove
   return (
     <section className="content-section accounts-page" aria-labelledby="accounts-heading">
       <div className="section-heading">
-        <div><h2 id="accounts-heading">Cuentas y saldos</h2><p>Saldos actuales de Actual Budget, no dinero disponible para gastar.</p></div>
+        <div><h2 id="accounts-heading">Cuentas y saldos</h2><p>El saldo de una cuenta puede incluir dinero ya comprometido.</p></div>
         <span className="date-badge">Divisa de análisis: {currency}</span>
       </div>
 
@@ -73,12 +73,12 @@ export function AccountsPanel({ accounts, currency, activeAccountIds, onOpenMove
           {shown.map((account) => <AccountLedgerRow key={account.id} account={account} currency={currency} assessment={assessment}
             inScope={activeIds.has(account.id)} includeOffBudget={includeOffBudget} onOpenMovements={onOpenMovements} />)}
         </div> : <EmptyState title={accounts.length ? 'No hay cuentas con estos filtros' : 'No hay cuentas para mostrar'}
-          body={accounts.length ? 'Prueba otro nombre o cambia el filtro de cuentas.' : 'Actual Budget no ha devuelto cuentas para el presupuesto configurado.'}
+          body={accounts.length ? 'Prueba otro nombre o cambia el filtro de cuentas.' : 'No se encontraron cuentas en el presupuesto seleccionado.'}
           action={accounts.length ? <button className="button secondary" type="button" onClick={clear}>Limpiar filtros</button> : undefined} />}
       </section>
 
       <NetWorthSummary assessment={assessment} currency={currency} includeOffBudget={includeOffBudget} onChange={setIncludeOffBudget} />
-      <details className="accounts-help"><summary>¿Qué significa el saldo actual?</summary><p>Es el saldo informado por Actual Budget, no un saldo bancario garantizado ni el flujo del periodo. Si falta una conversión, se muestra la cifra en la moneda de la cuenta. No se estima un historial de saldos cuando faltan datos.</p></details>
+      <details className="accounts-help"><summary>¿Qué significa el saldo actual?</summary><p>Es el saldo registrado en el presupuesto. Puede diferir del saldo bancario y del flujo del periodo. Si falta una conversión, se muestra la cifra en la moneda de la cuenta. No se estima un historial de saldos cuando faltan datos.</p></details>
     </section>
   );
 }

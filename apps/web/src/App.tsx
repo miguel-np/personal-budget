@@ -548,11 +548,6 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
       <a className="skip-link" href="#main-content">Saltar al contenido principal</a>
       <aside className="sidebar" aria-label="Navegación principal">
         <SummaryNavigation key={route} route={route} navigate={navigate} />
-        <div className="sidebar-footer">
-          <span className={'connection-indicator ' + connection} aria-hidden="true" />
-          <span><strong>{connection === 'connected' ? 'Conexión local' : connection === 'checking' ? 'Comprobando' : connection === 'unconfigured' ? 'Sin presupuesto' : 'Sin conexión'}</strong>
-            <small>Envíos externos opcionales</small></span>
-        </div>
       </aside>
 
       <main id="main-content" className="main-content" tabIndex={-1}>
@@ -562,14 +557,14 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
             <p className="page-subtitle">{headerSubtitle}</p>
           </div>
           <div className="header-status" role="status"><span className={'status-dot ' + connection} />
-            {connection === 'connected' ? 'Actual Budget' : connection === 'checking' ? 'Conectando…' : connection === 'unconfigured' ? 'Configura tu presupuesto' : 'API no disponible'}
+            {connection === 'connected' ? 'Conexión local' : connection === 'checking' ? 'Conectando…' : connection === 'unconfigured' ? 'Configura tu presupuesto' : 'Sin conexión'}
           </div>
         </header>
 
         {route === '/movements' && movementNotice ? <p className="form-alert success movement-operation-notice" role="status">{movementNotice}</p> : null}
         {connection === 'checking' ? <LoadingState /> : null}
         {connection === 'unconfigured' ? <ErrorNotice title="Actual Budget aún no está conectado" message={bootError || 'Configura la conexión local con Actual Budget para consultar tus datos.'} /> : null}
-        {connection === 'error' ? <ErrorNotice title="No se puede cargar la aplicación" message={bootError || 'Comprueba el backend local y vuelve a intentarlo.'} onRetry={retryBoot} /> : null}
+        {connection === 'error' ? <ErrorNotice title="No se puede cargar la aplicación" message={bootError || 'Comprueba que el servicio local está en marcha y vuelve a intentarlo.'} onRetry={retryBoot} /> : null}
 
         {connection === 'connected' && bootLoaded ? (
           <>
@@ -636,7 +631,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
                     <MonthlyTrendPanel points={trendPoints} currency={currency} loading={trendLoading} error={trendError} />
                     <div className="section-footnote">Importes calculados con reglas deterministas en el backend. Los movimientos divididos se normalizan antes de agregarse; no se suman divisas distintas.</div>
                   </>
-                ) : <><h2 id="overview-heading">Balance del periodo</h2><EmptyState title="No hay resumen disponible" body="Selecciona un periodo válido o comprueba la conexión con Actual Budget." /></>}
+                ) : <><h2 id="overview-heading">Balance del periodo</h2><EmptyState title="No hay resumen disponible" body="Revisa las fechas del periodo y la conexión local." /></>}
               </section>
             )}
 

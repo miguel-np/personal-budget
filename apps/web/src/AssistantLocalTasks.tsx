@@ -109,7 +109,7 @@ function SpendingEvidence({ result, headingRef, onOpenSettings }: {
       {comparison.state === 'ready' && <AssistantSpendingSignals summary={current} />}
       <details>
         <summary>Cómo se hizo la comparación</summary>
-        <p>Compara el gasto neto registrado en Actual Budget. Los traspasos internos no cuentan como gasto y las devoluciones clasificadas lo reducen. Una categoría explica dónde cambió el gasto, no la causa del cambio. El listado por categoría puede incluir movimientos que no cuentan como gasto.</p>
+        <p>Compara el gasto neto registrado. Los traspasos internos no cuentan como gasto y las devoluciones clasificadas lo reducen. Una categoría explica dónde cambió el gasto, no la causa del cambio. El listado por categoría puede incluir movimientos que no cuentan como gasto.</p>
         <h5>Fechas con movimientos registrados</h5>
         <dl className="assistant-stats">
           {metrics.map(({ label, period }) => {

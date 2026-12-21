@@ -6,7 +6,7 @@ export function WealthBreakdown({ summary, format }: {
 }) {
   const debt = summary.external.liabilitiesMinor;
   const rows = [
-    { label: 'Actual Budget', amount: summary.actual.netWorthMinor, signed: summary.actual.netWorthMinor, detail: summary.actual.accountCount + ' cuentas consideradas' },
+    { label: 'Patrimonio en cuentas', amount: summary.actual.netWorthMinor, signed: summary.actual.netWorthMinor, detail: summary.actual.accountCount + ' cuentas consideradas' },
     { label: 'Activos externos', amount: summary.external.assetsMinor, signed: summary.external.assetsMinor, detail: 'Valoraciones recientes convertibles' },
     { label: 'Pasivos externos', amount: debt, signed: debt === null ? null : -Math.abs(debt), detail: 'Deudas y obligaciones manuales' },
   ];

@@ -175,7 +175,7 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
         setNotice('');
         setError('');
       }} />
-      {loading ? <LoadingState message="Consultando el presupuesto de Actual Budget…" compact /> : null}
+      {loading ? <LoadingState message="Cargando el presupuesto…" compact /> : null}
       {error ? <FeedbackMessage tone="error" title="No se ha podido consultar el presupuesto"
         action={<button className="button secondary" type="button" onClick={() => setReloadKey((value) => value + 1)}>Reintentar</button>}>{error}</FeedbackMessage> : null}
       {notice ? <FeedbackMessage tone="success">{notice}</FeedbackMessage> : null}
@@ -196,15 +196,15 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
               allocationError={allocationError} inputRef={allocationInput} onChange={setAllocation} onSave={() => { void saveAllocation(editingCategory); }} onCancel={closeEditor} /> : null}
             {shown.length > 0 ? <BudgetLedger categories={shown} currency={currency} busy={saving || loading || Boolean(error) || showingLastRead} onEdit={edit} /> : (
               <EmptyState title={expenseCategories.length ? 'No hay categorías con estos filtros' : 'No hay categorías de gasto en este mes'}
-                body={expenseCategories.length ? 'Prueba otro nombre o desactiva el filtro de saldo negativo.' : 'Comprueba que el mes contiene categorías de gasto visibles en Actual Budget.'}
+                body={expenseCategories.length ? 'Prueba otro nombre o desactiva el filtro de saldo negativo.' : 'Comprueba si hay categorías de gasto visibles este mes.'}
                 action={expenseCategories.length ? <button className="button secondary" type="button" onClick={() => { setSearch(''); setOverOnly(false); searchInput.current?.focus(); }}>Limpiar filtros</button> : undefined} />
             )}
           </div>
           <div className="panel budget-explainer">
             <p>Los cambios confirmados se guardan en Actual Budget.</p>
             <details><summary>Cómo interpretar los importes</summary>
-              <p>«Disponible» es el saldo de la categoría que informa Actual y puede incluir arrastres. «Asignado menos gastado» compara los dos importes de este mes; no es el saldo de tus cuentas.</p>
-              <p>Si Actual no distingue entre una asignación omitida y un cero explícito, se muestra como desconocida en lugar de deducir un importe.</p>
+              <p>«Disponible» es el saldo de la categoría y puede incluir arrastres. «Asignado menos gastado» compara los dos importes de este mes; no es el saldo de tus cuentas.</p>
+              <p>Si los datos no permiten distinguir entre un cero y una asignación omitida, verás «Desconocido».</p>
               {displayedBudget.notes.map((note) => <p key={note}>{note}</p>)}
             </details>
           </div>
