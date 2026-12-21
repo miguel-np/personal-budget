@@ -45,29 +45,37 @@ test('budget filters and contextual help work by keyboard at a narrow width', as
 });
 
 test('a rejected allocation keeps the draft, the category and its period visible', async ({ page, request }) => {
-  let writes = 0;
+  const writes: unknown[] = [];
   await page.route(/\/api\/v1\/budgets\/[^/]+\/[^/]+$/, async (route) => {
-    if (route.request().method() !== 'PUT' || ++writes !== 1) return route.fallback();
+    if (route.request().method() !== 'PUT') return route.fallback();
+    writes.push(route.request().postDataJSON());
+    if (writes.length !== 1) return route.fallback();
     return route.fulfill({ status: 503, json: { error: { message: 'Actual Budget no está disponible.' } } });
   });
   await page.goto('/budgets');
   await page.getByRole('button', { name: /Editar asignación de Alimentación/ }).click();
   const editor = page.getByRole('form', { name: /Editar asignación de Alimentación/ });
   const field = editor.getByLabel('Nueva asignación para Alimentación sintética');
-  await field.fill('-3');
-  await field.press('Enter');
-  await expect(editor.getByRole('alert')).toContainText('Introduce una asignación');
-  expect(writes).toBe(0);
-  await field.fill('600,00');
+  await expect(field).toHaveAccessibleDescription(/1234,56/u);
+  for (const invalid of ['', '-3', '1..2,00', '1,2.50', '1 2', '1€2', '1e2', '0x10', '1,234', '1000000000000,01']) {
+    await field.fill(invalid);
+    await editor.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await expect(editor.getByRole('alert')).toContainText('escribe los miles sin separar (por ejemplo, 1000 o 1234,56)');
+    await expect(field).toHaveValue(invalid);
+    await expect(field).toBeFocused();
+    expect(writes).toEqual([]);
+  }
+  await field.fill('1.234,56');
   await field.press('Enter');
   await expect(editor.getByRole('alert')).toContainText('Actual Budget no está disponible');
-  await expect(field).toHaveValue('600,00');
+  await expect(field).toHaveValue('1.234,56');
   await expect(editor.getByText('El importe se guardará en Actual Budget para el mes ' + await page.getByLabel('Mes del presupuesto').inputValue() + '.')).toBeVisible();
   await expect(page.getByRole('rowheader', { name: /Alimentación sintética/ })).toBeVisible();
   expect((await (await request.get(fixture + '/__test__/state')).json()).budgetedMinor).toBe(50_000);
   await field.press('Enter');
   await expect(page.getByText('Asignación actualizada en Actual Budget.')).toBeVisible();
-  expect((await (await request.get(fixture + '/__test__/state')).json()).budgetedMinor).toBe(60_000);
+  expect((await (await request.get(fixture + '/__test__/state')).json()).budgetedMinor).toBe(123_456);
+  expect(writes).toEqual([{ amountMinor: 123_456 }, { amountMinor: 123_456 }]);
 });
 
 test('a saved allocation keeps the previous figures labeled until the monthly retry succeeds', async ({ page }) => {

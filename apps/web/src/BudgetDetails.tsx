@@ -68,7 +68,8 @@ export function BudgetAllocationEditor({ editingCategory, month, allocation, sav
             }}>
               <h4 id="budget-edit-title">Editar asignación de {editingCategory.categoryName}</h4>
               <p id="budget-edit-hint">El importe se guardará en Actual Budget para el mes {month}.</p>
-              <label className="field-label">Nueva asignación para {editingCategory.categoryName}<input ref={inputRef} type="text" inputMode="decimal" value={allocation} onChange={(event) => onChange(event.currentTarget.value)} disabled={saving} autoComplete="off" aria-describedby="budget-edit-hint" /></label>
+              <p id="budget-allocation-format" className="budget-total-hint">Escribe el importe sin símbolo de moneda, con hasta dos decimales. Por ejemplo: 1234,56.</p>
+              <label className="field-label">Nueva asignación para {editingCategory.categoryName}<input ref={inputRef} type="text" inputMode="decimal" value={allocation} onChange={(event) => onChange(event.currentTarget.value)} disabled={saving} autoComplete="off" aria-describedby="budget-edit-hint budget-allocation-format" /></label>
               {allocationError ? <FeedbackMessage tone="error">{allocationError}</FeedbackMessage> : null}
               <div className="button-row"><button className="button primary" type="submit" disabled={saving}>{saving ? 'Guardando…' : 'Guardar'}</button><button className="button secondary" type="button" disabled={saving} onClick={onCancel}>Cancelar</button></div>
             </form>
