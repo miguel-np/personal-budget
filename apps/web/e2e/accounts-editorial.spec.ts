@@ -95,3 +95,67 @@ test('an excluded open account links to scope without selecting or saving it on 
   await expect(page.getByText('Supermercado sintético')).toHaveCount(0);
   expect(writes).toEqual(['PUT /api/v1/preferences/accounts']);
 });
+
+for (const previousFilter of ['category', 'uncategorized'] as const) {
+  test('account access starts with only its own list filter after ' + previousFilter, async ({ page, request }) => {
+    const reset = await request.post(fixture + '/__test__/reset');
+    await page.clock.setFixedTime(new Date((await reset.json() as { fixtureTime: string }).fixtureTime));
+    await page.setViewportSize({ width: 320, height: 900 });
+    const queries: URLSearchParams[] = [];
+    const writes: string[] = [];
+    page.on('request', (entry) => {
+      const url = new URL(entry.url());
+      if (url.pathname === '/api/v1/transactions') queries.push(url.searchParams);
+      if (url.pathname.startsWith('/api/') && entry.method() !== 'GET') writes.push(entry.method());
+    });
+    const linkedFilter = previousFilter === 'category' ? '?categoryId=synthetic-food' : '';
+    await page.goto('/movements' + linkedFilter);
+    const panel = page.getByRole('region', { name: 'Transacciones' });
+    const search = panel.getByRole('searchbox', { name: 'Buscar' });
+    const more = panel.locator('.movement-filter-details > summary');
+    const filters = panel.getByRole('group', { name: 'Filtros de esta lista' });
+    const category = filters.getByRole('combobox', { name: 'Categoría', exact: true });
+    const uncategorized = filters.getByRole('checkbox', { name: 'Sin categoría' });
+    await page.locator('.summary-period-disclosure > summary').press('Enter');
+    await page.getByRole('button', { name: 'Año', exact: true }).press('Enter');
+    await panel.getByRole('button', { name: 'Importe', exact: true }).press('Enter');
+    await expect.poll(() => queries.at(-1)?.get('sortBy')).toBe('amount');
+    await more.press('Enter');
+    if (previousFilter === 'category') await expect(category).toHaveValue('synthetic-food');
+    else await uncategorized.check();
+    await search.fill('concepto inexistente');
+    await expect.poll(() => queries.at(-1)?.get('search')).toBe('concepto inexistente');
+    const previous = queries.at(-1)!;
+    expect(previous.get('startDate')).toMatch(/-01-01$/u);
+    expect(previous.get('endDate')).toMatch(/-12-31$/u);
+    expect(previous.get(previousFilter === 'category' ? 'categoryId' : 'uncategorized')).toBe(previousFilter === 'category' ? 'synthetic-food' : 'true');
+
+    const accounts = page.getByRole('link', { name: 'Cuentas', exact: true });
+    const movements = page.getByRole('link', { name: 'Movimientos', exact: true });
+    await accounts.press('Enter');
+    await movements.press('Enter');
+    await expect(search).toHaveValue('concepto inexistente');
+
+    await accounts.press('Enter');
+    const account = page.getByRole('article', { name: 'Cuenta sintética', exact: true });
+    await account.getByRole('button', { name: 'Ver movimientos de Cuenta sintética', exact: true }).press('Enter');
+    await expect(page).toHaveURL('/movements');
+    await expect(search).toHaveValue('');
+    await expect(more).toContainText('1 activo');
+    await expect(panel.getByRole('table', { name: 'Movimientos de la página actual' })).toBeVisible();
+    const selected = queries.at(-1)!;
+    expect(selected.get('accountId')).toBe('synthetic-account-1');
+    for (const key of ['startDate', 'endDate', 'sortBy', 'order']) expect(selected.get(key)).toBe(previous.get(key));
+    for (const key of ['categoryId', 'uncategorized', 'search', 'transactionId']) expect(selected.has(key)).toBe(false);
+    expect(selected.get('offset')).toBe('0');
+    await page.goBack();
+    await expect(page.getByRole('article', { name: 'Cuenta sintética', exact: true })).toBeVisible();
+    await page.goForward();
+    await expect(search).toHaveValue('');
+    await expect(panel.getByRole('table', { name: 'Movimientos de la página actual' })).toBeVisible();
+    await expect(panel.locator('th[aria-sort]').filter({ hasText: 'Importe' })).toBeVisible();
+    const state = (await (await request.get(fixture + '/__test__/state')).json());
+    expect(state.accountScope).toEqual({ mode: 'all', accountIds: [] });
+    expect(writes).toEqual([]);
+  });
+}

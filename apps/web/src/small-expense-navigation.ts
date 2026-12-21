@@ -18,6 +18,7 @@ interface DashboardNavigationActions {
   readonly setCategoryFilter: StateSetter<string>;
   readonly setSearchText: StateSetter<string>;
   readonly setUncategorizedOnly: StateSetter<boolean>;
+  readonly setFindingTransactionIds: StateSetter<readonly string[]>;
   readonly setPage: StateSetter<number>;
   readonly navigateTo: (href: string) => void;
   readonly setManualQuickRequest: StateSetter<QuickRegisterRequest | null>;
@@ -25,6 +26,8 @@ interface DashboardNavigationActions {
 
 export function createDashboardNavigation(actions: DashboardNavigationActions): {
   readonly openAccountMovements: (target: string | SmallExpenseNavigationGroup) => void;
+  readonly openLedger: (accountId: string) => void;
+  readonly clearFinding: () => void;
   readonly quickRegister: (kind: QuickRegisterKind) => void;
 } {
   return {
@@ -43,6 +46,19 @@ export function createDashboardNavigation(actions: DashboardNavigationActions): 
       }
       actions.setPage(1);
       actions.navigateTo('/movements');
+    },
+    openLedger: (accountId) => {
+      actions.setAccountFilter(accountId);
+      actions.setCategoryFilter('all');
+      actions.setSearchText('');
+      actions.setUncategorizedOnly(false);
+      actions.setFindingTransactionIds([]);
+      actions.setPage(1);
+      actions.navigateTo('/movements');
+    },
+    clearFinding: () => {
+      actions.setFindingTransactionIds([]);
+      actions.setPage(1);
     },
     quickRegister: (kind) => {
       actions.setManualQuickRequest((previous) => ({ key: (previous?.key ?? 0) + 1, kind }));
