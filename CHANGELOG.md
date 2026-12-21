@@ -12,6 +12,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Fastify 5.12.10 incorpora el [parche preventivo de seguridad](https://github.com/fastify/fastify/security/advisories/GHSA-7qrp-hgc9-5878), sin habilitar HTTP/2.
 
 ### Añadido
+- En Informes puedes desplegar una categoría del gráfico para ver cuántos movimientos incluye, sin abrir la tabla completa.
 - La proyección de saldo muestra, si están disponibles, los primeros cobros y pagos del cálculo sin mezclarlos con simulaciones.
 - Al terminar la configuración inicial, Resumen orienta hacia el siguiente paso sin abrir un recorrido obligatorio.
 - El historial de Revisión permite preparar una semana o un mes sin volver a elegir la fecha. Solo se recalcula al confirmarlo, con los datos y las cuentas incluidos en ese momento.

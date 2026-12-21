@@ -92,3 +92,22 @@
 
 .report-comparison-rows .comparison-row { align-items: start; }
 .report-comparison-rows .comparison-row dt { padding-block-start: .15rem; }
+
+.reports-page .report-category-detail { min-width: 0; }
+.reports-page .report-category-detail summary {
+  width: auto; margin-inline-start: 1rem; padding: .25rem .4rem;
+  list-style-position: outside; color: var(--report-ink); border-radius: var(--radius-md);
+}
+.reports-page .report-category-detail summary:focus-visible { outline: 3px solid currentColor; outline-offset: 2px; }
+.reports-page .report-category-detail .category-bar-label {
+  display: inline-flex; width: 100%; vertical-align: middle;
+  color: inherit; gap: .5rem; font-size: .875rem;
+}
+.reports-page .report-category-detail .category-bar-label span { overflow: visible; overflow-wrap: anywhere; }
+.reports-page .report-category-detail .category-bar-label strong { color: inherit; font-size: inherit; white-space: normal; overflow-wrap: anywhere; }
+.reports-page .report-category-detail p { color: var(--report-muted); margin: 0 .4rem .3rem; }
+.reports-page .report-distribution .category-bar-row { gap: .2rem; }
+.reports-page .report-distribution .category-bars { gap: .65rem; }
+.reports-page .report-distribution .bar-track { background: var(--report-tint); }
+.reports-page .report-distribution .bar-track span { background: #68b7a4; }
+:root[data-theme="light"] .reports-page .report-distribution .bar-track span { background: #277466; }
