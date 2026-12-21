@@ -102,6 +102,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- Cuentas sigue mostrando saldos si falla el informe del periodo y no muestra saldos anteriores si falla su propia consulta.
 - La configuración ofrece reintentar si falla la comprobación de conexión, sin saltarse la bienvenida ni perder la ruta de configuración inicial.
 - Planificación deja de mostrar el cálculo anterior al cambiar las cuentas y pide calcular de nuevo antes de simular.
 - Presupuestos conserva la asignación al reabrir la categoría y pide confirmación si se perdería al cambiar de categoría o mes.

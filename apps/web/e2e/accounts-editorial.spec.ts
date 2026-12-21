@@ -159,3 +159,69 @@ for (const previousFilter of ['category', 'uncategorized'] as const) {
     expect(writes).toEqual([]);
   });
 }
+
+test('account balances stay usable if the independent period summary fails', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const failure = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === '/api/v1/reports/summary' && response.status() === 503);
+  await page.route('**/api/v1/reports/summary?*', (route) =>
+    route.fulfill({ status: 503, json: { error: { message: 'Informe no disponible.' } } }));
+  await page.goto('/accounts');
+  await failure;
+  const card = page.getByRole('article', { name: 'Cuenta sintética', exact: true });
+  await expect(card).toBeVisible();
+  await expect(card.getByText('Saldo actual', { exact: true })).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: 'Buscar cuentas' })).toBeVisible();
+  await expect(page.getByText('Informe no disponible.', { exact: true })).toHaveCount(0);
+  const transactions = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/v1/transactions');
+  await card.getByRole('button', { name: 'Ver movimientos de Cuenta sintética', exact: true }).press('Enter');
+  await expect(page).toHaveURL('/movements');
+  expect(new URL((await transactions).url()).searchParams.get('accountId')).toBe('synthetic-account-1');
+  await page.getByRole('link', { name: 'Informes', exact: true }).press('Enter');
+  await expect(page.getByRole('alert')).toContainText('Informe no disponible.');
+});
+
+test('account balances require a successful account read even if the period summary is available', async ({ page }) => {
+  await page.route('**/api/v1/accounts', (route) =>
+    route.fulfill({ status: 503, json: { error: { message: 'No se pudieron consultar las cuentas.' } } }));
+  await page.goto('/accounts');
+  await expect(page.getByRole('alert')).toContainText('No se pudieron consultar las cuentas.');
+  await expect(page.getByRole('button', { name: 'Reintentar' })).toBeVisible();
+  await expect(page.getByRole('searchbox', { name: 'Buscar cuentas' })).toHaveCount(0);
+  await expect(page.getByRole('article', { name: 'Cuenta sintética', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Cuentas incluidas' })).toHaveCount(0);
+  await page.unroute('**/api/v1/accounts');
+  await page.getByRole('button', { name: 'Reintentar' }).press('Enter');
+  await expect(page.getByRole('article', { name: 'Cuenta sintética', exact: true })).toBeVisible();
+});
+
+test('currency refresh hides previous balances and account controls until a valid read', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const held = Promise.withResolvers<void>();
+  let refreshed = false, writes = 0;
+  await page.route('**/api/v1/preferences/currency', (route) => {
+    if (route.request().method() === 'PUT') { writes++; refreshed = true; }
+    return route.continue();
+  });
+  await page.route('**/api/v1/accounts', async (route) => {
+    if (!refreshed) return route.continue();
+    await held.promise;
+    return route.fulfill({ status: 503, json: { error: { message: 'No se pudieron consultar las cuentas.' } } });
+  });
+  await page.goto('/settings');
+  const editor = page.locator('.currency-settings');
+  await editor.getByLabel('Divisa de análisis (código ISO de 3 letras)', { exact: true }).fill('GBP');
+  try {
+    await editor.getByRole('button', { name: 'Guardar preferencias', exact: true }).press('Enter');
+    await expect.poll(() => refreshed).toBe(true);
+    await page.getByRole('link', { name: 'Cuentas', exact: true }).press('Enter');
+    await expect(page.getByRole('heading', { name: 'Cuentas', exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole('searchbox', { name: 'Buscar cuentas' })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: 'Cuentas incluidas' })).toHaveCount(0);
+  } finally { held.resolve(); }
+  await expect(page.getByRole('alert')).toContainText('No se han podido actualizar las cuentas');
+  expect(writes).toBe(1);
+  await page.unroute('**/api/v1/accounts');
+  await page.getByRole('button', { name: 'Reintentar' }).press('Enter');
+  await expect(page.getByRole('article', { name: 'Cuenta sintética', exact: true })).toBeVisible();
+});
