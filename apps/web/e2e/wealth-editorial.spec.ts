@@ -222,3 +222,87 @@ test('native amounts keep their own scale in the latest valuation and keyboard h
   await expect(aggregate.locator('.signed-amount-bar')).toHaveCount(3);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test('a linked asset never asks for a valuation, but a separate asset still does', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const historical = { ...active, id: 'linked-archive', name: 'Valor vinculado archivado', status: 'archived',
+    actualAccountId: 'synthetic-account-2', includeInNetWorth: false,
+    valuations: [
+      { id: 'stale-1', currency: 'EUR', amountMinor: 1234, source: 'manual', valuedAt: '2026-10-10', createdAt: '2026-10-10T12:00:00Z' },
+      { id: 'newer-2', currency: 'EUR', amountMinor: 2345, source: 'manual', valuedAt: '2026-11-10', createdAt: '2026-11-10T12:00:00Z' },
+    ],
+  };
+  const inventory = [asset, second, archived, historical];
+  const saved: unknown[] = [];
+  const writes: string[] = [];
+  page.on('request', (entry) => {
+    const path = new URL(entry.url()).pathname;
+    if (path.startsWith('/api/') && entry.method() !== 'GET') writes.push(entry.method() + ' ' + path);
+  });
+  await page.route('**/api/v1/wealth/summary', (route) => route.fulfill({ json: { data: {
+    asOfDate: '2026-12-14', currency: 'EUR', status: 'available', netWorthMinor: 54200,
+    actual: { netWorthMinor: 54200, assetsMinor: 54200, liabilitiesMinor: 0, accountCount: 1 },
+    external: { netWorthMinor: 0, assetsMinor: 0, liabilitiesMinor: 0, itemCount: 0 },
+    liquidity: { cashLikeExternalMinor: 0 }, warnings: [],
+  } } }));
+  await page.route('**/api/v1/wealth', (route) => route.fulfill({ json: { data: {
+    version: 1, settings: { staleAfterDays: 180, includeOffBudgetAccounts: true },
+    assets: inventory, accountClassifications: [],
+  } } }));
+  await page.route('**/api/v1/wealth/assets', async (route) => {
+    const body = route.request().postDataJSON();
+    saved.push(body);
+    const created = { ...active, ...body, id: 'editorial-asset-' + saved.length };
+    inventory.push(created);
+    await route.fulfill({ json: { data: created } });
+  });
+
+  await page.goto('/patrimony');
+  const editor = page.locator('.panel').filter({
+    has: page.getByRole('heading', { name: 'Añadir activo o pasivo externo', exact: true }),
+  });
+  const name = editor.getByRole('textbox', { name: 'Nombre', exact: true });
+  const submit = editor.getByRole('button', { name: 'Guardar elemento' });
+  const account = editor.getByLabel('Cuenta que ya incluye este valor (opcional)');
+  const card = (name: string) => page.locator('.wealth-asset-card').filter({
+    has: page.getByRole('heading', { name, exact: true }),
+  });
+  const net = page.getByRole('article', { name: 'Patrimonio neto en EUR' }).locator('.wealth-net-worth');
+  await expect(net).toHaveText(/542,00\s*€/u);
+  await name.fill('Valor vinculado sintético');
+  await account.selectOption('synthetic-account-1');
+  await submit.press('Enter');
+  const notice = page.getByText('Elemento vinculado a una cuenta.', { exact: false });
+  await expect(notice).toContainText('No se suma como elemento externo.');
+  await expect(notice).toContainText('solo se refleja si está incluida en Patrimonio.');
+  const linked = card('Valor vinculado sintético');
+  await expect(linked).toContainText('Activo vinculado · Vigente');
+  await expect(linked).toContainText('Vinculado a una cuenta (no suma como elemento externo)');
+  await expect(linked.locator('.wealth-asset-title > strong')).toHaveText('Sin importe propio');
+  await expect(linked.getByText(/Añade una valoración|Añadir valoración/u)).toHaveCount(0);
+
+  await name.fill('Valor independiente sintético');
+  await expect(account).toHaveValue('');
+  await submit.press('Enter');
+  await expect(page.getByText('Elemento patrimonial guardado.', { exact: false })).toContainText('Añade una valoración fechada');
+  const independent = card('Valor independiente sintético');
+  await expect(independent).toContainText('Añade una valoración fechada');
+  await expect(independent.getByText('Añadir valoración', { exact: true })).toBeVisible();
+  await expect(net).toHaveText(/542,00\s*€/u);
+  const old = card(historical.name);
+  await expect(old).toHaveCount(0);
+  await page.getByRole('checkbox', { name: 'Mostrar archivados', exact: true }).press('Space');
+  await expect(old).toContainText('Activo vinculado · Archivado');
+  await expect(old.getByText('Añadir valoración', { exact: true })).toHaveCount(0);
+  const history = old.locator('details').filter({ hasText: 'Historial de 2 valoraciones' });
+  await history.locator('summary').press('Enter');
+  await expect(history.locator('summary')).toBeFocused();
+  await expect(history.getByRole('listitem')).toHaveText([/2026-11-10.*23,45\s*€/u, /2026-10-10.*12,34\s*€/u]);
+  await expect(card(archived.name).getByText(/Añade una valoración|Añadir valoración/u)).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect(writes).toEqual(['POST /api/v1/wealth/assets', 'POST /api/v1/wealth/assets']);
+  expect(saved).toHaveLength(2);
+  expect(saved[0]).toMatchObject({ name: 'Valor vinculado sintético', actualAccountId: 'synthetic-account-1', includeInNetWorth: false });
+  expect(saved[1]).toMatchObject({ name: 'Valor independiente sintético', includeInNetWorth: true });
+  expect(saved[1]).not.toHaveProperty('actualAccountId');
+});
