@@ -197,3 +197,35 @@ test('dashboard preserves current commitments when the next-month planning reque
   const planningWarning = page.getByRole('status').filter({ hasText: 'Limitaciones de la previsión' });
   await expect(planningWarning).toContainText('No se pudo cargar el mes siguiente; la agenda muestra solo los datos disponibles.');
 });
+
+
+test('findings name the destination before navigation and preserve the linked dates', async ({ page }) => {
+  const title = 'Cambio sintético en el gasto';
+  const period = { startDate: '2026-05-01', endDate: '2026-05-31' };
+  await page.route('**/api/v1/intelligence/findings?*', async (route) => {
+    const response = await route.fetch();
+    const payload = await response.json();
+    const existing = payload.data.findings.find((finding: { navigationTarget: string }) => finding.navigationTarget === '/movements');
+    await route.fulfill({ response, json: { ...payload, data: { ...payload.data, findings: [
+      { ...existing, id: 'report-link', type: 'expense-change', title, period, navigationTarget: '/reports', relatedTransactions: undefined },
+      { ...existing, id: 'movements-link', title: 'Movimientos sintéticos para revisar', period, navigationTarget: '/movements', relatedTransactions: undefined },
+    ] } } });
+  });
+
+  await page.goto('/intelligence');
+  const card = (name: string) => page.locator('.intelligence-card').filter({ has: page.getByRole('heading', { name, exact: true }) });
+  const report = card(title).getByRole('button', { name: 'Ver informe del periodo', exact: true });
+  const movements = card('Movimientos sintéticos para revisar').getByRole('button', { name: 'Ver movimientos del periodo', exact: true });
+  await expect(report).toBeVisible();
+  await expect(movements).toBeVisible();
+  await report.press('Enter');
+  await expect(page).toHaveURL('/reports?startDate=2026-05-01&endDate=2026-05-31');
+  await page.goBack();
+  await expect(movements).toBeVisible();
+  const request = page.waitForRequest((entry) => new URL(entry.url()).pathname === '/api/v1/transactions');
+  await movements.press('Enter');
+  await expect(page).toHaveURL('/movements');
+  const dates = new URL((await request).url()).searchParams;
+  expect(dates.get('startDate')).toBe(period.startDate);
+  expect(dates.get('endDate')).toBe(period.endDate);
+});
