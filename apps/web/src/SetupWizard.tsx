@@ -18,6 +18,7 @@ interface SetupWizardProps {
   readonly onSaveCurrency: (preferences: SetupCurrencyPreferences) => Promise<void>;
   readonly onComplete: (historyMonths: HistoryMonths) => Promise<void>;
   readonly onClose: () => void;
+  readonly focusInitialStep: () => boolean;
 }
 
 interface CoverageState {
@@ -123,7 +124,7 @@ async function advanceWizardStep(args: AdvanceStepArgs): Promise<void> {
 export function SetupWizard(props: SetupWizardProps) {
   const {
     metadata, accounts, accountScope, currencyPreferences, appPreferences,
-    onSaveScope, onSaveCurrency, onComplete, onClose,
+    onSaveScope, onSaveCurrency, onComplete, onClose, focusInitialStep,
   } = props;
   const [step, setStep] = useState(0);
   const [scope, setScope] = useState<SetupScope>({ mode: accountScope.mode, accountIds: [...accountScope.accountIds] });
@@ -133,7 +134,13 @@ export function SetupWizard(props: SetupWizardProps) {
   const [saveError, setSaveError] = useState('');
   const headingRef = useRef<HTMLHeadingElement>(null);
   const coverage = useSetupCoverage(historyMonths, accountScope, step === 3);
-  useEffect(() => { headingRef.current?.focus(); }, [step]);
+  const previousStep = useRef<number | null>(null);
+  useEffect(() => {
+    if (previousStep.current === step) return;
+    const mayFocus = previousStep.current !== null || focusInitialStep();
+    previousStep.current = step;
+    if (mayFocus) headingRef.current?.focus();
+  }, [focusInitialStep, step]);
 
   const stepContent = [
     <SetupOverview key="overview" metadata={metadata} accounts={accounts} scope={accountScope}

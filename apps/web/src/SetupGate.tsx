@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { App } from './App.js';
 import { LoadingState } from './AsyncStates.js';
 import type { ConfirmFunction } from './settings-confirmations.js';
 import './setup.css';
 import { useRootTheme } from './use-root-theme.js';
+import { trackReviewFocus, type ReviewFocus } from './review-focus.js';
 import { SetupWizard } from './SetupWizard.js';
 import type {
   HistoryMonths, SetupAccount, SetupAppPreferences, SetupCurrencyPreferences,
@@ -53,6 +54,12 @@ async function writeApi<T>(url: string, payload: unknown): Promise<T> {
   return result.data;
 }
 
+async function reportsUnconfigured(response: Response): Promise<boolean> {
+  if (response.status !== 503) return false;
+  const result = await response.json().catch(() => null) as { status?: string } | null;
+  return result?.status === 'not_configured';
+}
+
 export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
   const [boot, setBoot] = useState<BootData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -66,11 +73,14 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
   const [firstSummary, setFirstSummary] = useState<SummaryEmptyScope | null>(null);
 
   const reviewMode = window.location.pathname.replace(/\/+$/, '') === '/setup';
+  const gateHeading = useRef<HTMLHeadingElement>(null);
+  const recoveryFocus = useRef<ReviewFocus | null>(null);
   const showWizard = boot !== null && (boot.appPreferences.setupCompleted === false || reviewMode);
   const showingGate = loading || budgetSelectionRequired || Boolean(error);
   useRootTheme(showingGate ? 'system' : showWizard ? boot?.appPreferences.theme : undefined);
 
   useEffect(() => {
+    const requestedPath = window.location.pathname.replace(/\/+$/, '') || '/';
     const controller = new AbortController();
     setLoading(true);
     setError('');
@@ -84,6 +94,9 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
         if (controller.signal.aborted) return;
         const ready = await fetch('/ready', { headers: { Accept: 'application/json' }, signal: controller.signal });
         if (!ready.ok) {
+          if (requestedPath === '/setup' || (requestedPath === '/' && !await reportsUnconfigured(ready))) {
+            throw new Error('No se pudo comprobar la conexión local para abrir la configuración.');
+          }
           if (!controller.signal.aborted) setLoading(false);
           return;
         }
@@ -120,6 +133,25 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
     })();
     return () => controller.abort();
   }, [retry]);
+
+  useEffect(() => () => recoveryFocus.current?.dispose(), []);
+
+  function finishRecoveryFocus(): boolean {
+    const tracking = recoveryFocus.current;
+    recoveryFocus.current = null;
+    return tracking ? tracking.finish() : true;
+  }
+
+  useEffect(() => {
+    if (loading || (!error && showWizard && !budgetSelectionRequired)) return;
+    if (!recoveryFocus.current) {
+      if (error && document.activeElement === document.body) gateHeading.current?.focus();
+      return;
+    }
+    if (!finishRecoveryFocus()) return;
+    if (error || budgetSelectionRequired) gateHeading.current?.focus();
+    else document.getElementById('main-content')?.focus();
+  }, [budgetSelectionRequired, error, loading, showWizard]);
 
   async function activateBudget(): Promise<void> {
     if (!selectedBudgetKey || budgetSelectionBusy) return;
@@ -185,7 +217,7 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
     return (
       <main className="app-shell setup-shell" id="main-content">
         <section className="content-section setup-wizard" aria-labelledby="budget-selection-heading">
-          <h1 id="budget-selection-heading">Bienvenido a Personal Budget</h1>
+          <h1 id="budget-selection-heading" ref={gateHeading} tabIndex={-1}>Bienvenido a Personal Budget</h1>
           <p className="setup-intro">Selecciona el presupuesto que quieres consultar en este equipo.</p>
           <h2>Elige tu presupuesto</h2>
           {budgets.length > 0 ? (
@@ -225,11 +257,16 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
   if (error) {
     return (
       <main className="app-shell setup-shell" id="main-content">
-        <section className="content-section setup-wizard">
-          <h1>Configuración inicial</h1>
+        <section className="content-section setup-wizard" aria-labelledby="setup-recovery-heading">
+          <h1 id="setup-recovery-heading" ref={gateHeading} tabIndex={-1}>Configuración inicial</h1>
           <p className="form-alert error" role="alert">{error}</p>
           <p className="setting-hint">Comprueba que Actual Budget está abierto y que tu presupuesto está disponible localmente.</p>
-          <button className="button primary" type="button" onClick={() => setRetry((value) => value + 1)}>Reintentar</button>
+          <button className="button primary" type="button" onClick={(event) => {
+            recoveryFocus.current?.dispose();
+            event.currentTarget.focus();
+            recoveryFocus.current = trackReviewFocus(event.currentTarget);
+            setRetry((value) => value + 1);
+          }}>Reintentar</button>
         </section>
       </main>
     );
@@ -247,6 +284,7 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
         onSaveScope={saveScope}
         onSaveCurrency={saveCurrency}
         onComplete={completeSetup}
+        focusInitialStep={finishRecoveryFocus}
         onClose={() => window.location.assign('/settings')}
       />
     </main>
