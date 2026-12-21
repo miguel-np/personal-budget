@@ -307,7 +307,7 @@ function CashFlowCurrencyPanel({ currency, compactScope }: { currency: string; c
       setProjectedRecurringIds(candidateIds);
       if (horizonChanged) setSelectedRecurringCandidateIds([]);
       setNotice(includeScenario || candidateIds.length > 0
-        ? 'Simulación calculada. No se ha guardado ni se ha modificado el presupuesto.'
+        ? 'Simulación calculada con las hipótesis seleccionadas. No se ha guardado ni se ha modificado el presupuesto.'
         : 'Proyección actualizada con los datos locales disponibles.');
     } catch (cause) {
       if (!controller.signal.aborted) {

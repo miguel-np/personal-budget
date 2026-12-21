@@ -186,7 +186,7 @@ for (const viewport of [{ width: 320, height: 640 }, { width: 1340, height: 900 
     await expect(manual).toContainText('Compromiso previsto');
     await expect(manual).not.toContainText('Importe estimado');
     const actual = row('Cargo en el registro');
-    await expect(actual).toContainText('Movimiento registrado');
+    await expect(actual).toContainText('Anotado en la cuenta');
     await expect(actual).not.toContainText(/confirmado|liquidado|Importe estimado/i);
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
     const movementsRequest = page.waitForRequest((entry) => {
