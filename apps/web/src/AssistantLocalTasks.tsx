@@ -6,7 +6,7 @@ import { AssistantGoalTask } from './AssistantGoalTask.js';
 import { AssistantQuestionShortcut } from './AssistantTaskIndex.js';
 import { AssistantRecurringTask } from './AssistantRecurringTask.js';
 import { FeedbackMessage, LoadingState } from './AsyncStates.js';
-import { formatCivilDate, formatMoney } from './finance-format.js';
+import { formatCivilDate, formatMoney, getFinanceLocale } from './finance-format.js';
 import { reviewDestination } from './review-navigation.js';
 import { salaryGuideHash } from './salary-conversation.js';
 
@@ -130,7 +130,8 @@ function SpendingEvidence({ result, headingRef, onOpenSettings }: {
 }
 
 function MonthlyReviewTask({ period, today }: { period: SpendingPeriod | undefined; today: string }) {
-  const monthLabel = period ? new Intl.DateTimeFormat(document.documentElement.lang || 'es-ES', {
+  const locale = getFinanceLocale();
+  const monthLabel = period ? new Intl.DateTimeFormat(locale, {
     month: 'long', year: 'numeric', timeZone: 'UTC',
   }).format(new Date(period.startDate + 'T12:00:00Z')) : null;
   const href = period ? reviewDestination(period.startDate, period.endDate, today).href : null;
@@ -139,7 +140,7 @@ function MonthlyReviewTask({ period, today }: { period: SpendingPeriod | undefin
       <div>
         <h3 id="assistant-review-task-heading" tabIndex={-1}>Revisar el mes</h3>
         <p>Comprueba qué merece atención, como avisos del presupuesto y compromisos próximos. La revisión se genera solo cuando la inicias.</p>
-        <p>{monthLabel ? <>Mes elegido: <strong>{monthLabel}</strong></> : 'Elige un mes arriba para abrir su revisión.'}</p>
+        <p>{monthLabel ? <>Mes elegido: <strong lang={locale === 'en-GB' ? locale : undefined}>{monthLabel}</strong></> : 'Elige un mes arriba para abrir su revisión.'}</p>
       </div>
       {href ? <a className="button secondary" href={href}>Abrir revisión mensual</a> : null}
     </section>
