@@ -102,6 +102,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- Al registrar un movimiento, la revisión muestra la cuenta, el importe, la divisa y el concepto. Si se edita o cancela, se retira la revisión anterior sin guardar.
 - El formato regional cambia las fechas y los importes sin cambiar el idioma de la interfaz, que sigue en español.
 - Las cifras de cobertura del Resumen, las opciones de cuenta y el detalle de movimientos e importación tienen mayor contraste en ambos temas.
 - En Movimientos, Intro abre la revisión, pero guardar requiere activar la confirmación por separado.
