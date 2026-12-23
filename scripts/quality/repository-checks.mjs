@@ -281,20 +281,14 @@ export function evaluateComplexityDiagnostics(previousMessages, currentMessages,
   }
   return errors;
 }
-function lintComplexityMessages(source, filePath, eslintPath) {
-  const args = [eslintPath, '--stdin', '--stdin-filename', filePath, '--format', 'json',
-    '--rule', 'complexity:["error",20]', '--rule', 'max-depth:["error",4]'];
-  let output = '';
+export async function lintComplexityMessages(source, filePath, eslint) {
   try {
-    output = execFileSync(process.execPath, args, { cwd: ROOT, input: source, encoding: 'utf8', maxBuffer: 10 * 1024 * 1024 });
-  } catch (error) {
-    output = error.stdout?.toString() ?? '';
-  }
-  try {
-    return JSON.parse(output)[0]?.messages ?? [];
+    const [result] = await eslint.lintText(source, { filePath });
+    if (result && !result.fatalErrorCount && Array.isArray(result.messages)) return result.messages;
   } catch {
-    return [{ ruleId: 'complexity-check', line: 1, message: 'ESLint did not return valid JSON diagnostics.' }];
+    // Surface a gate failure without including source or arbitrary tool diagnostics.
   }
+  return [{ ruleId: 'complexity-check', line: 1, message: 'ESLint could not analyze the source.' }];
 }
 
 async function checkChangedCodeComplexity() {
@@ -309,14 +303,19 @@ async function checkChangedCodeComplexity() {
     console.log('Changed-code complexity: no source files changed.');
     return [];
   }
-  const eslintPath = path.join(ROOT, 'node_modules', 'eslint', 'bin', 'eslint.js');
+  // Parse each revision with the same project and rules, reusing the TypeScript service.
+  const { ESLint } = await import('eslint');
+  const eslint = new ESLint({
+    cwd: ROOT,
+    overrideConfig: { rules: { complexity: ['error', 20], 'max-depth': ['error', 4] } },
+  });
   const errors = [];
   for (const filePath of changedPaths) {
     let current;
     try { current = await readFile(path.join(ROOT, filePath), 'utf8'); } catch { continue; }
     const previous = readPreviousSource(base, filePath);
-    const before = previous === null ? [] : lintComplexityMessages(previous.toString('utf8'), filePath, eslintPath);
-    const after = lintComplexityMessages(current, filePath, eslintPath);
+    const before = previous === null ? [] : await lintComplexityMessages(previous.toString('utf8'), filePath, eslint);
+    const after = await lintComplexityMessages(current, filePath, eslint);
     errors.push(...evaluateComplexityDiagnostics(before, after, filePath));
   }
   return errors.length ? ['Changed-code complexity/depth regressions (maximum complexity 20, nesting depth 4):\\n' + errors.join('\\n')] : [];
