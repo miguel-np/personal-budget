@@ -1,9 +1,13 @@
 import { BudgetRepositoryError } from '@personal-budget/finance-core';
 import { ZodError } from 'zod';
 import { AccountScopeError } from './account-scope.js';
+import { ImportBudgetChangedError } from './import-schemas.js';
 import { InboxError } from './statement-inbox.js';
 
 export function sanitizedErrorResponse(error: unknown): { statusCode: number; body: { error: { code: string; message: string } } } {
+  if (error instanceof ImportBudgetChangedError) {
+    return { statusCode: 409, body: { error: { code: 'IMPORT_BUDGET_CHANGED', message: error.message } } };
+  }
   if (error instanceof InboxError) return { statusCode: error.status, body: { error: { code: error.code, message: error.message } } };
   if (error instanceof AccountScopeError) {
     return { statusCode: 400, body: { error: { code: error.code, message: error.message } } };

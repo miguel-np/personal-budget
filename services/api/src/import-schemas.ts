@@ -12,6 +12,7 @@ const ImportRecordSchema = z.object({
   imported_id: z.string().trim().min(1).max(500),
 }).strict();
 export const ImportRequestSchema = z.object({
+  expectedBudgetKey: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   accountId: z.string().trim().min(1).max(128),
   sourceFormat: z.literal('ofx').optional(),
   sourceCurrencyCode: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'sourceCurrencyCode must be an ISO-style currency code.').optional(),
@@ -29,6 +30,22 @@ export const ImportRequestSchema = z.object({
     });
   }
 });
+export class ImportBudgetChangedError extends Error {
+  constructor() {
+    super('El presupuesto activo ha cambiado o no se puede verificar. No se ha escrito ningún movimiento. Vuelve a previsualizar en el presupuesto correcto.');
+  }
+}
+
+// Call under the HTTP admission lease, before inbox work or adapter reads.
+// Discovery, setup and switching acquire exclusive admission before changing the adapter.
+export function parseImportRequest(body: unknown, activeBudgetKey: string | null | undefined) {
+  const request = ImportRequestSchema.parse(body);
+  if (request.expectedBudgetKey !== undefined && request.expectedBudgetKey !== activeBudgetKey) {
+    throw new ImportBudgetChangedError();
+  }
+  return request;
+}
+
 export const TransferRequestSchema = z.object({
   sourceAccountId: z.string().trim().min(1).max(128),
   destinationAccountId: z.string().trim().min(1).max(128),
