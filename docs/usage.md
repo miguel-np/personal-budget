@@ -25,6 +25,8 @@ Puedes volver a abrir el asistente desde **Configuración → Revisar configurac
 
 En móvil, **Todas las secciones** muestra cuatro grupos: **Mi dinero**, **Planificar**, **Analizar** y **Herramientas**. También puedes deslizar la barra horizontal de accesos rápidos. En escritorio, los mismos grupos aparecen en la barra lateral. Con el foco sobre un enlace del menú, pulsa **Inicio** para ir al primer enlace o **Fin** para ir al último. Pulsa **Intro** para abrir la sección.
 
+Abre **Guía de uso** junto al menú para conocer las doce secciones, una a una. Puedes entrar en una sección sin ejecutar operaciones, pausar la guía, omitirla o retomarla cuando quieras. Al terminar u omitirla, **Empezar de nuevo** vuelve al primer paso. El progreso se conserva en el navegador cuando su almacenamiento está disponible; no contiene datos financieros ni se envía fuera.
+
 ### 1. Resumen: entiende el periodo
 
 El balance muestra la diferencia entre ingresos y gastos registrados de las cuentas y fechas seleccionadas, no un saldo bancario. Si la fecha actual está dentro del intervalo, se indica **Periodo en curso**. Cuando faltan conversiones, los importes son parciales y la tasa de ahorro, si aparece, usa solo las cifras incluidas.

@@ -1,0 +1,87 @@
+.section-guide {
+  min-width: 0;
+  margin-block-start: var(--space-2);
+}
+.section-guide-trigger,
+.section-guide-control,
+.section-guide-quiet {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: var(--target-size);
+  min-height: var(--target-size);
+  padding: var(--space-1) var(--space-2);
+  font-size: .875rem;
+  font-weight: 650;
+  line-height: 1.35;
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--brand-sidebar-text);
+  cursor: pointer;
+}
+.section-guide-trigger {
+  color: var(--brand-sidebar-muted);
+}
+.section-guide-trigger:hover,
+.section-guide-trigger[aria-expanded="true"],
+.section-guide-control:hover:not(:disabled),
+.section-guide-quiet:hover {
+  background: #294b48;
+  color: var(--brand-sidebar-text);
+}
+.section-guide-panel {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  margin-block-start: var(--space-1);
+  border: 1px solid #638680;
+  border-radius: var(--radius-lg);
+}
+.section-guide-panel[hidden] { display: none; }
+.section-guide-panel h2 {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.35;
+  font-weight: 700;
+}
+.section-guide-panel h2:focus-visible {
+  outline: 3px solid var(--brand-mint);
+  outline-offset: 3px;
+  border-radius: var(--radius-sm);
+}
+.section-guide-panel p {
+  margin: 0;
+  color: var(--brand-sidebar-muted);
+  font-size: .875rem;
+  line-height: 1.55;
+}
+.section-guide-panel .section-guide-progress {
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.section-guide-control { border-color: #638680; }
+.section-guide-control.section-guide-primary {
+  background: var(--brand-mint);
+  border-color: var(--brand-mint);
+  color: var(--brand-ink);
+}
+.section-guide-control.section-guide-primary:hover:not(:disabled) {
+  background: var(--brand-sidebar-text);
+  border-color: var(--brand-sidebar-text);
+  color: var(--brand-ink);
+}
+.section-guide-quiet { color: var(--brand-sidebar-muted); }
+.section-guide-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+@media (min-width: 901px) {
+  .section-guide-trigger { width: 100%; justify-content: flex-start; }
+  .section-guide-actions { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
+}
