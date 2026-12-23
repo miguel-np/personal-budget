@@ -1,0 +1,22 @@
+# Candidate-only images. Original runtime is never executed during the build.
+FROM actualbudget/actual-server:26.10.0@sha256:24645e971da6bb1a1f953d6859e307a0b29be1e8b4130a35b3220c209b5b860c AS original-2610
+FROM actualbudget/actual-server:26.11.0@sha256:06cf186569cf58d93e12659ff1a517b65b5b0ebee7050a3991d4bd8a1d398da6 AS original-2611
+
+FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f AS verify
+WORKDIR /verify
+COPY verify.mjs .
+COPY package/ /patch/
+FROM verify AS verified-2610
+COPY --from=original-2610 /app/node_modules/http-cache-semantics/ /original/app/
+COPY --from=original-2610 /usr/local/lib/node_modules/npm/node_modules/http-cache-semantics/ /original/npm/
+RUN --network=none node verify.mjs app npm
+FROM verify AS verified-2611
+COPY --from=original-2611 /usr/local/lib/node_modules/npm/node_modules/http-cache-semantics/ /original/npm/
+RUN --network=none node verify.mjs npm
+
+# Copy only a verified replacement, preserving each source's original runtime and config.
+FROM original-2610 AS patched-2610
+COPY --from=verified-2610 /patch/ /app/node_modules/http-cache-semantics/
+COPY --from=verified-2610 /patch/ /usr/local/lib/node_modules/npm/node_modules/http-cache-semantics/
+FROM original-2611 AS patched-2611
+COPY --from=verified-2611 /patch/ /usr/local/lib/node_modules/npm/node_modules/http-cache-semantics/
