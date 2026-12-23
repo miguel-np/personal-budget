@@ -33,6 +33,7 @@ export class BudgetContextManager {
   private adapter: ActualBudgetAdapter | null = null;
   private activeBudgetId: string | null = null;
   private activeBudgetKey: string | null = null;
+  private activationRevision = 0;
   private localBudgets: LocalBudgetRecord[] = [];
   private contextQueue: Promise<void> = Promise.resolve();
   private initialized = false;
@@ -139,6 +140,7 @@ export class BudgetContextManager {
   public getActiveBudgetKey(): string | null {
     return this.hasActiveBudget ? this.activeBudgetKey : null;
   }
+  public getActivationRevision(): number { return this.activationRevision; }
   public getStateDirectory(): string {
     return this.activeBudgetKey
       ? join(resolve(this.options.stateDirectory), 'budgets', this.activeBudgetKey)
@@ -223,6 +225,8 @@ export class BudgetContextManager {
       }
       await ensureBudgetStatePartition(this.options.stateDirectory, this.options.legacyStateDirectory, key);
       this.adapter = candidate;
+      // A successful selection of a different budget revokes earlier reviews, even after returning.
+      if (this.activeBudgetId !== budget.cloudFileId) this.activationRevision += 1;
       this.activeBudgetId = budget.cloudFileId;
       this.activeBudgetKey = key;
     } catch (error) {
