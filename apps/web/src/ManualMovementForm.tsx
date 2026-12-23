@@ -1,8 +1,9 @@
+import type { ManualDraftMemory } from './manual-draft-memory.js';
 import { useCallback, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { isValidIsoDate } from './csv-import.js';
 import { formatMoney } from './finance-format.js';
 import { FormAlert } from './MovementFormAlert.js';
-import { accountCurrency, ImportRequestError, localToday, newIdentifier, parseMoney, sendImport } from './movement-api.js';
+import { accountCurrency, localToday, newIdentifier, parseMoney, sendImport, ImportBudgetChangedError, ImportRequestError } from './movement-api.js';
 import type { ImportRecord, ImportResult, MovementAccount, MovementCategory, MovementCommand } from './movement-types.js';
 
 export type ManualKind = 'any' | 'income' | 'expense';
@@ -13,6 +14,10 @@ interface ManualMovementFormProps {
   openAccounts: readonly MovementAccount[];
   categories: readonly MovementCategory[];
   command: MovementCommand | null;
+  budgetKey: string;
+  saving: boolean;
+  draftMemory: ManualDraftMemory;
+  onBudgetChanged: () => void;
   onImported: (notice?: string) => void;
 }
 
@@ -75,16 +80,18 @@ function amountError(kind: ManualKind, amountMinor: number | null): string | nul
   return null;
 }
 
-export function ManualMovementForm({ open, kind, openAccounts, categories, command, onImported }: ManualMovementFormProps) {
-  const [accountId, setAccountId] = useState(openAccounts[0]?.id ?? '');
-  const [date, setDate] = useState(localToday);
-  const [amount, setAmount] = useState('');
-  const [payee, setPayee] = useState('');
-  const [categoryId, setCategoryId] = useState('');
-  const [notes, setNotes] = useState('');
+export function ManualMovementForm({ open, kind, openAccounts, categories, command, onImported, budgetKey, saving, draftMemory, onBudgetChanged }: ManualMovementFormProps) {
+  const restored = draftMemory.current?.key === budgetKey ? draftMemory.current.fields : null;
+  const dirty = useRef(false);
+  const [accountId, setAccountId] = useState(() => restored ? (openAccounts.some((item) => item.id === restored.accountId) ? restored.accountId : '') : openAccounts[0]?.id ?? '');
+  const [date, setDate] = useState(() => restored?.date ?? localToday());
+  const [amount, setAmount] = useState(() => restored?.amount ?? '');
+  const [payee, setPayee] = useState(() => restored?.payee ?? '');
+  const [categoryId, setCategoryId] = useState(() => restored?.categoryId ?? '');
+  const [notes, setNotes] = useState(() => restored?.notes ?? '');
   const [feedback, setFeedback] = useState<ManualFeedback>({ kind: 'idle' });
-  const [saving, setSaving] = useState(false);
-  const savingRef = useRef(false);
+  const mounted = useRef(false);
+  const initialRestore = useRef(Boolean(restored));
   const version = useRef(0);
   const formId = useId();
   const amountHintId = formId + '-amount-hint';
@@ -105,16 +112,27 @@ export function ManualMovementForm({ open, kind, openAccounts, categories, comma
   }, [open, command, kind, accountId, accountName, currency, invalidate]);
 
   useLayoutEffect(() => {
-    if (command?.type === 'quick') setAmount('');
+    mounted.current = true;
+    return () => { mounted.current = false; version.current += 1; };
+  }, []);
+
+  useLayoutEffect(() => {
+    if (command?.type === 'quick' && !initialRestore.current) setAmount('');
+    initialRestore.current = false;
   }, [command]);
 
   useLayoutEffect(() => {
     if (feedback.kind === 'cancelled') previewButton.current?.focus();
   }, [feedback]);
 
+  useLayoutEffect(() => {
+    if (open && dirty.current) draftMemory.current = { key: budgetKey, fields: { kind, accountId, date, amount, payee, categoryId, notes } };
+  }, [open, draftMemory, budgetKey, kind, accountId, date, amount, payee, categoryId, notes]);
+
   async function preview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (feedback.kind === 'pending' || savingRef.current) return;
+    const phase = draftMemory.operation(budgetKey).phase;
+    if (feedback.kind === 'pending' || saving || phase === 'pending' || phase === 'indeterminate') return;
     invalidate();
     if (!account) {
       setFeedback({ kind: 'error', text: 'Selecciona una cuenta abierta del presupuesto.' });
@@ -146,42 +164,42 @@ export function ManualMovementForm({ open, kind, openAccounts, categories, comma
     };
     setFeedback({ kind: 'pending' });
     try {
-      const result = await sendImport('/api/v1/import/preview', account.id, [record]);
+      const result = await sendImport('/api/v1/import/preview', account.id, [record], { expectedBudgetKey: budgetKey });
       if (startVersion !== version.current) return;
       setFeedback({ kind: 'review', review: { accountId: account.id, accountName: account.name, currency, record, result } });
     } catch (caught) {
-      if (startVersion !== version.current) return;
+      if (!mounted.current || startVersion !== version.current) return;
+      if (caught instanceof ImportBudgetChangedError) { onBudgetChanged(); return; }
       setFeedback({ kind: 'error', text: caught instanceof Error ? caught.message : 'No se ha podido previsualizar el movimiento.' });
     }
   }
 
   async function commit() {
-    if (savingRef.current || feedback.kind !== 'review') return;
+    if (saving || feedback.kind !== 'review') return;
     const { review } = feedback;
     if (!account || review.accountId !== account.id || review.currency !== currency) {
       setFeedback({ kind: 'error', text: 'La cuenta destino ha cambiado desde la previsualización. Previsualiza de nuevo antes de confirmar.' });
       return;
     }
+    const submittedDraft = draftMemory.current;
     const startVersion = version.current;
-    savingRef.current = true;
-    setSaving(true);
+    if (!draftMemory.begin(budgetKey)) return;
     setFeedback({ kind: 'review', review });
     try {
-      const response = await sendImport('/api/v1/import/commit', review.accountId, [review.record]);
-      invalidate();
-      setAmount('');
-      setPayee('');
-      setNotes('');
-      onImported('Movimiento confirmado por Actual: ' + response.added + ' añadido(s), ' + response.updated + ' actualizado(s) y ' + response.errors + ' error(es).');
+      const response = await sendImport('/api/v1/import/commit', review.accountId, [review.record], { expectedBudgetKey: budgetKey });
+      draftMemory.complete(budgetKey, submittedDraft, 'Movimiento confirmado por Actual: ' + response.added + ' añadido(s), ' +
+        response.updated + ' actualizado(s) y ' + response.errors + ' error(es).');
+      if (mounted.current) onImported();
     } catch (caught) {
-      if (startVersion !== version.current) return;
-      const message = caught instanceof Error ? caught.message : 'No se ha podido registrar el movimiento.';
-      setFeedback(caught instanceof ImportRequestError && caught.outcome === 'rejected'
-        ? { kind: 'review', review, error: message }
-        : { kind: 'error', text: message });
-    } finally {
-      savingRef.current = false;
-      setSaving(false);
+      if (caught instanceof ImportBudgetChangedError) {
+        draftMemory.settle(budgetKey, 'idle', submittedDraft, true);
+        if (mounted.current) onBudgetChanged();
+      } else {
+        const rejected = caught instanceof ImportRequestError && caught.outcome === 'rejected';
+        draftMemory.settle(budgetKey, rejected ? 'idle' : 'indeterminate', submittedDraft);
+        if (!mounted.current || startVersion !== version.current) return;
+        setFeedback(rejected ? { kind: 'review', review, error: caught.message } : { kind: 'idle' });
+      }
     }
   }
 
@@ -195,10 +213,10 @@ export function ManualMovementForm({ open, kind, openAccounts, categories, comma
   const pending = feedback.kind === 'pending';
   const invalidAmount = feedback.kind === 'error' && feedback.field === 'amount';
   return (
-    <form className="tool-panel" onSubmit={preview}>
+    <form onChangeCapture={() => { dirty.current = true; }} className="tool-panel" onSubmit={preview}>
       <div className="panel-heading"><div><p className="eyebrow">REGISTRO MANUAL</p><h4>{headingFor(kind)}</h4></div><span className="muted-label">Importe en {currencyLabel}</span></div>
       <div className="manual-form-grid">
-        <label className="field-label">Cuenta destino<select value={accountId} disabled={saving} onChange={(event) => { setAccountId(event.currentTarget.value); invalidate(); }} required>{openAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
+        <label className="field-label">Cuenta destino<select value={accountId} disabled={saving} onChange={(event) => { setAccountId(event.currentTarget.value); invalidate(); }} required><option value="" disabled>Elige una cuenta</option>{openAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
         <label className="field-label">Fecha<input type="date" value={date} disabled={saving} onChange={(event) => { setDate(event.currentTarget.value); invalidate(); }} required /></label>
         <label className="field-label">Importe ({currencyLabel})<input type="text" inputMode="decimal" autoComplete="off" placeholder={placeholderFor(kind)} value={amount} disabled={saving} aria-invalid={invalidAmount || undefined}
           aria-describedby={invalidAmount ? amountHintId + ' ' + amountErrorId : amountHintId} onChange={(event) => { setAmount(event.currentTarget.value); invalidate(); }} required /></label>
