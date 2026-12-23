@@ -106,6 +106,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ### Corregido
 - La edición de movimientos conserva los importes grandes con precisión de unidad menor. Los campos quedan deshabilitados mientras se guarda la revisión confirmada.
+- En Patrimonio, las opciones de exportación de justificantes se leen completas en pantallas estrechas sin activar la inclusión de archivos.
 - Al registrar un movimiento, la revisión muestra la cuenta, el importe, la divisa y el concepto. Si se edita o cancela, se retira la revisión anterior sin guardar.
 - El formato regional cambia las fechas y los importes sin cambiar el idioma de la interfaz, que sigue en español.
 - Las cifras de cobertura del Resumen, las opciones de cuenta y el detalle de movimientos e importación tienen mayor contraste en ambos temas.
