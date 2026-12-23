@@ -41,6 +41,7 @@ export interface AssistantErrorResponse {
 export interface AssistantRoutesDependencies {
   readonly repository: Pick<BudgetRepository, 'listAccounts' | 'listCategories'>;
   readonly config: AppConfig;
+  readonly budgetActivationRevision: () => number;
   readonly aiProviderRegistry: AiProviderRegistry;
   readonly webSearchProvider: WebSearchProvider;
   readonly currencyPreferences: () => Promise<CurrencyPreferences>;

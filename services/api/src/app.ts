@@ -279,6 +279,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
   await app.register(assistantRoutesPlugin, {
     repository,
     config,
+    budgetActivationRevision: () => dependencies.budgetContext?.getActivationRevision() ?? 0,
     aiProviderRegistry,
     reserveRemoteRequest,
     webSearchProvider,

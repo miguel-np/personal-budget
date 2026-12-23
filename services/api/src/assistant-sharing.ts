@@ -188,6 +188,7 @@ export function registerSharing(app: FastifyInstance, deps: AssistantRoutesDepen
         selectionData.identity,
         deps.config.actualBudgetId,
         deps.config.actualDataDir,
+        deps.budgetActivationRevision(),
       ];
       if (!confirmed) {
         privacyGateway.authorize({
