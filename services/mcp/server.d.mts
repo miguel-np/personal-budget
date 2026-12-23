@@ -3,6 +3,7 @@ import type { Interface as ReadlineInterface } from 'node:readline';
 export type McpHandler = (message: unknown) => Promise<unknown>;
 
 export interface McpHandlerOptions {
+ fields?: Record<string, string[]>;
  allowedTools?: readonly string[];
 }
 

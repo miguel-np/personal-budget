@@ -2,7 +2,7 @@
 
 ## Resumen
 
-Personal Budget es una aplicación web local. El navegador se comunica con la API Fastify en loopback; el backend coordina el adaptador oficial de Actual, los cálculos deterministas, el estado propio y los proveedores de IA. Ollama procesa contexto financiero de forma local; OpenAI solo recibe preguntas públicas/sintéticas seleccionadas y confirmadas explícitamente, junto con directrices internas fijas y no financieras del backend. El navegador no accede directamente a la base de datos financiera, a Ollama ni a las APIs de proveedores.
+Personal Budget es una aplicación web local. El navegador se comunica con la API Fastify en loopback; el backend coordina el adaptador oficial de Actual, los cálculos deterministas, el estado propio y los proveedores de IA. Ollama procesa el contexto financiero local. Los proveedores remotos reciben una pregunta pública confirmada o una selección personal revisada por separado. El navegador no accede directamente a la base de datos financiera, a Ollama ni a las APIs de proveedores.
 
 ~~~mermaid
 flowchart TD
@@ -75,7 +75,7 @@ Los cálculos se realizan con importes en unidades menores enteras. Las monedas 
 
 Cada segmento transporta dos ejes independientes: confidencialidad (`public`, `synthetic`, `personal`, `financial`, `restricted`) y confianza (`trusted`/`untrusted`), junto con su procedencia y finalidad. Una clasificación ausente se trata como privada. Las transformaciones heredan la clasificación más restrictiva de sus fuentes; un resumen o una seudonimización no convierten datos financieros en públicos. El contenido externo o extraído nunca adquiere confianza por haber sido procesado.
 
-Los módulos `privacy-context.ts` y `privacy-gateway.ts` complementan esa política: el constructor de contexto hereda la clasificación de mayor sensibilidad y conserva la confianza y los orígenes ascendentes; el gateway exige autorización backend explícita para salidas remotas y ejecuta la evaluación antes de continuar. Las autorizaciones no sustituyen la clasificación ni permiten excepciones a la prohibición de enviar información financiera a cloud.
+Los módulos `privacy-context.ts` y `privacy-gateway.ts` complementan esa política: el constructor de contexto hereda la clasificación de mayor sensibilidad y conserva la confianza y los orígenes ascendentes; el gateway exige autorización backend explícita para salidas remotas y ejecuta la evaluación antes de continuar. La ruta `POST /api/v1/assistant/sharing` usa la finalidad `reviewed-selection` y una autorización de un solo uso. La clasificación financiera se conserva. El chat general no admite esta autorización.
 
 El módulo `services/api/src/privacy-policy.ts` aplica una política de salida antes de las inferencias locales y las salidas remotas. Los secretos se bloquean para cualquier modelo. Las fuentes internas financieras/documentales/configuración no pueden reclasificarse como públicas. Cloud solo puede recibir segmentos de entrada de usuario explícitamente declarados públicos o sintéticos que superen comprobaciones adicionales de identificadores/secretos. Esta capa es un gate, no un servicio de anonimización; no promete detección completa.
 

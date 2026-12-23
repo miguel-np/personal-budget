@@ -1,0 +1,5 @@
+.personal-sharing { min-width: 0; overflow-wrap: anywhere; }
+.personal-sharing summary { cursor: pointer; font-weight: 600; }
+.personal-sharing fieldset { min-width: 0; padding: .75rem; }
+.personal-sharing pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24rem; overflow: auto; }
+.personal-sharing .button { margin: .5rem .5rem 0 0; white-space: normal; }

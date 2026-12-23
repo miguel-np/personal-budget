@@ -87,7 +87,8 @@ También puedes iniciar cada parte por separado con `npm run dev:api` y `npm run
 | `npm run lint` | Ejecuta ESLint. |
 | `npm run typecheck` | Comprueba tipos de API, web y tests y construye dependencias internas. |
 | `npm run test` | Ejecuta Vitest. |
-| `npm run test:coverage` | Ejecuta Vitest con cobertura y umbrales configurados. |
+| `npm run test:coverage` | Ejecuta Vitest con cobertura y umbrales de lógica, servicios y utilidades. |
+| `npm run test:coverage:web` | Prueba componentes React en Chromium y mide la cobertura TSX en `coverage/react`. Requiere Chromium instalado con `npm run setup:e2e` o indicado con `PERSONAL_BUDGET_CHROMIUM_PATH`. Los casos E2E se informan aparte. |
 | `npm run test:scripts` | Ejecuta las pruebas independientes de scripts con `node:test`. |
 | `npm run check` | Ejecuta pruebas Node.js independientes, lint, typecheck y tests Vitest con cobertura. |
 | `npm run build` | Construye los workspaces de producción. |
@@ -121,7 +122,7 @@ Sigue la [guía de contribución](../CONTRIBUTING.md#entorno-y-validación) desd
 - Actual Budget sigue siendo la fuente de verdad financiera.
 - No accedas directamente a SQLite ni a los ficheros internos de Actual.
 - No importes `@actual-app/api` fuera de `services/actual-adapter` y las excepciones operativas documentadas.
-- No envíes movimientos, saldos ni datos financieros a proveedores externos.
+- Usa únicamente datos sintéticos en pruebas con proveedores. Las tareas financieras locales no deben reutilizar la autorización de una selección personal.
 - No registres datos sensibles en logs ni fixtures.
 - No permitas que un modelo ejecute código, shell o SQL arbitrario.
 - Toda escritura debe validar entradas y conservar previsualización/confirmación cuando corresponda.

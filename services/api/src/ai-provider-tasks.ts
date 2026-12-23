@@ -30,7 +30,7 @@ export type AiProviderTaskRequest =
       readonly domains: readonly string[];
     };
 
-export type AiTaskId = 'public-assistant' | AiProviderTaskRequest['task'];
+export type AiTaskId = 'reviewed-selection' | 'public-assistant' | AiProviderTaskRequest['task'];
 
 export type AiProviderTaskResult =
   | { readonly task: 'financial-assistant'; readonly text: string }

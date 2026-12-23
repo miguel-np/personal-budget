@@ -1,3 +1,4 @@
+import { parseFields } from './field-permissions.mjs';
 import { mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
@@ -9,7 +10,7 @@ import { createMcpHandler, startMcpStdio } from './server.mjs';
 
 const directory = join(homedir(), '.personal-budget', 'mcp-clients');
 const names = tools.map(tool => tool.name);
-const warning = 'El cliente puede reenviar datos financieros a su modelo o proveedor. Usa solo clientes de confianza con procesamiento local.';
+const warning = 'El cliente puede reenviar datos financieros a su modelo o proveedor. El proveedor posterior puede ser desconocido. Los permisos duran hasta reconfigurar o revocar con mcp:clients -- revoke ALIAS. Los datos ya entregados no se recuperan.';
 function validAlias(client) {
  return typeof client === 'string' && /^[a-z][a-z0-9_-]{0,39}$/u.test(client) && client.trim() === client;
 }
@@ -30,26 +31,28 @@ function catalog() {
  console.log(warning);
  for (const tool of tools) console.log(tool.name, tool.description);
 }
-function configure(client, selection) {
+function configure(client, selection, rawFields) {
  const permissions = parseMcpAllowedTools(selection, names);
  if (!permissions.valid) throw Error();
  const generation = randomUUID();
- save(client, { generation, permissions: permissions.allowedTools });
+ save(client, { generation, permissions: permissions.allowedTools, fields: parseFields(rawFields, permissions.allowedTools) });
  console.log(warning);
  console.log('Permisos de lectura:', permissions.allowedTools);
  console.log(JSON.stringify({ command: process.execPath, args: [process.argv[1], 'serve', client, generation] }, null, 2));
 }
-async function preview(selection) {
+async function preview(selection, rawFields) {
  const permissions = parseMcpAllowedTools(selection, names);
  if (!permissions.valid) throw Error();
  const allowedTools = permissions.allowedTools;
- const handler = createMcpHandler({ allowedTools });
+ const fields = parseFields(rawFields, allowedTools);
+ const handler = createMcpHandler({ allowedTools, fields });
  const response = await handler({ jsonrpc:'2.0', method:'prompts/list', id:1 });
  const result = /** @type {{result:{prompts:{name:string}[]}}} */ (response);
  console.log(warning);
  console.log('Herramientas que podrá usar el cliente:');
  for (const tool of tools.filter(item => allowedTools.includes(item.name))) {
   console.log(tool.name, tool.description);
+  if (fields[tool.name]) console.log("Solo estos campos y metadatos de paginación", fields[tool.name]);
  }
  if (!allowedTools.length) console.log('Ninguna');
  console.log('Prompts disponibles:', result.result.prompts.map(item => item.name).join(', ') || 'ninguno');
@@ -62,9 +65,9 @@ async function wizard() {
   pathFor(client);
   catalog();
   const selection = await ui.question('2. Nombres separados por comas (Intro para ninguno): ');
-  await preview(selection);
+  await preview(selection, undefined);
   if (await ui.question('3. ¿Reemplazar permisos y desconectar sesiones anteriores? Escribe SI: ') !== 'SI') return;
-  configure(client, selection);
+  configure(client, selection, undefined);
   console.log('4. Copia command y args en tu cliente stdio. Inicia la API local y comprueba tools/list.');
  } finally { ui.close(); }
 }
@@ -74,7 +77,7 @@ function serve(client, generation) {
  if (!generation || generation !== profile.generation || !Array.isArray(profile.permissions)) throw Error();
  const permissions = parseMcpAllowedTools(profile.permissions.join(','), names);
  if (!permissions.valid) throw Error();
- const handle = createMcpHandler({ allowedTools: permissions.allowedTools });
+ const handle = createMcpHandler({ allowedTools: permissions.allowedTools, fields: profile.fields });
  const active = () => {
   try { return read(client).generation === generation; }
   catch { return false; }
@@ -135,7 +138,7 @@ function statusProfile(client) {
   if (!Object.hasOwn(profile, 'generation')) return profile.permissions.length === 0 ? { permissions: [] } : null;
   if (typeof profile.generation !== 'string' || !profile.generation) return null;
   const permissions = parseMcpAllowedTools(profile.permissions.join(','), names);
-  return permissions.valid ? { generation: profile.generation, permissions: permissions.allowedTools } : null;
+  return permissions.valid ? { generation: profile.generation, permissions: permissions.allowedTools, fields: parseFields(profile.fields, permissions.allowedTools) } : null;
  } catch {
   return null;
  }
@@ -155,6 +158,7 @@ function status() {
   try { activity = JSON.parse(readFileSync(join(directory, client + '.activity'), 'utf8')); }
   catch { /* No session yet. */ }
   console.log(client, profile.generation ? profile.permissions : 'revocado');
+  if (profile.generation && Object.keys(profile.fields).length) console.log('Campos', profile.fields);
   if (activity && activity.generation === profile.generation) {
    console.log(sessionStatus(activity),
     activity.at ?? '', activity.tool ?? '', activity.result ?? '');
@@ -166,9 +170,9 @@ try {
  const [, , action, client, value] = process.argv;
  switch (action) {
   case 'setup': await wizard(); break;
-  case 'preview': await preview(client); break;
+  case 'preview': await preview(client, value); break;
   case 'catalog': catalog(); break;
-  case 'configure': configure(client, value); break;
+  case 'configure': await preview(value, process.argv[5]); configure(client, value, process.argv[5]); break;
   case 'serve': serve(client, value); break;
   case 'revoke': save(client, { permissions: [] }); break;
   case 'status': status(); break;

@@ -1,4 +1,6 @@
+import { registerSharingStatus } from './sharing-status.js';
 import { effortSchema, registerEffortProbe } from './reasoning-probe.js';
+import { registerSharing } from './assistant-sharing.js';
 import { registerHybrid } from './hybrid-analysis.js';
 import { runAnalysis } from './analysis-runtime.js';
 import { draftSearchQuery } from './search-query-draft.js';
@@ -336,7 +338,9 @@ function handleAssistantError(
 }
 
 export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependencies> = async (app, dependencies) => {
+  registerSharingStatus(app);
   registerHybrid(app, dependencies);
+  registerSharing(app, dependencies);
   registerEffortProbe(app, dependencies);
   const {
     config,

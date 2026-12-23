@@ -11,7 +11,7 @@ import { buildBudgetCategoryRows } from './budget-category-presentation.js';
 import { registerHicpRoute } from './hicp-route.js';
 import { registerCategoryCpiRoute } from './category-cpi-route.js';
 import { buildCategorySuggestions } from './category-suggestions.js';
-import { buildScopedSummaryReport } from './summary-report.js';
+import { buildScopedSummaryReport, yearlyTotals } from './summary-report.js';
 
 const SummaryQuerySchema = z.object({
   startDate: z.string().refine(isIsoDate, 'startDate must be a valid YYYY-MM-DD date.'),
@@ -156,6 +156,22 @@ function monthsBefore(date: string, months: number): string {
       }
       await repository.setBudgetAmount(params.month, params.categoryId, body.amountMinor);
       return { data: { month: params.month, categoryId: params.categoryId, amountMinor: body.amountMinor, updated: true } };
+    } catch (error) {
+      const normalized = sanitizedErrorResponse(error);
+      return reply.code(normalized.statusCode).send(normalized.body);
+    }
+  });
+
+  app.get('/api/v1/reports/yearly-totals', async (request, reply) => {
+    try {
+      const { year } = z.strictObject({ year: z.coerce.number().int().min(2000).max(2100) }).parse(request.query);
+      const [accounts, categories, preferences, preference] = await Promise.all([
+        repository.listAccounts(), repository.listCategories(), currencyPreferences(), accountScopePreference(),
+      ]);
+      const scope = resolveAccountScope(accounts, preference);
+      const rows = await transactionsForAccounts(scope.accounts, year + '-01-01', year + '-12-31', preferences);
+      return { data: { year, currency: preferences.displayCurrency,
+        months: yearlyTotals(year, rows, categories, preferences) } };
     } catch (error) {
       const normalized = sanitizedErrorResponse(error);
       return reply.code(normalized.statusCode).send(normalized.body);

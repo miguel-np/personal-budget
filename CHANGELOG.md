@@ -5,6 +5,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Seguridad
+- Se omiten identificadores internos en los hallazgos de MCP que no los requieren.
 - El acceso con Tailscale Serve requiere configurar `APP_ACCESS_TOKEN`. La misma protección está disponible en equipos compartidos.
 - Las instalaciones nuevas y el actualizador de Actual usan referencias oficiales fijadas por digest. No se cambian los permisos ni el directorio de datos de una instalación existente.
 - Node.js 26.15.1 LTS corrige el [aviso crítico CVE-2026-143945](https://nodejs.org/en/blog/vulnerability/december-2026-json-parse-vulnerability).
@@ -12,6 +13,8 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Fastify 5.12.10 incorpora el [parche preventivo de seguridad](https://github.com/fastify/fastify/security/advisories/GHSA-7qrp-hgc9-5878), sin habilitar HTTP/2.
 
 ### Añadido
+- El Asistente permite revisar el contenido, el proveedor y el modelo antes de autorizar un envío de datos personales. La actividad local muestra metadatos de las consultas y los permisos vigentes de los clientes MCP gestionados.
+- Los perfiles MCP gestionados pueden limitar cada herramienta a los campos que el usuario elija.
 - Las tarjetas de Objetivos muestran primero el ahorro anotado, la aportación prevista y la estimación fechada, con el detalle del cálculo aparte.
 - En Informes puedes desplegar una categoría del gráfico para ver cuántos movimientos incluye, sin abrir la tabla completa.
 - En el último paso de la personalización inicial, las cuentas incluidas y los movimientos encontrados aparecen primero; el resto de los datos se puede consultar aparte.
@@ -102,6 +105,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- La edición de movimientos conserva los importes grandes con precisión de unidad menor. Los campos quedan deshabilitados mientras se guarda la revisión confirmada.
 - Al registrar un movimiento, la revisión muestra la cuenta, el importe, la divisa y el concepto. Si se edita o cancela, se retira la revisión anterior sin guardar.
 - El formato regional cambia las fechas y los importes sin cambiar el idioma de la interfaz, que sigue en español.
 - Las cifras de cobertura del Resumen, las opciones de cuenta y el detalle de movimientos e importación tienen mayor contraste en ambos temas.

@@ -115,7 +115,7 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
       };
     }
     // Status checks never contact OpenAI. A remote request is made only after
-    // the user selects this provider/model and submits an explicitly public question.
+    // the user selects this provider/model and confirms the corresponding operation.
     const modelStatuses: AiProviderModelStatus[] = models.map((id) => ({
       id,
       ...(this.verifiedEfforts(id).length ? { reasoning: this.verifiedEfforts(id) } : {}),

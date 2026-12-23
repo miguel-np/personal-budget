@@ -402,7 +402,7 @@ export function SettingsCenter(props: SettingsCenterProps) {
         <h3 id="settings-privacy" tabIndex={-1}>Qué guarda esta aplicación</h3>
         <ul className="privacy-list">
           <li>El tema, la divisa de análisis y el ámbito de cuentas se guardan en el equipo.</li>
-          <li>Esta pantalla no envía datos a proveedores externos. El análisis financiero del Asistente se hace en local. Las consultas externas se limitan a texto público o sintético y requieren permiso para cada envío.</li>
+          <li>Esta pantalla no envía datos a proveedores externos. El análisis financiero se realiza en local por defecto. En Asistente puedes revisar una selección de datos personales y autorizar un envío a un modelo externo.</li>
           <li>Aquí no se muestran ni editan contraseñas, claves de cifrado, identificadores privados del presupuesto ni archivos de configuración.</li>
         </ul>
         <div className="settings-link-row"><a className="button secondary" href="/assistant">Abrir Asistente</a></div>

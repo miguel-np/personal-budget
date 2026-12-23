@@ -54,3 +54,17 @@ describe('Privacy Gateway egress authorization', () => {
     })).toThrow(PrivacyPolicyViolationError);
   });
 });
+
+it('constrains financial authorizations to the reviewed message, purpose and provenance', () => {
+  const segment = { purpose: 'reviewed-selection', task: 'reviewed-selection', classification: 'financial',
+    content: 'Mis gastos', trust: 'untrusted', source: 'backend-derived', derivedFrom: ['user-input','actual-budget'] } as const;
+  const approved = { destination: 'remote', authorization: 'confirmed-selection', purpose: 'reviewed-selection', segments: [segment] } as const;
+  expect(privacyGateway.authorize(approved).allowed).toBe(true);
+  for (const change of [
+    {authorization:'user-confirmed-public'}, {purpose:'public-general-assistant'}, {segments:[segment, segment]},
+    {segments:[{...segment, derivedFrom:['user-input','configuration']}]},
+    {segments:[{...segment, content:'password=synthetic-secret'}]},
+  ] as const) {
+    expect(() => privacyGateway.authorize({ ...approved, ...change })).toThrow(PrivacyPolicyViolationError);
+  }
+});
