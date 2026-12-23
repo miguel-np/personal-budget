@@ -83,6 +83,16 @@
 [aria-labelledby="movements-heading"] .movement-actions-toolbar .setting-hint { color: var(--ledger-muted); }
 [aria-labelledby="movements-heading"] .filters-panel .check-field input,
 [aria-labelledby="movements-heading"] .transactions-table input[type="checkbox"] { accent-color: var(--ledger-accent); }
+[aria-labelledby="movements-heading"] .transaction-select-target {
+  display: inline-grid;
+  place-items: center;
+  min-inline-size: var(--target-size);
+  min-block-size: var(--target-size);
+  vertical-align: middle;
+  cursor: pointer;
+}
+[aria-labelledby="movements-heading"] .transaction-select-target:has(input:disabled) { cursor: default; }
+[aria-labelledby="movements-heading"] .transaction-select-target input:focus-visible { outline-color: var(--ledger-accent); }
 [aria-labelledby="movements-heading"] .transactions-table th {
   background: var(--ledger-tint);
   border-color: var(--ledger-line);
