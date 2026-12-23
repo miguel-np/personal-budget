@@ -136,6 +136,9 @@ export class BudgetContextManager {
     });
   }
   public get hasActiveBudget(): boolean { return this.activeBudgetId !== null && this.adapter !== null; }
+  public getActiveBudgetKey(): string | null {
+    return this.hasActiveBudget ? this.activeBudgetKey : null;
+  }
   public getStateDirectory(): string {
     return this.activeBudgetKey
       ? join(resolve(this.options.stateDirectory), 'budgets', this.activeBudgetKey)

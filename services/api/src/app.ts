@@ -37,7 +37,7 @@ import { registerSimulationRoutes } from './simulation-routes.js';
 import { registerAccountRoutes, registerTransactionRoutes } from './ledger-routes.js';
 import { StatementInbox } from './statement-inbox.js';
 import { validateInboxStatement } from './statement-validation.js';
-import { ImportRequestSchema, TransferRequestSchema } from './import-schemas.js';
+import { parseImportRequest, TransferRequestSchema } from './import-schemas.js';
 import { sanitizedErrorResponse } from './api-errors.js';
 
 const MAX_REPORT_DAYS = 366 * 5;
@@ -342,7 +342,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     dryRun: boolean,
   ) => {
     try {
-      const parsed = ImportRequestSchema.parse(request.body);
+      const parsed = parseImportRequest(request.body, dependencies.budgetContext?.getActiveBudgetKey());
       const budget = config.actualDataDir;
       return await inbox.serialize(budget, async () => {
       if (typeof repository.importTransactions !== 'function') {
