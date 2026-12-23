@@ -153,6 +153,38 @@ async function seed(): Promise<void> {
   }
 }
 
+interface LinkedFixtureIds {
+  readonly sourceId: string;
+  readonly counterpartId: string;
+  readonly counterpartAccountId: string;
+  readonly splitParentId: string;
+}
+const linkedFixturePath = join(acceptanceDir, 'expected-linked-inventory.json');
+
+async function readLinkedInventory(accountId: string, ids: LinkedFixtureIds) {
+  const transfersFrom = await api.getTransactions(accountId, '2026-09-01', '2026-09-30');
+  const transfersTo = await api.getTransactions(ids.counterpartAccountId, '2026-09-01', '2026-09-30');
+  const source = transfersFrom.find((item) => item.id === ids.sourceId);
+  const counterpart = transfersTo.find((item) => item.id === ids.counterpartId);
+  const split = transfersFrom.find((item) => item.id === ids.splitParentId);
+  if (!source || !counterpart || !split) throw new Error('Inherited transfer or split is missing.');
+  if (source.transfer_id !== counterpart.id || counterpart.transfer_id !== source.id ||
+      source.amount >= 0 || source.amount + counterpart.amount !== 0) {
+    throw new Error('Inherited transfer legs are not reciprocal with opposite signed amounts.');
+  }
+  const children = [...(split.subtransactions ?? [])].sort((a, b) => a.id.localeCompare(b.id));
+  if (children.length !== 2 || children[0]!.id === children[1]!.id ||
+      children.reduce((total, child) => total + child.amount, 0) !== split.amount) {
+    throw new Error('Inherited split has invalid children or amounts.');
+  }
+  return {
+    source: { id: source.id, date: source.date, amount: source.amount, linked: source.transfer_id },
+    counterpart: { id: counterpart.id, date: counterpart.date, amount: counterpart.amount, linked: counterpart.transfer_id },
+    split: { id: split.id, date: split.date, amount: split.amount, children: children.map((child) =>
+      ({ id: child.id, amount: child.amount, parent: child.parent_id ?? null })) },
+  };
+}
+
 async function verify(): Promise<void> {
   const expected = JSON.parse(await readFile(fixturePath, 'utf8')) as AcceptanceFixture;
   await rm(verifyCache, { recursive: true, force: true });
@@ -435,12 +467,56 @@ async function verifyLinkedTransactionEditing(): Promise<void> {
   }
 }
 
+async function compareInheritedLinks(capture: boolean): Promise<void> {
+  const expected = JSON.parse(await readFile(fixturePath, 'utf8')) as AcceptanceFixture;
+  await rm(transactionVerifyCache, { recursive: true, force: true });
+  await mkdir(transactionVerifyCache, { recursive: true, mode: 0o700 });
+  await api.init({ dataDir: transactionVerifyCache, serverURL, ...(serverPassword ? { password: serverPassword } : {}) });
+  try {
+    await api.downloadBudget(expected.syncId);
+    if (capture) {
+      const accounts = (await api.getAccounts()).filter((item) => item.id !== expected.accountId &&
+        item.name.startsWith('Cuenta sintética contraparte '));
+      const rows = await api.getTransactions(expected.accountId, '2026-09-01', '2026-09-30');
+      const source = rows.filter((item) => item.amount === -5_100 && item.date === '2026-09-05' && item.transfer_id);
+      const split = rows.filter((item) => item.amount === -7_500 && item.date === '2026-09-10' && item.subtransactions?.length === 2);
+      if (accounts.length !== 1 || source.length !== 1 || split.length !== 1) {
+        throw new Error('Expected exactly one inherited transfer pair and one split in source fixture.');
+      }
+      const ids = { sourceId: source[0]!.id, counterpartId: source[0]!.transfer_id!,
+        counterpartAccountId: accounts[0]!.id, splitParentId: split[0]!.id };
+      const inventory = await readLinkedInventory(expected.accountId, ids);
+      await writeFile(linkedFixturePath, JSON.stringify({ ids, inventory }) + '\n', { mode: 0o600 });
+      return;
+    }
+    const fixture = JSON.parse(await readFile(linkedFixturePath, 'utf8')) as {
+      ids: LinkedFixtureIds;
+      inventory: Awaited<ReturnType<typeof readLinkedInventory>>;
+    };
+    const inherited = await readLinkedInventory(expected.accountId, fixture.ids);
+    if (JSON.stringify(inherited) !== JSON.stringify(fixture.inventory)) {
+      throw new Error('Inherited transfer or split IDs, links, dates or signed amounts changed.');
+    }
+    process.stdout.write('INHERITED_LINKED_INVENTORY_OK: transfer and split retained their IDs, links and amounts.\n');
+  } finally {
+    await api.shutdown().catch(() => undefined);
+  }
+}
+
 async function main(): Promise<void> {
   const action = process.argv[2];
   if (action === 'seed') return seed();
   if (action === 'verify') return verify();
   if (action === 'transactions') return verifyLinkedTransactionEditing();
-  throw new Error('Choose seed, verify, or transactions.');
+  if (action === 'migration-seed-links') {
+    await verifyLinkedTransactionEditing();
+    return compareInheritedLinks(true);
+  }
+  if (action === 'migration-verify-links') {
+    await verify();
+    return compareInheritedLinks(false);
+  }
+  throw new Error('Choose seed, verify, transactions, migration-seed-links, or migration-verify-links.');
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

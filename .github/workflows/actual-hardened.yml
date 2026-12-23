@@ -5,6 +5,7 @@ on:
       - 'infrastructure/actual/**'
       - '.github/workflows/actual-hardened.yml'
       - 'scripts/actual-*-acceptance.ts'
+      - 'scripts/actual-hardened-migration-acceptance.sh'
       - 'scripts/backup-restore-acceptance.ts'
       - 'compose.yaml'
       - 'package*.json'
@@ -105,6 +106,8 @@ jobs:
             any(.[]; .Class == "os-pkgs" and .Type == "alpine") and
             any(.[]; .Class == "lang-pkgs" and .Type == "node-pkg") and
             all(.[]; (.Vulnerabilities // []) | length == 0)' actual-hardened-trivy.json
+      - name: Compare synthetic official 26.12 data and encrypted recovery on the scanned candidate
+        run: bash scripts/actual-hardened-migration-acceptance.sh
       - name: Publish the scan report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
