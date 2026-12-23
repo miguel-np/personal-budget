@@ -24,6 +24,82 @@ test('movement actions and ledger remain usable by keyboard on a narrow screen',
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
+for (const [width, theme] of [[320, 'dark'], [320, 'light'], [390, 'dark'], [390, 'light'], [1280, 'dark'], [1280, 'light']] as const) {
+  test('bulk selection has distinct touch targets and a visible keyboard focus at ' + width + ' ' + theme, async ({ page, request }) => {
+    const fixture = 'http://127.0.0.1:3000';
+    await request.post(fixture + '/__test__/reset');
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+    await page.goto('/movements');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    const table = page.getByRole('table', { name: 'Movimientos de la página actual' });
+    const all = table.getByRole('checkbox', { name: 'Seleccionar todos los gastos ordinarios de esta página' });
+    const first = table.getByRole('checkbox', { name: 'Seleccionar Supermercado sintético' });
+    const second = table.getByRole('checkbox', { name: 'Seleccionar Cafetería sin categoría sintética' });
+    const income = table.getByRole('checkbox', { name: 'Seleccionar Ingreso sintético' });
+    await expect(income).toBeDisabled();
+
+    for (const checkbox of [all, first, second]) {
+      const area = await checkbox.evaluate((input) => {
+        const label = input.closest('label')!;
+        const box = label.getBoundingClientRect();
+        const cell = label.closest('th, td')!.getBoundingClientRect();
+        const row = label.closest('tr')!;
+        const edit = row.querySelector('[data-transaction-edit]')?.getBoundingClientRect();
+        return {
+          width: box.width, height: box.height,
+          insideCell: box.left >= cell.left && box.right <= cell.right && box.top >= cell.top && box.bottom <= cell.bottom,
+          overlapsEdit: !!edit && box.left < edit.right && edit.left < box.right && box.top < edit.bottom && edit.top < box.bottom,
+        };
+      });
+      expect(area.width).toBeGreaterThanOrEqual(44);
+      expect(area.height).toBeGreaterThanOrEqual(44);
+      expect(area.insideCell).toBe(true);
+      expect(area.overlapsEdit).toBe(false);
+    }
+
+    const firstTarget = first.locator('..');
+    await expect(firstTarget).toHaveClass('transaction-select-target');
+    await firstTarget.click({ position: { x: 4, y: 4 } });
+    await expect(first).toBeChecked();
+    await expect(second).not.toBeChecked();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.keyboard.press('Tab');
+    await first.focus();
+    await page.keyboard.press('Space');
+    await expect(first).toBeFocused();
+    await expect(first).not.toBeChecked();
+    const outlineContrast = await first.evaluate((input) => {
+      const color = (css: string) => {
+        const [r, g, b] = css.match(/\d+/g)!.slice(0, 3).map((part) => {
+          const s = Number(part) / 255;
+          return s <= .04045 ? s / 12.92 : ((s + .055) / 1.055) ** 2.4;
+        });
+        return .2126 * r + .7152 * g + .0722 * b;
+      };
+      const styles = getComputedStyle(input);
+      const effectiveBackground = [input.closest('td'), input.closest('tr'), input.closest('.table-wrap')]
+        .map((element) => getComputedStyle(element!).backgroundColor)
+        .find((background) => background.startsWith('rgb('));
+      if (!effectiveBackground || styles.outlineStyle === 'none' || parseFloat(styles.outlineWidth) === 0) return 0;
+      const [a, b] = [color(styles.outlineColor), color(effectiveBackground)].sort((x, y) => y - x);
+      return (a + .05) / (b + .05);
+    });
+    expect(outlineContrast).toBeGreaterThanOrEqual(3);
+    await all.press('Space');
+    await expect(first).toBeChecked();
+    await expect(second).toBeChecked();
+    await expect(income).not.toBeChecked();
+    await all.press('Space');
+    await expect(first).not.toBeChecked();
+    await expect(second).not.toBeChecked();
+    const state = await (await request.get(fixture + '/__test__/state')).json();
+    expect(state.categoryWrites).toBe(0);
+    expect(state.transactionWrites).toBe(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  });
+}
+
 test('history keeps export visible and exposes group changes only after selecting an expense', async ({ page, request }) => {
   const fixture = 'http://127.0.0.1:3000';
   const reset = await request.post(fixture + '/__test__/reset');
@@ -192,4 +268,42 @@ test('existing record and import drafts stay independent; writes still require c
   const state = await (await request.get(fixture + '/__test__/state')).json();
   expect(state.commitCount).toBe(0);
   expect(state.transferCommitCount).toBe(0);
+});
+
+test('bulk target labels preserve the disabled state while category review is pending', async ({ page, request }) => {
+  const fixture = 'http://127.0.0.1:3000';
+  await request.post(fixture + '/__test__/reset');
+  await page.setViewportSize({ width: 390, height: 800 });
+  let release!: () => void;
+  let started = 0;
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/api/v1/insights/categorize', async (route) => {
+    started += 1;
+    await held;
+    await route.continue();
+  });
+  const all = page.getByRole('checkbox', { name: 'Seleccionar todos los gastos ordinarios de esta página' });
+  const expense = page.getByRole('checkbox', { name: 'Seleccionar Supermercado sintético' });
+  const income = page.getByRole('checkbox', { name: 'Seleccionar Ingreso sintético' });
+  try {
+    await page.goto('/movements');
+    await expense.check();
+    const incomeTitle = await income.getAttribute('title');
+    expect(incomeTitle).toBeTruthy();
+    await page.getByLabel('Nueva categoría').selectOption('synthetic-restaurants');
+    await page.getByRole('button', { name: 'Revisar cambio' }).press('Enter');
+    await expect.poll(() => started).toBe(1);
+    await expect(all).toBeDisabled();
+    await expect(expense).toBeDisabled();
+    await expect(income).toBeDisabled();
+    expect(await expense.getAttribute('title')).toBeNull();
+    expect(await income.getAttribute('title')).toBe(incomeTitle);
+    await expect(expense).toBeChecked();
+    release();
+    await expect(page.getByRole('button', { name: 'Confirmar cambio' })).toBeEnabled();
+    await expect(all).toBeEnabled();
+    await expect(expense).toBeEnabled();
+    await expect(expense).toBeChecked();
+    expect((await (await request.get(fixture + '/__test__/state')).json()).categoryWrites).toBe(0);
+  } finally { release(); }
 });

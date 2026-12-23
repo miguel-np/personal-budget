@@ -1,3 +1,4 @@
+import { MovementSelectionTarget } from './MovementSelectionTarget.js';
 import { useMovementBatch } from './use-movement-batch.js';
 import { useMovementExport } from './use-movement-export.js';
 import { canBulkCategorize, canEdit, requestJson, transactionDescription, type MovementTransaction, type MovementManagerProps } from './movement-data.js';
@@ -310,7 +311,7 @@ export function MovementManager(props: MovementManagerProps) {
         <div className="table-wrap" role="region" aria-label="Movimientos paginados; desplázate horizontalmente para ver todas las columnas" tabIndex={0}>
           <table className="transactions-table"><caption className="sr-only">Movimientos de la página actual</caption>
             <thead><tr>
-              <th scope="col"><input type="checkbox" aria-label="Seleccionar todos los gastos ordinarios de esta página" checked={allSelectableSelected}
+              <th scope="col"><MovementSelectionTarget name="Seleccionar todos los gastos ordinarios de esta página" checked={allSelectableSelected}
                 disabled={batchBusy} onChange={event => selectAll(event.currentTarget.checked)} /></th>
               <th scope="col" aria-sort={sortKey === 'date' ? (sortAscending ? 'ascending' : 'descending') : undefined}>
                 <button type="button" className="sort-button" onClick={() => onSort('date')}>
@@ -337,7 +338,7 @@ export function MovementManager(props: MovementManagerProps) {
               const description = transactionDescription(transaction);
               const reason = transaction.transfer_id ? 'Las transferencias deben editarse juntas en Actual Budget.' : 'Los movimientos divididos se protegen para evitar perder o duplicar apuntes.';
               return <tr key={transaction.id}>
-                <td><input type="checkbox" aria-label={'Seleccionar ' + description} checked={selectedIds.includes(transaction.id)} disabled={!bulkSelectable || batchBusy} title={!bulkSelectable ? (editable ? 'La categorización en lote está limitada a gastos.' : reason) : undefined}
+                <td><MovementSelectionTarget name={'Seleccionar ' + description} checked={selectedIds.includes(transaction.id)} disabled={!bulkSelectable || batchBusy} title={!bulkSelectable ? (editable ? 'La categorización en lote está limitada a gastos.' : reason) : undefined}
                   onChange={event => selectRow(transaction.id, event.currentTarget.checked)} /></td>
                 <td>{formatCivilDate(transaction.date, locale)}</td>
                 <td><strong className="transaction-name">{description}</strong>{transaction.notes ? <small className="transaction-note">{transaction.notes}</small> : null}</td>
