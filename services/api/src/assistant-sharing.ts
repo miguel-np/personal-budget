@@ -12,6 +12,12 @@ import { PrivacyPolicyViolationError } from './privacy-policy.js';
 import { privacyGateway } from './privacy-gateway.js';
 import { formatRemoteInput, prepareRemoteInput } from './remote-ai.js';
 
+declare module 'fastify' {
+  interface FastifyContextConfig {
+    rateLimit?: FixedWindowRateLimiter;
+  }
+}
+
 const selection = z
   .object({
     provider: z.union([z.literal('openai'), compatibleProviderId]),
@@ -142,12 +148,17 @@ export function registerSharing(app: FastifyInstance, deps: AssistantRoutesDepen
     approvals.discard(input.confirmationId);
     return reply.code(204).send();
   });
-  const sharingRateLimiter = new FixedWindowRateLimiter(30, 60_000);
-  app.post('/api/v1/assistant/sharing', async (request, reply) => {
-    const limit = sharingRateLimiter.consume();
-    if (!limit.allowed) {
-      return reply.code(429).header('Retry-After', String(limit.retryAfterSeconds)).send({ error: 'Espera antes de volver a compartir.' });
-    }
+  app.post('/api/v1/assistant/sharing', {
+    config: { rateLimit: new FixedWindowRateLimiter(30, 60_000) },
+    async onRequest(request, reply) {
+      const limiter = request.routeOptions.config.rateLimit;
+      if (!limiter) throw new Error('Missing sharing rate limit');
+      const limit = limiter.consume();
+      if (!limit.allowed) {
+        return reply.code(429).header('Retry-After', String(limit.retryAfterSeconds)).send({ error: 'Espera antes de volver a compartir.' });
+      }
+    },
+  }, async (request, reply) => {
     reply.header('Cache-Control', 'no-store');
     const parsed = z.union([send, selection]).safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Revisa la selección.' });
