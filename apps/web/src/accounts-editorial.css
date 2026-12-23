@@ -50,7 +50,8 @@
 .account-ledger-row h4 { margin: 0 0 .3rem; font-size: 1rem; }
 .account-ledger-row p, .account-ledger-row small, .account-ledger-row dt { margin: 0; color: var(--accounts-muted); font-size: .875rem; }
 .account-ledger-balance { margin: 0; }
-.account-ledger-balance dd { margin: .2rem 0; font-size: 1.2rem; font-variant-numeric: tabular-nums; font-weight: 650; }
+.account-ledger-balance dd:first-of-type { margin: .2rem 0; font-size: 1.2rem; font-variant-numeric: tabular-nums; font-weight: 650; }
+.account-ledger-balance .account-ledger-conversion { margin: 0; }
 .account-ledger-balance small { display: block; max-width: 38ch; }
 .account-ledger-actions .button { margin-block-start: .4rem; white-space: normal; }
 .account-ledger-detail { grid-column: 1 / -1; }
@@ -76,7 +77,7 @@
   .account-ledger-row { grid-template-columns: minmax(0, 1fr) minmax(0, .85fr); gap: .5rem .75rem; }
   .account-ledger-actions { grid-column: 1 / -1; }
   .account-ledger-row h4 { font-size: .95rem; }
-  .account-ledger-balance dd { font-size: 1rem; }
+  .account-ledger-balance dd:first-of-type { font-size: 1rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .account-ledger-detail[open] > dl { animation: accounts-detail 160ms ease-out; }
@@ -101,7 +102,7 @@
   gap: .55rem;
 }
 .accounts-page .account-ledger-row > div:first-child { min-height: 3.25rem; }
-.accounts-page .account-ledger-balance dd { font-size: clamp(1.35rem, 2.4vw, 1.8rem); line-height: 1.18; letter-spacing: -.025em; }
+.accounts-page .account-ledger-balance dd:first-of-type { font-size: clamp(1.35rem, 2.4vw, 1.8rem); line-height: 1.18; letter-spacing: -.025em; }
 .accounts-page .account-ledger-actions { display: grid; gap: .35rem; align-items: start; justify-items: start; }
 .accounts-page .account-ledger-actions .button { margin: 0; }
 .accounts-page .account-ledger-detail { border-top: 1px solid var(--accounts-border); }

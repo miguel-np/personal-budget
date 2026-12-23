@@ -107,6 +107,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- En Cuentas, el aviso de conversión queda asociado al saldo correspondiente.
 - Al volver a Movimientos se conserva el borrador si sigues en el mismo presupuesto, pero debes previsualizarlo de nuevo; si cambias de presupuesto, el borrador no se recupera.
 - La edición de movimientos conserva los importes grandes con precisión de unidad menor. Los campos quedan deshabilitados mientras se guarda la revisión confirmada.
 - En Patrimonio, las opciones de exportación de justificantes se leen completas en pantallas estrechas sin activar la inclusión de archivos.

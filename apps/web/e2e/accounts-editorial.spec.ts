@@ -27,11 +27,14 @@ test('account filters keep closed balances visible without changing the saved an
 });
 
 test('native amounts disclose unavailable conversion and keyboard reaches the scoped analysis controls', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 900 });
+  await page.setViewportSize({ width: 320, height: 900 });
   await page.goto('/accounts');
   const nativeAccount = page.getByRole('article', { name: 'Cuenta sintética secundaria' });
   await expect(nativeAccount.getByText(/654,32.*(?:GBP|£)/)).toBeVisible();
-  await expect(nativeAccount.getByText(/No existe tipo de cambio/)).toBeVisible();
+  const definition = nativeAccount.locator('.account-ledger-balance > div');
+  await expect(definition.locator(':scope > dt')).toHaveText('Saldo actual');
+  await expect(definition.locator(':scope > dd').nth(1)).toContainText('No existe tipo de cambio');
+  await expect(definition.locator(':scope > :not(dt, dd)')).toHaveCount(0);
   await nativeAccount.getByText('Procedencia y patrimonio', { exact: false }).press('Enter');
   await expect(nativeAccount.getByText('Contribución al patrimonio')).toBeVisible();
 
@@ -39,8 +42,36 @@ test('native amounts disclose unavailable conversion and keyboard reaches the sc
   await expect(page.getByRole('heading', { name: 'Cuentas incluidas' })).toBeFocused();
   for (const theme of ['dark', 'light']) {
     await page.evaluate((value) => { document.documentElement.dataset.theme = value; }, theme);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    const note = definition.locator('dd.account-ledger-conversion small');
+    await expect(note).toBeVisible();
+    expect(await note.evaluate((element) => {
+      const css = getComputedStyle(element);
+      return element.scrollWidth <= element.clientWidth && Number.parseFloat(css.fontSize) >= 12;
+    })).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   }
+});
+
+test('a converted balance keeps its conversion note in the same definition', async ({ page, request }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const response = await request.get(fixture + '/api/v1/accounts');
+  expect(response.ok()).toBe(true);
+  const payload = await response.json();
+  const foreign = payload.data.find((account: { id: string }) => account.id === 'synthetic-account-2');
+  expect(foreign).toBeTruthy();
+  Object.assign(foreign, { nativeCurrencyCode: 'GBP', displayCurrency: 'EUR', displayBalanceMinor: 75000, balanceConversion: {} });
+  await page.route('**/api/v1/accounts', (route) => route.fulfill({ json: payload }));
+  await page.goto('/accounts');
+  const account = page.getByRole('article', { name: foreign.name, exact: true });
+  const definition = account.locator('.account-ledger-balance > div');
+  await expect(definition.locator(':scope > dt')).toHaveText('Saldo actual');
+  await expect(definition.locator(':scope > dd').first()).toHaveText(/750,00\s*€/);
+  await expect(definition.locator(':scope > dd').nth(1)).toHaveText('Convertido a EUR');
+  await expect(definition.locator(':scope > :not(dt, dd)')).toHaveCount(0);
+  await account.getByText('Procedencia y patrimonio', { exact: false }).press('Enter');
+  await expect(account.getByText('Saldo en moneda nativa')).toBeVisible();
+  await expect(account.getByText(/654,32.*(?:GBP|£)/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
 
 test('an excluded open account links to scope without selecting or saving it on mobile', async ({ page, request }) => {
