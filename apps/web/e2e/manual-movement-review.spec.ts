@@ -143,3 +143,44 @@ test('a failed replacement preview does not leave the previous result visible', 
   const state = await (await request.get(fixture + '/__test__/state')).json();
   expect(state.commitCount).toBe(0);
 });
+
+test('an explicit save rejection keeps the reviewed movement available for a confirmed retry', async ({ page, request }) => {
+  const ui = await openExpense(page);
+  const attempts: unknown[] = [];
+  await page.route('**/api/v1/import/commit', async (route) => {
+    attempts.push(route.request().postDataJSON());
+    if (attempts.length === 1) {
+      await route.fulfill({ status: 400, json: { error: { message: 'Actual rechazó el movimiento de prueba.' } } });
+      return;
+    }
+    await route.continue();
+  });
+
+  await ui.amount.fill('-12,50');
+  await ui.preview.press('Enter');
+  await ui.approve.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('Actual rechazó el movimiento de prueba.');
+  await expect(ui.approve).toBeEnabled();
+  await expect(page.getByText(/Importe:\s*-12,50\s*€/)).toBeVisible();
+  expect(attempts).toHaveLength(1);
+
+  await ui.approve.press('Enter');
+  await expect(page.locator('.movement-operation-notice')).toContainText('Movimiento confirmado por Actual');
+  expect(attempts).toHaveLength(2);
+  expect(attempts[1]).toEqual(attempts[0]);
+  const state = await (await request.get(fixture + '/__test__/state')).json();
+  expect(state.commitCount).toBe(1);
+  expect(state.lastImportCommit).toEqual(state.lastImportPreview);
+});
+
+test('an uncertain save does not offer a direct retry', async ({ page }) => {
+  const ui = await openExpense(page);
+  await page.route('**/api/v1/import/commit', (route) => route.abort());
+
+  await ui.amount.fill('-12,50');
+  await ui.preview.press('Enter');
+  await ui.approve.press('Enter');
+  await expect(page.getByRole('alert')).toContainText('El resultado de la escritura es incierto');
+  await expect(ui.approve).toHaveCount(0);
+  await expect(ui.amount).toHaveValue('-12,50');
+});
