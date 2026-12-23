@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { NAV_GROUPS, NAV_ITEMS } from './app-navigation.js';
+import { SectionGuide } from './SectionGuide.js';
 
 type NavItem = (typeof NAV_ITEMS)[number];
 
@@ -127,6 +128,7 @@ export function SummaryNavigation({ route, navigate }: {
           </div>
         ))}
       </nav>
+      <SectionGuide route={route} navigate={navigate} />
     </div>
   );
 }
