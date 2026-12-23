@@ -19,12 +19,14 @@
   ],
   "scripts": {
     "build:libs": "npm run build --workspace=@personal-budget/app-config && npm run build --workspace=@personal-budget/finance-core && npm run build --workspace=@personal-budget/statement-import && npm run build --workspace=@personal-budget/actual-adapter",
-    "build": "npm run build:libs && npm run build --workspace=@personal-budget/api && npm run build --workspace=@personal-budget/web",
+    "build": "npm run build:libs && npm run build:apps",
+    "build:apps": "npm run build --workspace=@personal-budget/api && npm run build --workspace=@personal-budget/web",
     "typecheck": "npm run build:libs && npm run typecheck --workspace=@personal-budget/api && npm run typecheck --workspace=@personal-budget/web && npm run typecheck --workspace=@personal-budget/mcp && tsc --noEmit -p tsconfig.tests.json",
     "check": "npm run test:scripts && npm run lint && npm run typecheck && npm run test:coverage",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "test:coverage:web": "vitest run --config vitest.web.config.ts --coverage",
     "test:watch": "vitest",
     "audit": "npm audit --audit-level=moderate",
     "audit:production": "npm audit --omit=dev --audit-level=moderate",
@@ -44,7 +46,7 @@
     "doctor": "tsx scripts/doctor.ts",
     "test:e2e": "playwright test",
     "setup:e2e": "playwright install chromium",
-    "validate": "npm run check && npm run build && npm run audit && npm run audit:production && npm run test:e2e",
+    "validate": "npm run check && npm run build && npm run audit && npm run audit:production && npm run test:coverage:web && npm run test:e2e",
     "update:actual": "tsx scripts/safe-update.ts",
     "test:update:acceptance": "tsx scripts/actual-update-acceptance.ts",
     "test:runtime:lifecycle": "node scripts/runtime-lifecycle-smoke.mjs",
@@ -66,15 +68,16 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.6.0",
+    "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
+    "@vitest/browser-playwright": "5.1.2",
     "@vitest/coverage-v8": "5.1.2",
     "eslint": "10.17.0",
     "tsx": "4.23.16",
     "typescript": "6.0.3",
     "typescript-eslint": "8.76.0",
-    "vitest": "5.1.2",
-    "@playwright/test": "1.66.1",
-    "@modelcontextprotocol/client": "2.6.0"
+    "vitest": "5.1.2"
   },
   "allowScripts": {
     "better-sqlite3": true,

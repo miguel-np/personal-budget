@@ -69,8 +69,8 @@ La aplicación está diseñada para uso local:
 
 - Actual Budget mantiene las cuentas, categorías, movimientos y presupuestos.
 - La API y la interfaz se enlazan a loopback; no están pensadas para exponerse a Internet o a la red local.
-- Los datos financieros permanecen en local. Cuando la tarea lo permite, un modelo local puede explicar resultados con el contexto mínimo calculado por la aplicación.
-- Una consulta a un servicio de IA externo requiere selección y confirmación explícitas y admite únicamente contenido público o sintético. No se adjuntan datos financieros ni documentos. Consulta la [configuración de proveedores y modelos](docs/local-ai.md) para ver las integraciones disponibles en esta versión.
+- Por defecto los datos financieros permanecen en local. Ollama puede explicar los resultados sin sacarlos del equipo.
+- El chat general externo admite contenido público o sintético. Para compartir tus propios datos, elige proveedor y modelo y abre **Compartir mis datos**. Revisa el contenido final y autoriza cada envío. Consulta [privacidad](docs/privacy.md) y [configuración de proveedores](docs/local-ai.md).
 - La búsqueda web es otro permiso: permanece desactivada por defecto y solo envía la consulta que confirmes. SearXNG y los motores upstream pueden recibir esa consulta.
 - MCP se ejecuta por stdio y sus herramientas financieras son de consulta o simulación no persistente.
 

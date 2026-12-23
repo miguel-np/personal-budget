@@ -1,4 +1,8 @@
-import { currentDate, periodFor, monthlyTrendWindows, previousPeriod, type Period, type TrendWindow } from './app-period.js';
+import type { SortKey, MovementTransaction as Transaction } from './movement-data.js';
+import { ErrorNotice, PeriodReadState } from './PeriodReadState.js';
+import { type ApiPayload, apiData, apiResponse, ApiError, queryFor } from './app-api.js';
+import { useMonthlyTrend } from './use-monthly-trend.js';
+import { currentDate, periodFor, monthlyTrendWindows, previousPeriod } from './app-period.js';
 import { useRootTheme } from './use-root-theme.js';
 import { AssistantRoute } from './AssistantRoute.js';
 import { PlanningRoute } from './PlanningRoute.js';
@@ -8,7 +12,7 @@ import { NAV_ITEMS, pageHeader } from './app-navigation.js';
 import { AccountScopePanel, showEarlyScope, type AccountScopeDraft } from './AccountScopePanel.js';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { confirmPreferencesReset, type ConfirmFunction } from './settings-confirmations.js';
-import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
+import { EmptyState, LoadingState } from './AsyncStates.js';
 import { CategoryBars } from './CategoryBars.js';
 import { SummaryLead } from './SummaryLead.js';
 import { MonthlyTrendPanel } from './MonthlyTrendPanel.js';
@@ -36,7 +40,10 @@ const SettingsCenter = lazy(() => import('./SettingsCenter.js').then((module) =>
 const WealthDocumentsPanel = lazy(() => import('./WealthDocumentsPanel.js').then((module) => ({ default: module.WealthDocumentsPanel })));
 
 type ConnectionState = 'checking' | 'connected' | 'unconfigured' | 'error';
-type SortKey = 'date' | 'amount' | 'description';
+
+const connectionLabels: Record<ConnectionState, string> = {
+  connected: 'Conexión local', checking: 'Conectando…', unconfigured: 'Configura tu presupuesto', error: 'Sin conexión',
+};
 
 interface Account {
   id: string;
@@ -57,28 +64,6 @@ interface Category {
   groupId: string;
   isIncome: boolean;
 }
-interface Transaction {
-  id: string;
-  account: string;
-  date: string;
-  amount: number;
-  currencyCode?: string | null;
-  displayCurrency?: string;
-  displayAmountMinor?: number | null;
-  conversion?: { warning?: string; rate?: string | null; effectiveDate?: string | null; source?: string | null };
-  category?: string | null;
-  transfer_id?: string | null;
-  payee_id?: string | null;
-  payee_name?: string | null;
-  imported_payee?: string | null;
-  notes?: string | null;
-  cleared?: boolean;
-  is_parent?: boolean;
-  is_child?: boolean;
-  is_split_child?: boolean;
-  parent_id?: string | null;
-  subtransactions?: readonly Transaction[];
-}
 interface AccountScopePreference {
   mode: 'all' | 'selected';
   accountIds: string[];
@@ -87,60 +72,7 @@ interface AccountScopePreference {
   accountNames?: string[];
   warning?: string;
 }
-interface TrendPoint extends TrendWindow {
-  summary: Summary;
-}
-interface ApiPayload<T> {
-  data?: T;
-  error?: { code?: string; message?: string };
-  pagination?: { total: number; limit: number; offset: number; sortBy?: SortKey; order?: 'asc' | 'desc' };
-}
-class ApiError extends Error {
-  constructor(message: string, public readonly code?: string) {
-    super(message);
-    this.name = 'ApiError';
-  }
-}
-
-async function apiResponse<T>(url: string, signal?: AbortSignal): Promise<ApiPayload<T>> {
-  const response = await fetch(url, { ...(signal ? { signal } : {}), headers: { Accept: 'application/json' } });
-  const payload = await response.json().catch(() => ({})) as ApiPayload<T> & { status?: string };
-  if (!response.ok) {
-    const code = payload.error?.code ?? (response.status === 503 && payload.status === 'not_configured' ? 'NOT_CONFIGURED' : undefined);
-    throw new ApiError(payload.error?.message ?? 'La API local no ha podido completar la consulta.', code);
-  }
-  return payload;
-}
-async function apiData<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const payload = await apiResponse<T>(url, signal);
-  return payload.data === undefined ? payload as T : payload.data;
-}
-function queryFor(period: Period): string {
-  return '?startDate=' + encodeURIComponent(period.startDate) + '&endDate=' + encodeURIComponent(period.endDate);
-}
-function ErrorNotice({ title, message, onRetry }: { title: string; message: string; onRetry?: () => void }) {
-  return (
-    <FeedbackMessage
-      tone="error"
-      title={title}
-      action={onRetry ? <button className="button secondary" type="button" onClick={onRetry}>Reintentar</button> : null}
-    >
-      {message}
-    </FeedbackMessage>
-  );
-}
 const APP_SHELL_CLASSES = new Map([['/', 'app-shell summary-shell'], ['/movements', 'app-shell movements-shell']]);
-
-function PeriodReadState({ accounts, invalidPeriod, showMovements, dataError, dataLoading }: {
-  accounts: boolean; invalidPeriod: boolean; showMovements: boolean; dataError: string; dataLoading: boolean;
-}) {
-  if (accounts) return null;
-  return <>
-    {invalidPeriod ? <ErrorNotice title="Periodo no válido" message="La fecha inicial debe ser anterior o igual a la fecha final." /> : null}
-    {!showMovements && dataError ? <ErrorNotice title="No se han podido actualizar los datos" message={dataError} onRetry={() => window.location.reload()} /> : null}
-    {!showMovements && dataLoading ? <LoadingState /> : null}
-  </>;
-}
 
 function accountsScreenState(route: string, current: boolean, updating: boolean) {
   const active = route === '/accounts';
@@ -169,9 +101,6 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
   const [dataLoading, setDataLoading] = useState(false);
   const [settledMovementRequest, setSettledMovementRequest] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [trendPoints, setTrendPoints] = useState<TrendPoint[]>([]);
-  const [trendLoading, setTrendLoading] = useState(false);
-  const [trendError, setTrendError] = useState('');
   const [mode, setMode] = useState<PeriodMode>(p().mode);
   const [anchor, setAnchor] = useState(currentDate);
   const [customStart, setCustomStart] = useState(p().startDate);
@@ -346,31 +275,8 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
     return () => { active = false; controller.abort(); };
   }, [accountFilter, accounts, bootLoaded, categoryFilter, connection, findingTransactionIds, invalidPeriod, movementRequest, page, period, previous, refreshKey, route, searchText, sortAscending, sortKey, summaryKey, uncategorizedOnly]);
 
-  useEffect(() => {
-    if (!bootLoaded || connection !== 'connected' || route !== '/') {
-      setTrendPoints([]);
-      setTrendError('');
-      setTrendLoading(false);
-      return;
-    }
-    const controller = new AbortController();
-    setTrendLoading(true);
-    setTrendError('');
-    void Promise.all(trendWindows.map(async (window) => ({
-      ...window,
-      summary: await apiData<Summary>('/api/v1/reports/summary' + queryFor(window), controller.signal),
-    })))
-      .then((results) => { if (!controller.signal.aborted) setTrendPoints(results); })
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) {
-          setTrendError(error instanceof Error ? error.message : 'No se ha podido cargar la tendencia mensual.');
-          setTrendPoints([]);
-        }
-      })
-      .finally(() => { if (!controller.signal.aborted) setTrendLoading(false); });
-    return () => controller.abort();
-  }, [bootLoaded, connection, refreshKey, route, trendWindows]);
 
+  const { trendPoints, trendLoading, trendError } = useMonthlyTrend(bootLoaded && connection === 'connected' && route === '/', refreshKey, trendWindows);
   const movementAccounts = useMemo(() => accounts.filter((account) => !account.closed &&
     (accountScope?.mode !== 'selected' || accountScope.accountIds.includes(account.id))), [accounts, accountScope]);
   const hasOpenAccounts = accounts.some((account) => !account.closed);
@@ -515,7 +421,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
             <p className="page-subtitle">{headerSubtitle}</p>
           </div>
           <div className="header-status" role="status"><span className={'status-dot ' + connection} />
-            {connection === 'connected' ? 'Conexión local' : connection === 'checking' ? 'Conectando…' : connection === 'unconfigured' ? 'Configura tu presupuesto' : 'Sin conexión'}
+            {connectionLabels[connection]}
           </div>
         </header>
 
@@ -643,7 +549,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
               </Suspense>
             )}
 
-            {route === '/assistant' && <AssistantRoute currency={currency} revision={refreshKey} scope={accountScope} />}
+            {route === '/assistant' && <AssistantRoute accounts={movementAccounts} currency={currency} revision={refreshKey} scope={accountScope} />}
             {route === '/planning' && <PlanningRoute currency={currency} accountContext={{
               scope: accountScope, revision: refreshKey, saving: accountScopeSaving, resetting: preferencesResetting,
             }} />}

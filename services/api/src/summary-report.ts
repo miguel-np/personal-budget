@@ -92,3 +92,23 @@ export function buildScopedSummaryReport(input: ScopedSummaryReportInput) {
     },
   };
 }
+
+/** One account scope, conversion table and ledger read for all twelve months. */
+export function yearlyTotals(year: number, transactions: readonly BudgetTransaction[],
+  categories: readonly BudgetCategory[], preferences: CurrencyPreferences) {
+  const buckets = Array.from({ length: 12 }, (): BudgetTransaction[] => []);
+  for (const row of transactions) {
+    if (!row.date.startsWith(year + '-')) continue;
+    buckets[Number(row.date.slice(5, 7)) - 1]?.push(row);
+  }
+  return buckets.map((rows, index) => {
+    const startDate = year + '-' + String(index + 1).padStart(2, '0') + '-01';
+    const endDate = new Date(Date.UTC(year, index + 1, 0)).toISOString().slice(0, 10);
+    const summary = calculateSummary(normalizeTransactions(rows), categories, {
+      startDate, endDate, currency: preferences.displayCurrency, exchangeRates: preferences.exchangeRates,
+    });
+    const { currency, incomeMinor, expenseMinor, savingsMinor, transactionCount, unconvertedTransactionCount } = summary;
+    return { startDate, endDate, currency, incomeMinor, expenseMinor, savingsMinor, transactionCount,
+      unconvertedTransactionCount, warningCount: summary.warnings.length };
+  });
+}

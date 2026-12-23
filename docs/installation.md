@@ -55,6 +55,8 @@ Si ya usabas Personal Budget en ese equipo, conserva tu archivo `.env` y la carp
 
 En una instalación nueva, utiliza el `.env` creado por el asistente de preparación. Ya contiene la referencia oficial revisada de Actual 26.10.0, fijada por el identificador de su contenido (digest). No necesitas cambiar propietarios ni configurar un usuario de contenedor.
 
+Docker Compose necesita BuildKit y acceso al registro de npm para construir la imagen con los [parches del servidor](safe-updates.md#parches-locales-del-servidor).
+
 Después, ejecuta:
 
 ```bash

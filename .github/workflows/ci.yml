@@ -51,7 +51,7 @@ jobs:
       - name: Test Node.js utility scripts
         run: npm run test:scripts
       - name: Typecheck and build
-        run: npm run typecheck && npm run build
+        run: npm run typecheck && npm run build:apps
       - name: Smoke synthetic API load harness
         run: node scripts/api-load-benchmark.mjs --smoke
       - name: Smoke synthetic debt planner benchmark
@@ -92,7 +92,7 @@ jobs:
           set -euo pipefail
           env -u ACTUAL_IMAGE docker compose config --format json | jq -e '
             .services.actual |
-            (.image == "actualbudget/actual-server:26.10.0") and
+            (.build.args.ACTUAL_BASE == "actualbudget/actual-server:26.10.0@sha256:24645e971da6bb1a1f953d6859e307a0b29be1e8b4130a35b3220c209b5b860c") and (.pull_policy == "build") and
             ((.user // "") == "") and
             ((.read_only // false) == false) and
             (.volumes | any(.type == "bind" and .target == "/data" and .bind.create_host_path != false))
@@ -132,7 +132,7 @@ jobs:
           set -euo pipefail
           docker inspect personal-budget-actual | jq -e --arg image "$ACTUAL_IMAGE" '
             .[0] | {
-              image: (.Config.Image == $image),
+              image: (.Config.Labels["org.opencontainers.image.base.name"] == $image),
               readOnlyRootfs: (.HostConfig.ReadonlyRootfs == false),
               capDrop: (.HostConfig.CapDrop == ["ALL"]),
               # Docker may report kernel capabilities with the CAP_ prefix.
@@ -178,6 +178,16 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Install Chromium browser (runner system libraries are preinstalled)
         run: npx playwright install chromium
+      - name: Test React components in Chromium with coverage
+        run: npm run test:coverage:web
+      - name: Upload React component coverage
+        if: always() && hashFiles('coverage/react/coverage-summary.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: personal-budget-react-coverage
+          path: coverage/react/
+          if-no-files-found: error
+          retention-days: 7
       - name: Run synthetic production-browser acceptance
         run: npm run test:e2e
       - name: Upload sanitized browser diagnostics on failure
@@ -225,7 +235,7 @@ jobs:
       - name: Lint (zero warnings)
         run: npm run lint
       - name: Typecheck and build
-        run: npm run typecheck && npm run build
+        run: npm run typecheck && npm run build:apps
       - name: Unit and integration tests with coverage
         run: npm run test:coverage
 

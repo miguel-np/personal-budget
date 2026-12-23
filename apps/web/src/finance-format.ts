@@ -1,3 +1,5 @@
+import { ledgerAmountInput } from './ledger-amount.js';
+
 let configuredLocale: 'es-ES' | 'en-GB' = 'es-ES';
 
 /** Sets the regional format shared by financial views. */
@@ -9,6 +11,13 @@ export function getFinanceLocale(): 'es-ES' | 'en-GB' {
   return configuredLocale;
 }
 
+function decimalAmount(amountMinor: number): number | Intl.StringNumericLiteral {
+  if (!Number.isSafeInteger(amountMinor)) return amountMinor / 100;
+  const magnitude = ledgerAmountInput(Math.abs(amountMinor));
+  // Intl accepts an exact decimal string, avoiding a rounded intermediate number.
+  return (amountMinor < 0 ? '-' + magnitude : magnitude) as Intl.StringNumericLiteral;
+}
+
 export function formatMoney(amountMinor: number, currency: string, locale: 'es-ES' | 'en-GB' = configuredLocale): string {
   const normalized = currency.trim().toUpperCase();
   if (!/^[A-Z]{3}$/.test(normalized)) {
@@ -17,11 +26,11 @@ export function formatMoney(amountMinor: number, currency: string, locale: 'es-E
   try {
     return new Intl.NumberFormat(locale, {
       style: 'currency', currency: normalized, maximumFractionDigits: 2,
-    }).format(amountMinor / 100);
+    }).format(decimalAmount(amountMinor));
   } catch {
     return new Intl.NumberFormat(locale, {
       minimumFractionDigits: 2, maximumFractionDigits: 2,
-    }).format(amountMinor / 100) + ' ' + normalized;
+    }).format(decimalAmount(amountMinor)) + ' ' + normalized;
   }
 }
 
@@ -33,7 +42,7 @@ export function formatUnconvertedMoney(amountMinor: number, currency: string | n
   if (currency && /^[A-Za-z]{3}$/.test(currency)) return formatMoney(amountMinor, currency, locale);
   return new Intl.NumberFormat(locale, {
     minimumFractionDigits: 2, maximumFractionDigits: 2,
-  }).format(amountMinor / 100) + ' (divisa desconocida)';
+  }).format(decimalAmount(amountMinor)) + ' (divisa desconocida)';
 }
 
 /** Formats an ISO civil date without converting midnight UTC into a different local day. */

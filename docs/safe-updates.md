@@ -54,3 +54,9 @@ Si la copia de seguridad no puede leer el directorio de Actual o no se puede rei
 La CI conserva los informes Trivy de cada imagen fijada y bloquea detecciones nuevas de gravedad alta o crítica con corrección disponible. El [inventario de la auditoría](auditoria-imagenes.csv) sirve de referencia inicial por versión, paquete y ubicación. Revisa las alertas existentes con la evidencia de aplicabilidad antes de aceptar una imagen posterior.
 
 La [imagen de Actual con parches](hardened-actual.md) se limita a la validación con datos sintéticos. No es una opción de actualización ni de recuperación.
+
+### Parches locales del servidor
+
+`ACTUAL_IMAGE` identifica la base oficial por versión y digest. Docker Compose con BuildKit construye el servidor desde `infrastructure/actual/runtime`. Conserva el punto de entrada y el volumen de datos. Sustituye http-cache-semantics 4.2.0 por 4.3.0 en npm y también en la aplicación 26.10.0. En 26.10.0 y 26.11.0 sustituye Axios por 1.21.0. BuildKit verifica los archivos de npm por SHA-256 antes de la extracción sin red. La primera compilación requiere acceso a Docker Hub y al registro de npm.
+
+En instalaciones existentes, conserva una copia cifrada verificada y ejecuta `docker compose up -d --build --wait actual` con la versión actual fijada antes de iniciar una transición. La CI conserva los informes de las bases y verifica el identificador, la base, los paquetes y las alertas de cada imagen construida contra el inventario original.

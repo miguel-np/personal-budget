@@ -46,6 +46,7 @@
 .wealth-documents .wealth-row-details { border-block: 1px solid var(--wealth-border); }
 .wealth-documents .wealth-row-details > :last-child { margin-block-end: .6rem; }
 .wealth-documents :is(.check-field, .field-label) { color: var(--wealth-ink); }
+.wealth-documents .portable-export-panel .check-field { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .wealth-documents .wealth-asset-title > strong { min-width: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .wealth-documents .button { white-space: normal; }
 .wealth-documents input[type=file] { min-width: 0; }

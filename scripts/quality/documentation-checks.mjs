@@ -171,7 +171,7 @@ function evaluateGuidePinning(input, pinned) {
 
 function evaluateComposePinning(input) {
   const errors = [];
-  const composeVersion = input.composeYaml.match(/image:\s*\$\{ACTUAL_IMAGE:-actualbudget\/actual-server:([0-9]+\.[0-9]+\.[0-9]+)/u)?.[1];
+  const composeVersion = input.composeYaml.match(/ACTUAL_BASE:\s*\$\{ACTUAL_IMAGE:-actualbudget\/actual-server:([0-9]+\.[0-9]+\.[0-9]+)/u)?.[1];
   if (!composeVersion) errors.push('compose.yaml must expose the explicit Actual fallback image version.');
   const documents = [
     ['README.md', input.readme],

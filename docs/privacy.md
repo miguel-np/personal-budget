@@ -20,15 +20,15 @@ La aplicación no configura sincronización bancaria automática ni pide credenc
 
 El calendario de amortización puede descargarse en CSV o XLSX mediante una acción explícita en el navegador. El archivo se crea localmente a partir de la simulación visible: no se realiza una nueva llamada a la API, no se modifica Actual ni el almacén local y no se envía el contenido a un proveedor externo. El archivo descargado puede contener nombres de deudas, importes, tipos y proyecciones introducidos por el usuario; una vez guardado, su ubicación, custodia y cualquier uso compartido quedan bajo el control del usuario. Estos archivos exportados no forman parte del backup cifrado de la aplicación.
 
-La aplicación financiera no envía movimientos ni agregados a servicios de búsqueda o a APIs de IA en la nube. Ollama debe permanecer en loopback (127.0.0.1:11434) para mantener la inferencia local. OpenAI API solo recibe preguntas públicas/sintéticas seleccionadas y confirmadas explícitamente por el usuario, junto con directrices internas fijas y no financieras del backend; no recibe contexto financiero ni estado del proyecto.
+Ollama procesa datos en loopback. Las búsquedas y el chat general externo no adjuntan datos del presupuesto. La opción independiente **Compartir mis datos** permite entregar una selección a OpenAI o a un proveedor compatible configurado.
 
 ### Clasificación y control de salida de IA
 
 El backend dispone de una política de salida compartida en `services/api/src/privacy-policy.ts`. Es un control de autorización, no un anonimizador. Cada segmento declara confidencialidad (`public`, `synthetic`, `personal`, `financial` o `restricted`), confianza independiente (`trusted` o `untrusted`) y procedencia.
 
 - La clasificación ausente se considera privada.
-- El contexto personal y financiero solo puede enviarse a un proveedor local cuando la tarea lo permite.
-- Los proveedores y servicios remotos solo pueden recibir segmentos explícitamente públicos o sintéticos; la clasificación financiera no se rebaja por eliminar nombres, resumir o seudonimizar.
+- Las tareas locales de planificación, clasificación y análisis financiero no adquieren permiso de salida por elegir un proveedor externo.
+- El chat general remoto y los borradores exigen texto público o sintético. La selección personal sigue clasificada como financiera, incluso después de resumirla.
 - Los secretos y credenciales se bloquean antes de cualquier modelo, incluido Ollama.
 - Las señales automáticas de PII y secretos son una defensa adicional. Una detección sin coincidencias no demuestra que el contenido sea anónimo ni que esté libre de información sensible.
 - El contenido de usuario, OCR, documentos y resultados externos mantiene su etiqueta de no confiable; nunca puede convertirse en instrucciones privilegiadas.
@@ -39,9 +39,25 @@ Los consumidores locales de asistente, planificación, clasificación, inteligen
 
 La vista «Antes de enviar» muestra el texto exacto que se enviará, sin los espacios de los extremos, y lo que se adjunta o queda fuera. En toda consulta externa, editar la pregunta, cambiar de proveedor o modelo o volver a enviar requiere confirmar de nuevo. La búsqueda web tiene una vista propia y requiere su propia autorización.
 
-La política actual no permite transmitir datos financieros reales a proveedores cloud, aunque se solicite consentimiento. La selección explícita de proveedor/modelo y la confirmación de contenido público no modifican esta prohibición. Los modelos externos aceptados proceden de una allowlist del backend; el navegador no puede añadir modelos ni destinos arbitrarios. Cambiar esa regla requiere una decisión de privacidad distinta, evaluación de reidentificación y actualización formal de esta documentación.
+### Compartir mis datos
 
-Los borradores se separan por proveedor. El permiso para una consulta web solo acepta un segmento de texto de usuario. El permiso de chat remoto solo admite la pregunta pública original y directrices del backend. Los permisos no son intercambiables. Un proveedor compatible puede operar como intermediario y reenviar la consulta a otro servicio. Comprueba los operadores, las políticas de retención y los límites antes de configurar el destino.
+En Asistente, selecciona un modelo externo configurado. Abre **Compartir mis datos**. Puedes escribir una consulta personal sin acceder a Actual o elegir cuentas abiertas de tu ámbito, fechas y una modalidad.
+
+| Modalidad | Información del presupuesto que se incluye |
+|---|---|
+| Totales | Periodo, divisa, ingresos, gastos, ahorro, número de movimientos y recuento sin convertir |
+| Fechas e importes | Fecha, importe en unidades menores y divisa nativa |
+| Personalizada | Solo los campos marcados entre fecha, importe con divisa, categoría, beneficiario, notas, ID de cuenta e ID de movimiento |
+
+En el detalle se elige un intervalo de hasta 100 registros en orden cronológico. Los importes y fechas pueden identificarte incluso sin nombres. Revisa las notas y referencias de terceros. Los límites de contexto pueden obligarte a reducir la selección. Los totales siguen las reglas del informe y no equivalen a sumar todas las filas de detalle, que pueden incluir transferencias.
+
+**Revisar en local** prepara el mensaje, las instrucciones del sistema y la dirección del proveedor. Verifica también el modelo y las cantidades de registros. Puedes editar o descartar la revisión. Solo **Autorizar y enviar una vez** permite el envío. El servidor guarda en memoria una huella de la selección hasta cinco minutos y vuelve a comprobar el contenido al confirmar. Un cambio o una reutilización requiere otra revisión. Cancelar después de iniciar el envío no retira lo recibido. Si falla la conexión, comprueba el estado antes de decidir si repites la operación.
+
+La detección de secretos también se aplica a esta ruta. No pegues claves ni contraseñas. Los proveedores pueden cobrar y conservar datos según sus condiciones. La aplicación no puede retirar información ya entregada.
+
+**Privacidad y actividad de IA y MCP** muestra hasta 20 solicitudes recientes de chat, selección personal, planes y búsqueda en memoria del servidor. Se muestran hora, acción, proveedor y estado HTTP. No es un comprobante de entrega ni un historial completo. El panel también lee los permisos y la última llamada de los perfiles MCP gestionados del usuario del sistema que ejecuta la API. Los procesos clásicos o de otro usuario no aparecen.
+
+Los borradores se separan por proveedor. El permiso para una consulta web solo acepta un segmento de texto de usuario. El permiso de chat general remoto solo admite la pregunta pública original y directrices del backend. Los permisos no son intercambiables. Un proveedor compatible puede operar como intermediario y reenviar la consulta a otro servicio. Comprueba los operadores, las políticas de retención y los límites antes de configurar el destino.
 
 El adaptador OpenAI usa Responses API con `store:false`; esto desactiva el almacenamiento de respuesta que controla ese parámetro, pero no garantiza retención cero ni elimina el tratamiento necesario para prestar el servicio. Revisa las condiciones y opciones de retención vigentes del proveedor antes de configurar la clave.
 

@@ -1,5 +1,7 @@
 # ADR-0005: ámbito y privacidad de AI Workspace
 
+> Actualización de alcance. Las restricciones del análisis automático y del plan público siguen vigentes. La [selección personal voluntaria](../privacy.md#compartir-mis-datos) tiene una autorización independiente y no concede al modelo herramientas ni acceso directo al presupuesto.
+
 **Estado: aplicado por etapas; [#333](https://github.com/miguel-np/personal-budget/issues/333) sigue abierta.** Ya existen el análisis privado acotado y la aplicación local de un plan público. Este documento distingue las garantías vigentes del contrato que queda por completar. No autoriza nuevos destinos.
 
 ## Frontera vigente

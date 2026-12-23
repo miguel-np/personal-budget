@@ -221,10 +221,12 @@ function evaluatePrivacySegment(
   segment: PrivacySegment,
   destination: PrivacyDestination,
   reasons: Set<PrivacyBlockReason>,
+  reviewed = false,
 ): void {
   if (segment.classification === 'restricted' || SECRET_PATTERNS.some((pattern) => pattern.test(segment.content))) {
     reasons.add('restricted_content');
   }
+  if (reviewed) return;
   const classification = effectiveClassification(segment);
   if (destination === 'remote' && (
     REMOTE_RESTRICTED_SOURCES.has(segment.source) ||
@@ -244,6 +246,10 @@ function evaluatePrivacySegment(
  * labels and blocks high-confidence secret/identifier patterns as defence in depth.
  */
 export function evaluatePrivacyPolicy(request: PrivacyPolicyRequest): PrivacyPolicyDecision {
+  return evaluate(request, false);
+}
+
+function evaluate(request: PrivacyPolicyRequest, reviewed: boolean): PrivacyPolicyDecision {
   const validated = validatePrivacyRequest(request);
   if (!validated) {
     return { allowed: false, reasons: ['invalid_context'], segmentCount: 0, untrustedSegmentCount: 0 };
@@ -255,7 +261,7 @@ export function evaluatePrivacyPolicy(request: PrivacyPolicyRequest): PrivacyPol
   for (const segment of validated.segments) {
     totalChars += segment.content.length;
     if (effectiveTrust(segment) === 'untrusted') untrustedSegmentCount += 1;
-    evaluatePrivacySegment(segment, validated.destination, reasons);
+    evaluatePrivacySegment(segment, validated.destination, reasons, reviewed && segment === validated.segments[0]);
   }
   if (totalChars > MAX_CONTEXT_CHARS) reasons.add('context_too_large');
   return {
@@ -276,8 +282,8 @@ export class PrivacyPolicyViolationError extends Error {
   }
 }
 
-export function assertPrivacyPolicyAllows(request: PrivacyPolicyRequest): PrivacyPolicyDecision {
-  const decision = evaluatePrivacyPolicy(request);
+export function assertPrivacyPolicyAllows(request: PrivacyPolicyRequest, reviewed = false): PrivacyPolicyDecision {
+  const decision = evaluate(request, reviewed && request.purpose === 'reviewed-selection');
   if (!decision.allowed) throw new PrivacyPolicyViolationError(decision.reasons);
   return decision;
 }

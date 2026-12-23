@@ -3,9 +3,10 @@
   "compilerOptions": {
     "allowImportingTsExtensions": true,
     "noEmit": true,
+    "jsx": "react-jsx",
     "types": [
       "node",
-      "vitest/globals"
+      "vitest/globals", "vite/client"
     ],
     "rootDir": "."
   },
@@ -16,6 +17,7 @@
     "tests/**/*.ts",
     "scripts/actual-import-acceptance.ts",
     "vitest.config.ts",
+    "vitest.web.config.ts",
     "scripts/**/*.test.ts"
   ]
 }

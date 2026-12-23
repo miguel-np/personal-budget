@@ -2,7 +2,7 @@ import { useCallback, useId, useLayoutEffect, useRef, useState, type FormEvent }
 import { isValidIsoDate } from './csv-import.js';
 import { formatMoney } from './finance-format.js';
 import { FormAlert } from './MovementFormAlert.js';
-import { accountCurrency, localToday, newIdentifier, parseMoney, sendImport } from './movement-api.js';
+import { accountCurrency, ImportRequestError, localToday, newIdentifier, parseMoney, sendImport } from './movement-api.js';
 import type { ImportRecord, ImportResult, MovementAccount, MovementCategory, MovementCommand } from './movement-types.js';
 
 export type ManualKind = 'any' | 'income' | 'expense';
@@ -38,7 +38,7 @@ interface Review {
 
 type ManualFeedback =
   | { kind: 'idle' | 'pending' | 'cancelled' }
-  | { kind: 'review'; review: Review }
+  | { kind: 'review'; review: Review; error?: string }
   | { kind: 'error'; text: string; field?: 'amount' };
 
 function reviewText(result: ImportResult): string {
@@ -61,6 +61,7 @@ function ManualReviewDetails({ review, saving }: { review: Review | null; saving
 
 function ManualFeedbackMessage({ feedback, errorId }: { feedback: ManualFeedback; errorId: string }) {
   if (feedback.kind === 'cancelled') return <FormAlert>Previsualización cancelada. No se ha modificado el presupuesto.</FormAlert>;
+  if (feedback.kind === 'review' && feedback.error) return <FormAlert error>{feedback.error}</FormAlert>;
   if (feedback.kind === 'error') {
     return <div id={feedback.field === 'amount' ? errorId : undefined}><FormAlert error>{feedback.text}</FormAlert></div>;
   }
@@ -161,8 +162,10 @@ export function ManualMovementForm({ open, kind, openAccounts, categories, comma
       setFeedback({ kind: 'error', text: 'La cuenta destino ha cambiado desde la previsualización. Previsualiza de nuevo antes de confirmar.' });
       return;
     }
+    const startVersion = version.current;
     savingRef.current = true;
     setSaving(true);
+    setFeedback({ kind: 'review', review });
     try {
       const response = await sendImport('/api/v1/import/commit', review.accountId, [review.record]);
       invalidate();
@@ -171,7 +174,11 @@ export function ManualMovementForm({ open, kind, openAccounts, categories, comma
       setNotes('');
       onImported('Movimiento confirmado por Actual: ' + response.added + ' añadido(s), ' + response.updated + ' actualizado(s) y ' + response.errors + ' error(es).');
     } catch (caught) {
-      setFeedback({ kind: 'error', text: caught instanceof Error ? caught.message : 'No se ha podido registrar el movimiento.' });
+      if (startVersion !== version.current) return;
+      const message = caught instanceof Error ? caught.message : 'No se ha podido registrar el movimiento.';
+      setFeedback(caught instanceof ImportRequestError && caught.outcome === 'rejected'
+        ? { kind: 'review', review, error: message }
+        : { kind: 'error', text: message });
     } finally {
       savingRef.current = false;
       setSaving(false);

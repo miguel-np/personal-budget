@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { buildComplexityLintArgs, evaluateComplexityDiagnostics, evaluateFileBudget, extractNpmCommands, getImportBoundaryViolation, getManifestBoundaryViolations, readPreviousSource } from './repository-checks.mjs';
+import { lintComplexityMessages, buildComplexityLintArgs, evaluateComplexityDiagnostics, evaluateFileBudget, extractNpmCommands, getImportBoundaryViolation, getManifestBoundaryViolations, readPreviousSource } from './repository-checks.mjs';
 import { evaluateVersionConsistency, extractMarkdownAnchors, extractMarkdownLinkTargets, extractMarkdownLinks, slugifyGitHubHeading } from './documentation-checks.mjs';
 
 test('extracts local Markdown links and ignores code examples and external URLs', () => {
@@ -83,7 +83,7 @@ test('runtime, dependency and critical documentation versions stay synchronized'
       },
     },
     adapterManifest: { dependencies: { '@actual-app/api': '26.12.0' } },
-    composeYaml: 'image: ${ACTUAL_IMAGE:-actualbudget/actual-server:26.10.0}',
+    composeYaml: 'ACTUAL_BASE: ${ACTUAL_IMAGE:-actualbudget/actual-server:26.10.0}',
     safeUpdates: 'Compose 26.10.0 is the controlled source image',
     versionBaseline: [
       '| Node.js Active LTS | 26.14.0 |',
@@ -250,4 +250,16 @@ test('treats a new source as absent but propagates baseline lookup failures', (c
   assert.equal(readPreviousSource(base, 'new.ts', cwd), null);
   assert.equal(readPreviousSource(base, 'existing.ts', cwd).toString('utf8'), 'export const present = true;\n');
   assert.throws(() => readPreviousSource('a'.repeat(40), 'existing.ts', cwd), { status: 128 });
+});
+
+test('uses diagnostics for both revisions and fails closed on parser errors', async () => {
+  const calls = [];
+  const eslint = { async lintText(source, {filePath}) {
+    calls.push([source, filePath]);
+    return [{ fatalErrorCount: source === 'invalid' ? 1 : 0, messages: [] }];
+  } };
+  assert.deepEqual(await lintComplexityMessages('before', 'sample.ts', eslint), []);
+  assert.deepEqual(await lintComplexityMessages('after', 'sample.ts', eslint), []);
+  assert.equal((await lintComplexityMessages('invalid', 'sample.ts', eslint))[0].ruleId, 'complexity-check');
+  assert.equal(calls.length, 3);
 });

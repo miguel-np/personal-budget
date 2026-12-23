@@ -1,3 +1,5 @@
+import { SharingStatus } from './SharingStatus.js';
+import { PersonalSharing, type SharingAccount } from './PersonalSharing.js';
 import { AssistantTaskIndex } from './AssistantTaskIndex.js';
 import { AnalysisEvidenceDownload } from './AnalysisEvidenceDownload.js';
 import type { ProviderId, ProviderModel, ProviderStatus } from './assistant-provider-types.js';
@@ -395,8 +397,8 @@ function AssistantResults({ answer, currency, headingRef }: { answer: AssistantR
   );
 }
 
-export function AssistantPanel({ currency, scopeRevision, scopeLabel, noSavedAccounts }: {
-  currency: string; scopeRevision: number; scopeLabel: string | undefined; noSavedAccounts: boolean;
+export function AssistantPanel({ accounts, currency, scopeRevision, scopeLabel, noSavedAccounts }: {
+  accounts: readonly SharingAccount[]; currency: string; scopeRevision: number; scopeLabel: string | undefined; noSavedAccounts: boolean;
 }) {
   const today = localToday();
   const [month, setMonth] = useState(() => today.slice(0, 7));
@@ -564,9 +566,13 @@ export function AssistantPanel({ currency, scopeRevision, scopeLabel, noSavedAcc
         onProviderChange={changeProvider} onModelChange={changeModel}
         onMonthChange={changeMonth} onQuestionChange={changeQuestion} onConfirm={setPublicDataConfirmed}
       />
+      {provider && provider !== 'ollama' && ready && <PersonalSharing
+        key={JSON.stringify([scopeRevision, provider, model, accounts.map(item => item.id)])}
+        accounts={accounts} provider={provider} model={model} destination={externalName(selectedProvider)} />}
       {provider === "openai" && ready && <HybridAnalysis key={JSON.stringify([scopeRevision, model])} model={model} noSavedAccounts={noSavedAccounts} chatBusy={busy} />}
       <AssistantResults answer={answer} currency={currency} headingRef={answerHeading} />
       <WebResearchPanel providers={status?.providers ?? []} />
+      <SharingStatus />
     </section>
   );
 }

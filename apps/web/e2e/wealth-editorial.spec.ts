@@ -78,6 +78,60 @@ test('a document can be linked despite an inventory error and its export attachm
   await expect(files).not.toBeChecked();
 });
 
+
+for (const width of [320, 375, 390]) {
+  for (const spaced of [false, true]) {
+    test(`portable export choices reflow at ${width}px${spaced ? ' with text spacing' : ''}`, async ({ page }) => {
+      const exportRequests: string[] = [];
+      page.on('request', (request) => {
+        if (new URL(request.url()).pathname === '/api/v1/portable-export') exportRequests.push(request.url());
+      });
+      await page.setViewportSize({ width, height: 640 });
+      await page.goto('/patrimony');
+      await expect(page.getByRole('heading', { name: receiptDoc.displayName })).toBeVisible();
+      const metadata = page.getByRole('checkbox', { name: 'Metadatos y vínculos de justificantes' });
+      const files = page.getByRole('checkbox', { name: /Incluir los archivos de los justificantes/ });
+      await metadata.press('Space');
+      await expect(metadata).toBeChecked();
+      await expect(files).toBeVisible();
+      await expect(files).not.toBeChecked();
+      const form = page.locator('.portable-export-panel form');
+      const measure = await form.evaluate((node, applySpacing) => {
+        if (applySpacing) {
+          for (const element of document.body.querySelectorAll<HTMLElement>('*')) {
+            if (!(element instanceof HTMLElement)) continue;
+            element.style.setProperty('line-height', '1.5', 'important');
+            element.style.setProperty('letter-spacing', '.12em', 'important');
+            element.style.setProperty('word-spacing', '.16em', 'important');
+            if (element.tagName === 'P') element.style.setProperty('margin-block-end', '2em', 'important');
+          }
+        }
+        const viewport = document.documentElement.clientWidth;
+        const labels = [...node.querySelectorAll<HTMLLabelElement>('label.check-field')];
+        return {
+          viewport,
+          page: document.documentElement.scrollWidth,
+          spacing: getComputedStyle(labels.at(-1) ?? node).letterSpacing,
+          labels: labels.map((label) => {
+            const box = label.getBoundingClientRect();
+            const range = document.createRange();
+            range.selectNodeContents(label);
+            const text = [...range.getClientRects()].filter((rect) => rect.width > 0);
+            return text.length > 0 && text.every((rect) =>
+              rect.left >= Math.max(0, box.left) - 1 && rect.right <= Math.min(viewport, box.right) + 1);
+          }),
+        };
+      }, spaced);
+      if (spaced) expect(Number.parseFloat(measure.spacing)).toBeGreaterThan(0);
+      expect(measure.page).toBe(measure.viewport);
+      expect(measure.labels.length).toBeGreaterThan(1);
+      expect(measure.labels.every(Boolean)).toBe(true);
+      await expect(files).not.toBeChecked();
+      expect(exportRequests).toEqual([]);
+    });
+  }
+}
+
 for (const example of [
   { currency: 'EUR', valid: [['12,34', 1234], ['12.34', 1234], ['0', 0], ['90071992547409,91', Number.MAX_SAFE_INTEGER]], invalid: ['1e3', '0x10', '12,345', '-12', '1 2', '90071992547409,92'] },
   { currency: 'JPY', valid: [['12', 12]], invalid: ['12,5'] },

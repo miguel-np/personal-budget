@@ -7,6 +7,7 @@ import { generateLocalProviderText } from './local-ai-provider.js';
 export type { AiTaskId } from './ai-provider-tasks.js';
 
 const TASK_PROVIDER_ALLOWLIST: Readonly<Record<AiTaskId, readonly AiProviderId[]>> = Object.freeze({
+  'reviewed-selection': ['openai'],
   'public-assistant': ['ollama', 'openai'],
   'financial-assistant': ['ollama'],
   'savings-planning': ['ollama'],
@@ -116,7 +117,7 @@ export class AiProviderRegistry {
   }
 
   public getForTask(task: AiTaskId, provider: AiProviderId): AiProviderAdapter {
-    if (!(task === 'public-assistant' && provider.startsWith('custom-')) &&
+    if (!((task === 'public-assistant' || task === 'reviewed-selection') && provider.startsWith('custom-')) &&
         !TASK_PROVIDER_ALLOWLIST[task].includes(provider)) throw new AiProviderUnavailableError();
     return this.get(provider);
   }

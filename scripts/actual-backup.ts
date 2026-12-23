@@ -316,7 +316,7 @@ async function restore(
     await rename(join(extracted.bundle, actualRoot), dataDir);
     newActualMoved = true;
     await stateRestore.installAppState(extracted.bundle, extracted.manifest);
-    await command('docker', ['compose', 'up', '-d', 'actual']);
+    await command('docker', ['compose', 'up', '--force-recreate', '-d', 'actual']);
     actualStopped = false;
     await waitForActual();
   } catch (error) {

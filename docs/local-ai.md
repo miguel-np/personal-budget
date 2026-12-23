@@ -1,20 +1,20 @@
 # Configuración de proveedores y modelos de IA
 
-El asistente está diseñado para admitir distintos proveedores y modelos. No hay proveedor predeterminado ni cambio automático al fallar una consulta. La interfaz solo muestra las opciones que admite la versión instalada y la configuración del equipo. Los datos financieros se mantienen en local, independientemente de los proveedores configurados.
+El asistente está diseñado para admitir distintos proveedores y modelos. No hay proveedor predeterminado ni cambio automático al fallar una consulta. La interfaz solo muestra las opciones que admite la versión instalada y la configuración del equipo. Configurar un proveedor no autoriza el envío de datos financieros.
 
 ## Consultas locales y consultas externas
 
-Las consultas financieras se ejecutan con un proveedor local. Las consultas externas solo admiten texto público o sintético con confirmación explícita. Los borradores de ambos flujos se mantienen separados mientras la pantalla está abierta. La lista muestra los proveedores disponibles según la configuración; elegir un modelo no le otorga nuevas capacidades ni permisos de salida.
+Usa Ollama para el análisis local. En el chat general externo confirma solo texto público o sintético. Para enviar deliberadamente información personal, utiliza [Compartir mis datos](privacy.md#compartir-mis-datos). Los borradores de estas modalidades se mantienen separados.
 
 La configuración rechaza endpoints remotos de Ollama. El modelo debe estar instalado antes de utilizar el asistente. Configura en `.env`: `AI_ENABLED=true`, `OLLAMA_MODEL`, `OLLAMA_BASE_URL=http://127.0.0.1:11434`, `OLLAMA_REQUEST_TIMEOUT_SECONDS=120` y `AI_MAX_CONTEXT_CHARS=4000`.
 
 ## Política de privacidad de contexto
 
-Antes de inferir, el backend clasifica cada segmento por confidencialidad, confianza y procedencia mediante `services/api/src/privacy-policy.ts`. La clasificación ausente se trata como privada; los datos personales/financieros no salen a cloud y los secretos/credenciales se bloquean también para inferencia local. Los detectores de patrones son una defensa complementaria: no constituyen una garantía de anonimización ni sustituyen las etiquetas estructuradas.
+La política de privacidad evalúa la clasificación, confianza y procedencia de cada segmento. La selección personal conserva la clasificación financiera. Solo la autorización específica de un envío revisado permite que ese mensaje cruce el límite local. Los detectores de credenciales son una protección adicional y no garantizan anonimato.
 
 La búsqueda web (#84) aplica el mismo gate a la consulta exacta aprobada antes de remitirla al proveedor externo. No incorpora contexto financiero ni documentos adjuntos.
 
-Cada proveedor externo recibe la pregunta confirmada como pública/sintética junto con directrices internas fijas y no financieras del backend; ambos segmentos pasan por Privacy Gateway. No se envían agregados financieros, aunque se hayan resumido o seudonimizado. La confirmación del usuario y los detectores automáticos no garantizan que el texto sea anónimo; el usuario no debe introducir datos personales ni financieros.
+El modelo recibe el mensaje aprobado y directrices fijas del servidor. No obtiene acceso al resto de la aplicación ni permiso para ejecutar herramientas. El chat general, el plan público y la búsqueda web conservan sus propios permisos.
 
 ## Selección y capacidades
 

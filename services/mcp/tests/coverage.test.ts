@@ -47,6 +47,12 @@ function fixtureFetch() {
  return vi.fn(async (request: RequestInfo | URL) => {
   const url = new URL(String(request));
   if (url.pathname.endsWith('/reports/summary')) return response(summary);
+  if (url.pathname.endsWith('/reports/yearly-totals')) return response({
+   year: 2026, currency: 'EUR', months: Array.from({ length: 12 }, (_, index) => ({
+    ...summary, startDate: new Date(Date.UTC(2026, index, 1)).toISOString().slice(0, 10),
+    endDate: new Date(Date.UTC(2026, index + 1, 0)).toISOString().slice(0, 10),
+   })),
+  });
   if (url.pathname.endsWith('/insights/recurring')) {
    return new Response(JSON.stringify({
     data: [recurringCandidate],

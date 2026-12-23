@@ -35,13 +35,13 @@ Todas son de consulta o simulación no persistente. Los esquemas rechazan parám
 | `get_monthly_summary` | `GET /api/v1/reports/summary` | Totales deterministas de un mes natural (`month`, `YYYY-MM`). |
 | `get_spending_by_category` | `GET /api/v1/reports/summary` | Totales por categoría de un periodo explícito. |
 | `compare_periods` | `GET /api/v1/reports/summary` | Compara dos periodos (`currentStartDate`, `currentEndDate`, `previousStartDate`, `previousEndDate`). |
-| `get_yearly_overview` | `GET /api/v1/reports/summary` | Resumen de cada mes de un año (2000–2100). |
+| `get_yearly_overview` | `GET /api/v1/reports/yearly-totals` | Resumen de cada mes de un año (2000–2100). |
 | `get_uncategorized_transactions` | `GET /api/v1/transactions` | Hasta 200 movimientos sin categoría: ID, fecha, importe y cuenta; sin conceptos ni notas. |
-| `get_recurring_candidates` | `GET /api/v1/insights/recurring` | Candidatos históricos calculados por el detector compartido y separados por cuenta, categoría y divisa nativa (`limit` 1–50). Son patrones, no garantías. |
+| `get_recurring_candidates` | `GET /api/v1/insights/recurring` | Beneficiario, ID de cuenta y categoría, divisa, importes, fechas, frecuencia, señales, ámbito y avisos (`limit` 1–50). Son patrones, no garantías. |
 | `simulate_budget_change` | `GET /api/v1/reports/summary` | Reducción hipotética de una categoría (`reductionPercent` 0–100); devuelve `isEstimate: true` y `persisted: false`. |
-| `get_financial_findings` | `GET /api/v1/intelligence/findings` | Hallazgos y evidencias de un periodo explícito; omite IDs de cuentas. |
+| `get_financial_findings` | `GET /api/v1/intelligence/findings` | Hallazgos, métricas y evidencias. Los títulos pueden incluir beneficiarios u objetivos. Omite IDs de cuentas. |
 | `get_budget_alerts` | `GET /api/v1/budget-alerts` | Alertas activas y resumen por categoría de un mes (`month` opcional). |
-| `get_budget_improvement_context` | `GET /api/v1/budget-improvements` | Línea base determinista, propuestas, supuestos y contexto de objetivos (`periodMonths`: 3, 6 o 12). |
+| `get_budget_improvement_context` | `GET /api/v1/budget-improvements` | Línea base, propuestas, supuestos y objetivos con nombres, importes, fechas y proyecciones (`periodMonths`: 3, 6 o 12). |
 | `project_cash_flow` | `POST /api/v1/cash-flow/project` | Estimación a 7, 30 o 90 días (`horizonDays`), con `reserveMinor` y hasta 50 `recurringCandidateIds` (`rc_` + 24 hex) opcionales. |
 | `get_net_worth_summary` | `GET /api/v1/wealth/summary` | Totales patrimoniales y cobertura; los identificadores de cuentas y activos se reducen a recuentos. |
 
@@ -55,7 +55,7 @@ Publicados con `prompts/list` y `prompts/get` solo cuando todas sus herramientas
 
 - Lista de herramientas cerrada: sin SQL libre, shell, filesystem, red pública ni escrituras.
 - Periodos ordenados y de como máximo cinco años; fechas `YYYY-MM-DD` válidas.
-- Respuestas de hasta 64 KiB (65 536 caracteres serializados) y lectura HTTP con límite de bytes en streaming.
+- Respuestas de hasta 64 KiB (65 536 bytes UTF-8 del resultado serializado) y lectura HTTP con límite de bytes en streaming.
 - Hasta 24 llamadas de herramienta por sesión; líneas de entrada de hasta 8192 caracteres.
 
 ## Privacidad
@@ -76,3 +76,18 @@ El modo gestionado usa el perfil en lugar de la lista del entorno. Guarda permis
 Ejecuta `npm run mcp:clients -- preview get_net_worth_summary,get_budget_alerts` para revisar las herramientas solicitadas y los prompts efectivos sin conceder permisos ni consultar datos. El asistente de configuración incluye esta vista antes de confirmar. En este ejemplo aparece `wealth_review`. Para `budget_coaching` faltarían dos permisos.
 
 Los resúmenes mensuales y las comparaciones de periodos solo exponen fechas, moneda, ingresos, gastos, ahorro, número de movimientos, recuento de movimientos sin convertir y recuento de avisos. El campo `warningCount` sustituye al texto libre de los avisos y vale null si no se conoce. La comparación devuelve `delta: null` si no puede confirmar las mismas cuentas y las fechas pedidas, si falta actividad en alguno de los periodos o si no se han convertido todos los movimientos. Revisa las advertencias en la aplicación antes de interpretar una cifra. El desglose por categoría exige su propio permiso y omite identificadores internos.
+
+### Permisos por campo en perfiles gestionados
+
+Además de elegir herramientas, puedes limitar los campos que devuelve cada una. Por ejemplo, estos comandos permiten consultar la frecuencia y el número de cargos sin entregar el beneficiario, las fechas ni el identificador de cuenta.
+
+```bash
+npm run mcp:clients -- preview get_recurring_candidates '{"get_recurring_candidates":["candidates.occurrenceCount","candidates.estimatedFrequency"]}'
+npm run mcp:clients -- configure escritorio get_recurring_candidates '{"get_recurring_candidates":["candidates.occurrenceCount","candidates.estimatedFrequency"]}'
+npm run mcp:clients -- status
+npm run mcp:clients -- revoke escritorio
+```
+
+Cada ruta apunta a un valor escalar. Las listas mantienen su estructura. Una ruta desconocida no devuelve valores. No se admiten comodines ni listas vacías. Las herramientas incluidas sin una lista de campos entregan la respuesta normal. La selección se aplica al texto y al resultado estructurado antes de devolverlos. Los recuentos y la señal de recorte de nivel superior se conservan. Tras reconfigurar, reemplaza el comando del cliente.
+
+Las alertas y propuestas indican los recuentos por colección en `pagination`. El valor `truncated` indica si se recortó alguna colección. Los movimientos usan el total del servidor y devuelven `null` si se desconoce. El resumen anual lee una vez por cuenta y marca la cobertura de conversión de cada mes con `allAmountsConverted`. Esa marca no acredita que el historial esté completo.

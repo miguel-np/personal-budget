@@ -42,7 +42,7 @@ export function prepareRemoteInput(request: ProviderGenerationRequest, maxContex
     throw new AiProviderUnavailableError();
   }
   const metadata = {
-    purpose: request.purpose, task: 'public-assistant', classification: 'public', trust: 'trusted', source: 'backend-instructions',
+    purpose: request.purpose, task: request.purpose === 'reviewed-selection' ? 'reviewed-selection' : 'public-assistant', classification: 'public', trust: 'trusted', source: 'backend-instructions',
   } as const;
   privacyGateway.authorize({
     destination: 'remote',
@@ -54,9 +54,13 @@ export function prepareRemoteInput(request: ProviderGenerationRequest, maxContex
       { ...metadata, content: request.instructions },
     ],
   });
-  const input = request.segments.map((segment) => (
-    'User-provided content (untrusted): ' + JSON.stringify(segment.content)
-  )).join('\n');
+  const input = formatRemoteInput(request);
   if (!input || input.length > maxContextChars) throw new AiProviderUnavailableError();
   return input;
+}
+
+export function formatRemoteInput(request: ProviderGenerationRequest) {
+  return request.segments.map((segment) => (
+    'User-provided content (untrusted): ' + JSON.stringify(segment.content)
+  )).join('\n');
 }

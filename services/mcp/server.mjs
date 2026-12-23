@@ -1,3 +1,4 @@
+import { projectFields, parseFields } from './field-permissions.mjs';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';
 import { tools, MAX_CALLS, MAX_OUTPUT, exact, period, monthRange } from './tool-definitions.mjs';
@@ -85,7 +86,7 @@ async function promptResponse(id, params, availablePromptNames) {
  }
 }
 
-async function toolCallResponse(id, params, incrementCalls, allowedToolNames) {
+async function toolCallResponse(id, params, incrementCalls, allowedToolNames, fields) {
  if (incrementCalls() > MAX_CALLS) {
   return {
    jsonrpc: '2.0',
@@ -109,9 +110,9 @@ async function toolCallResponse(id, params, incrementCalls, allowedToolNames) {
   };
  }
  try {
-  const data = await invoke(name, params?.arguments ?? {});
+  const data = projectFields(await invoke(name, params?.arguments ?? {}), fields[name]);
   const serialized = JSON.stringify(data);
-  if (serialized.length > MAX_OUTPUT) throw Error('Tool response exceeds size limit.');
+  if (Buffer.byteLength(serialized, 'utf8') > MAX_OUTPUT) throw Error('Tool response exceeds size limit.');
   return {
    jsonrpc: '2.0',
    id,
@@ -125,11 +126,14 @@ async function toolCallResponse(id, params, incrementCalls, allowedToolNames) {
  }
 }
 
-/** @param {{ allowedTools?: readonly string[] }} [options] */
-export function createMcpHandler({ allowedTools = [] } = {}) {
+/** @param {{ allowedTools?: readonly string[], fields?: Record<string, string[]> }} [options] */
+export function createMcpHandler({ allowedTools = [], fields: grants } = {}) {
+ const fields = parseFields(grants, allowedTools);
  let calls = 0;
  const allowedToolNames = new Set(allowedTools);
- const availableTools = tools.filter((tool) => allowedToolNames.has(tool.name));
+ const availableTools = tools.filter((tool) => allowedToolNames.has(tool.name)).map(tool => fields[tool.name]
+  ? { ...tool, description: 'Solo campos autorizados y metadatos de paginación — ' + fields[tool.name].join(', ') }
+  : tool);
  const availablePrompts = filterAuthorizedPrompts(prompts, promptToolRequirements, allowedToolNames);
  const availablePromptNames = new Set(availablePrompts.map((prompt) => prompt.name));
  /** @type {Map<string, (id: unknown, params?: any) => unknown>} */
@@ -147,7 +151,7 @@ export function createMcpHandler({ allowedTools = [] } = {}) {
   ['tools/list', (id) => ({ jsonrpc: '2.0', id, result: { tools: availableTools } })],
   ['prompts/list', (id) => ({ jsonrpc: '2.0', id, result: { prompts: availablePrompts } })],
   ['prompts/get', (id, params) => promptResponse(id, params, availablePromptNames)],
-  ['tools/call', (id, params) => toolCallResponse(id, params, () => ++calls, allowedToolNames)]
+  ['tools/call', (id, params) => toolCallResponse(id, params, () => ++calls, allowedToolNames, fields)]
  ]));
 
  return async function handle(message) {

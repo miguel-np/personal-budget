@@ -13,7 +13,7 @@ export default defineConfig({
   },
   test: {
     include: ['**/tests/**/*.test.ts'],
-    exclude: ['**/node_modules/**', '**/dist/**'],
+    exclude: ['**/node_modules/**', '**/dist/**', '**/*.browser.test.ts'],
     environment: 'node',
     clearMocks: true,
     restoreMocks: true,
@@ -31,6 +31,9 @@ export default defineConfig({
         'services/mcp/runtime-config.mjs',
         'services/mcp/tool-definitions.mjs',
         'services/mcp/tool-executors.mjs',
+        'services/mcp/api-reader.mjs',
+        'services/mcp/finding-fields.mjs',
+        'services/mcp/field-permissions.mjs',
         'apps/web/src/csv-import.ts',
         'apps/web/src/export-utils.ts',
         'apps/web/src/debt-planner-export.ts',
