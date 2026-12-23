@@ -292,7 +292,7 @@ async function update(targetInput: string): Promise<void> {
     const detail = error instanceof Error ? error.message : 'Unknown update failure';
     if (!switchAttempted) {
       await restoreEnvContents(oldEnvContents);
-      await command('docker', ['compose', 'up', '-d', 'actual']).catch(() => undefined);
+      await command('docker', ['compose', 'up', '--build', '-d', 'actual']).catch(() => undefined);
       await waitForReady(20_000).catch(() => undefined);
       await saveState({
         status: 'pre-switch-failed', previousImage: currentImage, targetImage, backupArchive: archive,
@@ -337,6 +337,8 @@ async function restoreBackup(archiveInput: string, imageInput: string, confirmed
     ...state, status: 'restore-in-progress', stage: 'explicit-data-restore', updatedAt: now(),
     detail: 'User explicitly confirmed restoration of the encrypted pre-update data archive.',
   });
+  // Compose reuses the project image tag. Rebuild the recorded source before moving any data.
+  await command('docker', ['compose', 'build', 'actual']);
   await npmCommand(['run', 'restore:actual', '--', archive, '--confirm-data-restore']);
   await waitForReady();
   if (await runningImage() !== targetImage) throw new Error('Data restore finished, but the running image does not match the selected rollback image.');
