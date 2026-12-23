@@ -51,7 +51,7 @@ jobs:
       - name: Test Node.js utility scripts
         run: npm run test:scripts
       - name: Typecheck and build
-        run: npm run typecheck && npm run build
+        run: npm run typecheck && npm run build:apps
       - name: Smoke synthetic API load harness
         run: node scripts/api-load-benchmark.mjs --smoke
       - name: Smoke synthetic debt planner benchmark
@@ -178,6 +178,16 @@ jobs:
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Install Chromium browser (runner system libraries are preinstalled)
         run: npx playwright install chromium
+      - name: Test React components in Chromium with coverage
+        run: npm run test:coverage:web
+      - name: Upload React component coverage
+        if: always() && hashFiles('coverage/react/coverage-summary.json') != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: personal-budget-react-coverage
+          path: coverage/react/
+          if-no-files-found: error
+          retention-days: 7
       - name: Run synthetic production-browser acceptance
         run: npm run test:e2e
       - name: Upload sanitized browser diagnostics on failure
@@ -225,7 +235,7 @@ jobs:
       - name: Lint (zero warnings)
         run: npm run lint
       - name: Typecheck and build
-        run: npm run typecheck && npm run build
+        run: npm run typecheck && npm run build:apps
       - name: Unit and integration tests with coverage
         run: npm run test:coverage
 
