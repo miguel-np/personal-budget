@@ -146,3 +146,14 @@ it('matches the OpenAI transport body to the review, rejects changed records and
   expect(review.input).not.toContain('nota privada');
   expect(review.input).not.toContain('updated-id');
 });
+
+it('limits sharing requests before validation and reports when to retry', async () => {
+  const app = await createTestApp(createRepository(), config);
+  const post = () => app.inject({ method: 'POST', url: '/api/v1/assistant/sharing', payload: {} });
+  for (let attempt = 0; attempt < 30; attempt++) {
+    expect((await post()).statusCode).toBe(400);
+  }
+  const blocked = await post();
+  expect(blocked.statusCode).toBe(429);
+  expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
+});

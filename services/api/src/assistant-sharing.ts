@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { resolveAccountScope } from './account-scope.js';
 import type { AssistantRoutesDependencies } from './assistant-routes.js';
 import type { ProviderGenerationRequest } from './ai-provider.js';
+import { FixedWindowRateLimiter } from './budget-routes.js';
 import { compatibleProviderId } from './compatible-config.js';
 import { createPreviewConfirmations } from './preview-confirmations.js';
 import { PrivacyPolicyViolationError } from './privacy-policy.js';
@@ -141,7 +142,12 @@ export function registerSharing(app: FastifyInstance, deps: AssistantRoutesDepen
     approvals.discard(input.confirmationId);
     return reply.code(204).send();
   });
+  const sharingRateLimiter = new FixedWindowRateLimiter(30, 60_000);
   app.post('/api/v1/assistant/sharing', async (request, reply) => {
+    const limit = sharingRateLimiter.consume();
+    if (!limit.allowed) {
+      return reply.code(429).header('Retry-After', String(limit.retryAfterSeconds)).send({ error: 'Espera antes de volver a compartir.' });
+    }
     reply.header('Cache-Control', 'no-store');
     const parsed = z.union([send, selection]).safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: 'Revisa la selección.' });
