@@ -83,7 +83,7 @@ test('runtime, dependency and critical documentation versions stay synchronized'
       },
     },
     adapterManifest: { dependencies: { '@actual-app/api': '26.12.0' } },
-    composeYaml: 'image: ${ACTUAL_IMAGE:-actualbudget/actual-server:26.10.0}',
+    composeYaml: 'ACTUAL_BASE: ${ACTUAL_IMAGE:-actualbudget/actual-server:26.10.0}',
     safeUpdates: 'Compose 26.10.0 is the controlled source image',
     versionBaseline: [
       '| Node.js Active LTS | 26.14.0 |',

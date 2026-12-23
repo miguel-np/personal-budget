@@ -1,7 +1,11 @@
 services:
   actual:
     # Keep the legacy fallback; fresh setups and the safe updater pin reviewed digests.
-    image: ${ACTUAL_IMAGE:-actualbudget/actual-server:26.10.0}
+    pull_policy: build
+    build:
+      context: ./infrastructure/actual/runtime
+      args:
+        ACTUAL_BASE: ${ACTUAL_IMAGE:-actualbudget/actual-server:26.10.0@sha256:24645e971da6bb1a1f953d6859e307a0b29be1e8b4130a35b3220c209b5b860c}
     container_name: personal-budget-actual
     restart: unless-stopped
     init: true

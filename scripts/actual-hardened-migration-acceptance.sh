@@ -32,7 +32,8 @@ verify_container() {
 
 docker compose down
 trap 'docker compose down' EXIT
-docker pull "$source"
+docker build --build-arg "ACTUAL_BASE=$source" -t personal-budget-actual:migration-source infrastructure/actual/runtime
+source=personal-budget-actual:migration-source
 source_id="$(docker image inspect --format '{{.Id}}' "$source")"
 set_container "$source" source
 docker compose up -d --wait --wait-timeout 120 actual

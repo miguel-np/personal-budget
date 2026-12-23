@@ -29,6 +29,27 @@ class ReportChecks(unittest.TestCase):
     def test_clean_report_has_package_coverage_without_findings(self):
         self.assertEqual(self.validate(self.report), self.report["Results"])
 
+    def test_runtime_requires_matching_id_base_and_patches(self):
+        report = deepcopy(self.report)
+        image_id = "sha256:" + "b" * 64
+        report["Metadata"]["ImageID"] = image_id
+        report["Metadata"]["ImageConfig"]["config"] = {"Labels": {
+            "org.opencontainers.image.base.name": "actualbudget/actual-server:26.10.0@" + self.digest}}
+        packages = [{"Name": "axios", "Version": "1.21.0"}, {"Name": "http-cache-semantics", "Version": "4.3.0"}]
+        report["Results"][1]["Packages"] = packages
+        def validate(identifier=image_id):
+            return gate.validated_results(report, "26.10.0", self.digest, "linux/amd64", identifier)
+        self.assertEqual(validate(), report["Results"])
+        with self.assertRaises(ValueError):
+            validate(self.digest)
+        packages.append({"Name": "http-cache-semantics", "Version": "4.2.0"})
+        with self.assertRaises(ValueError):
+            validate()
+        packages.pop()
+        packages.pop()
+        with self.assertRaises(ValueError):
+            validate()
+
     def test_rejects_different_identity_and_platform(self):
         for key, value in (("ArtifactType", "filesystem"), ("ArtifactName", "other:1.2.3@" + self.digest)):
             with self.subTest(key=key), self.assertRaises(ValueError):

@@ -92,7 +92,7 @@ jobs:
           set -euo pipefail
           env -u ACTUAL_IMAGE docker compose config --format json | jq -e '
             .services.actual |
-            (.image == "actualbudget/actual-server:26.10.0") and
+            (.build.args.ACTUAL_BASE == "actualbudget/actual-server:26.10.0@sha256:24645e971da6bb1a1f953d6859e307a0b29be1e8b4130a35b3220c209b5b860c") and (.pull_policy == "build") and
             ((.user // "") == "") and
             ((.read_only // false) == false) and
             (.volumes | any(.type == "bind" and .target == "/data" and .bind.create_host_path != false))
@@ -132,7 +132,7 @@ jobs:
           set -euo pipefail
           docker inspect personal-budget-actual | jq -e --arg image "$ACTUAL_IMAGE" '
             .[0] | {
-              image: (.Config.Image == $image),
+              image: (.Config.Labels["org.opencontainers.image.base.name"] == $image),
               readOnlyRootfs: (.HostConfig.ReadonlyRootfs == false),
               capDrop: (.HostConfig.CapDrop == ["ALL"]),
               # Docker may report kernel capabilities with the CAP_ prefix.

@@ -96,7 +96,19 @@ jobs:
               --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP/trivy-cache:/cache" \
               aquasec/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c \
               image --cache-dir /cache --image-src remote --scanners vuln --format json --no-progress --platform linux/amd64 --list-all-pkgs \
-              "registry-1.docker.io/actualbudget/actual-server:$version@$digest" > "actual-image-reports/$version.json"
+              "registry-1.docker.io/actualbudget/actual-server:$version@$digest" > "actual-image-reports/$version.base.json"
+            base="actualbudget/actual-server:$version@$digest"
+            docker build --platform linux/amd64 --build-arg "ACTUAL_BASE=$base" \
+              --iidfile "actual-image-reports/$version.id" infrastructure/actual/runtime
+            id="$(cat "actual-image-reports/$version.id")"
+            docker image inspect "$id" | jq -e --arg base "$base" '.[0].Config.Labels["org.opencontainers.image.base.name"] == $base'
+            docker image save "$id" -o "$RUNNER_TEMP/runtime.tar"
+            docker run --rm --cap-drop ALL --security-opt no-new-privileges \
+              --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP/trivy-cache:/cache" \
+              -v "$RUNNER_TEMP/runtime.tar:/runtime.tar:ro" \
+              aquasec/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c \
+              image --cache-dir /cache --input /runtime.tar --scanners vuln --format json --no-progress --list-all-pkgs \
+              > "actual-image-reports/$version.json"
           done < actual-image-reports/images.tsv
       - name: Fail on new high or critical findings with available fixes
         run: python3 scripts/quality/check-actual-image-alerts.py actual-image-reports
