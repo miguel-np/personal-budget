@@ -145,6 +145,8 @@ function verifiedImportResult(payload: ImportPayload, committing: boolean): Impo
   return result;
 }
 
+export class ImportBudgetChangedError extends Error {}
+
 export async function sendImport(
   path: '/api/v1/import/preview' | '/api/v1/import/commit',
   accountId: string,
@@ -154,6 +156,7 @@ export async function sendImport(
   const committing = path.endsWith('/commit');
   const response = await postImportRequest(path, accountId, records, sourceOptions);
   const payload = await readImportPayload(response, committing);
+  if (response.status === 409 && payload.error?.code === 'IMPORT_BUDGET_CHANGED') throw new ImportBudgetChangedError();
   if (!response.ok) throw importHttpFailure(response, payload, committing);
   return verifiedImportResult(payload, committing);
 }

@@ -31,6 +31,7 @@ export interface ImportResult {
   dryRun: boolean;
 }
 export interface ImportSourceOptions {
+  readonly expectedBudgetKey?: string;
   readonly sourceFormat?: 'ofx';
   readonly sourceCurrencyCode?: string;
   readonly allowUnverifiedCurrency?: boolean;

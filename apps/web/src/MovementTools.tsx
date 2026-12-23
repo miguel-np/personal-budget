@@ -1,3 +1,4 @@
+import { useManualBudget, useManualOperation, type ManualDraftMemory } from './manual-draft-memory.js';
 import './movements-editorial.css';
 import { useEffect, useMemo, useState } from 'react';
 import { ImportPanel } from './ImportPanel.js';
@@ -12,6 +13,7 @@ interface MovementToolsProps {
   categories: readonly MovementCategory[];
   currency: string;
   onImported: (notice?: string) => void;
+  manualDraft: ManualDraftMemory;
   quickRequest?: { readonly key: number; readonly kind: 'income' | 'expense' | 'transfer' } | null;
 }
 
@@ -21,10 +23,42 @@ function MovementActionIcon({ kind }: { kind: 'add' | 'transfer' | 'import' }) {
     strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={shape[kind]} /></svg>;
 }
 
-export function MovementTools({ accounts, categories, currency, onImported, quickRequest }: MovementToolsProps) {
+interface ManualBudgetPanelProps {
+  open: boolean;
+  kind: ManualKind;
+  openAccounts: readonly MovementAccount[];
+  categories: readonly MovementCategory[];
+  command: MovementCommand | null;
+  onImported: MovementToolsProps['onImported'];
+  manualDraft: ManualDraftMemory;
+}
+
+function ManualBudgetPanel({ open, kind, openAccounts, categories, command, onImported, manualDraft }: ManualBudgetPanelProps) {
+  const budget = useManualBudget(open, manualDraft);
+  const activeKey = budget.status === 'ready' ? budget.key : null;
+  const operation = useManualOperation(manualDraft, activeKey);
+  const blocked = operation.phase === 'pending' || operation.phase === 'indeterminate';
+
+  if (!open) return null;
+  return <>
+      {budget.notice ? <p role="status">{budget.notice}</p> : null}
+      {budget.status === 'checking' ? <p role="status">Comprobando el presupuesto local…</p> : null}
+      {budget.status === 'unavailable' ? <p role="alert">No se pudo comprobar el presupuesto. El borrador no se muestra ni se envía. <button type="button" className="button secondary" onClick={budget.retry}>Reintentar</button></p> : null}
+      {activeKey && operation.phase === 'pending' ? <p role="status">Actual está confirmando el movimiento. No hace falta volver a enviarlo.</p> : null}
+      {activeKey && operation.phase === 'saved' ? <p className="form-alert success movement-operation-notice" role="status">{operation.notice}</p> : null}
+      {activeKey && operation.phase === 'indeterminate' ? <div role="alert">
+        <p>No se pudo confirmar el resultado. El resultado de la escritura es incierto. Revisa los movimientos en Actual antes de registrar otro.</p>
+        <button type="button" className="button secondary" onClick={() => manualDraft.discardAfterChecking(activeKey)}>Ya revisé Actual: descartar este borrador</button>
+      </div> : null}
+      {budget.status === 'ready' ? <ManualMovementForm key={budget.key + ':' + operation.revision} saving={blocked} open kind={kind} openAccounts={openAccounts}
+        categories={categories} command={command} onImported={onImported} budgetKey={budget.key} draftMemory={manualDraft} onBudgetChanged={budget.invalidate} /> : null}
+  </>;
+}
+
+export function MovementTools({ accounts, categories, currency, onImported, quickRequest, manualDraft }: MovementToolsProps) {
   const openAccounts = useMemo(() => accounts.filter((account) => !account.closed), [accounts]);
-  const [manualOpen, setManualOpen] = useState(false);
-  const [manualKind, setManualKind] = useState<ManualKind>('any');
+  const [manualOpen, setManualOpen] = useState(() => manualDraft.current !== null);
+  const [manualKind, setManualKind] = useState<ManualKind>(() => manualDraft.current?.fields.kind ?? 'any');
   const [transferOpen, setTransferOpen] = useState(false);
   const [csvOpen, setCsvOpen] = useState(false);
   const [manualCommand, setManualCommand] = useState<MovementCommand | null>(null);
@@ -53,7 +87,7 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
   }, [quickRequest]);
 
   function toggleManual(): void {
-    if (!manualOpen) setManualKind('any');
+    if (!manualOpen) setManualKind(manualDraft.current?.fields.kind ?? 'any');
     setManualOpen(!manualOpen);
     setTransferOpen(false);
     issueManual('toggle');
@@ -83,7 +117,8 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
           <button className="button secondary" type="button" aria-expanded={csvOpen} onClick={toggleImport}><MovementActionIcon kind="import" /><span>{csvOpen ? 'Cerrar importación' : 'Importar un extracto'}</span></button>
         </div>
       </div>
-      <ManualMovementForm open={manualOpen} kind={manualKind} openAccounts={openAccounts} categories={categories} command={manualCommand} onImported={onImported} />
+      <ManualBudgetPanel open={manualOpen} kind={manualKind} openAccounts={openAccounts}
+        categories={categories} command={manualCommand} onImported={onImported} manualDraft={manualDraft} />
       <TransferForm open={transferOpen} openAccounts={openAccounts} currency={currency} command={transferCommand} onImported={onImported} />
       <ImportPanel open={csvOpen} resetKey={importResetKey} openAccounts={openAccounts} categories={categories} onImported={onImported} />
     </section>

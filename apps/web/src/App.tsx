@@ -1,3 +1,4 @@
+import { useManualMovementSession } from './manual-draft-memory.js';
 import type { SortKey, MovementTransaction as Transaction } from './movement-data.js';
 import { ErrorNotice, PeriodReadState } from './PeriodReadState.js';
 import { type ApiPayload, apiData, apiResponse, ApiError, queryFor } from './app-api.js';
@@ -131,8 +132,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
   const scopeSaving = accountScopeSaving || preferencesResetting;
   const [accountScopeSaveError, setAccountScopeSaveError] = useState('');
   const [accountScopeSaveNotice, setAccountScopeSaveNotice] = useState('');
-  const [manualQuickRequest, setManualQuickRequest] = useState<{ key: number; kind: 'income' | 'expense' | 'transfer' } | null>(null);
-  const [movementOperationNotice, setMovementOperationNotice] = useState('');
+  const { manualDraft, manualQuickRequest, setManualQuickRequest, registerNotice, setRegisterNotice } = useManualMovementSession();
   const [findingTransactionIds, setFindingTransactionIds] = useState<readonly string[]>([]);
 
   const [route, setRoute] = useState(() => window.location.pathname.replace(/\/+$/, '') || '/');
@@ -159,7 +159,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
   }
   function navigateTo(href: string): void {
     if (href !== '/movements') setFindingTransactionIds([]);
-    if (window.location.pathname !== href) setMovementOperationNotice('');
+    if (window.location.pathname !== href) setRegisterNotice('');
     if (window.location.pathname + window.location.search !== href) window.history.pushState(null, '', href);
     setRoute(href.split('?')[0] ?? href);
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -433,7 +433,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
         {connection === 'connected' && bootLoaded ? (
           <>
             {showEarlyScope(route, lead, !!accountScope?.warning) ? accountScopeControl : null}
-            {route === '/movements' && movementOperationNotice ? <p className="form-alert success" role="status">{movementOperationNotice}</p> : null}
+            {route === '/movements' && registerNotice ? <p className="form-alert success" role="status">{registerNotice}</p> : null}
             {(route === '/' || route === '/reports' || route === '/movements') && (
               <PeriodPanel compact={lead} locale={appPreferences.locale} mode={mode} anchor={anchor} customStart={customStart} customEnd={customEnd} period={period}
                 updateMode={updateMode} setAnchor={setAnchor} setCustomStart={setCustomStart} setCustomEnd={setCustomEnd} setPage={setPage} />
@@ -520,9 +520,9 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
                 setSearchText, setAccountFilter, setCategoryFilter, setUncategorizedOnly, setPage,
               }}
               tools={{
-                accounts: movementAccounts, categories, currency, quickRequest: manualQuickRequest,
+                accounts: movementAccounts, categories, currency, quickRequest: manualQuickRequest, manualDraft,
                 onImported: (notice) => {
-                  if (notice) { setMovementOperationNotice(notice); setMovementNotice(notice); }
+                  if (notice) { setRegisterNotice(notice); setMovementNotice(notice); }
                   setPage(1);
                   setRefreshKey((value) => value + 1);
                 },
