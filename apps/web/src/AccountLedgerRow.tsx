@@ -66,8 +66,8 @@ export function AccountLedgerRow({ account, currency, assessment, inScope, inclu
       <dl className="account-ledger-balance"><div>
         <dt>Saldo actual</dt>
         <dd>{balance}</dd>
-        {foreign && !hasConversion && account.currentBalanceMinor !== null ? <small>{account.balanceConversion?.warning ?? 'Sin conversión a ' + displayCurrency + '.'}</small> : null}
-        {foreign && hasConversion ? <small>Convertido a {displayCurrency}</small> : null}
+        {foreign && !hasConversion && account.currentBalanceMinor !== null ? <dd className="account-ledger-conversion"><small>{account.balanceConversion?.warning ?? 'Sin conversión a ' + displayCurrency + '.'}</small></dd> : null}
+        {foreign && hasConversion ? <dd className="account-ledger-conversion"><small>Convertido a {displayCurrency}</small></dd> : null}
       </div></dl>
       <div className="account-ledger-actions">
         <p>{accountAccess(account, inScope)}</p>
