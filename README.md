@@ -72,6 +72,7 @@ La aplicación está diseñada para uso local:
 - Por defecto los datos financieros permanecen en local. Ollama puede explicar los resultados sin sacarlos del equipo.
 - El chat general externo admite contenido público o sintético. Para compartir tus propios datos, elige proveedor y modelo y abre **Compartir mis datos**. Revisa el contenido final y autoriza cada envío. Consulta [privacidad](docs/privacy.md) y [configuración de proveedores](docs/local-ai.md).
 - La búsqueda web es otro permiso: permanece desactivada por defecto y solo envía la consulta que confirmes. SearXNG y los motores upstream pueden recibir esa consulta.
+- En **Informes**, consultar índices públicos del INE o el archivo histórico del IPCA de Eurostat requiere autorizar cada consulta. Solo se piden series públicas; las cuentas, los movimientos, los importes, las categorías y el mes elegido para la comparación no salen del equipo. El archivo de Eurostat cubre 2023–2025 y no muestra inflación actual. Consulta el [alcance de las fuentes estadísticas](docs/economic-data-gateway.md).
 - MCP se ejecuta por stdio y sus herramientas financieras son de consulta o simulación no persistente.
 
 Lee [Privacidad](docs/privacy.md), [Seguridad](SECURITY.md) y [Búsqueda web](docs/web-search.md) antes de activar integraciones externas. No introduzcas credenciales bancarias ni compartas extractos, backups o archivos `.env` para pedir ayuda.

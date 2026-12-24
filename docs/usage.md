@@ -12,6 +12,7 @@ Esta guía explica cómo orientarte en Personal Budget y cómo interpretar sus r
 
 ## Recorrido recomendado
 
+Para recorrer los menús, abrir los detalles y salir de un diálogo, consulta la [guía de teclado](#usar-la-aplicación-con-el-teclado).
 
 ### Configuración guiada
 
@@ -49,6 +50,8 @@ Una selección vacía representa cero cuentas. Si una cuenta seleccionada deja d
 
 Usa **Buscar** para localizar un movimiento. Abre **Más filtros** para limitar la lista por cuenta, categoría o movimientos sin categoría. **Quitar filtros de esta lista** conserva el texto de búsqueda y el periodo. Para cambiar qué cuentas se usan también en otras pantallas, elige **Elegir qué cuentas se analizan**. Antes de crear o editar un movimiento, comprueba la cuenta, fecha, importe, divisa, categoría y tipo.
 
+**Registrar un gasto de 12,50 €.** En **Resumen → Registrar gasto**, elige una cuenta en euros y una fecha, escribe `-12,50` y un concepto, por ejemplo «Supermercado». Pulsa **Previsualizar** y comprueba la cuenta, la fecha, la divisa y los datos del formulario junto con el resultado. Si algo no cuadra, pulsa **Cancelar**, corrige los datos y vuelve a previsualizar. Nada se registra hasta pulsar **Confirmar y registrar**.
+
 Las operaciones que escriben en Actual requieren una acción explícita. Para importaciones CSV/OFX:
 1. Exporta el fichero desde la web de tu banco; no entregues credenciales bancarias a Personal Budget.
 2. Abre la importación desde Movimientos y selecciona el fichero local.
@@ -72,7 +75,17 @@ En **Gasto por categoría**, abre una categoría para ver cuántos movimientos i
 
 Selecciona un periodo y revisa el periodo de comparación, el ámbito de cuentas y la divisa. Comprueba que la comparación utiliza intervalos equivalentes. Si los periodos usan cuentas distintas, el informe y su exportación muestran los valores disponibles por separado, sin variaciones. Si falta actividad registrada o alguna conversión, el informe y su exportación muestran los importes disponibles con su contexto, pero no calculan variaciones financieras. Un importe parcial no es el total del periodo. Si un periodo seleccionado termina después de hoy, el informe mantiene las fechas elegidas y no ajusta la comparación por los días transcurridos. Selecciona periodos cerrados para evitar esa diferencia de cobertura.
 
-Abre «Comparar gasto con el IPC», elige un índice oficial y una categoría que solo recoja ese gasto. Para electricidad o gas natural, selecciona una categoría de la vivienda principal que solo recoja ese suministro. No uses facturas mixtas ni incluyas butano, propano o gasóleo en gas natural. Para agua de red, separa el suministro doméstico del saneamiento, el alcantarillado y otros servicios. No incluyas agua embotellada. Elige un mes cerrado y revisa las fechas exactas de ambos periodos antes de confirmar la categoría y autorizar la consulta al INE. La aplicación no adivina la categoría. Verás el gasto registrado, el índice oficial y la variación ajustada aproximada frente al mismo mes del año anterior. También puedes elegir dos periodos de doce meses y señalar el último mes del periodo reciente. Se usa la media del IPC de cada periodo; si falta actividad registrada en algún mes no se calcula la comparación. Si no se puede comparar con los datos locales, el aviso indica si debes revisar la categoría y las cuentas, el historial, la divisa registrada o los cargos y abonos. No se consulta al INE en ese caso. Si faltan índices, puede aparecer un mes anterior con cobertura oficial. Seleccionarlo solo cambia la fecha; debes volver a autorizar para comprobar el historial local y comparar. El IPC de cada suministro refleja precios en España, no tu tarifa, consumo ni el importe de tu factura. La categoría y los importes se quedan en tu equipo.
+#### Comparar gasto con el IPC (INE)
+
+1. **Prepara la comparación.** Abre **Comparar gasto con el IPC** y vincula una categoría que solo reúna el gasto elegido. Para electricidad o gas natural, usa una categoría de ese suministro en la vivienda principal, sin facturas mixtas. Separa el gas natural de butano, propano y gasóleo. Para agua de red, excluye saneamiento, alcantarillado, otros servicios y agua embotellada.
+2. **Revisa las fechas y autoriza.** Elige un mes cerrado para compararlo con el mismo mes del año anterior, o dos periodos de doce meses indicando el último mes del periodo reciente. Revisa las fechas exactas y confirma la categoría antes de autorizar. Solo se consulta la serie pública del INE; la categoría, el mes elegido y tus importes se quedan en tu equipo.
+3. **Lee el resultado.** Se muestran el gasto anotado, el índice oficial y una variación ajustada aproximada. En periodos de doce meses se compara la media del IPC de cada periodo. Si faltan movimientos en algún mes o los datos locales no se pueden comparar, no se consulta al INE. Revisa la categoría, las cuentas, el historial, la divisa o los cargos y abonos según el aviso. Si la fuente solo cubre un mes anterior, elegirlo cambia la fecha; debes autorizar de nuevo. El índice nacional no refleja tu tarifa, consumo ni factura.
+
+#### Comparar inflación histórica entre países (Eurostat)
+
+En **Comparar inflación histórica entre países**, elige dos o tres países entre España, Francia y Portugal y un mes de 2023–2025. Pulsa **Autorizar esta consulta a Eurostat**: solo se solicitan las series públicas de esos países, y el mes se elige dentro del archivo en local. El IPCA compara la variación de precios con el mismo mes del año anterior. No indica la inflación actual ni en qué país era más caro comprar. La disponibilidad del archivo con Eurostat está pendiente de confirmación; si falta un dato no se completa la comparación con estimaciones. Consulta la [guía de fuentes estadísticas oficiales](economic-data-gateway.md) para conocer los límites del INE y Eurostat.
+
+#### Exportar el informe
 
 En la exportación:
 - PDF: se abre una vista imprimible; selecciona «Guardar como PDF» en el diálogo del navegador.
@@ -149,6 +162,19 @@ Desde **Explorar ingresos extra** puedes abrir el simulador de Planificación, s
 El **Asistente** es opcional. Selecciona un proveedor y un modelo disponibles para cada consulta. Para explicar resultados del presupuesto, usa una opción local: los datos financieros no salen del equipo. Si eliges un servicio externo para una pregunta general, revisa qué se enviará y confirma solo si el texto es público o sintético. No hay proveedor predeterminado; las funciones financieras funcionan sin IA. Si ningún proveedor está habilitado y configurado, puedes consultar el estado de los servicios desde el Asistente. Para usar información propia con un modelo remoto, abre **Compartir mis datos** y sigue la [revisión de datos personales](privacy.md#compartir-mis-datos).
 
 La investigación web es independiente y requiere consentimiento por consulta. MCP requiere un cliente compatible y expone herramientas de lectura/simulación. Lee [privacidad](privacy.md), [IA local](local-ai.md), [búsqueda web](web-search.md) y [MCP](mcp.md) antes de activarlos.
+
+### Configuración: cambiar o restablecer las preferencias
+
+En **Configuración → Apariencia y formato regional**, elige el tema y el formato de importes y fechas. Los cambios se aplican al pulsar **Guardar preferencias de interfaz**. Si aún no quieres aplicarlos, no guardes. El formato regional no convierte importes ni cambia la divisa de análisis.
+
+Para recuperar los valores iniciales, abre **Restablecer preferencias de la aplicación**, pulsa **Restablecer preferencias locales** y revisa el aviso antes de confirmar. Esto restablece tema, formato regional, divisa de análisis y alcance de cuentas, sin borrar movimientos, categorías, presupuestos, copias ni archivos CSV ya descargados. Cancela el diálogo si quieres conservar las preferencias guardadas.
+
+## Usar la aplicación con el teclado
+
+- Usa **Tab** o **Mayús+Tab** para avanzar o retroceder entre controles. Al entrar, puedes usar **Saltar al contenido principal** para pasar del menú a la vista principal.
+- Con el foco en un enlace del menú, **Inicio** o **Fin** lo llevan al primer o último enlace. Usa **Intro** para abrir una sección.
+- Para consultar las cifras de los gráficos de categorías en **Resumen** e **Informes**, lleva el foco a **Ver datos en tabla** y pulsa **Intro** o **Espacio**. Usa la misma acción para plegarla. En **Objetivos**, despliega **Ver evolución mensual y supuestos** para consultar la proyección en tabla.
+- En una confirmación, activa **Cancelar** para salir sin aceptar. Al corregir un gasto sin registrar, vuelve a pulsar **Previsualizar** antes de confirmarlo.
 
 ## Cómo interpretar los resultados
 
