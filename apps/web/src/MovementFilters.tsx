@@ -1,4 +1,7 @@
-import { useRef } from 'react';
+import { SearchField } from './SearchField.js';
+import { ChoiceSelect } from './ChoiceSelect.js';
+import { useEffect, useRef, useState } from 'react';
+import { InterfaceIcon } from './InterfaceIcon.js';
 import './movement-filters.css';
 
 interface FilterOption { readonly id: string; readonly name: string; }
@@ -17,18 +20,30 @@ interface MovementFiltersProps {
   setPage: (value: number) => void;
 }
 
-function missingFilterOption(value: string, options: readonly FilterOption[]): boolean {
-  return value !== 'all' && !options.some((option) => option.id === value);
+function filterOptions(options: readonly FilterOption[], value: string, all: string, missing: string) {
+  const unavailable = value !== 'all' && !options.some(option => option.id === value);
+  return [{ id: 'all', name: all }, ...(unavailable ? [{ id: value, name: missing, disabled: true }] : []), ...options];
 }
 
 export function MovementFilters({
   accounts, categories, searchText, accountFilter, categoryFilter, uncategorizedOnly,
   setSearchText, setAccountFilter, setCategoryFilter, setUncategorizedOnly, setPage,
 }: MovementFiltersProps) {
+  const search = useRef<HTMLInputElement>(null);
   const moreFilters = useRef<HTMLElement>(null);
   const count = Number(accountFilter !== 'all') + Number(categoryFilter !== 'all' || uncategorizedOnly);
 
+  const [undo, setUndo] = useState<Pick<MovementFiltersProps, 'accountFilter' | 'categoryFilter' | 'uncategorizedOnly'> | null>(null);
+  const [paused, setPaused] = useState(false);
+  useEffect(() => {
+    if (!undo || paused) return;
+    const timer = window.setTimeout(() => setUndo(null), 9000);
+    return () => window.clearTimeout(timer);
+  }, [undo, paused]);
+
   function resetListFilters(): void {
+    setPaused(false);
+    setUndo({ accountFilter, categoryFilter, uncategorizedOnly });
     setAccountFilter('all');
     setCategoryFilter('all');
     setUncategorizedOnly(false);
@@ -37,34 +52,22 @@ export function MovementFilters({
   }
 
   return (
-    <div className="filters-panel movement-filter-panel">
-      <label className="field-label search-field">Buscar
-        <input type="search" placeholder="Concepto, cuenta o categoría" value={searchText}
-          onChange={(event) => { setSearchText(event.currentTarget.value); setPage(1); }} />
-      </label>
+    <div id="movement-filters" tabIndex={-1} className="filters-panel movement-filter-panel">
+      <SearchField label="Buscar" inputRef={search} placeholder="Concepto, cuenta o categoría" value={searchText} onChange={value => { setSearchText(value); setPage(1); }} />
       <details className="movement-filter-details">
         <summary ref={moreFilters}>
+          <InterfaceIcon name="filter" />
           Más filtros{count > 0 ? <>{' '}<span className="date-badge">{count === 1 ? '1 activo' : count + ' activos'}</span></> : null}
         </summary>
         <div className="movement-filter-options" role="group" aria-label="Filtros de esta lista">
-          <label className="field-label">Cuenta
-            <select aria-describedby="account-filter-scope" value={accountFilter}
-              onChange={(event) => { setAccountFilter(event.currentTarget.value); setPage(1); }}>
-              <option value="all">Todas las cuentas incluidas</option>
-              {missingFilterOption(accountFilter, accounts) ? <option value={accountFilter} disabled>Cuenta no disponible</option> : null}
-              {accounts.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
-            </select>
-          </label>
-          <label className="field-label">Categoría
-            <select value={categoryFilter}
-              onChange={(event) => { setCategoryFilter(event.currentTarget.value); setUncategorizedOnly(false); setPage(1); }}>
-              <option value="all">Todas las categorías</option>
-              {missingFilterOption(categoryFilter, categories) ? <option value={categoryFilter} disabled>Categoría no disponible</option> : null}
-              {categories.map((item) => <option value={item.id} key={item.id}>{item.name}</option>)}
-            </select>
-          </label>
+          <ChoiceSelect label="Cuenta" icon="/accounts" value={accountFilter} describedBy="account-filter-scope"
+            options={filterOptions(accounts, accountFilter, 'Todas las cuentas incluidas', 'Cuenta no disponible')}
+            onChange={value => { setUndo(null); setAccountFilter(value); setPage(1); }} />
+          <ChoiceSelect label="Categoría" icon="/budgets" value={categoryFilter}
+            options={filterOptions(categories, categoryFilter, 'Todas las categorías', 'Categoría no disponible')}
+            onChange={value => { setUndo(null); setCategoryFilter(value); setUncategorizedOnly(false); setPage(1); }} />
           <label className="check-field"><input type="checkbox" checked={uncategorizedOnly}
-            onChange={(event) => { setUncategorizedOnly(event.currentTarget.checked); setCategoryFilter('all'); setPage(1); }} /> Sin categoría</label>
+            onChange={(event) => { setUndo(null); setUncategorizedOnly(event.currentTarget.checked); setCategoryFilter('all'); setPage(1); }} /> Sin categoría</label>
         </div>
         <div className="movement-filter-related">
           <p id="account-filter-scope">Estos filtros solo cambian la lista de movimientos, no las cuentas que se usan en el análisis.</p>
@@ -74,6 +77,27 @@ export function MovementFilters({
           </div>
         </div>
       </details>
+      {undo && !count && <div className="undo-notice" onPointerEnter={() => setPaused(true)} onPointerLeave={() => setPaused(false)}
+        onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>
+        <span role="status">Filtros retirados</span>
+        <button type="button" onClick={() => {
+          setAccountFilter(undo.accountFilter);
+          setCategoryFilter(undo.categoryFilter);
+          setUncategorizedOnly(undo.uncategorizedOnly);
+          setPage(1);
+          setUndo(null);
+          moreFilters.current?.focus();
+        }}>Deshacer</button>
+        <button type="button" aria-label="Cerrar aviso" onClick={() => { setUndo(null); moreFilters.current?.focus(); }}><InterfaceIcon name="close" /></button>
+      </div>}
+      {count > 0 && <div className="applied-filters">
+        {accountFilter !== 'all' && <button type="button" onClick={() => {
+          setAccountFilter('all'); setPage(1); moreFilters.current?.focus();
+        }}><span className="sr-only">Quitar cuenta </span>{accounts.find(item => item.id === accountFilter)?.name ?? 'Cuenta no disponible'}<InterfaceIcon name="close" /></button>}
+        {(categoryFilter !== 'all' || uncategorizedOnly) && <button type="button" onClick={() => {
+          setCategoryFilter('all'); setUncategorizedOnly(false); setPage(1); moreFilters.current?.focus();
+        }}><span className="sr-only">Quitar filtro </span>{uncategorizedOnly ? 'Sin categoría' : categories.find(item => item.id === categoryFilter)?.name ?? 'Categoría no disponible'}<InterfaceIcon name="close" /></button>}
+      </div>}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { MobileDock } from './MobileDock.js';
 import { useManualMovementSession } from './manual-draft-memory.js';
 import type { SortKey, MovementTransaction as Transaction } from './movement-data.js';
 import { ErrorNotice, PeriodReadState } from './PeriodReadState.js';
@@ -583,6 +584,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
         ) : null}
         <footer className="app-footer"><span>personal-budget</span><span>Local-first · Sin analítica de terceros</span></footer>
       </main>
+      <MobileDock route={route} navigate={navigate} />
     </div>
   );
 }

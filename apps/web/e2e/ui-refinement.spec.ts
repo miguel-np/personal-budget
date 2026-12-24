@@ -32,3 +32,22 @@ test('the priority index counts only current findings and jumps to a matching he
   expect(counts.reduce((sum, count) => sum + Number(count), 0)).toEqual(await cards.count());
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test('opening filters keeps the search and toggle aligned and leaves space for the fields', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/movements');
+  const toggle = page.locator('.movement-filter-details > summary');
+  const search = page.getByRole('searchbox', { name: 'Buscar', exact: true });
+  await expect(toggle).toBeVisible();
+  const before = (await toggle.boundingBox())!;
+  await toggle.press('Enter');
+  const options = page.getByRole('group', { name: 'Filtros de esta lista' });
+  await expect(options).toBeVisible();
+  const after = (await toggle.boundingBox())!;
+  expect(Math.abs(after.y - before.y)).toBeLessThan(2);
+  expect(Math.abs(after.y - (await search.boundingBox())!.y)).toBeLessThan(2);
+  await expect.poll(async () => (await options.boundingBox())!.width).toBeGreaterThan((await search.boundingBox())!.width);
+  await toggle.press('Space');
+  await expect(options).toBeHidden();
+  await expect(toggle).toBeFocused();
+});

@@ -1,3 +1,4 @@
+import { DateField } from './DateField.js';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { formatCivilDate, formatMoney, isCivilDate } from './finance-format.js';
 import { dateForMonthlyReview, monthInLocation } from './review-navigation.js';
@@ -567,7 +568,7 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
           </select>
         </label>
         <label className="field-label">Fecha de referencia
-          <input ref={dateInput} aria-label="Fecha de referencia de la revisión" type="date" aria-describedby="review-period-hint" value={anchorDate} max={todayLocal()} disabled={controlsBusy} onChange={(event) => changeSelection(periodType, event.currentTarget.value)} required />
+          <DateField ref={dateInput} aria-label="Fecha de referencia de la revisión" type="date" aria-describedby="review-period-hint" value={anchorDate} max={todayLocal()} disabled={controlsBusy} onValueChange={next => changeSelection(periodType, next)} required />
         </label>
         <div className="button-row">
           <button className="button primary" type="submit" disabled={controlsBusy || !anchorDate}>

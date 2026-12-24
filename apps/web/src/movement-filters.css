@@ -1,32 +1,59 @@
-[aria-labelledby="movements-heading"] .movement-filter-panel {
-  grid-template-columns: minmax(0, 1fr);
+[aria-labelledby="movements-heading"] .movement-heading {
+  flex-flow: row wrap;
+  align-items: baseline;
   gap: var(--space-2);
-  padding: var(--space-3);
 }
-:root [aria-labelledby="movements-heading"] .movement-filter-panel {
-  background: var(--ledger-paper, var(--surface-panel));
-  border-color: var(--ledger-line, var(--border));
+.movement-total { font-size: .875rem; color: var(--ledger-muted); font-variant-numeric: tabular-nums; }
+:root .app-shell .filters-panel.movement-filter-panel {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-4);
+  background: var(--ledger-paper);
+  border-color: var(--ledger-line);
   box-shadow: none;
 }
-.movement-filter-panel .search-field { min-width: 0; max-width: 36rem; }
-.movement-filter-details { border-block-start: 1px solid var(--ledger-line, var(--border)); }
-.movement-filter-details summary {
-  display: list-item;
-  width: fit-content;
-  max-width: 100%;
+.movement-filter-panel .search-field { min-width: 0; }
+.movement-filter-details { min-width: 0; }
+.movement-filter-details > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
   min-height: var(--target-size);
-  align-content: center;
+  padding-inline-start: .8rem;
+  border: 1px solid var(--control-line);
+  border-radius: var(--radius-md);
   cursor: pointer;
-  color: var(--ledger-accent, var(--text-primary));
+  color: var(--ledger-accent);
+  font-size: .875rem;
   font-weight: 650;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast);
 }
-.movement-filter-details > summary:hover { text-decoration: underline; text-underline-offset: .2em; }
+.movement-filter-details[open] > summary, .movement-filter-details > summary:hover {
+  background: var(--ledger-hover);
+  border-color: var(--ledger-accent);
+}
 .movement-filter-details > summary:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
-.movement-filter-details[open] > summary { margin-block-end: var(--space-2); }
-.movement-filter-details summary .date-badge { margin-inline-start: var(--space-2); }
+.movement-filter-details[open] > summary { margin-block-end: var(--space-3); }
+:root .movement-filter-details summary .date-badge {
+  background: var(--action-fill);
+  color: var(--action-text);
+  border: none;
+  padding: .2rem .45rem;
+}
+@media (min-width: 740px) {
+  @supports selector(details::details-content) and (grid-template-columns: subgrid) {
+    :root .app-shell .filters-panel.movement-filter-panel { grid-template-columns: minmax(0, 1fr) auto; }
+    /* Keep the toggle beside search while the disclosed fields span both columns. */
+    .movement-filter-panel .search-field > label { line-height: 1.125rem; }
+    .movement-filter-panel .search-field { grid-area: 1 / 1; align-self: start; z-index: 1; }
+    .movement-filter-details { display: grid; grid-template-columns: subgrid; grid-area: 1 / 1 / 2 / -1; }
+    .movement-filter-details > summary { grid-column: 2; margin-block-start: calc(1.125rem + .45rem); }
+    .movement-filter-details::details-content { grid-column: 1 / -1; }
+  }
+}
 .movement-filter-options {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
   align-items: end;
   gap: var(--space-2) var(--space-3);
 }
@@ -38,15 +65,3 @@
 }
 .movement-filter-related p { margin: 0; color: var(--ledger-muted, var(--text-secondary)); font-size: .875rem; line-height: 1.5; }
 .movement-filter-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
-@media (min-width: 1000px) {
-  [aria-labelledby="movements-heading"] .movement-filter-panel {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: start;
-    gap: var(--space-4);
-  }
-  .movement-filter-details {
-    padding-inline-start: var(--space-3);
-    border-block-start: 0;
-    border-inline-start: 1px solid var(--ledger-line, var(--border));
-  }
-}

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { NAV_GROUPS, NAV_ITEMS } from './app-navigation.js';
+import { InterfaceIcon } from './InterfaceIcon.js';
 import { SectionGuide } from './SectionGuide.js';
 import { BrandMark } from './BrandMark.js';
 
@@ -75,12 +76,17 @@ export function SummaryNavigation({ route, navigate }: {
 
   function handleNavigationKey(event: KeyboardEvent<HTMLDivElement>): void {
     if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    if (event.key === 'Home' || event.key === 'End') {
+    const previous = grouped ? 'ArrowUp' : 'ArrowLeft';
+    const next = grouped ? 'ArrowDown' : 'ArrowRight';
+    if (['Home', 'End', previous, next].includes(event.key)) {
       if (!(event.target instanceof HTMLAnchorElement) || !event.target.matches('.nav-item')) return;
       const links = navigation.current?.querySelectorAll<HTMLAnchorElement>('.nav-item');
       if (!links?.length) return;
       event.preventDefault();
-      links[event.key === 'Home' ? 0 : links.length - 1]?.focus();
+      const index = Array.from(links).indexOf(event.target);
+      if (event.key === 'Home') links[0]?.focus();
+      else if (event.key === 'End') links[links.length - 1]?.focus();
+      else links[index + (event.key === previous ? -1 : 1)]?.focus();
       return;
     }
     if (!expanded || event.key !== 'Escape' || !toggle.current?.getClientRects().length) return;
@@ -101,6 +107,7 @@ export function SummaryNavigation({ route, navigate }: {
     return (
       <a className={'nav-item' + (item.href === route ? ' active' : '')} href={item.href}
         onClick={(event) => navigate(event, item.href)} aria-current={item.href === route ? 'page' : undefined} key={item.href}>
+        <InterfaceIcon name={item.href} />
         <span>{item.label}</span>
       </a>
     );

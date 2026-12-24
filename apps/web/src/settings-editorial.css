@@ -31,11 +31,24 @@
   color: var(--settings-ink);
   font: 500 1.9rem/1.12 Georgia, "Times New Roman", serif;
 }
-.settings-center .settings-jump { display: flex; flex-wrap: wrap; column-gap: .95rem; }
-.settings-center .settings-jump a {
-  display: inline-flex; align-items: center; min-height: var(--target-size);
-  color: var(--settings-ink); font-size: .9rem; text-underline-offset: .2em;
+.settings-center .settings-jump {
+  display: flex;
+  flex-wrap: wrap;
+  overflow: clip;
+  gap: 1px;
+  background: var(--settings-border);
+  border: 1px solid var(--settings-border);
+  border-radius: var(--radius-lg);
 }
+.main-content .settings-center nav.settings-jump a[href^="#"]:not(.button) {
+  border: none;
+  border-radius: 0;
+  flex: 1 1 13rem;
+  min-height: 3rem;
+  padding: .75rem;
+}
+.settings-jump .section-icon { color: var(--focus-ring); }
+.settings-jump a:focus-visible { outline-offset: -4px; }
 .settings-center :is(.settings-panel, .account-scope-panel),
 :root[data-theme="light"] .settings-center :is(.settings-panel, .account-scope-panel) {
   min-width: 0; background: var(--settings-paper); color: var(--settings-ink); border-color: var(--settings-border); box-shadow: none;

@@ -1,3 +1,4 @@
+import { DateField } from './DateField.js';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ExternalSendPreview } from './ExternalSendPreview.js';
 
@@ -367,8 +368,8 @@ export function WebResearchPanel({ providers }: { providers: readonly DraftProvi
               <label className="field-label">Impuesto o trámite<input value={matter} onChange={(event) => setMatter(event.currentTarget.value)} maxLength={120} required placeholder="Ej. IRPF, IVA, modelo 100" /></label>
               <label className="field-label">Ejercicio fiscal<input value={taxYear} onChange={(event) => setTaxYear(event.currentTarget.value)} inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required placeholder="AAAA" /></label>
               <label className="field-label">Año de presentación<input value={filingYear} onChange={(event) => setFilingYear(event.currentTarget.value)} inputMode="numeric" pattern="[0-9]{4}" maxLength={4} required placeholder="AAAA" /></label>
-              <label className="field-label">Fecha de referencia para vigencia<input type="date" value={referenceDate} onChange={(event) => setReferenceDate(event.currentTarget.value)} required /></label>
-              <label className="field-label">Fecha del hecho u operación (opcional)<input type="date" value={eventDate} onChange={(event) => setEventDate(event.currentTarget.value)} /></label>
+              <label className="field-label">Fecha de referencia para vigencia<DateField type="date" value={referenceDate} onValueChange={next => setReferenceDate(next)} required /></label>
+              <label className="field-label">Fecha del hecho u operación (opcional)<DateField type="date" clearable value={eventDate} onValueChange={next => setEventDate(next)} /></label>
             </div> : null}
             {mode === 'tax' ? <p className="section-footnote">Incluye en la consulta los términos de búsqueda que correspondan a la jurisdicción, materia y ejercicios indicados. Los campos fiscales aportan contexto únicamente a Ollama local; no se añaden a la búsqueda externa. La fecha del hecho describe la operación investigada; la fecha de referencia se utiliza para evaluar los metadatos temporales del BOE. No introduzcas NIF, nombres, datos de contacto ni otros identificadores personales.</p> : null}
             <label className="field-label">Dominios oficiales permitidos (separados por coma)

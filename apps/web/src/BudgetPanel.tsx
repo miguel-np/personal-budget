@@ -1,3 +1,5 @@
+import { SearchField } from './SearchField.js';
+import { DateField } from './DateField.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { useConfirm } from './ConfirmDialog.js';
@@ -43,10 +45,9 @@ function BudgetMonthPicker({ month, saving, alertWritePending, onChange }: {
   const disabled = saving || alertWritePending;
   return <>
     <div className="budget-month-control">
-      <label className="field-label month-picker">Mes del presupuesto<input type="month" value={month} disabled={disabled}
-        aria-describedby={alertWritePending ? 'budget-alert-write-status' : undefined} onChange={(event) => {
-          const value = event.currentTarget.value;
-          if (!disabled && /^\d{4}-\d{2}$/.test(value)) onChange(value, event.currentTarget);
+      <label className="field-label month-picker">Mes del presupuesto<DateField type="month" value={month} disabled={disabled}
+        aria-describedby={alertWritePending ? 'budget-alert-write-status' : undefined} onValueChange={(value, input) => {
+          if (!disabled && /^\d{4}-\d{2}$/.test(value)) onChange(value, input);
         }} /></label>
     </div>
     {alertWritePending ? <p id="budget-alert-write-status" role="status">Espera a que termine el cambio en los avisos antes de elegir otro mes.</p> : null}
@@ -218,11 +219,11 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
           <div className="panel budget-panel">
             <div className="panel-heading"><h3 id="budget-detail-heading" tabIndex={-1}>Categorías de gasto</h3><span className="budget-attention">{overCount === 1 ? '1 categoría en negativo' : overCount + ' categorías en negativo'}</span></div>
             {expenseCategories.length > 0 ? <div className="budget-filter-bar">
-              <label className="field-label">Buscar categorías<input ref={searchInput} type="search" value={search} onChange={(event) => setSearch(event.currentTarget.value)} /></label>
+              <SearchField label="Buscar categorías" inputRef={searchInput} placeholder="Nombre de la categoría" value={search} onChange={setSearch} />
               <label className="check-field"><input type="checkbox" checked={overOnly} onChange={(event) => setOverOnly(event.currentTarget.checked)} /> Solo con saldo negativo</label>
               <span role="status">{shown.length} de {expenseCategories.length} categorías</span>
             </div> : null}
-            {editingCategory ? <BudgetAllocationEditor editingCategory={editingCategory} month={month} allocation={allocation} saving={saving}
+            {editingCategory ? <BudgetAllocationEditor currency={currency} editingCategory={editingCategory} month={month} allocation={allocation} saving={saving}
               allocationError={allocationError} inputRef={allocationInput} onChange={setAllocation} onSave={() => { void saveAllocation(editingCategory); }} onCancel={closeEditor} /> : null}
             {shown.length > 0 ? <BudgetLedger categories={shown} currency={currency} busy={saving || loading || Boolean(error) || showingLastRead} onEdit={(category, trigger) => { void edit(category, trigger); }} /> : (
               <EmptyState title={expenseCategories.length ? 'No hay categorías con estos filtros' : 'No hay categorías de gasto en este mes'}

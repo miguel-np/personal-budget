@@ -1,0 +1,293 @@
+:root {
+  --field-bg: #102426;
+  --field-line: #537773;
+  --field-highlight: #203d3a;
+  --field-radius: .75rem;
+}
+:root[data-theme="light"] {
+  --field-bg: #fff;
+  --field-line: #758e84;
+  --field-highlight: #e0efe6;
+}
+
+/* Data entry and selection */
+:root .app-shell :is(.field-label, .filters-panel, .report-cpi-form, .date-control)
+  :is(input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="hidden"]), select, textarea):enabled {
+  background-color: var(--field-bg);
+  border: 1px solid var(--field-line);
+  border-radius: var(--field-radius);
+  padding-inline-start: .875rem;
+  color: var(--control-ink);
+  font-size: .9rem;
+  line-height: 1.4;
+  font-weight: 450;
+  font-variant-numeric: tabular-nums;
+}
+:root .app-shell .field-label { color: var(--control-muted); font-weight: 600; font-size: .8125rem; gap: .45rem; }
+:root .app-shell .field-label:focus-within { color: var(--focus-ring); }
+:root .app-shell .field-label :is(input, select, textarea):enabled:hover { border-color: var(--focus-ring); }
+:root .app-shell .field-label :is(input, select, textarea):enabled:focus {
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--focus-ring) 14%, transparent);
+}
+:root .app-shell .field-label :is(input, select, textarea):enabled:is(:user-invalid,[aria-invalid="true"]) { border-color: var(--negative); }
+:root .app-shell .field-label select:enabled { padding-inline-end: 2rem; text-overflow: ellipsis; }
+@supports (appearance: base-select) {
+  @media (forced-colors: none) {
+    :root .app-shell .field-label select:not([multiple],[size]):enabled,
+    .app-shell .field-label select:not([multiple],[size])::picker(select) { appearance: base-select; }
+    :root .app-shell .field-label select:not([multiple],[size]):enabled {
+      align-items: center;
+      background-image: none;
+      padding-inline-end: .9rem;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      height: auto;
+      padding-block: .5rem;
+    }
+    .field-label select::picker-icon {
+      content: "";
+      flex: none;
+      width: .45rem;
+      height: .45rem;
+      border: solid var(--focus-ring);
+      border-width: 0 1.75px 1.75px 0;
+      transform: translateY(-2px) rotate(45deg);
+      transition: transform var(--motion-fast);
+    }
+    .field-label select:open::picker-icon { transform: translateY(2px) rotate(225deg); }
+    .app-shell .field-label select::picker(select) {
+      margin-block: .35rem;
+      padding: .35rem;
+      max-height: min(45dvh, 23rem);
+      max-width: calc(100vw - 1.5rem);
+      border-radius: .95rem;
+      border: 1px solid var(--control-divider);
+      background: var(--control-panel);
+      color: var(--control-ink);
+      box-shadow: 0 12px 32px rgb(3 23 19 / 18%);
+      scrollbar-color: var(--field-line) transparent;
+      scrollbar-width: thin;
+    }
+    .field-label select option {
+      padding: .65rem .8rem;
+      min-height: 44px;
+      border-radius: .65rem;
+      white-space: normal;
+      overflow-wrap: anywhere;
+      font-size: .9rem;
+      cursor: pointer;
+    }
+    .field-label select option::checkmark { order: 1; margin-inline-start: auto; }
+    .field-label select option:is(:hover, :focus-visible) { background: var(--control-hover); }
+    .field-label select option:checked { background: var(--field-highlight); color: var(--focus-ring); font-weight: 650; }
+  }
+}
+
+/* A calendar face over the real editable date segments. */
+.date-control { position: relative; display: grid; min-height: var(--target-size); min-width: 0; width: 100%; }
+:root .app-shell .date-control input:is([type="date"],[type="month"]) {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  cursor: pointer;
+  border-radius: var(--field-radius);
+}
+.date-control input::-webkit-calendar-picker-indicator { opacity: 0; pointer-events: none; }
+.date-display {
+  container-type: inline-size;
+  position: absolute;
+  inset: 1px;
+  pointer-events: none;
+  border-radius: calc(var(--field-radius) - 1px);
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  background: var(--field-bg);
+  padding-inline: .8rem;
+  color: var(--control-ink);
+  font-weight: 550;
+  font-size: .9rem;
+  font-variant-numeric: tabular-nums;
+}
+.date-display span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.date-display span::first-letter, .calendar-body header div::first-letter, .by-month button::first-letter { text-transform: uppercase; }
+.date-display svg { color: var(--focus-ring); }
+.date-display svg:last-child { margin-inline-start: auto; width: .9rem; }
+.date-display span::before { content: attr(data-label); }
+@container (max-width: 12.25rem) {
+  .date-display span[data-short]::before { content: attr(data-short); }
+}
+@container (max-width: 9.5rem) {
+  .date-display svg:last-child { display: none; }
+}
+.app-shell :is(.agenda-month-picker, .month-picker) { min-width: min(100%, 14rem); }
+.app-shell .agenda-month-picker input { max-width: none; }
+.date-control[data-editing="true"] input:focus + .date-display { display: none; }
+.date-control input:disabled + .date-display { background: var(--main-canvas); color: var(--control-muted); }
+.date-control:has(input:disabled) input { cursor: not-allowed; }
+@media (forced-colors: active) {
+  .date-display { display: none; }
+  .date-control input::-webkit-calendar-picker-indicator { opacity: 1; }
+}
+
+.date-picker {
+  color: var(--control-ink);
+  background: var(--control-panel);
+  border: 0;
+  padding: 0;
+  width: min(24rem, 100% - 1rem);
+  max-width: none;
+  max-height: calc(100dvh - 1rem);
+  border-radius: 1.35rem;
+  box-shadow: 0 22px 65px rgb(2 21 19 / 32%);
+}
+.date-picker::backdrop { background: rgb(2 15 15 / 48%); backdrop-filter: blur(3px); }
+.calendar-body { padding: clamp(.6rem, 3vw, 1.25rem); }
+.calendar-body :is(header, footer) { display: flex; align-items: center; justify-content: space-between; gap: .5rem; }
+.calendar-body button {
+  background: transparent;
+  cursor: pointer;
+  border: none;
+  color: inherit;
+  border-radius: .75rem;
+  padding: 0;
+  font-weight: 550;
+  font-size: .925rem;
+}
+.calendar-body header button, .calendar-body footer button {
+  display: flex; align-items: center; justify-content: center; gap: .5rem; min-width: 44px;
+}
+.calendar-body header div button { font-size: 1.05rem; font-weight: 650; }
+.calendar-body header > button { background: var(--field-bg); }
+.calendar-options {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: .15rem;
+  margin-block: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+.calendar-options.by-month { grid-template-columns: repeat(3, 1fr); gap: .45rem; }
+.calendar-options.by-month button { min-height: 3.25rem; background: var(--field-bg); }
+.calendar-options span { text-align: center; color: var(--control-muted); font-size: .8rem; padding-bottom: .45rem; }
+.calendar-options button[aria-current] { color: var(--focus-ring); box-shadow: inset 0 0 0 1px var(--focus-ring); }
+.calendar-body button:hover:enabled { background: var(--control-hover); }
+.calendar-body .calendar-options button[aria-pressed="true"] { background: var(--action-fill); color: var(--action-text); font-weight: 700; }
+.calendar-body button:focus-visible { outline-offset: -3px; outline-color: currentColor; }
+.calendar-body button:disabled { cursor: not-allowed; opacity: .4; }
+.calendar-body footer { border-top: 1px solid var(--control-divider); padding-top: .6rem; }
+.calendar-body footer button { padding-inline: .8rem; color: var(--control-muted); }
+.calendar-body footer button:last-child:not(:only-child) { color: var(--focus-ring); font-weight: 700; }
+@media (max-width: 600px) {
+  .date-picker { margin: auto auto max(.5rem, env(safe-area-inset-bottom)); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes calendar-arrive { from { opacity: .4; transform: translateY(14px) scale(.99); } }
+  .date-picker[open] { animation: calendar-arrive 230ms cubic-bezier(.16,1,.3,1); }
+  .calendar-options { animation: reveal-controls 175ms ease-out; }
+  .field-label select:open::picker(select) { animation: reveal-controls 160ms ease-out; }
+}
+
+/* Period switcher and step controls */
+:root .app-shell .period-panel { gap: .85rem 1.25rem; }
+:root .app-shell .period-modes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(3.2rem, 1fr)) minmax(max-content, 1.65fr);
+  border: none;
+  padding: .25rem;
+  gap: .15rem;
+  border-radius: .9rem;
+  background: var(--main-canvas);
+}
+:root .app-shell .period-modes .mode-button { border: none; padding-inline: .6rem; border-radius: .7rem; }
+:root .app-shell .period-modes .selected { box-shadow: 0 2px 6px rgb(3 25 21 / 13%); }
+.period-fields:not([data-mode="custom"]) {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  min-width: 0;
+  gap: .4rem;
+  flex: 1 1 18rem;
+  max-width: 23rem;
+}
+.period-fields:not([data-mode="custom"]) .field-label { min-width: 0; }
+.period-fields:not([data-mode="custom"]) .period-caption { grid-column: 1 / -1; margin: 0; text-align: center; }
+.period-step {
+  align-self: end;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: var(--field-radius);
+  background: var(--field-highlight);
+  color: var(--focus-ring);
+  cursor: pointer;
+}
+.period-step:hover:enabled { color: var(--action-text); background: var(--action-fill); }
+.period-step:active:enabled { transform: scale(.96); }
+.period-fields[data-mode="year"] .field-label input[type="number"] { width: 100%; }
+@media (max-width: 700px) {
+  .period-fields:not([data-mode="custom"]) { max-width: none; }
+  .period-panel .period-fields[data-mode="custom"] .field-label { flex: 1 1 10rem; }
+  :root .app-shell .period-modes { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; }
+  :root .app-shell .period-modes .mode-button { min-width: 44px; padding-inline: .35rem; }
+}
+@media (max-width: 365px) {
+  :root .app-shell .period-modes { grid-template-columns: repeat(2, 1fr); }
+  .period-fields .date-display { padding-inline: .4rem; gap: .3rem; font-size: .82rem; }
+  .period-fields .date-display svg:last-child { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .period-step:active:enabled { transform: none; }
+}
+
+/* List filters */
+.query-input { display: flex; position: relative; align-items: center; min-width: 0; }
+.query-input > svg { position: absolute; left: .8rem; color: var(--control-muted); pointer-events: none; }
+.query-input input[type="search"] { padding-inline-start: 2.4rem; font-size: .875rem; }
+
+:root .app-shell .query-input input[type="search"]:enabled { padding-inline: 2.45rem 2.65rem; }
+:root .app-shell .query-input input[type="search"]:placeholder-shown { padding-inline-end: .4rem; font-size: .85rem; }
+.query-input input::-webkit-search-cancel-button { display: none; }
+.query-clear {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  position: absolute;
+  right: 0;
+  background: none;
+  color: var(--control-muted);
+  border: none;
+  border-radius: var(--field-radius);
+  cursor: pointer;
+}
+.query-clear:hover { color: var(--focus-ring); }
+.movement-filter-details > summary { border-radius: var(--field-radius); }
+:is(.budget-filter-bar, .movement-filter-details) .check-field { cursor: pointer; font-size: .875rem; gap: .6rem; }
+.applied-filters { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .5rem; }
+.applied-filters button {
+  display: inline-flex; gap: .5rem; align-items: center;
+  border-radius: 2rem;
+  border: 0;
+  padding: .4rem .8rem;
+  background: var(--field-highlight);
+  color: var(--focus-ring);
+  cursor: pointer;
+  font-size: .85rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.applied-filters button:hover { color: var(--action-text); background: var(--action-fill); }
+@media (forced-colors: none) {
+  :is(.budget-filter-bar, .movement-filter-details) .check-field input[type="checkbox"] {
+    appearance: none;
+    width: 2.6rem; height: 1.5rem; min-height: 0; flex: none;
+    padding: .15rem; margin: 0;
+    border-radius: 1rem; border: 1px solid var(--field-line);
+    background: var(--field-bg);
+  }
+  :is(.budget-filter-bar, .movement-filter-details) .check-field input::before {
+    content: ""; display: block; width: 1.05rem; height: 1.05rem;
+    border-radius: 50%; background: var(--control-muted); transition: transform var(--motion-fast);
+  }
+  :is(.budget-filter-bar, .movement-filter-details) .check-field input:checked { background: var(--action-fill); border-color: var(--action-fill); }
+  :is(.budget-filter-bar, .movement-filter-details) .check-field input:checked::before { transform: translateX(1.1rem); background: var(--action-text); }
+}

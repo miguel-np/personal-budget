@@ -1,3 +1,4 @@
+import { DateField } from './DateField.js';
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type RefObject } from 'react';
 import { compareSpending, localToday, observedSpendingDates, rememberSpendingReturn, sameSpendingAccounts, spendingMovementsLink, spendingPeriods, spendingReturnHref, spendingReturnMonth, type SpendingPeriod, type SpendingSummary } from './assistant-spending.js';
 import { AssistantSpendingSignals } from './AssistantSpendingSignals.js';
@@ -243,9 +244,9 @@ export function AssistantLocalTasks() {
         </div>
         <form className="assistant-spending-form" onSubmit={(event) => { void submit(event); }}>
           <label className="field-label">Mes a comparar
-            <input type="month" min="1000-02" max={today.slice(0, 7)} value={month} required
+            <DateField type="month" min="1000-02" max={today.slice(0, 7)} value={month} required
               aria-invalid={!periods} aria-describedby="assistant-spending-month-hint"
-              onChange={(event) => changeMonth(event.currentTarget.value)} />
+              onValueChange={next => changeMonth(next)} />
           </label>
           <button type="submit" className="button primary" disabled={!periods} aria-disabled={busy}>{error ? 'Reintentar comparación' : 'Comparar gasto'}</button>
         </form>

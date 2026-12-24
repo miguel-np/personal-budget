@@ -1,3 +1,4 @@
+import { DateField } from './DateField.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatCivilDate, formatMoney as money } from './finance-format.js';
 import { ANOMALY_KIND_DEFAULTS, AnomalySettings, type AnomalyKind } from './AnomalySettings.js';
@@ -300,10 +301,10 @@ function FindingFilters({
   return (
     <div className="filters-panel intelligence-filters" role="group" aria-label="Filtrar hallazgos">
       <label className="field-label">Desde
-        <input type="date" aria-label="Desde" aria-invalid={invalidRange} aria-describedby={hint} value={rangeStart} onChange={(event) => setRangeStart(event.currentTarget.value)} />
+        <DateField range={{ start: rangeStart, end: rangeEnd }} type="date" aria-label="Desde" aria-invalid={invalidRange} aria-describedby={hint} value={rangeStart} onValueChange={next => setRangeStart(next)} />
       </label>
       <label className="field-label">Hasta
-        <input type="date" aria-label="Hasta" aria-invalid={invalidRange} aria-describedby={hint} value={rangeEnd} onChange={(event) => setRangeEnd(event.currentTarget.value)} />
+        <DateField range={{ start: rangeStart, end: rangeEnd }} type="date" aria-label="Hasta" aria-invalid={invalidRange} aria-describedby={hint} value={rangeEnd} onValueChange={next => setRangeEnd(next)} />
       </label>
       <label className="field-label">Tipo de hallazgo
         <select value={typeFilter} onChange={(event) => setTypeFilter(event.currentTarget.value as 'all' | FindingType)}>

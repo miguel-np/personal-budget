@@ -1,3 +1,5 @@
+import { MoneyInput } from './MoneyInput.js';
+import { DateField } from './DateField.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, type RefObject, type SetStateAction } from 'react';
 import { confirmDeleteAllPlanning, confirmGoalDeletion, confirmCommitmentDeletion, type ConfirmFunction } from './goals-confirmations.js';
 import { GoalCard } from './GoalCard.js';
@@ -6,7 +8,7 @@ import { CommitmentEditor } from './CommitmentEditor.js';
 import { commitmentContextFor, commitmentContextStatus, type CommitmentContext } from './commitment-context.js';
 import {
   comparableGoalProjection, goalScenarioHeadingId, linkedGoalScenarioId,
-  apiRequest, civilDate, emptyCommitmentDraft, emptyGoalDraft, futureDate, inputAmount, money, monthNow, PlanningApiError, toMinor,
+  apiRequest, civilDate, emptyCommitmentDraft, emptyGoalDraft, futureDate, inputAmount, money, monthNow, PlanningApiError, toMinor, goalAmountPreview,
   type ApiPayload, type Commitment, type CommitmentDraft, type Goal, type GoalDraft,
   type PlanningData, type PlanningStatus,
 } from './goals-model.js';
@@ -49,26 +51,26 @@ function GoalEditor({ editor, editing, draft, setDraft, data, busy, blocked, err
             <input value={draft.name} maxLength={100} required onChange={(event) => { const value = event.currentTarget.value; setDraft((prev) => ({ ...prev, name: value })); }} placeholder="Fondo de emergencia" />
           </label>
           <label className="field-label">Cantidad objetivo ({data.currency})
-            <input value={draft.targetAmount} required inputMode="decimal" autoComplete="off" onChange={(event) => { const value = event.currentTarget.value; setDraft((prev) => ({ ...prev, targetAmount: value })); }} placeholder="5000,00" />
+            <MoneyInput currency={data.currency} minor={goalAmountPreview(draft.targetAmount, false, false)} value={draft.targetAmount} required autoComplete="off" onChange={(event) => { const value = event.currentTarget.value; setDraft((prev) => ({ ...prev, targetAmount: value })); }} placeholder="5000,00" />
           </label>
           <label className="field-label">Ahorro inicial ({data.currency})
-            <input value={draft.initialAmount} required inputMode="decimal" autoComplete="off" onChange={(event) => { const value = event.currentTarget.value; setDraft((prev) => ({ ...prev, initialAmount: value })); }} />
+            <MoneyInput currency={data.currency} minor={goalAmountPreview(draft.initialAmount)} value={draft.initialAmount} required autoComplete="off" onChange={(event) => { const value = event.currentTarget.value; setDraft((prev) => ({ ...prev, initialAmount: value })); }} />
           </label>
           <label className="field-label">Aportación mensual deseada ({data.currency})
-            <input value={draft.monthlyContribution} required inputMode="decimal" autoComplete="off" onChange={(event) => { const value = event.currentTarget.value; setDraft((prev) => ({ ...prev, monthlyContribution: value })); }} />
+            <MoneyInput currency={data.currency} minor={goalAmountPreview(draft.monthlyContribution)} value={draft.monthlyContribution} required autoComplete="off" onChange={(event) => { const value = event.currentTarget.value; setDraft((prev) => ({ ...prev, monthlyContribution: value })); }} />
           </label>
           <label className="field-label">Fecha objetivo
-            <input type="date" min={futureDate(1)} value={draft.targetDate} required onChange={(event) => { const value = event.currentTarget.value; setDraft((prev) => ({ ...prev, targetDate: value })); }} />
+            <DateField type="date" min={futureDate(1)} value={draft.targetDate} required onValueChange={value => { setDraft((prev) => ({ ...prev, targetDate: value })); }} />
           </label>
         </div>
         <details className="goals-optional-inputs">
           <summary>Ingresos y gastos supuestos (opcional)</summary>
           <div className="form-grid goals-form-grid">
           <label className="field-label">Ingreso mensual supuesto ({data.currency})
-            <input value={draft.monthlyIncome} inputMode="decimal" autoComplete="off" onChange={(event) => { const value = event.currentTarget.value; setDraft((prev) => ({ ...prev, monthlyIncome: value })); }} placeholder={'Historial: ' + money(data.history.monthlyIncomeMinor, data.currency)} />
+            <MoneyInput currency={data.currency} minor={goalAmountPreview(draft.monthlyIncome, true)} value={draft.monthlyIncome} autoComplete="off" onChange={(event) => { const value = event.currentTarget.value; setDraft((prev) => ({ ...prev, monthlyIncome: value })); }} placeholder={'Historial: ' + money(data.history.monthlyIncomeMinor, data.currency)} />
           </label>
           <label className="field-label">Gasto mensual supuesto ({data.currency})
-            <input value={draft.monthlyExpense} inputMode="decimal" autoComplete="off" onChange={(event) => { const value = event.currentTarget.value; setDraft((prev) => ({ ...prev, monthlyExpense: value })); }} placeholder={'Historial: ' + money(data.history.monthlyExpenseMinor, data.currency)} />
+            <MoneyInput currency={data.currency} minor={goalAmountPreview(draft.monthlyExpense)} value={draft.monthlyExpense} autoComplete="off" onChange={(event) => { const value = event.currentTarget.value; setDraft((prev) => ({ ...prev, monthlyExpense: value })); }} placeholder={'Historial: ' + money(data.history.monthlyExpenseMinor, data.currency)} />
           </label>
         </div>
         </details>

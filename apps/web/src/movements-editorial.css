@@ -121,18 +121,15 @@
   [aria-labelledby="movements-heading"] .transactions-table :is(th, td) { padding-inline: var(--space-2); }
   [aria-labelledby="movements-heading"] .transactions-table .transaction-name { overflow-wrap: anywhere; }
 }
-.movements-shell .summary-period-disclosure {
-  --summary-paper: var(--surface);
-  --summary-ink: var(--text-primary);
-  --summary-muted: var(--text-secondary);
-  --summary-border: var(--border-strong);
-}
 [aria-labelledby="movements-heading"] .ledger-scope-link {
   display: inline-flex;
   align-items: center;
   min-height: var(--target-size);
+  gap: .5rem;
   color: var(--ledger-accent);
-  text-underline-offset: .2em;
+  font-size: .875rem;
+  font-weight: 600;
+  text-decoration: none;
 }
 [aria-labelledby="movements-heading"] .transactions-table .amount-cell small {
   display: block;
