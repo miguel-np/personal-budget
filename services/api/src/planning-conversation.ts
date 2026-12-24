@@ -382,7 +382,7 @@ function buildReadyPlanningResponse(
       },
       assumptions: [
         ...loaded.estimate.assumptions,
-        'Los importes propuestos por la IA se consideran entradas del usuario, se validan en el backend y no son cálculos del modelo.',
+        'La aplicación comprueba los importes que Ollama extrae de tu petición. El modelo no calcula las cifras.',
         'Ingresos y gastos proceden de la mediana mensual observada o de supuestos explícitos del objetivo o de la petición.',
         'Las simulaciones no aplican intereses, inflación ni revalorización y no constituyen una garantía.',
         'Los escenarios y el gasto extraordinario conversacional son efímeros; no crean ni modifican objetivos, compromisos ni movimientos.',

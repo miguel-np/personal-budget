@@ -107,6 +107,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- Planificación explica qué se calcula aquí y qué no se guarda al simular; Resumen, Informes e Importación muestran recuentos claros para un solo elemento.
 - El título de la pestaña identifica la sección abierta sin incluir información del presupuesto.
 - Las casillas de selección múltiple de Movimientos tienen una zona táctil mayor sin solaparse con «Editar».
 - En Cuentas, el aviso de conversión queda asociado al saldo correspondiente.

@@ -201,7 +201,7 @@ export function BudgetImprovementPanel({ currency }: { currency: string }) {
   const decisions = new Map((analysis?.decisions ?? []).map((item) => [item.proposalId, item.status]));
   return (
     <article className="panel planning-panel">
-      <div className="panel-heading"><div><p className="eyebrow">MEJORA PRESUPUESTARIA · #83</p><h3 id="budget-improvements-heading" tabIndex={-1}>Propuestas personalizadas y simulaciones</h3></div></div>
+      <div className="panel-heading"><div><p className="eyebrow">MEJORA PRESUPUESTARIA</p><h3 id="budget-improvements-heading" tabIndex={-1}>Propuestas personalizadas y simulaciones</h3></div></div>
       <p className="section-footnote">Diagnóstico local sobre periodos completos. Las propuestas de reducción solo aparecen para categorías que marques explícitamente como flexibles o revisables; nunca se infiere que un gasto esencial sea prescindible.</p>
       <div className="form-grid">
         <label className="field-label">Historial de referencia

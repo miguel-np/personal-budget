@@ -105,7 +105,7 @@ export function PlanningConversationPanel({ currency }: { currency: string }) {
         <span className="muted-label">Solo simulaciones</span>
       </div>
       <p className="section-footnote">
-        Describe un objetivo, compara aportaciones o comprueba el impacto de un gasto extraordinario. La IA local solo extrae los parámetros; el backend valida el contexto y finance-core calcula las cifras.
+        Describe un objetivo, compara aportaciones o comprueba el impacto de un gasto extraordinario. Ollama interpreta tu petición. La aplicación comprueba los datos, calcula las cifras y no guarda la simulación.
         Divisa de análisis actual: {currency}. Requiere activar la IA local en la configuración. Los formularios habituales siguen disponibles sin IA.
       </p>
       <form onSubmit={(event) => { void submit(event); }}>

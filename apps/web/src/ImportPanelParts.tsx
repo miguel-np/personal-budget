@@ -225,8 +225,9 @@ export function ImportPanelGuidance() {
 }
 
 function resultText(result: ImportResult): string {
+  const errors = `${result.errors} ${result.errors === 1 ? 'error' : 'errores'}.`;
   return result.dryRun
-    ? 'Previsualización: ' + result.added + ' nuevos, ' + result.updated + ' posibles coincidencias, ' + result.errors + ' errores.'
-    : 'Resultado confirmado: ' + result.added + ' añadidos, ' + result.updated + ' actualizados, ' + result.errors + ' errores.';
+    ? `Previsualización: ${result.added} ${result.added === 1 ? 'nuevo' : 'nuevos'}, ${result.updated} ${result.updated === 1 ? 'posible coincidencia' : 'posibles coincidencias'}, ${errors}`
+    : `Resultado confirmado: ${result.added} ${result.added === 1 ? 'añadido' : 'añadidos'}, ${result.updated} ${result.updated === 1 ? 'actualizado' : 'actualizados'}, ${errors}`;
 }
 
