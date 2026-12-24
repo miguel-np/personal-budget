@@ -223,7 +223,7 @@ test('category suggestions preview is read-only until confirmed; cancel is safe'
 
   await page.getByRole('button', { name: 'Previsualizar', exact: true }).click();
   await page.getByRole('button', { name: 'Confirmar aplicación' }).click();
-  await expect(page.locator('.planning-panel').getByRole('status')).toContainText('confirmación explícita');
+  await expect(page.locator('.planning-panel').getByRole('status')).toContainText('Se actualizaron 1 movimiento(s) tras la confirmación.');
 
   state = await (await request.get(fixtureApi + '/__test__/state')).json();
   expect(state.categoryWrites).toBe(1);
