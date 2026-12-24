@@ -423,3 +423,60 @@ test('report category rows reveal exact counts without replacing the data table'
   await chart.getByText('Ver datos en tabla', { exact: true }).press('Enter');
   await expect(chart.getByRole('row', { name: /Compra del hogar.*125,50.*3/u })).toBeVisible();
 });
+
+for (const locale of ['es-ES', 'en-GB'] as const) {
+  test('printed report names each table and uses the selected percentage notation: ' + locale, async ({ page }) => {
+    await page.route('**/api/v1/preferences/app', async (route) => {
+      const response = await route.fetch();
+      const payload = await response.json();
+      await route.fulfill({ response, json: { ...payload, data: { ...payload.data, locale } } });
+    });
+    await page.route('**/api/v1/reports/summary?*', async (route) => {
+      const response = await route.fetch();
+      const payload = await response.json();
+      const current = new URL(route.request().url()).searchParams.get('startDate') === '2026-11-01';
+      await route.fulfill({ response, json: { ...payload, data: {
+        ...payload.data, currency: 'EUR', transactionCount: 2, unconvertedTransactionCount: 0,
+        savingsRatePercent: current ? 12.5 : 10.25,
+      } } });
+    });
+    await page.route('**/api/v1/transactions?*', (route) => route.fulfill({ json: {
+      data: [{
+        id: 'print-fixture', date: '2026-11-15', account: 'synthetic-account-1', amount: -12550,
+        currencyCode: 'EUR', displayAmountMinor: -12550, displayCurrency: 'EUR', imported_payee: 'Movimiento de ejemplo',
+      }],
+      pagination: { total: 1, limit: 200, offset: 0 },
+    } }));
+    await page.goto('/reports?startDate=2026-11-01&endDate=2026-11-30');
+    await page.getByRole('button', { name: 'Preparar exportación del informe' }).press('Enter');
+    const panel = page.getByRole('region', { name: 'Previsualización de exportación del informe' });
+    await panel.getByRole('checkbox', { name: /Incluir anexo/ }).check();
+    const [pdf] = await Promise.all([page.waitForEvent('popup'), panel.getByRole('button', { name: 'Imprimir / Guardar como PDF' }).press('Enter')]);
+    try {
+      await expect(pdf.locator('html')).toHaveAttribute('lang', 'es');
+      await expect(pdf.getByRole('table')).toHaveCount(4);
+      const summary = pdf.getByRole('table', { name: 'Resumen comparativo' });
+      const rate = summary.getByRole('row').filter({ has: pdf.getByRole('rowheader', { name: 'Tasa de ahorro' }) });
+      await expect(rate.getByRole('cell')).toHaveText(locale === 'es-ES'
+        ? ['12,5 %', '10,25 %', '2,25 puntos porcentuales']
+        : ['12.5 %', '10.25 %', '2.25 puntos porcentuales']);
+      for (const [heading, column] of [
+        ['Resumen comparativo', 'Métrica'],
+        ['Gastos por categoría', 'Categoría'],
+        ['Ingresos por categoría', 'Categoría'],
+        ['Anexo de movimientos del periodo actual', 'Fecha'],
+      ] as const) {
+        const table = pdf.getByRole('table', { name: heading, exact: true });
+        const headingId = await pdf.getByRole('heading', { name: heading, exact: true, level: 2 }).getAttribute('id');
+        expect(headingId).toBeTruthy();
+        await expect(table).toHaveAttribute('aria-labelledby', headingId!);
+        await expect(table.getByRole('columnheader', { name: column, exact: true })).toHaveAttribute('scope', 'col');
+      }
+      await expect(rate.getByRole('rowheader')).toHaveAttribute('scope', 'row');
+      const annex = pdf.getByRole('table', { name: 'Anexo de movimientos del periodo actual' });
+      await expect(annex.getByRole('rowheader', { name: 'Movimiento de ejemplo' })).toHaveAttribute('scope', 'row');
+      const printedAmount = locale === 'es-ES' ? /-125,50\s*€/u : /-€125\.50/u;
+      await expect(annex.getByRole('cell', { name: printedAmount })).toHaveCount(2);
+    } finally { await pdf.close(); }
+  });
+}

@@ -1,3 +1,5 @@
+import { getFinanceLocale } from './finance-format.js';
+import { reportMovementAppendixHtml } from './report-print-appendix.js';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { fetchReportMovements, type ReportMovement } from './report-export-movements.js';
 import { canCompareReportMetric, reportComparison, reportMetrics, reportWarnings } from './report-comparison.js';
@@ -168,50 +170,9 @@ function reportMovementSheet(
   };
 }
 
-function reportMovementAppendixHtml(
-  movements: readonly ReportMovement[],
-  labels: { accounts: ReadonlyMap<string, string>; categories: ReadonlyMap<string, string> },
-  current: ReportSummary,
-  locale: 'es-ES' | 'en-GB' = 'es-ES',
-): string {
-  const rows = movements.map((item) => {
-    const currency = item.currencyCode ?? item.currency_code ?? null;
-    const description = item.imported_payee?.trim() || item.payee_name?.trim() || item.notes?.trim() || 'Movimiento sin concepto';
-    const native = currency ? (() => {
-      try { return formatMinorAmount(item.amount, currency, locale); }
-      catch { return String(item.amount) + ' unidades menores; precisión desconocida'; }
-    })() : String(item.amount) + ' unidades menores; divisa desconocida';
-    const analysis = item.displayAmountMinor === null || item.displayAmountMinor === undefined
-      ? 'No disponible'
-      : (() => {
-        try { return formatMinorAmount(item.displayAmountMinor as number, item.displayCurrency ?? '', locale); }
-        catch { return 'No disponible; importe original en unidades menores'; }
-      })();
-    return '<tr><td class="nowrap">' + escapeHtml(item.date) + '</td><td>' + escapeHtml(description) +
-      '</td><td>' + escapeHtml(labels.accounts.get(item.account) ?? item.account) +
-      '</td><td>' + escapeHtml(labels.categories.get(item.category ?? '') ?? item.category ?? 'Sin categoría') +
-      '</td><td class="numeric">' + escapeHtml(native) + '</td><td>' + escapeHtml(currency ?? 'Desconocida') +
-      '</td><td class="numeric">' + escapeHtml(analysis) + '</td><td>' +
-      escapeHtml(item.cleared ? 'Conciliado' : 'Pendiente') + '</td></tr>';
-  }).join('');
-  return '<section class="appendix"><h2>Anexo de movimientos del periodo actual</h2>' +
-    '<p class="muted">Movimientos incluidos: ' + movements.length + '. Periodo: ' +
-    escapeHtml(current.startDate + ' — ' + current.endDate) +
-    '. El anexo sigue el ámbito de cuentas del informe. Los importes nativos y de análisis se muestran por separado.</p>' +
-    '<table><thead><tr><th>Fecha</th><th>Concepto</th><th>Cuenta</th><th>Categoría</th><th>Importe nativo</th><th>Divisa</th><th>Importe de análisis</th><th>Conciliación</th></tr></thead><tbody>' +
-    (rows || '<tr><td colspan="8">No hay movimientos para el periodo y ámbito seleccionados.</td></tr>') +
-    '</tbody></table><p class="footer">Los importes proceden de la API local. Las conversiones no disponibles se dejan como tales; no se crean tipos de cambio durante la exportación.</p></section>';
-}
-
 function amountAsMajor(value: number | null, currency: string): number | null {
   if (value === null) return null;
   try { return minorUnitsToMajor(value, currency); } catch { return null; }
-}
-
-function formatReportAmount(value: number | null, currency: string): string {
-  if (value === null) return 'No disponible';
-  try { return formatMinorAmount(value, currency, 'es-ES'); }
-  catch { return String(value) + ' unidades menores; precisión de ' + currency + ' desconocida'; }
 }
 
 function categoryUnion(current: readonly ReportCategory[], previous: readonly ReportCategory[]): {
@@ -359,39 +320,46 @@ function reportPrintHtml(
   ratesText: string,
   generatedAt: string,
   movementAppendixHtml = '',
+  locale = getFinanceLocale(),
 ): string {
+  function printedAmount(value: number | null, currency: string): string {
+    if (value === null) return 'No disponible';
+    try { return formatMinorAmount(value, currency, locale); }
+    catch { return String(value) + ' unidades menores; precisión de ' + currency + ' desconocida'; }
+  }
+  const percentage = (number: number): string => locale === 'es-ES' ? String(number).replace('.', ',') : String(number);
   const metrics = reportMetrics(current, previous);
   const metricRows = metrics.map((metric) => {
     const currentText = metric.current === null ? 'No disponible'
-      : metric.unit === 'amount' ? formatReportAmount(metric.current, current.currency)
-      : metric.unit === 'percent' ? String(metric.current) + ' %'
+      : metric.unit === 'amount' ? printedAmount(metric.current, current.currency)
+      : metric.unit === 'percent' ? percentage(metric.current) + ' %'
       : String(metric.current);
     const previousText = metric.previous === null ? 'No disponible'
-      : metric.unit === 'amount' ? formatReportAmount(metric.previous, previous.currency)
-      : metric.unit === 'percent' ? String(metric.previous) + ' %'
+      : metric.unit === 'amount' ? printedAmount(metric.previous, previous.currency)
+      : metric.unit === 'percent' ? percentage(metric.previous) + ' %'
       : String(metric.previous);
     let deltaText = 'No disponible';
     if (metric.current !== null && metric.previous !== null && canCompareReportMetric(comparison, metric.unit === 'count')) {
-      if (metric.unit === 'amount') deltaText = formatReportAmount(metric.current - metric.previous, current.currency);
-      else if (metric.unit === 'percent') deltaText = String(Number((metric.current - metric.previous).toFixed(2))) + ' puntos porcentuales';
+      if (metric.unit === 'amount') deltaText = printedAmount(metric.current - metric.previous, current.currency);
+      else if (metric.unit === 'percent') deltaText = percentage(Number((metric.current - metric.previous).toFixed(2))) + ' puntos porcentuales';
       else deltaText = String(metric.current - metric.previous);
     } else if (!canCompareReportMetric(comparison, metric.unit === 'count')) {
       deltaText = 'Variación omitida';
     }
-    return '<tr><th>' + escapeHtml(metric.label) + '</th><td>' + escapeHtml(currentText) +
+    return '<tr><th scope="row">' + escapeHtml(metric.label) + '</th><td>' + escapeHtml(currentText) +
       '</td><td>' + escapeHtml(previousText) + '</td><td>' + escapeHtml(deltaText) + '</td></tr>';
   }).join('');
-  const categoryTable = (label: string, currentItems: readonly ReportCategory[], previousItems: readonly ReportCategory[]): string => {
+  const categoryTable = (headingId: string, label: string, currentItems: readonly ReportCategory[], previousItems: readonly ReportCategory[]): string => {
     const rows = categoryUnion(currentItems, previousItems).map((item) => {
-      const currentAmount = item.current ? formatReportAmount(item.current.amountMinor, current.currency) : 'Sin valor en el periodo';
-      const previousAmount = item.previous ? formatReportAmount(item.previous.amountMinor, previous.currency) : 'Sin valor en el periodo comparado';
+      const currentAmount = item.current ? printedAmount(item.current.amountMinor, current.currency) : 'Sin valor en el periodo';
+      const previousAmount = item.previous ? printedAmount(item.previous.amountMinor, previous.currency) : 'Sin valor en el periodo comparado';
       const delta = !comparison.reason && item.current && item.previous
-        ? formatReportAmount(item.current.amountMinor - item.previous.amountMinor, current.currency)
+        ? printedAmount(item.current.amountMinor - item.previous.amountMinor, current.currency)
         : comparison.reason ? 'Variación omitida' : 'No comparable';
-      return '<tr><td>' + escapeHtml(item.name) + '</td><td>' + escapeHtml(currentAmount) +
+      return '<tr><th scope="row">' + escapeHtml(item.name) + '</th><td>' + escapeHtml(currentAmount) +
         '</td><td>' + escapeHtml(previousAmount) + '</td><td>' + escapeHtml(delta) + '</td></tr>';
     }).join('');
-    return '<h2>' + escapeHtml(label) + '</h2><table><thead><tr><th>Categoría</th><th>Actual</th><th>Periodo comparado</th><th>Variación</th></tr></thead><tbody>' +
+    return '<h2 id="' + headingId + '">' + escapeHtml(label) + '</h2><table aria-labelledby="' + headingId + '"><thead><tr><th scope="col">Categoría</th><th scope="col">Actual</th><th scope="col">Periodo comparado</th><th scope="col">Variación</th></tr></thead><tbody>' +
       (rows || '<tr><td colspan="4">Sin categorías para los periodos consultados.</td></tr>') + '</tbody></table>';
   };
   return '<header><h1>Informe financiero</h1><p class="muted">Exportación local de Personal Budget · Generado (UTC): ' +
@@ -403,10 +371,10 @@ function reportPrintHtml(
     '<div><strong>Cuentas:</strong> ' + escapeHtml(accountNames) + '</div>' +
     '<div><strong>Divisa actual:</strong> ' + escapeHtml(current.currency) + '</div>' +
     '<div><strong>Divisa comparada:</strong> ' + escapeHtml(previous.currency) + '</div>' +
-    '</section><h2>Resumen comparativo</h2>' +
-    '<table><thead><tr><th>Métrica</th><th>Actual</th><th>Periodo comparado</th><th>Variación</th></tr></thead><tbody>' + metricRows + '</tbody></table>' +
-    categoryTable('Gastos por categoría', current.expensesByCategory, previous.expensesByCategory) +
-    categoryTable('Ingresos por categoría', current.incomeByCategory, previous.incomeByCategory) +
+    '</section><h2 id="report-summary-heading">Resumen comparativo</h2>' +
+    '<table aria-labelledby="report-summary-heading"><thead><tr><th scope="col">Métrica</th><th scope="col">Actual</th><th scope="col">Periodo comparado</th><th scope="col">Variación</th></tr></thead><tbody>' + metricRows + '</tbody></table>' +
+    categoryTable('report-expenses-heading', 'Gastos por categoría', current.expensesByCategory, previous.expensesByCategory) +
+    categoryTable('report-income-heading', 'Ingresos por categoría', current.incomeByCategory, previous.incomeByCategory) +
     '<h2>Criterios y advertencias</h2><p>' + escapeHtml(ratesText) + '</p>' +
     (warnings.length ? '<ul>' + warnings.map((item) => '<li>' + escapeHtml(item) + '</li>').join('') + '</ul>' : '<p>Sin advertencias registradas.</p>') +
     '<div class="footer">Los importes proceden de finance-core/API y se exportan sin recalcular. No se inventan conversiones de divisa. Este documento es un informe, no una copia de seguridad ni asesoramiento financiero profesional.</div>' +
@@ -517,14 +485,15 @@ export function ReportExportPanel({ current, previous, period, comparisonPeriod,
   }
 
   function writePdf(movements: readonly ReportMovement[], generatedAt: string, pending: PendingAnnex | null): void {
+    const locale = getFinanceLocale();
     const labels = reportMovementLabels(current, previous);
     const appendix = pending
-      ? reportMovementAppendixHtml(movements, labels, current)
+      ? reportMovementAppendixHtml(movements, labels, current, locale)
       : '';
     if (pending?.printWindow?.closed) throw new Error('Se cerró la ventana de impresión. Vuelve a preparar la exportación.');
     printHtmlDocument('Informe financiero', reportPrintHtml(
       current, previous, period, comparisonPeriod, displayScope, accountNames,
-      comparison, warnings.filter((item) => item !== comparison.notice), ratesText, generatedAt, appendix,
+      comparison, warnings.filter((item) => item !== comparison.notice), ratesText, generatedAt, appendix, locale,
     ), pending?.printWindow);
     if (pending) pending.printWindow = null;
     setExportMessage(pending
