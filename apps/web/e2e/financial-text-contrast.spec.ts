@@ -63,3 +63,16 @@ for (const theme of ['light', 'dark'] as const) {
     });
   }
 }
+
+test('the contrast check rejects unreadable text nested in a readable card', async ({ page }) => {
+  await page.setContent(
+    '<div id="card" style="color:#172e35;background:#fff;font-size:16px">' +
+    'Saldo ficticio <span style="color:#bbb">Nota de cobertura</span></div>',
+  );
+  const card = page.locator('#card');
+  const note = card.getByText('Nota de cobertura', { exact: true });
+  await expect(card).toBeVisible();
+  await expect(note).toBeVisible();
+  await expectTextContrast(card);
+  await expect(expectTextContrast(note)).rejects.toThrow(/4\.5/);
+});
