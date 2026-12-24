@@ -24,10 +24,13 @@ def blob(files, data, media_type):
     return {"digest": "sha256:" + digest, "size": len(data), "mediaType": media_type}
 
 
-def fixture(architecture="amd64", *, bad_rootfs=False, wrong_commit=False):
+def fixture(architecture="amd64", *, bad_rootfs=False, wrong_commit=False,
+            descriptor_scope=None, descriptor_extra=None, manifest_extra=None):
     files = {"oci-layout": canonical({"imageLayoutVersion": "1.0.0"})}
     layer = b"synthetic layer"
     layer_descriptor = blob(files, gzip.compress(layer), "application/vnd.oci.image.layer.v1.tar+gzip")
+    if descriptor_scope == "layer":
+        layer_descriptor.update(descriptor_extra)
     diff_id = "sha256:" + hashlib.sha256(layer).hexdigest()
     config = {
         "os": "linux", "architecture": architecture,
@@ -39,9 +42,15 @@ def fixture(architecture="amd64", *, bad_rootfs=False, wrong_commit=False):
         "rootfs": {"type": "layers", "diff_ids": ["sha256:" + "f" * 64 if bad_rootfs else diff_id]},
     }
     config_descriptor = blob(files, canonical(config), "application/vnd.oci.image.config.v1+json")
+    if descriptor_scope == "config":
+        config_descriptor.update(descriptor_extra)
     manifest = {"schemaVersion": 2, "config": config_descriptor, "layers": [layer_descriptor]}
+    if manifest_extra is not None:
+        manifest.update(manifest_extra)
     descriptor = blob(files, canonical(manifest), "application/vnd.oci.image.manifest.v1+json")
     descriptor["platform"] = {"os": "linux", "architecture": architecture}
+    if descriptor_scope == "manifest":
+        descriptor.update(descriptor_extra)
     files["index.json"] = canonical({"schemaVersion": 2, "manifests": [descriptor]})
     return files
 
@@ -82,6 +91,19 @@ class OciChecks(unittest.TestCase):
     def test_rejects_wrong_decompressed_layer_digest(self):
         with self.assertRaises(ValueError):
             verify_files(fixture(bad_rootfs=True))
+
+    def test_rejects_external_or_inline_descriptor_data(self):
+        for scope in ("manifest", "config", "layer"):
+            for extra in ({"urls": ["https://example.invalid/oci-blob"]}, {"urls": []}, {"data": "YQ=="}, {"data": ""}):
+                with self.subTest(scope=scope, field=next(iter(extra))):
+                    with self.assertRaisesRegex(ValueError, "External or inline OCI descriptor data"):
+                        verify_files(fixture(descriptor_scope=scope, descriptor_extra=extra))
+
+    def test_rejects_artifact_manifest_fields(self):
+        for extra in ({"subject": {"digest": "sha256:" + "a" * 64}}, {"artifactType": "application/example"}):
+            with self.subTest(field=next(iter(extra))):
+                with self.assertRaisesRegex(ValueError, "Unexpected OCI runtime manifest schema"):
+                    verify_files(fixture(manifest_extra=extra))
 
     def test_rejects_extra_files_or_traversal(self):
         for name in ("extra", "../outside"):

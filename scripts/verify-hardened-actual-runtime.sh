@@ -8,6 +8,7 @@ fail() { printf 'Hardened runtime guard: %s\n' "$1" >&2; exit 1; }
 [[ "$PWD" == "${GITHUB_WORKSPACE:?}" && ! -e .env && ! -L .env ]] || fail 'fresh checkout path or environment file mismatch'
 [[ "$COMPOSE_FILE" == "$GITHUB_WORKSPACE/infrastructure/actual/compose.synthetic.yaml" ]] || fail 'synthetic Compose file mismatch'
 [[ "$COMPOSE_PROJECT_NAME" == personal-budget-actual-candidate-ci ]] || fail 'synthetic Compose project mismatch'
+node scripts/verify-hardened-compose-source.mjs "$GITHUB_WORKSPACE"
 [[ "$ACTUAL_IMAGE" == personal-budget-actual:26.12.0-hardened ]] || fail 'candidate image tag mismatch'
 while IFS='=' read -r -d '' name _; do
   case "$name" in
@@ -45,7 +46,9 @@ if [[ "$1" == fresh ]]; then
       volumeCount: (($service.volumes | length) == 1),
       volumeType: ($service.volumes[0].type == "bind"), volumeSource: ($service.volumes[0].source == $volume),
       volumeTarget: ($service.volumes[0].target == "/data"),
-      createHostPath: ($service.volumes[0].bind.create_host_path == false),
+      createHostPath: ((($service.volumes[0] | has("bind")) | not) or
+        (($service.volumes[0].bind | type) == "object" and
+        ((($service.volumes[0].bind | has("create_host_path")) | not) or $service.volumes[0].bind.create_host_path == false))),
       portCount: (($service.ports | length) == 1), portHost: ($service.ports[0].host_ip == "127.0.0.1"),
       portTarget: ($service.ports[0].target == 5006), portPublished: (($service.ports[0].published | tostring) == "5006")
     } as $checks |

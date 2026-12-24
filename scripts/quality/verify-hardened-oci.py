@@ -41,6 +41,8 @@ def read_json(archive, member):
 
 
 def descriptor_member(archive, files, descriptor, media_type):
+    if "urls" in descriptor or "data" in descriptor:
+        raise ValueError("External or inline OCI descriptor data is not allowed")
     digest = descriptor["digest"]
     if not SHA256.fullmatch(digest) or descriptor["mediaType"] != media_type:
         raise ValueError("Unexpected OCI descriptor digest or media type")
@@ -71,8 +73,8 @@ def verify_layout(archive, architecture, source_commit):
         raise ValueError("Unexpected native manifest platform")
     manifest_member = descriptor_member(archive, files, descriptor, "application/vnd.oci.image.manifest.v1+json")
     manifest = read_json(archive, manifest_member)
-    if manifest["schemaVersion"] != 2:
-        raise ValueError("Unexpected OCI manifest schema")
+    if manifest["schemaVersion"] != 2 or "subject" in manifest or "artifactType" in manifest:
+        raise ValueError("Unexpected OCI runtime manifest schema")
     config_member = descriptor_member(archive, files, manifest["config"], "application/vnd.oci.image.config.v1+json")
     config = read_json(archive, config_member)
     labels = config["config"]["Labels"]

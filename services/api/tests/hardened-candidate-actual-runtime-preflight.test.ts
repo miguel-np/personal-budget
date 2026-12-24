@@ -99,10 +99,19 @@ describe('synthetic hardened runtime admission', () => {
     const service = {
       image: HARDENED_IMAGE, platform: 'linux/amd64', pull_policy: 'never', container_name: runtime.containerName,
       user: runtime.user, read_only: true, cap_drop: ['ALL'],
-      volumes: [{ type: 'bind', source: directory, target: '/data' }],
+      volumes: [{ type: 'bind', source: directory, target: '/data', bind: { create_host_path: false } }],
       ports: [{ target: 5006, published: '5006', host_ip: '127.0.0.1', protocol: 'tcp' }],
     };
     expect(() => assertRuntimeComposeDocument({ services: { actual: service } }, runtime, directory)).not.toThrow();
+    const mount = { type: 'bind', source: directory, target: '/data' };
+    const omitted = { services: { actual: { ...service, volumes: [mount] } } };
+    expect(() => assertRuntimeComposeDocument(omitted, runtime, directory)).toThrow(/does not match/);
+    expect(() => assertRuntimeComposeDocument(omitted, runtime, directory, true)).not.toThrow();
+    expect(() => assertRuntimeComposeDocument({ services: { actual: { ...service, volumes: [{ ...mount, bind: {} }] } } }, runtime, directory, true)).not.toThrow();
+    for (const bind of [null, { create_host_path: true }, { create_host_path: null }]) {
+      expect(() => assertRuntimeComposeDocument({ services: { actual: { ...service, volumes: [{ ...mount, bind }] } } }, runtime, directory, true))
+        .toThrow(/does not match/);
+    }
     for (const change of [
       { build: { context: './infrastructure/actual/runtime' } }, { pull_policy: 'build' },
       { entrypoint: ['node'] }, { command: ['other.js'] }, { platform: 'linux/arm64' },

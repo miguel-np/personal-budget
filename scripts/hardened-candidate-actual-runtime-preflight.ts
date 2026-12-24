@@ -3,6 +3,7 @@ import { lstatSync } from 'node:fs';
 import { lstat, realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
+import { assertSyntheticComposeSource } from './verify-hardened-compose-source.mjs';
 import { HARDENED_IMAGE, hasExpectedHardenedProcess, parseHardenedIdentity, parseInspectedHardenedImage } from './hardened-candidate-actual-runtime-provenance.js';
 import type { HardenedRuntimeIdentity } from './hardened-candidate-actual-runtime-provenance.js';
 
@@ -30,7 +31,7 @@ interface ComposeService {
   readonly read_only?: boolean;
   readonly cap_drop?: readonly string[];
   readonly ports?: readonly { readonly target?: number; readonly published?: string | number; readonly host_ip?: string; readonly protocol?: string }[];
-  readonly volumes?: readonly { readonly type?: string; readonly source?: string; readonly target?: string }[];
+  readonly volumes?: readonly { readonly type?: string; readonly source?: string; readonly target?: string; readonly bind?: unknown }[];
 }
 type DockerCommand = (args: string[]) => Promise<string>;
 
@@ -59,6 +60,7 @@ export function buildCandidateDockerArguments(root: string, args: string[]): str
 
 export async function runCandidateDocker(root: string, args: string[]): Promise<{ stdout: string; stderr: string }> {
   assertCandidateCliEnvironment(root);
+  if (args[0] === 'compose') await assertSyntheticComposeSource(root);
   const options = { cwd: root, encoding: 'utf8' as const, maxBuffer: 2 * 1024 * 1024 };
   const active = await exec('docker', ['context', 'show'], options);
   // Context inspection reads CLI metadata, not the daemon. Never contact an unexpected endpoint.
@@ -172,6 +174,7 @@ export function assertRuntimeComposeDocument(
   document: unknown,
   runtime: ValidatedActualRuntime,
   dataDirectory: string,
+  sourceVerified = false,
 ): void {
   if (typeof document !== 'object' || document === null || Array.isArray(document)) {
     throw new Error('Actual Compose configuration is invalid.');
@@ -180,7 +183,7 @@ export function assertRuntimeComposeDocument(
   if (!service || service.image !== runtime.image || service.platform !== runtime.identity.platform || service.build !== undefined || hasProcessOverride(service) ||
       service.pull_policy !== 'never' || service.container_name !== runtime.containerName ||
       service.user !== runtime.user || service.read_only !== true ||
-      service.cap_drop?.length !== 1 || service.cap_drop[0] !== 'ALL' || !hasExpectedDataMount(service, dataDirectory) || !hasExpectedPort(service)) {
+      service.cap_drop?.length !== 1 || service.cap_drop[0] !== 'ALL' || !hasExpectedDataMount(service, dataDirectory, sourceVerified) || !hasExpectedPort(service)) {
     throw new Error('Actual Compose configuration does not match the approved hardened image, user and isolated data mount.');
   }
 }
@@ -189,10 +192,18 @@ function hasProcessOverride(service: ComposeService): boolean {
   return service.command != null || service.entrypoint != null;
 }
 
-function hasExpectedDataMount(service: ComposeService, dataDirectory: string): boolean {
+function hasExpectedBindPolicy(bind: unknown, sourceVerified: boolean): boolean {
+  // Compose may omit an explicit false from normalized JSON. Accept omission only with verified source.
+  if (bind === undefined) return sourceVerified;
+  if (typeof bind !== 'object' || bind === null || Array.isArray(bind)) return false;
+  const record = bind as Record<string, unknown>;
+  return Object.hasOwn(record, 'create_host_path') ? record.create_host_path === false : sourceVerified;
+}
+
+function hasExpectedDataMount(service: ComposeService, dataDirectory: string, sourceVerified: boolean): boolean {
   const volume = service.volumes?.[0];
   return service.volumes?.length === 1 && volume?.type === 'bind' &&
-    volume.source === dataDirectory && volume.target === '/data';
+    volume.source === dataDirectory && volume.target === '/data' && hasExpectedBindPolicy(volume.bind, sourceVerified);
 }
 
 function hasExpectedPort(service: ComposeService): boolean {
@@ -211,9 +222,10 @@ export async function assertApprovedRuntime(
   if (data !== dataDirectory || resolve(runner, relative(process.env.RUNNER_TEMP!, dataDirectory)) !== data) {
     throw new Error('Synthetic Actual data directory is not the expected real path.');
   }
+  await assertSyntheticComposeSource(root);
   const docker = dockerCommand(root);
   const config = await docker(['compose', 'config', '--format', 'json']);
-  assertRuntimeComposeDocument(JSON.parse(config) as unknown, runtime, dataDirectory);
+  assertRuntimeComposeDocument(JSON.parse(config) as unknown, runtime, dataDirectory, true);
   const fields = await docker(['image', 'inspect', '--format', '{{.Id}}|{{.Os}}|{{.Architecture}}|{{index .Config.Labels "org.opencontainers.image.version"}}|{{.Config.User}}|{{json .Config.Entrypoint}}|{{json .Config.Cmd}}', runtime.image]);
   parseInspectedHardenedImage(fields, runtime.identity);
   return runtime;
