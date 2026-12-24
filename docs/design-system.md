@@ -52,7 +52,7 @@ La referencia viva es la propia aplicación; las capturas no sustituyen componen
 
 ## Estados compartidos, formularios y datos accesibles (#204)
 
-- `AsyncStates.tsx` proporciona `FeedbackMessage`, `LoadingState` y `EmptyState`. Los errores usan `role="alert"`; los éxitos y estados no urgentes usan `role="status"`; la carga se anuncia de forma breve y no duplica regiones live.
+- `AsyncStates.tsx` proporciona `FeedbackMessage`, `LoadingState` y `EmptyState`. Los errores usan `role="alert"`; los éxitos y estados no urgentes usan `role="status"`; la carga se anuncia de forma breve y no duplica regiones live. El mensaje conserva los colores del tema y el indicador queda estático cuando se solicita movimiento reducido.
 - Los estados vacíos conservan título y explicación, y pueden incluir una acción contextual. Los errores de carga mantienen una acción de reintento cuando existe.
 - Los formularios con grupos funcionales usan `fieldset` y `legend`; cada control mantiene su etiqueta y descripción propia. La agrupación semántica no sustituye a la validación del campo.
 - La distribución de gastos por categoría conserva su representación visual y añade una tabla desplegable con categoría, importe exacto en la divisa del resumen y número de movimientos. La tendencia mensual y la proyección reutilizan sus tablas existentes.
