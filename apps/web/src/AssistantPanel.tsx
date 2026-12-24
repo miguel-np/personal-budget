@@ -172,6 +172,12 @@ function submitLabel(props: { busy: boolean; provider: ProviderId | ''; selected
   return props.busy ? 'Consultando…' : props.provider && props.provider !== 'ollama' ? 'Enviar consulta a ' + externalName(props.selectedProvider) : 'Consultar en local';
 }
 
+function cancellationNotice(external: boolean): string {
+  return external
+    ? 'Has dejado de esperar. El proveedor podría haber recibido y cobrado la consulta. No se reenviará automáticamente. El borrador se conserva.'
+    : 'Consulta cancelada. El borrador se conserva.';
+}
+
 function AssistantForm(props: {
   status: AssistantStatus | null;
   provider: ProviderId | '';
@@ -268,7 +274,7 @@ function AssistantForm(props: {
       </form>
       {props.provider === 'ollama' && props.localScopeChanged ? <p className="form-alert" role="status">Cambió el ámbito del análisis. Vuelve a consultar en local para ver las cifras vigentes.</p> : null}
       <div role="status" className="muted-copy">
-        {props.busy ? 'Esperando la respuesta del proveedor elegido…' : cancelled ? 'Consulta cancelada. El borrador se conserva.' : ''}
+        {props.busy ? 'Esperando la respuesta del proveedor elegido…' : cancelled ? cancellationNotice(Boolean(external)) : ''}
       </div>
       {props.error ? <p className="form-alert error" role="alert">{props.error}</p> : null}
     </article>
