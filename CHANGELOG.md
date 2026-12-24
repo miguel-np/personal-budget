@@ -107,6 +107,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- Las exportaciones Excel e imprimible de Movimientos respetan la escala monetaria del registro y del análisis en todas las divisas.
 - Excel y la vista imprimible de Informes muestran los importes y su anexo con la misma escala monetaria que la aplicación, también en divisas como JPY y KWD.
 - Planificación limita la evaluación de la reserva a los cobros y pagos incluidos y permite consultar sus avisos desde el resultado.
 - Las capacidades declaradas de un proveedor compatible se identifican como tales, sin presentarlas como verificadas mediante una consulta.
