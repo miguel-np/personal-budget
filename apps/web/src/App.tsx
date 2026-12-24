@@ -9,7 +9,7 @@ import { AssistantRoute } from './AssistantRoute.js';
 import { PlanningRoute } from './PlanningRoute.js';
 import { MovementsView } from './MovementsView.js';
 import { SummaryNavigation } from './SummaryNavigation.js';
-import { NAV_ITEMS, pageHeader } from './app-navigation.js';
+import { pageHeader, pageTitle } from './app-navigation.js';
 import { AccountScopePanel, showEarlyScope, type AccountScopeDraft } from './AccountScopePanel.js';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { confirmPreferencesReset, type ConfirmFunction } from './settings-confirmations.js';
@@ -147,6 +147,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
   useReportHistorySync(setRoute, setMode, setCustomStart, setCustomEnd);
 
   useEffect(() => {
+    document.title = pageTitle(route);
     focusMovementRoute(route, previousRoute);
     if (route !== '/') setFirstSummaryScope(null);
   }, [route]);
@@ -173,8 +174,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
   const { openAccountMovements, openLedger, quickRegister, clearFinding } = createDashboardNavigation({
     setAccountFilter, setCategoryFilter, setSearchText, setUncategorizedOnly,
     setPage, setManualQuickRequest, setFindingTransactionIds, navigateTo });
-  const navigationItem = NAV_ITEMS.find((item) => item.href === route);
-  const { title: headerTitle, subtitle: headerSubtitle } = pageHeader(route, navigationItem?.label);
+  const { title: headerTitle, subtitle: headerSubtitle, knownSection } = pageHeader(route);
   const period = useMemo(() => periodFor(mode, anchor, customStart, customEnd), [mode, anchor, customStart, customEnd]);
   const previous = useMemo(() => previousPeriod(mode, period), [mode, period]);
   const trendWindows = useMemo(() => monthlyTrendWindows(mode, period, anchor), [mode, period, anchor]);
@@ -576,7 +576,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
               </Suspense>
             )}
 
-            {!navigationItem && (
+            {!knownSection && (
               <section className="content-section"><EmptyState title="Sección no encontrada" body="Utiliza la navegación principal para abrir una sección disponible." /><a className="button primary" href="/">Volver al resumen</a></section>
             )}
           </>
