@@ -1,16 +1,17 @@
 # Imagen de Actual con parches de seguridad
 
-La compilación conserva el servidor Actual 26.12.0 de un digest oficial. Sustituye el entorno de ejecución Debian 12 por Alpine con Node.js 24 LTS y elimina npm, Yarn y BusyBox del entorno de ejecución. El código de Actual y sus módulos nativos proceden de la imagen oficial. Cinco dependencias JavaScript se sustituyen por versiones fijas con correcciones de seguridad.
+La compilación conserva el servidor Actual 26.12.0 de un digest oficial. Sustituye el entorno de ejecución Debian 12 por Alpine con Node.js 24 LTS y elimina npm, Yarn y BusyBox del entorno de ejecución. El código de Actual y sus módulos nativos proceden de la imagen oficial. Seis dependencias JavaScript se sustituyen por versiones fijas con correcciones de seguridad.
 
 | Paquete | Versión incluida en la imagen oficial | Versión de reemplazo |
 |---|---:|---:|
+| axios | 1.21.0 | 1.23.0 |
 | cross-spawn | 7.0.6 | 7.1.2 |
 | glob | 10.5.0 | 14.0.9 |
 | minimatch | 10.2.5 | 11.0.18 |
 | semver | 7.7.4 | 7.8.6 |
 | tar | 7.5.22 | 8.1.10 |
 
-El [Dockerfile](../infrastructure/actual/Dockerfile) fija ambas bases por digest. La instalación usa el [lockfile de los parches](../infrastructure/actual/package-lock.json), con integridad verificada y scripts de paquetes desactivados. La imagen arranca directamente con Node como usuario 1000 sin privilegios. El Compose exclusivo de CI ejecuta el candidato con el usuario propietario de un directorio temporal, mantiene la raíz en modo de solo lectura y retira todas las capacidades. No usa el volumen de la instalación oficial.
+El [Dockerfile](../infrastructure/actual/Dockerfile) fija ambas bases por digest. La instalación de cinco dependencias usa el [lockfile de los parches](../infrastructure/actual/package-lock.json), con integridad verificada y scripts de paquetes desactivados. Axios se obtiene como archivo de npm fijado por SHA-256, se extrae sin red ni scripts de instalación y reutiliza las dependencias compatibles de la imagen oficial. La imagen arranca directamente con Node como usuario 1000 sin privilegios. El Compose exclusivo de CI ejecuta el candidato con el usuario propietario de un directorio temporal, mantiene la raíz en modo de solo lectura y retira todas las capacidades. No usa el volumen de la instalación oficial.
 
 ## Construcción y aceptación
 
@@ -37,9 +38,11 @@ Pasaron el arranque con usuario sin privilegios, la comprobación de SQLite y la
 
 Alpine usa musl y las extensiones nativas de SQLite, bcrypt y argon2 incluyen binarios para musl. Las alertas del primer ensayo en Alpine correspondían a BusyBox, su intérprete de comandos y ssl_client. El Dockerfile desinstala esos paquetes con apk y conserva los metadatos de los paquetes instalados. Las pruebas que vacían el volumen sintético usan Node directamente.
 
-Para probar el cambio de plataforma localmente se reutilizó el directorio /app de la imagen parcheada anterior y se recompuso la etapa final. La CI vuelve a construir ambas etapas desde los digest fijados, comprueba los resultados de Alpine y Node.js y ejecuta la restauración completa. El resultado local corresponde al artefacto de prueba.
+Para probar el cambio de plataforma localmente se reutilizó el directorio /app de la imagen parcheada anterior y se recompuso la etapa final. La CI vuelve a construir las etapas desde los digest y el archivo de Axios fijados, comprueba los resultados de Alpine y Node.js y ejecuta la restauración completa. El resultado local corresponde al artefacto de prueba.
 
 El 19 de diciembre de 2026 Trivy 0.69.3 registró cero vulnerabilidades en los 13 paquetes del sistema Alpine 3.25.1 y en el análisis de paquetes Node.js de la imagen Linux amd64 `sha256:aa877e47b406d3fbb94f9fc964876a5d13dfe3f723e7ea8ae064b7dd001cc7dd`. Trivy avisó de que su tabla de fechas de fin de soporte aún no incluía Alpine 3.25. El escaneo anterior con la misma versión de Alpine había detectado doce registros de BusyBox. Pasaron el arranque, la sincronización de inventario, las ediciones vinculadas y la importación idempotente con datos sintéticos.
+
+El parche de Axios 1.23.0 incorpora la corrección de [CVE-2026-144616](https://github.com/advisories/GHSA-26pv-57r2-4g6r). El aviso independiente [GHSA-5gxj-9r28-x6r4](https://github.com/axios/axios/security/advisories/GHSA-5gxj-9r28-x6r4) sigue sin una versión corregida publicada. El resultado histórico del escáner no certifica que desaparezcan todos los avisos posteriores. Este cambio no modifica las imágenes con parches Debian que utiliza Compose.
 
 ## Límite del candidato
 
