@@ -46,6 +46,8 @@ jobs:
       # Dependency audits run only in security.yml (single source, avoids triple execution).
       - name: Repository architecture and documentation tests
         run: npm run quality:repo:test && npm run quality:repo
+      - name: Validate immutable Actual publication policy
+        run: python3 -B scripts/quality/prepare-hardened-promotion.test.py
       - name: Lint (zero warnings)
         run: npm run lint
       - name: Test Node.js utility scripts
