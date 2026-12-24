@@ -52,13 +52,14 @@ Consulta la [guía de instalación](docs/installation.md) y el [procedimiento de
 
 ## Uso diario
 
-Después de completar la instalación inicial, desde WSL y la carpeta del repositorio:
+Si tu instancia local de Actual ya está en ejecución, desde WSL y la carpeta del repositorio:
 
 ```bash
-docker compose up -d
 npm run doctor
 npm run start:local
 ```
+
+La [imagen endurecida de Actual](docs/hardened-actual.md#límite-del-candidato) está pendiente de publicación como destino validado. Conserva tus datos y copias y no arranques una imagen anterior para una instalación nueva, migración o recuperación durante esta transición.
 
 Abre **http://127.0.0.1:4173** en el navegador. El último comando inicia la aplicación. Para detener Personal Budget, pulsa `Ctrl+C` en esa terminal.
 

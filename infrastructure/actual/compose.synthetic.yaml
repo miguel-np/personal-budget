@@ -3,6 +3,7 @@ services:
   actual:
     image: ${ACTUAL_IMAGE:?Synthetic candidate image is required}
     pull_policy: never
+    platform: linux/${ACTUAL_CANDIDATE_ARCHITECTURE:?Synthetic candidate architecture is required}
     container_name: personal-budget-actual-candidate
     init: true
     user: "${ACTUAL_CANDIDATE_USER:?Synthetic candidate UID:GID is required}"

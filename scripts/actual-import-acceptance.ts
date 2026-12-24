@@ -1,7 +1,7 @@
-import { createRequire } from 'node:module';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { assertHardenedAcceptanceFixture } from './hardened-candidate-fixture.js';
 import { ActualBudgetAdapter } from '../services/actual-adapter/src/actual-budget-adapter.js';
 import type { ActualApiContract } from '../services/actual-adapter/src/actual-api-contract.js';
 
@@ -27,31 +27,17 @@ interface ActualImportApi extends ActualApiContract {
 }
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const apiPackageDirectory = resolve(process.env.ACTUAL_API_PACKAGE_DIR ?? root);
-const apiRequire = createRequire(join(apiPackageDirectory, '__actual_import_acceptance_loader.cjs'));
-const ActualApiNamespace = await import(pathToFileURL(apiRequire.resolve('@actual-app/api')).href);
+if (process.env.PERSONAL_BUDGET_RUN_SYNTHETIC_ACTUAL_IMPORT_ACCEPTANCE !== '1') {
+  throw new Error('Synthetic import acceptance requires its explicit CI opt-in.');
+}
+const { directory: acceptanceDirectory, sdkUrl } = await assertHardenedAcceptanceFixture(root);
+const ActualApiNamespace = await import(sdkUrl);
 const api = ActualApiNamespace as unknown as ActualImportApi;
-const acceptanceDirectory = join(root, '.local', 'update-acceptance');
 const fixturePath = join(acceptanceDirectory, 'expected-inventory.json');
 const clientCache = join(acceptanceDirectory, 'import-acceptance-cache');
-const serverURL = process.env.ACTUAL_SERVER_URL ?? 'http://127.0.0.1:5006';
+const serverURL = 'http://127.0.0.1:5006';
 const serverPassword = process.env.ACTUAL_SERVER_PASSWORD;
 
-function assertSyntheticCiContext(): void {
-  if (process.env.CI !== 'true' || process.env.NODE_ENV !== 'test' ||
-      process.env.PERSONAL_BUDGET_RUN_SYNTHETIC_ACTUAL_IMPORT_ACCEPTANCE !== '1') {
-    throw new Error('Synthetic Actual import acceptance may only run from its explicitly opted-in CI job.');
-  }
-  let hostname: string;
-  try {
-    hostname = new URL(serverURL).hostname;
-  } catch {
-    throw new Error('Synthetic Actual import acceptance requires a valid loopback server URL.');
-  }
-  if (!['127.0.0.1', 'localhost', '[::1]', '::1'].includes(hostname)) {
-    throw new Error('Synthetic Actual import acceptance refuses non-loopback Actual servers.');
-  }
-}
 async function getAcceptanceContext(): Promise<AcceptanceContext> {
   const fixture = JSON.parse(await readFile(fixturePath, 'utf8')) as Partial<AcceptanceContext>;
   if (typeof fixture.syncId !== 'string' || !fixture.syncId || typeof fixture.accountId !== 'string' || !fixture.accountId) {
@@ -180,7 +166,6 @@ async function verifyDeletedReimport(
 }
 
 async function verifyImports(): Promise<void> {
-  assertSyntheticCiContext();
   acceptancePhase = 'load synthetic acceptance fixture';
   const expected = await getAcceptanceContext();
   await mkdir(acceptanceDirectory, { recursive: true, mode: 0o700 });

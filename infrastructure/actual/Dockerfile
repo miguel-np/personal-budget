@@ -27,10 +27,12 @@ RUN --network=none rm -r /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr
     apk add --no-network alpine-baselayout-data ca-certificates-bundle && \
     apk del --no-network --no-scripts alpine-baselayout busybox busybox-binsh ssl_client musl-utils
 COPY --from=actual /app /app
+COPY --chmod=0444 hardened-entrypoint.mjs /usr/local/lib/personal-budget/actual-entrypoint.mjs
 ENV NODE_ENV=production
 LABEL org.opencontainers.image.version="26.12.0"
 USER 1000:1000
+RUN --network=none ["/usr/local/bin/node","--check","/usr/local/lib/personal-budget/actual-entrypoint.mjs"]
 RUN --network=none ["/usr/local/bin/node","--input-type=module","-e","import axios from 'axios'; import {createRequire} from 'node:module'; const require=createRequire(import.meta.url); if(axios.VERSION!=='1.23.0'||require('axios').VERSION!=='1.23.0') throw new Error('Unexpected runtime Axios');"]
 EXPOSE 5006
-ENTRYPOINT ["/usr/local/bin/node"]
+ENTRYPOINT ["/usr/local/bin/node","/usr/local/lib/personal-budget/actual-entrypoint.mjs"]
 CMD ["app.js"]

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import * as ActualApiNamespace from '@actual-app/api';
+import { assertHardenedAcceptanceFixture } from './hardened-candidate-fixture.js';
 import type { BudgetTransaction, TransactionCategoryBatchChange } from '@personal-budget/finance-core';
 import { ActualBudgetAdapter } from '../services/actual-adapter/src/actual-budget-adapter.js';
 import type { ActualAdapterConfig, ActualApiContract } from '../services/actual-adapter/src/actual-api-contract.js';
@@ -15,9 +15,7 @@ interface AcceptanceFixture {
 }
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const fixturePath = join(root, '.local', 'update-acceptance', 'expected-inventory.json');
-const dataDir = join(root, '.local', 'category-batch-acceptance');
-const serverURL = process.env.ACTUAL_SERVER_URL ?? 'http://127.0.0.1:5006';
+const serverURL = 'http://127.0.0.1:5006';
 const serverPassword = process.env.ACTUAL_SERVER_PASSWORD;
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -35,6 +33,10 @@ function byId(transactions: readonly BudgetTransaction[], id: string): BudgetTra
 }
 
 async function main(): Promise<void> {
+  const { directory, sdkUrl } = await assertHardenedAcceptanceFixture(root);
+  const ActualApiNamespace = await import(sdkUrl);
+  const fixturePath = join(directory, 'expected-inventory.json');
+  const dataDir = join(directory, 'category-batch-cache');
   const fixture = JSON.parse(await readFile(fixturePath, 'utf8')) as AcceptanceFixture;
   assert(fixture.syncId && fixture.accountId && fixture.transactionIds.length >= 3,
     'Synthetic update acceptance fixture is incomplete.');
@@ -135,7 +137,7 @@ async function main(): Promise<void> {
   }
 
   // Validate persisted state from a separate local client cache, not the writer's in-memory view.
-  const verifyDir = join(root, '.local', 'category-batch-acceptance-verify');
+  const verifyDir = join(directory, 'category-batch-verify-cache');
   await rm(verifyDir, { recursive: true, force: true });
   await mkdir(verifyDir, { recursive: true, mode: 0o700 });
   const verifier = new ActualBudgetAdapter({ ...config, dataDir: verifyDir }, ActualApiNamespace as unknown as ActualApiContract);
