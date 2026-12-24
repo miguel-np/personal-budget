@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type MouseEvent } from 'react';
 import { NAV_GROUPS, NAV_ITEMS } from './app-navigation.js';
 import { SectionGuide } from './SectionGuide.js';
+import { BrandMark } from './BrandMark.js';
 
 type NavItem = (typeof NAV_ITEMS)[number];
 
@@ -110,7 +111,7 @@ export function SummaryNavigation({ route, navigate }: {
       onFocus={revealFocusedLink} onKeyDown={handleNavigationKey} onClick={closeCurrentSection}>
       <div className="app-navigation-header">
         <a className="brand" href="/" onClick={(event) => navigate(event, '/')} aria-label="Personal Budget, ir al resumen">
-          <span className="brand-mark" aria-hidden="true">pb</span>
+          <BrandMark />
           <strong>Personal Budget</strong>
         </a>
         <button className="summary-menu-toggle" type="button" ref={toggle} aria-controls="app-navigation"

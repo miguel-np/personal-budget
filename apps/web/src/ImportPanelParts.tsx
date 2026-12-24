@@ -145,23 +145,23 @@ export function ImportRecoveryPanel({ state, result, previewReady, acknowledged,
       <legend>{state === 'review' ? 'Revisión requerida' : 'Recuperación tras resultado ' + (state === 'partial' ? 'parcial' : 'incierto')}</legend>
       <FormAlert error>
         {state === 'partial'
-          ? 'Actual informó de errores parciales; algunos movimientos pueden haberse importado o actualizado. No se ha repetido ninguna escritura.'
+          ? 'La importación quedó incompleta. Algunos movimientos pueden haberse importado o actualizado. No se ha enviado de nuevo.'
           : state === 'unknown'
-            ? 'No se recibió una confirmación verificable. La escritura pudo haberse aplicado en Actual aunque la respuesta se perdiera.'
+            ? 'No se recibió una confirmación verificable. Los cambios pueden haberse guardado aunque la respuesta se perdiera.'
             : 'El estado de este extracto requiere una revisión manual. No presupongas que una operación anterior terminó correctamente.'}
         {' '}Consulta la cuenta destino y comprueba los movimientos antes de autorizar otro envío.
       </FormAlert>
       {result ? (
         <p className="tool-hint">
-          Último resultado parcial de Actual: {result.added} añadidos, {result.updated} actualizados y {result.errors} errores.
+          Último resultado parcial: {result.added} añadidos, {result.updated} actualizados y {result.errors} errores.
         </p>
       ) : null}
       {previewReady ? (
         <label className="field-label">
           <input type="checkbox" checked={acknowledged} onChange={(event) => onAcknowledge(event.currentTarget.checked)} />
-          He revisado manualmente el resultado en Actual y autorizo continuar tras esta nueva previsualización.
+          He revisado los movimientos del presupuesto y autorizo continuar tras esta nueva previsualización.
         </label>
-      ) : <p className="tool-hint">Ejecuta una nueva previsualización de solo lectura después de revisar Actual. La confirmación seguirá bloqueada hasta que autorices expresamente el reenvío.</p>}
+      ) : <p className="tool-hint">Ejecuta una nueva previsualización de solo lectura después de revisar los movimientos del presupuesto. La confirmación seguirá bloqueada hasta que autorices expresamente el reenvío.</p>}
     </fieldset>
   );
 }
@@ -219,7 +219,7 @@ export function ImportPanelGuidance() {
     <>
       <p className="tool-hint">Selección manual: el archivo original se lee y analiza en el navegador y no se envía al servidor. Bandeja: el servidor local lee el archivo autorizado y lo entrega al navegador para analizarlo. En ambos casos, al previsualizar o confirmar se envían los registros normalizados a la API local.</p>
       <p className="tool-hint">Selecciona la cuenta destino de forma explícita y revisa los registros, advertencias y posibles coincidencias antes de confirmar. OFX admite SGML 1.02/1.03 y XML OFX 2.x; no se admiten QFX, QIF ni CAMT. Consulta la <a href="https://github.com/miguel-np/personal-budget/blob/main/docs/ofx-import.md" target="_blank" rel="noreferrer">guía de importación OFX</a>.</p>
-      <p className="tool-hint">Los IDs CSV generados por versiones anteriores (basados en el número de fila) no se migran automáticamente. Antes de reimportar un extracto que ya se cargó anteriormente, revisa los movimientos en Actual y compara el periodo para evitar duplicados.</p>
+      <p className="tool-hint">Los IDs CSV generados por versiones anteriores (basados en el número de fila) no se migran automáticamente. Antes de reimportar un extracto que ya se cargó anteriormente, revisa los movimientos ya registrados y compara el periodo para evitar duplicados.</p>
     </>
   );
 }

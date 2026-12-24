@@ -174,8 +174,8 @@ function partialBatchResponse(
       message: outcome.conflictTransactionId
         ? 'The transaction or category no longer matches the preview at the indicated transaction id. Earlier listed updates are verified; only the remaining selections are pending and must be previewed again.'
         : outcome.updatedTransactionIds.length > 0
-          ? 'Some changes were verified and synced. The batch stopped at the indicated transaction id; inspect that movement in Actual before retrying. No automatic undo was attempted.'
-          : 'No change was confirmed as persisted. Inspect the indicated movement in Actual before retrying; no automatic undo was attempted.',
+          ? 'Some changes were verified and synced. The batch stopped at the indicated transaction id; inspect that movement in the budget before retrying. No automatic undo was attempted.'
+          : 'No change was confirmed as persisted. Inspect the indicated movement in the budget before retrying; no automatic undo was attempted.',
     } },
   };
 }

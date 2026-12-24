@@ -50,7 +50,7 @@ test('a rejected allocation keeps the draft, the category and its period visible
     if (route.request().method() !== 'PUT') return route.fallback();
     writes.push(route.request().postDataJSON());
     if (writes.length !== 1) return route.fallback();
-    return route.fulfill({ status: 503, json: { error: { message: 'Actual Budget no está disponible.' } } });
+    return route.fulfill({ status: 503, json: { error: { message: 'El presupuesto local no está disponible.' } } });
   });
   await page.goto('/budgets');
   await page.getByRole('button', { name: /Editar asignación de Alimentación/ }).click();
@@ -67,13 +67,13 @@ test('a rejected allocation keeps the draft, the category and its period visible
   }
   await field.fill('1.234,56');
   await field.press('Enter');
-  await expect(editor.getByRole('alert')).toContainText('Actual Budget no está disponible');
+  await expect(editor.getByRole('alert')).toContainText('El presupuesto local no está disponible');
   await expect(field).toHaveValue('1.234,56');
-  await expect(editor.getByText('El importe se guardará en Actual Budget para el mes ' + await page.getByLabel('Mes del presupuesto').inputValue() + '.')).toBeVisible();
+  await expect(editor.getByText('El importe se guardará en el presupuesto para el mes ' + await page.getByLabel('Mes del presupuesto').inputValue() + '.')).toBeVisible();
   await expect(page.getByRole('rowheader', { name: /Alimentación sintética/ })).toBeVisible();
   expect((await (await request.get(fixture + '/__test__/state')).json()).budgetedMinor).toBe(50_000);
   await field.press('Enter');
-  await expect(page.getByText('Asignación actualizada en Actual Budget.')).toBeVisible();
+  await expect(page.getByText('Asignación guardada en el presupuesto.')).toBeVisible();
   expect((await (await request.get(fixture + '/__test__/state')).json()).budgetedMinor).toBe(123_456);
   expect(writes).toEqual([{ amountMinor: 123_456 }, { amountMinor: 123_456 }]);
 });
@@ -110,7 +110,7 @@ test('a saved allocation keeps the previous figures labeled until the monthly re
 
   const failed = budget.getByRole('alert').filter({ hasText: 'No se ha podido consultar el presupuesto' });
   await expect(failed).toBeVisible();
-  await expect(budget.getByText('Asignación actualizada en Actual Budget.')).toBeVisible();
+  await expect(budget.getByText('Asignación guardada en el presupuesto.')).toBeVisible();
   await expect(budget.getByText('Importes de la última consulta.', { exact: true })).toBeVisible();
   await expect(assigned).toHaveText(/500,00\s*€/u);
   await expect(edit).toBeDisabled();

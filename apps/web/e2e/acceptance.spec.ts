@@ -125,7 +125,7 @@ test('CSV import requires preview and explicit confirmation; errors preserve ent
   await request.post(fixtureApi + '/__test__/mode', { data: { failImportPreview: false } });
   await page.getByRole('button', { name: 'Validar y previsualizar' }).click();
   await page.getByRole('button', { name: 'Confirmar importación (1)' }).click();
-  await expect(page.locator('.movement-operation-notice')).toContainText('Importación confirmada por Actual');
+  await expect(page.locator('.movement-operation-notice')).toContainText('Importación confirmada');
   expect((await (await request.get(fixtureApi + '/__test__/state')).json()).commitCount).toBe(1);
 });
 
@@ -166,7 +166,7 @@ test('OFX import parses locally, previews normalized records and commits only af
 
   await page.getByRole('button', { name: 'Validar y previsualizar' }).click();
   await page.getByRole('button', { name: 'Confirmar importación (1)' }).click();
-  await expect(page.locator('.movement-operation-notice')).toContainText('Importación OFX confirmada por Actual');
+  await expect(page.locator('.movement-operation-notice')).toContainText('Importación OFX confirmada');
   state = await (await request.get(fixtureApi + '/__test__/state')).json();
   expect(state.commitCount).toBe(1);
   expect(state.lastImportCommit).toMatchObject({ accountId: 'synthetic-account-1', sourceFormat: 'ofx', sourceCurrencyCode: 'EUR' });
@@ -198,8 +198,8 @@ test('budgets load and an allocation write is visible after refresh', async ({ p
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
   const state = await (await request.get(fixtureApi + '/__test__/state')).json();
   expect(state.budgetedMinor).toBe(60000);
-  await expect(page.locator('.budget-explainer').getByText(/Los cambios confirmados se guardan en Actual Budget/)).toBeVisible();
-  await expect(page.getByText(/Asignación actualizada en Actual Budget/)).toBeVisible();
+  await expect(page.locator('.budget-explainer').getByText(/Los cambios confirmados se guardan en el presupuesto/)).toBeVisible();
+  await expect(page.getByText(/Asignación guardada en el presupuesto/)).toBeVisible();
 });
 
 test('category suggestions preview is read-only until confirmed; cancel is safe', async ({ page, request }) => {
@@ -240,7 +240,7 @@ test('discarding a category suggestion never sends a write', async ({ page, requ
 test('Actual not configured is actionable and the financial UI works without Ollama', async ({ page, request }) => {
   await request.post(fixtureApi + '/__test__/mode', { data: { readiness: 'not_configured' } });
   await page.goto('/');
-  await expect(page.getByRole('alert')).toContainText('Actual Budget aún no está conectado');
+  await expect(page.getByRole('alert')).toContainText('No hay un presupuesto conectado');
   await expect(page.getByRole('link', { name: 'Movimientos' })).toBeVisible();
   await request.post(fixtureApi + '/__test__/reset');
   await page.goto('/assistant');
@@ -971,7 +971,7 @@ test('movement editor previews validated changes before writing to Actual', asyn
   expect((await (await request.get(fixtureApi + '/__test__/state')).json()).transactionWrites).toBe(0);
   await dialog.getByRole('button', { name: 'Confirmar y guardar' }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.locator('.movement-operation-notice')).toContainText('Cambios validados y verificados en Actual Budget');
+  await expect(page.locator('.movement-operation-notice')).toContainText('Cambios guardados y verificados');
   const state = await (await request.get(fixtureApi + '/__test__/state')).json();
   expect(state.transactionWrites).toBe(1);
   expect(state.lastTransactionUpdate).toMatchObject({
@@ -1323,7 +1323,7 @@ test('budget improvement preferences, proposals, combined simulation and saved s
   await expect(improvementPanel.getByText(/Comparación del escenario · periodo/)).toBeVisible();
   await improvementPanel.getByLabel('Nombre del escenario').fill('Ajuste flexible');
   await improvementPanel.getByRole('button', { name: 'Guardar escenario local' }).click();
-  await expect(improvementPanel.getByText('Escenario guardado como metadatos locales')).toBeVisible();
+  await expect(improvementPanel.getByText('Se ha guardado el escenario.', { exact: false })).toBeVisible();
   await expect(improvementPanel.getByRole('heading', { name: 'Escenarios guardados (1)' })).toBeVisible();
   await expect(improvementPanel.getByText(/Comparación sobre la misma base/)).toBeVisible();
   await improvementPanel.getByRole('button', { name: 'Eliminar escenario' }).click();

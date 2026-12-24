@@ -61,7 +61,7 @@ test('movement editor previews validated changes before writing to Actual', asyn
     await expect.poll(() => attempts).toBe(1);
   } finally { gate.resolve(); }
   await expect(dialog).toHaveCount(0);
-  await expect(page.locator('.movement-operation-notice')).toContainText('Cambios validados y verificados en Actual Budget');
+  await expect(page.locator('.movement-operation-notice')).toContainText('Cambios guardados y verificados');
   const state = await (await request.get(fixtureApi + '/__test__/state')).json();
   expect(state.transactionWrites).toBe(1);
   expect(state.lastTransactionUpdate).toMatchObject({

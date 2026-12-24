@@ -395,7 +395,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
         })();
       if (result.errors.length > 0) {
         return reply.code(409).send({
-          error: { code: 'IMPORT_RECONCILIATION_FAILED', message: 'Actual Budget reported an import error; check the budget in Actual before retrying.' },
+          error: { code: 'IMPORT_RECONCILIATION_FAILED', message: 'Se produjo un error al validar la importación. Revisa los movimientos del presupuesto antes de reintentar.' },
           result: { added: result.added.length, updated: result.updated.length, errors: result.errors.length, dryRun },
         });
       }
@@ -422,7 +422,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
       const parsed = TransferRequestSchema.parse(request.body);
       if (typeof repository.importTransactions !== 'function' || typeof repository.listTransferPayees !== 'function') {
         return reply.code(503).send({
-          error: { code: 'TRANSFER_NOT_SUPPORTED', message: 'The configured Actual Budget adapter does not support safe linked transfers.' },
+          error: { code: 'TRANSFER_NOT_SUPPORTED', message: 'El servicio de presupuesto no permite registrar transferencias vinculadas de forma segura.' },
         });
       }
 
@@ -453,7 +453,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
       }
       if (source.offBudget !== destination.offBudget) {
         return reply.code(422).send({
-          error: { code: 'TRANSFER_BUDGET_SCOPE_MISMATCH', message: 'Esta versión no transfiere entre cuentas dentro y fuera de presupuesto porque Actual puede requerir una categoría presupuestaria explícita. No se ha escrito ningún cambio.' },
+          error: { code: 'TRANSFER_BUDGET_SCOPE_MISMATCH', message: 'Elige dos cuentas dentro del presupuesto o dos cuentas fuera del presupuesto. No se ha guardado ningún cambio.' },
         });
       }
 
@@ -474,7 +474,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
       const transferPayee = transferPayees.find((payee) => payee.accountId === destination.id && payee.name.trim().length > 0);
       if (!transferPayee) {
         return reply.code(422).send({
-          error: { code: 'TRANSFER_PAYEE_NOT_FOUND', message: 'Actual no ha devuelto un beneficiario de transferencia verificable para la cuenta destino. No se ha escrito ningún cambio.' },
+          error: { code: 'TRANSFER_PAYEE_NOT_FOUND', message: 'No se ha podido verificar un beneficiario de transferencia para la cuenta de destino. No se ha guardado ningún cambio.' },
         });
       }
 
@@ -489,7 +489,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
       const result = await repository.importTransactions(source.id, [record], { dryRun });
       if (result.errors.length > 0) {
         return reply.code(409).send({
-          error: { code: 'TRANSFER_RECONCILIATION_FAILED', message: 'Actual Budget no ha podido validar la transferencia. Comprueba las cuentas en Actual antes de reintentar.' },
+          error: { code: 'TRANSFER_RECONCILIATION_FAILED', message: 'No se ha podido validar la transferencia. Revisa ambas cuentas antes de reintentar.' },
           result: { added: result.added.length, updated: result.updated.length, errors: result.errors.length, dryRun },
         });
       }

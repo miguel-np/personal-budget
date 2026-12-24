@@ -19,7 +19,7 @@ async function openExpense(page: Page) {
     preview: page.getByRole('button', { name: 'Previsualizar', exact: true }),
     approve: page.getByRole('button', { name: 'Confirmar y registrar' }),
     cancel: page.getByRole('button', { name: 'Cancelar', exact: true }),
-    done: page.getByText('Previsualización calculada. Actual no se ha modificado.', { exact: true }),
+    done: page.getByText('Previsualización calculada. Los cambios se guardarán cuando confirmes.', { exact: true }),
     totals: page.getByText(/^Previsualización:/),
   };
 }
@@ -69,7 +69,7 @@ test('editing removes all old feedback; a fresh explicit confirmation writes the
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await ui.approve.focus();
   await page.keyboard.press('Enter');
-  await expect(page.locator('.movement-operation-notice')).toContainText('Movimiento confirmado por Actual');
+  await expect(page.locator('.movement-operation-notice')).toContainText('Movimiento confirmado');
   const state = await (await request.get(fixture + '/__test__/state')).json();
   expect(state.commitCount).toBe(1);
   expect(state.lastImportCommit).toEqual(state.lastImportPreview);
@@ -150,7 +150,7 @@ test('an explicit save rejection keeps the reviewed movement available for a con
   await page.route('**/api/v1/import/commit', async (route) => {
     attempts.push(route.request().postDataJSON());
     if (attempts.length === 1) {
-      await route.fulfill({ status: 400, json: { error: { message: 'Actual rechazó el movimiento de prueba.' } } });
+      await route.fulfill({ status: 400, json: { error: { message: 'No se pudo guardar el movimiento de prueba.' } } });
       return;
     }
     await route.continue();
@@ -159,13 +159,13 @@ test('an explicit save rejection keeps the reviewed movement available for a con
   await ui.amount.fill('-12,50');
   await ui.preview.press('Enter');
   await ui.approve.press('Enter');
-  await expect(page.getByRole('alert')).toContainText('Actual rechazó el movimiento de prueba.');
+  await expect(page.getByRole('alert')).toContainText('No se pudo guardar el movimiento de prueba.');
   await expect(ui.approve).toBeEnabled();
   await expect(page.getByText(/Importe:\s*-12,50\s*€/)).toBeVisible();
   expect(attempts).toHaveLength(1);
 
   await ui.approve.press('Enter');
-  await expect(page.locator('.movement-operation-notice')).toContainText('Movimiento confirmado por Actual');
+  await expect(page.locator('.movement-operation-notice')).toContainText('Movimiento confirmado');
   expect(attempts).toHaveLength(2);
   expect(attempts[1]).toEqual(attempts[0]);
   const state = await (await request.get(fixture + '/__test__/state')).json();
@@ -180,7 +180,7 @@ test('an uncertain save does not offer a direct retry', async ({ page }) => {
   await ui.amount.fill('-12,50');
   await ui.preview.press('Enter');
   await ui.approve.press('Enter');
-  await expect(page.getByRole('alert')).toContainText('El resultado de la escritura es incierto');
+  await expect(page.getByRole('alert')).toContainText('No se pudo confirmar si se guardó el movimiento.');
   await expect(ui.approve).toHaveCount(0);
   await expect(ui.amount).toHaveValue('-12,50');
 });

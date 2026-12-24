@@ -2,8 +2,6 @@
 
 Esta guía explica qué puedes hacer en Personal Budget, para qué sirve cada sección y qué límites debes tener presentes. Los nombres coinciden con la navegación de la aplicación.
 
-Personal Budget no sustituye a Actual Budget: añade una interfaz y herramientas de análisis sobre el presupuesto que ya gestionas en Actual.
-
 ## Las doce secciones principales
 
 ### 1. Resumen
@@ -22,7 +20,7 @@ En Inicio también aparece el panel **Pequeños gastos que se acumulan**. Agrupa
 
 **Para qué sirve:** consultar, buscar, filtrar y gestionar operaciones del presupuesto.
 
-Incluye movimientos, transferencias y operaciones divididas. Permite registrar y editar operaciones y realizar importaciones locales CSV/OFX con previsualización antes de confirmar la escritura en Actual.
+Incluye movimientos, transferencias y operaciones divididas. Permite registrar y editar operaciones y realizar importaciones locales CSV/OFX con previsualización antes de aplicar los cambios al presupuesto.
 
 **Cómo utilizarlo:** filtra por periodo, cuenta o categoría; revisa los detalles y verifica la previsualización antes de confirmar una importación o modificación.
 
@@ -34,23 +32,23 @@ La bandeja puede explorar periódicamente carpetas locales configuradas en el eq
 
 Mientras está activada, la carpeta se explora cada 30 segundos. La bandeja detecta archivos CSV/OFX y permite seleccionarlos para analizarlos con el flujo habitual. Activar o explorar una carpeta no importa movimientos: siempre debes revisar la cuenta destino, las filas y advertencias, ejecutar la previsualización y confirmar expresamente la escritura. Puedes pausar o revocar el acceso; después de reiniciar la aplicación, las carpetas vuelven a quedar pausadas. La selección manual sigue disponible en otros sistemas.
 
-Cada exploración está limitada a 2.000 entradas de directorio, 200 extractos y 20 MB en total; cada fichero tiene un máximo de 350.000 bytes. No se recorren subdirectorios ni se siguen enlaces de archivo. Los extractos no se envían a IA ni se solicitan credenciales bancarias. Los resultados parciales o inciertos requieren revisar Actual, obtener otra previsualización y confirmar la revisión antes de un nuevo envío.
+Cada exploración está limitada a 2.000 entradas de directorio, 200 extractos y 20 MB en total; cada fichero tiene un máximo de 350.000 bytes. No se recorren subdirectorios ni se siguen enlaces de archivo. Los extractos no se envían a IA ni se solicitan credenciales bancarias. Los resultados parciales o inciertos requieren revisar los movimientos del presupuesto, obtener otra previsualización y confirmar la revisión antes de un nuevo envío.
 
 ### 3. Cuentas
 
-**Para qué sirve:** consultar las cuentas existentes en el presupuesto de Actual y decidir qué cuentas participan en los análisis.
+**Para qué sirve:** consultar las cuentas existentes en el presupuesto activo y decidir qué cuentas participan en los análisis.
 
 El ámbito global puede incluir todas las cuentas abiertas o solo una selección explícita. La selección vacía significa cero cuentas, no todas.
 
 **Cómo utilizarlo:** revisa el nombre, saldo, divisa y estado de las cuentas. Ajusta el ámbito de análisis desde las preferencias disponibles.
 
-**Límite:** el ámbito es una preferencia de análisis local; no crea usuarios, permisos multiusuario ni cuentas nuevas en Actual.
+**Límite:** el ámbito es una preferencia local que solo controla qué cuentas participan en los informes y cálculos.
 
 ### 4. Patrimonio y documentos
 
 **Para qué sirve:** complementar el presupuesto con una visión de activos, pasivos y justificantes.
 
-Permite clasificar cuentas de Actual como activo o pasivo, registrar activos y pasivos externos, añadir valoraciones manuales fechadas y guardar documentos privados vinculados a movimientos existentes.
+Permite clasificar cuentas del presupuesto como activo o pasivo, registrar activos y pasivos externos, añadir valoraciones manuales fechadas y guardar documentos privados vinculados a movimientos existentes.
 
 **Cómo utilizarlo:** registra cada elemento con su importe, divisa, fecha y procedencia. Mantén las valoraciones actualizadas y vincula justificantes al movimiento correcto.
 
@@ -70,7 +68,7 @@ Incluye informes por periodo y comparación, categorías, ingresos y gastos. La 
 
 ### 6. Presupuestos
 
-**Para qué sirve:** comparar las asignaciones de Actual Budget con el gasto observado y revisar alertas locales.
+**Para qué sirve:** comparar las asignaciones del presupuesto con el gasto observado y revisar alertas locales.
 
 Incluye:
 - **Alertas de presupuesto:** reglas y eventos calculados bajo demanda y mostrados dentro de la aplicación. No hay notificaciones push, correo, daemon ni alertas del sistema operativo.
@@ -78,7 +76,7 @@ Incluye:
 
 **Cómo utilizarlo:** revisa la categoría, el periodo, el importe asignado y el gasto utilizado. Investiga las alertas antes de cambiar una asignación y compara los escenarios de una propuesta antes de decidir.
 
-**Límite:** una alerta o una propuesta no modifica el presupuesto. Las propuestas y simulaciones no deben confundirse con cambios aplicados en Actual.
+**Límite:** una alerta o una propuesta no modifica el presupuesto. Los cambios en las asignaciones se confirman por separado.
 
 ### 7. Planificación
 
@@ -124,7 +122,7 @@ Permite crear y mantener objetivos, supuestos de ingresos/gastos, aportaciones d
 
 **Cómo utilizarlo:** crea un objetivo, introduce el importe y fecha deseados y revisa los supuestos que utiliza la proyección. Añade compromisos solo cuando los hayas verificado.
 
-**Límites:** crear un objetivo o compromiso no realiza pagos ni crea movimientos en Actual. Las proyecciones dependen de los datos y supuestos disponibles.
+**Límites:** crear un objetivo o compromiso no realiza pagos ni registra movimientos en el presupuesto. Las proyecciones dependen de los datos y supuestos disponibles.
 
 ### 11. Asistente
 
@@ -132,7 +130,7 @@ Permite crear y mantener objetivos, supuestos de ingresos/gastos, aportaciones d
 
 **Cómo utilizarlo:** en **Asistente**, elige un mes en «¿En qué cambió mi gasto?» y pulsa «Comparar gasto». Verás los periodos y las cuentas, las categorías que más cambiaron y enlaces a los movimientos de cada periodo. En las categorías con gasto registrado puedes abrir el listado filtrado del mes en que fue mayor. Ese listado puede incluir movimientos que no cuentan como gasto. En «Cómo se hizo la comparación» puedes ver la primera y la última fecha con movimientos registrados en cada periodo, si están disponibles. No indican que el historial esté completo. «Abrir revisión mensual» lleva al mes elegido sin generar la revisión por ti. «Revisar cargos recurrentes» muestra patrones del historial por cuenta y divisa, con sus fechas observadas. No confirma suscripciones ni predice cobros. Para consultar a un modelo, elige proveedor y modelo entre las opciones configuradas para esa consulta. No hay proveedor predeterminado ni cambio automático si falla. Si Ollama no detecta el modelo, puedes volver a comprobarlo tras iniciarlo o instalarlo. El borrador se conserva y no se envía al comprobar. Consulta la [configuración de IA](local-ai.md) para ver las opciones disponibles y sus requisitos. «Revisar margen del presupuesto» usa el diagnóstico local para explorar un ajuste en una categoría flexible o revisable y comparar el ahorro neto mensual antes y después. Puedes cambiar el porcentaje sin guardar ni aplicar el escenario.
 
-**Límites:** las cifras las calcula la aplicación. Los datos financieros se mantienen en local salvo que autorices un envío en **Compartir mis datos**. El chat general externo exige texto público o sintético. El asistente no modifica Actual, no lee ficheros y no navega por su cuenta. La búsqueda web es un flujo separado. Puedes usar las funciones financieras sin IA.
+**Límites:** las cifras las calcula la aplicación. Los datos financieros se mantienen en local salvo que autorices un envío en **Compartir mis datos**. El chat general externo exige texto público o sintético. El asistente puede consultar datos autorizados y preparar borradores. La búsqueda web es un flujo separado. Puedes usar las funciones financieras sin IA.
 
 ## 12. Configuración
 
@@ -144,11 +142,11 @@ Incluye preferencias de divisa, ámbito de cuentas y otros ajustes locales que s
 
 ### Configuración inicial guiada
 
-Si no hay un presupuesto activo, la aplicación muestra los presupuestos disponibles localmente en Actual. Elige uno y pulsa «Activar presupuesto». Si ya hay uno activo, la configuración guiada muestra cuál es y permite elegir las cuentas, la divisa de análisis y un historial de 3, 6, 12, 24 o 60 meses. Volver a abrir la guía desde Configuración permite revisar esas preferencias; no cambia el presupuesto activo.
+Si no hay un presupuesto activo, la aplicación muestra los presupuestos disponibles en el equipo. Elige uno y pulsa «Activar presupuesto». Si ya hay uno activo, la configuración guiada muestra cuál es y permite elegir las cuentas, la divisa de análisis y un historial de 3, 6, 12, 24 o 60 meses. Volver a abrir la guía desde Configuración permite revisar esas preferencias; no cambia el presupuesto activo.
 
-La vista de cobertura informa de cuentas incluidas/excluidas, cuentas y movimientos sin divisa identificable, movimientos sin categoría o conversión y fechas mínima/máxima observadas. Esas fechas describen el conjunto devuelto por Actual, pero no demuestran que todos los días o extractos intermedios estén presentes. El historial global de importaciones no se conserva; la aplicación no certifica qué extractos faltan.
+La vista de cobertura informa de cuentas incluidas/excluidas, cuentas y movimientos sin divisa identificable, movimientos sin categoría o conversión y fechas mínima/máxima observadas. Esas fechas describen los movimientos disponibles, pero no demuestran que todos los días o extractos intermedios estén presentes. El historial global de importaciones no se conserva; la aplicación no certifica qué extractos faltan.
 
-La marca de sincronización indica la última llamada satisfactoria de Personal Budget a la sincronización de la copia local de Actual con su servidor durante la ejecución actual. No es una sincronización bancaria y no se ejecuta bank sync. La configuración no cambia movimientos, categorías ni presupuestos de Actual.
+La marca de sincronización indica la última sincronización satisfactoria del presupuesto con el servicio local durante esta sesión. Para incorporar movimientos nuevos puedes importar extractos desde Movimientos.
 
 **Límite:** no compartas el fichero `.env` ni publiques la API en una interfaz de red.
 
@@ -162,11 +160,10 @@ La marca de sincronización indica la última llamada satisfactoria de Personal 
 | IA opcional | Permite elegir un proveedor y modelo configurados para el asistente. Algunas tareas, como la clasificación híbrida, requieren una integración local compatible. | No es necesaria para los cálculos ni la gestión básica. Cada envío personal externo exige una revisión independiente. |
 | Investigación web | Envía una consulta exacta autorizada a SearXNG y recupera fuentes acotadas. | No envía el contexto financiero ni habilita navegación arbitraria. |
 | MCP | Expone herramientas financieras de lectura y simulación no persistente por stdio. | No ofrece shell, SQL libre, filesystem ni escrituras financieras. |
-| Backup y restauración | Cifra y recupera Actual junto con el estado propio inventariado y documentos. | No sustituye conservar la clave de cifrado fuera del equipo. |
+| Backup y restauración | Cifra y recupera el presupuesto, los datos locales inventariados y los documentos. | No sustituye conservar la clave de cifrado fuera del equipo. |
 
 ## Conceptos que conviene recordar
 
-- **Fuente de verdad:** Actual Budget conserva las cuentas, movimientos, categorías y presupuestos.
 - **Estimación:** resultado calculado a partir de datos y supuestos; no es una garantía.
 - **Candidato:** patrón que requiere confirmación humana.
 - **Previsualización:** muestra lo que se va a cambiar antes de confirmar.

@@ -207,7 +207,7 @@ async function resolveAccountCount(deps: ExportDeps, scope: Awaited<ReturnType<t
   } catch {
     return {
       accountCount: null,
-      warning: 'Actual no está disponible para verificar el recuento de cuentas del contexto; los conjuntos locales seleccionados sí se han exportado.',
+      warning: 'Se han exportado los conjuntos seleccionados. No se pudo verificar el número de cuentas del presupuesto.',
     };
   }
 }
@@ -237,10 +237,10 @@ export async function buildPortableExport(datasets: readonly ExportDataset[], de
     data,
     warnings: [...manifest.flatMap((entry) => entry.limitations), ...(warning ? [warning] : [])],
     exclusions: [
-      'Actual transactions and financial reports: export them using the existing Movements and Reports export flows.',
+      'Budget transactions and financial reports: export them using the existing Movements and Reports export flows.',
       'Secrets, credentials, encryption keys, environment variables, logs and private filesystem paths are never included.',
       'This human-readable snapshot is not a restorable backup and does not replace the encrypted backup/restore workflow.',
-      'Saved hypothetical scenarios retain their own planning provenance and are not Actual transactions.',
+      'Saved hypothetical scenarios retain their own planning provenance and are separate from recorded transactions.',
     ],
   };
 }

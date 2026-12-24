@@ -126,7 +126,7 @@ function monthsBefore(date: string, months: number): string {
           },
           categories: categoryRows,
           notes: [
-            'Importes procedentes de getBudgetMonth de la API oficial de Actual Budget.',
+            'Importes consultados en el presupuesto mensual.',
             allocationSourceAvailable
               ? 'Sin asignación significa que no existe una fila explícita de presupuesto para esa categoría y mes; cero presupuestado significa que existe una asignación guardada con importe cero.'
               : 'El adaptador no expone las filas de asignación explícitas; los estados de cero y sin asignación no pueden distinguirse con certeza.',
@@ -246,7 +246,7 @@ function monthsBefore(date: string, months: number): string {
         notes: [
           'Los candidatos se detectan con señales deterministas (beneficiario, frecuencia, importe y fechas) y no garantizan que el gasto se repita.',
           'La agrupación separa beneficiario, cuenta, categoría y divisa nativa; no se convierten importes ni se agregan monedas incompatibles.',
-          'Este endpoint no modifica Actual Budget; la confirmación de sugerencias usa un flujo separado con previsualización.',
+          'Esta consulta genera sugerencias. Para aplicarlas, revisa la previsualización y confirma en el paso de aplicación.',
           ...(normalizeTransactions(transactions).some((entry) => !normalizeCurrencyCode(entry.currencyCode))
             ? ['Algunos movimientos no identifican una divisa nativa; sus importes no deben compararse con otros grupos.'] : []),
         ],
@@ -288,7 +288,7 @@ function monthsBefore(date: string, months: number): string {
             ? 'Si la clasificación híbrida está activada, el contexto local incluye únicamente las etiquetas normalizadas de beneficiarios pendientes y el catálogo de categorías (IDs y nombres). No se envían notas, cuentas, importes, fechas, historial ni lotes completos.'
             : 'El envío de nombres de beneficiarios está desactivado. Las reglas deterministas siguen disponibles y no se llama al modelo para clasificación.',
           'Las transferencias, ingresos, reembolsos evidentes y categorías de ingreso quedan fuera de la clasificación de IA.',
-          'Nada se modifica en Actual Budget sin revisión, previsualización y confirmación explícita.',
+          'Para aplicar cambios al presupuesto, revisa la previsualización y confirma la operación.',
           ...converted.warnings,
         ],
       };

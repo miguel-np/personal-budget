@@ -58,7 +58,7 @@ export async function registerBudgetRoutes(
       return reply.code(503).send({
         error: {
           code: 'BUDGET_NOT_SELECTED',
-          message: 'Selecciona un presupuesto local de Actual antes de consultar sus datos.',
+          message: 'Selecciona un presupuesto local antes de consultar sus datos.',
         },
       });
     }
@@ -82,7 +82,7 @@ export async function registerBudgetRoutes(
       const normalized = sanitizedErrorResponse(error);
       return reply.code(normalized.statusCode >= 500 ? 503 : normalized.statusCode).send(
         normalized.statusCode >= 500
-          ? { error: { code: 'BUDGET_DISCOVERY_FAILED', message: 'No se pudieron consultar los presupuestos locales de Actual.' } }
+          ? { error: { code: 'BUDGET_DISCOVERY_FAILED', message: 'No se pudieron consultar los presupuestos locales.' } }
           : normalized.body,
       );
     } finally {

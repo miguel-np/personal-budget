@@ -240,7 +240,7 @@ export function MovementManager(props: MovementManagerProps) {
       );
       if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? 'No se han podido guardar los cambios.');
       if (payload.data.partial) {
-        const warning = 'Actual Budget confirmó una parte de la transferencia, pero no se pudo verificar la otra. La segunda parte puede haberse actualizado automáticamente; revisa ambas cuentas en Actual antes de volver a intentarlo.';
+        const warning = 'Se ha confirmado una parte de la transferencia. La otra puede haberse actualizado automáticamente. Revisa ambas cuentas antes de volver a intentarlo.';
         onUpdated(warning);
         throw new Error(warning);
       }
@@ -250,7 +250,7 @@ export function MovementManager(props: MovementManagerProps) {
         (changes.date !== undefined && syncTransferDate)
       );
       if (editing.transfer_id && transferRequiresBothLegs && !transferUpdatedBothLegs) {
-        const warning = 'Actual Budget no confirmó ambas partes de la transferencia. Comprueba las dos cuentas antes de volver a intentarlo.';
+        const warning = 'No se pudieron confirmar ambas partes de la transferencia. Comprueba las dos cuentas antes de volver a intentarlo.';
         onUpdated(warning);
         throw new Error(warning);
       }
@@ -336,7 +336,7 @@ export function MovementManager(props: MovementManagerProps) {
               const editable = canEdit(transaction);
               const bulkSelectable = canBulkCategorize(transaction);
               const description = transactionDescription(transaction);
-              const reason = transaction.transfer_id ? 'Las transferencias deben editarse juntas en Actual Budget.' : 'Los movimientos divididos se protegen para evitar perder o duplicar apuntes.';
+              const reason = transaction.transfer_id ? 'Edita las dos partes de la transferencia juntas.' : 'Los movimientos divididos se protegen para evitar perder o duplicar apuntes.';
               return <tr key={transaction.id}>
                 <td><MovementSelectionTarget name={'Seleccionar ' + description} checked={selectedIds.includes(transaction.id)} disabled={!bulkSelectable || batchBusy} title={!bulkSelectable ? (editable ? 'La categorización en lote está limitada a gastos.' : reason) : undefined}
                   onChange={event => selectRow(transaction.id, event.currentTarget.checked)} /></td>
@@ -363,7 +363,7 @@ export function MovementManager(props: MovementManagerProps) {
               ? 'La transferencia está enlazada: el importe y las notas se aplican a las dos patas; la fecha solo cambia en esta cuenta salvo que elijas sincronizarla. La conciliación es independiente por cuenta. No se puede cambiar su dirección ni su categoría desde aquí.'
               : editing.is_split_child
                 ? 'Esta parte se guarda reenviando el desglose completo con todos sus IDs. Categoría y notas pertenecen a esta parte; fecha, concepto y conciliación afectan al movimiento padre. Cambiar el importe recalcula el total del padre.'
-                : 'La cuenta de origen la controla Actual Budget y no se puede cambiar aquí. Los campos se validan en servidor antes de guardar.'}</p>
+                : 'La edición conserva la cuenta de origen. El servicio local valida los campos antes de guardar.'}</p>
             <form onSubmit={(event) => { void handleEditSubmit(event); }}>
               <fieldset disabled={editBusy} className="edit-fields-grid form-section"><legend>Datos del movimiento</legend>
                 <label className="field-label">Fecha<input ref={dateInput} autoFocus type="date" required value={draft.date} onChange={(event) => {

@@ -96,7 +96,7 @@ async function postImportRequest(
     });
   } catch {
     const message = committing
-      ? 'No se recibió una respuesta de la confirmación. El resultado de la escritura es incierto; no vuelvas a enviarla sin revisar Actual.'
+      ? 'No se recibió una respuesta de la confirmación. El resultado de la escritura es incierto; no vuelvas a enviarla sin revisar los movimientos del presupuesto.'
       : 'No se ha podido contactar con la API local para previsualizar la importación.';
     throw new ImportRequestError(message, committing ? 'unknown' : 'rejected');
   }
@@ -107,7 +107,7 @@ async function readImportPayload(response: Response, committing: boolean): Promi
     return await response.json() as ImportPayload;
   } catch {
     const message = committing
-      ? 'La respuesta de confirmación no se pudo interpretar. El resultado de la escritura es incierto; revisa Actual antes de continuar.'
+      ? 'La respuesta de confirmación no se pudo interpretar. El resultado de la escritura es incierto; revisa los movimientos del presupuesto antes de continuar.'
       : 'La API local no devolvió una respuesta válida para la previsualización.';
     throw new ImportRequestError(message, committing ? 'unknown' : 'rejected');
   }
@@ -119,10 +119,10 @@ function importHttpFailure(response: Response, payload: ImportPayload, committin
   let fallback = 'La API local rechazó la importación.';
   if (committing && partialResult) {
     outcome = 'partial';
-    fallback = 'Actual informó de un resultado parcial. Revisa los movimientos afectados antes de volver a confirmar.';
+    fallback = 'Solo se ha confirmado una parte de la operación. Revisa los movimientos afectados antes de volver a confirmar.';
   } else if (committing && (response.status >= 500 || response.status === 408)) {
     outcome = 'unknown';
-    fallback = 'El resultado de la confirmación es incierto. Revisa Actual antes de volver a enviar.';
+    fallback = 'El resultado de la confirmación es incierto. Revisa los movimientos del presupuesto antes de volver a enviar.';
   }
   return new ImportRequestError(payload.error?.message ?? fallback, outcome, partialResult);
 }
@@ -131,13 +131,13 @@ function verifiedImportResult(payload: ImportPayload, committing: boolean): Impo
   const result = importResultFrom(payload.data);
   if (!result) {
     const message = committing
-      ? 'Actual pudo recibir la escritura, pero no se obtuvo un resultado verificable. Revisa Actual antes de volver a enviar.'
+      ? 'No se pudo comprobar el resultado. Es posible que se hayan guardado cambios. Revisa los movimientos del presupuesto antes de volver a enviar.'
       : 'La API local no devolvió una previsualización verificable.';
     throw new ImportRequestError(message, committing ? 'unknown' : 'rejected');
   }
   if (committing && result.errors > 0) {
     throw new ImportRequestError(
-      'Actual informó de errores durante la confirmación. Revisa el resultado y los movimientos en Actual antes de continuar.',
+      'Se produjeron errores al confirmar. Revisa el resultado y los movimientos del presupuesto antes de continuar.',
       'partial',
       result,
     );

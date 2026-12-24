@@ -56,7 +56,7 @@ export function MovementsView({ manager, page, setPage, filters, tools, hasOpenA
       {pending ? <LoadingState message="Actualizando movimientos…" /> : null}
       {!pending && error ? <FeedbackMessage tone="error" title="No se han podido actualizar los datos"
         action={<button className="button secondary" type="button" onClick={() => window.location.reload()}>Reintentar</button>}>{error}</FeedbackMessage> : null}
-      {ready && !hasOpenAccounts ? <EmptyState title="No hay cuentas disponibles" body="Crea o abre una cuenta en Actual Budget y vuelve a cargar los datos." /> : null}
+      {ready && !hasOpenAccounts ? <EmptyState title="No hay cuentas disponibles" body="Añade o abre una cuenta en el presupuesto local y vuelve a cargar los datos." /> : null}
       {ready && hasOpenAccounts ? <MovementResults manager={manager} page={page} setPage={setPage} /> : null}
     </section>
   );

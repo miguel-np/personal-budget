@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { BrandMark } from './BrandMark.js';
 import type {
   HistoryMonths, SetupAccount, SetupAppPreferences, SetupCoverage, SetupCurrencyPreferences,
   SetupMetadata, SetupScope,
@@ -166,18 +167,27 @@ export function SetupWizard(props: SetupWizardProps) {
   const canContinue = !saving && !(step === 1 && scope.mode === 'selected' && scope.accountIds.length === 0);
   const nextLabel = saving ? 'Guardando…' : step === 3 ? 'Guardar configuración' : 'Guardar y continuar';
   const personalize = () => { setSaveError(''); setStep(1); };
-  const firstWelcome = step === 0 && !appPreferences.setupCompleted;
+  const header = step === 0 && !appPreferences.setupCompleted
+    ? {
+      mark: <BrandMark />,
+      title: 'Bienvenido a Personal Budget',
+      description: 'Descubre cuánto ingresas, en qué gastas y cuánto ahorras.',
+    }
+    : {
+      mark: null,
+      title: 'Personaliza tu análisis',
+      description: 'Elige las cuentas, la moneda y el periodo de tu resumen financiero.',
+    };
 
   return (
     <section className={'content-section setup-wizard' + (step === 0 ? ' setup-welcome' : '')} aria-labelledby="setup-heading">
+      {header.mark}
       <div className="section-heading">
         <div>
           <h1 id="setup-heading" ref={step === 0 ? headingRef : undefined} tabIndex={step === 0 ? -1 : undefined}>
-            {firstWelcome ? 'Bienvenido a Personal Budget' : 'Personaliza tu análisis'}
+            {header.title}
           </h1>
-          <p className="setup-intro">{firstWelcome
-            ? 'Descubre cuánto ingresas, en qué gastas y cuánto ahorras.'
-            : 'Elige las cuentas, la moneda y el periodo de tu resumen financiero.'}</p>
+          <p className="setup-intro">{header.description}</p>
         </div>
         {appPreferences.setupCompleted ? <button className="button secondary" type="button" onClick={onClose}>Volver a Configuración</button> : null}
       </div>

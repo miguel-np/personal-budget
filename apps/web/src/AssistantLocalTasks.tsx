@@ -256,7 +256,7 @@ export function AssistantLocalTasks() {
               : 'Para los meses cerrados se compara el mes natural completo.'}
         </p>
         {busy ? <LoadingState compact message="Comparando el gasto registrado…" /> : null}
-        {error ? <FeedbackMessage tone="error" title="No se pudo comparar el gasto">Comprueba que Actual Budget está disponible y vuelve a intentarlo.</FeedbackMessage> : null}
+        {error ? <FeedbackMessage tone="error" title="No se pudo comparar el gasto">Comprueba la conexión local y vuelve a intentarlo.</FeedbackMessage> : null}
         {result ? <SpendingEvidence result={result} headingRef={resultHeading} onOpenSettings={openCurrencySettings} /> : null}
       </section>
       <AssistantQuestionShortcut />

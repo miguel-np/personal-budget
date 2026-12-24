@@ -166,7 +166,7 @@ export function DashboardSignals({
         <div><p className="eyebrow">ENTENDER Y MEJORAR</p><h2 id="dashboard-signals-heading">Dónde se va el dinero y qué puedo mejorar</h2></div>
         <span className="date-badge">{summary.startDate} — {summary.endDate} · {currency}</span>
       </div>
-      <p className="section-context">Ámbito global activo: {accountScopeLabel.replace(/^Cuentas seleccionadas:\s*/, '')}. Las comparaciones requieren datos comparables. Las alertas pertenecen al presupuesto completo de Actual.</p>
+      <p className="section-context">Ámbito global activo: {accountScopeLabel.replace(/^Cuentas seleccionadas:\s*/, '')}. Las comparaciones requieren datos comparables. Las alertas pertenecen al presupuesto completo.</p>
 
       <DashboardPeriodComparison summary={summary} comparison={comparison} currency={currency} />
 
@@ -184,7 +184,7 @@ export function DashboardSignals({
         </article>
 
         <article className="panel" aria-labelledby="budget-alert-heading">
-          <div className="panel-heading"><div><p className="eyebrow">PRESUPUESTO DE ACTUAL</p><h3 id="budget-alert-heading">Límites que requieren atención</h3></div><span className="muted-label">{budget?.month ?? budgetMonth}</span></div>
+          <div className="panel-heading"><div><p className="eyebrow">PRESUPUESTO MENSUAL</p><h3 id="budget-alert-heading">Límites que requieren atención</h3></div><span className="muted-label">{budget?.month ?? budgetMonth}</span></div>
           {budgetLoading ? <LoadingState message="Comprobando límites del presupuesto…" compact /> : null}
           {budgetError ? <FeedbackMessage tone="error" title="Alertas no disponibles">{budgetError} No se interpretan datos ausentes como cero.</FeedbackMessage> : null}
           {!budgetLoading && !budgetError && alerts.length > 0 ? (
@@ -194,8 +194,8 @@ export function DashboardSignals({
                   <div><strong>{alert.categoryName}</strong><span>{alert.kind === 'over-budget' ? 'Presupuesto superado' : 'Alcanza o supera el 80 % del límite'}</span></div>
                   <div className="signal-alert-values"><strong>{money(alert.spentMinor, currency)}</strong><span>{new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(alert.percentUsed)} % usado</span></div>
                   {alert.kind === 'over-budget'
-                    ? <p>Exceso calculado por Actual: {money(alert.overByMinor, currency)} sobre el importe asignado.</p>
-                    : <p>Restante según Actual: {money(alert.availableMinor, currency)}. Se muestra para anticipar un posible exceso, no como gasto confirmado futuro.</p>}
+                    ? <p>Exceso registrado: {money(alert.overByMinor, currency)} sobre el importe asignado.</p>
+                    : <p>Importe restante: {money(alert.availableMinor, currency)}. Se muestra para anticipar un posible exceso, no como gasto confirmado futuro.</p>}
                 </li>
               ))}
             </ul>
@@ -208,7 +208,7 @@ export function DashboardSignals({
                 : 'No hay categorías evaluables que superen el límite o alcancen el umbral del 80 % en este mes.'}
             />
           ) : null}
-          <p className="signal-note">Mes {budget?.month ?? budgetMonth}. Estas asignaciones pertenecen al presupuesto completo de Actual, no a una cuenta seleccionada. Las alertas se ordenan primero por exceso y después por porcentaje de consumo.</p>
+          <p className="signal-note">Mes {budget?.month ?? budgetMonth}. Estas asignaciones pertenecen al presupuesto completo, no a una cuenta seleccionada. Las alertas se ordenan primero por exceso y después por porcentaje de consumo.</p>
         </article>
       </div>
 
@@ -220,7 +220,7 @@ export function DashboardSignals({
           <button className="button secondary" type="button" onClick={() => onNavigate('/movements')}>Buscar y revisar movimientos</button>
           <button className="button secondary" type="button" disabled={scopedOpenAccounts.length < 2} onClick={() => onQuickRegister('transfer')} aria-describedby="transfer-shortcut-note">Registrar transferencia</button>
         </div>
-        <p className="signal-note" id="transfer-shortcut-note">La transferencia requiere dos cuentas abiertas dentro del ámbito global, de la misma divisa y ambas dentro o ambas fuera de presupuesto. Se utiliza el beneficiario de transferencia verificado de Actual y se exige previsualización y confirmación; no se inventan tipos de cambio ni se crean dos movimientos ordinarios.</p>
+        <p className="signal-note" id="transfer-shortcut-note">La transferencia requiere dos cuentas abiertas dentro del ámbito global, de la misma divisa y ambas dentro o ambas fuera de presupuesto. Se utiliza el beneficiario de transferencia verificado para la cuenta de destino y se exige previsualización y confirmación; no se inventan tipos de cambio ni se crean dos movimientos ordinarios.</p>
       </article>
 
       <article className="panel planning-status-panel" aria-labelledby="planning-status-heading">

@@ -186,7 +186,7 @@ export function projectCashFlow(input: CashFlowProjectionInput): CashFlowProject
   }
   const warnings: string[] = [];
   if (input.openingBalanceMinor === null) warnings.push('El saldo inicial consolidado es desconocido porque al menos una cuenta del ámbito no proporciona un saldo o una conversión válida; no se calculan déficits ni saldo proyectado.');
-  if (input.events.some((event) => event.source === 'scenario')) warnings.push('El escenario es hipotético y no se ha guardado ni aplicado a Actual Budget.');
+  if (input.events.some((event) => event.source === 'scenario')) warnings.push('El escenario es una simulación sin guardar.');
   if (input.events.some((event) => event.source === 'recurring_candidate')) warnings.push('Se han incluido candidatos recurrentes como hipótesis seleccionadas por el usuario; no son obligaciones confirmadas.');
   return {
     isEstimate: true, asOfDate: input.asOfDate, startDate: input.startDate, endDate: input.endDate,
@@ -195,8 +195,8 @@ export function projectCashFlow(input: CashFlowProjectionInput): CashFlowProject
     totalInflowMinor, totalOutflowMinor, totalTransferInflowMinor, totalTransferOutflowMinor, netChangeMinor: cumulativeNet, timeline,
     sourceTotals: sourceTotals as Readonly<Record<CashFlowSource, CashFlowSourceTotal>>,
     assumptions: [
-      'El saldo inicial utiliza el saldo actual comunicado por Actual para todas las cuentas del ámbito y su conversión local fechada.',
-      'Los movimientos futuros registrados en Actual se proyectan con su signo original; las patas de transferencias se separan de ingresos/gastos externos, pero afectan al saldo del ámbito. Dentro del ámbito se compensan entre sí.',
+      'El saldo inicial utiliza el saldo registrado y la conversión local fechada de cada cuenta incluida.',
+      'Los movimientos futuros registrados se proyectan con su signo original; las patas de transferencias se separan de ingresos/gastos externos, pero afectan al saldo del ámbito. Dentro del ámbito se compensan entre sí.',
       'Los compromisos puntuales activos y las recurrencias confirmadas se proyectan en fuentes separadas de los movimientos reales.',
       'Los candidatos recurrentes no confirmados se muestran por separado y solo se incorporan cuando el usuario los selecciona expresamente como hipótesis.',
       'No se presuponen movimientos, intereses, ingresos ni tipos de cambio futuros.',

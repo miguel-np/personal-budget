@@ -584,8 +584,8 @@ export function GoalsPanel({ confirm, scopeRevision, scopeUpdating, currencyUpda
 
           <details className="panel planning-data-management">
             <summary>Datos locales, ámbito y copias de seguridad</summary>
-            <p>Los objetivos y compromisos se guardan en <code>planning-data.json</code> en el directorio de datos de la API, con escritura atómica y permisos restrictivos. El archivo está separado de las cuentas y los movimientos de Actual Budget.</p>
-            <p>El backup cifrado unificado incluye los objetivos y compromisos. La exportación portable permite consultarlos, pero no restaurarlos. Borrar la planificación aquí no modifica los movimientos de Actual.</p>
+            <p>Los objetivos y compromisos se guardan en <code>planning-data.json</code> en el directorio de datos de la API, con escritura atómica y permisos restrictivos. El archivo se guarda por separado de las cuentas y los movimientos del presupuesto.</p>
+            <p>El backup cifrado unificado incluye los objetivos y compromisos. La exportación portable permite consultarlos, pero no restaurarlos. Borrar la planificación aquí no modifica los movimientos registrados.</p>
             {data.notes.map((note) => <p key={note}>{note}</p>)}
             <div className="button-row"><button className="button danger" type="button" disabled={mutationBlocked} onClick={() => { void deleteAllPlanningData(); }}>Borrar planificación local</button></div>
           </details>

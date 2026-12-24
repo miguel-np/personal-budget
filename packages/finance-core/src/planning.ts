@@ -409,7 +409,7 @@ export function projectSavingsGoal(input: SavingsGoalInput): SavingsGoalProjecti
     'Las aportaciones empiezan el próximo mes natural y no se aplica interés, revalorización ni inflación.',
     'Los ingresos y gastos base permanecen constantes cada mes; los compromisos se aplican según su fecha y frecuencia declaradas.',
     'Las aportaciones se limitan al mínimo entre el importe mensual supuesto y el efectivo no negativo estimado después de compromisos.',
-    'Los compromisos futuros son hipótesis manuales, no movimientos reales; no modifican Actual Budget.',
+    'Los compromisos futuros son hipótesis manuales que solo se usan para la planificación.',
   ];
   if (windowStart <= input.targetDate && projectedMonths.length > 0) {
     assumptions.push('El horizonte comprende meses completos desde ' + windowStart + ' hasta el mes de la fecha objetivo ' + input.targetDate + '.');

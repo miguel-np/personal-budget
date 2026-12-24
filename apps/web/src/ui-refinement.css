@@ -28,11 +28,6 @@
 }
 :root .app-shell .sidebar :is(.brand, .nav-item) { color: var(--brand-sidebar-text); }
 :root .app-shell .sidebar .nav-group-label { color: var(--brand-sidebar-muted); }
-:root .app-shell .sidebar .brand-mark {
-  background: var(--brand-mint);
-  border-color: var(--brand-mint);
-  color: var(--brand-ink);
-}
 :root .app-shell .sidebar .brand strong { font-size: 1rem; font-weight: 680; letter-spacing: -.02em; }
 :root .app-shell .sidebar .nav-item:hover { background: #294b48; }
 :root .app-shell .sidebar .nav-item.active { font-weight: 700; background: var(--brand-mint); color: var(--brand-ink); border-color: var(--brand-mint); }

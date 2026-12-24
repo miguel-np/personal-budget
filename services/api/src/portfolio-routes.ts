@@ -76,8 +76,8 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
       const input = AssetInputSchema.parse(request.body);
       if (input.actualAccountId) {
         const accounts = await repository.listAccounts();
-        if (!accounts.some((account) => account.id === input.actualAccountId)) return error(reply, 400, 'UNKNOWN_ACTUAL_ACCOUNT', 'La cuenta de Actual indicada no existe.');
-        if (input.includeInNetWorth) return error(reply, 400, 'DUPLICATE_ASSET', 'Un elemento ya representado por una cuenta de Actual no puede sumarse otra vez.');
+        if (!accounts.some((account) => account.id === input.actualAccountId)) return error(reply, 400, 'UNKNOWN_ACTUAL_ACCOUNT', 'La cuenta indicada no existe en el presupuesto.');
+        if (input.includeInNetWorth) return error(reply, 400, 'DUPLICATE_ASSET', 'Un elemento ya representado por una cuenta del presupuesto no puede sumarse otra vez.');
       }
       const now = new Date().toISOString();
       const created = ExternalAssetSchema.parse({
@@ -86,7 +86,7 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
       });
       const result = await updateWealthData(directory(), (current) => {
         if (created.actualAccountId && current.assets.some((item) => item.actualAccountId === created.actualAccountId)) {
-          throw new RangeError('La cuenta de Actual ya está vinculada a otro elemento patrimonial.');
+          throw new RangeError('La cuenta ya está vinculada a otro elemento patrimonial.');
         }
         return { data: { ...current, assets: [...current.assets, created] }, result: created };
       });
@@ -104,8 +104,8 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
       const patch = AssetPatchSchema.parse(request.body);
       if (patch.actualAccountId) {
         const accounts = await repository.listAccounts();
-        if (!accounts.some((account) => account.id === patch.actualAccountId)) return error(reply, 400, 'UNKNOWN_ACTUAL_ACCOUNT', 'La cuenta de Actual indicada no existe.');
-        if (patch.includeInNetWorth === true) return error(reply, 400, 'DUPLICATE_ASSET', 'No se puede incluir un elemento ya representado por Actual.');
+        if (!accounts.some((account) => account.id === patch.actualAccountId)) return error(reply, 400, 'UNKNOWN_ACTUAL_ACCOUNT', 'La cuenta indicada no existe en el presupuesto.');
+        if (patch.includeInNetWorth === true) return error(reply, 400, 'DUPLICATE_ASSET', 'Ese elemento ya está representado por una cuenta del presupuesto.');
       }
       const result = await updateWealthData(directory(), (current) => {
         const existing = current.assets.find((item) => item.id === id);
@@ -113,7 +113,7 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
         const actualAccountId = patch.actualAccountId === undefined ? existing.actualAccountId : (patch.actualAccountId ?? undefined);
         const includeInNetWorth = actualAccountId ? false : (patch.actualAccountId === null ? (patch.includeInNetWorth ?? true) : (patch.includeInNetWorth ?? existing.includeInNetWorth));
         if (actualAccountId && current.assets.some((item) => item.id !== id && item.actualAccountId === actualAccountId)) {
-          throw new RangeError('La cuenta de Actual ya está vinculada a otro elemento patrimonial.');
+          throw new RangeError('La cuenta ya está vinculada a otro elemento patrimonial.');
         }
         const updated = ExternalAssetSchema.parse({ ...existing, ...patch, actualAccountId, includeInNetWorth, id, status: existing.status, valuations: existing.valuations, createdAt: existing.createdAt, updatedAt: new Date().toISOString() });
         return { data: { ...current, assets: current.assets.map((item) => item.id === id ? updated : item) }, result: updated };
@@ -206,7 +206,7 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
       const params = z.object({ accountId: z.string().trim().min(1).max(128) }).strict().parse(request.params);
       const body = z.object({ classification: WealthClassificationSchema.nullable() }).strict().parse(request.body);
       const accounts = await repository.listAccounts();
-      if (!accounts.some((item) => item.id === params.accountId)) return error(reply, 404, 'ACTUAL_ACCOUNT_NOT_FOUND', 'No existe esa cuenta de Actual.');
+      if (!accounts.some((item) => item.id === params.accountId)) return error(reply, 404, 'ACTUAL_ACCOUNT_NOT_FOUND', 'Esa cuenta no existe en el presupuesto.');
       const result = await updateWealthData(directory(), (current) => {
         const other = current.accountClassifications.filter((item) => item.accountId !== params.accountId);
         const accountClassifications = body.classification === null ? other : [...other, { accountId: params.accountId, classification: body.classification, updatedAt: new Date().toISOString() }];

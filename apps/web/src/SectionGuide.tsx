@@ -7,7 +7,7 @@ type GuideRoute = (typeof NAV_ITEMS)[number]['href'];
 const STEPS = [
   { href: '/', title: 'Entiende tu dinero', body: 'Comprueba el periodo y las cuentas incluidas. El balance es la diferencia entre ingresos y gastos registrados, no dinero disponible en el banco.' },
   { href: '/movements', title: 'Comprueba un movimiento', body: 'Busca un cargo y revisa su fecha, cuenta y categoría. Añadir movimientos o importar un extracto requiere tu confirmación.' },
-  { href: '/accounts', title: 'Conoce tus cuentas', body: 'Consulta los saldos y qué cuentas se incluyen. Cambiar las cuentas del análisis no modifica las cuentas en Actual.' },
+  { href: '/accounts', title: 'Conoce tus cuentas', body: 'Consulta los saldos y qué cuentas se incluyen. Tu selección solo se aplica a los análisis.' },
   { href: '/budgets', title: 'Organiza tus gastos', body: 'Mira lo disponible por categoría. Esta sección usa el presupuesto completo, aunque hayas filtrado cuentas en el análisis.' },
   { href: '/planning', title: 'Anticipa pagos y cobros', body: 'Consulta lo que viene y simula cambios sin guardar movimientos. Una previsión no es dinero disponible hoy.' },
   { href: '/goals', title: 'Sigue tus metas de ahorro', body: 'Distingue lo que has ahorrado y anotado de las aportaciones previstas y las estimaciones.' },

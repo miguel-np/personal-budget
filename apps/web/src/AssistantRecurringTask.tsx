@@ -101,7 +101,7 @@ function RecurringResults({ result, period }: { result: RecurringResponse; perio
       <h4>Resultados del historial</h4>
       <p>{result.accountScope.label} · Del {formatCivilDate(period.startDate)} al {formatCivilDate(period.endDate)}.</p>
       {result.sourceRecords === 0
-        ? <EmptyState title="No hay movimientos en el periodo" body="Comprueba las cuentas incluidas o si hay movimientos registrados en Actual Budget." />
+        ? <EmptyState title="No hay movimientos en el periodo" body="Comprueba las cuentas incluidas y si tienen movimientos en el periodo." />
         : result.data.length === 0
           ? <EmptyState title="No se detectaron patrones suficientes" body="La detección necesita al menos tres cargos compatibles. Esto no confirma que no tengas gastos recurrentes." />
           : <>
@@ -152,7 +152,7 @@ export function AssistantRecurringTask() {
         {state.kind === 'error' ? 'Volver a buscar' : 'Buscar posibles recurrencias'}
       </button></div>
       {state.kind === 'loading' ? <LoadingState compact message="Buscando patrones en el historial…" /> : null}
-      {state.kind === 'error' ? <FeedbackMessage tone="error" title="No se pudo consultar el historial">Comprueba que Actual Budget está disponible y vuelve a intentarlo.</FeedbackMessage> : null}
+      {state.kind === 'error' ? <FeedbackMessage tone="error" title="No se pudo consultar el historial">Comprueba la conexión local y vuelve a intentarlo.</FeedbackMessage> : null}
       <div role="status" className="sr-only">{state.kind === 'ready' ? 'Resultados de la búsqueda disponibles.' : null}</div>
       {state.kind === 'ready' ? <RecurringResults result={state.result} period={state.period} /> : null}
     </section>

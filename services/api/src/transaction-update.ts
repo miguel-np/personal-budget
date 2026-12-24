@@ -162,7 +162,7 @@ async function updateTransfer(
   }
   if (transaction.amount === 0 || counterpart.amount !== -transaction.amount) {
     return reply.code(409).send(invalidRequest(
-      'The transfer pair is inconsistent. Review it in Actual Budget before editing.',
+      'Las dos partes de la transferencia no coinciden. Revísalas antes de editar.',
       'TRANSFER_PAIR_INCONSISTENT',
     ));
   }
@@ -182,7 +182,7 @@ async function updateTransfer(
   const primaryResult = await write(transaction.id, transaction.account, transaction.date, primaryFields);
   if (!primaryResult.persisted || !primaryResult.verified) {
     return reply.code(503).send(invalidRequest(
-      'Actual Budget did not confirm the transfer update. Reopen the movement and verify both legs before retrying.',
+      'No se pudo confirmar la actualización de la transferencia. Vuelve a abrir el movimiento y revisa ambas partes antes de reintentar.',
       'TRANSACTION_PERSISTENCE_UNVERIFIED',
     ));
   }
@@ -276,7 +276,7 @@ async function updateSplitChild(
   const result = await write(parent.id, parent.account, parent.date, parentFields);
   if (!result.persisted || !result.verified) {
     return reply.code(503).send(invalidRequest(
-      'Actual Budget did not confirm the split update. Reopen the movement and inspect the parent and all parts before retrying.',
+      'No se pudo confirmar la actualización del desglose. Vuelve a abrir el movimiento y revisa todas sus partes antes de reintentar.',
       'TRANSACTION_PERSISTENCE_UNVERIFIED',
     ));
   }
@@ -348,7 +348,7 @@ async function updateSimpleTransaction(
   );
   if (!result.persisted || !result.verified) {
     return reply.code(503).send(invalidRequest(
-      'Actual Budget did not confirm the edit. Reopen the movement and verify its stored values before retrying.',
+      'No se pudo confirmar la edición. Vuelve a abrir el movimiento y revisa los valores guardados antes de reintentar.',
       'TRANSACTION_PERSISTENCE_UNVERIFIED',
     ));
   }

@@ -271,9 +271,9 @@ function buildBudgetAssessment(
   const limitations = warnings.filter((warning) => /desviaciones de presupuesto/i.test(warning));
   let reason: string | null = null;
   if (!fullMonth) reason = 'La comparación presupuestaria requiere un mes natural completo y cerrado.';
-  else if (result.accountScope.mode !== 'all') reason = 'El presupuesto de Actual es global; el ámbito seleccionado no coincide con el presupuesto completo.';
+  else if (result.accountScope.mode !== 'all') reason = 'La comparación presupuestaria requiere el ámbito «Todas las cuentas».';
   else if (result.currency !== dependencies.config.budgetCurrency) reason = 'La divisa de análisis no coincide con la divisa base del presupuesto.';
-  else if (typeof dependencies.repository.getBudgetMonth !== 'function') reason = 'El adaptador de Actual no expone una consulta de presupuesto mensual.';
+  else if (typeof dependencies.repository.getBudgetMonth !== 'function') reason = 'La consulta del presupuesto mensual no está disponible.';
   else if (limitations.length > 0) reason = limitations[0]!;
   if (reason) warnings.push('Cumplimiento presupuestario no evaluable: ' + reason);
   return {

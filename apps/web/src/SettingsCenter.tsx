@@ -46,12 +46,12 @@ async function apiServiceState(): Promise<ServiceState> {
   }
 }
 
-async function actualServiceState(): Promise<ServiceState> {
+async function budgetServiceState(): Promise<ServiceState> {
   try {
     await readStatus('/ready');
-    return { label: 'Actual Budget', detail: 'El adaptador indica que hay un presupuesto configurado. No se comprueba su lectura desde aquí.', state: 'ok' };
+    return { label: 'Presupuesto local', detail: 'Hay un presupuesto configurado. Este diagnóstico verifica la configuración de la conexión.', state: 'ok' };
   } catch {
-    return { label: 'Actual Budget', detail: 'No se pudo confirmar la disponibilidad del presupuesto. Comprueba Actual o vuelve a intentar el diagnóstico.', state: 'error' };
+    return { label: 'Presupuesto local', detail: 'No se pudo comprobar la disponibilidad del presupuesto. Comprueba el servicio local y vuelve a intentar el diagnóstico.', state: 'error' };
   }
 }
 
@@ -131,10 +131,10 @@ async function researchServiceState(): Promise<ServiceState> {
 }
 
 async function collectServiceStates(): Promise<ServiceState[]> {
-  const [api, actual, assistants, search] = await Promise.all([
-    apiServiceState(), actualServiceState(), assistantServiceStates(), researchServiceState(),
+  const [api, budget, assistants, search] = await Promise.all([
+    apiServiceState(), budgetServiceState(), assistantServiceStates(), researchServiceState(),
   ]);
-  return [api, actual, ...assistants, search];
+  return [api, budget, ...assistants, search];
 }
 
 interface LocalBudgetOption { key: string; name: string; active: boolean }
@@ -231,7 +231,7 @@ function BudgetSwitcher() {
       <p className="setting-hint">Cada presupuesto conserva su propia configuración. Cambiar de presupuesto vuelve a cargar la pantalla y descarta los cambios que no hayas guardado.</p>
       <details className="settings-disclosure">
         <summary>Qué ocurre al cambiar de presupuesto</summary>
-        <p className="setting-hint">Actual confirma el nuevo presupuesto antes de recargar. Si hay estado local de una versión anterior, se asigna una sola vez al primer presupuesto activado y no se replica.</p>
+        <p className="setting-hint">La aplicación se recarga tras confirmar el cambio de presupuesto. Si hay estado local de una versión anterior, se asigna una sola vez al primer presupuesto activado y no se replica.</p>
       </details>
       <BudgetListStatus loading={loading} listFailed={listFailed} active={active} />
       {budgets.length > 0 ? (
@@ -250,7 +250,7 @@ function BudgetSwitcher() {
       </div>
       {listCurrent && budgets.length === 0 ? <p className="setting-hint">No hay presupuestos locales disponibles. Los presupuestos remotos no se muestran.</p> : null}
       {error ? <p role="alert" className="form-alert error">{error}</p> : null}
-      {switching ? <p className="setting-hint" role="status">Esperando a que Actual confirme el cambio…</p> : null}
+      {switching ? <p className="setting-hint" role="status">Activando presupuesto…</p> : null}
     </article>
   );
 }
@@ -389,7 +389,7 @@ export function SettingsCenter(props: SettingsCenterProps) {
           <div><dt>Divisa del presupuesto</dt><dd>{budgetCurrency}</dd></div>
           <div><dt>Divisa de análisis guardada</dt><dd>{currency}</dd></div>
         </dl>
-        <p className="setting-hint">El libro y sus movimientos permanecen en Actual. Las preferencias de Personal Budget no crean una copia del libro.</p>
+        <p className="setting-hint">Las preferencias se guardan por separado de los movimientos del presupuesto.</p>
         <div className="settings-link-row">
           <a className="button secondary" href="/movements">Abrir Movimientos</a>
           <a className="button secondary" href="/reports">Abrir informes</a>

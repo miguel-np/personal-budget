@@ -1,6 +1,6 @@
 # Exportación local de informes y movimientos
 
-Personal Budget genera los archivos en el navegador local. Las exportaciones no modifican Actual Budget ni el estado de Personal Budget y no envían el contenido a conversores remotos.
+Personal Budget genera los archivos en el navegador con los datos consultados. Las exportaciones permanecen en el equipo.
 
 ## Informes
 
@@ -34,7 +34,7 @@ Los filtros, periodos, ámbito de cuentas, divisa y fecha de generación se mues
 
 La sección **Patrimonio y justificantes → Exportar estado local** genera un JSON humano versionado bajo el formato personal-budget-portable-export. El manifiesto identifica la versión de cada conjunto, procedencia, recuentos, divisa/ámbito y limitaciones.
 
-Los conjuntos se eligen expresamente: planificación, preferencias, decisiones/alertas, revisiones periódicas, patrimonio externo, justificantes y meses concretos de presupuestos de Actual cuando el adaptador lo permite. La metadata documental se incluye por defecto al seleccionar justificantes; los binarios requieren una casilla explícita y un máximo conjunto de 20 MiB.
+Los conjuntos se eligen expresamente: planificación, preferencias, decisiones/alertas, revisiones periódicas, patrimonio externo, justificantes y meses concretos del presupuesto cuando esos datos están disponibles. La metadata documental se incluye por defecto al seleccionar justificantes; los binarios requieren una casilla explícita y un máximo conjunto de 20 MiB.
 
 No se vuelve a exportar aquí el ledger de movimientos ni los informes que ya tienen CSV/JSON/XLSX propios. No se incluyen credenciales, claves, variables de entorno, logs ni rutas privadas. JSON no se trata como fórmula de hoja de cálculo; los exportadores CSV existentes siguen aplicando protección frente a inyección de fórmulas.
 

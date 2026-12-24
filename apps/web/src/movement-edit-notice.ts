@@ -20,6 +20,6 @@ export function movementEditSuccessNotice(editing: {
   return editing.transfer_id
     ? 'Transferencia actualizada y verificada. ' + transferNotice
     : editing.is_split_child
-      ? 'Parte del desglose actualizada; el conjunto completo se ha conservado y verificado en Actual Budget.'
-      : 'Cambios validados y verificados en Actual Budget.';
+      ? 'Parte del desglose actualizada; se ha verificado el desglose completo.'
+      : 'Cambios guardados y verificados.';
 }

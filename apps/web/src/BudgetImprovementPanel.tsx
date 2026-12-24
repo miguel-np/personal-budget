@@ -164,7 +164,7 @@ export function BudgetImprovementPanel({ currency }: { currency: string }) {
       });
       const payload = await response.json() as ApiPayload<Scenario>;
       if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? 'No se pudo guardar el escenario.');
-      setNotice('Escenario guardado como metadatos locales. Actual Budget y los movimientos no se han modificado.');
+      setNotice('Se ha guardado el escenario. El presupuesto y los movimientos conservan sus importes.');
       await load();
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo guardar el escenario.'); }
     finally { setBusy(false); }
@@ -180,7 +180,7 @@ export function BudgetImprovementPanel({ currency }: { currency: string }) {
       });
       const payload = await response.json() as ApiPayload<unknown>;
       if (!response.ok) throw new Error(payload.error?.message ?? 'No se pudo guardar la decisión.');
-      setNotice('Decisión registrada localmente; no aplica cambios en Actual Budget.');
+      setNotice('Decisión guardada en el historial de esta propuesta. El presupuesto sigue igual.');
       await load();
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'No se pudo guardar la decisión.'); }
     finally { setBusy(false); }

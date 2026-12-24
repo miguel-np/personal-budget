@@ -151,7 +151,7 @@ export function simulateBudgetImprovement(
       'Cada reducción se aplica al promedio mensual observado de la categoría durante el periodo completo.',
       'Las combinaciones incluyen como máximo una propuesta por categoría para evitar doble contabilización.',
       'No se supone que una categoría esencial o protegida pueda reducirse; requiere clasificación explícita del usuario.',
-      'El escenario no modifica Actual Budget, presupuestos, movimientos, objetivos ni compromisos.',
+      'El escenario es una simulación. El presupuesto, los movimientos, los objetivos y los compromisos conservan sus valores.',
     ],
     warnings: baseline.unconvertedTransactionCount > 0 ? ['Hay movimientos sin conversión válida; los importes consolidados son parciales.'] : [],
   };

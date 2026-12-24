@@ -198,7 +198,7 @@ export function AssistantBudgetTask() {
     try {
       const data = await budgetQuery<Diagnosis>('?periodMonths=' + periodMonths, { signal: controller.signal, headers: { Accept: 'application/json' } });
       if (!controller.signal.aborted) setDiagnosis(data);
-    } catch { if (!controller.signal.aborted) setError('Comprueba la conexión con Actual Budget y vuelve a cargar el diagnóstico.'); }
+    } catch { if (!controller.signal.aborted) setError('Comprueba que el servicio de presupuesto esté iniciado y vuelve a cargar el diagnóstico.'); }
     finally { if (!controller.signal.aborted) setBusy(null); }
   }
 
@@ -263,7 +263,7 @@ function BudgetOptions({ diagnosis, proposals, selectedId, selected, busy, perce
         ? <EmptyState title="Faltan conversiones" body="El historial tiene movimientos sin convertir. Si conoces la divisa de la cuenta o el tipo de cambio que falta, revísalos en Configuración."
           action={<a className="button secondary" href="/settings#settings-currency">Revisar divisas y conversiones</a>} />
         : baseline.transactionCount === 0
-          ? <EmptyState title="No hay movimientos en el periodo" body="Comprueba las cuentas incluidas y que haya historial en Actual Budget." />
+          ? <EmptyState title="No hay movimientos en el periodo" body="Comprueba las cuentas incluidas y si tienen movimientos en el periodo." />
           : proposals.length === 0
             ? <EmptyState title="Sin ajustes respaldados por el historial" body="No se propone ningún recorte. En Planificación puedes revisar cómo están clasificadas las categorías." />
             : <>

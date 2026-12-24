@@ -1,12 +1,14 @@
 # Personal Budget
 
-**Personal Budget** es una aplicación web local para entender, organizar y planificar tus finanzas personales. Utiliza [Actual Budget](https://actualbudget.org/) como fuente de verdad para cuentas, movimientos y presupuestos, y añade informes, planificación, inteligencia financiera y patrimonio.
+<img src="apps/web/public/personal-budget.svg" alt="" width="56" height="56" />
+
+**Personal Budget** es una aplicación web local para entender, organizar y planificar tus finanzas personales. Reúne tus cuentas, movimientos, presupuestos y objetivos, con informes para revisar cómo cambia tu situación financiera.
 
 No necesitas saber programar para utilizarla. Sí necesitas seguir la instalación inicial y mantener una copia de seguridad. La aplicación está pensada para ejecutarse en tu propio equipo, no como un servicio web público.
 
 ## Visión de producto
 
-Personal Budget evoluciona hacia un acompañante financiero que explica qué ocurre con tu dinero, qué merece atención y qué puedes revisar a continuación. La experiencia debe dejar claro qué datos utiliza, qué falta y qué parte de un resultado es observada, estimada o proyectada. Actual Budget sigue siendo la fuente de verdad y las funciones esenciales no dependen de IA.
+Personal Budget evoluciona hacia un acompañante financiero que explica qué ocurre con tu dinero, qué merece atención y qué puedes revisar a continuación. La experiencia debe dejar claro qué datos utiliza, qué falta y qué parte de un resultado es observada, estimada o proyectada. Las funciones financieras esenciales están disponibles sin IA.
 
 La [especificación de experiencia de producto](docs/product-experience.md) describe esta dirección y distingue las capacidades actuales de las propuestas que todavía requieren desarrollo.
 
@@ -45,21 +47,20 @@ El entorno objetivo documentado es Windows + WSL2 (Ubuntu recomendado), Docker/C
 |---|---:|
 | Node.js | 26.15.1 |
 | npm | 12.2.3 |
-| Actual Budget server / API | 26.12.0 como versión objetivo; una instalación nueva parte de la imagen oficial 26.10.0 fijada por digest |
 
-Las versiones exactas y sus razones están en la [baseline de versiones](docs/version-baseline.md). No actualices Actual cambiando directamente el tag de Docker: utiliza el procedimiento de [actualización segura](docs/safe-updates.md).
+Consulta la [guía de instalación](docs/installation.md) y el [procedimiento de actualización segura](docs/safe-updates.md) para preparar y mantener el entorno local. Las versiones de los componentes se detallan en la [baseline de versiones](docs/version-baseline.md).
 
 ## Uso diario
 
 Después de completar la instalación inicial, desde WSL y la carpeta del repositorio:
 
 ```bash
-docker compose up -d actual
+docker compose up -d
 npm run doctor
 npm run start:local
 ```
 
-Abre **http://127.0.0.1:4173** en el navegador. El comando inicia la API y sirve el frontend compilado. Para detener Personal Budget, pulsa `Ctrl+C` en esa terminal. Actual puede permanecer en ejecución.
+Abre **http://127.0.0.1:4173** en el navegador. El último comando inicia la aplicación. Para detener Personal Budget, pulsa `Ctrl+C` en esa terminal.
 
 La primera instalación y la configuración del presupuesto se explican en [Instalación](docs/installation.md). No vuelvas a ejecutar `npm ci` en cada arranque: solo es necesario al instalar o cambiar dependencias.
 
@@ -67,7 +68,6 @@ La primera instalación y la configuración del presupuesto se explican en [Inst
 
 La aplicación está diseñada para uso local:
 
-- Actual Budget mantiene las cuentas, categorías, movimientos y presupuestos.
 - La API y la interfaz se enlazan a loopback; no están pensadas para exponerse a Internet o a la red local.
 - Por defecto los datos financieros permanecen en local. Ollama puede explicar los resultados sin sacarlos del equipo.
 - El chat general externo admite contenido público o sintético. Para compartir tus propios datos, elige proveedor y modelo y abre **Compartir mis datos**. Revisa el contenido final y autoriza cada envío. Consulta [privacidad](docs/privacy.md) y [configuración de proveedores](docs/local-ai.md).
@@ -77,7 +77,7 @@ La aplicación está diseñada para uso local:
 
 Lee [Privacidad](docs/privacy.md), [Seguridad](SECURITY.md) y [Búsqueda web](docs/web-search.md) antes de activar integraciones externas. No introduzcas credenciales bancarias ni compartas extractos, backups o archivos `.env` para pedir ayuda.
 
-En **Configuración** puedes cambiar el presupuesto local, editar la interfaz y la divisa o consultar el estado de los servicios. Las preferencias de interfaz y divisa se aplican al guardar. Restablecerlas no modifica Actual; para recuperar datos utiliza la [guía de copias de seguridad](docs/backup-restore.md).
+En **Configuración** puedes cambiar el presupuesto local, editar la interfaz y la divisa o consultar el estado de los servicios. Las preferencias de interfaz y divisa se aplican al guardar. Puedes recuperar datos con la [guía de copias de seguridad](docs/backup-restore.md).
 
 ## Documentación por perfil
 
@@ -93,19 +93,7 @@ En **Configuración** puedes cambiar el presupuesto local, editar la interfaz y 
 
 ## Arquitectura, calidad y estado
 
-**Actual Budget** es la fuente de verdad financiera. El monorepo separa responsabilidades en siete workspaces:
-
-| Workspace | Responsabilidad |
-|---|---|
-| `packages/app-config` | Validación de configuración compartida entre la API y la web. |
-| `packages/finance-core` | Contratos de dominio y cálculos financieros deterministas, sin depender de proveedores ni transporte. |
-| `packages/statement-import` | Lectura y normalización de extractos CSV y OFX compartida entre web y API. |
-| `services/actual-adapter` | Encapsula el SDK oficial de Actual y adapta sus datos y errores. |
-| `services/api` | API local Fastify; coordina dominio, adaptadores y persistencia propia. |
-| `apps/web` | Interfaz React/Vite; consume la API local. |
-| `services/mcp` | Servidor MCP opcional por stdio, con herramientas de consulta/simulación y permisos explícitos. |
-
-Los datos propios de Personal Budget se guardan en almacenes locales separados y se incluyen en el backup unificado cuando están inventariados.
+La aplicación separa la interfaz, el servicio local y los cálculos financieros. Las preferencias, la planificación y los documentos se guardan localmente y los almacenes inventariados se incluyen en la copia de seguridad.
 
 Consulta [Arquitectura](docs/architecture.md), [estado de implementación](docs/implementation-status.md) y [roadmap](docs/roadmap.md). El estado de issues y PR se consulta siempre en GitHub; no se deduce de un snapshot documental.
 
@@ -118,17 +106,9 @@ Consulta [Arquitectura](docs/architecture.md), [estado de implementación](docs/
 | `npm run start:local` | Compila e inicia la aplicación para uso diario. |
 | `npm run dev:api` | Inicia la API en modo desarrollo de forma independiente. |
 | `npm run dev:web` | Inicia Vite en modo desarrollo de forma independiente. |
-| `npm run backup:actual` | Crea un backup cifrado unificado; requiere detener Personal Budget. |
-| `npm run update:actual` | Ejecuta el procedimiento de actualización segura de Actual. |
 | `npm run mcp:serve` | Inicia el servidor MCP por stdio (opcional); requiere la API local en marcha. |
 
-Para el modo de desarrollo, inicia `npm run dev`. Si necesitas probar la integración financiera desde una instalación nueva, sigue primero los pasos 2 y 3 de la [guía de instalación](docs/installation.md). Si ya tienes Actual configurado puedes iniciarlo por separado:
-
-```bash
-docker compose up -d actual
-```
-
-Los comandos de backup, restauración y actualización tienen efectos sobre datos persistentes: consulta sus guías antes de ejecutarlos.
+Los procedimientos con datos persistentes se detallan en las guías de [copias de seguridad](docs/backup-restore.md) y [actualización segura](docs/safe-updates.md).
 
 ## Licencia
 

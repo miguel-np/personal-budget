@@ -533,7 +533,7 @@ export function DebtPlannerPanel({ currency }: { currency: string }) {
         <div>
           <p className="eyebrow">SIMULACIÓN FINANCIERA · LOCAL</p>
           <h3 id="debt-planner-heading" ref={heading} tabIndex={-1}>Planificador de deudas</h3>
-          <p className="section-context">Registra manualmente tus obligaciones y compara estrategias sin conectar prestamistas, ejecutar pagos ni modificar Actual Budget.</p>
+          <p className="section-context">Registra manualmente tus obligaciones y compara estrategias a partir de tus datos. Los resultados son simulaciones.</p>
         </div>
       </div>
       {error ? <p className="form-alert error" role="alert">{error}</p> : null}

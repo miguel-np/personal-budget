@@ -215,7 +215,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
         if (controller.signal.aborted) return;
         if (error instanceof ApiError && (error.code === 'NOT_CONFIGURED' || error.code === 'CLOSED')) {
           setConnection('unconfigured');
-          setBootError('Selecciona un presupuesto local de Actual y comprueba que el servidor está iniciado.');
+          setBootError('Comprueba que el servicio de presupuesto esté iniciado y selecciona un presupuesto local.');
         } else {
           setConnection('error');
           setBootError(error instanceof Error ? error.message : 'No se han podido cargar los datos locales.');
@@ -427,7 +427,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
 
         {route === '/movements' && movementNotice ? <p className="form-alert success movement-operation-notice" role="status">{movementNotice}</p> : null}
         {connection === 'checking' ? <LoadingState /> : null}
-        {connection === 'unconfigured' ? <ErrorNotice title="Actual Budget aún no está conectado" message={bootError || 'Configura la conexión local con Actual Budget para consultar tus datos.'} /> : null}
+        {connection === 'unconfigured' ? <ErrorNotice title="No hay un presupuesto conectado" message={bootError || 'Activa un presupuesto local para consultar tus datos.'} /> : null}
         {connection === 'error' ? <ErrorNotice title="No se puede cargar la aplicación" message={bootError || 'Comprueba que el servicio local está en marcha y vuelve a intentarlo.'} onRetry={retryBoot} /> : null}
 
         {connection === 'connected' && bootLoaded ? (

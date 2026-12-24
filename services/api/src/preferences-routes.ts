@@ -87,7 +87,7 @@ export async function registerPreferencesRoutes(
         if (!account) return reply.code(400).send({ error: { code: 'INVALID_ACCOUNT_CURRENCY', message: 'La divisa solo se puede asignar a una cuenta abierta del presupuesto configurado.' } });
         const sourceCurrency = normalizeCurrencyCode(account.currencyCode);
         if (sourceCurrency && sourceCurrency !== currencyCode) {
-          return reply.code(400).send({ error: { code: 'NATIVE_CURRENCY_IS_AUTHORITATIVE', message: 'Actual Budget proporciona la divisa nativa de esta cuenta y tiene prioridad sobre la preferencia local.' } });
+          return reply.code(400).send({ error: { code: 'NATIVE_CURRENCY_IS_AUTHORITATIVE', message: 'La divisa registrada en la cuenta tiene prioridad sobre la preferencia de análisis.' } });
         }
       }
       await writeCurrencyPreferences(config.actualDataDir, preferences);

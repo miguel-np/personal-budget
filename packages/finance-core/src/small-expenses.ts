@@ -332,7 +332,7 @@ export function analyzeSmallExpenses(
     groups: output.slice(0, maximumGroups), excluded: inputs.excluded,
     limitations: [
       'El gasto observado y los candidatos estadísticos se presentan por separado; la anualización es una estimación condicional, no un gasto realizado ni una predicción.',
-      'El contrato de Actual utilizado no expone una marca de anulación independiente; no se infieren anulaciones que la fuente no identifica.',
+      'Los datos disponibles no incluyen una marca de anulación independiente. El cálculo solo utiliza los movimientos registrados.',
       'Los abonos positivos del mismo beneficiario, cuenta, categoría y divisa pueden corresponder a compras anteriores al periodo y requieren revisión.',
       'Las divisas desconocidas quedan fuera del análisis y las distintas divisas nunca se suman entre sí.',
     ],

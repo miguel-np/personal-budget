@@ -4,10 +4,9 @@ Esta guía explica cómo orientarte en Personal Budget y cómo interpretar sus r
 
 ## Antes de utilizarla
 
-- Actual Budget debe estar iniciado y el presupuesto debe estar configurado.
+- Inicia el entorno local y prepara el presupuesto siguiendo la [guía de instalación](installation.md).
 - En la primera ejecución, abre **Ver mi resumen** con las preferencias actuales o elige **Personalizar análisis** para cambiarlas.
 - Comprueba que el ámbito de cuentas y la divisa son los correctos.
-- Recuerda que Actual es la fuente de verdad de cuentas, movimientos, categorías y presupuestos.
 - No confundas una estimación con un saldo bancario disponible.
 
 ## Recorrido recomendado
@@ -16,9 +15,9 @@ Para recorrer los menús, abrir los detalles y salir de un diálogo, consulta la
 
 ### Configuración guiada
 
-Si no hay un presupuesto activo, selecciona uno de los que Actual ofrece localmente y pulsa **Activar presupuesto**. Si no aparece ninguno, abre o sincroniza tu presupuesto en Actual Budget y vuelve a consultarlo.
+Si no hay un presupuesto activo, selecciona uno de los disponibles y pulsa **Activar presupuesto**. Si la lista está vacía, prepara el presupuesto según la [guía de instalación](installation.md) y pulsa **Actualizar lista**.
 
-Comprueba el nombre del presupuesto activo. Si eliges **Personalizar análisis**, selecciona las cuentas que quieras incluir y la divisa del resumen. La ventana histórica modifica el periodo inicial de los informes; no descarga datos ni cambia el presupuesto en Actual.
+Comprueba el nombre del presupuesto activo. Si eliges **Personalizar análisis**, selecciona las cuentas que quieras incluir y la divisa del resumen. La ventana histórica define el periodo inicial de los informes.
 
 El historial incluye el mes en curso. El primer Resumen usa las mismas fechas que la consulta de cobertura del último paso. Allí, comprueba las cuentas incluidas, el número de movimientos y la fecha del último. **Ver detalle de los datos** muestra el resto. Si hay movimientos sin conversión, no se incluyen en los importes del resumen. Las fechas encontradas no garantizan que el historial esté completo. La aplicación no conserva un registro global de extractos/importaciones.
 
@@ -52,7 +51,7 @@ Usa **Buscar** para localizar un movimiento. Abre **Más filtros** para limitar 
 
 **Registrar un gasto de 12,50 €.** En **Resumen → Registrar gasto**, elige una cuenta en euros y una fecha, escribe `-12,50` y un concepto, por ejemplo «Supermercado». Pulsa **Previsualizar** y comprueba la cuenta, la fecha, la divisa y los datos del formulario junto con el resultado. Si algo no cuadra, pulsa **Cancelar**, corrige los datos y vuelve a previsualizar. Nada se registra hasta pulsar **Confirmar y registrar**.
 
-Las operaciones que escriben en Actual requieren una acción explícita. Para importaciones CSV/OFX:
+Para guardar movimientos en el presupuesto, confirma la operación. Para importaciones CSV/OFX:
 1. Exporta el fichero desde la web de tu banco; no entregues credenciales bancarias a Personal Budget.
 2. Abre la importación desde Movimientos y selecciona el fichero local.
 3. Revisa el resultado de la previsualización, los signos de importes, las fechas, las cuentas y los posibles duplicados.
@@ -101,7 +100,7 @@ Un informe exportado no es un backup restaurable.
 
 En **Planificación** puedes revisar posibles pagos recurrentes, sugerencias de categoría y previsiones.
 
-En **Simular ingresos extra**, puedes comparar hasta cinco ideas con tus propios supuestos en euros para un mismo mes típico. Añade las ideas que quieras explorar y estima cada una con los datos que conozcas. Las cifras son estimaciones antes de impuestos. Los campos vacíos no cuentan como cero; si introduces un coste inicial, solo afecta al resultado del primer mes. Las ideas no se guardan y la simulación no cambia Actual, el presupuesto ni el flujo de caja. La estimación distingue el margen por venta y las ventas mínimas para cubrir costes en el primer mes y los posteriores; no estima demanda. Si indicas tus horas de dedicación en un mes típico, verás el resultado de ese mes por hora antes de impuestos. No es un salario ni incluye el coste inicial. «Descargar ideas y supuestos» crea un archivo local sin cifrar con los borradores y notas de todas las ideas; revisa con quién lo compartes.
+En **Simular ingresos extra**, puedes comparar hasta cinco ideas con tus propios supuestos en euros para un mismo mes típico. Añade las ideas que quieras explorar y estima cada una con los datos que conozcas. Las cifras son estimaciones antes de impuestos. Los campos vacíos no cuentan como cero; si introduces un coste inicial, solo afecta al resultado del primer mes. Las ideas se mantienen como borrador durante la simulación. La estimación distingue el margen por venta y las ventas mínimas para cubrir costes en el primer mes y los posteriores; no estima demanda. Si indicas tus horas de dedicación en un mes típico, verás el resultado de ese mes por hora antes de impuestos. No es un salario ni incluye el coste inicial. «Descargar ideas y supuestos» crea un archivo local sin cifrar con los borradores y notas de todas las ideas; revisa con quién lo compartes.
 
 En **Preparar una conversación salarial** puedes ensayar una revisión, una respuesta a una oferta o una objeción de presupuesto. Introduce un hecho que puedas explicar y qué quieres pedir. El guion separa tus hechos y tu objetivo; no consulta fuentes externas ni propone salarios. Si añades una alternativa, escribe solo lo que quieras proponer: se incluye en el guion y en la descarga, no es una nota para tu mínimo privado. Puedes descargar el guion como texto si lo decides. La aplicación no guarda ni envía el borrador.
 
@@ -129,7 +128,7 @@ En **Revisión financiera**, selecciona una revisión semanal o mensual y compru
 
 ### 8. Objetivos y Patrimonio
 
-En **Objetivos**, registra metas de ahorro y compromisos que hayas verificado. Los objetivos y simulaciones no ejecutan pagos ni crean movimientos en Actual. Si falla el cambio de mes, pulsa **Reintentar agenda**; el mes nuevo no muestra datos del anterior. Si falla la carga inicial o el cambio de cuentas, vuelve a consultar la planificación desde el aviso general.
+En **Objetivos**, registra metas de ahorro y compromisos que hayas verificado. Los objetivos y simulaciones no ejecutan pagos ni registran movimientos en el presupuesto. Si falla el cambio de mes, pulsa **Reintentar agenda**; el mes nuevo no muestra datos del anterior. Si falla la carga inicial o el cambio de cuentas, vuelve a consultar la planificación desde el aviso general.
 
 En **Patrimonio y documentos**, registra activos, pasivos, valoraciones y justificantes con fecha y procedencia. Una valoración manual no es un precio de mercado garantizado. Introduce el importe sin separadores de miles, con coma o punto para los decimales que admita la divisa del elemento. El formulario no redondea una cifra con demasiados decimales. Protege los documentos y realiza backups.
 
@@ -189,7 +188,7 @@ Para recuperar los valores iniciales, abre **Restablecer preferencias de la apli
 
 ## Rutina semanal sugerida
 
-1. Importa los movimientos recientes en Actual o mediante el flujo local compatible.
+1. Importa los movimientos recientes desde **Movimientos → Importar un extracto**.
 2. Revisa duplicados y concilia los movimientos con tus registros.
 3. Clasifica las operaciones pendientes.
 4. Comprueba las categorías con mayor desviación presupuestaria.

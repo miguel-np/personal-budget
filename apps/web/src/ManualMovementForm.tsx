@@ -23,7 +23,7 @@ interface ManualMovementFormProps {
 
 function headingFor(kind: ManualKind): string {
   if (kind === 'income') return 'Registrar ingreso';
-  return kind === 'expense' ? 'Registrar gasto' : 'Añadir a Actual Budget';
+  return kind === 'expense' ? 'Registrar gasto' : 'Registrar movimiento';
 }
 function placeholderFor(kind: ManualKind): string {
   if (kind === 'income') return 'Importe positivo, por ejemplo 1500';
@@ -53,7 +53,7 @@ function reviewText(result: ImportResult): string {
 function ManualReviewDetails({ review, saving }: { review: Review | null; saving: boolean }) {
   if (!review || saving) return null;
   return <div>
-    <FormAlert>Previsualización calculada. Actual no se ha modificado.</FormAlert>
+    <FormAlert>Previsualización calculada. Los cambios se guardarán cuando confirmes.</FormAlert>
     <p>{reviewText(review.result)}</p>
     <ul style={{ overflowWrap: 'anywhere' }}>
       <li><strong>Cuenta destino:</strong> {review.accountName}</li>
@@ -187,7 +187,7 @@ export function ManualMovementForm({ open, kind, openAccounts, categories, comma
     setFeedback({ kind: 'review', review });
     try {
       const response = await sendImport('/api/v1/import/commit', review.accountId, [review.record], { expectedBudgetKey: budgetKey });
-      draftMemory.complete(budgetKey, submittedDraft, 'Movimiento confirmado por Actual: ' + response.added + ' añadido(s), ' +
+      draftMemory.complete(budgetKey, submittedDraft, 'Movimiento confirmado: ' + response.added + ' añadido(s), ' +
         response.updated + ' actualizado(s) y ' + response.errors + ' error(es).');
       if (mounted.current) onImported();
     } catch (caught) {
@@ -224,7 +224,7 @@ export function ManualMovementForm({ open, kind, openAccounts, categories, comma
         <label className="field-label">Categoría<select value={categoryId} disabled={saving} onChange={(event) => { setCategoryId(event.currentTarget.value); invalidate(); }}><option value="">Sin categoría</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
         <label className="field-label">Notas (opcional)<input type="text" maxLength={2000} value={notes} disabled={saving} onChange={(event) => { setNotes(event.currentTarget.value); invalidate(); }} /></label>
       </div>
-      <p id={amountHintId} className="tool-hint">Los gastos usan importes negativos y los ingresos positivos{hintSuffix(kind)} Antes de escribir, se muestra una previsualización de conciliación de Actual Budget.</p>
+      <p id={amountHintId} className="tool-hint">Los gastos usan importes negativos y los ingresos positivos{hintSuffix(kind)} Antes de guardar, podrás revisar cómo se registrará el movimiento.</p>
       <ManualReviewDetails review={review} saving={saving} />
       <div className="tool-actions">
         <button ref={previewButton} className="button primary" type="submit"

@@ -17,8 +17,8 @@ export function sanitizedErrorResponse(error: unknown): { statusCode: number; bo
   }
   if (error instanceof BudgetRepositoryError) {
     if (error.code === 'INVALID_INPUT') return { statusCode: 400, body: { error: { code: error.code, message: error.message } } };
-    if (error.code === 'NOT_CONFIGURED') return { statusCode: 503, body: { error: { code: error.code, message: 'The local Actual Budget connection is not configured.' } } };
-    if (error.code === 'CLOSED') return { statusCode: 503, body: { error: { code: error.code, message: 'The local Actual Budget connection is closed.' } } };
+    if (error.code === 'NOT_CONFIGURED') return { statusCode: 503, body: { error: { code: error.code, message: 'La conexión con el presupuesto local aún no está configurada.' } } };
+    if (error.code === 'CLOSED') return { statusCode: 503, body: { error: { code: error.code, message: 'Se ha cerrado la conexión con el presupuesto local.' } } };
   }
   if (error instanceof RangeError || (error instanceof Error && error.name === 'InvalidPeriodError')) {
     return { statusCode: 400, body: { error: { code: 'INVALID_PERIOD', message: error.message } } };

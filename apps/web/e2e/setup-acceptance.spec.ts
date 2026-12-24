@@ -40,7 +40,11 @@ test('initial setup requires selecting one confirmed local budget before loading
 
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Elige tu presupuesto' })).toBeVisible();
-  const budgetSelect = page.getByLabel('Presupuesto de Actual');
+  const logo = page.locator('.setup-wizard .brand-mark');
+  await expect(logo).toBeVisible();
+  await expect(logo).toHaveJSProperty('naturalWidth', 64);
+  await expect(page.locator('link[rel="icon"]')).toHaveAttribute('href', '/personal-budget.svg');
+  const budgetSelect = page.getByLabel('Presupuesto local');
   await expect(budgetSelect).toBeVisible();
   await expect(budgetSelect).toHaveValue('');
   await expect(page.getByRole('button', { name: 'Activar presupuesto' })).toBeDisabled();
@@ -78,6 +82,8 @@ test('opening the first summary preserves existing preferences and can be retrie
   await expect(page.getByRole('alert')).toHaveText('No se pudo guardar la configuración.');
   await start.click();
   await expect(page.getByRole('heading', { name: 'Resumen financiero' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Personal Budget, ir al resumen' }).locator('.brand-mark'))
+    .toHaveJSProperty('naturalWidth', 64);
   expect((await (await request.get(fixtureApi + '/api/v1/preferences/accounts')).json()).data).toMatchObject(scope);
   expect((await (await request.get(fixtureApi + '/api/v1/preferences/currency')).json()).data).toMatchObject(currency);
   expect((await (await request.get(fixtureApi + '/api/v1/preferences/app')).json()).data).toMatchObject({ setupCompleted: true, analysisHistoryMonths: 6 });
@@ -256,7 +262,7 @@ test('guided setup configures scope, analysis currency and history without chang
   await expect(page.getByText('Último movimiento encontrado', { exact: true })).toBeVisible();
   await expect(page.getByText('Movimientos sin conversión: 2.', { exact: true })).toBeVisible();
   await expect(page.getByText('No se incluyen en los importes del resumen.')).toBeVisible();
-  await expect(page.getByText('No podemos saber si faltan movimientos o extractos', { exact: false })).toBeVisible();
+  await expect(page.getByText('Puede haber movimientos o extractos pendientes en este periodo.', { exact: false })).toBeVisible();
   const details = page.locator('.setup-coverage-details');
   const disclosure = details.getByText('Ver detalle de los datos', { exact: true });
   const requestsBeforeDisclosure = setupSummaryQueries.length;
@@ -299,7 +305,7 @@ test('guided setup configures scope, analysis currency and history without chang
   await page.getByRole('link', { name: 'Configuración' }).click();
   await page.getByRole('link', { name: 'Revisar configuración inicial' }).click();
   await expect(page.getByRole('heading', { name: 'Preferencias actuales' })).toBeVisible();
-  await page.getByText('Información técnica de Actual Budget').click();
+  await page.getByText('Datos del presupuesto').click();
   await expect(page.getByText('Versión del servidor')).toBeVisible();
   await page.getByRole('button', { name: 'Volver a Configuración' }).click();
   await expect(page.getByRole('heading', { name: 'Centro de configuración' })).toBeVisible();
@@ -424,7 +430,7 @@ test('official not configured status still shows navigation and how to connect f
     if (path.startsWith('/api/') && entry.method() !== 'GET') writes.push(path);
   });
   await page.goto('/');
-  await expect(page.getByRole('alert')).toContainText('Actual Budget aún no está conectado');
+  await expect(page.getByRole('alert')).toContainText('No hay un presupuesto conectado');
   await expect(page.getByRole('link', { name: 'Movimientos', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Configuración inicial', exact: true })).toHaveCount(0);
   expect(readiness).toBe(2);

@@ -10,7 +10,7 @@ Este documento define el resultado de producto que deben desarrollar las siguien
 
 **Personal Budget ayuda a entender qué está pasando con el dinero, detectar qué merece atención y tomar decisiones informadas a partir de datos verificables.**
 
-No debe ser una segunda aplicación de contabilidad ni una colección de gráficos. Su valor diferencial es traducir la información financiera ya registrada en Actual Budget en explicaciones comprensibles, señales revisables y siguientes pasos seguros.
+La aplicación convierte los movimientos y presupuestos registrados en explicaciones comprensibles, señales que puedes revisar y acciones que puedes valorar con tus propios datos.
 
 La experiencia debe permitir que una persona sin conocimientos financieros responda, sin aprender primero el vocabulario de la aplicación:
 

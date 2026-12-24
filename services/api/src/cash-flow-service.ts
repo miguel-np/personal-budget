@@ -100,7 +100,7 @@ function buildFutureLedger(converted: ConvertedTransactions, asOfDate: string): 
     date: entry.date,
     amountMinor: entry.amountMinor,
     source: 'actual_transaction',
-    label: entry.payeeLabel ?? 'Movimiento registrado en Actual',
+    label: entry.payeeLabel ?? 'Movimiento registrado',
     clearedStatus: entry.cleared === true ? 'cleared' : entry.cleared === false ? 'pending' : 'unknown',
     isTransfer: entry.isTransfer,
   }));
@@ -357,7 +357,7 @@ export async function createCashFlowProjection(
     possibleDuplicateCommitments: commitments.possibleDuplicateCommitments,
     projection: { ...projection, warnings },
     notes: [
-      'Saldo estimado a partir del campo balance_current de Actual; no equivale a saldo bancario disponible, saldo liquidado ni efectivo garantizado.',
+      'Saldo estimado a partir del saldo registrado. El saldo disponible del banco puede ser distinto.',
       'Las transferencias se incluyen con su signo para proyectar el ámbito seleccionado; las dos patas se compensan si ambas cuentas están dentro del ámbito.',
       'Los candidatos recurrentes se detectan sobre hasta 800 días de historial nativo, separados por cuenta, categoría y divisa; se convierten individualmente a la divisa de análisis solo para proyectar y únicamente si hay una tasa válida.',
       'Los compromisos en otra divisa se convierten con la tasa local conocida a la fecha de corte; cuando falta tasa, se excluyen y se advierten, sin tratarlos como cero.',
@@ -412,7 +412,7 @@ function buildCashFlowWarnings(
     ...futureWarnings,
     ...(unknownAccounts.length > 0 ? ['Saldo no disponible o sin conversión para: ' + unknownAccounts.map((account) => account.name).join(', ') + '.'] : []),
     ...(accountCount === 0 ? ['El ámbito no contiene cuentas; selecciona cuentas antes de estimar saldo.'] : []),
-    ...(commitments.duplicateCommitmentIds.length > 0 ? [commitments.duplicateCommitmentIds.length + ' compromiso(s) manual(es) se han omitido porque coinciden exactamente con un movimiento futuro de Actual.'] : []),
+    ...(commitments.duplicateCommitmentIds.length > 0 ? [commitments.duplicateCommitmentIds.length + ' compromiso(s) manual(es) se han omitido porque coinciden exactamente con un movimiento futuro registrado.'] : []),
     ...(commitments.possibleDuplicateCommitments.length > 0 ? ['Posibles duplicados no confirmados; se han conservado ambos elementos: ' + commitments.possibleDuplicateCommitments.join(', ') + '. Revisa la agenda antes de interpretar el saldo.'] : []),
     ...(commitments.unconvertedCommitmentTitles.length > 0 ? [commitments.unconvertedCommitmentTitles.length + ' compromiso(s) activos no se han convertido a la divisa de análisis por falta de tasa local fechada: ' + commitments.unconvertedCommitmentTitles.join(', ') + '.'] : []),
     ...historyWarnings,

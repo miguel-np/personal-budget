@@ -101,13 +101,13 @@ test('partial Actual import result is retained and a second commit needs preview
     status: 409,
     contentType: 'application/json',
     body: JSON.stringify({
-      error: { code: 'IMPORT_RECONCILIATION_FAILED', message: 'Actual informó de un error parcial sintético.' },
+      error: { code: 'IMPORT_RECONCILIATION_FAILED', message: 'La importación sintética quedó incompleta.' },
       result: { added: 1, updated: 0, errors: 1, dryRun: false },
     }),
   }));
   await page.getByRole('button', { name: 'Confirmar importación (1)' }).click();
-  await expect(page.getByText(/Actual devolvió un resultado parcial/)).toBeVisible();
-  await expect(page.getByText(/Último resultado parcial de Actual: 1 añadidos, 0 actualizados y 1 errores/)).toBeVisible();
+  await expect(page.getByText(/La importación quedó incompleta. Revisa los movimientos del presupuesto/)).toBeVisible();
+  await expect(page.getByText(/Último resultado parcial: 1 añadidos, 0 actualizados y 1 errores/)).toBeVisible();
   await expect(page.getByRole('button', { name: /Confirmar importación/ })).toHaveCount(0);
 
   const stateBeforeReconciliation = await (await request.get(fixtureApi + '/__test__/state')).json();
@@ -116,7 +116,7 @@ test('partial Actual import result is retained and a second commit needs preview
   await expect(page.getByRole('cell', { name: 'Movimiento de prueba sintético' })).toBeVisible();
   const confirm = page.getByRole('button', { name: 'Confirmar importación (1)' });
   await expect(confirm).toBeDisabled();
-  await page.getByRole('checkbox', { name: /He revisado manualmente el resultado en Actual/ }).check();
+  await page.getByRole('checkbox', { name: /He revisado los movimientos del presupuesto/ }).check();
   await expect(confirm).toBeEnabled();
 
   const stateAfterReconciliation = await (await request.get(fixtureApi + '/__test__/state')).json();
@@ -125,8 +125,8 @@ test('partial Actual import result is retained and a second commit needs preview
   await page.getByRole('button', { name: 'Cancelar', exact: true }).press('Enter');
   const preview = page.getByRole('button', { name: 'Volver a previsualizar para conciliar' });
   await expect(preview).toBeFocused();
-  await expect(page.getByText(/Último resultado parcial de Actual: 1 añadidos, 0 actualizados y 1 errores/)).toBeVisible();
-  await expect(page.getByRole('checkbox', { name: /He revisado manualmente el resultado en Actual/ })).toHaveCount(0);
+  await expect(page.getByText(/Último resultado parcial: 1 añadidos, 0 actualizados y 1 errores/)).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: /He revisado los movimientos del presupuesto/ })).toHaveCount(0);
   await expect(confirm).toHaveCount(0);
   const stateAfterCancel = await (await request.get(fixtureApi + '/__test__/state')).json();
   expect(stateAfterCancel.importPreviewCount).toBe(2);
@@ -134,7 +134,7 @@ test('partial Actual import result is retained and a second commit needs preview
 
   await preview.press('Enter');
   await expect(confirm).toBeDisabled();
-  await expect(page.getByRole('checkbox', { name: /He revisado manualmente el resultado en Actual/ })).not.toBeChecked();
+  await expect(page.getByRole('checkbox', { name: /He revisado los movimientos del presupuesto/ })).not.toBeChecked();
 });
 
 test('lost commit response is treated as unknown and blocks blind resubmission', async ({ page, request }) => {
@@ -148,8 +148,8 @@ test('lost commit response is treated as unknown and blocks blind resubmission',
     await route.abort('failed');
   });
   await page.getByRole('button', { name: 'Confirmar importación (1)' }).click();
-  await expect(page.getByText(/No se pudo verificar el resultado de la confirmación/)).toBeVisible();
-  await expect(page.getByText(/La escritura pudo haberse aplicado en Actual/)).toBeVisible();
+  await expect(page.getByText(/No se pudo verificar la importación/)).toBeVisible();
+  await expect(page.getByText(/Los cambios pueden haberse guardado/)).toBeVisible();
   await expect(page.getByRole('button', { name: /Confirmar importación/ })).toHaveCount(0);
 
   const stateAfterLostResponse = await (await request.get(fixtureApi + '/__test__/state')).json();
@@ -159,7 +159,7 @@ test('lost commit response is treated as unknown and blocks blind resubmission',
   await expect(page.getByRole('cell', { name: 'Movimiento de prueba sintético' })).toBeVisible();
   const confirm = page.getByRole('button', { name: 'Confirmar importación (1)' });
   await expect(confirm).toBeDisabled();
-  await page.getByRole('checkbox', { name: /He revisado manualmente el resultado en Actual/ }).check();
+  await page.getByRole('checkbox', { name: /He revisado los movimientos del presupuesto/ }).check();
   await expect(confirm).toBeEnabled();
 
   const stateAfterReadOnlyPreview = await (await request.get(fixtureApi + '/__test__/state')).json();

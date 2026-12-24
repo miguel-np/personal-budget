@@ -95,7 +95,6 @@ test('runtime, dependency and critical documentation versions stay synchronized'
     readme: [
       '| Node.js | 26.14.0 |',
       '| npm | 12.2.3 |',
-      '| Actual Budget server / API | 26.12.0 como versión objetivo; Compose conserva 26.10.0 como origen |',
     ].join('\n'),
     contributing: 'Node.js 26.14.0 y npm 12.2.3',
     installation: 'Node.js 26.14.0 y npm 12.2.3; API 26.12.0; Compose 26.10.0',

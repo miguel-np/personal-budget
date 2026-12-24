@@ -140,7 +140,7 @@ export function BudgetAlertsPanel({ month, currency, onCategoryLink, onWritePend
     <article className="panel planning-panel">
       <div className="panel-heading"><div><h3>Alertas presupuestarias locales</h3></div><span className="date-badge">{month}</span></div>
       <p className="section-footnote">Los avisos aparecen aquí al consultar el mes. No modifican asignaciones ni envían notificaciones externas.</p>
-      <details className="budget-alert-help"><summary>¿Cómo se guarda una regla?</summary><p>Elige una categoría, la medida y el umbral. Para importes, usa como máximo dos decimales. Si quieres un umbral restante de cero, escribe 0. Añade la regla y después pulsa «Guardar reglas» para aplicarla. Las reglas se guardan en esta aplicación, no en Actual Budget.</p></details>
+      <details className="budget-alert-help"><summary>¿Cómo se guarda una regla?</summary><p>Elige una categoría, la medida y el umbral. Para importes, usa como máximo dos decimales. Si quieres un umbral restante de cero, escribe 0. Añade la regla y después pulsa «Guardar reglas» para aplicarla. Las reglas se guardan como preferencias locales y se aplican al consultar el presupuesto.</p></details>
       {busy && !data ? <p role="status">Consultando los avisos del mes…</p> : null}
       {data ? <p className="section-footnote">Última evaluación: {new Date(data.evaluatedAt).toLocaleString('es-ES')} · periodo {data.month} · divisa {data.currency}.</p> : null}
       {data ? (

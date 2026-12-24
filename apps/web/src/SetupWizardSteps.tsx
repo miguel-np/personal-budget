@@ -33,16 +33,16 @@ export function SetupOverview({
       </dl>
       {includedCount === 0 ? <p className="setup-intro">{accounts.some((account) => !account.closed)
         ? 'Personaliza el análisis para incluir al menos una cuenta.'
-        : 'Cuando añadas una cuenta en Actual Budget, podrás consultar aquí sus movimientos.'}</p> : null}
+        : 'Cuando añadas una cuenta al presupuesto local, podrás consultar aquí sus movimientos.'}</p> : null}
       {appPreferences.setupCompleted ? (
         <details className="setup-details">
-          <summary>Información técnica de Actual Budget</summary>
+          <summary>Datos del presupuesto</summary>
           <dl className="setup-preferences">
-            <div><dt>Divisa informada por Actual</dt><dd>{metadata.actualDefaultCurrencyCode ?? 'Desconocida'}</dd></div>
+            <div><dt>Divisa registrada en el presupuesto</dt><dd>{metadata.actualDefaultCurrencyCode ?? 'Desconocida'}</dd></div>
             <div><dt>Versión del servidor</dt><dd>{metadata.serverVersion ?? 'No disponible'}</dd></div>
             <div><dt>Última sincronización local</dt><dd>{syncTime}</dd></div>
           </dl>
-          <p className="setting-hint">La sincronización indicada corresponde a la copia local de Actual con su servidor. La descarga de movimientos bancarios se gestiona en Actual Budget.</p>
+          <p className="setting-hint">La fecha indica la última sincronización del presupuesto con el servicio local. Los nuevos extractos se pueden cargar desde Movimientos.</p>
         </details>
       ) : null}
     </article>
@@ -107,7 +107,7 @@ export function CurrencySetupStep({
       <p className="setting-hint">Los importes se expresarán en la moneda elegida cuando exista un tipo de cambio disponible. Cada cuenta conserva su moneda original.</p>
       <details className="setup-details">
         <summary>Cómo se convierten los importes</summary>
-        <p className="setting-hint">Divisa predeterminada informada por Actual: {metadata.actualDefaultCurrencyCode ?? 'desconocida'}. Las monedas sin identificar y las conversiones sin tipo de cambio se indican en el resumen. Los importes originales se conservan.</p>
+        <p className="setting-hint">Divisa predeterminada del presupuesto: {metadata.actualDefaultCurrencyCode ?? 'desconocida'}. Las monedas sin identificar y las conversiones sin tipo de cambio se indican en el resumen. Los importes originales se conservan.</p>
       </details>
     </article>
   );
@@ -142,7 +142,7 @@ function SetupCoveragePreview({ coverage }: { readonly coverage: SetupCoverage }
       {unconverted > 0 ? <p className="setup-note">
         <strong>Movimientos sin conversión: {unconverted}.</strong> No se incluyen en los importes del resumen.
       </p> : null}
-      <p className="setup-note">Estos datos son los que devuelve Actual Budget. No podemos saber si faltan movimientos o extractos en este periodo.</p>
+      <p className="setup-note">La cobertura se calcula con los movimientos disponibles. Puede haber movimientos o extractos pendientes en este periodo.</p>
       <details className="setup-details setup-coverage-details">
         <summary>Ver detalle de los datos</summary>
         <div className="settings-metrics">

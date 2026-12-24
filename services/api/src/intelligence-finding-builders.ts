@@ -339,13 +339,13 @@ function buildBudgetFinding(
       percentUsed: metrics.percentUsed,
     },
     evidence: [
-      { label: 'Presupuesto asignado', value: metrics.budgetedMinor, source: 'Actual Budget getBudgetMonth', rule: 'Asignación positiva conocida para el mes.' },
-      { label: 'Gasto registrado', value: metrics.spentMinor, source: 'Actual Budget getBudgetMonth', rule: 'Valor absoluto del gasto acumulado informado por Actual.' },
+      { label: 'Presupuesto asignado', value: metrics.budgetedMinor, source: 'Presupuesto mensual', rule: 'Asignación positiva conocida para el mes.' },
+      { label: 'Gasto registrado', value: metrics.spentMinor, source: 'Presupuesto mensual', rule: 'Valor absoluto del gasto acumulado en el presupuesto.' },
       { label: 'Exceso', value: metrics.overByMinor, source: 'finance-core', rule: 'Gasto registrado menos asignación.' },
       { label: 'Porcentaje utilizado', value: Number(metrics.percentUsed.toFixed(2)), source: 'finance-core', rule: 'Gasto registrado dividido por asignación por 100.' },
     ],
     limitations: [
-      'El presupuesto corresponde al mes completo en Actual Budget.',
+      'La asignación corresponde al mes completo.',
       'Solo se compara cuando la vista incluye todas las cuentas y coincide la divisa del presupuesto con la divisa de análisis.',
     ],
     calculatedAt,
@@ -371,7 +371,7 @@ export async function buildBudgetOverspendFindings(input: {
     return { findings: [], warnings: ['Desviaciones de presupuesto no incluidas: el intervalo no cubre un mes natural completo ya cerrado.'] };
   }
   if (input.accountPreference.mode !== 'all' || input.preferences.displayCurrency !== input.budgetCurrency) {
-    return { findings: [], warnings: ['Desviaciones de presupuesto no incluidas: el presupuesto de Actual es global y/o su divisa no coincide con la divisa de análisis seleccionada.'] };
+    return { findings: [], warnings: ['Desviaciones de presupuesto no incluidas: el presupuesto abarca todas las cuentas y/o su divisa no coincide con la divisa de análisis seleccionada.'] };
   }
   const month = input.startDate.slice(0, 7);
   try {

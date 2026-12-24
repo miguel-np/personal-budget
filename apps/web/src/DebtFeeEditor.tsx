@@ -38,7 +38,7 @@ export function DebtFeeEditor({ fees, disabled, onChange }: { fees: readonly Deb
   return (
     <fieldset ref={focus.editor} className="debt-rate-schedule" disabled={disabled}>
       <legend>Cargos añadidos al saldo</legend>
-      <p className="section-footnote">Úsalos solo para cargos que todavía no estén incluidos en el saldo pendiente. Se suman antes de calcular intereses. No se registra ningún pago en Actual Budget.</p>
+      <p className="section-footnote">Úsalos solo para cargos que todavía no estén incluidos en el saldo pendiente. Se suman antes de calcular intereses. Estos cargos solo intervienen en la simulación.</p>
       {fees.map((fee, index) => (
         <fieldset key={fee.id} className="form-grid debt-fee-row">
           <legend>Cargo {index + 1}</legend>

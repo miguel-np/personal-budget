@@ -145,9 +145,6 @@ function evaluateGuidePinning(input, pinned) {
   if (markdownTableVersion(input.readme, 'npm') !== pinned.npmVersion) {
     errors.push('README.md npm requirement does not match packageManager.');
   }
-  if (!pinned.actualApiVersion || !input.readme.includes(pinned.actualApiVersion)) {
-    errors.push('README.md does not mention the pinned Actual server/API target version.');
-  }
   const guides = [
     ['CONTRIBUTING.md', input.contributing],
     ['docs/installation.md', input.installation],
@@ -174,7 +171,6 @@ function evaluateComposePinning(input) {
   const composeVersion = input.composeYaml.match(/ACTUAL_BASE:\s*\$\{ACTUAL_IMAGE:-actualbudget\/actual-server:([0-9]+\.[0-9]+\.[0-9]+)/u)?.[1];
   if (!composeVersion) errors.push('compose.yaml must expose the explicit Actual fallback image version.');
   const documents = [
-    ['README.md', input.readme],
     ['docs/version-baseline.md', input.versionBaseline],
     ['docs/installation.md', input.installation],
     ['docs/safe-updates.md', input.safeUpdates],

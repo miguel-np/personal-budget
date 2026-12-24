@@ -164,7 +164,7 @@ function movementWorkbookSheets(
     ['Seguridad de celdas', 'Todos los campos de texto se serializan como texto, nunca como fórmulas.'],
     [
       'Limitación',
-      'Este archivo contiene los movimientos incluidos por los filtros; no constituye una copia de seguridad completa ni incluye toda la configuración de Actual Budget o Personal Budget.',
+      'Este archivo contiene los movimientos incluidos por los filtros; no constituye una copia de seguridad completa ni incluye toda la configuración del presupuesto o de la aplicación.',
     ],
   ];
   return [
@@ -484,7 +484,7 @@ export function useMovementExport(
           recordCount: exportPreview.rows.length,
           amountConvention: {
             amountMinor:
-              'Entero en unidades menores de la divisa nativa de cada movimiento; conserva precisión y signo de Actual Budget.',
+              'Entero en unidades menores de la divisa nativa de cada movimiento; conserva la precisión y el signo originales.',
             analysisAmountMinor:
               'Importe convertido por la API a la divisa de análisis cuando existe conversión válida; null si no está disponible.',
             conversionRate: 'Tasa y metadatos de conversión informados por la API; no se recalculan durante la exportación.',
@@ -513,7 +513,7 @@ export function useMovementExport(
             subtransactionIds: item.subtransactions?.map((child) => child.id) ?? [],
           })),
           disclaimer:
-            'Exportación de los movimientos consultados; no es una copia de seguridad completa y no incluye configuración, historial ni todos los datos privados de Actual Budget.',
+            'Exportación de los movimientos consultados; no es una copia de seguridad completa y no incluye configuración, historial ni todos los datos privados del presupuesto.',
         };
         downloadTextFile(filename + '.json', JSON.stringify(payload, null, 2) + '\n', 'application/json;charset=utf-8');
       }

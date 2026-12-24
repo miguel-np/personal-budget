@@ -27,10 +27,10 @@ function describeBatch(outcome: BatchOutcome, partial: boolean) {
         (outcome.failedTransactionId ? 'Revisa el ID técnico ' + outcome.failedTransactionId + '. ' : '') +
         (outcome.conflictTransactionId ? 'La categoría cambió después de la previsualización. ' : '') +
         (outcome.persisted === false ? 'La persistencia no se ha podido verificar. ' : '') +
-        (outcome.message ?? 'Revisa Actual antes de volver a intentarlo; no se ha ejecutado ninguna deshacer automática.')
+        (outcome.message ?? 'Revisa los movimientos del presupuesto antes de volver a intentarlo; no se ha ejecutado ninguna deshacer automática.')
     : outcome.changes === 1
-      ? 'Se ha confirmado la categoría de 1 movimiento en Actual Budget.'
-      : 'Se han confirmado las categorías de ' + outcome.changes + ' movimientos en Actual Budget.';
+      ? 'Se ha confirmado la categoría de 1 movimiento.'
+      : 'Se han confirmado las categorías de ' + outcome.changes + ' movimientos.';
 }
 
 export function useMovementBatch(props: MovementManagerProps, categoryNames: Map<string, string>) {
@@ -189,7 +189,7 @@ export function useMovementBatch(props: MovementManagerProps, categoryNames: Map
         setBatchExpectedCategories({});
         setBatchNotice(
           batchMessage +
-            ' Solo quedan seleccionados los movimientos pendientes; previsualiza de nuevo antes de reintentar. La tabla se mantiene para conservar la selección; los cambios confirmados ya están en Actual y la vista se recargará al completar el lote.',
+            ' Solo quedan seleccionados los movimientos pendientes; previsualiza de nuevo antes de reintentar. La tabla se mantiene para conservar la selección; los cambios confirmados ya están guardados y la vista se recargará al completar el lote.',
         );
       } else {
         setSelectedIds([]);

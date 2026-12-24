@@ -127,7 +127,7 @@ it('warns about a partial transfer update and never retries the write by itself'
   await reviewEdit().click();
   await expect.element(page.getByText('La nueva fecha se aplicará a ambas cuentas.')).toBeVisible();
   await confirmEdit().click();
-  await expect.element(page.getByText(/confirmó una parte de la transferencia/)).toBeVisible();
+  await expect.element(page.getByText(/Se ha confirmado una parte de la transferencia/)).toBeVisible();
   expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toMatchObject({
     syncTransferDate: true,
     changes: { amount: -1200, date: '2026-03-05' },

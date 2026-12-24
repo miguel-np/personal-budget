@@ -163,7 +163,7 @@ test('a failed budget switch leaves the current budget and the chosen alternativ
     { key: 'b'.repeat(64), name: 'Alternativo sintético', active: false },
   ] } }));
   await page.route('**/api/v1/budgets/active', (route) => route.fulfill({
-    status: 503, json: { error: { message: 'Actual no confirmó el cambio.' } },
+    status: 503, json: { error: { message: 'No se pudo confirmar el cambio de presupuesto.' } },
   }));
   await page.goto('/settings');
   const budget = page.getByRole('article', { name: 'Presupuesto local activo' });
@@ -171,7 +171,7 @@ test('a failed budget switch leaves the current budget and the chosen alternativ
   await expect(switchButton).toBeDisabled();
   await budget.getByLabel('Presupuesto disponible').selectOption('b'.repeat(64));
   await switchButton.click();
-  await expect(budget.getByRole('alert')).toContainText('Actual no confirmó el cambio.');
+  await expect(budget.getByRole('alert')).toContainText('No se pudo confirmar el cambio de presupuesto.');
   await expect(budget.getByText('Activo:', { exact: false })).toContainText('Original sintético');
   await expect(budget.getByLabel('Presupuesto disponible')).toHaveValue('b'.repeat(64));
 });

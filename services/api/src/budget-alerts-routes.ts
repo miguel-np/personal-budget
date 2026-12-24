@@ -105,7 +105,7 @@ export async function registerBudgetAlertRoutes(app: FastifyInstance, dependenci
           month, evaluatedAt: new Date().toISOString(), currency: config.budgetCurrency, rules, alerts,
           categories: budgetCategories.filter((item) => !item.hidden),
           warnings: [
-            'El presupuesto mensual de Actual se expone por categoría y no por cuenta; las alertas usan el mismo ámbito presupuestario global que la pantalla Presupuestos, sin inferir un reparto por cuentas.',
+            'El presupuesto mensual se organiza por categorías. Las alertas abarcan el presupuesto completo y no se reparten entre cuentas.',
             ...(allocationSourceAvailable ? [] : ['El adaptador no distingue de forma fiable una asignación explícita de cero de una asignación ausente; las reglas omiten esos estados desconocidos.']),
             ...(budgetCategories.some((item) => item.state === 'unbudgeted' || item.state === 'unknown') ? ['Las categorías sin presupuesto explícito o con importe desconocido no generan alertas de consumo.'] : []),
           ],

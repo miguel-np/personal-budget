@@ -31,7 +31,7 @@ function RejectedNote({ rejected }: { rejected: readonly string[] }) {
 }
 function acknowledgementText(currencyCode: string | null | undefined): string {
   return currencyCode
-    ? 'Actual no declara una divisa fiable para esta cuenta. Confirmo que el extracto está expresado en ' + currencyCode + ' y corresponde a la cuenta destino seleccionada.'
+    ? 'La cuenta no tiene una divisa registrada que se pueda verificar. Confirmo que el extracto está expresado en ' + currencyCode + ' y corresponde a la cuenta destino seleccionada.'
     : 'El extracto no declara CURDEF o la cuenta no tiene divisa fiable. Confirmo que ambos corresponden a la misma divisa; no se aplicará conversión.';
 }
 
@@ -192,7 +192,7 @@ function StatementPreviewCheck({ records, currency }: { records: readonly Import
         </> : null}
       </dl>
       <p>{totals
-        ? 'Incluye todas las filas preparadas, también las que coincidan en Actual. No es el saldo de la cuenta.'
+        ? 'Incluye todas las filas preparadas, también las que coincidan con movimientos registrados. No es el saldo de la cuenta.'
         : currency ? 'Los importes exceden el límite para mostrar sumas fiables.' : 'No se muestran sumas sin una única divisa verificable en el archivo.'}</p>
     </section>
   );
@@ -204,7 +204,7 @@ export function CsvPreview({ records, categories, accountName, result, currency,
       <div className="panel-heading"><div><p className="eyebrow">PREVISUALIZACIÓN DE CONCILIACIÓN</p><h4>Movimientos normalizados</h4></div><span className="muted-label">{records.length} filas</span></div>
       <p className="tool-hint">
         Cuenta destino: <strong>{accountName ?? 'Cuenta no disponible'}</strong>.
-        {result?.dryRun ? ' Actual informa ' + result.added + ' movimientos nuevos y ' + result.updated + ' actualizables; el análisis no ha escrito cambios.' : ' Revisa las filas antes de confirmar.'}
+        {result?.dryRun ? ' La previsualización indica ' + result.added + ' movimientos nuevos y ' + result.updated + ' actualizables; el análisis no ha escrito cambios.' : ' Revisa las filas antes de confirmar.'}
       </p>
       <StatementPreviewCheck records={records} currency={controlCurrency} />
       <div className="csv-preview-table-wrap" role="region" aria-label="Previsualización de movimientos importados; desplázate horizontalmente para ver todas las columnas" tabIndex={0}>

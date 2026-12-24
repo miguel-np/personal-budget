@@ -26,7 +26,7 @@ test('OFX preview checks all prepared rows on mobile without writing transaction
   const check = page.getByRole('region', { name: 'Comprobación del extracto' });
   await expect(check).toContainText('Neto de las filas');
   await expect(check).toContainText('12 oct 2026 a 13 oct 2026');
-  await expect(check).toContainText('también las que coincidan en Actual');
+  await expect(check).toContainText('también las que coincidan con movimientos registrados');
   await expect(check.getByText('0,50 €', { exact: true })).toHaveCount(2);
   await expect(check.getByText('0,00 €', { exact: true })).toBeVisible();
   await expect(page.getByText(/primeras 50 filas de 51/)).toBeVisible();

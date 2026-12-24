@@ -27,7 +27,7 @@ async function getBudget(month: string, signal?: AbortSignal): Promise<BudgetDat
     headers: { Accept: 'application/json' }, ...(signal ? { signal } : {}),
   });
   const payload = await response.json().catch(() => ({})) as ApiResponse<BudgetData>;
-  if (!response.ok) throw new Error(payload.error?.message ?? 'No se ha podido consultar el presupuesto de Actual Budget.');
+  if (!response.ok) throw new Error(payload.error?.message ?? 'No se ha podido consultar el presupuesto.');
   if (!payload.data) throw new Error('La API no devolvió un presupuesto válido.');
   return payload.data;
 }
@@ -188,9 +188,9 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
         body: JSON.stringify({ amountMinor }),
       });
       const payload = await response.json().catch(() => ({})) as ApiResponse<{ updated: boolean }>;
-      if (!response.ok) throw new Error(payload.error?.message ?? 'Actual Budget no ha aceptado el cambio.');
+      if (!response.ok) throw new Error(payload.error?.message ?? 'No se ha podido guardar el cambio en el presupuesto.');
       closeEditor();
-      setNotice('Asignación actualizada en Actual Budget.');
+      setNotice('Asignación guardada en el presupuesto.');
       setReloadKey((value) => value + 1);
       onBudgetUpdated();
     } catch (cause) {
@@ -231,7 +231,7 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
             )}
           </div>
           <div className="panel budget-explainer">
-            <p>Los cambios confirmados se guardan en Actual Budget.</p>
+            <p>Los cambios confirmados se guardan en el presupuesto.</p>
             <details><summary>Cómo interpretar los importes</summary>
               <p>«Disponible» es el saldo de la categoría y puede incluir arrastres. «Asignado menos gastado» compara los dos importes de este mes; no es el saldo de tus cuentas.</p>
               <p>Si los datos no permiten distinguir entre un cero y una asignación omitida, verás «Desconocido».</p>

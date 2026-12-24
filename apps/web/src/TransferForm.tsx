@@ -29,7 +29,7 @@ function canConfirm(result: TransferResult | null): boolean {
 function resultText(result: TransferResult): string {
   const summary = result.dryRun
     ? 'Previsualización: ' + result.added + ' nueva(s), ' + result.updated + ' actualizable(s), ' + result.errors + ' error(es).'
-    : 'Resultado confirmado por Actual: ' + result.added + ' añadida(s), ' + result.updated + ' actualizada(s).';
+    : 'Resultado confirmado: ' + result.added + ' añadida(s), ' + result.updated + ' actualizada(s).';
   return summary + ' ' + (result.linkedTransfer ? 'Vinculación de transferencia identificada.' : 'No se ha confirmado una pareja vinculada.');
 }
 function accountOptions(accounts: readonly MovementAccount[]) {
@@ -112,8 +112,8 @@ export function TransferForm({ open, openAccounts, currency, command, onImported
       const response = await sendTransfer('/api/v1/transfers/preview', payload(amountMinor));
       setResult(response);
       setMessage(response.added === 0 && response.updated === 0
-        ? 'Actual no propone cambios para esta transferencia; no hay ninguna operación para confirmar.'
-        : 'Previsualización recibida de Actual. Todavía no se ha escrito ningún cambio; confirma solo si el origen, destino e importe son correctos.');
+        ? 'La previsualización no encontró cambios para confirmar.'
+        : 'Revisa las cuentas y el importe. La transferencia solo se guarda cuando confirmas.');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'No se ha podido previsualizar la transferencia.');
     } finally {
@@ -144,7 +144,7 @@ export function TransferForm({ open, openAccounts, currency, command, onImported
       setAmount('');
       setNotes('');
       setImportId(newIdentifier());
-      onImported('Actual ha confirmado la operación. La transferencia se registra como pareja vinculada, no como ingreso y gasto independientes.');
+      onImported('Transferencia confirmada. La salida y la entrada quedan vinculadas.');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'No se ha podido confirmar la transferencia.');
     } finally {
@@ -165,14 +165,14 @@ export function TransferForm({ open, openAccounts, currency, command, onImported
         <label className="field-label">Importe positivo ({transferCurrency})<input type="text" inputMode="decimal" autoComplete="off" placeholder="Por ejemplo, 125,00" value={amount} onChange={(event) => { setAmount(event.currentTarget.value); clearFeedback(); }} required /></label>
         <label className="field-label">Notas (opcional)<input type="text" maxLength={2000} value={notes} onChange={(event) => { setNotes(event.currentTarget.value); clearFeedback(); }} /></label>
       </div>
-      <p className="tool-hint">Solo anota la salida y la entrada en Actual Budget; no mueve dinero en tu banco. Elige dos cuentas abiertas de la misma moneda, ambas en el presupuesto o ambas fuera. No se guarda nada hasta confirmar.</p>
+      <p className="tool-hint">La salida y la entrada solo se anotan en el presupuesto. Elige dos cuentas abiertas de la misma moneda, ambas en el presupuesto o ambas fuera. La transferencia se registra al confirmar.</p>
       <div className="tool-actions">
         <button className="button primary" type="submit" disabled={busy || tooFew}>{busy ? 'Comprobando…' : 'Previsualizar transferencia'}</button>
         {canConfirm(result)
           ? <button className="button primary" type="button" disabled={busy} onClick={() => void commit()}>{busy ? 'Guardando…' : 'Confirmar transferencia'}</button>
           : null}
         {result?.dryRun
-          ? <button className="button secondary" type="button" disabled={busy} onClick={() => { setResult(null); setMessage('Previsualización cancelada. Actual no se ha modificado.'); setError(''); }}>Cancelar previsualización</button>
+          ? <button className="button secondary" type="button" disabled={busy} onClick={() => { setResult(null); setMessage('Previsualización cancelada. No se han guardado cambios.'); setError(''); }}>Cancelar previsualización</button>
           : null}
       </div>
       {result ? <FormAlert>{resultText(result)}</FormAlert> : null}

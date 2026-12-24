@@ -37,7 +37,7 @@ function previewMessage(format: FileFormat | null, parsed: OfxParseResult | null
   if (format === 'ofx' && parsed) {
     return 'Previsualización OFX de ' + parsed.profile + ': ' + count + ' operaciones válidas; ' +
       parsed.rejected.length + ' rechazadas y ' + parsed.duplicateRecords +
-      ' duplicadas internas omitidas. Actual detecta ' + result.added + ' nuevas y ' + result.updated +
+      ' duplicadas internas omitidas. La previsualización indica ' + result.added + ' nuevas y ' + result.updated +
       ' posibles coincidencias/actualizaciones. No se han escrito cambios.';
   }
   return 'Previsualización completada: ' + result.added + ' movimientos nuevos y ' + result.updated + ' posibles conciliaciones/actualizaciones. No se han escrito cambios.';
@@ -329,7 +329,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
       setMessage('Hay filas CSV rechazadas. Revisa el diagnóstico y confirma si deseas importar únicamente las filas válidas.');
       return null;
     }
-    if (analysis.records.length === 0) throw new Error('No hay movimientos válidos que importar. No se ha enviado ningún cambio a Actual.');
+    if (analysis.records.length === 0) throw new Error('No hay movimientos válidos que importar. No se ha guardado ningún cambio.');
     return [...analysis.records];
   }
   function sourceOptions(): ImportSourceOptions | undefined {
@@ -401,8 +401,8 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
       setResult(null);
       setRecoveryResult(caught.result ?? null);
       setMessage(caught.outcome === 'partial'
-        ? 'Actual devolvió un resultado parcial. No se repetirá ninguna escritura automáticamente; revisa los movimientos en Actual y vuelve a previsualizar antes de autorizar otro envío.'
-        : 'No se pudo verificar el resultado de la confirmación. Actual pudo haber recibido la escritura; no vuelvas a enviarla hasta revisar el presupuesto en Actual.');
+        ? 'La importación quedó incompleta. Revisa los movimientos del presupuesto y genera una nueva previsualización antes de autorizar otro envío.'
+        : 'No se pudo verificar la importación. Es posible que se hayan guardado cambios. Revisa los movimientos del presupuesto antes de volver a enviar.');
     } else {
       setError(caught instanceof Error ? caught.message : 'No se ha podido confirmar la importación.');
     }
@@ -411,7 +411,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     if (!records) return;
     const operationId = ++operationVersion.current;
     if (recoveryState !== 'none' && (!reconciliationPreviewReady || !manualReviewAcknowledged)) {
-      setError('Después de un resultado parcial o incierto, vuelve a previsualizar y confirma que has revisado manualmente Actual antes de reenviar.');
+      setError('Después de un resultado parcial o incierto, vuelve a previsualizar y confirma que has revisado los movimientos del presupuesto antes de reenviar.');
       return;
     }
     if (previewAccountId !== accountId) {
@@ -447,7 +447,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
       setResult(response);
       setRecords(null);
       onImported(
-        (fileFormat === 'ofx' ? 'Importación OFX confirmada por Actual: ' : 'Importación confirmada por Actual: ') +
+        (fileFormat === 'ofx' ? 'Importación OFX confirmada: ' : 'Importación confirmada: ') +
         response.added + ' añadido(s), ' + response.updated +
         ' actualizado(s) y ' + response.errors +
         ' error(es). Los movimientos se concilian mediante su identificador importado.',
@@ -611,7 +611,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
           setReconciliationPreviewReady(false);
           setManualReviewAcknowledged(false);
           setError('');
-          setMessage('Confirmación cancelada. Esta acción no ha enviado movimientos a Actual.');
+          setMessage('Confirmación cancelada. No se han enviado movimientos.');
         }}
       />
       <ImportOutcomeMessages result={result} message={message} error={error} />

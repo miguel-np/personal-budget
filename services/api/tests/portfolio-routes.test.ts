@@ -568,6 +568,6 @@ describe('wealth, local evidence and portable export contracts', () => {
     const response = await app.inject({ method: 'GET', url: '/api/v1/portable-export?datasets=planning' });
     expect(response.statusCode).toBe(200);
     expect(response.json().context.accountScope.accountCount).toBeNull();
-    expect(response.json().warnings.join(' ')).toContain('no está disponible para verificar');
+    expect(response.json().warnings.join(' ')).toContain('No se pudo verificar el número de cuentas del presupuesto.');
   });
 });

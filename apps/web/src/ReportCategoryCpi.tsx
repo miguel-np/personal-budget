@@ -259,9 +259,9 @@ function CpiForm() {
 
   if (categoryError) return <FeedbackMessage tone="error" title="No se pudieron cargar las categorías" action={
     <button className="button secondary" type="button" onClick={() => { setCategoryError(false); setRetry(retry + 1); }}>Reintentar</button>
-  }>Comprueba la conexión con Actual.</FeedbackMessage>;
+  }>Comprueba la conexión local.</FeedbackMessage>;
   if (!options) return <LoadingState compact message="Cargando categorías locales…" />;
-  if (!options.length) return <EmptyState title="No hay categorías de gasto" body="Configura una categoría de gasto en Actual para poder comparar." />;
+  if (!options.length) return <EmptyState title="No hay categorías de gasto" body="Añade una categoría de gasto al presupuesto para poder comparar." />;
 
   return <>
     <form className="report-cpi-form" onSubmit={(event) => void submit(event)}>

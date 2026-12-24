@@ -31,7 +31,7 @@ const PORTABLE_DATASETS = [
   { id: 'periodic-reviews', label: 'Revisiones financieras' },
   { id: 'wealth', label: 'Patrimonio y valoraciones externas' },
   { id: 'documents', label: 'Metadatos y vínculos de justificantes' },
-  { id: 'budgets', label: 'Presupuestos mensuales de Actual' },
+  { id: 'budgets', label: 'Presupuestos mensuales' },
 ] as const;
 type RetryResource = 'wealth' | 'documents';
 const wealthUrl = '/api/v1/wealth';
@@ -366,7 +366,7 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
     try {
       await mutate('/api/v1/documents/' + documentItem.id + '/links', 'PUT', [...documentItem.links, draft]);
       setLinkDrafts((current) => ({ ...current, [documentItem.id]: { transactionId: '', accountId: '', transactionDate: '' } }));
-      setNotice('Vínculo guardado después de verificar que el movimiento existe en Actual.');
+      setNotice('Vínculo guardado después de verificar que el movimiento está registrado en el presupuesto.');
       await load();
     } catch (caught) { setError(caught instanceof Error ? caught.message : 'No se pudo vincular el movimiento.'); }
     finally { setBusy(false); }

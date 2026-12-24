@@ -119,10 +119,10 @@ function AccountCurrencies({ accounts, overrides, invalidField, onChange }: {
   return (
     <details className="settings-disclosure">
       <summary>Divisa nativa por cuenta</summary>
-      <p className="setting-hint">Solo puedes indicar la divisa cuando Actual no la informa. Déjala vacía si no la conoces.</p>
+      <p className="setting-hint">Puedes indicar la divisa de las cuentas sin moneda registrada. Déjala vacía si no la conoces.</p>
       {active.length ? active.map((account) => (
         <div className="currency-account-line" key={account.id}>
-          <div><strong>{account.name}</strong><p className="setting-hint">{account.nativeCurrencyCode ? 'Informada por Actual' : 'No informada por Actual'}</p></div>
+          <div><strong>{account.name}</strong><p className="setting-hint">{account.nativeCurrencyCode ? 'Registrada en la cuenta' : 'Sin moneda registrada'}</p></div>
           {account.nativeCurrencyCode ? <strong>{account.nativeCurrencyCode}</strong> : (
             <label className="field-label">
               <span className="sr-only">Divisa nativa de {account.name}</span>
@@ -268,7 +268,7 @@ export function CurrencySettings({ preferences, accounts, saving, blocked, onSav
   return <>
     <article className="panel settings-panel currency-settings">
       <h3 id="settings-currency" ref={currencyHeading} tabIndex={-1}>Divisa de análisis y conversiones</h3>
-      <p className="setting-hint">La divisa de análisis cambia los agregados y su presentación, no los importes de Actual. Si no se conoce la divisa de origen o falta una tasa, el importe no se suma.</p>
+      <p className="setting-hint">La divisa de análisis cambia cómo se calculan y se muestran los totales. Los importes originales se conservan. Si no se conoce la divisa de origen o falta una tasa, el importe no se suma.</p>
       {spendingMonth ? <p><a className="button secondary" href={spendingReturnHref('assistant', spendingMonth)}>Volver a comparar gasto</a></p> : null}
       <form onSubmit={(event) => { void save(event); }} noValidate>
         <fieldset className="settings-fields" disabled={saving || blocked}>

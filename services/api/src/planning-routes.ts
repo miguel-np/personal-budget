@@ -169,8 +169,8 @@ export async function registerPlanningRoutes(
           title: originalPayees.get(entry.id) || entry.payeeLabel || 'Movimiento registrado',
           date: entry.date, amountMinor: Math.abs(entry.amountMinor),
           direction: entry.amountMinor < 0 ? 'expense' : 'income', frequency: 'once',
-          frequencyLabel: 'Único · registrado en Actual', currency: preferences.displayCurrency,
-          status: 'registered', notes: 'Movimiento ya registrado en Actual Budget; esta vista no lo modifica.',
+          frequencyLabel: 'Único · registrado', currency: preferences.displayCurrency,
+          status: 'registered', notes: 'Movimiento registrado en el presupuesto.',
         }));
 
       const recurringCandidates = detectRecurringCandidates(historyTransactions, {
@@ -224,7 +224,7 @@ export async function registerPlanningRoutes(
           calendarItems,
           warnings: [...convertedHistory.warnings, ...estimate.warnings, ...actualItemWarnings],
           notes: [
-            'Los datos de objetivos y compromisos se guardan localmente en planning-data.json, separados de las transacciones de Actual Budget.',
+            'Los datos de objetivos y compromisos se guardan localmente en planning-data.json, por separado de los movimientos del presupuesto.',
             'Los compromisos manuales activos y compatibles con la divisa y el ámbito se incluyen en las proyecciones; los candidatos y los movimientos reales futuros se muestran en la agenda con su origen y no se convierten automáticamente en compromisos manuales.',
             'El ámbito de cuentas y la divisa usados para crear cada registro se guardan como referencia. Si cambian, el registro se excluye de la proyección hasta que se edite y confirme de nuevo.',
           ],

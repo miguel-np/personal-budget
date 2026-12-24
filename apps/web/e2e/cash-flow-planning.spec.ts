@@ -128,7 +128,7 @@ test('cash-flow projection separates actual movements, commitments and unsaved s
         scenarioEvents: hasScenario ? [{ id: 'scenario:unsaved', date: body.scenario.date, amountMinor: scenarioMinor, source: 'scenario', label: body.scenario.label }] : [],
         duplicateCommitmentIds: [], possibleDuplicateCommitments: [],
         projection,
-        notes: ['Saldo actual comunicado por Actual; no es saldo bancario garantizado.'],
+        notes: ['Saldo registrado en el presupuesto. El saldo disponible del banco puede ser distinto.'],
       } }),
     });
   });

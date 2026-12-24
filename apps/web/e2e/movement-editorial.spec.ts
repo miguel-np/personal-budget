@@ -257,7 +257,7 @@ test('existing record and import drafts stay independent; writes still require c
 
   await transfer.press('Enter');
   await expect(page.getByRole('heading', { name: 'Traspaso entre cuentas' })).toBeVisible();
-  await expect(page.getByText('no mueve dinero en tu banco.', { exact: false })).toBeVisible();
+  await expect(page.getByText('La salida y la entrada solo se anotan en el presupuesto.', { exact: false })).toBeVisible();
   await expect(concept).toHaveCount(0);
   await expect(confirmImport).toBeVisible();
   await manual.press('Enter');

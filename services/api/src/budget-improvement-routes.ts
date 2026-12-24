@@ -85,7 +85,7 @@ export async function registerBudgetImprovementRoutes(
       const categories = await repository.listCategories();
       const validIds = new Set(categories.filter((category) => !category.isIncome).map((category) => category.id));
       if (parsed.categories.some((item) => !validIds.has(item.categoryId))) {
-        return reply.code(400).send({ error: { code: 'INVALID_CATEGORY', message: 'Choose only expense categories from the configured Actual budget.' } });
+        return reply.code(400).send({ error: { code: 'INVALID_CATEGORY', message: 'Elige solo categorías de gasto del presupuesto activo.' } });
       }
       const saved = await updateFinancialActionState(config.actualDataDir, (current) => ({
         state: {

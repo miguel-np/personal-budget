@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { documentTitle } from './app-navigation.js';
 import { App } from './App.js';
 import { LoadingState } from './AsyncStates.js';
+import { BrandMark } from './BrandMark.js';
 import type { ConfirmFunction } from './settings-confirmations.js';
 import './setup.css';
 import { useRootTheme } from './use-root-theme.js';
@@ -223,13 +224,12 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
     return (
       <main className="app-shell setup-shell" id="main-content">
         <section className="content-section setup-wizard" aria-labelledby="budget-selection-heading">
+          <BrandMark />
           <h1 id="budget-selection-heading" ref={gateHeading} tabIndex={-1}>Bienvenido a Personal Budget</h1>
-          <p className="setup-intro">Selecciona el presupuesto que quieres consultar en este equipo.</p>
           <h2>Elige tu presupuesto</h2>
           {budgets.length > 0 ? (
             <>
-              <p className="setup-intro">Elige el presupuesto que quieres usar para empezar.</p>
-              <label className="field-label" htmlFor="initial-budget-selection">Presupuesto de Actual</label>
+              <label className="field-label" htmlFor="initial-budget-selection">Presupuesto local</label>
               <select id="initial-budget-selection" value={selectedBudgetKey} disabled={budgetSelectionBusy}
                 onChange={(event) => setSelectedBudgetKey(event.currentTarget.value)}>
                 {!selectedBudgetKey && <option value="" disabled>Elige un presupuesto</option>}
@@ -246,15 +246,15 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
             </>
           ) : (
             <>
-              <p className="form-alert" role="status">Para empezar, abre o crea un presupuesto en Actual Budget. Cuando esté disponible, vuelve a consultar la lista.</p>
+              <p className="form-alert" role="status">Todavía no hay presupuestos disponibles en este equipo. Sigue la <a href="https://github.com/miguel-np/personal-budget/blob/main/docs/installation.md">guía de instalación</a> para preparar uno y actualiza la lista.</p>
               <button className="button secondary" type="button" disabled={budgetSelectionBusy}
-                onClick={() => setRetry((value) => value + 1)}>Volver a consultar Actual</button>
+                onClick={() => setRetry((value) => value + 1)}>Actualizar lista</button>
             </>
           )}
           {budgetSelectionError ? <p className="form-alert error" role="alert">{budgetSelectionError}</p> : null}
           <details className="setup-details">
             <summary>Qué presupuestos aparecen y qué pasa con los datos anteriores</summary>
-            <p className="setting-hint">Solo se muestran los presupuestos que Actual confirma como disponibles localmente. Si existen datos globales de una versión anterior, se asignan al primer presupuesto que actives y no se copian a los demás.</p>
+            <p className="setting-hint">La lista muestra los presupuestos disponibles en este equipo. Si existen datos globales de una versión anterior, se asignan al primer presupuesto que actives y no se copian a los demás.</p>
           </details>
         </section>
       </main>
@@ -264,9 +264,10 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
     return (
       <main className="app-shell setup-shell" id="main-content">
         <section className="content-section setup-wizard" aria-labelledby="setup-recovery-heading">
+          <BrandMark />
           <h1 id="setup-recovery-heading" ref={gateHeading} tabIndex={-1}>Configuración inicial</h1>
           <p className="form-alert error" role="alert">{error}</p>
-          <p className="setting-hint">Comprueba que Actual Budget está abierto y que tu presupuesto está disponible localmente.</p>
+          <p className="setting-hint">Comprueba que el servicio de presupuesto esté iniciado y que tu presupuesto esté disponible en este equipo.</p>
           <button className="button primary" type="button" onClick={(event) => {
             recoveryFocus.current?.dispose();
             event.currentTarget.focus();

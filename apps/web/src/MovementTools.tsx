@@ -44,11 +44,11 @@ function ManualBudgetPanel({ open, kind, openAccounts, categories, command, onIm
       {budget.notice ? <p role="status">{budget.notice}</p> : null}
       {budget.status === 'checking' ? <p role="status">Comprobando el presupuesto local…</p> : null}
       {budget.status === 'unavailable' ? <p role="alert">No se pudo comprobar el presupuesto. El borrador no se muestra ni se envía. <button type="button" className="button secondary" onClick={budget.retry}>Reintentar</button></p> : null}
-      {activeKey && operation.phase === 'pending' ? <p role="status">Actual está confirmando el movimiento. No hace falta volver a enviarlo.</p> : null}
+      {activeKey && operation.phase === 'pending' ? <p role="status">Confirmando el movimiento. No hace falta volver a enviarlo.</p> : null}
       {activeKey && operation.phase === 'saved' ? <p className="form-alert success movement-operation-notice" role="status">{operation.notice}</p> : null}
       {activeKey && operation.phase === 'indeterminate' ? <div role="alert">
-        <p>No se pudo confirmar el resultado. El resultado de la escritura es incierto. Revisa los movimientos en Actual antes de registrar otro.</p>
-        <button type="button" className="button secondary" onClick={() => manualDraft.discardAfterChecking(activeKey)}>Ya revisé Actual: descartar este borrador</button>
+        <p>No se pudo confirmar si se guardó el movimiento. Revisa los movimientos registrados antes de volver a intentarlo.</p>
+        <button type="button" className="button secondary" onClick={() => manualDraft.discardAfterChecking(activeKey)}>Descartar borrador tras revisar los movimientos</button>
       </div> : null}
       {budget.status === 'ready' ? <ManualMovementForm key={budget.key + ':' + operation.revision} saving={blocked} open kind={kind} openAccounts={openAccounts}
         categories={categories} command={command} onImported={onImported} budgetKey={budget.key} draftMemory={manualDraft} onBudgetChanged={budget.invalidate} /> : null}

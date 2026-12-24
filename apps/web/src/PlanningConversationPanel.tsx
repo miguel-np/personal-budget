@@ -181,7 +181,7 @@ export function PlanningConversationPanel({ currency }: { currency: string }) {
             <ul>{result.assumptions.map((assumption) => <li key={assumption}>{assumption}</li>)}</ul>
           </details>
           <p className="form-alert warning" role="note">
-            Esta conversación no crea ni modifica objetivos, compromisos, presupuestos o movimientos de Actual Budget. Para guardar un objetivo, utiliza la acción separada de Objetivos y revisa su resumen antes de confirmar.
+            Esta conversación no crea ni modifica objetivos, compromisos, presupuestos ni movimientos. Para guardar un objetivo, utiliza la acción separada de Objetivos y revisa su resumen antes de confirmar.
           </p>
         </div>
       ) : null}

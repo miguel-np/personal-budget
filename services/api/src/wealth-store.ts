@@ -56,7 +56,7 @@ export const ExternalAssetSchema = z.object({
   updatedAt: z.string().datetime(),
 }).strict().superRefine((asset, context) => {
   if (asset.actualAccountId && asset.includeInNetWorth) {
-    context.addIssue({ code: 'custom', path: ['includeInNetWorth'], message: 'An item already represented by an Actual account cannot be included again.' });
+    context.addIssue({ code: 'custom', path: ['includeInNetWorth'], message: 'An item already represented by a budget account cannot be included again.' });
   }
   const ids = new Set<string>();
   for (const [index, valuation] of asset.valuations.entries()) {
@@ -85,12 +85,12 @@ export const WealthDataSchema = z.object({
   const linkedAccountIds = new Set<string>();
   data.assets.forEach((asset, index) => {
     if (!asset.actualAccountId) return;
-    if (linkedAccountIds.has(asset.actualAccountId)) context.addIssue({ code: 'custom', path: ['assets', index, 'actualAccountId'], message: 'An Actual account may only be linked to one external asset record.' });
+    if (linkedAccountIds.has(asset.actualAccountId)) context.addIssue({ code: 'custom', path: ['assets', index, 'actualAccountId'], message: 'A budget account may only be linked to one external asset record.' });
     linkedAccountIds.add(asset.actualAccountId);
   });
   const accountIds = new Set<string>();
   data.accountClassifications.forEach((entry, index) => {
-    if (accountIds.has(entry.accountId)) context.addIssue({ code: 'custom', path: ['accountClassifications', index, 'accountId'], message: 'Actual account classifications must be unique.' });
+    if (accountIds.has(entry.accountId)) context.addIssue({ code: 'custom', path: ['accountClassifications', index, 'accountId'], message: 'Budget account classifications must be unique.' });
     accountIds.add(entry.accountId);
   });
 });

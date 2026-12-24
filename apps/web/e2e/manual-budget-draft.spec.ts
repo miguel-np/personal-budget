@@ -83,7 +83,7 @@ test('do not offer another preview after remount during an admitted commit', asy
     await expect(preview).toBeDisabled({ timeout: 5000 });
     expect(started).toBe(1);
     finish();
-    await expect(page.getByText('Movimiento confirmado por Actual:', { exact: false })).toBeVisible();
+    await expect(page.getByText('Movimiento confirmado:', { exact: false })).toBeVisible();
     await expect(page.getByRole('textbox', { name: 'Concepto', exact: true })).toHaveValue('');
   } finally { finish(); }
 });
@@ -132,7 +132,7 @@ test('late A response does not lock or replace B draft; uncertain B write requir
     releaseA();
     await aFinished;
     await expect(concept).toHaveValue('Gasto B');
-    await expect(page.getByText('Movimiento confirmado por Actual:', { exact: false })).toHaveCount(0);
+    await expect(page.getByText('Movimiento confirmado:', { exact: false })).toHaveCount(0);
     await amount.fill('-17,50');
     await preview.press('Enter');
     await confirm.press('Enter');
@@ -141,11 +141,11 @@ test('late A response does not lock or replace B draft; uncertain B write requir
     await expect(preview).toBeEnabled();
     await expect(confirm).toBeEnabled();
     await confirm.press('Enter');
-    await expect(page.getByText('No se pudo confirmar el resultado.', { exact: false })).toBeVisible();
+    await expect(page.getByText('No se pudo confirmar si se guardó el movimiento.', { exact: false })).toBeVisible();
     await expect(confirm).toHaveCount(0);
     await expect(preview).toBeDisabled();
     await expect(concept).toHaveValue('Gasto B');
-    await page.getByRole('button', { name: 'Ya revisé Actual: descartar este borrador' }).press('Enter');
+    await page.getByRole('button', { name: 'Descartar borrador tras revisar los movimientos' }).press('Enter');
     await expect(concept).toHaveValue('');
     expect(submitted).toEqual([a, b, b]);
     expect((await (await request.get(fixture + '/__test__/state')).json()).commitCount).toBe(0);

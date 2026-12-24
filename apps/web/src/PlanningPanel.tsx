@@ -221,17 +221,17 @@ export function PlanningPanel({ currency, accountContext }: { currency: string; 
             ? 'Pendientes de nueva previsualización: ' + pendingIds.join(', ') + '. Los confirmados se han retirado de la lista; “Previsualizar todas las sugerencias visibles” actuará solo sobre los pendientes. '
             : '') +
           (outcome.failedTransactionId ? 'Movimiento donde se detuvo el lote: ' + outcome.failedTransactionId + '. ' : '') +
-          (outcome.message ?? 'Comprueba los movimientos pendientes en Actual Budget y previsualízalos otra vez antes de reintentar.')
+          (outcome.message ?? 'Comprueba los movimientos pendientes en el presupuesto y previsualízalos otra vez antes de reintentar.')
         );
         return;
       }
-      setNotice('Se actualizaron ' + applied + ' movimiento(s) en Actual Budget tras la confirmación explícita.');
+      setNotice('Se actualizaron ' + applied + ' movimiento(s) tras la confirmación.');
       setDiscarded((previous) => [...previous, ...appliedIds]);
       setPendingChanges([]);
     } catch (caught) {
       // Keep the selected categories as a draft, but force a new preview after any uncertain write.
       setPendingChanges([]);
-      setError(caught instanceof Error ? caught.message : 'No se pudo aplicar la sugerencia. Comprueba el estado en Actual Budget antes de reintentar.');
+      setError(caught instanceof Error ? caught.message : 'No se pudo aplicar la sugerencia. Revisa los movimientos del presupuesto antes de reintentar.');
     } finally { setBusy(false); }
   }
   function cancelPreview(): void {
@@ -327,7 +327,7 @@ export function PlanningPanel({ currency, accountContext }: { currency: string; 
         {pendingChanges.length > 0 ? (
           <div className="panel confirmation-panel" role="group" aria-label="Confirmación de categorización">
             <h4>Revisar cambios antes de guardar</h4>
-            <p>{pendingChanges.length} movimiento(s) se modificarán en Actual Budget. La previsualización no ha escrito nada; confirma para aplicar exactamente las categorías revisadas.</p>
+            <p>{pendingChanges.length} movimiento(s) se modificarán en el presupuesto. La previsualización no ha escrito nada; confirma para aplicar exactamente las categorías revisadas.</p>
             <div className="button-row">
               <button className="button primary" type="button" disabled={busy} onClick={() => { void commitPreview(); }}>{busy ? 'Guardando…' : 'Confirmar aplicación'}</button>
               <button className="button secondary" type="button" disabled={busy} onClick={cancelPreview}>Cancelar</button>

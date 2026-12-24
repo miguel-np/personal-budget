@@ -98,11 +98,11 @@ function buildWealthWarnings(
 ): string[] {
   const warnings: string[] = [];
   if (overflow) warnings.push('El total excede el rango entero seguro; no se publica una cifra consolidada.');
-  if (actual.unclassifiedAccountIds.length) warnings.push('Hay ' + actual.unclassifiedAccountIds.length + ' cuenta(s) de Actual sin clasificación explícita de activo/pasivo.');
+  if (actual.unclassifiedAccountIds.length) warnings.push('Hay ' + actual.unclassifiedAccountIds.length + ' cuenta(s) del presupuesto sin clasificación explícita de activo/pasivo.');
   if (actual.unconvertibleAccountIds.length) warnings.push('Hay ' + actual.unconvertibleAccountIds.length + ' cuenta(s) con saldo o conversión no disponible.');
   if (external.staleAssets.length) warnings.push('Hay ' + external.staleAssets.length + ' elemento(s) externo(s) sin valoración reciente o conversión fechada válida.');
   if (external.missingValuations.length) warnings.push('Hay ' + external.missingValuations.length + ' elemento(s) externo(s) sin valoración.');
-  if (external.excludedAsDuplicates.length) warnings.push('Se excluyen ' + external.excludedAsDuplicates.length + ' elemento(s) ya representado(s) por cuentas de Actual o excluidos expresamente.');
+  if (external.excludedAsDuplicates.length) warnings.push('Se excluyen ' + external.excludedAsDuplicates.length + ' elemento(s) ya representado(s) por cuentas del presupuesto o excluidos expresamente.');
   if (includedAccountCount === 0) warnings.push('No hay cuentas dentro del ámbito patrimonial seleccionado.');
   return warnings;
 }

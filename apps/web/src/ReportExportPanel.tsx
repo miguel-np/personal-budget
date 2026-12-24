@@ -544,7 +544,7 @@ export function ReportExportPanel({ current, previous, period, comparisonPeriod,
         },
         current: reportSnapshot(current),
         comparison: reportSnapshot(previous),
-        disclaimer: 'Exportación del resumen visible; no es una copia de seguridad ni incluye todos los datos, preferencias o el historial de Actual Budget.',
+        disclaimer: 'Exportación del resumen visible; no es una copia de seguridad ni incluye todos los datos, preferencias o el historial del presupuesto.',
       };
       downloadTextFile(filename + '.json', JSON.stringify(payload, null, 2) + '\n', 'application/json;charset=utf-8');
     }
