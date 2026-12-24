@@ -84,10 +84,10 @@ test('movement search, pagination and section navigation preserve filters', asyn
   await page.goto('/movements');
   await expect(page.getByRole('heading', { name: 'Transacciones' })).toBeVisible();
   await expect(page.getByText('Página 1 de 2')).toBeVisible();
-  await page.getByRole('button', { name: 'Siguiente' }).click();
+  await page.getByRole('button', { name: 'Siguiente', exact: true }).click();
   await expect(page.getByText('Página 2 de 2')).toBeVisible();
-  await page.getByRole('button', { name: 'Anterior' }).click();
-  await page.getByLabel('Buscar').fill('Supermercado sintético');
+  await page.getByRole('button', { name: 'Anterior', exact: true }).click();
+  await page.getByRole('searchbox', { name: 'Buscar', exact: true }).fill('Supermercado sintético');
   await expect(page.getByText('Supermercado sintético')).toBeVisible();
   await expect(page.getByText('Ingreso sintético')).toHaveCount(0);
   const navigation = page.getByRole('navigation', { name: 'Secciones de la aplicación' });
@@ -96,7 +96,7 @@ test('movement search, pagination and section navigation preserve filters', asyn
   await expect(page.getByRole('heading', { name: 'Cuentas incluidas' })).toBeVisible();
   await navigation.getByRole('link', { name: 'Movimientos', exact: true }).click();
   await expect(page).toHaveURL('/movements');
-  await expect(page.getByLabel('Buscar')).toHaveValue('Supermercado sintético');
+  await expect(page.getByRole('searchbox', { name: 'Buscar', exact: true })).toHaveValue('Supermercado sintético');
   await expect(page.getByText('Supermercado sintético')).toBeVisible();
   await expect(page.getByText('Ingreso sintético')).toHaveCount(0);
 });
@@ -1154,7 +1154,7 @@ test('bulk category partial result keeps only pending rows selected for a fresh 
 
 test('movement export previews all filtered rows before downloading CSV or JSON', async ({ page }) => {
   await page.goto('/movements');
-  await page.getByLabel('Buscar').fill('Supermercado sintético');
+  await page.getByRole('searchbox', { name: 'Buscar', exact: true }).fill('Supermercado sintético');
   await expect(page.getByText('Supermercado sintético')).toBeVisible();
   await page.getByRole('button', { name: 'Preparar exportación' }).click();
   const preview = page.getByRole('region', { name: 'Previsualización de exportación de movimientos' });
