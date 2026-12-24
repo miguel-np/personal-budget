@@ -460,7 +460,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
                       onNavigate={navigateTo} onReviewLink={navigate}
                     />
                     <div className="two-column summary-breakdown">
-                      <article className="panel"><div className="panel-heading"><div><h3>Gastos por categoría</h3></div><span className="muted-label">{summary.expensesByCategory.length} categorías</span></div>
+                      <article className="panel"><div className="panel-heading"><div><h3>Gastos por categoría</h3></div><span className="muted-label">Categorías: {summary.expensesByCategory.length}</span></div>
                         <CategoryBars totals={summary.expensesByCategory.slice(0, 6)} currency={currency} periodLabel={summary.startDate + ' — ' + summary.endDate} />
                       </article>
                       <article className="panel"><div className="panel-heading"><div><h3>Cobertura de los importes</h3></div></div>

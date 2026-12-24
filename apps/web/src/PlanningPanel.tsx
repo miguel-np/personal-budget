@@ -378,7 +378,7 @@ function ForecastPanel({ categories, accounts }: { categories: readonly Category
   return (
     <article className="panel planning-panel">
       <div className="panel-heading"><div><p className="eyebrow">PREVISIÓN</p><h3>Simulación presupuestaria explicable</h3></div></div>
-      <p className="section-footnote">Escenarios hipotéticos calculados por finance-core a partir de tu historial local. No crea ni edita movimientos reales y no es una garantía.</p>
+      <p className="section-footnote">La aplicación calcula estos escenarios con tu historial local. Simular no guarda el escenario ni crea o modifica movimientos. El resultado no es una garantía.</p>
       <form onSubmit={(event) => { void submit(event); }}>
         <fieldset className="form-section">
           <legend>Parámetros del escenario</legend>
