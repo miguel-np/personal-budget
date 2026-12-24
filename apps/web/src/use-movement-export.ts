@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { formatMoney } from './finance-format.js';
 import {
   requestJson,
   transactionDescription,
@@ -10,8 +11,6 @@ import {
   downloadXlsxFile,
   exportDateStamp,
   escapeHtml,
-  formatMinorAmount,
-  minorUnitsToMajor,
   printHtmlDocument,
   serializeCsv,
   type XlsxCellValue,
@@ -41,12 +40,9 @@ function excelDateValue(value: string): Date | string {
 }
 
 function exportedMajorAmount(value: number | null | undefined, currency: string | null | undefined): number | null {
-  if (typeof value !== 'number' || !currency) return null;
-  try {
-    return minorUnitsToMajor(value, currency);
-  } catch {
-    return null;
-  }
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || !currency || !/^[A-Za-z]{3}$/.test(currency.trim())) return null;
+  // Actual movements and their analysis conversions use two implied decimal places.
+  return value / 100;
 }
 
 function exportedAmountText(
@@ -56,11 +52,10 @@ function exportedAmountText(
 ): string {
   if (value === null || value === undefined) return 'No disponible';
   if (!currency) return String(value) + ' unidades menores; divisa no disponible';
-  try {
-    return formatMinorAmount(value, currency, locale);
-  } catch {
-    return String(value) + ' unidades menores; precisión de ' + currency + ' no disponible';
+  if (exportedMajorAmount(value, currency) === null) {
+    return String(value) + ' unidades menores; importe principal no representable';
   }
+  return formatMoney(value, currency, locale);
 }
 
 function exportMetadata(item: MovementTransaction): XlsxCellValue[] {
@@ -148,21 +143,21 @@ function movementWorkbookSheets(
     ['Registros exportados', preview.rows.length],
     [
       'Importe nativo',
-      'La columna Importe nativo contiene un número en unidades principales solo cuando se conoce la precisión de la divisa. Se conserva siempre el entero original en unidades menores.',
+      'La columna Importe nativo usa los dos decimales implícitos de Actual cuando se conoce la divisa y el entero es seguro. Se conserva siempre el entero original en unidades menores.',
     ],
     [
       'Importe de análisis',
-      'La columna Importe de análisis solo contiene un número convertido cuando la API proporciona el importe y la divisa de análisis. No se crea ninguna conversión durante la exportación.',
+      'La columna Importe de análisis usa la misma escala de dos decimales cuando la API proporciona un importe convertido seguro y la divisa de análisis. No se crea ninguna conversión durante la exportación.',
     ],
     [
-      'Divisas sin precisión conocida',
-      'Importes nativos sin una precisión monetaria válida: ' +
+      'Importes nativos no representables',
+      'Importes nativos sin divisa válida o entero seguro: ' +
         missingNativeScale +
         '. Sus unidades menores originales se conservan; el importe principal queda vacío.',
     ],
     [
-      'Conversiones no disponibles',
-      'Importes de análisis con conversión disponible pero sin precisión monetaria válida: ' +
+      'Importes de análisis no representables',
+      'Importes de análisis con conversión, pero sin divisa válida o entero seguro: ' +
         missingAnalysisScale +
         '. No se sustituyen por cero.',
     ],
