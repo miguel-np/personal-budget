@@ -75,7 +75,7 @@ for (const status of ['partial', 'unknown', 'review', 'validating', 'confirmed',
     await expect(commit).toBeDisabled();
     expect(previews[0]).toMatchObject({ inboxId: 's1' });
     expect(commits).toHaveLength(0);
-    await page.getByRole('checkbox', { name: /He revisado manualmente el resultado/ }).check();
+    await page.getByRole('checkbox', { name: 'He revisado los movimientos del presupuesto y autorizo continuar tras esta nueva previsualización.', exact: true }).check();
     await expect(commit).toBeEnabled();
     await commit.click();
     expect(commits[0]).toMatchObject({ inboxId: 's1', reviewAcknowledged: true });
@@ -147,7 +147,7 @@ test('una preview fallida exige revisión tras volver a previsualizar', async ({
   await expect(page.getByText('Error sintético')).toBeVisible();
   await page.getByRole('button', { name: 'Volver a previsualizar para conciliar' }).click();
   await expect(page.getByRole('button', { name: 'Confirmar importación (1)' })).toBeDisabled();
-  await page.getByRole('checkbox', { name: /He revisado manualmente el resultado/ }).check();
+  await page.getByRole('checkbox', { name: 'He revisado los movimientos del presupuesto y autorizo continuar tras esta nueva previsualización.', exact: true }).check();
   await expect(page.getByRole('button', { name: 'Confirmar importación (1)' })).toBeEnabled();
 });
 
