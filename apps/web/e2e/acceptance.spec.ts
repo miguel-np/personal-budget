@@ -202,7 +202,7 @@ test('budgets load and an allocation write is visible after refresh', async ({ p
   await expect(page.getByText(/Asignación guardada en el presupuesto/)).toBeVisible();
 });
 
-test('category suggestions preview is read-only until confirmed; cancel is safe', async ({ page, request }) => {
+test('category preview and cancel never write', async ({ page, request }) => {
   await page.goto('/planning');
   await expect(page.getByRole('heading', { name: 'Planificación', level: 2 })).toBeVisible();
   await expect(page.getByText('Cafetería sin categoría sintética')).toBeVisible();
