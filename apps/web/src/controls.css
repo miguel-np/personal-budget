@@ -34,9 +34,9 @@
 :root .app-shell .field-label select:enabled { padding-inline-end: 2rem; text-overflow: ellipsis; }
 @supports (appearance: base-select) {
   @media (forced-colors: none) {
-    :root .app-shell .field-label select:not([multiple],[size]):enabled,
-    .app-shell .field-label select:not([multiple],[size])::picker(select) { appearance: base-select; }
-    :root .app-shell .field-label select:not([multiple],[size]):enabled {
+    :root .app-shell .field-label select:not(.native-picker):not([multiple],[size]):enabled,
+    .app-shell .field-label select:not(.native-picker):not([multiple],[size])::picker(select) { appearance: base-select; }
+    :root .app-shell .field-label select:not(.native-picker):not([multiple],[size]):enabled {
       align-items: center;
       background-image: none;
       padding-inline-end: .9rem;
@@ -45,7 +45,7 @@
       height: auto;
       padding-block: .5rem;
     }
-    .field-label select::picker-icon {
+    .field-label select:not(.native-picker)::picker-icon {
       content: "";
       flex: none;
       width: .45rem;
@@ -55,8 +55,8 @@
       transform: translateY(-2px) rotate(45deg);
       transition: transform var(--motion-fast);
     }
-    .field-label select:open::picker-icon { transform: translateY(2px) rotate(225deg); }
-    .app-shell .field-label select::picker(select) {
+    .field-label select:not(.native-picker):open::picker-icon { transform: translateY(2px) rotate(225deg); }
+    .app-shell .field-label select:not(.native-picker)::picker(select) {
       margin-block: .35rem;
       padding: .35rem;
       max-height: min(45dvh, 23rem);
@@ -69,7 +69,7 @@
       scrollbar-color: var(--field-line) transparent;
       scrollbar-width: thin;
     }
-    .field-label select option {
+    .field-label select:not(.native-picker) option {
       padding: .65rem .8rem;
       min-height: 44px;
       border-radius: .65rem;
@@ -78,9 +78,9 @@
       font-size: .9rem;
       cursor: pointer;
     }
-    .field-label select option::checkmark { order: 1; margin-inline-start: auto; }
-    .field-label select option:is(:hover, :focus-visible) { background: var(--control-hover); }
-    .field-label select option:checked { background: var(--field-highlight); color: var(--focus-ring); font-weight: 650; }
+    .field-label select:not(.native-picker) option::checkmark { order: 1; margin-inline-start: auto; }
+    .field-label select:not(.native-picker) option:is(:hover, :focus-visible) { background: var(--control-hover); }
+    .field-label select:not(.native-picker) option:checked { background: var(--field-highlight); color: var(--focus-ring); font-weight: 650; }
   }
 }
 
