@@ -104,6 +104,41 @@ test('text capabilities distinguish configuration, successful generation and loc
   expect(remoteCalls).toBe(0);
 });
 
+test('compatible model capabilities distinguish operator declarations from responses', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  const capabilities = { textGeneration: true, streaming: true, structuredOutput: false, toolCalling: true };
+  const capabilitySupport = { streaming: 'supported', structuredOutput: 'unverified', toolCalling: 'supported' };
+  const submissions: string[] = [];
+  await page.route('**/api/v1/assistant/**', async route => {
+    if (route.request().method() === 'POST') {
+      submissions.push(route.request().url());
+      await route.abort();
+    } else await route.fallback();
+  });
+  await page.route('**/api/v1/assistant/status', route => route.fulfill({ json: { providers: [{
+    id: 'custom-demo', label: 'Demo (demo.example)', status: 'configured', configured: true, capabilities,
+    models: [
+      { id: 'declared', status: 'configured', capabilities, capabilitySupport },
+      { id: 'responded', status: 'available', capabilities, capabilitySupport },
+    ],
+  }] } }));
+  await page.goto('/assistant');
+  const composer = page.locator('.assistant-composer');
+  await composer.getByLabel('Proveedor de IA').selectOption('custom-demo');
+  await composer.getByLabel('Modelo').selectOption('declared');
+  const details = composer.locator('.assistant-model-details');
+  await details.getByText('Capacidades del modelo', { exact: true }).press('Enter');
+  const advanced = 'Streaming con soporte declarado, sin comprobar aquí; salida estructurada no disponible en el adaptador; herramientas con soporte declarado, sin comprobar aquí.';
+  await expect(details.getByText(advanced, { exact: true })).toBeVisible();
+  await expect(details.getByText(/La generación se comprueba al consultar/u)).toBeVisible();
+  await composer.getByLabel('Modelo').selectOption('responded');
+  await expect(details.getByText(advanced, { exact: true })).toBeVisible();
+  await expect(details.getByText(/ya respondió desde esta instancia de Personal Budget/u)).toBeVisible();
+  await expect(details.getByText(/disponible y verificada/u)).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  expect(submissions).toEqual([]);
+});
+
 test('OpenAI previews and sends the same text and requires fresh confirmation after editing', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.route('**/api/v1/assistant/status', (route) => route.fulfill({ json: {

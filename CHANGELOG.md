@@ -107,6 +107,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- Las capacidades declaradas de un proveedor compatible se identifican como tales, sin presentarlas como verificadas mediante una consulta.
 - Al cancelar una consulta remota del Asistente se aclara que el proveedor podría haberla recibido y cobrado, y que no se reenviará automáticamente.
 - Los mensajes informativos, de éxito, aviso y error mantienen colores legibles en ambos temas; la información neutra ya no se presenta como un éxito.
 - Los mensajes de carga respetan el tema claro u oscuro y mantienen el indicador estático cuando se solicita movimiento reducido.

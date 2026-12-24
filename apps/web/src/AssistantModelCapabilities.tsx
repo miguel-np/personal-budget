@@ -3,8 +3,9 @@ import type { ProviderModel, ProviderStatus } from './assistant-provider-types.j
 function capabilityLabel(
   support: 'supported' | 'unsupported' | 'unverified',
   implemented: boolean,
+  declared: boolean,
 ): string {
-  if (support === 'supported' && implemented) return 'disponible y verificada';
+  if (support === 'supported' && implemented) return declared ? 'con soporte declarado, sin comprobar aquí' : 'disponible y verificada';
   if (support === 'unsupported' || !implemented) return 'no disponible en el adaptador';
   return 'sin verificar para este modelo';
 }
@@ -26,11 +27,12 @@ export function ModelCapabilities({ provider, model }: {
   provider: ProviderStatus | undefined; model: ProviderModel | undefined;
 }) {
   if (!provider || !model) return null;
+  const declared = provider.id.startsWith('custom-');
   return (
     <details className="assistant-model-details">
       <summary>Capacidades del modelo</summary>
       <p className="section-footnote">{textCapabilityLabel(provider, model)}</p>
-      <p className="section-footnote">Streaming {capabilityLabel(model.capabilitySupport.streaming, model.capabilities.streaming)}; salida estructurada {capabilityLabel(model.capabilitySupport.structuredOutput, model.capabilities.structuredOutput)}; herramientas {capabilityLabel(model.capabilitySupport.toolCalling, model.capabilities.toolCalling)}.</p>
+      <p className="section-footnote">Streaming {capabilityLabel(model.capabilitySupport.streaming, model.capabilities.streaming, declared)}; salida estructurada {capabilityLabel(model.capabilitySupport.structuredOutput, model.capabilities.structuredOutput, declared)}; herramientas {capabilityLabel(model.capabilitySupport.toolCalling, model.capabilities.toolCalling, declared)}.</p>
     </details>
   );
 }
