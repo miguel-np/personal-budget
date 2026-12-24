@@ -221,12 +221,12 @@ export function ManualMovementForm({ open, kind, openAccounts, categories, comma
       <div className="panel-heading"><div><p className="eyebrow">REGISTRO MANUAL</p><h4>{headingFor(kind)}</h4></div><span className="muted-label">Importe en {currencyLabel}</span></div>
       <div className="manual-form-grid">
         <label className="field-label">Cuenta destino<select value={accountId} disabled={saving} onChange={(event) => { setAccountId(event.currentTarget.value); invalidate(); }} required><option value="" disabled>Elige una cuenta</option>{openAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
-        <label className="field-label">Fecha<DateField type="date" value={date} disabled={saving} onValueChange={next => { setDate(next); invalidate(); }} required /></label>
+        <label className="field-label">Fecha<DateField type="date" value={date} disabled={saving} onValueChange={next => { dirty.current ||= next !== date; setDate(next); invalidate(); }} required /></label>
         <label className="field-label">Importe ({currencyLabel})<MoneyInput currency={currency} minor={amountError(kind, previewAmount) ? null : previewAmount} type="text" autoComplete="off" placeholder={placeholderFor(kind)} value={amount} disabled={saving} aria-invalid={invalidAmount || undefined}
           aria-describedby={invalidAmount ? amountHintId + ' ' + amountErrorId : amountHintId} onChange={(event) => { setAmount(event.currentTarget.value); invalidate(); }} required /></label>
         <label className="field-label">Concepto<input type="text" maxLength={200} value={payee} disabled={saving} onChange={(event) => { setPayee(event.currentTarget.value); invalidate(); }} placeholder="Supermercado, nómina…" required /></label>
         <ChoiceSelect label="Categoría" icon="/budgets" value={categoryId} disabled={saving}
-          options={[{ id: '', name: 'Sin categoría' }, ...categories]} onChange={value => { setCategoryId(value); invalidate(); }} />
+          options={[{ id: '', name: 'Sin categoría' }, ...categories]} onChange={value => { dirty.current ||= value !== categoryId; setCategoryId(value); invalidate(); }} />
         <label className="field-label">Notas (opcional)<input type="text" maxLength={2000} value={notes} disabled={saving} onChange={(event) => { setNotes(event.currentTarget.value); invalidate(); }} /></label>
       </div>
       <p id={amountHintId} className="tool-hint">Los gastos usan importes negativos y los ingresos positivos{hintSuffix(kind)} Antes de guardar, podrás revisar cómo se registrará el movimiento.</p>

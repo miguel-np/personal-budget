@@ -552,12 +552,6 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
     <section className="content-section periodic-review-page" aria-labelledby="periodic-review-heading">
       <h2 className="sr-only" id="periodic-review-heading">Preparación, resultados e historial</h2>
 
-      <nav className="review-jump" aria-label="En esta revisión">
-        <a href="#account-scope-heading" onClick={() => document.getElementById('account-scope-heading')?.focus()}>Cambiar cuentas del análisis</a>
-        {payload ? <a href="#review-financial-summary" onClick={() => document.getElementById('review-financial-summary')?.focus()}>Ver resumen financiero</a> : null}
-        <a href="#review-history" onClick={() => document.getElementById('review-history')?.focus()}>Consultar historial</a>
-      </nav>
-
       <form className="filters-panel periodic-review-controls" onSubmit={(event) => {
         void startReview((event.nativeEvent as SubmitEvent).submitter ?? event.currentTarget, event);
       }}>
@@ -577,6 +571,12 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
         </div>
         <p id="review-period-hint">{periodHint}</p>
       </form>
+
+      <nav className="review-jump" aria-label="En esta revisión">
+        <a href="#account-scope-heading" onClick={() => document.getElementById('account-scope-heading')?.focus()}>Cambiar cuentas del análisis</a>
+        {payload ? <a href="#review-financial-summary" onClick={() => document.getElementById('review-financial-summary')?.focus()}>Ver resumen financiero</a> : null}
+        <a href="#review-history" onClick={() => document.getElementById('review-history')?.focus()}>Consultar historial</a>
+      </nav>
 
       {notice ? <p className="form-alert success" role="status">{notice}</p> : null}
       {error ? <div className="notice notice-error" role="alert"><div><strong>No se ha podido generar la revisión</strong><p>{error}</p></div><button className="button secondary" type="button" disabled={controlsBusy} onClick={(event) => { void startReview(event.currentTarget); }}>Reintentar</button></div> : null}

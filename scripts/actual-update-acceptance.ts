@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { createRequire } from 'node:module';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { assertHardenedAcceptanceFixture } from './hardened-candidate-fixture.js';
 
 interface AcceptanceSubtransaction {
   readonly id: string;
@@ -77,17 +77,15 @@ interface ActualApiClient {
 }
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const apiPackageDirectory = resolve(process.env.ACTUAL_API_PACKAGE_DIR ?? root);
-const apiRequire = createRequire(join(apiPackageDirectory, '__actual_api_loader.cjs'));
-const ActualApiNamespace = await import(pathToFileURL(apiRequire.resolve('@actual-app/api')).href);
+const { directory: acceptanceDir, sdkUrl } = await assertHardenedAcceptanceFixture(root);
+const ActualApiNamespace = await import(sdkUrl);
 const api = ActualApiNamespace as unknown as ActualApiClient;
-const acceptanceDir = join(root, '.local', 'update-acceptance');
 const fixturePath = join(acceptanceDir, 'expected-inventory.json');
 const seedCache = join(acceptanceDir, 'seed-cache');
 const verifyCache = join(acceptanceDir, 'verify-cache');
 const transactionCache = join(acceptanceDir, 'transaction-edit-cache');
 const transactionVerifyCache = join(acceptanceDir, 'transaction-edit-verify-cache');
-const serverURL = process.env.ACTUAL_SERVER_URL ?? 'http://127.0.0.1:5006';
+const serverURL = 'http://127.0.0.1:5006';
 const serverPassword = process.env.ACTUAL_SERVER_PASSWORD;
 const budgetName = 'Personal Budget Synthetic Update Acceptance';
 const accountName = 'Cuenta sintética de actualización';

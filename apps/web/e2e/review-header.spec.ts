@@ -31,6 +31,10 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await expect(start).toBeEnabled();
     await expect(start).toBeInViewport({ ratio: 0.99 });
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    expect(await start.evaluate(element => {
+      const rect = element.getBoundingClientRect();
+      return rect.height >= 44 && element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.bottom - 2));
+    })).toBe(true);
     const controls = region.locator('.periodic-review-controls');
     await controls.locator('select').focus();
     await page.keyboard.press('Tab');
