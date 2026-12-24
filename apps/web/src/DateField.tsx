@@ -61,6 +61,25 @@ export function DateField({ type, value, range, onValueChange, clearable = false
   </span>;
 }
 
+type CalendarView = 'days' | 'months' | 'years';
+
+function calendarGrid(cursor: string, view: CalendarView) {
+  const year = cursor.slice(0, 4);
+  const month = cursor.slice(0, 7);
+  const firstYear = Math.floor((Number(year) - 1) / 12) * 12 + 1;
+  const lastYear = Math.min(9999, firstYear + 11);
+  const title = view === 'years' ? firstYear + ' – ' + lastYear
+    : view === 'months' ? year : calendarLabel(month).replace(/^./u, letter => letter.toUpperCase());
+  const offset = view === 'days' ? (civilDate(month).getUTCDay() + 6) % 7 : 0;
+  const end = civilDate(month);
+  end.setUTCMonth(end.getUTCMonth() + 1, 0);
+  const count = view === 'years' ? lastYear - firstYear + 1 : view === 'months' ? 12 : end.getUTCDate();
+  const columns = view === 'days' ? 7 : 3;
+  const first = view === 'years' ? String(firstYear).padStart(4, '0') : view === 'months' ? year : month;
+  const last = view === 'years' ? String(lastYear).padStart(4, '0') : first;
+  return { year, month, firstYear, title, offset, count, columns, first, last };
+}
+
 function Calendar({ range, selected, input, monthOnly, clearable, close }: {
   range: DateFieldProps['range'];
   selected: string;
@@ -75,21 +94,9 @@ function Calendar({ range, selected, input, monthOnly, clearable, close }: {
   const max = input.max || (monthOnly ? '9999-12' : '9999-12-31');
   const clamp = (date: string) => date < min ? min : date > max ? max : date;
   const [cursor, setCursor] = useState(() => clamp(selected || today));
-  const [view, setView] = useState<'days' | 'months' | 'years'>(monthOnly ? 'months' : 'days');
+  const [view, setView] = useState<CalendarView>(monthOnly ? 'months' : 'days');
   const moveFocus = useRef(false);
-  const year = cursor.slice(0, 4);
-  const month = cursor.slice(0, 7);
-  const firstYear = Math.floor((Number(year) - 1) / 12) * 12 + 1;
-  const lastYear = Math.min(9999, firstYear + 11);
-  const title = view === 'years' ? firstYear + ' – ' + lastYear
-    : view === 'months' ? year : calendarLabel(month).replace(/^./u, letter => letter.toUpperCase());
-  const offset = view === 'days' ? (civilDate(month).getUTCDay() + 6) % 7 : 0;
-  const end = civilDate(month);
-  end.setUTCMonth(end.getUTCMonth() + 1, 0);
-  const count = view === 'years' ? lastYear - firstYear + 1 : view === 'months' ? 12 : end.getUTCDate();
-  const columns = view === 'days' ? 7 : 3;
-  const first = view === 'years' ? String(firstYear).padStart(4, '0') : view === 'months' ? year : month;
-  const last = view === 'years' ? String(lastYear).padStart(4, '0') : first;
+  const { year, month, firstYear, title, offset, count, columns, first, last } = calendarGrid(cursor, view);
   const allowed = (key: string) => key >= min.slice(0, key.length) && key <= max.slice(0, key.length);
 
   useLayoutEffect(() => {
