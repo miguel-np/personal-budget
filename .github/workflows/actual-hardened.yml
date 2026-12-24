@@ -4,6 +4,8 @@ on:
     paths:
       - 'infrastructure/actual/**'
       - '.github/workflows/actual-hardened.yml'
+      - '.github/workflows/promote-hardened-actual.yml'
+      - 'scripts/quality/prepare-hardened-promotion*.py'
       - 'scripts/actual-*-acceptance.ts'
       - 'scripts/backup-restore-acceptance.ts'
       - 'scripts/category-batch-acceptance.ts'
@@ -32,6 +34,8 @@ on:
     paths:
       - 'infrastructure/actual/**'
       - '.github/workflows/actual-hardened.yml'
+      - '.github/workflows/promote-hardened-actual.yml'
+      - 'scripts/quality/prepare-hardened-promotion*.py'
       - 'scripts/actual-*-acceptance.ts'
       - 'scripts/backup-restore-acceptance.ts'
       - 'scripts/category-batch-acceptance.ts'
