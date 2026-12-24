@@ -14,7 +14,7 @@ export function FeedbackMessage({
   action?: ReactNode;
 }) {
   return (
-    <div className={'form-alert' + (tone === 'error' ? ' error' : tone === 'warning' ? ' warning' : '')}
+    <div className={'form-alert ' + tone}
       role={tone === 'error' ? 'alert' : 'status'} aria-atomic="true">
       {title ? <strong>{title}</strong> : null}
       <div>{children}</div>
