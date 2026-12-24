@@ -1,3 +1,4 @@
+import { DateField } from './DateField.js';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { localToday } from './assistant-spending.js';
 import './personal-sharing.css';
@@ -76,6 +77,19 @@ function selectionFromForm(values: FormData, provider: string, model: string, mo
     offset: Number(values.get('first') ?? 1) - 1,
     limit: Number(values.get('limit') ?? 10),
   };
+}
+
+function SharingDates({ today, clear }: { today: string; clear: () => void }) {
+  const [start, setStart] = useState(today.slice(0, 7) + '-01');
+  const [end, setEnd] = useState(today);
+  return <>
+    <label className="field-label">Desde
+      <DateField range={{ start, end }} required name="startDate" type="date" value={start} onValueChange={date => { setStart(date); clear(); }} />
+    </label>
+    <label className="field-label">Hasta
+      <DateField range={{ start, end }} required name="endDate" type="date" value={end} onValueChange={date => { setEnd(date); clear(); }} />
+    </label>
+  </>;
 }
 
 export function PersonalSharing({ provider, destination, model, accounts }: Props) {
@@ -196,14 +210,7 @@ export function PersonalSharing({ provider, destination, model, accounts }: Prop
                   </label>
                 ))}
               </fieldset>
-              <label className="field-label">
-                Desde
-                <input required name="startDate" type="date" defaultValue={today.slice(0, 7) + '-01'} />
-              </label>
-              <label className="field-label">
-                Hasta
-                <input required name="endDate" type="date" defaultValue={today} />
-              </label>
+              <SharingDates today={today} clear={clear} />
             </>
           )}
           {mode === 'custom' && (

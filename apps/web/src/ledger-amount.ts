@@ -12,3 +12,13 @@ export function ledgerAmountInput(amountMinor: number): string {
   const fraction = minor % 100n;
   return String(minor / 100n) + (fraction ? '.' + String(fraction).padStart(2, '0') : '');
 }
+
+/** Ambiguous thousands separators are rejected; users can enter 1234,56 or 1234.56. */
+export function parseAmountInput(raw: string): number | null {
+  const value = raw.trim();
+  const unsigned = value.replace(/^[+-]/, '');
+  if (unsigned !== unsigned.trimStart()) return null;
+  const magnitude = parseLedgerAmount(unsigned.replace(/^0+(?=\d)/, ''));
+  if (!magnitude) return null;
+  return value.startsWith('-') ? -magnitude : magnitude;
+}

@@ -23,14 +23,19 @@ RUN --network=none --mount=type=bind,from=axios-patch,source=/,target=/axios-pat
 
 FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809f3b938eba6f
 WORKDIR /app
-RUN --network=none rm -r /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/docker-entrypoint.sh /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg && \
+RUN --network=none mkdir -p /usr/local/lib/personal-budget && \
+    chmod 0755 /usr/local/lib/personal-budget && \
+    rm -r /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/docker-entrypoint.sh /opt/yarn-* /usr/local/bin/yarn /usr/local/bin/yarnpkg && \
     apk add --no-network alpine-baselayout-data ca-certificates-bundle && \
     apk del --no-network --no-scripts alpine-baselayout busybox busybox-binsh ssl_client musl-utils
 COPY --from=actual /app /app
+COPY --chmod=0444 hardened-entrypoint.mjs /usr/local/lib/personal-budget/actual-entrypoint.mjs
+RUN --network=none ["/usr/local/bin/node","-e","const fs=require('node:fs');const dir='/usr/local/lib/personal-budget';fs.chmodSync(dir,0o755);const d=fs.lstatSync(dir),f=fs.lstatSync(dir+'/actual-entrypoint.mjs');if(!d.isDirectory()||d.uid!==0||d.gid!==0||(d.mode&0o777)!==0o755||!f.isFile()||f.uid!==0||f.gid!==0||(f.mode&0o777)!==0o444)throw new Error('Unexpected hardened entrypoint permissions');"]
 ENV NODE_ENV=production
 LABEL org.opencontainers.image.version="26.12.0"
 USER 1000:1000
+RUN --network=none ["/usr/local/bin/node","--check","/usr/local/lib/personal-budget/actual-entrypoint.mjs"]
 RUN --network=none ["/usr/local/bin/node","--input-type=module","-e","import axios from 'axios'; import {createRequire} from 'node:module'; const require=createRequire(import.meta.url); if(axios.VERSION!=='1.23.0'||require('axios').VERSION!=='1.23.0') throw new Error('Unexpected runtime Axios');"]
 EXPOSE 5006
-ENTRYPOINT ["/usr/local/bin/node"]
+ENTRYPOINT ["/usr/local/bin/node","/usr/local/lib/personal-budget/actual-entrypoint.mjs"]
 CMD ["app.js"]

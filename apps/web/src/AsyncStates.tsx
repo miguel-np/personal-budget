@@ -31,6 +31,9 @@ export function LoadingState({ message = 'Cargando datos locales…', compact = 
     <div className={'loading-state' + (compact ? ' compact' : '')} role="status" aria-live="polite" aria-atomic="true">
       <span className="spinner" aria-hidden="true" />
       {message}
+      {!compact && <span className="loading-preview" aria-hidden="true">
+        <span /><span /><span /><span /><span /><span />
+      </span>}
     </div>
   );
 }
@@ -42,7 +45,13 @@ export function EmptyState({ title, body, action }: {
 }) {
   return (
     <div className="empty-state">
-      <span className="empty-symbol" aria-hidden="true" />
+      <svg className="empty-symbol" aria-hidden="true" viewBox="0 0 64 48" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+        <path d="M7 43h50M12 12l23-7 9 31-23 7z" fill="var(--field-highlight)" />
+        <rect x="22" y="10" width="29" height="33" rx="4" fill="var(--control-panel)" />
+        <path d="M29 19h15m-15 6h10m-10 6h5M54 5V1m4 8h4" />
+        <circle cx="49" cy="35" r="8" fill="var(--field-highlight)" />
+        <path d="m55 41 5 5" />
+      </svg>
       <h3>{title}</h3>
       <p>{body}</p>
       {action ? <div className="empty-state-action">{action}</div> : null}

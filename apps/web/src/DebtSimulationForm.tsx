@@ -1,3 +1,5 @@
+import { DebtAmountInput } from './DebtAmountInput.js';
+import { DateField } from './DateField.js';
 import type { FormEvent } from 'react';
 
 interface DebtSimulationOption {
@@ -41,11 +43,11 @@ export function DebtSimulationForm({
         </label>
         <label className="field-label">
           Importe adicional mensual
-          <input value={monthlyExtra} required inputMode="decimal" onChange={(event) => onExtraChange(event.currentTarget.value)} />
+          <DebtAmountInput currency={selectedCurrency} value={monthlyExtra} required onChange={(event) => onExtraChange(event.currentTarget.value)} />
         </label>
         <label className="field-label">
           Primer mes simulado
-          <input type="month" value={startMonth} required onChange={(event) => onStartMonthChange(event.currentTarget.value)} />
+          <DateField type="month" value={startMonth} required onValueChange={next => onStartMonthChange(next)} />
         </label>
         <label className="field-label">
           Horizonte (meses, máximo 600)

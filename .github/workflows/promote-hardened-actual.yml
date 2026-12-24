@@ -1,0 +1,157 @@
+name: Promote verified hardened Actual
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_run_id:
+        description: Successful exact-main native candidate run ID
+        required: true
+        type: string
+      confirm_publication:
+        description: Publish the verified immutable image to GHCR (no version tag)
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: hardened-actual-promotion
+  cancel-in-progress: false
+
+jobs:
+  verify-artifacts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      digest: ${{ steps.verify.outputs.digest }}
+    env:
+      CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+      SOURCE_SHA: ${{ github.sha }}
+      CONFIRMED: ${{ inputs.confirm_publication }}
+    steps:
+      - name: Require deliberate dispatch on protected main
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == miguel-np/personal-budget && "$GITHUB_REF" == refs/heads/main && "$CONFIRMED" == true ]]
+      - name: Checkout exact publication policy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Check artifact validation failures
+        run: python3 -B scripts/quality/prepare-hardened-promotion.test.py
+      - name: Verify the exact successful run and both native OCI artifacts
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          digest="$(python3 -B scripts/quality/prepare-hardened-promotion.py "$CANDIDATE_RUN_ID" "$SOURCE_SHA" "$RUNNER_TEMP/verified-promotion")"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+
+  publish:
+    needs: verify-artifacts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+      packages: write
+    env:
+      CANDIDATE_RUN_ID: ${{ inputs.candidate_run_id }}
+      SOURCE_SHA: ${{ github.sha }}
+      EXPECTED_DIGEST: ${{ needs.verify-artifacts.outputs.digest }}
+      IMAGE: ghcr.io/miguel-np/personal-budget-actual
+    steps:
+      - name: Checkout exact publication policy
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - name: Revalidate the exact source and reproducible index before any registry operation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == miguel-np/personal-budget && "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$EXPECTED_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          digest="$(python3 -B scripts/quality/prepare-hardened-promotion.py "$CANDIDATE_RUN_ID" "$SOURCE_SHA" "$RUNNER_TEMP/verified-promotion")"
+          [[ "$digest" == "$EXPECTED_DIGEST" ]]
+      - name: Install reviewed digest-preserving registry client
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends 'skopeo=1.13.3+ds1-2ubuntu0.24.04.3'
+          [[ "$(dpkg-query -W -f='${Version}' skopeo)" == 1.13.3+ds1-2ubuntu0.24.04.3 ]]
+      - name: Verify the registry client preserves the complete native OCI index locally
+        run: |
+          set -euo pipefail
+          roundtrip="$(mktemp -d "$RUNNER_TEMP/oci-roundtrip.XXXXXX")"
+          trap 'rm -rf -- "$roundtrip"' EXIT
+          if ! skopeo copy --all --preserve-digests \
+            "oci:$RUNNER_TEMP/verified-promotion/layout" "oci:$roundtrip"; then
+            echo 'The pinned registry client could not preserve the complete OCI index locally. No publication attempted.' >&2
+            exit 1
+          fi
+          if ! python3 -B scripts/quality/prepare-hardened-promotion.py readback "$RUNNER_TEMP/verified-promotion/layout" "$roundtrip"; then
+            echo 'The local OCI roundtrip changed the manifest or its blobs. No publication attempted.' >&2
+            exit 1
+          fi
+      - name: Publish only the already verified index and read back the same OCI blobs
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GHCR_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api repos/miguel-np/personal-budget/branches/main | jq -e --arg sha "$SOURCE_SHA" '.protected == true and .commit.sha == $sha' >/dev/null
+          python3 -B scripts/quality/prepare-hardened-promotion.py freshness "$RUNNER_TEMP/verified-promotion"
+          auth_dir="$(mktemp -d "$RUNNER_TEMP/ghcr-auth.XXXXXX")"
+          trap 'rm -rf -- "$auth_dir"' EXIT
+          printf '%s' "$GHCR_TOKEN" | skopeo login --authfile "$auth_dir/auth.json" --username "$GITHUB_ACTOR" --password-stdin ghcr.io
+          unset GHCR_TOKEN
+          skopeo copy --all --preserve-digests --dest-authfile "$auth_dir/auth.json" \
+            "oci:$RUNNER_TEMP/verified-promotion/layout" "docker://$IMAGE@$EXPECTED_DIGEST"
+          skopeo copy --all --preserve-digests --src-authfile "$auth_dir/auth.json" \
+            "docker://$IMAGE@$EXPECTED_DIGEST" "oci:$RUNNER_TEMP/published-readback"
+          python3 -B scripts/quality/prepare-hardened-promotion.py readback "$RUNNER_TEMP/verified-promotion/layout" "$RUNNER_TEMP/published-readback"
+          python3 -B scripts/quality/prepare-hardened-promotion.py freshness "$RUNNER_TEMP/verified-promotion"
+          printf '%s@%s\n' "$IMAGE" "$EXPECTED_DIGEST" > "$RUNNER_TEMP/verified-promotion/published-image.txt"
+          printf 'verified=true\n' >> "$GITHUB_OUTPUT"
+          gh api repos/miguel-np/personal-budget/branches/main | jq -e --arg sha "$SOURCE_SHA" '.protected == true and .commit.sha == $sha' >/dev/null
+      - name: Require public anonymous access before installation
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 -B scripts/quality/prepare-hardened-promotion.py freshness "$RUNNER_TEMP/verified-promotion"
+          if ! skopeo copy --all --preserve-digests --src-no-creds \
+            "docker://$IMAGE@$EXPECTED_DIGEST" "oci:$RUNNER_TEMP/public-readback"; then
+            echo 'Verified registry object is not anonymously accessible. Do not configure production. Check package visibility or permissions.' >&2
+            exit 1
+          fi
+          python3 -B scripts/quality/prepare-hardened-promotion.py readback "$RUNNER_TEMP/verified-promotion/layout" "$RUNNER_TEMP/public-readback"
+          gh api repos/miguel-np/personal-budget/branches/main | jq -e --arg sha "$SOURCE_SHA" '.protected == true and .commit.sha == $sha' >/dev/null
+          python3 -B scripts/quality/prepare-hardened-promotion.py freshness "$RUNNER_TEMP/verified-promotion"
+          printf '%s\n' "$EXPECTED_DIGEST" > "$RUNNER_TEMP/verified-promotion/public-verified.txt"
+      - name: Retain immutable promotion evidence
+        if: always() && steps.publish.outputs.verified == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hardened-actual-promotion-evidence
+          path: |
+            ${{ runner.temp }}/verified-promotion/promotion.json
+            ${{ runner.temp }}/verified-promotion/published-image.txt
+            ${{ runner.temp }}/verified-promotion/public-verified.txt
+            ${{ runner.temp }}/verified-promotion/amd64/*.json
+            ${{ runner.temp }}/verified-promotion/arm64/*.json
+          if-no-files-found: error
+          retention-days: 30

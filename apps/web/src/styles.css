@@ -44,7 +44,7 @@
   --radius-lg: 12px;
   --radius-xl: 14px;
   --shadow-panel: 0 8px 24px rgb(0 0 0 / 12%);
-  --motion-fast: 120ms ease;
+  --motion-fast: 160ms cubic-bezier(.2, .8, .2, 1);
   /* Backwards-compatible aliases used by existing components. */
   --surface-soft: var(--surface-recessed);
   --line: var(--border-subtle);
@@ -97,7 +97,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
   color: var(--text-secondary);
   text-decoration: none;
   font-size: 13px;
-  transition: background-color .12s ease, color .12s ease;
+  transition: background-color var(--motion-fast), color var(--motion-fast);
 }
 .nav-item:hover { background: #121f31; color: var(--text-primary); }
 .nav-item.active { color: var(--text-primary); background: #192b43; border-color: #2c4666; }
@@ -187,8 +187,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
   @keyframes spin { to { transform: rotate(360deg); } }
 }
 .empty-state { display: grid; justify-items: start; gap: 8px; padding: 18px 0; }
-.empty-symbol { display: grid; place-items: center; width: 32px; height: 32px; border: 1px solid #324760; border-radius: 10px; color: #9cbce3; background: #15243a; }
-.empty-symbol::before { content: ""; width: 9px; height: 9px; border: 1.75px solid currentColor; border-radius: 1px; transform: rotate(45deg); }
+.empty-symbol { width: 58px; height: auto; color: var(--focus-ring); }
 .empty-state h3 { margin: 0; color: var(--text-primary); font-size: 13px; }
 .empty-state p { max-width: 520px; margin: 0; color: var(--text-tertiary); font-size: 11px; line-height: 1.7; }
 .filters-panel { display: grid; grid-template-columns: minmax(180px, 1.7fr) repeat(2, minmax(145px, 1fr)) max-content; align-items: end; gap: 12px; margin-bottom: 16px; border: 1px solid var(--border); border-radius: 13px; padding: 15px; background: var(--surface-panel); }
@@ -239,8 +238,8 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 .decision-priorities, .decision-forecast { display: grid; gap: 14px; }
 .decision-priorities .panel-heading, .decision-forecast .panel-heading { margin-bottom: 0; }
 .panel-description { max-width: 52ch; margin: 7px 0 0; color: var(--text-tertiary); font-size: var(--text-xs); line-height: 1.55; }
-.text-button { min-height: 30px; border: 0; padding: 4px 0; background: transparent; color: var(--accent); font-size: var(--text-xs); font-weight: 650; text-align: left; text-decoration: underline; text-decoration-color: transparent; text-underline-offset: 3px; cursor: pointer; }
-.text-button:hover { color: #c2dbff; text-decoration-color: currentColor; }
+.text-button { min-height: 30px; border: 0; padding: 4px 0; background: transparent; color: var(--focus-ring); font-size: var(--text-xs); font-weight: 650; text-align: left; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 50%, transparent); text-underline-offset: 3px; cursor: pointer; }
+.text-button:hover { color: var(--control-ink); text-decoration-color: currentColor; }
 .decision-list, .commitment-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .decision-item { display: grid; gap: 8px; padding: 14px 0; border-top: 1px solid var(--border-subtle); }
 .decision-item:first-child { padding-top: 0; border-top: 0; }
@@ -459,7 +458,7 @@ button:disabled { cursor: not-allowed; opacity: .45; }
 
 /* Shared interaction states and reduced-motion support for issue #38. */
 textarea { min-width: 0; max-width: 100%; border: 1px solid var(--border-strong); border-radius: var(--radius-md); padding: var(--space-3); background: var(--surface-recessed); color: var(--text-primary); }
-:where(button, a, input, select, textarea) { transition: border-color var(--motion-fast), background-color var(--motion-fast), color var(--motion-fast); }
+:where(button, a, input, select, textarea) { transition: border-color var(--motion-fast), background-color var(--motion-fast), color var(--motion-fast), transform var(--motion-fast), box-shadow var(--motion-fast); }
 :where(button, input, select, textarea):disabled { cursor: not-allowed; }
 .button:active:not(:disabled) { transform: translateY(1px); }
 .confirmation-panel { margin-top: var(--space-4); border-color: var(--warning-border); }

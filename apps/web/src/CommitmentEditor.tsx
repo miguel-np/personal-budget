@@ -1,5 +1,7 @@
+import { MoneyInput } from './MoneyInput.js';
+import { DateField } from './DateField.js';
 import { useLayoutEffect, useRef, type Dispatch, type FormEvent, type RefObject, type SetStateAction } from 'react';
-import { futureDate, type CommitmentDraft, type Direction, type Frequency, type PlanningData } from './goals-model.js';
+import { futureDate, goalAmountPreview, type CommitmentDraft, type Direction, type Frequency, type PlanningData } from './goals-model.js';
 import type { CommitmentContextStatus } from './commitment-context.js';
 
 const COMMITMENT_CONTEXT_MESSAGES = {
@@ -32,10 +34,10 @@ export function CommitmentEditor({ editor, editing, dirty, draft, setDraft, data
             <input value={draft.title} disabled={status === 'unavailable'} maxLength={100} required onChange={(event) => { const value = event.currentTarget.value; setDraft((prev) => ({ ...prev, title: value })); }} placeholder="Seguro anual del hogar" />
           </label>
           <label className="field-label">Importe positivo ({draftCurrency})
-            <input value={draft.amount} disabled={status === 'unavailable'} required inputMode="decimal" onChange={(event) => { const value = event.currentTarget.value; setDraft((prev) => ({ ...prev, amount: value })); }} placeholder="360,00" />
+            <MoneyInput minor={goalAmountPreview(draft.amount, false, false)} currency={draftCurrency} value={draft.amount} disabled={status === 'unavailable'} required onChange={(event) => { const value = event.currentTarget.value; setDraft((prev) => ({ ...prev, amount: value })); }} placeholder="360,00" />
           </label>
           <label className="field-label">Fecha inicial
-            <input type="date" disabled={status === 'unavailable'} required min={draft.frequency === 'once' ? futureDate(1) : undefined} value={draft.date} onChange={(event) => { const value = event.currentTarget.value; setDraft((prev) => ({ ...prev, date: value })); }} />
+            <DateField type="date" disabled={status === 'unavailable'} required min={draft.frequency === 'once' ? futureDate(1) : undefined} value={draft.date} onValueChange={value => { setDraft((prev) => ({ ...prev, date: value })); }} />
           </label>
           <label className="field-label">Tipo de flujo
             <select value={draft.direction} disabled={status === 'unavailable'} onChange={(event) => { const value = event.currentTarget.value; setDraft((prev) => ({ ...prev, direction: value as Direction })); }}>

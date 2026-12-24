@@ -204,7 +204,8 @@ test('desktop keeps its external focus ring and all twelve links', async ({ page
   await page.goto('/review');
   const nav = page.getByRole('navigation', navigation);
   await expect(nav.getByRole('link')).toHaveCount(12);
-  await expect(nav.locator('a svg')).toHaveCount(0);
+  await expect(nav.locator('a svg[aria-hidden="true"]')).toHaveCount(12);
+  await expect(nav.locator('a svg:not([aria-hidden="true"])')).toHaveCount(0);
   await expect(page.locator('.sidebar-footer')).toHaveCount(0);
   await expect(nav.getByRole('group')).toHaveCount(4);
   await expect(page.getByRole('button', { name: 'Todas las secciones' })).toHaveCount(0);
@@ -214,6 +215,10 @@ test('desktop keeps its external focus ring and all twelve links', async ({ page
   const first = nav.getByRole('link', { name: 'Resumen' });
   await expect(first).toBeFocused();
   await expect(first).toHaveCSS('outline-offset', '3px');
+  await first.press('ArrowDown');
+  await expect(nav.getByRole('link', { name: 'Movimientos' })).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(first).toBeFocused();
   expect(await nav.evaluate(element => element.scrollWidth)).toBe(await nav.evaluate(element => element.clientWidth));
   await page.keyboard.press('End');
   await expect(nav.getByRole('link', { name: 'Configuración' })).toBeFocused();

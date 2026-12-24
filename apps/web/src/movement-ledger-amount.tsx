@@ -1,3 +1,5 @@
+import { parseAmountInput } from './ledger-amount.js';
+import { MoneyInput } from './MoneyInput.js';
 import { formatMoney } from './finance-format.js';
 
 interface NativeCurrencySource {
@@ -38,7 +40,7 @@ export function MovementEditAmount({ source, value, onChange }: {
   const known = Boolean(nativeCurrency(source));
   return <label className="field-label">
     {known ? 'Importe (unidades principales)' : 'Importe del registro'}
-    <input required inputMode="decimal" autoComplete="off" value={value}
+    <MoneyInput currency={nativeCurrency(source)} minor={parseAmountInput(value)} required autoComplete="off" value={value}
       onChange={(event) => onChange(event.currentTarget.value)} aria-describedby="edit-amount-hint" />
     <small id="edit-amount-hint">{known
       ? 'Ejemplo: 1234,56. No uses separadores de miles.'

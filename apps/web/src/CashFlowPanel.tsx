@@ -1,3 +1,5 @@
+import { MoneyInput } from './MoneyInput.js';
+import { DateField } from './DateField.js';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { parseLedgerAmount } from './ledger-amount.js';
 import { FeedbackMessage } from './AsyncStates.js';
@@ -42,10 +44,10 @@ function projectionBody({ horizonDays, reserve, recurringCandidateIds, scenario 
   if (reserveMinor === null) throw new Error('Introduce una reserva válida, con un máximo de dos decimales.');
   const base = { horizonDays, ...(reserveMinor === undefined ? {} : { reserveMinor }), recurringCandidateIds };
   if (!scenario) return base;
-  const amountMinor = parseLedgerAmount(scenario.value);
+  const amountMinor = parseScenarioAmount(scenario.value);
   const label = scenario.label.trim();
   if (!scenario.date || !label) throw new Error('Completa la fecha y la descripción del escenario.');
-  if (amountMinor === null || amountMinor <= 0) throw new Error('Introduce un importe del escenario mayor que cero, con un máximo de dos decimales.');
+  if (amountMinor === null) throw new Error('Introduce un importe del escenario mayor que cero, con un máximo de dos decimales.');
   return { ...base, scenario: { date: scenario.date, amountMinor, direction: scenario.direction, label } };
 }
 
@@ -297,6 +299,10 @@ export function CashFlowPanel({ currency, accountContext }: { currency: string; 
   return <CashFlowCurrencyPanel key={currency} currency={currency} compactScope={savedCompactScope(accountContext)} />;
 }
 
+function parseScenarioAmount(value: string): number | null {
+  return parseLedgerAmount(value) || null;
+}
+
 function CashFlowCurrencyPanel({ currency, compactScope }: { currency: string; compactScope: CompactScope | null }) {
   const [horizonDays, setHorizonDays] = useState<7 | 30 | 90>(30);
   const [reserve, setReserve] = useState('');
@@ -397,7 +403,7 @@ function CashFlowCurrencyPanel({ currency, compactScope }: { currency: string; c
             </select>
           </label>
           <label className="field-label">Reserva mínima opcional ({currency})
-            <input type="text" inputMode="decimal" aria-describedby="cash-flow-amount-help" value={reserve} onChange={(event) => setReserve(event.currentTarget.value)} placeholder="Sin reserva" />
+            <MoneyInput currency={currency} minor={parseLedgerAmount(reserve)} aria-describedby="cash-flow-amount-help" value={reserve} onChange={(event) => setReserve(event.currentTarget.value)} placeholder="Sin reserva" />
           </label>
         </div>
         <button className="button primary" type="submit" disabled={busy}>{busy ? 'Calculando…' : 'Calcular flujo de caja'}</button>
@@ -416,9 +422,9 @@ function CashFlowCurrencyPanel({ currency, compactScope }: { currency: string; c
             <h4 id="cash-flow-scenario-heading">Simular un cobro o un pago</h4>
             <p className="section-footnote">Comprueba cómo cambiaría el saldo proyectado, sin guardar movimientos o compromisos ni modificar el presupuesto.</p>
             <div className="form-grid">
-              <label className="field-label">Fecha<input type="date" value={scenarioDate} onChange={(event) => setScenarioDate(event.currentTarget.value)} disabled={busy || horizonChanged} min={result.asOfDate} max={result.endDate} /></label>
+              <label className="field-label">Fecha<DateField type="date" value={scenarioDate} onValueChange={next => setScenarioDate(next)} disabled={busy || horizonChanged} min={result.asOfDate} max={result.endDate} /></label>
               <label className="field-label">Tipo<select value={scenarioDirection} onChange={(event) => setScenarioDirection(event.currentTarget.value as 'expense' | 'income')}><option value="expense">Gasto</option><option value="income">Ingreso</option></select></label>
-              <label className="field-label">Importe ({currency})<input type="text" inputMode="decimal" aria-describedby="cash-flow-amount-help" value={scenarioAmount} onChange={(event) => setScenarioAmount(event.currentTarget.value)} /></label>
+              <label className="field-label">Importe ({currency})<MoneyInput currency={currency} minor={parseScenarioAmount(scenarioAmount)} aria-describedby="cash-flow-amount-help" value={scenarioAmount} onChange={(event) => setScenarioAmount(event.currentTarget.value)} /></label>
               <label className="field-label">Descripción<input value={scenarioLabel} onChange={(event) => setScenarioLabel(event.currentTarget.value)} maxLength={100} /></label>
             </div>
             <button className="button secondary" type="button" disabled={busy || horizonChanged} aria-describedby={horizonChanged ? 'cash-flow-horizon-help' : undefined} onClick={() => { void calculate(undefined, true); }}>Simular sin guardar</button>

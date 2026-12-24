@@ -1,23 +1,24 @@
+import { InterfaceIcon, type IconName } from './InterfaceIcon.js';
 import { useEffect, type MouseEvent } from 'react';
 
-type TaskLink = readonly [label: string, id: string];
+type TaskLink = readonly [label: string, id: string, icon: IconName];
 
 const everydayTasks = [
-  ['Comparar mis gastos', 'assistant-spending-heading'],
-  ['Revisar el mes', 'assistant-review-task-heading'],
-  ['Encontrar cargos que se repiten', 'assistant-recurring-heading'],
+  ['Comparar mis gastos', 'assistant-spending-heading', '/reports'],
+  ['Revisar el mes', 'assistant-review-task-heading', '/review'],
+  ['Encontrar cargos que se repiten', 'assistant-recurring-heading', 'repeat'],
 ] as const satisfies readonly TaskLink[];
 
 const planningTasks = [
-  ['Revisar presupuesto', 'assistant-budget-heading'],
-  ['Revisar objetivo', 'assistant-goal-heading'],
-  ['Planificar deudas', 'assistant-debt-heading'],
-  ['Explorar ingresos extra', 'assistant-extra-income-heading'],
+  ['Revisar presupuesto', 'assistant-budget-heading', '/budgets'],
+  ['Revisar objetivo', 'assistant-goal-heading', '/goals'],
+  ['Planificar deudas', 'assistant-debt-heading', 'debt'],
+  ['Explorar ingresos extra', 'assistant-extra-income-heading', 'income'],
 ] as const satisfies readonly TaskLink[];
 
 const optionalConsultations = [
-  ['Hacer una pregunta', 'assistant-consultation'],
-  ['Buscar fuentes públicas', 'web-research-heading'],
+  ['Hacer una pregunta', 'assistant-consultation', '/assistant'],
+  ['Buscar fuentes públicas', 'web-research-heading', 'search'],
 ] as const satisfies readonly TaskLink[];
 
 const targetIds = new Set<string>([...everydayTasks, ...planningTasks, ...optionalConsultations].map(([, id]) => id));
@@ -34,8 +35,8 @@ function followTask(event: MouseEvent<HTMLAnchorElement>, id: string) {
 }
 
 function TaskLinks({ links }: { readonly links: readonly TaskLink[] }) {
-  return <ul>{links.map(([label, id]) => <li key={id}>
-    <a href={'#' + id} onClick={(event) => followTask(event, id)}>{label}</a>
+  return <ul>{links.map(([label, id, icon]) => <li key={id}>
+    <a href={'#' + id} onClick={(event) => followTask(event, id)}><InterfaceIcon name={icon} />{label}</a>
   </li>)}</ul>;
 }
 
@@ -47,7 +48,7 @@ export function AssistantTaskIndex() {
   }, []);
 
   return <details className="assistant-task-index">
-      <summary>Ir a una tarea o consulta</summary>
+      <summary><InterfaceIcon name="tasks" />Ir a una tarea o consulta</summary>
       <nav className="assistant-jump" aria-label="En el asistente">
         <div>
           <p>Estas tareas no envían tus datos fuera del equipo.</p>

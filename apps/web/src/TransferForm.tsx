@@ -1,3 +1,5 @@
+import { MoneyInput } from './MoneyInput.js';
+import { DateField } from './DateField.js';
 import { useEffect, useState, type FormEvent } from 'react';
 import { isValidIsoDate } from './csv-import.js';
 import { FormAlert } from './MovementFormAlert.js';
@@ -36,6 +38,11 @@ function accountOptions(accounts: readonly MovementAccount[]) {
   return accounts.map((account) => <option value={account.id} key={account.id}>{account.name}</option>);
 }
 
+function positiveTransferAmount(value: string): number | null {
+  const minor = parseMoney(value);
+  return minor !== null && minor > 0 ? minor : null;
+}
+
 export function TransferForm({ open, openAccounts, currency, command, onImported }: TransferFormProps) {
   const [sourceId, setSourceId] = useState(openAccounts[0]?.id ?? '');
   const [destinationId, setDestinationId] = useState(openAccounts.find((account) => account.id !== openAccounts[0]?.id)?.id ?? '');
@@ -49,6 +56,7 @@ export function TransferForm({ open, openAccounts, currency, command, onImported
   const [error, setError] = useState('');
   const source = openAccounts.find((account) => account.id === sourceId);
   const transferCurrency = source?.currencyCode ?? source?.nativeCurrencyCode ?? currency;
+  const previewAmount = positiveTransferAmount(amount);
 
   useEffect(() => {
     if (!command) return;
@@ -102,8 +110,8 @@ export function TransferForm({ open, openAccounts, currency, command, onImported
       setError(invalid);
       return;
     }
-    const amountMinor = parseMoney(amount);
-    if (amountMinor === null || amountMinor <= 0) {
+    const amountMinor = positiveTransferAmount(amount);
+    if (amountMinor === null) {
       setError('Introduce un importe positivo distinto de cero con un máximo de dos decimales.');
       return;
     }
@@ -129,8 +137,8 @@ export function TransferForm({ open, openAccounts, currency, command, onImported
       setError('Vuelve a previsualizar la transferencia antes de confirmarla.');
       return;
     }
-    const amountMinor = parseMoney(amount);
-    if (amountMinor === null || amountMinor <= 0) {
+    const amountMinor = positiveTransferAmount(amount);
+    if (amountMinor === null) {
       setError('El importe ha cambiado. Previsualiza de nuevo antes de confirmar.');
       setResult(null);
       return;
@@ -161,15 +169,15 @@ export function TransferForm({ open, openAccounts, currency, command, onImported
       <div className="manual-form-grid">
         <label className="field-label">Cuenta de origen<select value={sourceId} onChange={(event) => { const nextSource = event.currentTarget.value; setSourceId(nextSource); setDestinationId(destinationFor(openAccounts, nextSource)); clearFeedback(); }} required><option value="">Selecciona origen…</option>{accountOptions(openAccounts)}</select></label>
         <label className="field-label">Cuenta de destino<select value={destinationId} onChange={(event) => { setDestinationId(event.currentTarget.value); clearFeedback(); }} required><option value="">Selecciona destino…</option>{accountOptions(openAccounts.filter((account) => account.id !== sourceId))}</select></label>
-        <label className="field-label">Fecha<input type="date" value={date} onChange={(event) => { setDate(event.currentTarget.value); clearFeedback(); }} required /></label>
-        <label className="field-label">Importe positivo ({transferCurrency})<input type="text" inputMode="decimal" autoComplete="off" placeholder="Por ejemplo, 125,00" value={amount} onChange={(event) => { setAmount(event.currentTarget.value); clearFeedback(); }} required /></label>
+        <label className="field-label">Fecha<DateField type="date" value={date} onValueChange={next => { setDate(next); clearFeedback(); }} required /></label>
+        <label className="field-label">Importe positivo ({transferCurrency})<MoneyInput currency={transferCurrency} minor={previewAmount} type="text" autoComplete="off" placeholder="Por ejemplo, 125,00" value={amount} onChange={(event) => { setAmount(event.currentTarget.value); clearFeedback(); }} required /></label>
         <label className="field-label">Notas (opcional)<input type="text" maxLength={2000} value={notes} onChange={(event) => { setNotes(event.currentTarget.value); clearFeedback(); }} /></label>
       </div>
       <p className="tool-hint">La salida y la entrada solo se anotan en el presupuesto. Elige dos cuentas abiertas de la misma moneda, ambas en el presupuesto o ambas fuera. La transferencia se registra al confirmar.</p>
       <div className="tool-actions">
-        <button className="button primary" type="submit" disabled={busy || tooFew}>{busy ? 'Comprobando…' : 'Previsualizar transferencia'}</button>
+        <button className="button primary" type="submit" aria-busy={busy} disabled={busy || tooFew}>{busy ? 'Comprobando…' : 'Previsualizar transferencia'}</button>
         {canConfirm(result)
-          ? <button className="button primary" type="button" disabled={busy} onClick={() => void commit()}>{busy ? 'Guardando…' : 'Confirmar transferencia'}</button>
+          ? <button className="button primary" type="button" aria-busy={busy} disabled={busy} onClick={() => void commit()}>{busy ? 'Guardando…' : 'Confirmar transferencia'}</button>
           : null}
         {result?.dryRun
           ? <button className="button secondary" type="button" disabled={busy} onClick={() => { setResult(null); setMessage('Previsualización cancelada. No se han guardado cambios.'); setError(''); }}>Cancelar previsualización</button>

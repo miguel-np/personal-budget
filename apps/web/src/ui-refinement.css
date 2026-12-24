@@ -176,3 +176,243 @@
     text-underline-offset: .15em;
   }
 }
+
+/* Shared controls across the financial views. */
+:root {
+  --control-surface: #12282a;
+  --control-hover: #254742;
+  --control-line: #668780;
+  --control-ink: #e7f2eb;
+  --control-muted: #aec8c1;
+  --control-panel: #183032;
+  --control-divider: #42605d;
+}
+:root[data-theme="light"] {
+  --control-surface: #fff;
+  --control-hover: #e5efe7;
+  --control-line: #748e85;
+  --control-ink: #173231;
+  --control-muted: #49675e;
+  --control-panel: #fbfcf6;
+  --control-divider: #becfc3;
+}
+
+.section-icon { flex: none; }
+.sidebar .nav-item:not(.active) .section-icon { color: var(--brand-sidebar-muted); }
+.sidebar .nav-item { gap: .6rem; }
+.sidebar .summary-menu-toggle svg { transition: transform 230ms cubic-bezier(.2,.8,.2,1); }
+@media (max-width: 900px) {
+  .summary-navigation[data-expanded="false"] .section-icon { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes reveal-controls {
+    from { opacity: .35; transform: translateY(-5px); }
+  }
+  .summary-navigation[data-expanded="true"] .nav-list,
+  .movement-filter-details[open] > :is(.movement-filter-options, .movement-filter-related),
+  .summary-period-disclosure[open] > .period-panel {
+    animation: reveal-controls 220ms cubic-bezier(.16,1,.3,1);
+  }
+  .sidebar .section-icon { transition: transform var(--motion-fast), color var(--motion-fast); }
+  .sidebar .nav-item:hover .section-icon { transform: translateX(2px); }
+}
+
+:root .app-shell .button.secondary:not(.danger) {
+  background: var(--control-surface);
+  color: var(--focus-ring);
+  border-color: var(--control-line);
+}
+:root .app-shell .button.secondary:not(.danger):is(:hover:not(:disabled), [aria-expanded="true"]) {
+  background: var(--control-hover);
+  border-color: var(--focus-ring);
+}
+.app-shell .button { line-height: 1.4; text-align: center; }
+.app-shell .button:disabled { opacity: .6; }
+:root .app-shell .button.primary:not(.danger):disabled {
+  color: var(--control-muted);
+  background: var(--main-canvas);
+  border-color: var(--control-divider);
+  opacity: 1;
+}
+.main-content a:not(.button) {
+  text-underline-offset: .21em;
+  text-decoration-thickness: .08em;
+  text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
+  transition: text-decoration-color var(--motion-fast), background-color var(--motion-fast), color var(--motion-fast);
+}
+.main-content a:not(.button):is(:hover,:focus-visible) { text-decoration-color: currentColor; }
+:root .app-shell .field-label :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea):enabled {
+  background-color: var(--control-surface);
+  border-color: var(--control-line);
+  color: var(--control-ink);
+  caret-color: var(--focus-ring);
+  font-weight: 450;
+}
+:root .app-shell .field-label :is(input, textarea)::placeholder { color: var(--control-muted); opacity: 1; }
+:root .app-shell .field-label :is(input, select, textarea):enabled:is(:hover, :focus) { border-color: var(--focus-ring); }
+:root .app-shell .field-label :is(input, select, textarea):is(:user-invalid, [aria-invalid="true"]) { border-color: var(--negative); }
+.app-shell :is(select, input[type="checkbox"], input[type="radio"]):enabled { cursor: pointer; accent-color: var(--action-fill); }
+
+:root .app-shell .period-panel {
+  background: var(--control-panel);
+  border-color: var(--control-divider);
+  box-shadow: none;
+}
+:root .app-shell .period-modes { background: var(--main-canvas); border-color: var(--control-divider); }
+:root .app-shell .period-modes .mode-button { color: var(--control-muted); font-weight: 600; font-size: .8125rem; }
+:root .app-shell .period-modes .mode-button:not(.selected):hover { background: var(--control-hover); color: var(--control-ink); }
+:root .app-shell .period-modes .mode-button.selected {
+  color: var(--action-text);
+  background: var(--action-fill);
+  border-color: transparent;
+}
+:root .app-shell .period-panel :is(.field-label,.period-caption) { color: var(--control-muted); }
+.movements-shell .summary-period-disclosure {
+  --summary-paper: var(--control-panel);
+  --summary-ink: var(--control-ink);
+  --summary-muted: var(--control-muted);
+  --summary-border: var(--control-divider);
+}
+@media (max-width: 480px) {
+  .app-shell .period-modes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+.main-content details > summary {
+  position: relative;
+  list-style: none;
+  cursor: pointer;
+  min-block-size: var(--target-size);
+  align-content: center;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding-inline-end: 1.8rem;
+}
+.main-content details > summary::-webkit-details-marker { display: none; }
+.main-content details > summary::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: .6rem;
+  top: 50%;
+  width: .44rem;
+  height: .44rem;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-75%) rotate(45deg);
+  transition: transform 220ms cubic-bezier(.2,.8,.2,1);
+}
+.main-content details[open] > summary::after {
+  transform: translateY(-25%) rotate(225deg);
+}
+.main-content details > summary:focus-visible { outline: 3px solid var(--focus-ring); outline-offset: 2px; }
+.app-shell .main-content details > summary:hover { text-decoration: none; color: var(--focus-ring); }
+:root .app-shell .summary-period-disclosure > .period-panel {
+  background: transparent;
+  border: none;
+  padding: .5rem 0 0;
+}
+.summary-period-disclosure .period-fields { flex: 1 1 100%; }
+.summary-period-disclosure .period-caption { display: none; }
+.summary-lead .summary-lead-meta a { gap: .5rem; color: var(--brand-mint); text-decoration: none; font-weight: 600; }
+.summary-lead .summary-lead-meta a:hover { color: var(--brand-sidebar-text); }
+.main-content .planning-section-links { margin-block-end: 1rem; }
+@media (max-width: 600px) {
+  .main-content nav:is(.accounts-jump-links, .reports-jump-links, .goals-jump, .review-jump, .wealth-jump, .planning-section-links) > :is(a, button) {
+    flex: 1 1 auto;
+  }
+}
+.summary-period-disclosure > summary span { font-size: .8125rem; }
+.summary-period-disclosure > summary strong { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 900px) {
+  .sidebar .summary-menu-toggle { font-size: .8125rem; max-width: 11rem; }
+  .sidebar .summary-navigation[data-expanded="false"] .nav-list {
+    scrollbar-width: none;
+    scroll-padding-inline: 1.65rem;
+  }
+  @supports (animation-timeline: scroll(inline)) {
+    /* Fade only the edge that has further destinations. Keep keyboard rings intact. */
+    @keyframes strip-edges {
+      0% { mask-image: linear-gradient(to right, black calc(100% - 1.5rem), transparent); }
+      1%, 99% { mask-image: linear-gradient(to right, transparent, black 1.5rem, black calc(100% - 1.5rem), transparent); }
+      100% { mask-image: linear-gradient(to right, transparent, black 1.5rem); }
+    }
+    .sidebar .summary-navigation[data-expanded="false"] .nav-list:not(:focus-within) {
+      animation: strip-edges linear both;
+      animation-timeline: scroll(self inline);
+    }
+  }
+  .sidebar .summary-navigation[data-expanded="false"] .nav-list::-webkit-scrollbar { display: none; }
+  .sidebar .summary-navigation[data-expanded="true"] .nav-item { padding: .6rem; font-size: .875rem; }
+  .sidebar .summary-navigation[data-expanded="true"] .nav-group-links { gap: .25rem; }
+}
+.sidebar, .main-content :is(.table-wrap, .csv-preview-table-wrap, textarea) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--control-line) transparent;
+}
+
+/* In-page navigation uses a directional cue distinct from expandable sections. */
+.main-content nav:is(.accounts-jump-links, .reports-jump-links, .goals-jump, .review-jump, .wealth-jump, .planning-section-links) {
+  gap: var(--space-2);
+}
+.main-content nav:not(.tool-actions) a[href^="#"]:not(.button) {
+  display: inline-flex;
+  align-items: center;
+  gap: .6rem;
+  padding: .55rem .8rem;
+  min-height: var(--target-size);
+  max-width: 100%;
+  border-radius: .6rem;
+  border: 1px solid var(--control-divider);
+  background: var(--control-panel);
+  color: var(--control-ink);
+  text-decoration: none;
+  font-size: .875rem;
+  font-weight: 550;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.main-content nav a[href^="#"]:not(.button)::after,
+.summary-lead-meta a::after,
+.ledger-scope-link::after {
+  content: "";
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin-inline-start: auto;
+  background: currentColor;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4 10h12m-5-5 5 5-5 5' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  transition: transform var(--motion-fast);
+}
+.main-content nav:not(.tool-actions) a[href^="#"]:not(.button):is(:hover,:focus-visible) {
+  background: var(--control-hover);
+  color: var(--focus-ring);
+  border-color: var(--control-line);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .main-content :is(nav a[href^="#"], .summary-lead-meta a, .ledger-scope-link):hover::after { transform: translateX(3px); }
+  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+    .main-content :is(.summary-period-disclosure, .movement-filter-details)::details-content {
+      interpolate-size: allow-keywords;
+      block-size: 0;
+      overflow: clip;
+      overflow-clip-margin: 6px;
+      transition: block-size 240ms cubic-bezier(.16, 1, .3, 1), content-visibility 240ms allow-discrete;
+    }
+    .main-content :is(.summary-period-disclosure, .movement-filter-details)[open]::details-content {
+      block-size: auto;
+    }
+  }
+  .assistant-task-index[open] > nav, .assistant-task-group[open] > ul {
+    animation: reveal-controls 200ms cubic-bezier(.16,1,.3,1);
+  }
+}
+@media (forced-colors: none) {
+  :root .app-shell .field-label select:not([multiple], [size]) {
+    appearance: none;
+    padding-inline-end: 2.2rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cpath d='m4 7 5 5 5-5' fill='none' stroke='%23748e85' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    background-position: right .7rem center;
+    background-repeat: no-repeat;
+    background-size: 1rem;
+  }
+}

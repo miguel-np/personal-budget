@@ -1,3 +1,4 @@
+import { DateField } from './DateField.js';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { formatCivilDate, formatMoney } from './finance-format.js';
@@ -293,8 +294,8 @@ function CpiForm() {
         </select>
       </label>
       <label>{comparison === 'twelve-months' ? 'Último mes del periodo reciente' : 'Mes cerrado'}
-        <input ref={monthInput} required type="month" min="2000-01" max={latestClosedMonth()} value={month}
-          onChange={(event) => { reset(); setMonth(event.currentTarget.value); }} />
+        <DateField ref={monthInput} required type="month" min="2000-01" max={latestClosedMonth()} value={month}
+          onValueChange={next => { reset(); setMonth(next); }} />
       </label>
       <CpiPreviewPeriods month={month} comparison={comparison} max={latestClosedMonth()} />
       {comparison === 'twelve-months' ? <p>Se comparan doce meses cerrados hasta el mes elegido con los doce anteriores. Se necesita actividad registrada en el ámbito en cada mes; un mes con actividad pero sin gasto en la categoría no añade importe.</p> : null}

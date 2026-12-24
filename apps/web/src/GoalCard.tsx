@@ -1,5 +1,6 @@
+import { MoneyInput } from './MoneyInput.js';
 import { useState, type FormEvent } from 'react';
-import { apiRequest, civilDate, goalScenarioHeadingId, inputAmount, money, toMinor, type Goal, type GoalProjection } from './goals-model.js';
+import { apiRequest, civilDate, goalScenarioHeadingId, inputAmount, money, toMinor, goalAmountPreview, type Goal, type GoalProjection } from './goals-model.js';
 
 interface GoalScenarioResponse {
   saved: false;
@@ -48,13 +49,13 @@ function GoalScenarioComparator({ goal, baseline }: { goal: Goal; baseline: Goal
       <p className="section-footnote">Prueba aportación e ingresos/gastos alternativos manteniendo el mismo objetivo y los compromisos activos. Solo se simula; el objetivo guardado no cambia.</p>
       <form className="form-grid goals-scenario-form" onSubmit={(event) => { void compare(event); }}>
         <label className="field-label">Aportación mensual ({goal.currency})
-          <input disabled={busy} value={contribution} required inputMode="decimal" autoComplete="off" onChange={(event) => { setContribution(event.currentTarget.value); setScenario(null); setNotice(''); setError(''); }} />
+          <MoneyInput currency={goal.currency} minor={goalAmountPreview(contribution)} disabled={busy} value={contribution} required onChange={(event) => { setContribution(event.currentTarget.value); setScenario(null); setNotice(''); setError(''); }} />
         </label>
         <label className="field-label">Ingreso mensual supuesto ({goal.currency})
-          <input disabled={busy} value={income} required inputMode="decimal" autoComplete="off" onChange={(event) => { setIncome(event.currentTarget.value); setScenario(null); setNotice(''); setError(''); }} />
+          <MoneyInput currency={goal.currency} minor={goalAmountPreview(income, true)} disabled={busy} value={income} required onChange={(event) => { setIncome(event.currentTarget.value); setScenario(null); setNotice(''); setError(''); }} />
         </label>
         <label className="field-label">Gasto mensual supuesto ({goal.currency})
-          <input disabled={busy} value={expense} required inputMode="decimal" autoComplete="off" onChange={(event) => { setExpense(event.currentTarget.value); setScenario(null); setNotice(''); setError(''); }} />
+          <MoneyInput currency={goal.currency} minor={goalAmountPreview(expense)} disabled={busy} value={expense} required onChange={(event) => { setExpense(event.currentTarget.value); setScenario(null); setNotice(''); setError(''); }} />
         </label>
         <div className="scenario-submit"><button className="button secondary" type="submit" disabled={busy}>{busy ? 'Calculando…' : 'Comparar escenario'}</button></div>
       </form>

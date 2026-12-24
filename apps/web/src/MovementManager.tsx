@@ -1,3 +1,4 @@
+import { DateField } from './DateField.js';
 import { MovementSelectionTarget } from './MovementSelectionTarget.js';
 import { useMovementBatch } from './use-movement-batch.js';
 import { useMovementExport } from './use-movement-export.js';
@@ -8,7 +9,7 @@ import { EmptyState } from './AsyncStates.js';
 import { FormAlert } from './MovementFormAlert.js';
 import { MovementHistoryActions } from './MovementHistoryActions.js';
 import { formatCivilDate, formatMoney } from './finance-format.js';
-import { parseLedgerAmount } from './ledger-amount.js';
+import { parseAmountInput } from './ledger-amount.js';
 import { MissingConversion, MovementEditAmount, nativeLedgerAmount } from './movement-ledger-amount.js';
 interface EditDraft {
   date: string;
@@ -34,15 +35,6 @@ function amountInput(amountMinor: number, locale: 'es-ES' | 'en-GB'): string {
   const separator = locale === 'es-ES' ? ',' : '.';
   return sign + Math.floor(value / 100).toString() + separator + String(value % 100).padStart(2, '0');
 }
-/** Ambiguous thousands separators are rejected; users can enter 1234,56 or 1234.56. */
-function parseAmountInput(raw: string): number | null {
-  const value = raw.trim();
-  const unsigned = value.replace(/^[+-]/, '');
-  if (unsigned !== unsigned.trimStart()) return null;
-  const magnitude = parseLedgerAmount(unsigned.replace(/^0+(?=\d)/, ''));
-  if (!magnitude) return null;
-  return value.startsWith('-') ? -magnitude : magnitude;
-}
 function isIsoDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const [yearText, monthText, dayText] = value.split('-');
@@ -51,7 +43,7 @@ function isIsoDate(value: string): boolean {
 }
 function SortDirectionIcon({ ascending }: { ascending: boolean }) {
   return (
-    <svg className="sort-indicator" aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none">
+    <svg key={String(ascending)} className="sort-indicator" aria-hidden="true" focusable="false" viewBox="0 0 16 16" fill="none">
       <path
         d={ascending ? 'M8 12V4m-3 3 3-3 3 3' : 'M8 4v8m-3-3 3 3 3-3'}
         stroke="currentColor"
@@ -307,8 +299,9 @@ export function MovementManager(props: MovementManagerProps) {
         ) : null}
       </div>
       {editNotice ? <FormAlert>{editNotice}</FormAlert> : null}
-      {transactions.length === 0 ? <EmptyState title="No se han encontrado movimientos" body="Prueba con otro periodo o ajusta los filtros." /> : (
-        <div className="table-wrap" role="region" aria-label="Movimientos paginados; desplázate horizontalmente para ver todas las columnas" tabIndex={0}>
+      {transactions.length === 0 ? <EmptyState title="No se han encontrado movimientos" body="Prueba con otro periodo o ajusta los filtros."
+        action={<a className="button secondary" href="#movement-filters">Revisar filtros</a>} /> : (
+        <div className="table-wrap" role="region" aria-label="Movimientos paginados" tabIndex={0}>
           <table className="transactions-table"><caption className="sr-only">Movimientos de la página actual</caption>
             <thead><tr>
               <th scope="col"><MovementSelectionTarget name="Seleccionar todos los gastos ordinarios de esta página" checked={allSelectableSelected}
@@ -366,8 +359,7 @@ export function MovementManager(props: MovementManagerProps) {
                 : 'La edición conserva la cuenta de origen. El servicio local valida los campos antes de guardar.'}</p>
             <form onSubmit={(event) => { void handleEditSubmit(event); }}>
               <fieldset disabled={editBusy} className="edit-fields-grid form-section"><legend>Datos del movimiento</legend>
-                <label className="field-label">Fecha<input ref={dateInput} autoFocus type="date" required value={draft.date} onChange={(event) => {
-                  const nextDate = event.currentTarget.value;
+                <label className="field-label">Fecha<DateField ref={dateInput} autoFocus type="date" required value={draft.date} onValueChange={nextDate => {
                   changeDraft('date', nextDate);
                   if (editing.transfer_id && nextDate === editing.date) setSyncTransferDate(false);
                 }} /></label>

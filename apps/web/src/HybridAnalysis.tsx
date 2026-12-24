@@ -1,3 +1,4 @@
+import { DateField } from './DateField.js';
 import { useEffect, useId, useRef, useState } from 'react';
 import { AnalysisEvidence, type Evidence } from './AnalysisEvidence.js';
 import { LocalAnalysisDownload } from './LocalAnalysisDownload.js';
@@ -44,8 +45,8 @@ function CalculationMonthField({ month, max, invalid, needsClosedMonth, onChange
     ? 'La referencia mensual necesita un mes natural completo y cerrado. Puedes mantener el mes elegido para las demás operaciones.' : '';
   return <>
     <label>Mes de cálculo local
-      <input type="month" value={month} max={max} required aria-invalid={invalid} aria-describedby={hint}
-        onChange={event => onChange(event.target.value)} />
+      <DateField type="month" value={month} max={max} required aria-invalid={invalid} aria-describedby={hint}
+        onValueChange={next => onChange(next)} />
     </label>
     <p id={hint} className="section-footnote" role="status">{guidance}</p>
   </>;

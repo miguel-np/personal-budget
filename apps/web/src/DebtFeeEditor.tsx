@@ -1,3 +1,5 @@
+import { DebtAmountInput } from './DebtAmountInput.js';
+import { DateField } from './DateField.js';
 import { useDebtScheduleFocus } from './debt-schedule-focus.js';
 import { parseMinor } from './debt-planner-format.js';
 import type { DebtCapitalizedFee } from './debt-planner-contract.js';
@@ -20,7 +22,7 @@ export function buildDebtFees(fees: readonly DebtFeeDraft[], currency: string): 
   });
 }
 
-export function DebtFeeEditor({ fees, disabled, onChange }: { fees: readonly DebtFeeDraft[]; disabled: boolean; onChange: (fees: DebtFeeDraft[]) => void }) {
+export function DebtFeeEditor({ currency, fees, disabled, onChange }: { currency: string; fees: readonly DebtFeeDraft[]; disabled: boolean; onChange: (fees: DebtFeeDraft[]) => void }) {
   const focus = useDebtScheduleFocus(fees, '.debt-fee-row', disabled);
 
   function addFee(): void {
@@ -43,10 +45,10 @@ export function DebtFeeEditor({ fees, disabled, onChange }: { fees: readonly Deb
         <fieldset key={fee.id} className="form-grid debt-fee-row">
           <legend>Cargo {index + 1}</legend>
           <label className="field-label">Mes efectivo
-            <input type="month" required min="1900-01" value={fee.effectiveMonth} onChange={(event) => update(fee.id, 'effectiveMonth', event.currentTarget.value)} />
+            <DateField type="month" required min="1900-01" value={fee.effectiveMonth} onValueChange={next => update(fee.id, 'effectiveMonth', next)} />
           </label>
           <label className="field-label">Importe
-            <input inputMode="decimal" required placeholder="0,00" value={fee.amount} onChange={(event) => update(fee.id, 'amount', event.currentTarget.value)} />
+            <DebtAmountInput currency={currency} positive required placeholder="0,00" value={fee.amount} onChange={(event) => update(fee.id, 'amount', event.currentTarget.value)} />
           </label>
           <label className="field-label">Descripción (opcional)
             <input maxLength={160} value={fee.description} onChange={(event) => update(fee.id, 'description', event.currentTarget.value)} />

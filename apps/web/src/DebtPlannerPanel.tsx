@@ -1,3 +1,4 @@
+import { DebtAmountInput } from './DebtAmountInput.js';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { DebtRepaymentMonthlyRow, DebtRepaymentScenario, DebtStrategyComparison, Strategy } from './debt-planner-contract.js';
 import { amountInput, aprInput, money, parseAprBps, parseMinor } from './debt-planner-format.js';
@@ -132,7 +133,7 @@ function DebtEditorPanel({ draft, editing, busy, onDraftChange, onRateChange, on
         </label>
         <label className="field-label">
           Saldo pendiente
-          <input value={draft.balance} required inputMode="decimal" placeholder="0,00" onChange={(event) => onDraftChange('balance', event.currentTarget.value)} />
+          <DebtAmountInput currency={draft.currency} value={draft.balance} required placeholder="0,00" onChange={(event) => onDraftChange('balance', event.currentTarget.value)} />
         </label>
         <label className="field-label">
           APR nominal anual (%)
@@ -140,10 +141,10 @@ function DebtEditorPanel({ draft, editing, busy, onDraftChange, onRateChange, on
         </label>
         <label className="field-label">
           Pago mínimo mensual
-          <input value={draft.minimumPayment} required inputMode="decimal" placeholder="0,00" onChange={(event) => onDraftChange('minimumPayment', event.currentTarget.value)} />
+          <DebtAmountInput currency={draft.currency} value={draft.minimumPayment} required placeholder="0,00" onChange={(event) => onDraftChange('minimumPayment', event.currentTarget.value)} />
         </label>
         <DebtAprScheduleEditor changes={draft.rateChanges} disabled={busy} onChange={onRateChange} onAdd={onRateAdd} onRemove={onRateRemove} />
-        <DebtFeeEditor fees={draft.fees} disabled={busy} onChange={onFeesChange} />
+        <DebtFeeEditor currency={draft.currency} fees={draft.fees} disabled={busy} onChange={onFeesChange} />
         <div className="button-row debt-form-actions">
           <button className="button primary" type="submit" disabled={busy}>{busy ? 'Guardando…' : editing ? 'Guardar cambios' : 'Añadir deuda'}</button>
           {editing ? <button className="button secondary" type="button" disabled={busy} onClick={onCancel}>Cancelar edición</button> : null}

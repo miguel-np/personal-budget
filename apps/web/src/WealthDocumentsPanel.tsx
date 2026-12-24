@@ -1,3 +1,4 @@
+import { DateField } from './DateField.js';
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { formatCivilDate } from './finance-format.js';
@@ -95,6 +96,7 @@ function ValuationForm({ asset, today, busy, onSubmitAttempt, onSave }: {
   onSubmitAttempt: () => void;
   onSave: (form: HTMLFormElement, valuedAt: FormDataEntryValue | null, asset: WealthAsset, amountMinor: number) => Promise<void>;
 }) {
+  const [valuationDate, setValuationDate] = useState(today);
   const [amountError, setAmountError] = useState('');
   const amountErrorId = useId();
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -115,13 +117,13 @@ function ValuationForm({ asset, today, busy, onSubmitAttempt, onSave }: {
   }
 
   return (
-    <form className="wealth-valuation-form" aria-label={'Valoración de ' + asset.name} onSubmit={submit}>
+    <form onReset={() => setValuationDate(today)} className="wealth-valuation-form" aria-label={'Valoración de ' + asset.name} onSubmit={submit}>
       <div>
         <label className="field-label">Importe ({asset.currency})<input name="amount" required inputMode="decimal" disabled={busy} placeholder="0"
           aria-invalid={Boolean(amountError) || undefined} aria-describedby={amountError ? amountErrorId : undefined} onInput={() => setAmountError('')} /></label>
         {amountError ? <div id={amountErrorId}><FeedbackMessage tone="error">{amountError}</FeedbackMessage></div> : null}
       </div>
-      <label className="field-label">Fecha de valoración<input name="date" required type="date" max={today} defaultValue={today} disabled={busy} /></label>
+      <label className="field-label">Fecha de valoración<DateField name="date" required type="date" max={today} value={valuationDate} onValueChange={setValuationDate} disabled={busy} /></label>
       <button className="button secondary" type="submit" disabled={busy}>Guardar valoración</button>
     </form>
   );
@@ -519,7 +521,7 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
         <form onSubmit={(event)=>{void uploadDocument(event);}} className="document-upload-form">
           <label className="field-label">Archivo<input id="local-document-file" required type="file" accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png" onChange={(event)=>setSelectedFiles(event.currentTarget.files)} /></label>
           <label className="field-label">Nombre visible<input maxLength={200} value={documentName} onChange={(event)=>setDocumentName(event.currentTarget.value)} placeholder="Nombre del justificante" /></label>
-          <label className="field-label">Fecha del documento<input type="date" value={documentDate} onChange={(event)=>setDocumentDate(event.currentTarget.value)} /></label>
+          <label className="field-label">Fecha del documento<DateField type="date" clearable value={documentDate} onValueChange={next => setDocumentDate(next)} /></label>
           <label className="field-label">Emisor<input maxLength={200} value={documentIssuer} onChange={(event)=>setDocumentIssuer(event.currentTarget.value)} /></label>
           <label className="field-label">Tipo<select value={documentClass} onChange={(event)=>setDocumentClass(event.currentTarget.value as LocalDocument['classification'])}>
             <option value="receipt">Recibo</option><option value="invoice_received">Factura recibida</option><option value="invoice_issued">Factura emitida</option><option value="expense">Gasto</option><option value="income">Ingreso</option><option value="asset">Activo</option><option value="contract">Contrato</option><option value="other">Otro</option>
@@ -539,7 +541,7 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
               <div className="form-grid document-link-form">
                 <label className="field-label">ID del movimiento<input value={linkDrafts[item.id]?.transactionId ?? ''} onChange={(event) => changeLink(item.id, 'transactionId', event.currentTarget.value)} /></label>
                 <label className="field-label">Cuenta<select value={linkDrafts[item.id]?.accountId ?? ''} onChange={(event) => changeLink(item.id, 'accountId', event.currentTarget.value)}><option value="">Selecciona cuenta</option>{openAccounts.map((account)=><option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
-                <label className="field-label">Fecha<input type="date" value={linkDrafts[item.id]?.transactionDate ?? ''} onChange={(event) => changeLink(item.id, 'transactionDate', event.currentTarget.value)} /></label>
+                <label className="field-label">Fecha<DateField type="date" value={linkDrafts[item.id]?.transactionDate ?? ''} onValueChange={next => changeLink(item.id, 'transactionDate', next)} /></label>
               </div>
                 <button className="button secondary" type="button" disabled={busy} onClick={() => { void updateLinks(item); }}>Guardar vínculo</button>
               </details>
@@ -562,7 +564,7 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
             <label className="check-field" key={dataset.id}><input type="checkbox" checked={datasets.includes(dataset.id)} onChange={(event) => changeDataset(dataset.id, event.currentTarget.checked)} /> {dataset.label}</label>
           ))}</div>
           {datasets.includes('documents')?<label className="check-field"><input type="checkbox" checked={includeDocumentFiles} onChange={(event)=>setIncludeDocumentFiles(event.currentTarget.checked)} /> Incluir los archivos de los justificantes, no solo sus datos (hasta 20 MiB)</label>:null}
-          {datasets.includes('budgets')?<label className="field-label">Mes presupuestario a incluir<input type="month" required value={budgetMonth} onChange={(event)=>setBudgetMonth(event.currentTarget.value)} /></label>:null}
+          {datasets.includes('budgets')?<label className="field-label">Mes presupuestario a incluir<DateField type="month" required value={budgetMonth} onValueChange={next => setBudgetMonth(next)} /></label>:null}
           <p className="section-footnote">El archivo no es una copia de seguridad. Si incluyes los justificantes, quien reciba el JSON podrá acceder a su contenido.</p>
           <button className="button primary" type="submit" disabled={busy || datasets.length===0}>Generar exportación portable JSON</button>
         </form>

@@ -1,3 +1,4 @@
+import { InterfaceIcon } from './InterfaceIcon.js';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { settingsModelEvidence, type ModelEvidence } from './settings-model-evidence.js';
 import './settings-editorial.css';
@@ -355,11 +356,20 @@ function ServiceDiagnostics() {
 
 function SettingsNavigation() {
   const sections = [
-    ['settings-appearance', 'Interfaz'], ['budget-switcher-heading', 'Presupuesto'], ['account-scope-heading', 'Cuentas del análisis'], ['settings-currency', 'Divisa'],
-    ['settings-services', 'Servicios'], ['settings-privacy', 'Privacidad'], ['settings-backup', 'Copias y recuperación'],
+    ['settings-appearance', 'Interfaz', 'appearance'],
+    ['budget-switcher-heading', 'Presupuesto', '/budgets'],
+    ['account-scope-heading', 'Cuentas del análisis', '/accounts'],
+    ['settings-currency', 'Divisa', 'currency'],
+    ['settings-services', 'Servicios', 'services'],
+    ['settings-privacy', 'Privacidad', 'privacy'],
+    ['settings-backup', 'Copias y recuperación', 'backup'],
   ] as const;
   return <nav className="settings-jump" aria-label="Secciones de configuración">
-    {sections.map(([id, label]) => <a key={id} href={'#' + id} onClick={() => document.getElementById(id)?.focus()}>{label}</a>)}
+    {sections.map(([id, label, icon]) => (
+      <a key={id} href={'#' + id} onClick={() => document.getElementById(id)?.focus()}>
+        <InterfaceIcon name={icon} />{label}
+      </a>
+    ))}
   </nav>;
 }
 

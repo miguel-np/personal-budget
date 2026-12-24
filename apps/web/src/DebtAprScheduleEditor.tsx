@@ -1,3 +1,4 @@
+import { DateField } from './DateField.js';
 import { useDebtScheduleFocus } from './debt-schedule-focus.js';
 
 export interface DebtRateChangeDraft {
@@ -32,12 +33,12 @@ export function DebtAprScheduleEditor({
         <div className="debt-rate-change-row" key={index}>
           <label className="field-label">
             Mes efectivo del cambio APR {index + 1}
-            <input
+            <DateField
               type="month"
               value={change.effectiveMonth}
               disabled={disabled}
               required
-              onChange={(event) => onChange(index, 'effectiveMonth', event.currentTarget.value)}
+              onValueChange={next => onChange(index, 'effectiveMonth', next)}
             />
           </label>
           <label className="field-label">
