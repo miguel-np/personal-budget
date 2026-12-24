@@ -1,4 +1,5 @@
-import { escapeHtml, formatMinorAmount } from './export-utils.js';
+import { escapeHtml } from './export-utils.js';
+import { formatReportLedgerAmount } from './report-export-amounts.js';
 import type { ReportMovement } from './report-export-movements.js';
 
 export function reportMovementAppendixHtml(
@@ -11,13 +12,13 @@ export function reportMovementAppendixHtml(
     const currency = item.currencyCode ?? item.currency_code ?? null;
     const description = item.imported_payee?.trim() || item.payee_name?.trim() || item.notes?.trim() || 'Movimiento sin concepto';
     const native = currency ? (() => {
-      try { return formatMinorAmount(item.amount, currency, locale); }
+      try { return formatReportLedgerAmount(item.amount, currency, locale); }
       catch { return String(item.amount) + ' unidades menores; precisión desconocida'; }
     })() : String(item.amount) + ' unidades menores; divisa desconocida';
     const analysis = item.displayAmountMinor === null || item.displayAmountMinor === undefined
       ? 'No disponible'
       : (() => {
-        try { return formatMinorAmount(item.displayAmountMinor as number, item.displayCurrency ?? '', locale); }
+        try { return formatReportLedgerAmount(item.displayAmountMinor as number, item.displayCurrency ?? '', locale); }
         catch { return 'No disponible; importe original en unidades menores'; }
       })();
     return '<tr><td class="nowrap">' + escapeHtml(item.date) + '</td><th scope="row">' + escapeHtml(description) +

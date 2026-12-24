@@ -480,3 +480,84 @@ for (const locale of ['es-ES', 'en-GB'] as const) {
     } finally { await pdf.close(); }
   });
 }
+
+
+for (const [currency, locale] of [['JPY', 'es-ES'], ['KWD', 'en-GB']] as const) {
+  test('human report exports match ledger hundredths in ' + currency, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.emulateMedia({ colorScheme: currency === 'JPY' ? 'light' : 'dark', reducedMotion: 'reduce' });
+    const nativeCurrency = currency === 'JPY' ? 'KWD' : 'JPY';
+    const currentMinor = 125000;
+    const previousMinor = 100000;
+    const amountText = (minor: number, code: string) => new Intl.NumberFormat(locale, {
+      style: 'currency', currency: code, maximumFractionDigits: 2,
+    }).format(minor / 100);
+    await page.route('**/api/v1/preferences/app', async route => {
+      const response = await route.fetch();
+      const payload = await response.json();
+      await route.fulfill({ response, json: { ...payload, data: { ...payload.data, locale } } });
+    });
+    await page.route('**/api/v1/reports/summary?*', async route => {
+      const response = await route.fetch();
+      const payload = await response.json();
+      const current = new URL(route.request().url()).searchParams.get('startDate') === '2026-11-01';
+      const expenseMinor = current ? currentMinor : previousMinor;
+      await route.fulfill({ response, json: { ...payload, data: { ...payload.data,
+        currency, transactionCount: 2, unconvertedTransactionCount: 0, incomeMinor: 0, expenseMinor,
+        savingsMinor: -expenseMinor, savingsRatePercent: null,
+        expensesByCategory: [{ categoryId: 'ledger-category', categoryName: 'Gasto de ejemplo', amountMinor: expenseMinor, transactionCount: 2 }],
+        incomeByCategory: [{ categoryId: 'ledger-zero', categoryName: 'Cero registrado', amountMinor: 0, transactionCount: 1 }],
+      } } });
+    });
+    await page.route('**/api/v1/transactions?*', route => route.fulfill({ json: {
+      data: [
+        { id: 'scale-known', date: '2026-11-15', account: 'synthetic-account-1', amount: -123450,
+          currencyCode: nativeCurrency, displayAmountMinor: -currentMinor, displayCurrency: currency, imported_payee: 'Movimiento conocido' },
+        { id: 'scale-unknown', date: '2026-11-16', account: 'synthetic-account-1', amount: -100,
+          currencyCode: null, displayAmountMinor: null, displayCurrency: currency, imported_payee: 'Movimiento sin divisa' },
+      ], pagination: { total: 2, limit: 200, offset: 0 },
+    } }));
+    await page.goto('/reports?startDate=2026-11-01&endDate=2026-11-30');
+    const onScreen = page.locator('.report-comparison-rows .comparison-row').filter({ has: page.getByText('Gastos', { exact: true }) });
+    await expect(onScreen).toContainText(amountText(currentMinor, currency));
+    await page.getByRole('button', { name: 'Preparar exportación del informe' }).press('Enter');
+    const panel = page.getByRole('region', { name: 'Previsualización de exportación del informe' });
+    await panel.getByRole('checkbox', { name: /Incluir anexo/ }).check();
+    const [xlsx] = await Promise.all([page.waitForEvent('download'), panel.getByRole('button', { name: 'Descargar libro Excel (XLSX)' }).press('Enter')]);
+    const archive = await readFile(await xlsx.path());
+    const cell = (sheet: number, address: string) =>
+      new RegExp('r="' + address + '"[^>]*><v>([^<]+)</v>', 'u').exec(worksheet(archive, 'xl/worksheets/sheet' + sheet + '.xml'))?.[1];
+    expect([cell(1, 'B3'), cell(1, 'D3'), cell(1, 'F3')]).toEqual(['1250', '1000', '250']);
+    expect([cell(2, 'B2'), cell(2, 'E2'), cell(2, 'H2'), cell(3, 'B2')]).toEqual(['1250', '1000', '250', '0']);
+    expect([cell(4, 'E2'), cell(4, 'G2'), cell(4, 'H2'), cell(4, 'J2')]).toEqual(['-1234.5', '-123450', '-1250', '-125000']);
+    expect([cell(4, 'E3'), cell(4, 'G3'), cell(4, 'H3')]).toEqual([undefined, '-100', undefined]);
+
+    const [pdf] = await Promise.all([page.waitForEvent('popup'), panel.getByRole('button', { name: 'Imprimir / Guardar como PDF' }).press('Enter')]);
+    try {
+      const summary = pdf.getByRole('table', { name: 'Resumen comparativo' });
+      await expect(summary.getByRole('row').filter({ has: pdf.getByRole('rowheader', { name: 'Gastos', exact: true }) }).getByRole('cell'))
+        .toHaveText([amountText(currentMinor, currency), amountText(previousMinor, currency), amountText(currentMinor - previousMinor, currency)]);
+      const expenses = pdf.getByRole('table', { name: 'Gastos por categoría' });
+      await expect(expenses.getByRole('row').filter({ has: pdf.getByRole('rowheader', { name: 'Gasto de ejemplo' }) }).getByRole('cell'))
+        .toHaveText([amountText(currentMinor, currency), amountText(previousMinor, currency), amountText(currentMinor - previousMinor, currency)]);
+      const annex = pdf.getByRole('table', { name: 'Anexo de movimientos del periodo actual' });
+      const known = annex.getByRole('row').filter({ has: pdf.getByRole('rowheader', { name: 'Movimiento conocido' }) });
+      await expect(known.getByRole('cell', { name: amountText(-123450, nativeCurrency), exact: true })).toBeVisible();
+      await expect(known.getByRole('cell', { name: amountText(-currentMinor, currency), exact: true })).toBeVisible();
+      const unknown = annex.getByRole('row').filter({ has: pdf.getByRole('rowheader', { name: 'Movimiento sin divisa' }) });
+      await expect(unknown).toContainText('-100 unidades menores; divisa desconocida');
+      await expect(unknown).toContainText('No disponible');
+    } finally { await pdf.close(); }
+
+    const [csv] = await Promise.all([page.waitForEvent('download'), panel.getByRole('button', { name: 'Descargar informe CSV' }).press('Enter')]);
+    const csvRow = (await readFile(await csv.path(), 'utf8')).split(/\r?\n/u).find(row => row.includes(';"Gastos";'))?.slice(1, -1).split('";"');
+    expect(csvRow?.[9]).toBe(String(currentMinor));
+    expect(csvRow?.slice(13, 15)).toEqual([String(previousMinor), String(currentMinor - previousMinor)]);
+    const [json] = await Promise.all([page.waitForEvent('download'), panel.getByRole('button', { name: 'Descargar informe JSON' }).press('Enter')]);
+    const raw = JSON.parse(await readFile(await json.path(), 'utf8'));
+    expect(raw).toMatchObject({ schema: 'personal-budget.report-export.v1',
+      current: { metrics: { expenseMinor: currentMinor } }, comparison: { metrics: { expenseMinor: previousMinor } },
+    });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  });
+}

@@ -1,10 +1,11 @@
 import { getFinanceLocale } from './finance-format.js';
+import { reportLedgerAmountAsMajor, formatReportLedgerAmount } from './report-export-amounts.js';
 import { reportMovementAppendixHtml } from './report-print-appendix.js';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { fetchReportMovements, type ReportMovement } from './report-export-movements.js';
 import { canCompareReportMetric, reportComparison, reportMetrics, reportWarnings } from './report-comparison.js';
 import { ReportExportControls } from './ReportExportControls.js';
-import { downloadTextFile, downloadXlsxFile, exportDateStamp, escapeHtml, formatMinorAmount, minorUnitsToMajor, printHtmlDocument, serializeCsv, type XlsxCellValue, type XlsxSheet } from './export-utils.js';
+import { downloadTextFile, downloadXlsxFile, exportDateStamp, escapeHtml, printHtmlDocument, serializeCsv, type XlsxCellValue, type XlsxSheet } from './export-utils.js';
 
 interface ReportCategory {
   categoryId: string | null;
@@ -138,7 +139,7 @@ function reportMovementSheet(
   ]];
   const major = (minor: number | null | undefined, currency: string | null | undefined): number | null => {
     if (minor === null || minor === undefined || !currency) return null;
-    try { return minorUnitsToMajor(minor, currency); } catch { return null; }
+    try { return reportLedgerAmountAsMajor(minor, currency); } catch { return null; }
   };
   const date = (value: string): Date | string => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
@@ -172,7 +173,7 @@ function reportMovementSheet(
 
 function amountAsMajor(value: number | null, currency: string): number | null {
   if (value === null) return null;
-  try { return minorUnitsToMajor(value, currency); } catch { return null; }
+  try { return reportLedgerAmountAsMajor(value, currency); } catch { return null; }
 }
 
 function categoryUnion(current: readonly ReportCategory[], previous: readonly ReportCategory[]): {
@@ -324,7 +325,7 @@ function reportPrintHtml(
 ): string {
   function printedAmount(value: number | null, currency: string): string {
     if (value === null) return 'No disponible';
-    try { return formatMinorAmount(value, currency, locale); }
+    try { return formatReportLedgerAmount(value, currency, locale); }
     catch { return String(value) + ' unidades menores; precisión de ' + currency + ' desconocida'; }
   }
   const percentage = (number: number): string => locale === 'es-ES' ? String(number).replace('.', ',') : String(number);
