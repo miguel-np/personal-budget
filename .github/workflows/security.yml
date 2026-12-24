@@ -78,46 +78,37 @@ jobs:
 
   actual-image-scan:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
+    env:
+      ACTUAL_IMAGE: personal-budget-actual:26.12.0-hardened
+      ACTUAL_CANDIDATE_ARCHITECTURE: amd64
+      NODE_ENV: test
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Scan the pinned Actual images
-        shell: bash
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: infrastructure/actual/package-lock.json
+      - name: Pin npm CLI
         run: |
-          set -euo pipefail
-          mkdir -p actual-image-reports "$RUNNER_TEMP/trivy-cache"
-          jq -er '.imageDigests | to_entries[] | [.key, .value] | @tsv' docs/update-compatibility.json > actual-image-reports/images.tsv
-          while IFS=$'\t' read -r version digest; do
-            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
-            docker run --rm --cap-drop ALL --security-opt no-new-privileges \
-              --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP/trivy-cache:/cache" \
-              aquasec/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c \
-              image --cache-dir /cache --image-src remote --scanners vuln --format json --no-progress --platform linux/amd64 --list-all-pkgs \
-              "registry-1.docker.io/actualbudget/actual-server:$version@$digest" > "actual-image-reports/$version.base.json"
-            base="actualbudget/actual-server:$version@$digest"
-            docker build --platform linux/amd64 --build-arg "ACTUAL_BASE=$base" \
-              --iidfile "actual-image-reports/$version.id" infrastructure/actual/runtime
-            id="$(cat "actual-image-reports/$version.id")"
-            docker image inspect "$id" | jq -e --arg base "$base" '.[0].Config.Labels["org.opencontainers.image.base.name"] == $base'
-            docker image save "$id" -o "$RUNNER_TEMP/runtime.tar"
-            docker run --rm --cap-drop ALL --security-opt no-new-privileges \
-              --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP/trivy-cache:/cache" \
-              -v "$RUNNER_TEMP/runtime.tar:/runtime.tar:ro" \
-              aquasec/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c \
-              image --cache-dir /cache --input /runtime.tar --scanners vuln --format json --no-progress --list-all-pkgs \
-              > "actual-image-reports/$version.json"
-          done < actual-image-reports/images.tsv
-      - name: Fail on new high or critical findings with available fixes
-        run: python3 scripts/quality/check-actual-image-alerts.py actual-image-reports
-      - name: Upload vulnerability reports
+          npm install --global npm@12.2.3
+          test "$(npm --version)" = "12.2.3"
+      - name: Scan the complete hardened Actual image and require zero reported vulnerabilities
+        run: bash scripts/build-scan-hardened-actual.sh
+      - name: Upload vulnerability reports and exact image identity
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: actual-image-vulnerabilities
-          path: actual-image-reports/
+          path: |
+            actual-hardened-trivy.json
+            actual-hardened-trivy-db.json
+            actual-hardened-identity.json
           retention-days: 7
 
   # Preserve the required check in the classic branch protection configuration.

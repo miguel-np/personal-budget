@@ -1,10 +1,12 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import { existsSync } from 'node:fs';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmod, mkdir, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertHardenedAcceptanceFixture } from './hardened-candidate-fixture.js';
+import { assertApprovedRuntime, assertRuntimeContainer, runCandidateDocker } from './hardened-candidate-actual-runtime-preflight.js';
+import { assertHardenedDataDirectory } from './hardened-candidate-actual-runtime-provenance.js';
 import { readAccountScope } from '../services/api/src/account-scope.js';
 import { readAppPreferences } from '../services/api/src/app-preferences.js';
 import { readFindingReviewState } from '../services/api/src/intelligence-store.js';
@@ -16,12 +18,11 @@ import { readCurrencyPreferences } from '../services/api/src/currency-preference
 import { readPeriodicReviewState } from '../services/api/src/periodic-review-store.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const envFile = resolve(root, '.env');
-if (existsSync(envFile)) process.loadEnvFile(envFile);
-const appStateDir = resolve(root, process.env.APP_STATE_DIR ?? './.local/personal-budget-state');
-const legacyDataDir = resolve(root, process.env.ACTUAL_DATA_DIR ?? './.local/actual-api');
-const backupDir = resolve(root, process.env.BACKUP_DIR ?? './.local/backups');
-const keyFile = resolve(root, process.env.BACKUP_ENCRYPTION_KEY_FILE ?? './.local/backup-key.bin');
+await assertHardenedAcceptanceFixture(root);
+const appStateDir = process.env.APP_STATE_DIR!;
+const legacyDataDir = process.env.ACTUAL_DATA_DIR!;
+const backupDir = process.env.BACKUP_DIR!;
+const keyFile = process.env.BACKUP_ENCRYPTION_KEY_FILE!;
 const files = [
   'account-scope-preferences.json',
   'app-preferences.json',
@@ -241,10 +242,36 @@ async function verifyAppState(restored = false): Promise<void> {
   process.stdout.write('Verified two independent budget partitions, all twenty state files, two documents and the legacy state owner.\n');
 }
 
+async function verifySyntheticDataChild(path: string): Promise<void> {
+  const info = await lstat(path);
+  if (info.isSymbolicLink() || (!info.isFile() && !info.isDirectory()) ||
+      info.uid !== process.getuid?.() || await realpath(path) !== path) {
+    throw new Error('Synthetic Actual data contains an unsafe entry; no wipe was attempted.');
+  }
+  if (info.isDirectory()) {
+    for (const name of await readdir(path)) await verifySyntheticDataChild(join(path, name));
+  }
+}
+
+async function clearSyntheticActualForRestore(): Promise<void> {
+  const data = process.env.ACTUAL_SERVER_DATA_DIR!;
+  const runtime = await assertApprovedRuntime(root, data);
+  await assertRuntimeContainer(root, runtime, data, 'running');
+  await assertHardenedDataDirectory(data, false);
+  await runCandidateDocker(root, ['compose', 'stop', 'actual']);
+  await assertRuntimeContainer(root, runtime, data, 'stopped');
+  await assertHardenedDataDirectory(data, false);
+  if (await realpath(data) !== data) throw new Error('Synthetic Actual data path changed before the wipe.');
+  const children = (await readdir(data)).map((name) => join(data, name));
+  for (const child of children) await verifySyntheticDataChild(child);
+  for (const child of children) await rm(child, { recursive: true });
+  await assertHardenedDataDirectory(data, true);
+}
+
 async function roundtrip(): Promise<void> {
   await verifyAppState();
   const backupStartedAt = performance.now();
-  run('npm', ['run', 'backup:actual']);
+  run(process.execPath, ['--import', 'tsx', 'scripts/hardened-candidate-actual-backup.ts', 'backup']);
   const backupDurationMs = Math.round(performance.now() - backupStartedAt);
   const keyBefore = await readFile(keyFile);
 
@@ -254,7 +281,6 @@ async function roundtrip(): Promise<void> {
   const archiveName = archives.at(-1);
   if (!archiveName) throw new Error('The unified backup command did not create an encrypted archive.');
   const archive = join(backupDir, archiveName);
-  const relativeArchive = relative(root, archive);
   const archiveSizeBytes = (await stat(archive)).size;
 
   // A wrong key must fail during authenticated decryption, before Actual or app state is touched.
@@ -263,14 +289,14 @@ async function roundtrip(): Promise<void> {
     await writeFile(keyFile, randomBytes(32), { mode: 0o600 });
     await chmod(keyFile, 0o600).catch(() => undefined);
     const wrongKeyStartedAt = performance.now();
-    expectFailure('npm', ['run', 'restore:actual', '--', relativeArchive, '--confirm-data-restore']);
+    expectFailure(process.execPath, ['--import', 'tsx', 'scripts/hardened-candidate-actual-backup.ts', 'restore', archive, '--confirm-data-restore']);
     wrongKeyRejectionDurationMs = Math.round(performance.now() - wrongKeyStartedAt);
   } finally {
     await writeFile(keyFile, keyBefore, { mode: 0o600 });
     await chmod(keyFile, 0o600).catch(() => undefined);
   }
   await verifyAppState();
-  run('npm', ['run', 'test:update:acceptance', '--', 'verify']);
+  run(process.execPath, ['--import', 'tsx', 'scripts/actual-update-acceptance.ts', 'verify']);
 
   // Selective restore must only replace the requested partition.
   const budgetAPath = budgetDirectory(budgetAKey);
@@ -282,7 +308,7 @@ async function roundtrip(): Promise<void> {
     theme: 'system', locale: 'en-GB', setupCompleted: true, analysisHistoryMonths: 24,
   }, null, 2) + '\n', { mode: 0o600 });
   const selectiveStartedAt = performance.now();
-  run('npm', ['run', 'restore:actual', '--', relativeArchive, '--confirm-data-restore', '--budget-key', budgetAKey]);
+  run(process.execPath, ['--import', 'tsx', 'scripts/hardened-candidate-actual-backup.ts', 'restore', archive, '--confirm-data-restore', '--budget-key', budgetAKey]);
   const selectiveRestoreDurationMs = Math.round(performance.now() - selectiveStartedAt);
   if ((await readAppPreferences(budgetAPath)).theme !== 'dark') throw new Error('Selective restore did not restore budget A.');
   await verifyBudgetState('A', true);
@@ -298,19 +324,16 @@ async function roundtrip(): Promise<void> {
   if (ownerAfterSelective.budgetKey !== budgetAKey) throw new Error('Selective restore altered legacy state ownership.');
 
   // A full restore is exercised only against the disposable synthetic CI server and state directories.
-  run('docker', ['compose', 'stop', 'actual']);
-  run('docker', ['compose', 'run', '--rm', '--no-deps', '--entrypoint', 'node', 'actual', '-e',
-    'const { readdirSync, rmSync } = require("node:fs"); ' +
-    'for (const name of readdirSync("/data")) rmSync("/data/" + name, { recursive: true, force: true });']);
+  await clearSyntheticActualForRestore();
   await rm(join(appStateDir, 'budgets'), { recursive: true, force: true });
   await rm(join(appStateDir, '.legacy-state-owner.json'), { force: true });
   for (const name of files) await rm(join(legacyDataDir, name), { force: true });
   await rm(join(legacyDataDir, 'documents'), { recursive: true, force: true });
 
   const restoreStartedAt = performance.now();
-  run('npm', ['run', 'restore:actual', '--', relativeArchive, '--confirm-data-restore']);
+  run(process.execPath, ['--import', 'tsx', 'scripts/hardened-candidate-actual-backup.ts', 'restore', archive, '--confirm-data-restore']);
   await verifyAppState(true);
-  run('npm', ['run', 'test:update:acceptance', '--', 'verify']);
+  run(process.execPath, ['--import', 'tsx', 'scripts/actual-update-acceptance.ts', 'verify']);
   const restoreAndVerifyDurationMs = Math.round(performance.now() - restoreStartedAt);
   process.stdout.write('BACKUP_RESTORE_SYNTHETIC_ACCEPTANCE ' + JSON.stringify({
     node: process.version,
@@ -330,8 +353,50 @@ async function roundtrip(): Promise<void> {
   process.stdout.write('Unified encrypted restore preserved the synthetic Actual inventory and all app-owned budget partitions.\n');
 }
 
+async function requireSyntheticRollbackWitness(): Promise<void> {
+  if (process.env.CI !== 'true' || process.env.GITHUB_ACTIONS !== 'true' || process.env.NODE_ENV !== 'test' ||
+      process.env.ACTUAL_IMAGE !== 'personal-budget-actual:26.12.0-hardened' ||
+      process.env.ACTUAL_SERVER_URL !== 'http://127.0.0.1:5006' ||
+      !process.env.RUNNER_TEMP) {
+    throw new Error('Rollback witnesses are restricted to the isolated hardened synthetic CI state.');
+  }
+  const runnerRoot = await realpath(process.env.RUNNER_TEMP);
+  const stateRoot = await realpath(appStateDir);
+  if (stateRoot !== appStateDir || !/^actual-candidate-state\.[A-Za-z0-9]+\/state$/u.test(relative(runnerRoot, stateRoot))) {
+    throw new Error('Rollback witness path is not a disposable CI state directory.');
+  }
+  const preferences = join(budgetDirectory(budgetAKey), 'app-preferences.json');
+  const info = await lstat(preferences);
+  if (!info.isFile() || info.isSymbolicLink() || await realpath(preferences) !== preferences) {
+    throw new Error('Rollback witness preferences path is unsafe.');
+  }
+}
+
+async function prepareRollbackWitness(): Promise<void> {
+  await requireSyntheticRollbackWitness();
+  await verifyAppState(true);
+  const path = join(budgetDirectory(budgetAKey), 'app-preferences.json');
+  const current = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
+  if (current.theme !== 'dark') throw new Error('Unexpected baseline theme for the rollback witness.');
+  await writeFile(path, JSON.stringify({ ...current, theme: 'light' }, null, 2) + '\n', { mode: 0o600 });
+}
+
+async function verifyRollbackWitness(): Promise<void> {
+  await requireSyntheticRollbackWitness();
+  const budgetPath = budgetDirectory(budgetAKey);
+  if ((await readAppPreferences(budgetPath)).theme !== 'light') {
+    throw new Error('Failed restore did not preserve the previous synthetic application preference.');
+  }
+  await writeFile(join(budgetPath, 'app-preferences.json'),
+    JSON.stringify(fixtureFor('A')['app-preferences.json'], null, 2) + '\n', { mode: 0o600 });
+  await verifyAppState(true);
+}
+
 const action = process.argv[2];
 if (action === 'seed') await seed();
 else if (action === 'verify') await verifyAppState();
+else if (action === 'verify-restored') await verifyAppState(true);
+else if (action === 'prepare-rollback-witness') await prepareRollbackWitness();
+else if (action === 'verify-rollback-witness') await verifyRollbackWitness();
 else if (action === 'roundtrip') await roundtrip();
-else throw new Error('Choose seed, verify or roundtrip.');
+else throw new Error('Choose seed, verify, verify-restored, prepare-rollback-witness, verify-rollback-witness or roundtrip.');

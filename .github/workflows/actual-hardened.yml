@@ -5,8 +5,54 @@ on:
       - 'infrastructure/actual/**'
       - '.github/workflows/actual-hardened.yml'
       - 'scripts/actual-*-acceptance.ts'
-      - 'scripts/actual-hardened-migration-acceptance.sh'
       - 'scripts/backup-restore-acceptance.ts'
+      - 'scripts/category-batch-acceptance.ts'
+      - 'scripts/verify-hardened-entrypoint.test.mjs'
+      - 'scripts/verify-hardened-actual-report*.mjs'
+      - 'scripts/verify-hardened-actual-runtime.sh'
+      - 'scripts/build-scan-hardened-actual.sh'
+      - 'scripts/verify-hardened-update-rejection.sh'
+      - 'scripts/verify-hardened-restore-failure.sh'
+      - 'scripts/verify-hardened-backup-rejection.ts'
+      - 'scripts/quality/verify-hardened-oci*.py'
+      - 'scripts/safe-update.ts'
+      - 'scripts/update-policy.ts'
+      - 'scripts/actual-runtime-*.ts'
+      - 'scripts/hardened-candidate-*.ts'
+      - 'services/api/tests/hardened-candidate-*.test.ts'
+      - 'scripts/actual-backup-*.ts'
+      - 'scripts/actual-backup.ts'
+      - 'scripts/backup-*.ts'
+      - '.nvmrc'
+      - '.npmrc'
+      - 'compose.yaml'
+      - 'package*.json'
+  push:
+    branches: [main]
+    paths:
+      - 'infrastructure/actual/**'
+      - '.github/workflows/actual-hardened.yml'
+      - 'scripts/actual-*-acceptance.ts'
+      - 'scripts/backup-restore-acceptance.ts'
+      - 'scripts/category-batch-acceptance.ts'
+      - 'scripts/verify-hardened-entrypoint.test.mjs'
+      - 'scripts/verify-hardened-actual-report*.mjs'
+      - 'scripts/verify-hardened-actual-runtime.sh'
+      - 'scripts/build-scan-hardened-actual.sh'
+      - 'scripts/verify-hardened-update-rejection.sh'
+      - 'scripts/verify-hardened-restore-failure.sh'
+      - 'scripts/verify-hardened-backup-rejection.ts'
+      - 'scripts/quality/verify-hardened-oci*.py'
+      - 'scripts/safe-update.ts'
+      - 'scripts/update-policy.ts'
+      - 'scripts/actual-runtime-*.ts'
+      - 'scripts/hardened-candidate-*.ts'
+      - 'services/api/tests/hardened-candidate-*.test.ts'
+      - 'scripts/actual-backup-*.ts'
+      - 'scripts/actual-backup.ts'
+      - 'scripts/backup-*.ts'
+      - '.nvmrc'
+      - '.npmrc'
       - 'compose.yaml'
       - 'package*.json'
   schedule:
@@ -16,12 +62,27 @@ permissions:
   contents: read
 jobs:
   verify-candidate:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    name: ${{ matrix.check_name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            architecture: amd64
+            check_name: verify-candidate
+            artifact_name: actual-hardened-vulnerabilities
+          - runner: ubuntu-24.04-arm
+            architecture: arm64
+            check_name: verify-candidate-arm64
+            artifact_name: actual-hardened-vulnerabilities-arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
     env:
       COMPOSE_FILE: ${{ github.workspace }}/infrastructure/actual/compose.synthetic.yaml
       COMPOSE_PROJECT_NAME: personal-budget-actual-candidate-ci
       ACTUAL_IMAGE: personal-budget-actual:26.12.0-hardened
+      ACTUAL_CANDIDATE_ARCHITECTURE: ${{ matrix.architecture }}
+      ACTUAL_SERVER_URL: http://127.0.0.1:5006
       ACTUAL_SERVER_PASSWORD: ci-only-password-for-synthetic-acceptance
       NODE_ENV: test
     steps:
@@ -29,6 +90,18 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Require a cold synthetic workspace on the native runner
+        shell: bash
+        run: |
+          [[ "$CI" == true && "$GITHUB_ACTIONS" == true && "$NODE_ENV" == test ]]
+          [[ "$PWD" == "$GITHUB_WORKSPACE" && ! -e .env && ! -L .env && ! -e .local && ! -L .local ]]
+          case "$ACTUAL_CANDIDATE_ARCHITECTURE:$(uname -m)" in
+            amd64:x86_64|arm64:aarch64) ;;
+            *) exit 1 ;;
+          esac
+          for variable in DOCKER_HOST DOCKER_CONTEXT DOCKER_DEFAULT_PLATFORM ACTUAL_SERVER_DATA_DIR ACTUAL_DATA_DIR APP_STATE_DIR BACKUP_DIR BACKUP_ENCRYPTION_KEY_FILE; do
+            [[ ! -v "$variable" ]]
+          done
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -39,82 +112,121 @@ jobs:
           npm install --global npm@12.2.3
           npm ci --include=dev
           npm run build:libs
-      - name: Build candidate
-        run: npm run build:actual:hardened
-      - name: Scan the complete runtime image
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p "$RUNNER_TEMP/trivy-cache"
-          image_id="$(docker image inspect "$ACTUAL_IMAGE" --format '{{.Id}}')"
-          docker image save "$image_id" -o "$RUNNER_TEMP/actual-hardened.tar"
-          printf 'ACTUAL_CANDIDATE_SCANNED_ID=%s\n' "$image_id" >> "$GITHUB_ENV"
-          docker run --rm --cap-drop ALL --security-opt no-new-privileges \
-            --user "$(id -u):$(id -g)" -v "$RUNNER_TEMP/trivy-cache:/cache" \
-            -v "$RUNNER_TEMP/actual-hardened.tar:/actual.tar:ro" \
-            aquasec/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c \
-            image --cache-dir /cache --db-repository ghcr.io/aquasecurity/trivy-db:2 \
-            --input /actual.tar --scanners vuln --format json --no-progress > actual-hardened-trivy.json
+      - name: Build, scan and require zero reported vulnerabilities before boot
+        run: bash scripts/build-scan-hardened-actual.sh oci
       - name: Prepare disposable candidate data directory
         id: candidate-data
         run: |
           set -euo pipefail
+          [[ ! -e .env && ! -L .env && ! -e .local && ! -L .local ]]
           data_dir="$(mktemp -d "${RUNNER_TEMP}/actual-candidate.XXXXXX")"
+          state_root="$(mktemp -d "${RUNNER_TEMP}/actual-candidate-state.XXXXXX")"
+          install -d -m 700 "$state_root"/{legacy,state,backups,acceptance}
           {
             printf 'ACTUAL_CANDIDATE_USER=%s:%s\n' "$(id -u)" "$(id -g)"
             printf 'ACTUAL_CANDIDATE_DATA_DIR=%s\nACTUAL_SERVER_DATA_DIR=%s\n' "$data_dir" "$data_dir"
+            printf 'ACTUAL_DATA_DIR=%s/legacy\nAPP_STATE_DIR=%s/state\nBACKUP_DIR=%s/backups\nBACKUP_ENCRYPTION_KEY_FILE=%s/backup-key.bin\nACTUAL_ACCEPTANCE_DIR=%s/acceptance\n' "$state_root" "$state_root" "$state_root" "$state_root" "$state_root"
           } >> "$GITHUB_ENV"
       - name: Start Actual with synthetic data
         run: |
-          docker compose config --quiet
-          docker compose up -d --wait --wait-timeout 120 actual
+          bash scripts/verify-hardened-actual-runtime.sh fresh
+          docker --context default compose up -d --wait --wait-timeout 120 actual
+          bash scripts/verify-hardened-actual-runtime.sh running
           curl --silent --show-error --fail -X POST http://127.0.0.1:5006/account/bootstrap \
             -H 'content-type: application/json' \
             --data "$(node -e 'process.stdout.write(JSON.stringify({password:process.env.ACTUAL_SERVER_PASSWORD}))')" \
             -o /dev/null
       - name: Verify isolated candidate runtime settings
-        run: |
-          set -euo pipefail
-          docker inspect personal-budget-actual-candidate | jq -e \
-            --arg owner "$ACTUAL_CANDIDATE_USER" --arg volume "$ACTUAL_CANDIDATE_DATA_DIR" \
-            --arg image "$ACTUAL_CANDIDATE_SCANNED_ID" '
-            .[0] |
-            (.Image == $image) and
-            (.Config.User == $owner) and
-            (.HostConfig.ReadonlyRootfs == true) and
-            (.HostConfig.CapDrop == ["ALL"]) and
-            ((.HostConfig.CapAdd // []) == []) and
-            (.HostConfig.PortBindings["5006/tcp"] == [{"HostIp":"127.0.0.1","HostPort":"5006"}]) and
-            (.Mounts | any(.Type == "bind" and .Destination == "/data" and .Source == $volume))
-          '
+        run: bash scripts/verify-hardened-actual-runtime.sh running
       - name: Verify the fixture from a fresh client before backup
         run: |
-          npm run test:update:acceptance -- seed
-          npm run test:update:acceptance -- verify
+          node --import tsx scripts/actual-update-acceptance.ts seed
+          node --import tsx scripts/actual-update-acceptance.ts migration-seed-links
+          node --import tsx scripts/actual-update-acceptance.ts migration-verify-links
       - name: Verify encrypted restoration
         run: |
-          npm run test:backup:acceptance -- seed
-          npm run test:backup:acceptance -- roundtrip
-          npm run test:update:acceptance -- transactions
+          node --import tsx scripts/backup-restore-acceptance.ts seed
+          node --import tsx scripts/backup-restore-acceptance.ts roundtrip
+          bash scripts/verify-hardened-actual-runtime.sh running
+          node --import tsx scripts/actual-update-acceptance.ts migration-verify-links
+          node --import tsx scripts/actual-update-acceptance.ts transactions
+      - name: Restart the scanned fresh runtime and verify restored state
+        run: |
+          docker --context default compose stop --timeout 30 actual
+          docker --context default compose start actual
+          bash scripts/verify-hardened-actual-runtime.sh running
+          node --import tsx scripts/actual-update-acceptance.ts migration-verify-links
+          node --import tsx scripts/backup-restore-acceptance.ts verify-restored
+      - name: Reject unsupported runtime transitions without touching synthetic data
+        run: |
+          bash scripts/verify-hardened-update-rejection.sh
+          node --import tsx scripts/actual-update-acceptance.ts migration-verify-links
+          node --import tsx scripts/backup-restore-acceptance.ts verify-restored
+      - name: Reject authenticated archives without matching hardened provenance
+        run: |
+          ./node_modules/.bin/tsx scripts/verify-hardened-backup-rejection.ts
+          node --import tsx scripts/actual-update-acceptance.ts migration-verify-links
+          node --import tsx scripts/backup-restore-acceptance.ts verify-restored
+      - name: Verify post-switch restore failure preserves previous hardened data
+        run: |
+          node --import tsx scripts/backup-restore-acceptance.ts prepare-rollback-witness
+          bash scripts/verify-hardened-restore-failure.sh
+          node --import tsx scripts/backup-restore-acceptance.ts verify-rollback-witness
+          node --import tsx scripts/actual-update-acceptance.ts migration-verify-links
+      - name: Restore the encrypted fresh-install archive into independent empty data and app directories
+        shell: bash
+        run: |
+          shopt -s nullglob
+          archives=("$BACKUP_DIR"/personal-budget-*.tar.gz.enc)
+          [[ "${#archives[@]}" == 1 && -s "${archives[0]}.sha256" ]]
+          docker --context default compose down
+          cold_data="$(mktemp -d "$RUNNER_TEMP/actual-candidate.XXXXXX")"
+          cold_app="$(mktemp -d "$RUNNER_TEMP/actual-candidate-state.XXXXXX")"
+          install -d -m 700 "$cold_app"/{legacy,state}
+          export ACTUAL_CANDIDATE_DATA_DIR="$cold_data" ACTUAL_SERVER_DATA_DIR="$cold_data"
+          export ACTUAL_DATA_DIR="$cold_app/legacy" APP_STATE_DIR="$cold_app/state"
+          bash scripts/verify-hardened-actual-runtime.sh fresh
+          [[ -z "$(find "$ACTUAL_DATA_DIR" "$APP_STATE_DIR" -mindepth 1 -maxdepth 1 -print -quit)" ]]
+          node --import tsx scripts/hardened-candidate-actual-backup.ts restore "${archives[0]}" --confirm-data-restore
+          bash scripts/verify-hardened-actual-runtime.sh running
+          node --import tsx scripts/actual-update-acceptance.ts migration-verify-links
+          node --import tsx scripts/backup-restore-acceptance.ts verify-restored
+          printf '%s\n' 'HARDENED_ACTUAL_COLD_FRESH_RECOVERY_OK'
+          {
+            printf 'ACTUAL_CANDIDATE_DATA_DIR=%s\nACTUAL_SERVER_DATA_DIR=%s\n' "$ACTUAL_CANDIDATE_DATA_DIR" "$ACTUAL_SERVER_DATA_DIR"
+            printf 'ACTUAL_DATA_DIR=%s\nAPP_STATE_DIR=%s\n' "$ACTUAL_DATA_DIR" "$APP_STATE_DIR"
+          } >> "$GITHUB_ENV"
+      - name: Verify category batch commit, stale preflight, and retry against isolated Actual
+        run: node --import tsx scripts/category-batch-acceptance.ts
       - name: Verify import and synchronization
         env:
           PERSONAL_BUDGET_RUN_SYNTHETIC_ACTUAL_IMPORT_ACCEPTANCE: '1'
-        run: npm run test:actual:import-acceptance
-      - name: Require zero reported vulnerabilities for promotion
-        run: |
-          jq -e '.Results |
-            any(.[]; .Class == "os-pkgs" and .Type == "alpine") and
-            any(.[]; .Class == "lang-pkgs" and .Type == "node-pkg") and
-            all(.[]; (.Vulnerabilities // []) | length == 0)' actual-hardened-trivy.json
-      - name: Compare synthetic official 26.12 data and encrypted recovery on the scanned candidate
-        run: bash scripts/actual-hardened-migration-acceptance.sh
+        run: node --import tsx scripts/actual-import-acceptance.ts
       - name: Publish the scan report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: actual-hardened-vulnerabilities
-          path: actual-hardened-trivy.json
+          name: ${{ matrix.artifact_name }}
+          path: |
+            actual-hardened-trivy.json
+            actual-hardened-trivy-db.json
+            actual-hardened-identity.json
+            actual-hardened-oci-evidence.json
           retention-days: 7
+      - name: Retain the verified native OCI candidate for a separate approved promotion
+        if: success() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: actual-hardened-oci-${{ matrix.architecture }}
+          path: |
+            ${{ runner.temp }}/actual-hardened-oci.tar
+            actual-hardened-oci-evidence.json
+            actual-hardened-trivy.json
+            actual-hardened-trivy-db.json
+            actual-hardened-identity.json
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 3
       - name: Stop the synthetic server
         if: always() && steps.candidate-data.outcome == 'success'
-        run: docker compose down
+        run: docker --context default compose down
