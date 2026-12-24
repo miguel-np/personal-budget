@@ -156,6 +156,26 @@ function currentBaseProjection(calculation: CashFlowCalculation | null, busy: bo
     ? calculation.result : null;
 }
 
+function hasCalculationWarnings(result: CashFlowResponse): boolean {
+  return result.projection.warnings.length > 0 || result.possibleDuplicateCommitments.length > 0;
+}
+
+function CashFlowReserve({ result, reserve }: { result: CashFlowResponse; reserve: string }) {
+  const { projection, currency } = result;
+  return (
+    <>
+      <p className="cash-flow-reserve"><strong>Reserva aplicada a esta proyección:</strong> {projection.reserveMinor === null ? 'No configurada' : amount(projection.reserveMinor, currency)}.
+        {projection.reserveMinor !== null && ' La reserva solo se evalúa con los movimientos incluidos en este cálculo.'}
+        {projection.reserveMinor !== null && projection.minimumProjectedBalanceMinor === null ? ' No puede evaluarse sin conocer el saldo inicial.'
+          : projection.reserveMinor !== null && !projection.firstReserveBreachDate ? ' En esos movimientos, el saldo proyectado no cae por debajo de la reserva.' : ''}
+        {reserveDiffers(reserve, projection.reserveMinor) && ' El valor del formulario aún no se ha aplicado.'}
+        {projection.reserveMinor !== null && hasCalculationWarnings(result) && <> <a href="#cash-flow-calculation-warnings">Revisar avisos del cálculo</a> antes de interpretar la reserva.</>}
+      </p>
+      {projection.firstReserveBreachDate ? <p className="cash-flow-reserve-warning" role="status"><strong>Por debajo de la reserva</strong><span>El saldo caería por debajo de la reserva el {projection.firstReserveBreachDate}.</span></p> : null}
+    </>
+  );
+}
+
 function CashFlowSnapshot({ result, failed, reserve, currentBase }: {
   result: CashFlowResponse; failed: boolean; reserve: string; currentBase: CashFlowResponse | null;
 }) {
@@ -173,12 +193,7 @@ function CashFlowSnapshot({ result, failed, reserve, currentBase }: {
         <article className="stat-card"><p>Saldo inicial estimado</p><strong>{amount(projection.openingBalanceMinor, currency)}</strong><span>Saldo registrado y convertido a la fecha de corte</span></article>
         <article className="stat-card"><p>Saldo final proyectado</p><strong>{amount(projection.endingBalanceMinor, currency)}</strong><span>Entradas menos salidas conocidas</span></article>
       </div>
-      <p className="cash-flow-reserve"><strong>Reserva aplicada a esta proyección:</strong> {projection.reserveMinor === null ? 'No configurada' : amount(projection.reserveMinor, currency)}.
-        {projection.reserveMinor !== null && projection.minimumProjectedBalanceMinor === null ? ' No puede evaluarse sin conocer el saldo inicial.'
-          : projection.reserveMinor !== null && !projection.firstReserveBreachDate ? ' El saldo proyectado no cae por debajo de la reserva en este periodo.' : ''}
-        {reserveDiffers(reserve, projection.reserveMinor) && ' El valor del formulario aún no se ha aplicado.'}
-      </p>
-      {projection.firstReserveBreachDate ? <p className="cash-flow-reserve-warning" role="status"><strong>Por debajo de la reserva</strong><span>El saldo caería por debajo de la reserva el {projection.firstReserveBreachDate}.</span></p> : null}
+      <CashFlowReserve result={result} reserve={reserve} />
     </>
   );
 }
@@ -192,8 +207,10 @@ function ProjectionTotals({ result }: { result: CashFlowResponse }) {
       <article className="panel cash-flow-transfers"><p className="eyebrow">Transferencias entrantes / salientes</p><strong>{amount(projection.totalTransferInflowMinor ?? 0, currency)} / {amount(projection.totalTransferOutflowMinor ?? 0, currency)}</strong><span>No son ingresos ni gastos externos; solo cambian el saldo si una pata queda fuera del ámbito.</span></article>
     </div>
     {projection.firstDeficitDate ? <FeedbackMessage tone="error">El saldo proyectado sería negativo por primera vez el {projection.firstDeficitDate}.</FeedbackMessage> : null}
-    {projection.warnings.map((warning) => <FeedbackMessage key={warning} tone="warning">{warning}</FeedbackMessage>)}
-    {result.possibleDuplicateCommitments.length ? <FeedbackMessage tone="warning">Posibles duplicados conservados en el cálculo: {result.possibleDuplicateCommitments.join(', ')}. Revisa estos elementos antes de interpretar el saldo.</FeedbackMessage> : null}
+    {hasCalculationWarnings(result) ? <div id="cash-flow-calculation-warnings" role="region" aria-label="Avisos del cálculo" tabIndex={-1}>
+      {projection.warnings.map((warning) => <FeedbackMessage key={warning} tone="warning">{warning}</FeedbackMessage>)}
+      {result.possibleDuplicateCommitments.length ? <FeedbackMessage tone="warning">Posibles duplicados conservados en el cálculo: {result.possibleDuplicateCommitments.join(', ')}. Revisa estos elementos antes de interpretar el saldo.</FeedbackMessage> : null}
+    </div> : null}
     {result.duplicateCommitmentIds.length ? <p className="section-footnote">{result.duplicateCommitmentIds.length} compromiso(s) con coincidencia exacta se han contado una sola vez, usando el movimiento registrado.</p> : null}
   </>;
 }

@@ -423,3 +423,74 @@ test('keeps the five planning jumps at the shared target size and keyboard opera
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
 });
+
+
+test('reserve conclusions are limited to included movements and associated with calculation warnings', async ({ page, request }) => {
+  await page.setViewportSize({ width: 320, height: 667 });
+  const dates = { asOfDate: '2027-01-01', startDate: '2027-01-01', endDate: '2027-01-30' };
+  const omitted = '1 compromiso(s) activos no se han convertido a la divisa de análisis por falta de tasa local fechada: Pago externo.';
+  const scenarios = [
+    { mode: 'light', minimum: 10000, warnings: [omitted], breach: null },
+    { mode: 'dark', minimum: 10000, warnings: [], breach: null },
+    { mode: 'dark', minimum: -1000, warnings: [omitted], breach: '2027-01-03' },
+  ] as const;
+  let index = 0;
+  const calls: string[] = [];
+  page.on('request', entry => {
+    const path = new URL(entry.url()).pathname;
+    if (path.startsWith('/api/') && entry.method() !== 'GET') calls.push(entry.method() + ' ' + path);
+  });
+  await page.route('**/api/v1/cash-flow/project', async route => {
+    const scenario = scenarios[index]!;
+    expect(route.request().postDataJSON()).toMatchObject({ horizonDays: 30, reserveMinor: 8000 });
+    const delta = scenario.minimum - 10000;
+    await route.fulfill({ json: { data: {
+      ...dates, currency: 'EUR', accountScope: allScope, unknownOpeningAccounts: [], actualEvents: [], manualEvents: [],
+      confirmedRecurringEvents: [], recurringCandidates: [], recurringCandidateEvents: [],
+      duplicateCommitmentIds: [], possibleDuplicateCommitments: [], notes: [], scenarioEvents: [],
+      projection: { ...dates, openingBalanceMinor: 10000, endingBalanceMinor: scenario.minimum,
+        minimumProjectedBalanceMinor: scenario.minimum, minimumBalanceDate: scenario.breach ?? dates.asOfDate,
+        reserveMinor: 8000, firstReserveBreachDate: scenario.breach, firstDeficitDate: scenario.breach,
+        totalInflowMinor: 0, totalOutflowMinor: -delta, netChangeMinor: delta,
+        warnings: scenario.warnings, assumptions: [], timeline: [], sourceTotals: {} },
+    } } });
+  });
+  await page.goto('/planning');
+  const panel = page.locator('#planning-cash-flow');
+  const reserve = panel.getByLabel('Reserva mínima opcional (EUR)');
+  const calculate = panel.getByRole('button', { name: 'Calcular flujo de caja' });
+  const applied = panel.locator('.cash-flow-reserve');
+  const warningLink = panel.getByRole('link', { name: 'Revisar avisos del cálculo' });
+  const warnings = panel.getByRole('region', { name: 'Avisos del cálculo' });
+  await reserve.fill('80');
+  for (const [position, scenario] of scenarios.entries()) {
+    index = position;
+    await page.emulateMedia({ colorScheme: scenario.mode, reducedMotion: 'reduce' });
+    await calculate.press('Enter');
+    await expect(applied).toContainText(/80,00\s*€/u);
+    await expect(applied).toContainText('La reserva solo se evalúa con los movimientos incluidos en este cálculo.');
+    if (scenario.breach) {
+      await expect(panel.getByText('El saldo caería por debajo de la reserva el 2027-01-03.')).toBeVisible();
+      await expect(panel.getByText('El saldo proyectado sería negativo por primera vez el 2027-01-03.')).toBeVisible();
+      await expect(applied).not.toContainText('no cae por debajo');
+    } else {
+      await expect(applied).toContainText('En esos movimientos, el saldo proyectado no cae por debajo de la reserva.');
+      await expect(panel.getByText('Por debajo de la reserva', { exact: true })).toHaveCount(0);
+    }
+    if (scenario.warnings.length) {
+      await expect(applied).toContainText('Revisar avisos del cálculo');
+      await warningLink.press('Enter');
+      await expect(warnings).toBeFocused();
+      await expect(warnings.getByText(omitted, { exact: true })).toBeVisible();
+      await expect(panel.getByText(omitted, { exact: true })).toHaveCount(1);
+    } else {
+      await expect(warningLink).toHaveCount(0);
+      await expect(warnings).toHaveCount(0);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+  expect(calls).toEqual(Array(3).fill('POST /api/v1/cash-flow/project'));
+  const state = await (await request.get(fixtureApi + '/__test__/state')).json();
+  expect(state.transactionWrites).toBe(0);
+  expect(state.commitCount).toBe(0);
+});
