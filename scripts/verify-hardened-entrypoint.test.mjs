@@ -5,6 +5,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ensureHardenedDataMarker, markerContent, markerName } from '../infrastructure/actual/hardened-entrypoint.mjs';
 
+test('the hardened build context admits only the Dockerfile, entrypoint and locked patches', async () => {
+  const rules = await readFile(new URL('../infrastructure/actual/.dockerignore', import.meta.url), 'utf8');
+  assert.deepEqual(rules.trim().split(/\r?\n/u), ['**', '!Dockerfile', '!hardened-entrypoint.mjs', '!node_modules/', '!node_modules/**']);
+});
+
 const options = { skip: process.platform !== 'linux' || process.getuid?.() === 0 || process.getgid?.() === 0 };
 async function fixture(t) {
   const root = await mkdtemp(join(tmpdir(), 'pb-hardened-marker-'));
