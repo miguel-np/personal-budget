@@ -87,6 +87,15 @@ El servidor MCP utiliza transporte stdio local y **no entrega datos financieros 
 
 Autorizar una herramienta permite que su respuesta financiera llegue al cliente que la invoca. El cliente puede utilizar un modelo local o reenviar la información a un proveedor remoto; Personal Budget no puede observar ni imponer el tratamiento posterior. Antes de conceder permisos, revisa el cliente, el modelo y su proveedor, y limita la lista a las herramientas necesarias. Eliminar la variable y reiniciar el cliente revoca nuevas entregas, pero no recupera datos ya transmitidos.
 
+### Consultas estadísticas en Informes
+
+La consulta al INE o a Eurostat requiere autorizar cada comparación por separado. No comparte permisos con el chat, «Compartir mis datos» ni la búsqueda web. No se envían presupuestos, cuentas, movimientos, categorías, importes ni el mes elegido en la interfaz.
+
+- **INE:** se pide la serie mensual pública del índice elegido, de un [catálogo fijo](economic-data-gateway.md), con una ventana fija de 36 observaciones. La aplicación comprueba primero los datos locales. Si no puede comparar, no consulta al INE. La categoría, las fechas exactas de comparación y los cálculos del presupuesto se quedan en el equipo.
+- **Eurostat:** se piden las series públicas de los países elegidos entre España, Francia y Portugal; el mes se selecciona en local dentro del archivo de 2023–2025. No accede a Actual Budget. El archivo no muestra inflación actual ni el nivel de precios entre países; su disponibilidad con Eurostat está pendiente de confirmación.
+
+Los organismos reciben la solicitud pública y pueden conocer la IP de salida. Consulta la [guía de fuentes estadísticas oficiales](economic-data-gateway.md) para conocer las series admitidas, la cobertura y los límites de cada fuente.
+
 ### Otras conexiones externas
 El [cliente de integraciones MCP](external-mcp.md) aislado admite consultas manuales con argumentos públicos. El servidor elegido recibe la IP, los metadatos de protocolo y, si se configura, su credencial. No hay acceso a Actual ni al Asistente. El operador revisa los argumentos antes de enviarlos y debe excluir datos privados. El catálogo remoto queda almacenado localmente y se considera no confiable.
 
@@ -97,7 +106,7 @@ El software puede establecer conexiones para descargar dependencias, imágenes d
 
 El asistente de configuración consulta metadatos del presupuesto activo, cuentas y movimientos mediante el adaptador oficial de Actual. La marca temporal de sincronización es volátil: representa una llamada de sync de Personal Budget completada durante la ejecución actual, no se presenta como fecha de sincronización bancaria ni se conserva como historial. La aplicación no mantiene un registro histórico global de extractos/importaciones.
 
-La [decisión de ámbito y privacidad de AI Workspace](decisions/0005-ai-workspace-privacy.md) distingue las garantías vigentes del trabajo pendiente. No autoriza nuevos destinos ni el envío de datos financieros reales.
+La [decisión de ámbito y privacidad de AI Workspace](decisions/0005-ai-workspace-privacy.md) distingue las garantías vigentes del trabajo pendiente. No concede por sí misma permiso de salida. La selección personal voluntaria tiene su propia autorización en [Compartir mis datos](#compartir-mis-datos).
 
 ## Asistente financiero y privacidad
 
