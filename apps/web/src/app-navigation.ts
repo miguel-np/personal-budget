@@ -39,8 +39,22 @@ const PAGE_HEADER_SUBTITLES = new Map([
   ['/review', 'Revisa la semana o el mes sin modificar tus movimientos ni presupuestos.'],
 ]);
 
-export function pageHeader(route: string, navLabel?: string) {
+function navigationLabel(route: string): string | undefined {
+  return NAV_ITEMS.find((item) => item.href === route)?.label;
+}
+
+export function documentTitle(label?: string): string {
+  return label ? label + ' · Personal Budget' : 'Personal Budget';
+}
+
+export function pageTitle(route: string): string {
+  return documentTitle(navigationLabel(route) ?? 'Sección no encontrada');
+}
+
+export function pageHeader(route: string) {
+  const navLabel = navigationLabel(route);
   return {
+    knownSection: navLabel !== undefined,
     title: PAGE_HEADER_TITLES.get(route) ?? navLabel ?? 'Resumen',
     subtitle: PAGE_HEADER_SUBTITLES.get(route) ?? 'Tus finanzas, con cálculos verificables y privacidad por consulta.',
   };

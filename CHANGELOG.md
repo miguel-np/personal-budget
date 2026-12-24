@@ -107,6 +107,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- El título de la pestaña identifica la sección abierta sin incluir información del presupuesto.
 - Las casillas de selección múltiple de Movimientos tienen una zona táctil mayor sin solaparse con «Editar».
 - En Cuentas, el aviso de conversión queda asociado al saldo correspondiente.
 - Al volver a Movimientos se conserva el borrador si sigues en el mismo presupuesto, pero debes previsualizarlo de nuevo; si cambias de presupuesto, el borrador no se recupera.

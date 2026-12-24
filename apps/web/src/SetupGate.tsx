@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { documentTitle } from './app-navigation.js';
 import { App } from './App.js';
 import { LoadingState } from './AsyncStates.js';
 import type { ConfirmFunction } from './settings-confirmations.js';
@@ -78,6 +79,12 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
   const showWizard = boot !== null && (boot.appPreferences.setupCompleted === false || reviewMode);
   const showingGate = loading || budgetSelectionRequired || Boolean(error);
   useRootTheme(showingGate ? 'system' : showWizard ? boot?.appPreferences.theme : undefined);
+
+  useEffect(() => {
+    if (budgetSelectionRequired) document.title = documentTitle('Elegir presupuesto');
+    else if (error || showWizard || (loading && reviewMode)) document.title = documentTitle('Configuración inicial');
+    else if (loading) document.title = documentTitle();
+  }, [budgetSelectionRequired, error, loading, reviewMode, showWizard]);
 
   useEffect(() => {
     const requestedPath = window.location.pathname.replace(/\/+$/, '') || '/';
