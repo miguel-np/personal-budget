@@ -1,3 +1,6 @@
+import { ChoiceSelect } from './ChoiceSelect.js';
+import { MoneyInput } from './MoneyInput.js';
+import { DateField } from './DateField.js';
 import type { ManualDraftMemory } from './manual-draft-memory.js';
 import { useCallback, useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { isValidIsoDate } from './csv-import.js';
@@ -211,25 +214,27 @@ export function ManualMovementForm({ open, kind, openAccounts, categories, comma
   if (!open) return null;
   const review = feedback.kind === 'review' ? feedback.review : null;
   const pending = feedback.kind === 'pending';
+  const previewAmount = parseMoney(amount);
   const invalidAmount = feedback.kind === 'error' && feedback.field === 'amount';
   return (
-    <form onChangeCapture={() => { dirty.current = true; }} className="tool-panel" onSubmit={preview}>
+    <form onChangeCapture={event => { if (!(event.target as Element).closest('dialog')) dirty.current = true; }} className="tool-panel" onSubmit={preview}>
       <div className="panel-heading"><div><p className="eyebrow">REGISTRO MANUAL</p><h4>{headingFor(kind)}</h4></div><span className="muted-label">Importe en {currencyLabel}</span></div>
       <div className="manual-form-grid">
         <label className="field-label">Cuenta destino<select value={accountId} disabled={saving} onChange={(event) => { setAccountId(event.currentTarget.value); invalidate(); }} required><option value="" disabled>Elige una cuenta</option>{openAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
-        <label className="field-label">Fecha<input type="date" value={date} disabled={saving} onChange={(event) => { setDate(event.currentTarget.value); invalidate(); }} required /></label>
-        <label className="field-label">Importe ({currencyLabel})<input type="text" inputMode="decimal" autoComplete="off" placeholder={placeholderFor(kind)} value={amount} disabled={saving} aria-invalid={invalidAmount || undefined}
+        <label className="field-label">Fecha<DateField type="date" value={date} disabled={saving} onValueChange={next => { dirty.current ||= next !== date; setDate(next); invalidate(); }} required /></label>
+        <label className="field-label">Importe ({currencyLabel})<MoneyInput currency={currency} minor={amountError(kind, previewAmount) ? null : previewAmount} type="text" autoComplete="off" placeholder={placeholderFor(kind)} value={amount} disabled={saving} aria-invalid={invalidAmount || undefined}
           aria-describedby={invalidAmount ? amountHintId + ' ' + amountErrorId : amountHintId} onChange={(event) => { setAmount(event.currentTarget.value); invalidate(); }} required /></label>
         <label className="field-label">Concepto<input type="text" maxLength={200} value={payee} disabled={saving} onChange={(event) => { setPayee(event.currentTarget.value); invalidate(); }} placeholder="Supermercado, nómina…" required /></label>
-        <label className="field-label">Categoría<select value={categoryId} disabled={saving} onChange={(event) => { setCategoryId(event.currentTarget.value); invalidate(); }}><option value="">Sin categoría</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+        <ChoiceSelect label="Categoría" icon="/budgets" value={categoryId} disabled={saving}
+          options={[{ id: '', name: 'Sin categoría' }, ...categories]} onChange={value => { dirty.current ||= value !== categoryId; setCategoryId(value); invalidate(); }} />
         <label className="field-label">Notas (opcional)<input type="text" maxLength={2000} value={notes} disabled={saving} onChange={(event) => { setNotes(event.currentTarget.value); invalidate(); }} /></label>
       </div>
       <p id={amountHintId} className="tool-hint">Los gastos usan importes negativos y los ingresos positivos{hintSuffix(kind)} Antes de guardar, podrás revisar cómo se registrará el movimiento.</p>
       <ManualReviewDetails review={review} saving={saving} />
       <div className="tool-actions">
         <button ref={previewButton} className="button primary" type="submit"
-          disabled={pending || saving || openAccounts.length === 0}>{pending ? 'Comprobando…' : 'Previsualizar'}</button>
-        {review ? <button className="button primary" type="button" disabled={saving} onClick={() => void commit()}>{saving ? 'Guardando…' : 'Confirmar y registrar'}</button> : null}
+          aria-busy={pending} disabled={pending || saving || openAccounts.length === 0}>{pending ? 'Comprobando…' : 'Previsualizar'}</button>
+        {review ? <button className="button primary" type="button" aria-busy={saving} disabled={saving} onClick={() => void commit()}>{saving ? 'Guardando…' : 'Confirmar y registrar'}</button> : null}
         {review || pending ? <button className="button secondary" type="button" disabled={saving} onClick={cancelPreview}>Cancelar</button> : null}
       </div>
       <ManualFeedbackMessage feedback={feedback} errorId={amountErrorId} />

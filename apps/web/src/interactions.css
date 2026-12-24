@@ -1,0 +1,304 @@
+/* Quick navigation appears once the section header has scrolled out. */
+.mobile-dock { display: none; }
+@media screen and (max-width: 700px) {
+  :root { --dock-height: calc(64px + env(safe-area-inset-bottom)); scroll-padding-bottom: calc(var(--dock-height) + 1rem); }
+  .app-footer { margin-bottom: var(--dock-height); }
+  .app-shell:not(:has(input:focus:not([type="checkbox"], [type="radio"]), textarea:focus, [role="dialog"], dialog[open])) .mobile-dock:not([hidden]) {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 90;
+    background: var(--brand-sidebar);
+    box-shadow: 0 -4px 24px #071a1926;
+    border-top: 1px solid #ffffff24;
+    height: var(--dock-height);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .mobile-dock :is(a, button) {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 5px;
+    background: none;
+    border: 0;
+    color: #d7ebe5;
+    text-decoration: none;
+    font: inherit;
+    font-weight: 550;
+    font-size: clamp(.65rem, 3vw, .76rem);
+    padding: 0;
+  }
+  .mobile-dock svg { width: 21px; height: 21px; }
+  .mobile-dock [aria-current], .mobile-dock:not(:has([aria-current])) button { color: var(--brand-mint); }
+  .mobile-dock > span { position: absolute; width: 20%; display: grid; justify-items: center; }
+  .mobile-dock > span::before { content: ''; width: 40%; height: 3px; border-radius: 0 0 4px 4px; background: var(--brand-mint); }
+}
+
+/* Amount display never changes the editable value. */
+.money-field { position: relative; display: grid; min-width: 0; }
+:root .app-shell .field-label .money-field input { width: 100%; padding-inline-end: 3.2rem; }
+.money-field > span {
+  position: absolute;
+  inset: 0 .875rem;
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  pointer-events: none;
+  color: var(--control-ink);
+  font-size: .95rem;
+  font-weight: 550;
+  font-variant-numeric: tabular-nums;
+}
+.money-field span::after { content: attr(data-currency); margin-left: auto; font-size: .85rem; color: var(--control-muted); }
+@media (forced-colors: none) {
+  :root .app-shell .field-label .money-field input:enabled:not(:focus):has(+ [data-amount]) { color: transparent; }
+  .money-field input:enabled:not(:focus) + [data-amount]::before { content: attr(data-amount); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+}
+.quick-periods { display: flex; flex-wrap: wrap; flex-basis: 100%; gap: .4rem; }
+.quick-periods button, .choice-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--target-size);
+  padding: .5rem .75rem;
+  font: inherit;
+  font-size: .8rem;
+  font-weight: 600;
+  color: var(--focus-ring);
+  background: var(--field-highlight);
+  border: none;
+  border-radius: var(--field-radius);
+  cursor: pointer;
+}
+.quick-periods button:hover, .choice-open:hover { background: var(--control-hover); box-shadow: inset 0 0 0 1px currentColor; }
+.calendar-options button[data-range="inside"]:not(:hover) { background: var(--field-highlight); border-radius: .3rem; }
+.calendar-options button[data-range="edge"] { box-shadow: inset 0 0 0 2px var(--focus-ring); }
+.choice-field, .choice-field select { min-width: 0; width: 100%; }
+.choice-field > div { display: flex; gap: .4rem; }
+.choice-open { flex: 0 0 var(--target-size); }
+.choice-dialog {
+  color: var(--control-ink);
+  background: var(--control-panel);
+  border: 1px solid var(--control-divider);
+  width: min(94vw, 26rem);
+  margin: auto;
+  padding: 0;
+  border-radius: 1.25rem;
+  box-shadow: 0 18px 56px #061e2140;
+}
+.choice-dialog header { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .5rem; padding: 1rem; border-bottom: 1px solid var(--control-divider); }
+.choice-dialog button, .undo-notice button {
+  color: inherit;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  min-height: var(--target-size);
+  min-width: var(--target-size);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: .7rem;
+}
+.choice-results { max-height: 48dvh; overflow-y: auto; overscroll-behavior: contain; padding: .5rem; }
+.choice-results button { width: 100%; justify-content: start; text-align: left; gap: .8rem; padding: .8rem; overflow-wrap: anywhere; font-size: .92rem; }
+.choice-results svg { flex: none; color: var(--focus-ring); }
+.choice-results svg + svg { margin-left: auto; }
+.choice-dialog button:disabled { opacity: .6; cursor: default; }
+.choice-dialog button:enabled:hover, .choice-results [aria-pressed="true"], .account-scope-options .check-field:has(:checked) { background: var(--field-highlight); }
+.account-scope-options { display: grid; gap: .35rem; max-width: 32rem; margin-block: 1rem; }
+.account-scope-options .check-field { padding: .65rem; border-radius: .75rem; min-height: var(--target-size); overflow-wrap: anywhere; }
+.account-scope-options small { color: var(--control-muted); }
+.undo-notice {
+  position: fixed;
+  inset: auto 0 calc(var(--dock-height, 0px) + 1rem);
+  z-index: 100;
+  margin-inline: auto;
+  display: flex;
+  width: fit-content;
+  max-width: calc(100vw - 1rem);
+  align-items: center;
+  gap: .5rem;
+  border: 1px solid #74988e;
+  border-radius: 1rem;
+  color: white;
+  background: var(--brand-sidebar);
+  box-shadow: 0 8px 26px #00131233;
+  font-size: .875rem;
+  padding: .35rem .35rem .35rem 1rem;
+}
+.undo-notice button { color: var(--brand-mint); font-weight: 650; }
+.undo-notice button:hover { background: #ffffff14; }
+
+.confirm-dialog::backdrop, .choice-dialog::backdrop, .transaction-edit-backdrop {
+  backdrop-filter: blur(6px);
+  background-color: #051d2099;
+}
+@media (max-width: 600px) {
+  dialog:is(.confirm-dialog, .choice-dialog) { margin: auto 0 0; width: 100%; max-width: none; }
+  .app-shell .transaction-edit-backdrop { align-items: end; padding: 0; }
+  dialog:is(.confirm-dialog, .choice-dialog), .app-shell .transaction-edit-dialog {
+    border-radius: 1.35rem 1.35rem 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+    max-height: 92dvh;
+    overscroll-behavior: contain;
+  }
+}
+
+/* Table, chart and asynchronous feedback */
+:where(.table-wrap, .trend-table-wrap, .choice-results, .transaction-edit-dialog, .nav-list) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--field-line) transparent;
+  overscroll-behavior-inline: contain;
+}
+:root .app-shell :is(.transactions-table, .trend-table) tbody tr:has(:checked) td { background: var(--field-highlight); }
+:root .app-shell .transactions-table tbody tr:has(:checked) td:first-child { box-shadow: inset 3px 0 var(--focus-ring); }
+:root .app-shell .transactions-table th[aria-sort]:not([aria-sort="none"]) .sort-button { color: var(--focus-ring); }
+.movement-actions-controls { padding: .875rem; border-radius: var(--field-radius); background: var(--field-highlight); }
+.trend-trigger {
+  width: 100%;
+  min-height: var(--target-size);
+  border: none;
+  border-radius: .6rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.trend-trigger:is(:hover, :focus-visible), .trend-trigger:has(+ :popover-open) { background: var(--field-highlight); }
+.trend-tooltip {
+  margin: auto;
+  width: min(18rem, 90vw);
+  border: 1px solid var(--control-divider);
+  border-radius: 1rem;
+  background: var(--control-panel);
+  color: var(--control-ink);
+  font-size: .9rem;
+  padding: 1rem;
+  box-shadow: 0 8px 36px #00131242;
+  text-align: left;
+}
+@supports (position-area: top) {
+  .trend-tooltip { inset: auto; margin: .4rem; position-area: top; position-try-fallbacks: flip-block, top span-right, bottom span-right, top span-left, bottom span-left; }
+}
+.trend-tooltip > span { display: flex; justify-content: space-between; gap: .75rem; margin-top: .5rem; white-space: normal; font-variant-numeric: tabular-nums; }
+.trend-tooltip strong { color: var(--focus-ring); text-transform: capitalize; }
+.app-shell .trend-track { background: var(--control-divider); }
+.loading-state:not(.compact) { flex-wrap: wrap; }
+.loading-preview { flex: 1 0 100%; display: grid; grid-template-columns: 2fr 1fr; gap: .875rem; margin-top: .6rem; }
+.loading-preview span { width: 80%; height: .65rem; background: var(--control-divider); border-radius: .3rem; opacity: .6; }
+.loading-preview span:nth-child(even) { justify-self: end; width: 65%; }
+.loading-preview span:nth-child(3) { width: 52%; }
+.button[aria-busy="true"]::before {
+  content: '';
+  display: inline-block;
+  width: .9em;
+  height: .9em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  margin-inline-end: .45rem;
+}
+.app-shell .form-alert.success { border-inline-start: 3px solid var(--positive); }
+.app-shell .empty-state h3, .app-shell .panel-heading h3, .app-shell .section-heading h2 { text-wrap: balance; letter-spacing: -.025em; }
+.app-shell .empty-state p { text-wrap: pretty; }
+@media screen and (prefers-reduced-motion: no-preference) {
+  .mobile-dock, .undo-notice, .choice-dialog[open], .confirm-dialog[open], .transaction-edit-dialog, .trend-tooltip:popover-open,
+  .movement-actions-controls, .quick-periods, .form-alert.success { animation: enter-panel 230ms cubic-bezier(.16,.76,.22,1); }
+  .mobile-dock > span { transition: transform 230ms ease-out; }
+  .app-shell .button:enabled:active, .choice-open:active, .quick-periods button:active { scale: .98; }
+  .app-shell .button { transition-property: scale, color, background-color, border-color, box-shadow; transition-duration: 150ms; }
+  .loading-preview { animation: loading-pulse 1.2s ease-in-out infinite alternate; }
+  .button[aria-busy="true"]::before { animation: spin .8s linear infinite; }
+  .sort-indicator { animation: turn-sort 200ms ease-out; }
+  :is(.trend-track, .bar-track) > span, .signed-amount-fill { transform-origin: left center; animation: draw-value 350ms ease-out; }
+  .signed-amount-fill.negative { transform-origin: right center; }
+}
+@keyframes enter-panel { from { opacity: 0; translate: 0 12px; } }
+@keyframes loading-pulse { from { opacity: .5; } to { opacity: 1; } }
+@keyframes turn-sort { from { transform: rotate(180deg); } }
+@keyframes draw-value { from { transform: scaleX(0); } }
+
+:root .app-shell :is(.tool-panel, .transaction-edit-dialog, .monthly-trend-panel) {
+  background: var(--control-panel);
+  border-color: var(--control-divider);
+  color: var(--control-ink);
+}
+:root .app-shell :is(.tool-panel, .transaction-edit-dialog) :is(.tool-hint, .muted-label, .eyebrow, small) { color: var(--control-muted); }
+.app-shell .quick-periods button { display: block; flex: 1 1 0; white-space: nowrap; padding-inline: .35rem; }
+@media (max-width: 500px) {
+  .quick-periods button span { display: none; }
+  .trend-tooltip { margin: auto; position-area: none; inset: 0; }
+}
+@media (min-width: 761px) {
+  .transactions-table .amount-cell:has(.ledger-native-amount) { min-width: 11rem; white-space: normal; }
+  .transactions-table .ledger-native-amount strong { white-space: nowrap; }
+}
+
+/* Preserve all eight cells and their table headers in a narrow ledger. */
+@media screen and (max-width: 760px) {
+  .app-shell .transactions-table, .transactions-table :is(thead, tbody) { display: block; min-width: 0; }
+  .transactions-table thead tr { display: grid; grid-template-columns: 44px 1fr 1.6fr 1.25fr; }
+  .transactions-table thead th:not(:first-child):not(:has(button)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  :root .app-shell .transactions-table thead th { padding: .3rem 0; text-align: center; }
+  .app-shell .transactions-table tbody tr {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-areas: "select date status" "name name name" "account account account" "category category category" "amount amount edit";
+    gap: .3rem .5rem;
+    padding: .45rem .875rem .875rem;
+    align-items: center;
+    border-bottom: 1px solid var(--ledger-line);
+  }
+  :root .app-shell .transactions-table tbody td { border: 0; padding: 0; white-space: normal; overflow-wrap: anywhere; font-size: .8125rem; }
+  .transactions-table td:first-child { grid-area: select; }
+  .transactions-table td:nth-child(2) { grid-area: date; }
+  .transactions-table td:nth-child(3) { grid-area: name; }
+  .transactions-table td:nth-child(4) { grid-area: account; }
+  .transactions-table td:nth-child(5) { grid-area: category; }
+  :root .app-shell .transactions-table td.amount-cell { grid-area: amount; text-align: start; font-size: 1rem; font-weight: 650; }
+  .transactions-table td.amount-cell small { font-weight: 450; }
+  .transactions-table td:nth-child(7) { grid-area: status; justify-self: end; }
+  .transactions-table td:last-child { grid-area: edit; justify-self: end; }
+  .transactions-table :is(.transaction-name, .transaction-note) { max-width: none; white-space: normal; }
+  .transactions-table .transaction-name { font-size: .95rem; }
+  .app-shell .transactions-table tbody tr:has(:checked) { background: var(--field-highlight); box-shadow: inset 3px 0 var(--focus-ring); }
+  :root .app-shell .transactions-table tbody tr:has(:checked) td:first-child { box-shadow: none; }
+}
+@media screen and (max-width: 760px) {
+  :root .app-shell .transactions-table .ledger-native-amount { max-width: none; margin: 0; }
+  .transactions-table thead tr { padding-inline: .875rem; background: var(--ledger-tint); }
+}
+@media (forced-colors: none) {
+  .transactions-table .transaction-select-target input, .account-scope-options .check-field input {
+    appearance: none;
+    width: 1.2rem;
+    height: 1.2rem;
+    border-radius: .35rem;
+    border: 1px solid var(--field-line);
+    background-color: var(--field-bg);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+  }
+  :is(.transaction-select-target, .account-scope-options .check-field) input:checked {
+    background: var(--action-fill);
+    border-color: var(--action-fill);
+  }
+  :is(.transaction-select-target, .account-scope-options .check-field) input:checked::after {
+    content: '';
+    width: .32rem;
+    height: .6rem;
+    border: solid var(--action-text);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+  .transaction-select-target input:disabled { opacity: .5; cursor: default; }
+}

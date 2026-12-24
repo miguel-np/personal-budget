@@ -1,3 +1,4 @@
+import { DateField } from './DateField.js';
 import { localToday, spendingReturnHref, spendingReturnMonth } from './assistant-spending.js';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { formatAccountBalance } from './finance-format.js';
@@ -101,7 +102,7 @@ function RateEditor({ rate, index, invalidField, onChange, onRemove }: {
         <label className="field-label">Origen<input {...currencyFieldProps(rateFieldId(rate.key, 'fromCurrency'), invalidField)} maxLength={3} value={rate.fromCurrency} onChange={(event) => onChange('fromCurrency', event.currentTarget.value.toUpperCase())} /></label>
         <label className="field-label">Destino<input {...currencyFieldProps(rateFieldId(rate.key, 'toCurrency'), invalidField)} maxLength={3} value={rate.toCurrency} onChange={(event) => onChange('toCurrency', event.currentTarget.value.toUpperCase())} /></label>
         <label className="field-label">Tasa<input {...currencyFieldProps(rateFieldId(rate.key, 'rate'), invalidField)} inputMode="decimal" value={rate.rate} onChange={(event) => onChange('rate', event.currentTarget.value)} /></label>
-        <label className="field-label">Aplicable desde<input {...currencyFieldProps(rateFieldId(rate.key, 'effectiveDate'), invalidField)} type="date" value={rate.effectiveDate} onChange={(event) => onChange('effectiveDate', event.currentTarget.value)} /></label>
+        <label className="field-label">Aplicable desde<DateField {...currencyFieldProps(rateFieldId(rate.key, 'effectiveDate'), invalidField)} type="date" value={rate.effectiveDate} onValueChange={next => onChange('effectiveDate', next)} /></label>
         <label className="field-label">Fuente<input {...currencyFieldProps(rateFieldId(rate.key, 'source'), invalidField)} maxLength={100} value={rate.source} onChange={(event) => onChange('source', event.currentTarget.value)} /></label>
       </div>
       <button className="button secondary" type="button" aria-label={'Eliminar tasa ' + (index + 1)} onClick={onRemove}>Eliminar tasa</button>

@@ -1,3 +1,5 @@
+import { parseBudgetAllocation } from './budget-allocation-amount.js';
+import { MoneyInput } from './MoneyInput.js';
 import type { Ref } from 'react';
 import { FeedbackMessage } from './AsyncStates.js';
 import { formatNullableMoney } from './finance-format.js';
@@ -55,8 +57,8 @@ export function BudgetMonthSummary({ totals, currency }: { totals: BudgetTotals;
   );
 }
 
-export function BudgetAllocationEditor({ editingCategory, month, allocation, saving, allocationError, inputRef, onChange, onSave, onCancel }: {
-  editingCategory: BudgetCategory; month: string; allocation: string; saving: boolean; allocationError: string;
+export function BudgetAllocationEditor({ currency, editingCategory, month, allocation, saving, allocationError, inputRef, onChange, onSave, onCancel }: {
+  currency: string; editingCategory: BudgetCategory; month: string; allocation: string; saving: boolean; allocationError: string;
   inputRef: Ref<HTMLInputElement>; onChange: (value: string) => void; onSave: () => void; onCancel: () => void;
 }) {
   return (
@@ -69,9 +71,9 @@ export function BudgetAllocationEditor({ editingCategory, month, allocation, sav
               <h4 id="budget-edit-title">Editar asignación de {editingCategory.categoryName}</h4>
               <p id="budget-edit-hint">El importe se guardará en el presupuesto para el mes {month}.</p>
               <p id="budget-allocation-format" className="budget-total-hint">Escribe el importe sin símbolo de moneda, con hasta dos decimales. Por ejemplo: 1234,56.</p>
-              <label className="field-label">Nueva asignación para {editingCategory.categoryName}<input ref={inputRef} type="text" inputMode="decimal" value={allocation} onChange={(event) => onChange(event.currentTarget.value)} disabled={saving} autoComplete="off" aria-describedby="budget-edit-hint budget-allocation-format" /></label>
+              <label className="field-label">Nueva asignación para {editingCategory.categoryName}<MoneyInput currency={currency} minor={parseBudgetAllocation(allocation)} ref={inputRef} type="text" value={allocation} onChange={(event) => onChange(event.currentTarget.value)} disabled={saving} autoComplete="off" aria-describedby="budget-edit-hint budget-allocation-format" /></label>
               {allocationError ? <FeedbackMessage tone="error">{allocationError}</FeedbackMessage> : null}
-              <div className="button-row"><button className="button primary" type="submit" disabled={saving}>{saving ? 'Guardando…' : 'Guardar'}</button><button className="button secondary" type="button" disabled={saving} onClick={onCancel}>Cancelar</button></div>
+              <div className="button-row"><button className="button primary" type="submit" aria-busy={saving} disabled={saving}>{saving ? 'Guardando…' : 'Guardar'}</button><button className="button secondary" type="button" disabled={saving} onClick={onCancel}>Cancelar</button></div>
             </form>
   );
 }

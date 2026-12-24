@@ -235,7 +235,7 @@ export function IncomeScenarioPanel() {
     <div className="income-scenario-toolbar">
       <label className="field-label">
         Idea que estás editando
-        <select ref={select} value={selectedId} onChange={(event) => {
+        <select className="native-picker" ref={select} value={selectedId} onChange={(event) => {
           setConfirmRemoval(false);
           setSelectedId(Number(event.target.value));
         }}>

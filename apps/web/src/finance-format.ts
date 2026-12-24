@@ -11,7 +11,7 @@ export function getFinanceLocale(): 'es-ES' | 'en-GB' {
   return configuredLocale;
 }
 
-function decimalAmount(amountMinor: number): number | Intl.StringNumericLiteral {
+export function decimalAmount(amountMinor: number): number | Intl.StringNumericLiteral {
   if (!Number.isSafeInteger(amountMinor)) return amountMinor / 100;
   const magnitude = ledgerAmountInput(Math.abs(amountMinor));
   // Intl accepts an exact decimal string, avoiding a rounded intermediate number.

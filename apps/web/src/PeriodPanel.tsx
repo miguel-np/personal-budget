@@ -1,3 +1,6 @@
+import { currentDate } from './app-period.js';
+import { InterfaceIcon } from './InterfaceIcon.js';
+import { DateField } from './DateField.js';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatCivilDate } from './finance-format.js';
 
@@ -52,6 +55,26 @@ export function PeriodPanel({ compact, locale, mode, anchor, customStart, custom
   setPage: (page: number) => void;
 }) {
   const caption = formatCivilDate(period.startDate, locale) + ' — ' + formatCivilDate(period.endDate, locale);
+  function chooseAnchor(value: string) {
+    setAnchor(value);
+    setPage(1);
+  }
+  function adjacent(direction: number) {
+    const next = new Date(anchor + 'T12:00:00Z');
+    if (mode === 'month') next.setUTCMonth(next.getUTCMonth() + direction, 1);
+    else if (mode === 'year') next.setUTCFullYear(next.getUTCFullYear() + direction, 0, 1);
+    else next.setUTCDate(next.getUTCDate() + direction);
+    return next.getUTCFullYear() < 1900 || next.getUTCFullYear() > 9999 ? null : next.toISOString().slice(0, 10);
+  }
+  const step = (direction: -1 | 1) => {
+    const next = adjacent(direction);
+    const unit = mode === 'month' ? 'Mes' : mode === 'year' ? 'Año' : 'Día';
+    return <button type="button" className="period-step" disabled={!next}
+      aria-label={unit + (direction === -1 ? ' anterior' : ' siguiente')}
+      onClick={() => { if (next) chooseAnchor(next); }}>
+      <InterfaceIcon name={direction === -1 ? 'left' : 'right'} />
+    </button>;
+  };
   const controls = (
     <section className="period-panel" aria-label="Periodo de consulta">
       <div className="period-modes" role="group" aria-label="Tipo de periodo">
@@ -60,23 +83,34 @@ export function PeriodPanel({ compact, locale, mode, anchor, customStart, custom
             onClick={() => updateMode(value)}>{value === 'day' ? 'Día' : value === 'month' ? 'Mes' : value === 'year' ? 'Año' : 'Personalizado'}</button>
         ))}
       </div>
-      <div className="period-fields">
+      <div className="period-fields" data-mode={mode}>
+        {mode !== 'custom' && step(-1)}
         {mode === 'year' ? <label className="field-label">Selecciona un año
-          <YearInput locale={locale} value={anchor.slice(0, 4)} onYear={(year) => setAnchor(year + '-01-01')} />
+          <YearInput locale={locale} value={anchor.slice(0, 4)} onYear={(year) => chooseAnchor(year + '-01-01')} />
         </label> : mode !== 'custom' ? <label className="field-label">{mode === 'month' ? 'Selecciona un mes' : 'Selecciona un día'}
-          <input lang={locale} type={mode === 'month' ? 'month' : 'date'}
+          <DateField lang={locale} type={mode === 'month' ? 'month' : 'date'}
             value={mode === 'month' ? anchor.slice(0, 7) : anchor}
-            onChange={(event) => {
-              const value = event.currentTarget.value;
-              if (mode === 'month' && /^\d{4}-\d{2}$/.test(value)) setAnchor(value + '-01');
-              else if (mode === 'day' && /^\d{4}-\d{2}-\d{2}$/.test(value)) setAnchor(value);
+            onValueChange={value => {
+              if (mode === 'month' && /^\d{4}-\d{2}$/.test(value)) chooseAnchor(value + '-01');
+              else if (mode === 'day' && /^\d{4}-\d{2}-\d{2}$/.test(value)) chooseAnchor(value);
             }} />
         </label> : (
           <>
-            <label className="field-label">Desde<input lang={locale} type="date" value={customStart} onChange={(event) => { setCustomStart(event.currentTarget.value); setPage(1); }} /></label>
-            <label className="field-label">Hasta<input lang={locale} type="date" value={customEnd} onChange={(event) => { setCustomEnd(event.currentTarget.value); setPage(1); }} /></label>
+            <label className="field-label">Desde<DateField lang={locale} type="date" range={{ start: customStart, end: customEnd }} value={customStart} onValueChange={next => { setCustomStart(next); setPage(1); }} /></label>
+            <label className="field-label">Hasta<DateField lang={locale} type="date" range={{ start: customStart, end: customEnd }} value={customEnd} onValueChange={next => { setCustomEnd(next); setPage(1); }} /></label>
           </>
         )}
+        {mode !== 'custom' && step(1)}
+        {mode === 'custom' && <div className="quick-periods" role="group" aria-label="Periodos rápidos">
+          {[7, 30, 90].map(days => <button key={days} type="button" aria-label={'Últimos ' + days + ' días'} onClick={() => {
+            const end = currentDate();
+            const start = new Date(end + 'T12:00:00Z');
+            start.setUTCDate(start.getUTCDate() - days + 1);
+            setCustomStart(start.toISOString().slice(0, 10));
+            setCustomEnd(end);
+            setPage(1);
+          }}><span>Últimos </span>{days} días</button>)}
+        </div>}
         <p className="period-caption">{caption}</p>
       </div>
     </section>

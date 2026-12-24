@@ -43,9 +43,11 @@ export function MovementsView({ manager, page, setPage, filters, tools, hasOpenA
   const ready = !pending && !error;
   return (
     <section className="content-section" aria-labelledby="movements-heading">
-      <div className="section-heading"><h2 id="movements-heading" tabIndex={-1}>Transacciones</h2></div>
+      <div className="section-heading movement-heading">
+        <h2 id="movements-heading" tabIndex={-1}>Transacciones</h2>
+        {ready ? <span className="movement-total">{manager.total} resultados</span> : null}
+      </div>
       {hasOpenAccounts ? <MovementFilters {...filters} /> : null}
-      {ready ? <span className="date-badge">{manager.total} resultados</span> : null}
       {ready && hasFindingSelection ? (
         <div className="finding-transaction-filter" role="status">
           <p>Mostrando {manager.total} {manager.total === 1 ? 'operación concreta vinculada' : 'operaciones concretas vinculadas'} a la señal. El libro no se modifica.</p>

@@ -1,3 +1,4 @@
+import { DateField } from './DateField.js';
 import { useEffect, useRef, useState } from 'react';
 
 const countries = { ES: 'España', FR: 'Francia', PT: 'Portugal' };
@@ -73,8 +74,8 @@ export function ReportHicp() {
         }} /> {countries[code]}
       </label>)}
       <label className="field-label">Mes histórico de 2023 a 2025
-        <input type="month" min="2023-01" max="2025-12" value={month}
-          onChange={event => { clear(); setMonth(event.target.value); }} />
+        <DateField type="month" min="2023-01" max="2025-12" value={month}
+          onValueChange={next => { clear(); setMonth(next); }} />
       </label>
       <p>Solo se solicitan a Eurostat las series públicas de los países elegidos para 2023–2025. No se envían importes ni categorías.</p>
       <button type="button" className="button secondary" onClick={compare}

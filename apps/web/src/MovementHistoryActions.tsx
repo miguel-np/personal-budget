@@ -40,7 +40,7 @@ export function MovementHistoryActions({
             ? 'Marca los gastos de esta página y revisa el cambio antes de guardarlo. No se incluyen ingresos, transferencias ni gastos divididos.'
             : 'No hay gastos de esta página que se puedan cambiar en grupo.'}</p>
         </details>
-        <button className="button secondary" type="button" disabled={exportBusy} onClick={onExport}>{exportBusy ? 'Preparando…' : 'Preparar exportación'}</button>
+        <button className="button secondary" type="button" aria-busy={exportBusy} disabled={exportBusy} onClick={onExport}>{exportBusy ? 'Preparando…' : 'Preparar exportación'}</button>
       </div>
       <p className={'setting-hint movement-selection-count' + (selectedCount === 0 ? ' sr-only' : '')} aria-live="polite" aria-atomic="true">
         {selectedCount === 0 ? 'Ningún gasto seleccionado' : selectedCount === 1 ? '1 gasto seleccionado de esta página' : selectedCount + ' gastos seleccionados de esta página'}
@@ -55,7 +55,7 @@ export function MovementHistoryActions({
           </label>
           <div className="button-row">
             <button className="button secondary" type="button" disabled={!categoryId || batchBusy} onClick={onReview}>Revisar cambio</button>
-            <button className="button primary" type="button" disabled={!previewReady || !categoryId} aria-disabled={batchBusy || undefined}
+            <button className="button primary" type="button" aria-busy={batchBusy} disabled={!previewReady || !categoryId} aria-disabled={batchBusy || undefined}
               onClick={(event) => { if (!batchBusy) onConfirm(event.currentTarget); }}>{batchBusy ? 'Procesando…' : 'Confirmar cambio'}</button>
           </div>
         </div>

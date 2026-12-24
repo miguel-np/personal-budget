@@ -35,7 +35,7 @@
   color: var(--accounts-ink); font-size: .875rem; text-underline-offset: .22em; padding-inline: .15rem;
 }
 .accounts-filters { display: flex; align-items: end; flex-wrap: wrap; gap: .65rem 1rem; margin-block: .5rem 1rem; }
-.accounts-filters label { flex: 1 1 12rem; min-width: 0; max-width: 20rem; color: var(--accounts-muted); }
+.accounts-filters > .field-label { flex: 1 1 12rem; min-width: 0; max-width: 20rem; color: var(--accounts-muted); }
 .accounts-filters > span { padding-block: .4rem; }
 .accounts-page .accounts-list { gap: 0; }
 .account-ledger-row {

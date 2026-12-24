@@ -1,3 +1,6 @@
+import { matchesChoice } from './ChoiceSelect.js';
+import { SearchField } from './SearchField.js';
+import { useRef, useState } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 
 export interface AccountScopeDraft {
@@ -21,6 +24,9 @@ export function AccountScopePanel({
   accountScopeSaveError, accountScopeSaveNotice, saveAccountScope,
 }: AccountScopePanelProps) {
   const openAccounts = accounts.filter((account) => !account.closed);
+  const [query, setQuery] = useState('');
+  const search = useRef<HTMLInputElement>(null);
+  const matching = openAccounts.length < 2 ? openAccounts : openAccounts.filter(account => matchesChoice(account.name, query));
   const openIds = new Set(openAccounts.map((account) => account.id));
 
   return (
@@ -45,9 +51,11 @@ export function AccountScopePanel({
       </div>
       {accountScopeDraft.mode === 'selected' ? (
         <div className="account-scope-options" role="group" aria-label="Cuentas seleccionadas para análisis">
+          {openAccounts.length > 1 && <SearchField label="Buscar cuentas" inputRef={search} value={query} onChange={setQuery} placeholder="Nombre de la cuenta" />}
+          {!!openAccounts.length && <small aria-live="polite">{accountScopeDraft.accountIds.filter(id => openIds.has(id)).length} de {openAccounts.length} seleccionadas</small>}
           {openAccounts.length === 0
             ? <p className="muted-copy">No hay cuentas abiertas disponibles.</p>
-            : openAccounts.map((account) => (
+            : !matching.length ? <p>Sin coincidencias.</p> : matching.map((account) => (
               <label className="check-field" key={account.id}>
                 <input type="checkbox" checked={accountScopeDraft.accountIds.includes(account.id)}
                   onChange={(event) => {
@@ -67,7 +75,7 @@ export function AccountScopePanel({
         </div>
       ) : null}
       <div className="button-row">
-        <button className="button primary" type="button" disabled={accountScopeSaving}
+        <button className="button primary" type="button" aria-busy={accountScopeSaving} disabled={accountScopeSaving}
           onClick={() => { void saveAccountScope(); }}>
           {accountScopeSaving ? 'Guardando…' : 'Guardar ámbito'}
         </button>

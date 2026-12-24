@@ -1,3 +1,4 @@
+import { SearchField } from './SearchField.js';
 import { useMemo, useRef, useState } from 'react';
 import { EmptyState } from './AsyncStates.js';
 import { assessNetWorth, type NetWorthAssessment } from './financial-signals.js';
@@ -63,7 +64,7 @@ export function AccountsPanel({ accounts, currency, activeAccountIds, onOpenMove
           <a href="#net-worth-heading">Ir al patrimonio neto</a>
         </nav>
         {accounts.length > 0 ? <div className="accounts-filters">
-          <label className="field-label">Buscar cuentas<input ref={search} type="search" value={query} onChange={(event) => setQuery(event.currentTarget.value)} /></label>
+          <SearchField label="Buscar cuentas" inputRef={search} placeholder="Nombre de la cuenta" value={query} onChange={setQuery} />
           <label className="field-label">Mostrar<select value={filter} onChange={(event) => setFilter(event.currentTarget.value as ListFilter)}>
             <option value="all">Todas las cuentas</option><option value="open">Abiertas</option><option value="closed">Cerradas</option><option value="off-budget">Fuera de presupuesto</option>
           </select></label>

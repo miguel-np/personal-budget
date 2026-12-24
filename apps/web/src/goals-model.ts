@@ -202,3 +202,12 @@ export async function apiRequest<T>(url: string, init?: RequestInit): Promise<T>
   if (!response.ok || payload.data === undefined) throw new PlanningApiError(payload.error?.message ?? 'La API local no pudo completar la operación.', payload.error?.code);
   return payload.data;
 }
+
+/** Use the submission rules for the localized preview, including optional negative income. */
+export function goalAmountPreview(value: string, allowNegative = false, allowZero = true): number | null {
+  try {
+    return toMinor(value, '', allowNegative, allowZero);
+  } catch {
+    return null;
+  }
+}

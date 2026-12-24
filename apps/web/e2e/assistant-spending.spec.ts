@@ -88,7 +88,8 @@ test('opens category evidence with its period and no inherited filters using the
   await openFilters();
   await category.selectOption('synthetic-restaurants');
   await expect(category).toHaveValue('synthetic-restaurants');
-  await page.getByRole('link', { name: 'Asistente', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Secciones de la aplicación' })
+    .getByRole('link', { name: 'Asistente', exact: true }).click();
   const guide = page.getByRole('region', { name: '¿En qué cambió mi gasto?' });
   await guide.getByRole('button', { name: 'Comparar gasto' }).press('Enter');
   await expect(guide.getByRole('link', { name: 'Ver movimientos del mes anterior: Restaurantes' })).toHaveAttribute('href', '/movements?startDate=2027-02-01&endDate=2027-02-12&categoryId=synthetic-restaurants');

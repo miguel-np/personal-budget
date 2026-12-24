@@ -1,3 +1,4 @@
+import { DateField } from './DateField.js';
 import { useMemo, useRef, useState } from 'react';
 import { FeedbackMessage } from './AsyncStates.js';
 import { calendarAmount, civilDate, monthTitle, type CalendarItem } from './goals-model.js';
@@ -52,7 +53,7 @@ export function GoalsAgenda({ month, onMonth, items, loading, error, onRetry }: 
       <div className="panel-heading goals-agenda-heading">
         <div><h3 id="agenda-heading" ref={heading} tabIndex={-1}>Compromisos y próximos movimientos</h3></div>
         <label className="field-label agenda-month-picker">Mes
-          <input type="month" value={month} onChange={(event) => onMonth(event.currentTarget.value)} />
+          <DateField type="month" value={month} onValueChange={next => onMonth(next)} />
         </label>
       </div>
       <div className="agenda-legend" aria-label="Origen de los elementos">

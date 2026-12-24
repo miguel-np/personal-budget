@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { ledgerAmountInput, parseLedgerAmount } from '../src/ledger-amount.js';
+import { ledgerAmountInput, parseAmountInput, parseLedgerAmount } from '../src/ledger-amount.js';
 
 it('parses monetary inputs exactly at the ledger scale', () => {
   for (const [value, minor] of [
@@ -18,4 +18,10 @@ it('reopens stored thresholds without scaling or losing precision', () => {
     expect(parseLedgerAmount(value)).toBe(minor);
   }
   expect(ledgerAmountInput(-1)).toBe('');
+});
+
+it('accepts signed edit drafts while rejecting ambiguous or zero amounts', () => {
+  expect(parseAmountInput('-00012,5')).toBe(-1250);
+  expect(parseAmountInput('+12.50')).toBe(1250);
+  for (const value of ['- 2', '-1.000', '-0', '++3']) expect(parseAmountInput(value)).toBeNull();
 });

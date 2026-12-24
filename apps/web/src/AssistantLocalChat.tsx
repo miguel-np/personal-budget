@@ -1,3 +1,4 @@
+import { DateField } from './DateField.js';
 import { formatCivilDate } from './finance-format.js';
 import type { spendingPeriods } from './assistant-spending.js';
 
@@ -18,7 +19,7 @@ export function OllamaGuidance({ month, today, periods, scopeLabel, onMonthChang
         <p>La consulta usa estos datos solo en local. No se envían a proveedores externos.</p>
       </div>
       <label className="field-label">Mes a analizar
-        <input type="month" min="1000-02" max={today.slice(0, 7)} aria-describedby="assistant-local-month-help" value={month} onChange={(event) => onMonthChange(event.currentTarget.value)} required />
+        <DateField type="month" min="1000-02" max={today.slice(0, 7)} aria-describedby="assistant-local-month-help" value={month} onValueChange={next => onMonthChange(next)} required />
       </label>
       <p className="assistant-question-hint" id="assistant-local-month-help">{cutoff
         ? 'Mes en curso: se comparan los mismos días en ambos meses, hasta el ' + cutoff + '.'

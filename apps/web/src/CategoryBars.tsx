@@ -30,7 +30,7 @@ export function CategoryBars({ totals, currency, periodLabel, explore = false }:
             <div className="category-bar-row" key={key}>
               <div className="category-bar-label">{label}</div>
               <div className="bar-track" role="img" aria-label={item.categoryName + ': ' + formatMoney(item.amountMinor, currency)}>
-                <span style={{ width: Math.max(2, width) + '%' }} />
+                <span style={{ width: width + '%' }} />
               </div>
             </div>
           );
