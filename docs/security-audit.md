@@ -39,6 +39,8 @@ También se identificó el advisory [GHSA-3924-r96c-gp9w](https://github.com/adv
 
 La exposición es condicional: el advisory afecta a Windows cuando se pasan argumentos no confiables a comandos ejecutados a través de `cmd.exe`; estar en el árbol de desarrollo no demuestra por sí solo que el producto exponga un camino explotable. Sí representa riesgo para tareas de desarrollo/CI en Windows que utilicen las rutas vulnerables, por lo que se corrige en el lockfile.
 
+El aviso [GHSA-x3pc-7mcg-p4r2](https://github.com/isaacs/minimatch/security/advisories/GHSA-x3pc-7mcg-p4r2) afecta a minimatch desde 11.0.8 hasta antes de 11.0.14 por retención excesiva de memoria en la caché. Se fija minimatch 11.0.23, con brace-expansion 5.1.6 y @isaacs/nonrecursive-glob-match 1.1.11 según sus rangos declarados. Las tres resoluciones pertenecen exclusivamente a las herramientas de desarrollo.
+
 Un resultado limpio de `npm audit` no demuestra que una dependencia sea segura, que no exista una vulnerabilidad aún no publicada ni que el código de instalación/build sea inocuo. El resultado actual debe obtenerse del job `dependency-and-secret-scan` y de `quality` para el SHA final de la PR.
 
 ## 2. Secretos y credenciales
