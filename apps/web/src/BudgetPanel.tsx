@@ -3,7 +3,8 @@ import { DateField } from './DateField.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { useConfirm } from './ConfirmDialog.js';
-import { BudgetAlertsPanel } from './BudgetAlertsPanel.js';
+import { BudgetAlertsPanel, type AlertsData } from './BudgetAlertsPanel.js';
+import { BudgetEarlyWarnings } from './BudgetEarlyWarnings.js';
 import { BudgetLedger, type BudgetCategory } from './BudgetLedger.js';
 import { BudgetAllocationEditor, BudgetMonthSummary, type BudgetTotals } from './BudgetDetails.js';
 import { parseBudgetAllocation } from './budget-allocation-amount.js';
@@ -136,6 +137,7 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
   const [readbackNotice, setReadbackNotice] = useState('');
   const checkAllocationButton = useRef<HTMLButtonElement>(null);
   const [alertWritePending, setAlertWritePending] = useState(false);
+  const [alertEvaluation, setAlertEvaluation] = useState<AlertsData | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -363,6 +365,8 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
             <strong>Importes de la última consulta.</strong> Todavía no se han confirmado los importes actualizados de este mes.
           </p> : null}
           <BudgetMonthSummary totals={displayedBudget.totals} currency={currency} />
+          {!ledgerBusy ? <BudgetEarlyWarnings data={alertEvaluation} categories={expenseCategories} month={month}
+            currency={currency} onCategory={showCategory} /> : null}
           <div className="panel budget-panel">
             <div className="panel-heading"><h3 id="budget-detail-heading" tabIndex={-1}>Categorías de gasto</h3><span className="budget-attention">{overCount === 1 ? '1 categoría en negativo' : overCount + ' categorías en negativo'}</span></div>
             {expenseCategories.length > 0 ? <div className="budget-filter-bar">
@@ -390,7 +394,7 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
           </div>
         </>
       ) : null}
-      <BudgetAlertsPanel key={month} month={month} currency={currency} onCategoryLink={showCategory} onWritePending={setAlertWritePending} />
+      <BudgetAlertsPanel key={month} month={month} currency={currency} onCategoryLink={showCategory} onWritePending={setAlertWritePending} onEvaluation={setAlertEvaluation} />
     </section>
   );
 }

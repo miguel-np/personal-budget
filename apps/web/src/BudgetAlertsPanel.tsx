@@ -6,7 +6,7 @@ type Metric = 'percent_used' | 'remaining_minor' | 'overspend_minor' | 'overspen
 interface Rule { id: string; categoryId: string; metric: Metric; threshold: number; enabled: boolean; }
 interface Category { categoryId: string; categoryName: string; budgetedMinor: number | null; spentMinor: number | null; availableMinor: number | null; state: 'budgeted' | 'zero' | 'unbudgeted' | 'unknown'; hidden?: boolean; }
 interface Alert { eventId: string; ruleId: string; categoryId: string; categoryName: string; metric: Metric; threshold: number; observedValue: number; month: string; message: string; status: 'active'; currency: string; }
-interface AlertsData { month: string; evaluatedAt: string; currency: string; rules: readonly Rule[]; alerts: readonly Alert[]; categories: readonly Category[]; warnings: readonly string[]; }
+export interface AlertsData { month: string; evaluatedAt: string; currency: string; rules: readonly Rule[]; alerts: readonly Alert[]; categories: readonly Category[]; warnings: readonly string[]; }
 interface ApiPayload<T> { data?: T; error?: { message?: string } }
 const metricLabels: Record<Metric, string> = {
   percent_used: 'Porcentaje consumido',
@@ -40,7 +40,7 @@ function dateAfter(days: number): string {
   const date = new Date(); date.setDate(date.getDate() + days);
   return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
 }
-export function BudgetAlertsPanel({ month, currency, onCategoryLink, onWritePending }: { month: string; currency: string; onCategoryLink?: (id: string) => void; onWritePending: (pending: boolean) => void }) {
+export function BudgetAlertsPanel({ month, currency, onCategoryLink, onWritePending, onEvaluation }: { month: string; currency: string; onCategoryLink?: (id: string) => void; onWritePending: (pending: boolean) => void; onEvaluation: (data: AlertsData | null) => void }) {
   const [data, setData] = useState<AlertsData | null>(null);
   const [rules, setRules] = useState<readonly Rule[]>([]);
   const [categoryId, setCategoryId] = useState('');
@@ -54,6 +54,7 @@ export function BudgetAlertsPanel({ month, currency, onCategoryLink, onWritePend
 
   async function load(signal: AbortSignal): Promise<void> {
     if (signal.aborted) return;
+    onEvaluation(null);
     setBusy(true); setError('');
     try {
       const response = await fetch('/api/v1/budget-alerts?month=' + encodeURIComponent(month), { headers: { Accept: 'application/json' }, signal });
@@ -61,10 +62,14 @@ export function BudgetAlertsPanel({ month, currency, onCategoryLink, onWritePend
       if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? 'No se pudieron evaluar las alertas presupuestarias.');
       if (signal.aborted) return;
       const next = payload.data;
-      if (next.month !== month || next.alerts.some(alert => alert.month !== month)) {
+      if (!Array.isArray(next.alerts) || !Array.isArray(next.rules) || !Array.isArray(next.categories) || !Array.isArray(next.warnings)) {
+        throw new Error('La API no devolvió una evaluación de alertas válida.');
+      }
+      if (next.month !== month || next.alerts.some(alert => !alert || alert.month !== month)) {
         throw new Error('Las alertas recibidas no corresponden al mes seleccionado.');
       }
       setData(next); setRules(next.rules);
+      onEvaluation(next);
       setCategoryId(current => current || next.categories.find((item) => !item.hidden)?.categoryId || '');
     } catch (cause) { if (!signal.aborted) setError(cause instanceof Error ? cause.message : 'No se pudieron cargar las alertas.'); }
     finally { if (!signal.aborted) setBusy(false); }
@@ -73,8 +78,8 @@ export function BudgetAlertsPanel({ month, currency, onCategoryLink, onWritePend
     const controller = new AbortController();
     lifetime.current = controller;
     void load(controller.signal);
-    return () => { controller.abort(); onWritePending(false); };
-  }, [month, onWritePending]);
+    return () => { controller.abort(); onEvaluation(null); onWritePending(false); };
+  }, [month, currency, onWritePending, onEvaluation]);
 
   function addRule(): void {
     if (!categoryId) { setError('Selecciona una categoría de gasto.'); return; }
@@ -99,6 +104,7 @@ export function BudgetAlertsPanel({ month, currency, onCategoryLink, onWritePend
     const signal = lifetime.current?.signal;
     if (busy || !signal || signal.aborted) return;
     onWritePending(true);
+    onEvaluation(null);
     setBusy(true); setError(''); setNotice('');
     try {
       const response = await fetch('/api/v1/budget-alerts/rules', {
@@ -118,6 +124,7 @@ export function BudgetAlertsPanel({ month, currency, onCategoryLink, onWritePend
     const signal = lifetime.current?.signal;
     if (busy || !signal || signal.aborted) return;
     onWritePending(true);
+    onEvaluation(null);
     setBusy(true); setError(''); setNotice('');
     try {
       const response = await fetch('/api/v1/budget-alerts/events/' + encodeURIComponent(alert.eventId), {
