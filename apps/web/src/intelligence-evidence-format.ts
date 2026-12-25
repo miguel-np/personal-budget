@@ -1,6 +1,6 @@
-import { formatMoney as money } from './finance-format.js';
+import { formatMoney as money, getFinanceLocale } from './finance-format.js';
 
-interface EvidenceFinding {
+export interface EvidenceFinding {
   readonly type: string;
   readonly currency: string;
   readonly metrics: Readonly<Record<string, string | number | boolean | null>>;
@@ -10,7 +10,7 @@ type EvidenceValueKey = 'count' | 'impactMinor' | 'percentageChange';
 
 function valueText(key: EvidenceValueKey, value: number, currency: string): string {
   if (key === 'impactMinor') return money(value, currency);
-  const number = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(value);
+  const number = new Intl.NumberFormat(getFinanceLocale(), { maximumFractionDigits: 2 }).format(value);
   return key === 'percentageChange' ? number + ' %' : number;
 }
 
