@@ -1,3 +1,4 @@
+import { formatCivilDate, getFinanceLocale, isCivilDate } from './finance-format.js';
 import { MoneyInput } from './MoneyInput.js';
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { apiRequest, civilDate, goalScenarioHeadingId, inputAmount, money, toMinor, goalAmountPreview, type Goal, type GoalProjection } from './goals-model.js';
@@ -189,6 +190,17 @@ function GoalProjectionDetails({ goal, projection, planningContext, scenarioBloc
   );
 }
 
+function GoalCalculationNote({ projection }: { projection: GoalProjection }) {
+  const calculationDate = isCivilDate(projection.asOfDate) ? formatCivilDate(projection.asOfDate) : null;
+  return (
+    <p className="section-footnote">
+      {calculationDate ? <span>Fecha de cálculo: <span lang={getFinanceLocale() === 'en-GB' ? 'en-GB' : undefined}>{calculationDate}</span></span>
+        : <span>Fecha de cálculo no disponible.</span>}
+      {calculationDate ? '. ' : ' '}<span>La estimación no es una garantía.</span>
+    </p>
+  );
+}
+
 export function GoalCard({ goal, busy, planningContext, scenarioBlocked, onEdit, onToggle, onDelete }: {
   goal: Goal;
   busy: boolean;
@@ -219,7 +231,7 @@ export function GoalCard({ goal, busy, planningContext, scenarioBlocked, onEdit,
           {projection.projectedBalanceMinor < projection.targetAmountMinor
             ? <p className="goal-outcome"><strong>Faltarían {money(projection.targetAmountMinor - projection.projectedBalanceMinor, goal.currency)}</strong> para alcanzar el objetivo en la fecha elegida.</p>
             : null}
-          <p className="section-footnote">La estimación no es una garantía.</p>
+          <GoalCalculationNote projection={projection} />
           {projection.warnings.length ? <ul className="warning-list">{projection.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul> : null}
         </>
       ) : <p className="section-footnote">No se genera una proyección: {goal.planningWarnings.join(' ') || 'el objetivo está en pausa o falta un ámbito válido.'}</p>}
