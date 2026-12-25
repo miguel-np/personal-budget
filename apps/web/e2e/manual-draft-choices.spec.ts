@@ -6,7 +6,7 @@ test.beforeEach(async ({ page, request }) => {
   await page.clock.setFixedTime(new Date(2026, 2, 15, 12));
   await page.route('**/api/v1/budgets', route => route.fulfill({ json: { data: [
     { key: 'a'.repeat(64), active: true, name: 'Presupuesto existente' },
-  ] } }));
+  ], movementContext: 'c'.repeat(64) } }));
 });
 
 for (const control of ['date', 'category'] as const) {

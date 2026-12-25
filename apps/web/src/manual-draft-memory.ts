@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useState, useRef, useSyncExternalStore } from 'react';
 import type { ManualKind } from './ManualMovementForm.js';
+import { readMovementBudgetSnapshot, sameMovementBudgetSnapshot, type BeginMovementBudgetObservation, type MovementBudgetSnapshot } from './movement-budget-snapshot.js';
 
 type Draft = { key: string; fields: { kind: ManualKind; accountId: string; date: string; amount: string; payee: string; categoryId: string; notes: string } };
 type Phase = 'idle' | 'pending' | 'saved' | 'indeterminate';
@@ -52,41 +53,71 @@ export function useManualOperation(memory: ManualDraftMemory, key: string | null
   return useSyncExternalStore(memory.listen, () => key === null ? initial : memory.operation(key));
 }
 
-type Status = { status: 'checking' | 'unavailable' } | { status: 'ready'; key: string };
+type Status =
+  | { status: 'checking' | 'unavailable' }
+  | { status: 'ready'; key: string; movementContext: string }
+  | { status: 'changed'; key: string | null };
 
-export function useManualBudget(open: boolean, memory: ManualDraftMemory) {
+const changedNotice = 'El presupuesto activo cambió. El formulario anterior no se puede recuperar en esta pantalla. Si había una confirmación pendiente o incierta, revisa su resultado en el presupuesto correspondiente antes de volver a enviar.';
+const unavailableContextNotice = 'No se pudo comprobar el presupuesto. El formulario anterior no se puede recuperar en esta pantalla. Si había una confirmación pendiente o incierta, revisa su resultado en el presupuesto correspondiente antes de volver a enviar.';
+
+export function useManualBudget(open: boolean, memory: ManualDraftMemory, initialBudget: MovementBudgetSnapshot | null, onReloadRequired: () => void, beginObservation: BeginMovementBudgetObservation) {
   const [state, setState] = useState<Status>({ status: 'checking' });
   const [notice, setNotice] = useState('');
   const pending = useRef<AbortController | null>(null);
+  const revoked = useRef(false);
+
+  const invalidate = useCallback((key: string | null = null, message = changedNotice) => {
+    revoked.current = true;
+    onReloadRequired();
+    setNotice(message);
+    setState({ status: 'changed', key });
+  }, [onReloadRequired]);
+
   const retry = useCallback(() => {
     if (pending.current) return;
     const controller = new AbortController();
     pending.current = controller;
     setState({ status: 'checking' });
-    void fetch('/api/v1/budgets', { signal: controller.signal, headers: { Accept: 'application/json' } })
-      .then(async (response) => {
-        if (!response.ok) throw new Error();
-        const body = await response.json() as { data?: { active?: boolean; key?: unknown }[] };
-        const active = Array.isArray(body.data) ? body.data.filter((item) => item?.active === true) : [];
-        const key = active[0]?.key;
-        if (active.length !== 1 || typeof key !== 'string' || !/^[0-9a-f]{64}$/u.test(key)) throw new Error();
+    const observe = beginObservation();
+    void readMovementBudgetSnapshot(controller.signal).then(current => {
         if (controller.signal.aborted) return;
+        if (!observe(current)) {
+          if (current && !revoked.current && sameMovementBudgetSnapshot(initialBudget, current)) {
+            setState({ status: 'ready', key: current.key, movementContext: current.movementContext });
+          } else if (revoked.current) setState({ status: 'changed', key: null });
+          return;
+        }
+        if (!current || !initialBudget) { invalidate(null, unavailableContextNotice); return; }
+        if (revoked.current || !sameMovementBudgetSnapshot(initialBudget, current)) {
+          // A verified same key may expose its operation recovery, never a new
+          // form for changed activation. Other budget details remain hidden.
+          invalidate(current.key === initialBudget.key ? current.key : null); return;
+        }
+        const { key, movementContext } = current;
         if (memory.current && memory.current.key !== key) {
           memory.current = null;
           setNotice('El presupuesto activo cambió. No se restauró el borrador anterior.');
-        }
-        setState({ status: 'ready', key });
+        } else setNotice('');
+        setState({ status: 'ready', key, movementContext });
       }).catch(() => {
-        if (!controller.signal.aborted) setState({ status: 'unavailable' });
+        if (!controller.signal.aborted && observe(null)) {
+          setState(revoked.current ? { status: 'changed', key: null } : { status: 'unavailable' });
+        }
       }).finally(() => {
         if (pending.current === controller) pending.current = null;
       });
-  }, [memory]);
+  }, [memory, initialBudget, invalidate, beginObservation]);
 
   useLayoutEffect(() => {
     if (!open) { setState({ status: 'checking' }); return; }
-    function onReturn(event: PageTransitionEvent) { if (event.persisted) retry(); }
-    function onVisible() { if (document.visibilityState === 'visible') retry(); }
+    function refreshOnReturn() {
+      pending.current?.abort();
+      pending.current = null;
+      retry();
+    }
+    function onReturn(event: PageTransitionEvent) { if (event.persisted) refreshOnReturn(); }
+    function onVisible() { if (document.visibilityState === 'visible') refreshOnReturn(); }
     retry();
     window.addEventListener('pageshow', onReturn);
     document.addEventListener('visibilitychange', onVisible);
@@ -98,9 +129,5 @@ export function useManualBudget(open: boolean, memory: ManualDraftMemory) {
     };
   }, [open, retry]);
 
-  return { ...state, retry, notice, invalidate: () => {
-    memory.current = null;
-    setNotice('El presupuesto activo cambió. No se restauró el borrador anterior.');
-    retry();
-  } };
+  return { ...state, retry, notice, invalidate: () => { beginObservation()(null); invalidate(); } };
 }
