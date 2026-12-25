@@ -157,9 +157,11 @@ function todayLocal(): string {
   const now = new Date();
   return [String(now.getFullYear()).padStart(4, '0'), String(now.getMonth() + 1).padStart(2, '0'), String(now.getDate()).padStart(2, '0')].join('-');
 }
-function reviewPeriodHint(search: string): string {
-  const base = 'La fecha indica qué semana o mes revisar. No programa revisiones automáticas.';
-  return monthInLocation(search) ? 'La fecha inicial corresponde al mes elegido. La revisión mensual usa el mes natural y, si está en curso, llega hasta hoy. ' + base : base;
+function reviewPeriodHint(search: string, periodType: 'weekly' | 'monthly', prepared: boolean): string {
+  const definition = periodType === 'weekly' ? 'Semana de lunes a domingo.' : 'Mes natural.';
+  if (prepared) return definition + ' Al generar, se recalcula el periodo con los datos actuales y las cuentas incluidas ahora. Si antes estaba abierto, puede abarcar más días.';
+  const context = periodType === 'monthly' && monthInLocation(search) ? 'La fecha inicial corresponde al mes elegido; si está en curso, la revisión llega hasta hoy. ' : '';
+  return definition + ' ' + context + 'La fecha indica qué periodo revisar. No programa revisiones automáticas.';
 }
 function addDays(date: string, days: number): string {
   const value = new Date(date + 'T00:00:00.000Z');
@@ -379,9 +381,7 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
   const [periodType, setPeriodType] = useState<'weekly' | 'monthly'>('monthly');
   const [anchorDate, setAnchorDate] = useState(() => dateForMonthlyReview(window.location.search, todayLocal()));
   const [preparedRun, setPreparedRun] = useState<{ id: string } | null>(null);
-  const periodHint = preparedRun
-    ? 'Al generar, se recalcula el periodo con los datos actuales y las cuentas incluidas ahora. Si antes estaba abierto, puede abarcar más días.'
-    : reviewPeriodHint(window.location.search);
+  const periodHint = reviewPeriodHint(window.location.search, periodType, preparedRun !== null);
   const [payload, setPayload] = useState<ReviewPayload | null>(null);
   const selectedPeriod = periodType + ':' + anchorDate;
   const [loadedSelection, setLoadedSelection] = useState<string | null>(null);
@@ -541,9 +541,9 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
         void startReview((event.nativeEvent as SubmitEvent).submitter ?? event.currentTarget, event);
       }}>
         <label className="field-label">Periodo de revisión
-          <select value={periodType} disabled={controlsBusy} onChange={(event) => changeSelection(event.currentTarget.value === 'weekly' ? 'weekly' : 'monthly', anchorDate)}>
-            <option value="weekly">Semanal (lunes a domingo)</option>
-            <option value="monthly">Mensual (mes natural)</option>
+          <select value={periodType} aria-describedby="review-period-hint" disabled={controlsBusy} onChange={(event) => changeSelection(event.currentTarget.value === 'weekly' ? 'weekly' : 'monthly', anchorDate)}>
+            <option value="weekly">Semanal</option>
+            <option value="monthly">Mensual</option>
           </select>
         </label>
         <label className="field-label">Fecha de referencia

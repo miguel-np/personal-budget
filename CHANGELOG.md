@@ -126,6 +126,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Los escenarios de objetivos se invalidan cuando cambia la planificación, conservando el borrador y requiriendo recalcular.
 - Resumen muestra los límites en la divisa del presupuesto y evita presentar importes sin una divisa confirmada.
 - Inteligencia financiera: valida los recibos y el historial de clasificación local, y permite consultar el estado ante respuestas inciertas sin repetir la operación.
+- El selector de periodo de Revisión muestra opciones breves y conserva la explicación de la semana o el mes junto al campo.
 - El borrador manual conserva la fecha y la categoría elegidas en los nuevos selectores al volver a Movimientos.
 - La previsualización de Informes explica la escala de los archivos CSV/JSON y que Excel y la vista imprimible siguen los importes de pantalla.
 - Al vincular un justificante, la aplicación pide recargar si cambia el presupuesto o actualizar los vínculos si otra operación modificó la lista. No vuelve a guardar automáticamente ni reemplaza los vínculos añadidos entretanto.
