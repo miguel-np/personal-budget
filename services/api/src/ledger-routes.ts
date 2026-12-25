@@ -9,8 +9,10 @@ import type { CurrencyPreferences } from './currency-preferences.js';
 import { readWealthData } from './wealth-store.js';
 import { queryTransactions, TransactionQueryTooBroadError } from './transaction-query.js';
 import { handleTransactionUpdate } from './transaction-update.js';
+import { DocumentLinkContextSchema, documentLinkContextChanged, type DocumentLinkContext } from './document-link-context.js';
 
 const TransactionQuerySchema = z.object({
+  expectedLinkContext: DocumentLinkContextSchema.optional(),
   accountId: z.string().trim().min(1).max(128).optional(),
   categoryId: z.string().trim().min(1).max(128).optional(),
   transactionId: z.preprocess(
@@ -43,6 +45,7 @@ type OpenAccountTransactionsResult = {
 };
 
 export interface LedgerRoutesDependencies {
+  readonly documentLinkContext: DocumentLinkContext;
   readonly config: Pick<AppConfig, 'actualDataDir'>;
   readonly repository: BudgetRepository;
   readonly currencyPreferences: () => Promise<CurrencyPreferences>;
@@ -113,11 +116,16 @@ export async function registerTransactionRoutes(
     openAccountTransactions,
     assertPeriod,
     sanitizedErrorResponse,
+    documentLinkContext,
   } = dependencies;
 
   app.get('/api/v1/transactions', async (request, reply) => {
     try {
-      const { transactionId, ...query } = TransactionQuerySchema.parse(request.query);
+      const { transactionId, expectedLinkContext, ...query } = TransactionQuerySchema.parse(request.query);
+      if (expectedLinkContext !== undefined) {
+        reply.header('cache-control', 'no-store');
+        if (expectedLinkContext !== documentLinkContext()) return reply.code(409).send(documentLinkContextChanged);
+      }
       const transactionQuery = { ...query, transactionIds: transactionId };
       assertPeriod(query.startDate, query.endDate);
       const [allAccounts, preferences, preference, categories] = await Promise.all([

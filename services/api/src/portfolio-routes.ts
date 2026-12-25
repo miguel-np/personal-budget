@@ -7,12 +7,13 @@ import { readAccountScope } from './account-scope.js';
 import { readCurrencyPreferences } from './currency-preferences.js';
 import { ExportDatasetSchema, PortableExportTooLargeError, buildPortableExport } from './portable-export.js';
 import { buildWealthSummary } from './wealth-summary.js';
+import { DocumentLinkContextSchema, documentLinkContextChanged, type DocumentLinkContext } from './document-link-context.js';
 import {
   ExternalAssetSchema, WealthKindSchema, WealthClassificationSchema,
   calculateQuantityAmountMinor, readWealthData, updateWealthData,
 } from './wealth-store.js';
 import {
-  DocumentInputSchema, addDocument, archiveDocument, deleteDocument, readDocumentFile,
+  DocumentInputSchema, DocumentLinksChangedError, addDocument, archiveDocument, deleteDocument, readDocumentFile,
   readDocumentIndex, setDocumentLinks, updateDocumentMetadata,
 } from './documents-store.js';
 
@@ -55,14 +56,20 @@ const LinkListSchema = z.array(z.object({
   transactionDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
 }).strict()).max(100);
 
-interface Dependencies { readonly config: AppConfig; readonly repository: BudgetRepository; }
+const LinkRequestSchema = z.union([LinkListSchema, z.object({
+  expectedLinkContext: DocumentLinkContextSchema,
+  expectedLinks: LinkListSchema,
+  links: LinkListSchema,
+}).strict()]);
+
+interface Dependencies { readonly config: AppConfig; readonly repository: BudgetRepository; readonly documentLinkContext: DocumentLinkContext; }
 function error(reply: FastifyReply, status: number, code: string, message: string) {
   return reply.code(status).send({ error: { code, message } });
 }
 function safeDisplayName(value: string): string { return value.replace(/[\r\n"\\]/g, '_').slice(0, 160); }
 
 export async function registerPortfolioRoutes(app: FastifyInstance, dependencies: Dependencies): Promise<void> {
-  const { config, repository } = dependencies;
+  const { config, repository, documentLinkContext } = dependencies;
   const directory = () => config.actualDataDir;
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: 10 * 1024 * 1024 }, (_request, body, done) => done(null, body));
 
@@ -232,16 +239,18 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
   });
 
   app.get('/api/v1/documents', async (request, reply) => {
+    reply.header('cache-control', 'no-store');
     try {
       const query = z.object({
         transactionId: z.string().trim().min(1).max(128).optional(),
         includeArchived: z.enum(['true', 'false']).default('false'),
       }).strict().parse(request.query);
+      const linkContext = documentLinkContext();
       const index = await readDocumentIndex(directory());
       const documents = index.documents.filter((item) =>
         (query.includeArchived === 'true' || !item.archivedAt) &&
         (!query.transactionId || item.links.some((link) => link.transactionId === query.transactionId)));
-      return { data: documents };
+      return { data: documents, linkContext };
     } catch { return error(reply, 500, 'DOCUMENT_INDEX_UNAVAILABLE', 'No se pudo leer el archivo documental local.'); }
   });
 
@@ -277,18 +286,23 @@ export async function registerPortfolioRoutes(app: FastifyInstance, dependencies
   app.put('/api/v1/documents/:id/links', async (request, reply) => {
     try {
       const { id } = IdParams.parse(request.params);
-      const links = LinkListSchema.parse(request.body);
+      const submitted = LinkRequestSchema.parse(request.body);
+      const { links, expectedLinks, expectedLinkContext } = Array.isArray(submitted)
+        ? { links: submitted, expectedLinks: undefined, expectedLinkContext: undefined } : submitted;
+      if (expectedLinkContext !== undefined && expectedLinkContext !== documentLinkContext()) return reply.code(409).send(documentLinkContextChanged);
+      const stateDirectory = directory();
       for (const link of links) {
         const rows = await repository.listTransactions(link.accountId, link.transactionDate, link.transactionDate);
         if (!rows.some((row) => row.id === link.transactionId && row.account === link.accountId && row.date === link.transactionDate)) {
           return error(reply, 409, 'TRANSACTION_LINK_NOT_VERIFIED', 'Uno de los movimientos ya no existe o no coincide con su cuenta/fecha; no se guardó ningún vínculo.');
         }
       }
-      const result = await setDocumentLinks(directory(), id, links);
+      const result = await setDocumentLinks(stateDirectory, id, links, expectedLinks);
       if (!result) return error(reply, 404, 'DOCUMENT_NOT_FOUND', 'No existe ese documento.');
       return { data: result };
     } catch (caught) {
       if (caught instanceof ZodError) return error(reply, 400, 'INVALID_DOCUMENT_LINKS', 'La lista de movimientos vinculados no es válida.');
+      if (caught instanceof DocumentLinksChangedError) return error(reply, 409, 'DOCUMENT_LINKS_CHANGED', 'Los vínculos de este justificante han cambiado. Actualiza la lista y vuelve a revisar antes de guardar.');
       return error(reply, 502, 'TRANSACTION_LOOKUP_FAILED', 'No se pudieron verificar los movimientos seleccionados.');
     }
   });
