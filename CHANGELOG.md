@@ -18,6 +18,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Fastify 5.12.10 incorpora el [parche preventivo de seguridad](https://github.com/fastify/fastify/security/advisories/GHSA-7qrp-hgc9-5878), sin habilitar HTTP/2.
 
 ### Añadido
+- El Asistente ofrece ideas de preguntas adecuadas al modo elegido, sin enviar consultas ni sustituir borradores.
 - La guía de uso opcional explica las doce secciones paso a paso, permite abrirlas y conserva el progreso en el navegador sin modificar datos financieros.
 - El Asistente permite revisar el contenido, el proveedor y el modelo antes de autorizar un envío de datos personales. La actividad local muestra metadatos de las consultas y los permisos vigentes de los clientes MCP gestionados.
 - Los perfiles MCP gestionados pueden limitar cada herramienta a los campos que el usuario elija.
