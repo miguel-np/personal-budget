@@ -82,7 +82,7 @@ El listado abre con los saldos actuales y el acceso a los movimientos de cada cu
 
 ## Informes
 
-La comparativa identifica los dos periodos, el ámbito de cuentas y la divisa antes de mostrar los importes. La variación no se muestra si falta una base comparable. Antes de descargar, la previsualización confirma qué se incluye y distingue el informe agregado del anexo opcional de PDF y Excel. Al cancelar, el foco vuelve al botón que abre la previsualización.
+La comparativa identifica los dos periodos, el ámbito de cuentas y la divisa antes de mostrar los importes. La variación no se muestra si falta una base comparable. La comparación y el gasto por categoría preceden a la exportación; las consultas opcionales de IPC e IPCA histórico quedan después. Antes de descargar, la previsualización confirma qué se incluye y distingue el informe agregado del anexo opcional de PDF y Excel. Al cancelar, el foco vuelve al botón que abre la previsualización.
 
 ## Patrimonio y documentos
 
