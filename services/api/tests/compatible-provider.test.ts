@@ -140,7 +140,13 @@ describe('configured Chat Completions providers', () => {
     const adapter = provider(fetcher);
     const input = { ...request, tools: [{ name: 'lookup', description: 'Example', parameters: schema }], toolChoice: 'required' as const };
     await expect(adapter.requestToolCalls(input)).resolves.toMatchObject({ calls: [{ name: 'lookup', arguments: { topic: 'public' } }] });
+    // A valid proposal without text still counts as a response, not a public-text proof.
+    expect((await adapter.status()).models.map(({ id, status }) => ({ id, status }))).toEqual([
+      { id: 'example/model', status: 'available' }, { id: 'basic', status: 'configured' },
+    ]);
+    expect(fetcher).toHaveBeenCalledTimes(1);
     await expect(adapter.requestToolCalls(input)).rejects.toThrow(AiProviderUnavailableError);
+    expect((await adapter.status()).models[0]?.status).toBe('configured');
     await expect(adapter.requestToolCalls(input)).rejects.toThrow(AiProviderUnavailableError);
     expect(fetcher).toHaveBeenCalledTimes(3);
   });

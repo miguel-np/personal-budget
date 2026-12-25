@@ -180,6 +180,7 @@ test('model evidence in Settings distinguishes local detection from past respons
   await page.setViewportSize({ width: 320, height: 800 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   let localModelStatus = 'available';
+  let openAiAllObserved = false;
   const configOnly = { id: 'modelo-configurado', status: 'configured', capabilitySupport: { toolCalling: 'supported' } };
   const longName = 'modelo-local-sintetico-'.repeat(4);
   const traffic: { url: string; method: string }[] = [];
@@ -187,9 +188,12 @@ test('model evidence in Settings distinguishes local detection from past respons
   await page.route('**/api/v1/assistant/status', (route) => route.fulfill({ json: {
     enabled: true, providers: [
       { id: 'ollama', status: localModelStatus, configured: true, models: [{ id: longName, status: localModelStatus }] },
-      { id: 'openai', status: 'configured', configured: true, models: [{ id: 'modelo-con-texto', status: 'available' }, configOnly] },
+      { id: 'openai', status: openAiAllObserved ? 'available' : 'configured', configured: true,
+        models: [{ id: 'modelo-con-texto', status: 'available' }, ...(openAiAllObserved ? [] : [configOnly])] },
       { id: 'custom-demo', label: 'Proveedor compatible de ejemplo', status: 'configured', configured: true,
         models: [{ id: 'respuesta-comprobada', status: 'available' }, configOnly] },
+      { id: 'custom-observed', label: 'Proveedor con respuesta previa', status: 'available', configured: true,
+        models: [{ id: 'modelo-observado', status: 'available' }] },
     ],
   } }));
   await page.goto('/settings');
@@ -197,6 +201,9 @@ test('model evidence in Settings distinguishes local detection from past respons
   const local = diagnostics.locator('.settings-service-row').filter({ hasText: 'Asistente local' });
   const openai = diagnostics.locator('.settings-service-row').filter({ hasText: 'OpenAI API' });
   const compatible = diagnostics.locator('.settings-service-row').filter({ hasText: 'Proveedor compatible de ejemplo' });
+  const observed = diagnostics.locator('.settings-service-row').filter({ hasText: 'Proveedor con respuesta previa' });
+  await expect(observed.getByText('Se han recibido respuestas del proveedor en esta instancia. El diagnóstico no envía preguntas.', { exact: true })).toBeVisible();
+  await expect(observed.getByText(/respuesta[s]? pública[s]?/iu)).toHaveCount(0);
 
   const localDisclosure = local.getByText('Estado de los modelos (1)', { exact: true });
   await localDisclosure.press('Enter');
@@ -210,17 +217,24 @@ test('model evidence in Settings distinguishes local detection from past respons
   await expect(openai.getByText('Respondió con texto en esta instancia')).toBeVisible();
   await expect(openai.getByText('Configurado, sin verificar', { exact: true })).toBeVisible();
   await compatible.getByText('Estado de los modelos (2)', { exact: true }).press('Enter');
-  await expect(compatible.getByText('Respondió a una solicitud pública en esta instancia')).toBeVisible();
+  await expect(compatible.getByText('Se recibió una respuesta del proveedor en esta instancia')).toBeVisible();
   await expect(compatible.getByText('Configurado, sin verificar', { exact: true })).toBeVisible();
   await expect(compatible.getByText(/herramientas|texto verificado/u)).toHaveCount(0);
 
-  for (const theme of ['light', 'dark']) {
-    await page.emulateMedia({ colorScheme: theme });
-    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  for (const width of [320, 768, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const theme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme: theme });
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
   }
+  await page.setViewportSize({ width: 320, height: 800 });
   localModelStatus = 'model_missing';
+  openAiAllObserved = true;
   await diagnostics.getByRole('button', { name: 'Actualizar diagnóstico' }).press('Enter');
   await expect(local.getByText('No detectado por Ollama', { exact: true })).toBeVisible();
+  await expect(openai.getByText(/^Se han recibido respuestas del proveedor en esta instancia\. El diagnóstico no envía preguntas\. Límite local:/u)).toBeVisible();
+  await expect(openai.getByText(/respuesta[s]? pública[s]?/iu)).toHaveCount(0);
   await expect(local.getByText('Detectado por Ollama', { exact: true })).toHaveCount(0);
   expect(traffic.filter(({ url, method }) => new URL(url).hostname !== '127.0.0.1' ||
     (new URL(url).pathname.includes('/assistant/') && method !== 'GET'))).toEqual([]);

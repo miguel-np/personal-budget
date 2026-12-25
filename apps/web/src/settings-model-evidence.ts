@@ -16,7 +16,7 @@ function evidenceLabel(kind: ProviderKind, provider: Record<string, unknown>, st
   if (status === 'unavailable') return 'No disponible';
   if (kind === 'ollama' && provider.status === 'available' && status === 'available') return 'Detectado por Ollama';
   if (kind !== 'ollama' && (provider.status === 'configured' || provider.status === 'available') && status === 'available') {
-    return kind === 'openai' ? 'Respondió con texto en esta instancia' : 'Respondió a una solicitud pública en esta instancia';
+    return kind === 'openai' ? 'Respondió con texto en esta instancia' : 'Se recibió una respuesta del proveedor en esta instancia';
   }
   return status === 'configured' ? 'Configurado, sin verificar' : 'Sin verificar';
 }
