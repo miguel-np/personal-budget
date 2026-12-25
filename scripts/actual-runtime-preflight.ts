@@ -468,14 +468,37 @@ export async function existingActualContainer(root: string): Promise<string | nu
   return id;
 }
 
-export async function inspectApprovedContainer(root: string, runtime: ValidatedActualRuntime, dataDirectory: string): Promise<'absent' | 'running' | 'stopped'> {
+async function inspectVerifiedContainer(root: string, runtime: ValidatedActualRuntime, dataDirectory: string): Promise<{
+  status: 'running' | 'stopped'; value: unknown;
+} | null> {
   const id = await existingActualContainer(root);
-  if (id === null) return 'absent';
+  if (id === null) return null;
   const compose = await runApprovedDocker(root, ['compose', 'ps', '--all', '--quiet', '--no-trunc', 'actual']);
   if (compose.stdout.trim() !== id) throw new Error('An existing Actual container belongs to a different Compose project. Preserve it and its data.');
   const execution = await inspectApprovedImage(root, runtime);
   const inspected = await runApprovedDocker(root, ['container', 'inspect', id]);
-  return assertInspectedRuntimeContainer(JSON.parse(inspected.stdout) as unknown, runtime, dataDirectory, execution);
+  const value: unknown = JSON.parse(inspected.stdout);
+  return { status: assertInspectedRuntimeContainer(value, runtime, dataDirectory, execution), value };
+}
+
+export async function inspectApprovedContainer(root: string, runtime: ValidatedActualRuntime, dataDirectory: string): Promise<'absent' | 'running' | 'stopped'> {
+  return (await inspectVerifiedContainer(root, runtime, dataDirectory))?.status ?? 'absent';
+}
+
+export function readInspectedRuntimeHealth(value: unknown): boolean {
+  const item = object(Array.isArray(value) && value.length === 1 ? value[0] : null);
+  const state = object(item.State);
+  if (state.Running !== true) throw new Error('Actual hardened is not running.');
+  const health = object(state.Health).Status;
+  if (health === 'healthy') return true;
+  if (health === 'starting') return false;
+  throw new Error('Actual hardened healthcheck is unhealthy or unverified.');
+}
+
+export async function inspectApprovedContainerHealth(root: string, runtime: ValidatedActualRuntime, dataDirectory: string): Promise<boolean> {
+  const result = await inspectVerifiedContainer(root, runtime, dataDirectory);
+  if (result?.status !== 'running') throw new Error('Actual hardened is not running.');
+  return readInspectedRuntimeHealth(result.value);
 }
 
 export async function assertRuntimeContainer(

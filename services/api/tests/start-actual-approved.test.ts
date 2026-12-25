@@ -6,6 +6,7 @@ const preflight = vi.hoisted(() => ({
   assertApprovedRuntime: vi.fn(),
   assertRuntimeContainer: vi.fn(),
   inspectApprovedContainer: vi.fn(),
+  inspectApprovedContainerHealth: vi.fn(),
   runApprovedDocker: vi.fn(),
 }));
 const provenance = vi.hoisted(() => ({ assertHardenedDataDirectory: vi.fn() }));
@@ -29,6 +30,10 @@ beforeEach(() => {
   preflight.assertRuntimeContainer.mockImplementation(async (_root: string, _runtime: unknown, _data: string, status: string) => {
     operations.push('verify:' + status);
   });
+  preflight.inspectApprovedContainerHealth.mockImplementation(async () => {
+    operations.push('verify:health');
+    return true;
+  });
   preflight.runApprovedDocker.mockImplementation(async (_root: string, args: string[]) => {
     operations.push(args.join(' '));
     return { stdout: '', stderr: '' };
@@ -44,9 +49,31 @@ describe('approved Actual startup sequencing', () => {
     await startApprovedActual(root);
     expect(operations).toEqual([
       'compose create --no-build --pull never --no-recreate actual',
-      'verify:stopped', 'compose start --wait --wait-timeout 120 actual', 'verify:running',
+      'verify:stopped', 'compose start actual', 'verify:health',
     ]);
     expect(provenance.assertHardenedDataDirectory).toHaveBeenCalledWith(dataDirectory, false);
+  });
+
+  it('waits for the verified container healthcheck before contacting the service', async () => {
+    preflight.inspectApprovedContainerHealth.mockImplementationOnce(async () => {
+      expect(fetch).not.toHaveBeenCalled();
+      operations.push('health:starting');
+      return false;
+    });
+    await startApprovedActual(root);
+    expect(operations).toEqual([
+      'compose create --no-build --pull never --no-recreate actual',
+      'verify:stopped', 'compose start actual', 'health:starting', 'verify:health',
+    ]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not contact an unverified or unhealthy running container', async () => {
+    preflight.inspectApprovedContainer.mockResolvedValue('running');
+    preflight.inspectApprovedContainerHealth.mockRejectedValueOnce(new Error('Unapproved container health'));
+    await expect(startApprovedActual(root)).rejects.toThrow('Unapproved container health');
+    expect(fetch).not.toHaveBeenCalled();
+    expect(preflight.runApprovedDocker).not.toHaveBeenCalled();
   });
 
   it('never starts or stops a newly created unapproved container', async () => {
@@ -60,7 +87,7 @@ describe('approved Actual startup sequencing', () => {
     preflight.inspectApprovedContainer.mockResolvedValue('stopped');
     await startApprovedActual(root);
     expect(operations).toEqual([
-      'verify:stopped', 'compose start --wait --wait-timeout 120 actual', 'verify:running',
+      'verify:stopped', 'compose start actual', 'verify:health',
     ]);
   });
 
@@ -68,7 +95,7 @@ describe('approved Actual startup sequencing', () => {
     preflight.inspectApprovedContainer.mockResolvedValue('running');
     provenance.assertHardenedDataDirectory.mockRejectedValueOnce(new Error('marker mismatch'));
     await expect(startApprovedActual(root)).rejects.toThrow('marker mismatch');
-    expect(operations).toEqual(['verify:running']);
+    expect(operations).toEqual(['verify:health']);
     expect(preflight.inspectApprovedContainer).toHaveBeenCalledTimes(1);
   });
 
@@ -77,7 +104,7 @@ describe('approved Actual startup sequencing', () => {
     provenance.assertHardenedDataDirectory.mockRejectedValueOnce(new Error('marker mismatch'));
     await expect(startApprovedActual(root)).rejects.toThrow('marker mismatch');
     expect(operations).toEqual([
-      'verify:stopped', 'compose start --wait --wait-timeout 120 actual', 'verify:running', 'compose stop actual',
+      'verify:stopped', 'compose start actual', 'verify:health', 'compose stop actual',
     ]);
   });
 
@@ -86,7 +113,7 @@ describe('approved Actual startup sequencing', () => {
     provenance.assertHardenedDataDirectory.mockRejectedValueOnce(new Error('marker mismatch'));
     await expect(startApprovedActual(root)).rejects.toThrow('identity changed');
     expect(operations).toEqual([
-      'verify:stopped', 'compose start --wait --wait-timeout 120 actual', 'verify:running',
+      'verify:stopped', 'compose start actual', 'verify:health',
     ]);
   });
 });

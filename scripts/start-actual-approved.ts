@@ -1,26 +1,8 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { setTimeout as wait } from 'node:timers/promises';
 import { withActualRuntimeLock } from './actual-runtime-lock.mjs';
 import { assertApprovedRuntime, assertRuntimeContainer, inspectApprovedContainer, readApprovedLocalConfig, runApprovedDocker } from './actual-runtime-preflight.js';
-import { assertHardenedDataDirectory } from './actual-runtime-provenance.js';
-
-async function waitForActual(root: string, runtime: Awaited<ReturnType<typeof assertApprovedRuntime>>, data: string): Promise<void> {
-  const deadline = Date.now() + 90_000;
-  while (Date.now() < deadline) {
-    await assertRuntimeContainer(root, runtime, data, 'running');
-    const response = await fetch('http://127.0.0.1:5006/', { signal: AbortSignal.timeout(1_000), redirect: 'manual' }).catch(() => null);
-    if (response) {
-      await response.body?.cancel().catch(() => undefined);
-      if (response.status < 500) {
-        await assertHardenedDataDirectory(data, false);
-        return;
-      }
-    }
-    await wait(500);
-  }
-  throw new Error('Actual Budget endurecido no respondió a tiempo.');
-}
+import { waitForApprovedActual } from './actual-runtime-ready.js';
 
 export async function startApprovedActual(root: string): Promise<void> {
   await readApprovedLocalConfig(root);
@@ -36,9 +18,9 @@ export async function startApprovedActual(root: string): Promise<void> {
       if (status !== 'running') {
         await assertRuntimeContainer(root, runtime, config.dataDirectory, 'stopped');
         startAttempted = true;
-        await runApprovedDocker(root, ['compose', 'start', '--wait', '--wait-timeout', '120', 'actual']);
+        await runApprovedDocker(root, ['compose', 'start', 'actual']);
       }
-      await waitForActual(root, runtime, config.dataDirectory);
+      await waitForApprovedActual(root, runtime, config.dataDirectory);
     } catch (error) {
       if (startAttempted && await inspectApprovedContainer(root, runtime, config.dataDirectory) === 'running') {
         await runApprovedDocker(root, ['compose', 'stop', 'actual']);

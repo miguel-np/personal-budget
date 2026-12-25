@@ -24,6 +24,7 @@ import { assertExistingBudgetPartition, selectRestoreStagingParent } from './act
 import { parseActualBackupIntent } from './actual-backup-intent.js';
 import { withActualRuntimeLock } from './actual-runtime-lock.mjs';
 import { publishVerifiedBackup } from './backup-file-publication.js';
+import { waitForApprovedActual } from './actual-runtime-ready.js';
 
 type ApprovedBackupConfig = Awaited<ReturnType<typeof readApprovedLocalConfig>>;
 
@@ -92,19 +93,6 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
         else reject(new Error('Cannot verify that the Personal Budget API is stopped. Stop the local runtime and retry.'));
       });
     });
-  }
-
-  async function waitForActual(timeoutMs = 60_000): Promise<void> {
-    const url = 'http://127.0.0.1:5006';
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-      try {
-        const response = await fetch(url, { signal: AbortSignal.timeout(1_500), redirect: 'manual' });
-        if (response.status < 500) return;
-      } catch { /* Actual may still be starting. */ }
-      await new Promise((done) => setTimeout(done, 500));
-    }
-    throw new Error('Actual Budget did not become ready after start.');
   }
 
   async function archiveMembers(archive: string): Promise<string[]> {
@@ -240,9 +228,9 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
     try {
       await assertRuntimeContainer(root, runtime, dataDir, 'stopped');
       restartAttempted = true;
-      await command('docker', ['compose', 'start', '--wait', '--wait-timeout', '120', 'actual']);
+      await command('docker', ['compose', 'start', 'actual']);
       await assertRuntimeContainer(root, runtime, dataDir, 'running');
-      await waitForActual();
+      await waitForApprovedActual(root, runtime, dataDir);
       await assertRuntimeContainer(root, runtime, dataDir, 'running');
     } catch (error) {
       if (restartAttempted && await inspectApprovedContainer(root, runtime, dataDir).catch(() => null) === 'running') {
@@ -338,9 +326,9 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
       await command('docker', ['compose', 'create', '--no-build', '--pull', 'never', '--force-recreate', 'actual']);
       await assertRuntimeContainer(root, runtime, dataDir, 'stopped');
       stoppedVerified = false;
-      await command('docker', ['compose', 'start', '--wait', '--wait-timeout', '120', 'actual']);
+      await command('docker', ['compose', 'start', 'actual']);
       await assertRuntimeContainer(root, runtime, dataDir, 'running');
-      await waitForActual();
+      await waitForApprovedActual(root, runtime, dataDir);
       await assertRuntimeContainer(root, runtime, dataDir, 'running');
     } catch (error) {
       let rollbackError: unknown;

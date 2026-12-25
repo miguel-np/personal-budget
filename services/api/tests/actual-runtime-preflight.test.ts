@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assertInspectedRuntimeContainer, assertLoadedApprovedImage, assertRuntimeComposeDocument } from '../../../scripts/actual-runtime-preflight.js';
+import { assertInspectedRuntimeContainer, assertLoadedApprovedImage, assertRuntimeComposeDocument, readInspectedRuntimeHealth } from '../../../scripts/actual-runtime-preflight.js';
 import type { ValidatedActualRuntime } from '../../../scripts/actual-runtime-preflight.js';
 
 const runtime: ValidatedActualRuntime = {
@@ -134,6 +134,18 @@ describe('approved Actual container execution identity', () => {
       expect(() => assertLoadedApprovedImage([{ ...fixture, Config: { ...fixture.Config, Env: env } }], runtime)).toThrow(/runtime environment/);
     }
     expect(() => assertLoadedApprovedImage([{ ...fixture, Config: { ...fixture.Config, WorkingDir: '' } }], runtime)).toThrow(/working directory/);
+  });
+});
+
+describe('approved Actual runtime readiness', () => {
+  it('distinguishes starting from healthy and rejects absent, unknown or unhealthy status', () => {
+    const actual = containerFixture();
+    expect(readInspectedRuntimeHealth([{ ...actual, State: { Running: true, Health: { Status: 'starting' } } }])).toBe(false);
+    expect(readInspectedRuntimeHealth([{ ...actual, State: { Running: true, Health: { Status: 'healthy' } } }])).toBe(true);
+    for (const health of [undefined, { Status: 'unhealthy' }, { Status: 'unknown' }]) {
+      expect(() => readInspectedRuntimeHealth([{ ...actual, State: { Running: true, Health: health } }])).toThrow();
+    }
+    expect(() => readInspectedRuntimeHealth([{ ...actual, State: { Running: false, Health: { Status: 'healthy' } } }])).toThrow();
   });
 });
 

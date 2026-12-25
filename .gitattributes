@@ -1,0 +1,3 @@
+# The approved runtime policy hashes these exact source bytes.
+/compose.yaml text eol=lf
+infrastructure/actual/compose.synthetic.yaml text eol=lf
