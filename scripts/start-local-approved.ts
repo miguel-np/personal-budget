@@ -22,17 +22,34 @@ function awaitLocalReady(child: ChildProcess): Promise<void> {
     const onMessage = (message: unknown) => {
       if (message && typeof message === 'object' && 'status' in message && message.status === 'ready') finish();
     };
-    const onClose = () => finish(new Error('La aplicación local terminó antes de estar lista.'));
+    const onExit = () => finish(new Error('La aplicación local terminó antes de estar lista.'));
     const onError = () => finish(new Error('No se pudo iniciar la aplicación local.'));
     function finish(error?: Error) {
       clearTimeout(timer);
       child.off('message', onMessage);
-      child.off('close', onClose);
+      child.off('exit', onExit);
       child.off('error', onError);
       if (error) fail(error); else done();
     }
     child.on('message', onMessage);
-    child.once('close', onClose);
+    child.once('exit', onExit);
+    child.once('error', onError);
+  });
+}
+
+export function observeLocalChildExit(child: ChildProcess): Promise<number> {
+  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve(child.exitCode ?? 1);
+  // Only process termination matters here: the stdio streams are inherited and
+  // the readiness IPC channel is disconnected separately.
+  return new Promise((done) => {
+    const onExit = (code: number | null) => finish(code ?? 1);
+    const onError = () => finish(1);
+    function finish(code: number) {
+      child.off('exit', onExit);
+      child.off('error', onError);
+      done(code);
+    }
+    child.once('exit', onExit);
     child.once('error', onError);
   });
 }
@@ -57,10 +74,7 @@ async function startLocalApproved(root: string): Promise<number> {
         cwd: root, env: { ...config.values, ...process.env, PERSONAL_BUDGET_RUNTIME_MODE: 'approved' }, stdio: ['inherit', 'inherit', 'inherit', 'ipc'], windowsHide: true,
       });
       const processChild = child;
-      closed = new Promise((done) => {
-        processChild.once('close', (code) => done(code ?? 1));
-        processChild.once('error', () => done(1));
-      });
+      closed = observeLocalChildExit(processChild);
       try {
         await awaitLocalReady(processChild);
       } catch (error) {
