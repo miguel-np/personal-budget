@@ -90,17 +90,28 @@ Tras validar el manifiesto y sus hashes, la restauración migra la copia tempora
 
 La API de Personal Budget debe permanecer detenida hasta que termine la restauración. No se sobrescribe el directorio de caché completo de @actual-app/api: solo se reemplazan los almacenes explícitos del estado legado y las particiones de APP_STATE_DIR, mientras que los datos del servidor Actual se restauran desde su propio volumen.
 
-### Restaurar solo un presupuesto (schema v3)
+### Recuperar solo el estado de Personal Budget, sin movimientos de Actual (v3 y v4)
 
-También admite el formato v4. Esta operación es independiente del servidor Actual; no restaura sus movimientos. Requiere que exista ya una partición endurecida cuyo marcador corresponda a la clave opaca elegida.
+Admite exclusivamente copias autenticadas en los formatos v3 y v4. Recupera las preferencias, la planificación, las decisiones, el patrimonio manual y los justificantes de un único presupuesto; no recupera los movimientos ni el volumen de Actual. Requiere que exista ya una partición endurecida cuyo marcador corresponda a la clave opaca elegida.
 
-Antes de detener la API, consulta `GET http://127.0.0.1:3000/api/v1/budgets` y anota la clave opaca del presupuesto deseado. Detén Personal Budget y ejecuta:
+Antes de detener la API, consulta `GET http://127.0.0.1:3000/api/v1/budgets` y anota la clave opaca del presupuesto deseado (64 caracteres hexadecimales en minúsculas). Detén Personal Budget. Comprueba el nombre del archivo, su comprobante `.sha256` y la clave de cifrado original. Sustituye los dos valores del ejemplo por los tuyos antes de ejecutar:
 
 ~~~bash
-npm run restore:actual -- .local/backups/personal-budget-YYYYMMDDTHHMMSSZ.tar.gz.enc --confirm-data-restore --budget-key <clave-opaca>
+ARCHIVO='.local/hardened/backups/personal-budget-FECHA-ID.tar.gz.enc'
+CLAVE_PRESUPUESTO='SUSTITUIR_POR_CLAVE_OPACA'
+npm run restore:actual -- "$ARCHIVO" --confirm-data-restore --budget-key "$CLAVE_PRESUPUESTO"
 ~~~
 
-Para una copia externa, puedes especificar el archivo y su clave original con `--key-file /ruta/privada/backup-key.bin`, solo al restaurar la partición seleccionada. No modifica la clave ni el archivo de origen. El comando verifica checksum, autenticación, manifiesto e inventario completo. Después aplica la misma migración de revisión a la bandeja seleccionada y reemplaza atómicamente solo `APP_STATE_DIR/budgets/<clave-opaca>`, conservando una copia previa de esa partición. No detiene ni reemplaza Actual, no modifica el estado legado ni cambia el marcador de propiedad, y deja intactas las particiones de los demás presupuestos. No admite restauración selectiva desde v1/v2 porque esos manifiestos no contienen identidad de presupuesto.
+Para recuperar únicamente esta partición desde una copia v3/v4 anterior o externa, conserva el archivo con su nombre original, el comprobante `.sha256` junto a él y la clave de cifrado original de esa copia. Sustituye las tres rutas o valores de este ejemplo:
+
+~~~bash
+ARCHIVO='/ruta/privada/personal-budget-FECHA-ID.tar.gz.enc'
+CLAVE_PRESUPUESTO='SUSTITUIR_POR_CLAVE_OPACA'
+CLAVE_CIFRADO='/ruta/privada/backup-key.bin'
+npm run restore:actual -- "$ARCHIVO" --confirm-data-restore --budget-key "$CLAVE_PRESUPUESTO" --key-file "$CLAVE_CIFRADO"
+~~~
+
+El archivo de origen y su clave no se modifican. El comando verifica checksum, autenticación, manifiesto e inventario completo. Después aplica la misma migración de revisión a la bandeja seleccionada y reemplaza atómicamente solo `APP_STATE_DIR/budgets/<clave-opaca>`, conservando una copia previa de esa partición. No detiene ni reemplaza Actual, no modifica el estado legado ni cambia el marcador de propiedad, y deja intactas las particiones de los demás presupuestos. No admite restauración selectiva desde v1/v2 porque esos manifiestos no contienen identidad de presupuesto.
 
 ### Compatibilidad de backups v1/v2
 

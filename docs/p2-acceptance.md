@@ -39,15 +39,17 @@ Para probarlo con un cliente de escritorio, configura el comando `node` apuntand
 
 ## 4. Aceptación de backup y restore
 
-Los tests unitarios cubren checksum, retención, rutas, tipos de archivo, formato versionado y whitelist del estado de aplicación. El backup genera un paquete cifrado autenticado AES-256-GCM con SHA-256 y manifiesto. El ensayo integral de CI restaura el volumen de Actual y los almacenes de Personal Budget usando datos sintéticos.
+Los tests unitarios cubren checksum, rutas, tipos de archivo, formato versionado y whitelist del estado de aplicación. El backup genera un paquete cifrado autenticado AES-256-GCM con SHA-256 y manifiesto. El ensayo integral de CI restaura el volumen de Actual y los almacenes de Personal Budget usando datos sintéticos.
 
-Para una aceptación manual adicional, prepara un checkout desechable y una instancia de Actual aislada, con volumen y puerto loopback propios y presupuesto sintético. Configura `COMPOSE_FILE`, `ACTUAL_SERVER_DATA_DIR`, `ACTUAL_DATA_DIR`, `BACKUP_DIR` y `BACKUP_ENCRYPTION_KEY_FILE` para rutas exclusivas de prueba. Detén la API local antes de crear/restaurar la copia. No ejecutes la prueba de roundtrip ni la restauración manual sobre tu único presupuesto personal.
+Para una aceptación manual adicional, utiliza un entorno desechable independiente, sin presupuestos personales ni contenedores existentes. El entorno debe tener su propio daemon Docker local en el contexto `default`. Prepara una instalación nueva siguiendo [Instalación](installation.md), sin modificar las rutas, la referencia o la plataforma aprobadas. Cierra la API antes de crear o restaurar la copia.
 
-1. Arranca la instancia aislada y anota el inventario de prueba.
-2. Ejecuta `npm run backup:actual` y confirma que se crea el archivo y su `.sha256` con permisos restringidos.
-3. Ejecuta `npm run restore:actual -- <ruta-de-la-copia>`.
-4. Comprueba la UI de Actual y compara cuentas, categorías, movimientos y saldos con el inventario.
-5. Registra resultado, versión de Actual, fecha y entorno de prueba. Conserva la copia previa hasta verificar todo el inventario.
+1. Inicia el servidor de Actual endurecido con `npm run actual:start` y crea el inventario sintético.
+2. Cierra Personal Budget y crea una copia según [Copias y restauración](backup-restore.md).
+3. Recupera la copia v4 únicamente sobre la misma imagen endurecida y plataforma aprobadas, mediante el procedimiento de restauración completa documentado.
+4. Comprueba cuentas, categorías, movimientos y saldos con el inventario sintético.
+5. Conserva el archivo cifrado, su clave y los directorios preservados hasta verificar el inventario.
+
+No se admiten transiciones de una versión anterior ni cambios de imagen durante la recuperación.
 
 El checksum demuestra integridad respecto al sidecar, no autenticidad ni cifrado. Cualquier copia fuera del dispositivo debe cifrarse con una clave almacenada por separado.
 
@@ -100,49 +102,31 @@ El viewport reducido automatizado de Playwright es una regresión útil, pero no
 
 ### 5.3. Ciclo de vida y configuración efectiva de Actual
 
-Ejecuta estos pasos únicamente en un checkout desechable, con un servidor Actual de prueba y un volumen creado para datos sintéticos. La guía de backup describe el aislamiento mediante `COMPOSE_FILE`, `ACTUAL_SERVER_DATA_DIR`, `ACTUAL_DATA_DIR`, `BACKUP_DIR` y `BACKUP_ENCRYPTION_KEY_FILE`. Comprueba primero que el contexto Docker y el puerto pertenecen al entorno de prueba, no a la instalación habitual.
+Prepara exclusivamente una instalación endurecida nueva en un entorno desechable independiente, con su propio daemon Docker local en el contexto `default` y un presupuesto sintético. Sigue [Instalación](installation.md). No utilices el contenedor o el puerto de tu presupuesto habitual y no sustituyas la configuración aprobada.
 
 ~~~bash
-docker compose config --quiet
-docker compose up -d --wait --wait-timeout 120 actual
-docker compose ps actual
-curl --silent --show-error --fail --max-time 3 http://127.0.0.1:5006/ -o /dev/null
-docker compose restart actual
+npm run actual:start
+npm run doctor
+npm run actual:stop
+npm run actual:start
+npm run doctor
 ~~~
 
-Tras el reinicio, espera a que el healthcheck vuelva a `healthy` y comprueba de nuevo la URL loopback. A continuación:
+Con la API cerrada, comprueba que la parada y el inicio mantienen íntegro el presupuesto sintético. Los comandos verifican la identidad exacta y la configuración antes de iniciar o detener el contenedor. No recrees el contenedor ni elimines el directorio de datos.
 
-~~~bash
-docker compose stop --timeout 30 actual
-docker compose ps --all actual
-docker compose start actual
-~~~
-
-Espera otra vez a que el healthcheck esté `healthy`, comprueba la URL y verifica en Actual que el presupuesto sintético permanece intacto. No uses `docker compose down -v` ni elimines el directorio de datos.
-
-Registra la referencia configurada, el ID inmutable de la imagen y los digests publicados por el registro, si están disponibles:
-
-~~~bash
-docker inspect personal-budget-actual --format 'configured_image={{.Config.Image}} image_id={{.Image}}'
-docker image inspect "$(docker inspect personal-budget-actual --format '{{.Image}}')" --format 'repo_digests={{json .RepoDigests}}'
-docker inspect personal-budget-actual --format 'status={{.State.Status}} health={{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}'
-docker inspect personal-budget-actual --format 'memory_bytes={{.HostConfig.Memory}} nano_cpus={{.HostConfig.NanoCpus}} pids_limit={{.HostConfig.PidsLimit}} cap_drop={{json .HostConfig.CapDrop}} cap_add={{json .HostConfig.CapAdd}} security_opt={{json .HostConfig.SecurityOpt}} port_bindings={{json .HostConfig.PortBindings}}'
-docker inspect personal-budget-actual --format 'image_user={{if .Config.User}}{{.Config.User}}{{else}}root (default image user){{end}} readonly_rootfs={{.HostConfig.ReadonlyRootfs}}'
-~~~
-
-La configuración oficial esperada es 1 GiB de memoria, 2 CPU, 512 procesos, `CapDrop=ALL`, `CapAdd=DAC_OVERRIDE`, `no-new-privileges` y publicación solo en `127.0.0.1:5006`. Compose conserva el usuario predeterminado de la imagen y no monta la raíz en solo lectura. Comprueba el digest si la referencia actual lo fija. La aceptación del [candidato en CI](hardened-actual.md) comprueba por separado el usuario sin privilegios y la raíz en solo lectura con un volumen desechable.
+Registra la referencia inmutable aprobada y la identidad de la plataforma, según [Actual endurecido](hardened-actual.md). La configuración esperada usa un usuario sin privilegios, raíz de solo lectura, todas las capacidades retiradas, `no-new-privileges`, 1 GiB de memoria, 2 CPU, 512 procesos y publicación solo en `127.0.0.1:5006`.
 
 ### 5.4. Logs, backup y actualización
 
 Inspecciona localmente los logs recientes:
 
 ~~~bash
-docker compose logs --no-color --tail=200 actual
+docker --context default logs --tail=200 personal-budget-actual
 ~~~
 
 Comprueba que no aparecen contraseñas, tokens, claves, Sync IDs, IDs de presupuesto, nombres de cuentas, descripciones de movimientos, importes ni otros datos financieros. No adjuntes ni pegues logs completos. Si necesitas aportar evidencia, conserva solo fragmentos redactados y confirma que la redacción no deja secretos recuperables.
 
-La CI ya ejecuta la aceptación sintética de backup/restore y actualización de Actual: restaura el volumen y el estado inventariado, reinicia el contenedor sin borrar el volumen, actualiza la versión probada, verifica el inventario y contempla recuperación explícita tras fallo. Para repetir ese ciclo manualmente, utiliza un Docker daemon/contexto independiente y un checkout desechable. El script de roundtrip puede destruir `.local/actual-server-data` y los almacenes inventariados; nunca lo ejecutes sobre el checkout o servidor que contenga tu presupuesto personal. Sigue además [Actualizaciones seguras](safe-updates.md) y [Backup y restauración](backup-restore.md); no improvises un downgrade ni una restauración sobre datos activos.
+La CI verifica el arranque, la copia cifrada, el reinicio y la recuperación completa sobre la misma imagen endurecida aprobada en AMD64 y ARM64. No inicia una versión anterior como origen, alternativa o destino. Para repetir una recuperación manual, sigue exclusivamente [Copias y restauración](backup-restore.md) y [Actualizaciones seguras](safe-updates.md) en el entorno desechable; nunca sobre el presupuesto personal. No se admiten actualizaciones ni downgrades de runtime no aprobados.
 
 ### 5.5. Registro de evidencias
 
@@ -158,7 +142,7 @@ La CI ya ejecuta la aceptación sintética de backup/restore y actualización de
 | Límites, capacidades y binding loopback | Pendiente |
 | Usuario efectivo / filesystem read-only | Pendiente |
 | Logs revisados y resultado de privacidad | Pendiente |
-| Backup, actualización e inventario sintético | Pendiente |
+| Backup, recuperación e inventario sintético | Pendiente |
 | Incidencias y referencias a evidencias redactadas | Pendiente |
 
 Aunque #196 figura cerrada, no des por completada la aceptación manual sin registrar los resultados observados. Los checks verdes de CI acreditan únicamente los escenarios sintéticos que ejecuta el workflow; no acreditan el lector de pantalla, el zoom real ni los logs de una instalación local. El registro de ejecución y la matriz vigente están en [la aceptación manual de #196](manual-acceptance-196.md).
@@ -169,7 +153,7 @@ Aunque #196 figura cerrada, no des por completada la aceptación manual sin regi
 - **#14:** suite de protocolo verde y cliente MCP de escritorio elegido validado. ✅ Histórico: suite de protocolo + interop con el SDK MCP v1 contra API real. La interoperabilidad automatizada usa el SDK cliente MCP v2 (negociación legacy 2024-11-05) y una API sintética; la [referencia de versiones](version-baseline.md) identifica la versión vigente. La comprobación con un cliente de escritorio concreto queda como verificación opcional adicional del usuario.
 - **#15:** chat contrastado contra resultados calculados; inyecciones de prompt probadas. La IA no puede escribir movimientos. Cualquier futuro flujo de escritura requiere propuesta revisable y confirmación explícita en código. ✅ Resumen, categorías y comparativa verificados end-to-end con datos sintéticos; inyección de escritura rechazada; cifras separadas de la narración en UI y API.
 - **#16:** CI/escaneo verdes y flujo integrado contrastado contra un presupuesto sintético; documentar límites de los escaneos. ✅ Flujo completo (import con previsualización y commit, dashboard, comparativas de periodos) contra el presupuesto sintético; CORS, loopback y logs saneados verificados; límites de escaneos documentados en SECURITY.md.
-- **#17:** backup y restore ejecutados en una instancia aislada; inventario antes/después idéntico. ✅ Ensayo registrado en docs/backup-restore.md: RESTORE_OK con inventario idéntico tras destruir datos y contenedor.
+- **#17:** backup y restore ejecutados en una instancia aislada; inventario antes/después idéntico. ✅ Ensayo histórico con inventario idéntico. La política vigente exige recuperar exclusivamente sobre la misma imagen endurecida aprobada; véase [Copias y restauración](backup-restore.md).
 - **#28:** paginación eficiente de movimientos con ventanas mensuales, límite de 100.000 presentados, selección acotada y desempate por ID. ✅ Benchmark reproducible en `services/api/tests/app.test.ts` con datasets repartido/mes denso/multi-cuenta, pico de heap muestreado durante la petición (PR #63, integrada), techos de regresión fijos (mediana < 3 s, heap < 128 MiB) y recorrido completo de páginas sin omisiones ni duplicados con fechas/importes idénticos, splits y filtros. Evaluación de ActualQL y efectos de cambios concurrentes registrados en docs/transactions-and-imports.md.
 - **#223:** cierre sujeto a las pruebas deterministas de comercio nuevo, gasto atípico, cargos pequeños repetidos, duplicados, reembolsos, transferencias y divisas; prueba API de revisión persistente/reversible y E2E de clasificación, historial, no escritura financiera y apertura de los movimientos exactos. La documentación debe mantener explícito que son señales de revisión, no fraude confirmado, y que no se analizan autorizaciones en tiempo real.
 

@@ -120,7 +120,7 @@ No se persisten conversaciones ni historial de navegación por defecto. Los logs
 
 ## Backup y datos locales
 
-El backup cifrado unificado usa schema v3: contiene el volumen de Actual, el estado legado aún no migrado y las particiones independientes de cada presupuesto local. Cada partición incluye los nueve almacenes JSON permitidos, los binarios documentales y un marcador de identidad opaco; el manifiesto registra tamaños y SHA-256. Los formatos v1/v2 siguen siendo compatibles como estado legado. La restauración selectiva de un presupuesto no reemplaza el volumen Actual ni modifica las otras particiones. La clave AES se conserva separada del archivo cifrado.
+El backup cifrado unificado usa el esquema v4: contiene el volumen de Actual, el estado global aún no particionado y las particiones independientes de cada presupuesto local. Cada partición incluye los diez almacenes JSON permitidos, los binarios documentales y un marcador de identidad opaco; el manifiesto registra la imagen endurecida aprobada, su plataforma, tamaños y SHA-256. La restauración completa exige esa misma identidad y plataforma. La recuperación selectiva de una partición existente admite copias v3 y v4 autenticadas sin sustituir el volumen de Actual ni afectar a otras particiones. Las copias v1/v2 se conservan, pero no se admiten para restauración. La clave AES se conserva separada del archivo cifrado.
 
 La exportación portable es diferente: es una instantánea legible seleccionable, no un backup restaurable. No contiene secretos ni claves.
 

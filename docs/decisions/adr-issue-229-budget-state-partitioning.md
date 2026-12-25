@@ -4,6 +4,8 @@
 - Fecha: 2026-12-09.
 - Alcance: una instancia local de Personal Budget, múltiples presupuestos locales de un único servidor Actual.
 
+> Actualización de compatibilidad (25 de diciembre de 2026): la decisión histórica sobre copias v1/v2 no describe la recuperación vigente. Se conservan las copias anteriores, pero no se admiten para restauración. La política de Actual endurecido y la recuperación selectiva v3/v4 se documentan en [Copias y restauración](../backup-restore.md).
+
 ## Contexto
 
 Los nueve almacenes JSON propios y los documentos se guardaban en el mismo directorio que el SDK de Actual. El directorio global no expresaba pertenencia a un presupuesto y el backup v2 tampoco. Cambiar solo el presupuesto activo podía mezclar preferencias, objetivos, patrimonio y documentos.

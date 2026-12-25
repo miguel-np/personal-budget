@@ -10,7 +10,7 @@
 
 ## Preferencias persistidas
 
-La API conserva las preferencias en currency-preferences.json bajo ACTUAL_DATA_DIR (por defecto .local/actual-api), con escritura atómica y permisos restrictivos en sistemas que los soportan. El archivo no contiene movimientos financieros.
+La API conserva las preferencias en `currency-preferences.json` en la partición del presupuesto activo, bajo `APP_STATE_DIR/budgets/<clave-opaca>/` (por defecto en `.local/hardened/app-state`), con escritura atómica y permisos restrictivos en sistemas que los soportan. El archivo no contiene movimientos financieros.
 
 - displayCurrency: divisa de consolidación y presentación; el valor inicial es EUR.
 - accountCurrencyOverrides: asignación explícita de una moneda a una cuenta cuando Actual no aporta metadatos suficientes. Una moneda que Actual sí proporciona tiene prioridad; la API rechaza un override que la contradiga.

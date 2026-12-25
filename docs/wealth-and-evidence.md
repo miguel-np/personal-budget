@@ -65,6 +65,6 @@ La exportación portable es una instantánea humana, no importable ni restaurabl
 
 ## Backup y compatibilidad
 
-El backup actual (esquema v3) incluye `wealth-data.json`, `documents-index.json` y los binarios validados de cada partición. El manifiesto registra nombre, tamaño y SHA-256 de cada documento. La restauración valida el manifiesto y los binarios antes de sustituir el estado, y conserva una copia para revertir el cambio.
+El backup actual (esquema v4) incluye `wealth-data.json`, `documents-index.json` y los binarios validados de cada partición. El manifiesto registra la identidad de la imagen endurecida aprobada, su plataforma y el tamaño y SHA-256 de los ficheros. La recuperación completa solo se admite para una copia v4 con la misma identidad y plataforma aprobadas.
 
-Las copias v1 y v2 se pueden restaurar como estado global heredado. Las v1 no incluyen patrimonio externo ni justificantes y conservan esos conjuntos si ya existen. Solo las v3 permiten restaurar una partición concreta. Consulta [Backup y restauración](backup-restore.md) para el procedimiento y sus límites.
+La recuperación selectiva del estado de un presupuesto admite copias v3 o v4 autenticadas, con la clave original y una partición de destino de identidad coincidente. No recupera los movimientos de Actual. Las copias anteriores deben conservarse; no se restauran ni migran mediante runtimes antiguos. Consulta [Copias y restauración](backup-restore.md) para el procedimiento y sus límites.
