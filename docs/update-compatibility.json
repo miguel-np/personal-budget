@@ -1,27 +1,12 @@
 {
-  "imageDigests": {
-    "26.10.0": "sha256:24645e971da6bb1a1f953d6859e307a0b29be1e8b4130a35b3220c209b5b860c",
-    "26.11.0": "sha256:06cf186569cf58d93e12659ff1a517b65b5b0ebee7050a3991d4bd8a1d398da6",
-    "26.12.0": "sha256:8d54b6672b0f006b24280899baa16feb84f68b4e79b14040aaaed4227ebe3316"
+  "schemaVersion": 2,
+  "approvedActualVersion": "26.12.0",
+  "runtimePolicy": "../infrastructure/actual/approved-runtime.json",
+  "testedTransitions": [],
+  "fullRestore": {
+    "requiredVariant": "hardened",
+    "requireExactImageId": true,
+    "requireExactPlatform": true
   },
-  "testedTransitions": [
-    {
-      "from": "26.9.0",
-      "to": "26.10.0",
-      "status": "verified",
-      "evidence": "The actual-update-acceptance CI job upgrades an isolated synthetic Actual Budget instance and checks its account and transaction inventory."
-    },
-    {
-      "from": "26.10.0",
-      "to": "26.11.0",
-      "status": "verified",
-      "evidence": "Verified in PR #139: CI run 712 on 2026-11-22 completed the isolated 26.10.0 \u2192 26.11.0 upgrade, financial inventory and linked-transaction acceptance, category batch acceptance, explicit backup restoration, injected post-start failure and second explicit recovery; all steps passed."
-    },
-    {
-      "from": "26.11.0",
-      "to": "26.12.0",
-      "status": "verified",
-      "evidence": "Verified in PR #213: CI run 48064526490 on 2026-12-08 completed the isolated 26.11.0 \u2192 26.12.0 upgrade, synthetic financial inventory and linked-transaction acceptance, category batch acceptance, import idempotency, explicit synthetic recovery and injected post-start failure; all checks passed."
-    }
-  ]
+  "notes": "Historical official-image transitions are not approved for installation, migration, update or recovery."
 }

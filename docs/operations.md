@@ -28,7 +28,7 @@ Desde WSL, en la raíz del repositorio:
 
 ```bash
 nvm use
-docker compose up -d actual
+npm run actual:start
 npm run doctor
 npm run start:local
 ```
@@ -66,11 +66,13 @@ npm run dev
 
 La web de Vite está en http://127.0.0.1:5173 y la API en http://127.0.0.1:3000. El supervisor inicia `dev:api` y `dev:web` en paralelo, muestra sus registros en la misma terminal y detiene el otro servicio si uno termina. Pulsa `Ctrl+C` para cerrar ambos.
 
-Actual Budget no se inicia automáticamente. Cuando necesites probar la integración con un presupuesto de prueba, inicia el contenedor por separado:
+Actual Budget no se inicia automáticamente. La API de desarrollo requiere una instancia endurecida aprobada en ejecución y mantiene una operación exclusiva durante las recargas. Usa un presupuesto de desarrollo independiente e inicia el contenedor por separado:
 
 ```bash
-docker compose up -d actual
+npm run actual:start
 ```
+
+No utilices los comandos de desarrollo ni ejecutes componentes directamente mientras realizas una copia o restauración. El arranque diario aprobado comprueba la imagen, los datos y la operación exclusiva antes de iniciar la API.
 
 También puedes iniciar cada parte por separado con `npm run dev:api` y `npm run dev:web`, cada una en su propia terminal. No ejecutes estas variantes junto con `npm run dev` ni con el runtime diario `npm run start:local`: comparten los puertos de la API.
 
@@ -86,19 +88,19 @@ También puedes iniciar cada parte por separado con `npm run dev:api` y `npm run
 
 Detén Personal Budget con Ctrl+C antes de backup o restauración. No mates procesos hijos de forma aislada y no borres los directorios persistentes para solucionar errores.
 
-Actual puede seguir funcionando después de detener Personal Budget. Para detener solo el contenedor de Actual:
+Actual puede seguir funcionando después de detener Personal Budget. Cierra la API antes de detener exclusivamente el contenedor endurecido aprobado:
 
 ```bash
-docker compose stop actual
+npm run actual:stop
 ```
 
 Para volver a iniciarlo:
 
 ```bash
-docker compose start actual
+npm run actual:start
 ```
 
-No utilices `docker compose down -v` como solución rutinaria: puede eliminar volúmenes administrados por Docker. El directorio persistente del proyecto está en `.local/actual-server-data`.
+No utilices `docker compose down -v` como solución rutinaria: puede eliminar volúmenes administrados por Docker. El directorio persistente del proyecto está en `.local/hardened/actual-server-data`.
 
 ## Backup y restauración
 
@@ -106,10 +108,10 @@ El backup unificado requiere que la API esté parada y cubre el volumen de Actua
 
 ## Actualizaciones
 
-Actual Budget se actualiza mediante [Actualizaciones seguras](safe-updates.md). No cambies el tag de Compose ni descargues una imagen nueva manualmente para saltarte el backup, el preflight o las comprobaciones de recuperación.
+No hay una transición de versión de Actual aprobada actualmente. Consulta [Actualizaciones seguras](safe-updates.md). No cambies el tag de Compose ni descargues una imagen nueva manualmente para saltarte el backup, el preflight o las comprobaciones de recuperación.
 
 Actualiza un componente cada vez. Comprueba la compatibilidad de la versión del servidor y `@actual-app/api`, revisa el backup y confirma la recuperación en un entorno aislado antes de depender del nuevo runtime.
 
 ## Límites de aceptación
 
-La aceptación manual de Windows + WSL2 se registró para el entorno de referencia el 1 de noviembre de 2026. Cada instalación nueva debe seguir su propio diagnóstico y comprobar su presupuesto de prueba antes de utilizar datos importantes.
+La aceptación manual de Windows + WSL2 se registró para el entorno de referencia el 1 de noviembre de 2026. Cada instalación nueva debe comprobar su conexión y revisar que los datos se muestran correctamente antes de depender de ella.

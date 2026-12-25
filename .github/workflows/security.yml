@@ -80,8 +80,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      ACTUAL_IMAGE: personal-budget-actual:26.12.0-hardened
-      ACTUAL_CANDIDATE_ARCHITECTURE: amd64
       NODE_ENV: test
     steps:
       - name: Checkout
@@ -93,13 +91,15 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: infrastructure/actual/package-lock.json
+          cache-dependency-path: package-lock.json
       - name: Pin npm CLI
         run: |
           npm install --global npm@12.2.3
           test "$(npm --version)" = "12.2.3"
-      - name: Scan the complete hardened Actual image and require zero reported vulnerabilities
-        run: bash scripts/build-scan-hardened-actual.sh
+      - name: Install exact repository dependencies
+        run: npm ci --include=dev
+      - name: Pull and scan the exact published hardened Actual image; require zero reported vulnerabilities
+        run: bash scripts/scan-approved-actual.sh
       - name: Upload vulnerability reports and exact image identity
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -109,6 +109,7 @@ jobs:
             actual-hardened-trivy.json
             actual-hardened-trivy-db.json
             actual-hardened-identity.json
+            actual-approved-policy-identity.json
           retention-days: 7
 
   # Preserve the required check in the classic branch protection configuration.

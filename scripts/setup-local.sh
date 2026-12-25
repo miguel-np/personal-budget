@@ -13,19 +13,29 @@ esac
   fail 'Abre esta guía desde una copia completa del repositorio.'
 node_target=$(<.nvmrc)
 
+[[ ! -L .env && ( ! -e .env || -f .env ) ]] ||
+  fail 'Conserva .env: no es un archivo normal.'
+[[ ! -L .local && ( ! -e .local || -d .local ) ]] ||
+  fail 'Conserva .local: no es una carpeta normal.'
+if [[ -f .env && ! -f .local/hardened/.prepared-runtime.json ]]; then
+  fail 'Se ha encontrado una instalación anterior. Conserva .env, .local y tus copias; no se realizará una migración automática.'
+fi
+if env | grep -Eq '^(DOCKER_|COMPOSE_)'; then
+  fail 'Elimina las variables de entorno Docker/Compose personalizadas antes de continuar.'
+fi
+
 step '[1/4] Comprobar Docker en Ubuntu'
 command -v docker >/dev/null || fail 'Inicia Docker Desktop y activa la integración con tu distribución WSL2.'
-timeout 15s docker compose version >/dev/null 2>&1 ||
+timeout 15s docker --context default compose version >/dev/null 2>&1 ||
   fail 'Docker Compose no está disponible. Habilita la integración WSL2 de Docker Desktop o instala el complemento Compose de Docker Engine.'
-if [[ -n "${DOCKER_CONTEXT:-}" || -z "${DOCKER_HOST:-}" ]]; then
-  docker_endpoint=$(timeout 15s docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null) ||
-    fail 'No se pudo comprobar el contexto de Docker. Selecciona tu contexto local.'
-else
-  docker_endpoint=$DOCKER_HOST
-fi
-[[ "$docker_endpoint" == unix:///* ]] ||
-  fail 'Docker apunta a un destino no local. Usa el motor local de Ubuntu antes de continuar.'
-timeout 15s docker info >/dev/null 2>&1 ||
+docker_context=$(timeout 15s docker context show 2>/dev/null) ||
+  fail 'No se pudo comprobar el contexto de Docker.'
+[[ "$docker_context" == default ]] || fail 'Selecciona el contexto local default de Docker.'
+docker_endpoint=$(timeout 15s docker context inspect default --format '{{.Endpoints.docker.Host}}' 2>/dev/null) ||
+  fail 'No se pudo comprobar el contexto de Docker.'
+[[ "$docker_endpoint" == unix:///var/run/docker.sock ]] ||
+  fail 'Docker no apunta al motor local aprobado de Ubuntu.'
+timeout 15s docker --context default info >/dev/null 2>&1 ||
   fail 'Docker no responde. Abre Docker Desktop, espera a que arranque y vuelve a ejecutar este comando.'
 printf 'Docker local está disponible.\n'
 
@@ -60,15 +70,8 @@ step '[3/4] Instalar las dependencias del proyecto'
 npm ci || fail 'No se completó npm ci. Revisa el error anterior y repite el comando; no borres .env ni .local.'
 printf 'Dependencias instaladas.\n'
 
-step '[4/4] Preparar la configuración local'
-if [[ -L .env || ( -e .env && ! -f .env ) ]]; then
-  fail '.env no es un archivo normal. Consérvalo y revisa su ubicación antes de continuar.'
-elif [[ -f .env ]]; then
-  printf 'Se ha conservado tu archivo .env.\n'
-else
-  (umask 077; set -o noclobber; cat .env.example > .env) ||
-    fail 'No se pudo crear .env sin sobrescribirlo. Comprueba los permisos y conserva cualquier archivo existente.'
-  printf 'Se ha creado .env sin mostrar ningún dato privado.\n'
-fi
+step '[4/4] Preparar Actual Budget endurecido'
+node --import tsx scripts/setup-hardened-actual.ts ||
+  fail 'No se ha podido verificar y preparar Actual Budget. Conserva .env, .local y tus copias.'
 printf '\nPreparación completada. No se han iniciado servicios ni cambiado presupuestos.\n'
 printf 'Si usas nvm, ejecuta nvm use en tu terminal. Sigue con «Conectar Actual Budget» en docs/installation.md.\n'

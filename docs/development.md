@@ -63,13 +63,13 @@ Este comando compila primero `app-config` e inicia `dev:api` y `dev:web` en para
 
 Abre http://127.0.0.1:5173. La API utiliza http://127.0.0.1:3000.
 
-Si necesitas datos de Actual Budget, inicia el contenedor en otra terminal antes o durante el desarrollo:
+Para desarrollar con Actual Budget, prepara una instalación aprobada con un presupuesto de desarrollo independiente e inicia el contenedor en otra terminal:
 
 ```bash
-docker compose up -d actual
+npm run actual:start
 ```
 
-Actual no se inicia automáticamente con `npm run dev`, porque es un servicio persistente y puede contener datos financieros. Si API o Vite terminan inesperadamente, el supervisor detiene el otro servicio. Pulsa `Ctrl+C` para cerrar ambos. El comando conserva el comportamiento en Windows, WSL2 y Linux.
+Actual no se inicia automáticamente con `npm run dev`. La API de desarrollo valida la configuración y el contenedor endurecido aprobado antes de conectarse, y mantiene una operación exclusiva durante la sesión, incluidas las recargas. Cierra la API de desarrollo antes de una copia o recuperación. Si API o Vite terminan inesperadamente, el supervisor detiene el otro servicio. Pulsa `Ctrl+C` para cerrar ambos. El comando conserva el comportamiento en Windows, WSL2 y Linux.
 
 También puedes iniciar cada parte por separado con `npm run dev:api` y `npm run dev:web`. Para el uso cotidiano sin recarga en caliente, utiliza `npm run start:local`, que compila y sirve el runtime local de producción en el puerto 4173.
 
@@ -100,7 +100,7 @@ También puedes iniciar cada parte por separado con `npm run dev:api` y `npm run
 | `npm run benchmark:api` | Ejecuta benchmark sintético de API; no usar datos reales. |
 | `npm run mcp:serve` | Inicia el servidor MCP por stdio; requiere API local. |
 
-Backup, restauración y actualización de Actual tienen efectos sobre datos persistentes. No los ejecutes como comandos de desarrollo sin leer sus guías específicas.
+No ejecutes componentes directamente durante una operación de copia o recuperación. Backup, restauración y actualización de Actual tienen efectos sobre datos persistentes. No los ejecutes como comandos de desarrollo sin leer sus guías específicas.
 
 ## 6. Validación antes de proponer cambios
 

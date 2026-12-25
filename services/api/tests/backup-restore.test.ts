@@ -90,6 +90,15 @@ describe('Actual and Personal Budget backup safety helpers', () => {
       },
     };
     expect(() => validateBackupManifest(v3)).not.toThrow();
+    const runtime = {
+      variant: 'hardened', version: '26.12.0', imageId: 'sha256:' + 'd'.repeat(64), platform: 'linux/amd64',
+    };
+    const v4 = { ...v3, schemaVersion: 4, actualServerData: { ...v3.actualServerData, runtime } };
+    expect(() => validateBackupManifest(v4)).not.toThrow();
+    expect(() => validateBackupManifest({ ...v4, actualServerData: v3.actualServerData })).toThrow(/provenance/i);
+    expect(() => validateBackupManifest({ ...v4, schemaVersion: 3 })).toThrow(/provenance/i);
+    expect(() => validateBackupManifest({ ...v4, actualServerData: { ...v4.actualServerData, runtime: { ...runtime, version: '26.11.0' } } }))
+      .toThrow(/runtime identity/i);
 
     const duplicate = structuredClone(v3);
     duplicate.personalBudgetState.budgets[1]!.key = keyA;
@@ -106,7 +115,7 @@ describe('Actual and Personal Budget backup safety helpers', () => {
   });
 
   it('rejects unsupported versions, unexpected fields, duplicate files and invalid checksums', () => {
-    expect(() => validateBackupManifest({ ...validManifest(), schemaVersion: 4 })).toThrow(/version/i);
+    expect(() => validateBackupManifest({ ...validManifest(), schemaVersion: 5 })).toThrow(/version/i);
     expect(() => validateBackupManifest({ ...validManifest(), unexpected: true })).toThrow(/fields/i);
     const duplicate = validManifest();
     duplicate.personalBudgetState.files.push({ ...duplicate.personalBudgetState.files[0]! });

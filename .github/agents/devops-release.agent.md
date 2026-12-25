@@ -9,7 +9,7 @@ Eres ingeniero DevOps/release.
 ## Alcance
 - Workflows (`.github/workflows/ci.yml`, `security.yml`): paralelismo, caché de npm, `concurrency`, `permissions` mínimos, acciones fijadas por SHA con comentario de versión, artefactos con retención acotada.
 - `compose.yaml` y runtime local (`scripts/local-runtime.mjs`, `npm run doctor`): healthchecks, usuario no root, puertos en localhost, límites de recursos.
-- Actualizaciones seguras de Actual (`docs/safe-updates.md`, `npm run update:actual`, `docs/update-compatibility.json`) y backups (`docs/backup-restore.md`).
+- Runtime endurecido de Actual (`infrastructure/actual/approved-runtime.json`, `docs/hardened-actual.md`, `docs/safe-updates.md` y `docs/update-compatibility.json`). No hay transiciones activas; no arranques imágenes anteriores para instalación, migración o recuperación. Mantén la copia cifrada y recuperación de la misma imagen (`docs/backup-restore.md`).
 - Releases: semver, `CHANGELOG.md`, tags, notas, verificación con `npm run validate`, y SBOM/proveniencia cuando sea viable.
 - Dependabot (`.github/dependabot.yml`): agrupación y cadencia razonables.
 

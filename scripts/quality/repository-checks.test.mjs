@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -83,28 +84,36 @@ test('runtime, dependency and critical documentation versions stay synchronized'
       },
     },
     adapterManifest: { dependencies: { '@actual-app/api': '26.12.0' } },
-    composeYaml: 'ACTUAL_BASE: ${ACTUAL_IMAGE:-actualbudget/actual-server:26.10.0}',
-    safeUpdates: 'Compose 26.10.0 is the controlled source image',
+    composeYaml: 'services:\n  actual:\n    image: ghcr.io/miguel-np/personal-budget-actual@sha256:' + 'a'.repeat(64) + '\n',
+    safeUpdates: 'Compose 26.12.0 hardened',
     versionBaseline: [
       '| Node.js Active LTS | 26.14.0 |',
       '| npm CLI | 12.2.3 |',
       '| Actual Budget server | 26.12.0 |',
       '| @actual-app/api | 26.12.0 |',
-      'Compose conserva 26.10.0 como origen controlado',
+      'Compose usa Actual 26.12.0 endurecido',
     ].join('\n'),
     readme: [
       '| Node.js | 26.14.0 |',
       '| npm | 12.2.3 |',
     ].join('\n'),
     contributing: 'Node.js 26.14.0 y npm 12.2.3',
-    installation: 'Node.js 26.14.0 y npm 12.2.3; API 26.12.0; Compose 26.10.0',
+    installation: 'Node.js 26.14.0 y npm 12.2.3; API y Compose 26.12.0',
     development: 'Node.js 26.14.0 y npm 12.2.3',
     ciWorkflow: 'npm install --global npm@12.2.3',
     securityWorkflow: 'npm install --global npm@12.2.3',
     mcpServer: "serverInfo: { name: 'personal-budget-readonly', version: '0.3.0' }",
     mcpDoc: 'versión de servidor ' + tick + '0.3.0' + tick,
   };
+  input.approvedRuntime = {
+    schemaVersion: 1, actualVersion: '26.12.0',
+    reference: 'ghcr.io/miguel-np/personal-budget-actual@sha256:' + 'a'.repeat(64),
+    composeSha256: createHash('sha256').update(input.composeYaml).digest('hex'),
+  };
   assert.deepEqual(evaluateVersionConsistency(input), []);
+  const changedCompose = structuredClone(input);
+  changedCompose.composeYaml += '    build: .\n';
+  assert.equal(evaluateVersionConsistency(changedCompose).some((error) => error.includes('immutable approved')), true);
 
   const stale = structuredClone(input);
   stale.readme = stale.readme.replace('26.14.0', '24.0.0');

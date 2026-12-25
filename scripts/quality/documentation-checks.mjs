@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 function stripCodeExamples(markdown) {
   const backtickFence = String.fromCharCode(96).repeat(3);
   return markdown
@@ -168,16 +170,22 @@ function evaluateGuidePinning(input, pinned) {
 
 function evaluateComposePinning(input) {
   const errors = [];
-  const composeVersion = input.composeYaml.match(/ACTUAL_BASE:\s*\$\{ACTUAL_IMAGE:-actualbudget\/actual-server:([0-9]+\.[0-9]+\.[0-9]+)/u)?.[1];
-  if (!composeVersion) errors.push('compose.yaml must expose the explicit Actual fallback image version.');
+  const policy = input.approvedRuntime ?? {};
+  const reference = input.composeYaml.match(/^\s{4}image:\s*(ghcr\.io\/miguel-np\/personal-budget-actual@sha256:[0-9a-f]{64})\s*$/mu)?.[1];
+  const composeHash = createHash('sha256').update(input.composeYaml).digest('hex');
+  if (!reference || policy.reference !== reference || policy.composeSha256 !== composeHash ||
+      policy.schemaVersion !== 1 || policy.actualVersion !== input.rootManifest.dependencies?.['@actual-app/api'] ||
+      /^\s*(?:build:|ACTUAL_BASE:)/mu.test(input.composeYaml) || input.composeYaml.includes('ACTUAL_IMAGE')) {
+    errors.push('compose.yaml must match the immutable approved hardened Actual runtime policy and SDK version.');
+  }
   const documents = [
     ['docs/version-baseline.md', input.versionBaseline],
     ['docs/installation.md', input.installation],
     ['docs/safe-updates.md', input.safeUpdates],
   ];
   for (const [file, content] of documents) {
-    if (!composeVersion || !content.includes(composeVersion)) {
-      errors.push(file + ' does not document the intentional Compose Actual source version.');
+    if (!policy.actualVersion || !content.includes(policy.actualVersion)) {
+      errors.push(file + ' does not document the approved hardened Actual version.');
     }
   }
   return errors;

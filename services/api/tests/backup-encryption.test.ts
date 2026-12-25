@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -57,6 +57,18 @@ describe('authenticated backup encryption', () => {
     await expect(decryptBackupFile(encrypted, join(dir, 'altered.out'), key)).rejects.toThrow(/authentication failed/i);
     await writeFile(encrypted, contents.subarray(0, 20));
     await expect(decryptBackupFile(encrypted, join(dir, 'truncated.out'), key)).rejects.toThrow(/truncated/i);
+  });
+
+  it('reads an existing restore key without changing its bytes or file mode', async () => {
+    const dir = await fixture();
+    const keyPath = join(dir, 'existing.key');
+    const key = randomBytes(32);
+    await writeFile(keyPath, key, { mode: 0o600 });
+    if (process.platform !== 'win32') await chmod(keyPath, 0o640);
+    const before = (await stat(keyPath)).mode;
+    expect(await readBackupKey(keyPath, { preserveMode: true })).toEqual(key);
+    expect((await stat(keyPath)).mode).toBe(before);
+    expect(await readFile(keyPath)).toEqual(key);
   });
 
   it('does not silently generate a new key during restore', async () => {

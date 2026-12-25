@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { basename, dirname, isAbsolute, join, relative, sep } from 'node:path';
@@ -6,6 +7,7 @@ import {
   assertApprovedRuntime, assertRuntimeContainer, assertSyntheticBackupPathShape,
   assertSyntheticBackupPaths, assertSyntheticRuntimeEnvironment,
 } from './hardened-candidate-actual-runtime-preflight.js';
+import { assertApprovedRuntime as assertPublishedRuntime, assertRuntimeContainer as assertPublishedContainer, readApprovedLocalConfig } from './actual-runtime-preflight.js';
 import { assertHardenedDataDirectory } from './hardened-candidate-actual-runtime-provenance.js';
 
 export function assertAcceptancePathShape(env: NodeJS.ProcessEnv, root: string): string {
@@ -67,7 +69,57 @@ export async function assertAcceptanceDirectory(env: NodeJS.ProcessEnv, root: st
   return directory;
 }
 
-export async function assertHardenedAcceptanceFixture(root: string): Promise<{ directory: string; sdkUrl: string }> {
+interface AcceptanceFixturePaths {
+  readonly legacyData: string;
+  readonly appState: string;
+  readonly backupDirectory: string;
+  readonly keyFile: string;
+}
+
+interface AcceptanceFixture {
+  readonly directory: string;
+  readonly sdkUrl: string;
+  readonly dataDirectory: string;
+  readonly paths: AcceptanceFixturePaths;
+  readonly mode: 'candidate' | 'published';
+}
+
+export async function assertPublishedAcceptanceRoot(root: string): Promise<void> {
+  const env = process.env;
+  const temp = env.RUNNER_TEMP;
+  if (env.CI !== 'true' || env.GITHUB_ACTIONS !== 'true' || env.NODE_ENV !== 'test' ||
+      env.PB_PUBLISHED_ACCEPTANCE !== '1' || !temp || !isAbsolute(temp) ||
+      dirname(root) !== temp || !/^pb-approved\.[A-Za-z0-9]+$/u.test(basename(root)) ||
+      env.ACTUAL_SERVER_PASSWORD !== 'ci-only-password-for-synthetic-acceptance' ||
+      !/^[0-9a-f]{40}$/u.test(env.GITHUB_SHA ?? '') ||
+      env.ACTUAL_API_PACKAGE_DIR !== undefined || env.ACTUAL_ACCEPTANCE_DIR !== undefined) {
+    throw new Error('Published acceptance requires the disposable owned runner worktree.');
+  }
+  await assertOwnedRealPath(temp, true);
+  await assertOwnedRealPath(root, true);
+  if ((await lstat(root)).mode & 0o077) throw new Error('Published acceptance requires a private worktree.');
+  if (execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim() !== env.GITHUB_SHA) {
+    throw new Error('Published acceptance worktree source differs from the workflow commit.');
+  }
+}
+
+async function assertPublishedAcceptanceFixture(root: string): Promise<AcceptanceFixture> {
+  await assertPublishedAcceptanceRoot(root);
+  const local = await readApprovedLocalConfig(root);
+  const directory = join(root, '.acceptance');
+  await assertOwnedRealPath(directory, true);
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    if (!entry.isDirectory() && !entry.isFile()) throw new Error('Unexpected published acceptance fixture entry.');
+    await assertOwnedRealPath(join(directory, entry.name), entry.isDirectory());
+  }
+  const runtime = await assertPublishedRuntime(root, local.dataDirectory);
+  await assertPublishedContainer(root, runtime, local.dataDirectory, 'running');
+  await assertHardenedDataDirectory(local.dataDirectory, false);
+  return { directory, sdkUrl: await resolveWorkspaceSdk(root), dataDirectory: local.dataDirectory, paths: local, mode: 'published' };
+}
+
+export async function assertHardenedAcceptanceFixture(root: string): Promise<AcceptanceFixture> {
+  if (process.env.PB_PUBLISHED_ACCEPTANCE === '1') return assertPublishedAcceptanceFixture(root);
   const env = process.env;
   const data = env.ACTUAL_SERVER_DATA_DIR ?? '';
   assertSyntheticRuntimeEnvironment(env, root, data);
@@ -83,5 +135,5 @@ export async function assertHardenedAcceptanceFixture(root: string): Promise<{ d
   const runtime = await assertApprovedRuntime(root, data);
   await assertRuntimeContainer(root, runtime, data, 'running');
   await assertHardenedDataDirectory(data, false);
-  return { directory, sdkUrl: await resolveWorkspaceSdk(root) };
+  return { directory, sdkUrl: await resolveWorkspaceSdk(root), dataDirectory: data, paths, mode: 'candidate' };
 }

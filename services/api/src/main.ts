@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ActualBudgetAdapter, createActualApiContract } from '@personal-budget/actual-adapter';
@@ -7,15 +6,10 @@ import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 import { nodeRuntimeFailure } from './node-runtime.js';
 import { safeStartupFailure } from './startup-diagnostics.js';
+import { resolveRuntimeLaunchEnvironment } from './runtime-launch.js';
 
 const moduleDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = resolve(moduleDirectory, '../../..');
-
-function loadLocalEnvironment(): void {
-  const candidates = [resolve(process.cwd(), '.env'), resolve(repositoryRoot, '.env')];
-  const environmentFile = candidates.find((candidate) => existsSync(candidate));
-  if (environmentFile) process.loadEnvFile(environmentFile);
-}
 
 async function main(): Promise<void> {
   const blocked = nodeRuntimeFailure(process.versions.node);
@@ -24,8 +18,7 @@ async function main(): Promise<void> {
     process.exitCode = 1;
     return;
   }
-  loadLocalEnvironment();
-  const parsedConfig = loadConfig();
+  const parsedConfig = loadConfig(await resolveRuntimeLaunchEnvironment(process.env, repositoryRoot));
   const configPaths = {
     ...parsedConfig,
     actualDataDir: isAbsolute(parsedConfig.appStateDir ?? parsedConfig.actualDataDir) ? (parsedConfig.appStateDir ?? parsedConfig.actualDataDir) : resolve(repositoryRoot, parsedConfig.appStateDir ?? parsedConfig.actualDataDir),

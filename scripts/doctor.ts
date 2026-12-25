@@ -1,15 +1,11 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadConfig } from '../services/api/src/config.js';
 import { nodeRuntimeFailure } from '../services/api/src/node-runtime.js';
-import { diagnoseFrontend, parseDotEnv, safeConfigFailure, supportsNpmVersion } from './runtime-checks.js';
+import { diagnoseFrontend, supportsNpmVersion } from './runtime-checks.js';
+import { assertApprovedRuntime, inspectApprovedContainer, readApprovedLocalConfig } from './actual-runtime-preflight.js';
 type Severity = 'OK' | 'AVISO' | 'ERROR';
 interface Check { name: string; severity: Severity; detail: string; }
 const root = process.cwd();
-const envFile = resolve(root, '.env');
-const fileValues = existsSync(envFile) ? parseDotEnv(readFileSync(envFile, 'utf8')) : {};
-const effective: NodeJS.ProcessEnv = { ...fileValues, ...process.env };
 const checks: Check[] = [];
 const add = (name: string, severity: Severity, detail: string) => checks.push({ name, severity, detail });
 const nodeProblem = nodeRuntimeFailure(process.versions.node);
@@ -17,25 +13,42 @@ add('Node.js', nodeProblem ? 'ERROR' : 'OK', nodeProblem ?? 'versión compatible
 const npmResult = spawnSync('npm', ['--version'], { encoding: 'utf8', timeout: 5_000, windowsHide: true });
 const npmVersion = npmResult.status === 0 ? npmResult.stdout.trim() : '';
 add('npm', npmVersion && supportsNpmVersion(npmVersion) ? 'OK' : 'ERROR', npmVersion && supportsNpmVersion(npmVersion) ? 'versión compatible' : 'se requiere npm 12.2.3 o superior de la serie 12.x');
-add('.env', existsSync(envFile) ? 'OK' : 'AVISO', existsSync(envFile) ? 'archivo presente; los valores no se muestran' : 'falta .env; copia .env.example y configura el presupuesto local');
-let config: ReturnType<typeof loadConfig> | undefined;
-try {
-  config = loadConfig(effective);
-  add('Configuración', 'OK', 'las variables reconocidas pasan la validación; no se imprimen valores');
-} catch (error) { add('Configuración', 'ERROR', safeConfigFailure(error)); }
-if (!effective.ACTUAL_BUDGET_ID?.trim()) add('Presupuesto', 'AVISO', 'ACTUAL_BUDGET_ID no está configurado; el valor nunca se muestra');
-const docker = spawnSync('docker', ['compose', 'ps', '--services', '--status', 'running'], { cwd: root, encoding: 'utf8', timeout: 5_000, windowsHide: true });
-if (docker.error || docker.status !== 0) add('Docker Compose', 'AVISO', 'no se pudo consultar Docker; inicia Docker Desktop y activa la integración WSL2');
-else if (docker.stdout.split(/\r?\n/).includes('actual')) add('Docker Compose', 'OK', 'Actual figura como iniciado en Docker Compose');
-else add('Docker Compose', 'AVISO', 'Actual no figura iniciado; ejecuta docker compose up -d actual');
+async function diagnoseApprovedConfig() {
+  try {
+    const local = await readApprovedLocalConfig(root);
+    add('.env', 'OK', 'configuración privada aprobada; no se muestran valores');
+    const config = loadConfig({ ...local.values, ...process.env });
+    add('Configuración', 'OK', 'las variables reconocidas pasan la validación');
+    if (!local.values.ACTUAL_BUDGET_ID?.trim()) add('Presupuesto', 'AVISO', 'elige el presupuesto en la aplicación; no se muestran identificadores');
+    return { local, config };
+  } catch {
+    add('Configuración', 'ERROR', 'no se pudo verificar la configuración aprobada. Conserva .env y .local; ejecuta la guía de instalación.');
+    return undefined;
+  }
+}
+async function diagnoseApprovedActual(dataDirectory: string): Promise<boolean> {
+  try {
+    const runtime = await assertApprovedRuntime(root, dataDirectory);
+    const status = await inspectApprovedContainer(root, runtime, dataDirectory);
+    add('Actual endurecido', status === 'running' ? 'OK' : 'AVISO', status === 'running'
+      ? 'contenedor aprobado en ejecución' : 'imagen aprobada disponible; ejecuta npm run actual:start');
+    return status === 'running';
+  } catch {
+    add('Actual endurecido', 'ERROR', 'no se pudo verificar la imagen, el contenedor o el motor local; no inicies una imagen alternativa.');
+    return false;
+  }
+}
 async function probe(url: string, timeoutMs = 1_500): Promise<number | null> {
   try { return (await fetch(url, { signal: AbortSignal.timeout(timeoutMs) })).status; } catch { return null; }
 }
 const main = async () => {
-  if (config) {
+  const approved = await diagnoseApprovedConfig();
+  if (approved) {
+    const { local, config } = approved;
+    const actualRunning = await diagnoseApprovedActual(local.dataDirectory);
     if (config.port !== 3000) add('APP_PORT', 'ERROR', 'el modo diario requiere el puerto 3000 para coincidir con el proxy local del frontend');
-    const actualStatus = await probe(config.actualServerURL);
-    add('Servidor Actual', actualStatus !== null && actualStatus < 500 ? 'OK' : 'AVISO', actualStatus !== null && actualStatus < 500 ? 'responde en su dirección local' : 'no responde; revisa Docker, puerto local y docker compose logs actual');
+    const actualStatus = actualRunning ? await probe('http://127.0.0.1:5006') : null;
+    add('Servidor Actual', actualStatus !== null && actualStatus < 500 ? 'OK' : 'AVISO', actualStatus !== null && actualStatus < 500 ? 'responde en su dirección local' : 'no responde; revisa el estado de Actual endurecido y el puerto local');
     const apiStatus = await probe('http://127.0.0.1:' + config.port + '/health');
     add('API local', apiStatus === 200 ? 'OK' : 'AVISO', apiStatus === 200 ? 'health responde' : 'API apagada; npm run start:local la inicia junto con el frontend');
     const webResponse = await fetch('http://127.0.0.1:4173/', { redirect: 'error', signal: AbortSignal.timeout(1_500) }).catch(() => null);

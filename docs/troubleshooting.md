@@ -35,13 +35,13 @@ No mates procesos desconocidos. Si hay una instancia de Personal Budget en ejecu
 ## 3. Actual Budget no abre
 
 ```bash
-docker compose ps
-docker compose logs --tail=100 actual
+docker --context default compose --file compose.yaml --project-name personal-budget-hardened ps
+docker --context default compose --file compose.yaml --project-name personal-budget-hardened logs --tail=100 actual
 ```
 
 Comprueba que el contenedor está activo y que el puerto 5006 no está ocupado. Actual se publica en loopback, no en la red local.
 
-No elimines `.local/actual-server-data` ni el contenedor con volúmenes para solucionar un fallo. Si necesitas recuperar datos, sigue el procedimiento de [backup y restauración](backup-restore.md).
+No elimines `.local/hardened/actual-server-data` ni el contenedor con volúmenes para solucionar un fallo. Si necesitas recuperar datos, sigue el procedimiento de [backup y restauración](backup-restore.md).
 
 ## 4. Personal Budget no encuentra el presupuesto
 
@@ -55,19 +55,9 @@ El Sync ID no es una contraseña. No inventes endpoints REST: la integración ut
 
 ## 5. Error de permisos en .local
 
-Crea los directorios con tu usuario antes de iniciar Docker:
+La preparación aprobada crea los directorios privados con tu usuario Linux. Si detecta una carpeta, configuración o propietario incompatible, no modifica los datos existentes. Conserva `.env`, `.local` y las copias; no cambies permisos ni propietarios de forma recursiva para forzar el arranque.
 
-```bash
-mkdir -p .local/actual-server-data .local/actual-api .local/backups
-```
-
-Si Docker ya creó directorios propiedad de root y tu usuario no puede acceder, revisa primero qué rutas son propiedad del contenedor. Solo si confirmas que `.local` es el directorio de datos de este checkout y que no hay procesos escribiendo, puedes corregir la propiedad:
-
-```bash
-sudo chown -R "$(id -u):$(id -g)" .local
-```
-
-No ejecutes `npm ci` ni scripts Node con sudo. Los archivos creados por el contenedor pueden volver a quedar bajo el usuario del contenedor; no cambies permisos recursivamente fuera de `.local`.
+No ejecutes `npm ci` ni los scripts de Personal Budget con sudo. Consulta [Instalación](installation.md) y ejecuta el diagnóstico.
 
 ## 6. Node.js o npm tienen una versión incorrecta
 

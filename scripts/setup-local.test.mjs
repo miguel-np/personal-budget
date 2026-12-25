@@ -28,15 +28,23 @@ function setup(t, overrides = {}) {
   writeFileSync(join(root, 'package-lock.json'), '{}\n');
   writeFileSync(join(root, '.env.example'), 'AI_ENABLED=false\n');
   const tools = {
-    docker: `case "$1" in
+    docker: `if [ "$1" = --context ] && [ "$2" = default ]; then shift 2; fi
+    case "$1" in
       compose) [ "$2" = version ] ;;
-      context) printf '%s\\n' "${'$'}{DOCKER_ENDPOINT:-unix:///var/run/docker.sock}" ;;
-      info) [ "${'$'}{DOCKER_UNAVAILABLE:-0}" = 0 ] ;;
+      context) case "$2" in show) echo default ;; inspect) echo "\${FIXTURE_ENDPOINT:-unix:///var/run/docker.sock}" ;; *) exit 99 ;; esac ;;
+      info) [ "\${FIXTURE_UNAVAILABLE:-0}" = 0 ] ;;
       *) exit 99 ;;
     esac`,
     node: `case "$1" in
       --version) if [ "$BOOTSTRAP_RUNTIME" = 1 ] && [ ! -f .fixture-node ]; then echo v24.0.0; else echo v26.15.1; fi ;;
       -p) echo 12.2.3 ;;
+      --import)
+        [ "$*" = "--import tsx scripts/setup-hardened-actual.ts" ] || exit 99
+        if [ -f .env ]; then echo "Se ha conservado tu configuración endurecida existente."; else
+          mkdir -p .local/hardened
+          touch .local/hardened/.prepared-runtime.json
+          (umask 077; cat .env.example > .env)
+        fi ;;
       *) exit 99 ;;
     esac`,
     npm: `case "$1" in
@@ -52,29 +60,29 @@ function setup(t, overrides = {}) {
   const run = () => spawnSync('bash', ['scripts/setup-local.sh'], {
     cwd: root,
     encoding: 'utf8',
-    env: { ...process.env, PATH: bin + ':/usr/bin:/bin', HOME: root, NVM_DIR: join(root, '.nvm'), DOCKER_CONTEXT: '', DOCKER_HOST: '', ...overrides },
+    env: { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(DOCKER_|COMPOSE_)/u.test(name))), PATH: bin + ':/usr/bin:/bin', HOME: root, NVM_DIR: join(root, '.nvm'), ...overrides },
   });
   return { root, run, envFile: join(root, '.env') };
 }
 
-test('setup prepares private configuration, and retry never overwrites it', options, (t) => {
+test('setup delegates to approved preparation, and retry preserves configuration', options, (t) => {
   const { root, run, envFile } = setup(t);
   const first = run();
   assert.equal(first.status, 0, first.stderr);
   assert.match(first.stdout, /Preparación completada/);
   assert.equal(readFileSync(envFile, 'utf8'), 'AI_ENABLED=false\n');
   assert.equal(statSync(envFile).mode & 0o777, 0o600);
-  assert.equal(existsSync(join(root, '.local')), false);
+  assert.equal(existsSync(join(root, '.local/hardened/.prepared-runtime.json')), true);
   writeFileSync(envFile, 'ACTUAL_SERVER_PASSWORD=valor-ficticio\n');
   const second = run();
   assert.equal(second.status, 0, second.stderr);
-  assert.match(second.stdout, /conservado tu archivo/);
+  assert.match(second.stdout, /conservado tu configuración/);
   assert.doesNotMatch(second.stdout + second.stderr, /valor-ficticio/);
   assert.equal(readFileSync(envFile, 'utf8'), 'ACTUAL_SERVER_PASSWORD=valor-ficticio\n');
 });
 
 test('setup stops with a clear recovery hint when local Docker is unavailable', options, (t) => {
-  const { run, envFile } = setup(t, { DOCKER_UNAVAILABLE: '1' });
+  const { run, envFile } = setup(t, { FIXTURE_UNAVAILABLE: '1' });
   const result = run();
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Abre Docker Desktop/);
@@ -83,10 +91,10 @@ test('setup stops with a clear recovery hint when local Docker is unavailable', 
 });
 
 test('setup refuses a non-local Docker endpoint before installing anything', options, (t) => {
-  const { run, envFile } = setup(t, { DOCKER_HOST: 'tcp://127.0.0.1:2375' });
+  const { run, envFile } = setup(t, { FIXTURE_ENDPOINT: 'tcp://127.0.0.1:2375' });
   const result = run();
   assert.equal(result.status, 1);
-  assert.match(result.stderr, /destino no local/);
+  assert.match(result.stderr, /motor local aprobado/);
   assert.doesNotMatch(result.stdout, /\[2\/4\]/);
   assert.equal(existsSync(envFile), false);
 });
@@ -108,4 +116,17 @@ test('setup uses nvm when Node and npm do not match the repository pins', option
   assert.equal(existsSync(join(root, '.fixture-node')), true);
   assert.equal(existsSync(join(root, '.fixture-npm')), true);
   assert.equal(existsSync(envFile), true);
+});
+
+test('setup preserves prior configuration and refuses runtime overrides', options, (t) => {
+  const prior = setup(t);
+  writeFileSync(prior.envFile, 'ACTUAL_IMAGE=legacy-fixture\n');
+  const blocked = prior.run();
+  assert.equal(blocked.status, 1);
+  assert.match(blocked.stderr, /instalación anterior/);
+  assert.equal(readFileSync(prior.envFile, 'utf8'), 'ACTUAL_IMAGE=legacy-fixture\n');
+  assert.doesNotMatch(blocked.stdout, /\[1\/4\]/);
+  const remote = setup(t, { DOCKER_HOST: 'tcp://127.0.0.1:2375' });
+  assert.equal(remote.run().status, 1);
+  assert.equal(existsSync(remote.envFile), false);
 });

@@ -11,8 +11,9 @@ let exitCode = 0;
 if (!existsSync(apiEntry) || !existsSync(viteEntry)) {
   process.stderr.write('La versión compilada no está preparada. Ejecuta npm run start:local para compilar y arrancar.\n'); process.exit(1);
 }
-try { if (existsSync(resolve(root, '.env'))) process.loadEnvFile(resolve(root, '.env')); }
-catch { process.stderr.write('No se pudo leer .env. Revisa su formato sin compartir el contenido.\n'); process.exit(1); }
+if (!['approved', 'isolated'].includes(process.env.PERSONAL_BUDGET_RUNTIME_MODE ?? '')) {
+  process.stderr.write('Ejecuta la aplicación con npm run start:local.\n'); process.exit(1);
+}
 if (process.env.APP_PORT && process.env.APP_PORT !== '3000') {
   process.stderr.write('El modo diario requiere APP_PORT=3000 para coincidir con el proxy local del frontend.\n'); process.exit(1);
 }
@@ -86,6 +87,7 @@ try {
   await waitFor('http://127.0.0.1:3000/health', 'La API local');
   await waitFor('http://127.0.0.1:4173/', 'El frontend compilado');
   if (!stopping) {
+    if (typeof process.send === 'function' && process.connected) process.send({ status: 'ready' });
     console.log('personal-budget listo en http://127.0.0.1:4173');
     console.log('API local: http://127.0.0.1:3000 · Ctrl+C detiene ambos procesos.');
     console.log('El estado de Actual y del asistente se muestra por separado en la interfaz.');
