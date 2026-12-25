@@ -82,6 +82,10 @@ function accountsScreenState(route: string, current: boolean, updating: boolean)
     available: active && !updating && current, hideScope: active && (!current || updating) };
 }
 
+function wealthSearchContext(scope: AccountScopePreference | undefined | null, scopeSaving: boolean, currencySaving: boolean) {
+  return { scopeReady: Boolean(scope && !scope.warning), scopeUpdating: scopeSaving || currencySaving };
+}
+
 export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; firstSummary: SummaryEmptyScope | null }) {
   const [firstSummaryScope, setFirstSummaryScope] = useState(firstSummary);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -557,7 +561,8 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
             {route === '/intelligence' && <Suspense fallback={<LoadingState />}><FinancialIntelligencePanel key={period.startDate + ':' + period.endDate} startDate={period.startDate} endDate={period.endDate} refreshKey={refreshKey} onNavigate={openFindingSource} /></Suspense>}
             {route === '/review' && <Suspense fallback={<LoadingState />}><PeriodicReviewPanel key={refreshKey} onNavigate={openFindingSource} /></Suspense>}
             {route === '/goals' && <Suspense fallback={<LoadingState />}><GoalsPanel scopeRevision={refreshKey} scopeUpdating={scopeSaving} currencyUpdating={currencySaving} confirm={confirm} /></Suspense>}
-            {route === '/patrimony' && <Suspense fallback={<LoadingState />}><WealthDocumentsPanel accounts={accounts} currency={currency} scopeRevision={refreshKey} /></Suspense>}
+            {route === '/patrimony' && <Suspense fallback={<LoadingState />}><WealthDocumentsPanel accounts={accounts} currency={currency} scopeRevision={refreshKey}
+              searchAccounts={movementAccounts} {...wealthSearchContext(accountScope, scopeSaving, currencySaving)} /></Suspense>}
 
             {lead && !accountScope?.warning ? accountScopeControl : null}
 

@@ -4,6 +4,7 @@ const inventory = '/api/v1/wealth';
 const documents = '/api/v1/documents';
 const summary = '/api/v1/wealth/summary';
 const scope = [inventory, documents, summary];
+const linkContext = 'a'.repeat(64);
 const replies = {
   [inventory]: { version: 1, settings: { staleAfterDays: 180, includeOffBudgetAccounts: false }, accountClassifications: [], assets: [] },
   [documents]: [],
@@ -29,7 +30,7 @@ for (const failing of [inventory, documents] as const) {
       } else if (scope.includes(path)) {
         recorded.push('GET ' + path);
         if (path === failing && fail) await route.fulfill({ status: 503, json: {} });
-        else await route.fulfill({ json: { data: replies[path as keyof typeof replies] } });
+        else await route.fulfill({ json: { data: replies[path as keyof typeof replies], ...(path === documents ? { linkContext } : {}) } });
       } else await route.continue();
     });
 
@@ -89,7 +90,7 @@ for (const initialSummaryFails of [false, true]) {
         await route.fulfill({ json: { data: { ...replies[summary], currency: 'EUR', netWorthMinor: 330000 } } });
         return;
       }
-      await route.fulfill({ json: { data: replies[path as keyof typeof replies] } });
+      await route.fulfill({ json: { data: replies[path as keyof typeof replies], ...(path === documents ? { linkContext } : {}) } });
     });
     try {
       await page.goto('/patrimony');
