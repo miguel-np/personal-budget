@@ -13,8 +13,8 @@ flowchart TD
   B --> F[finance-core determinista]
   B --> PG[Privacy Gateway · clasificación y política de salida]
   PG --> O[Ollama local opcional · análisis financiero local]
-  PG --> CC[Chat Completions por HTTPS · pregunta pública confirmada]
-  PG --> OA[OpenAI Responses API · pregunta pública confirmada]
+  PG --> CC[Chat Completions por HTTPS · pregunta pública o selección personal autorizada]
+  PG --> OA[OpenAI Responses API · pregunta pública o selección personal autorizada]
   PG --> S[SearXNG configurado · solo consentimiento]
   S --> X[Motores upstream del buscador]
   B --> P[Almacenes locales versionados]
@@ -58,8 +58,8 @@ Después de validar la procedencia, un controlador en memoria admite como máxim
 | Asistente financiero | Explicación cualitativa de agregados calculados por backend | No recibe herramientas, filas de movimientos ni permisos de escritura. |
 | Investigación web | Buscar el texto explícito aprobado por el usuario y devolver fuentes acotadas | Una única herramienta backend; sin contexto financiero, navegación general ni fetch arbitrario de páginas. |
 | Ollama | Generación local y explicación de contexto financiero compacto | Solo loopback; el modelo no recibe herramientas financieras ni acceso directo a red. |
-| Chat Completions | Adaptador configurable para preguntas públicas | URL, clave y modelos por proveedor en el backend. La interfaz solo recibe el identificador, el host y los metadatos de los modelos. |
-| OpenAI Responses API | Generación de texto para pregunta pública/sintética confirmada | Endpoint fijo; no recibe contexto financiero, documentos, estado de proyecto ni credenciales distintas de la clave del adaptador. |
+| Chat Completions | Adaptador configurable para preguntas públicas y selección personal revisada | URL, clave y modelos por proveedor en el backend. La previsualización identifica el destino de cada selección; el diagnóstico expone identificador, host y metadatos de los modelos, no la clave. |
+| OpenAI Responses API | Generación de texto para pregunta pública/sintética confirmada o selección personal revisada | Endpoint fijo; el chat general no adjunta el presupuesto. La selección personal separada solo recibe el contenido revisado y autorizado; no adjunta documentos, estado de proyecto ni credenciales distintas de la clave del adaptador. |
 | SearXNG | Adaptador de búsqueda configurado por el operador | Local loopback o remoto HTTPS; puede remitir la consulta a motores upstream. |
 | MCP | Herramientas revisadas para clientes locales | Transporte stdio, solo lectura y denegación por defecto; el operador concede nombres exactos de herramientas. El cliente puede reenviar las respuestas a un proveedor externo. |
 
@@ -77,11 +77,11 @@ Cada segmento transporta dos ejes independientes: confidencialidad (`public`, `s
 
 Los módulos `privacy-context.ts` y `privacy-gateway.ts` complementan esa política: el constructor de contexto hereda la clasificación de mayor sensibilidad y conserva la confianza y los orígenes ascendentes; el gateway exige autorización backend explícita para salidas remotas y ejecuta la evaluación antes de continuar. La ruta `POST /api/v1/assistant/sharing` usa la finalidad `reviewed-selection` y una autorización de un solo uso. La clasificación financiera se conserva. El chat general no admite esta autorización.
 
-El módulo `services/api/src/privacy-policy.ts` aplica una política de salida antes de las inferencias locales y las salidas remotas. Los secretos se bloquean para cualquier modelo. Las fuentes internas financieras/documentales/configuración no pueden reclasificarse como públicas. Cloud solo puede recibir segmentos de entrada de usuario explícitamente declarados públicos o sintéticos que superen comprobaciones adicionales de identificadores/secretos. Esta capa es un gate, no un servicio de anonimización; no promete detección completa.
+El módulo `services/api/src/privacy-policy.ts` aplica una política de salida antes de las inferencias locales y las salidas remotas. Los secretos se bloquean para cualquier modelo. Las fuentes internas financieras/documentales/configuración no pueden reclasificarse como públicas. El chat general remoto solo admite entradas de usuario públicas o sintéticas confirmadas que superen comprobaciones adicionales de identificadores y secretos. La opción independiente Compartir mis datos admite una selección financiera preparada por el backend, que conserva su clasificación y precisa una autorización explícita de un solo uso ligada a su contenido y destino. Esta capa es un gate, no un servicio de anonimización; no promete detección completa.
 
 ### Selección de proveedor y modelo
 
-No existe proveedor ni modelo predeterminado en la interfaz. `GET /api/v1/assistant/status` enumera proveedores, modelos configurados y capacidades por modelo sin realizar llamadas de diagnóstico a servicios externos. `configured` indica modelo permitido y clave disponible; `available` indica una respuesta completada con éxito durante el proceso actual, no una prueba de conectividad en tiempo real. La ruta de chat exige `provider` y `model` explícitos; el backend comprueba el modelo contra la allowlist de configuración y no hay fallback. Ollama procesa análisis financiero local con su modelo configurado. Cada proveedor externo solo acepta una pregunta pública confirmada y la ruta no consulta repositorios, Actual ni `finance-core`. Los adaptadores comparten un contrato de texto. El adaptador de Chat Completions admite streaming, salida estructurada y propuestas de herramientas según las capacidades verificadas que declara el operador para cada modelo. El backend valida los esquemas y no ejecuta las propuestas automáticamente. Los flujos locales de asistente financiero, planificación, clasificación, inteligencia e investigación se despachan mediante operaciones tipadas del registro. El registro aplica la allowlist por tarea y no ofrece fallback; cada operación local delega en el adaptador Ollama, donde siguen aplicándose los controles de contexto, cancelación y Privacy Gateway.
+No existe proveedor ni modelo predeterminado en la interfaz. `GET /api/v1/assistant/status` enumera proveedores, modelos configurados y capacidades por modelo sin realizar llamadas de diagnóstico a servicios externos. En conexiones remotas, `configured` indica modelo permitido y clave disponible; `available` indica que la aplicación ha aceptado una respuesta durante el proceso actual, no su propósito, exactitud ni una prueba de conectividad en tiempo real. En Ollama, `available` indica que se ha detectado el modelo local; no confirma que genere texto. La ruta de chat exige `provider` y `model` explícitos; el backend comprueba el modelo contra la allowlist de configuración y no hay fallback. Ollama procesa análisis financiero local con su modelo configurado. En el chat general externo solo se acepta una pregunta pública confirmada y esa ruta no consulta repositorios, Actual ni `finance-core`. La selección personal usa una ruta y autorización distintas. Los adaptadores comparten un contrato de texto. El adaptador de Chat Completions admite streaming, salida estructurada y propuestas de herramientas según las capacidades que declara el operador para cada modelo; el estado no acredita una comprobación independiente de esas capacidades. El backend valida los esquemas y no ejecuta las propuestas automáticamente. Los flujos locales de asistente financiero, planificación, clasificación, inteligencia e investigación se despachan mediante operaciones tipadas del registro. El registro aplica la allowlist por tarea y no ofrece fallback; cada operación local delega en el adaptador Ollama, donde siguen aplicándose los controles de contexto, cancelación y Privacy Gateway.
 
 ### Chat financiero
 
@@ -114,6 +114,10 @@ El [catálogo financiero interno](../services/api/src/local-financial-tool-catal
 6. Se devuelve texto/uso del proveedor; no se persiste ni se registra el prompt/respuesta.
 
 `store:false` no es una garantía de retención cero. La política de datos del proveedor y sus condiciones vigentes siguen aplicando.
+
+### Selección personal revisada
+
+**Compartir mis datos** usa `POST /api/v1/assistant/sharing` de forma independiente del chat general. Permite redactar una consulta personal sin leer Actual o preparar los totales y campos elegidos del periodo y cuentas autorizados. La API construye en local el contenido exacto, identifica el proveedor, el modelo y el destino y devuelve una previsualización sin llamar al modelo. Al confirmar, comprueba una autorización de un solo uso ligada al contenido, destino, selección y contexto activo del presupuesto. Si cambia el contenido, la selección o el presupuesto, se exige una revisión nueva. El permiso no autoriza herramientas, búsqueda, lectura adicional ni escritura en Actual. Los secretos se bloquean; la selección conserva su clasificación financiera y no se reclasifica como pública. Véase [Compartir mis datos](privacy.md#compartir-mis-datos).
 
 ### Investigación web independiente (#84)
 
