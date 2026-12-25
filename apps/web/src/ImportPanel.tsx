@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { decodeCsvBytes, MAX_CSV_FILE_BYTES, parseCsv, type DateFormat, type Delimiter } from './csv-import.js';
 import { decodeOfxBytes, MAX_OFX_FILE_BYTES, parseOfx, type OfxParseResult } from './ofx-import.js';
 import {
   ImportActionButtons, ImportOutcomeMessages, ImportPanelGuidance, ImportPanelHeading, ImportParsedSource,
-  ImportRecoveryPanel, ImportSourceFields, type FileFormat,
+  ImportRecoveryPanel, ImportSourceFields, previewMessage, type FileFormat,
 } from './ImportPanelParts.js';
 import { accountCurrency, accountNativeCurrency, ImportRequestError, sendImport } from './movement-api.js';
 import { StatementInbox } from './StatementInbox.js';
@@ -17,6 +17,7 @@ import type { ImportRecord, ImportResult, ImportSourceOptions, MovementAccount, 
 interface ImportPanelProps {
   open: boolean;
   resetKey: number;
+  reviewRevision?: number;
   openAccounts: readonly MovementAccount[];
   categories: readonly MovementCategory[];
   onImported: (notice?: string) => void;
@@ -32,15 +33,6 @@ function readTable(text: string, delimiter: Delimiter, failure: string): { heade
   const rows = parseCsv(text, delimiter);
   if (rows.length < 2) throw new Error(failure);
   return { headerRow: rows[0]!.map((cell) => cell.trim()), rows: rows.slice(1) };
-}
-function previewMessage(format: FileFormat | null, parsed: OfxParseResult | null, count: number, result: ImportResult): string {
-  if (format === 'ofx' && parsed) {
-    return 'Previsualización OFX de ' + parsed.profile + ': ' + count + ' operaciones válidas; ' +
-      parsed.rejected.length + ' rechazadas y ' + parsed.duplicateRecords +
-      ' duplicadas internas omitidas. La previsualización indica ' + result.added + ' nuevas y ' + result.updated +
-      ' posibles coincidencias/actualizaciones. No se han escrito cambios.';
-  }
-  return 'Previsualización completada: ' + result.added + ' movimientos nuevos y ' + result.updated + ' posibles conciliaciones/actualizaciones. No se han escrito cambios.';
 }
 interface ViewInput {
   openAccounts: readonly MovementAccount[];
@@ -95,7 +87,7 @@ function deriveView(input: ViewInput) {
 }
 
 
-export function ImportPanel({ open, resetKey, openAccounts, categories, onImported }: ImportPanelProps) {
+export function ImportPanel({ open, resetKey, openAccounts, categories, onImported, reviewRevision = 0 }: ImportPanelProps) {
   const [accountId, setAccountId] = useState('');
   const [fileName, setFileName] = useState('');
   const [csvText, setCsvText] = useState('');
@@ -138,7 +130,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
 
   const csvPreviewSettings = fileFormat === 'csv' ? JSON.stringify([delimiter, decimalSeparator, dateFormat, invertSign, columns]) : null;
   const previewCsvRows = fileFormat === 'csv' ? csvRows : null;
-  useEffect(() => {
+  useLayoutEffect(() => {
     version.current += 1;
     setRecords(null);
     setResult(null);
@@ -148,7 +140,9 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     setOfxRejectedAcknowledged(false);
     setReconciliationPreviewReady(false);
     setManualReviewAcknowledged(false);
-  }, [accountId, fileFormat, ofxParsed, ofxAcknowledged, previewCsvRows, csvPreviewSettings]);
+  }, [accountId, fileFormat, ofxParsed, ofxAcknowledged, previewCsvRows, csvPreviewSettings, reviewRevision]);
+
+  useLayoutEffect(() => { setMessage(''); setError(''); setOfxAcknowledged(false); }, [reviewRevision]);
 
   useEffect(() => () => {
     fileReadVersion.current += 1;
@@ -383,7 +377,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
         setRecoveryState('review');
         setInboxRefreshKey((key) => key + 1);
       }
-      setError(caught instanceof Error ? caught.message : 'No se ha podido previsualizar la importación.');
+      if (startVersion === version.current || inboxPreviewSent) setError(caught instanceof Error ? caught.message : 'No se ha podido previsualizar la importación.');
     } finally {
       if (operationId === operationVersion.current) setBusy(false);
     }

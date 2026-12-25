@@ -1,6 +1,7 @@
 import { useManualBudget, useManualOperation, type ManualDraftMemory } from './manual-draft-memory.js';
 import './movements-editorial.css';
 import { useEffect, useMemo, useState } from 'react';
+import { useMovementToolBudget } from './movement-tool-budget.js';
 import { ImportPanel } from './ImportPanel.js';
 import { ManualMovementForm, type ManualKind } from './ManualMovementForm.js';
 import { TransferForm } from './TransferForm.js';
@@ -14,6 +15,8 @@ interface MovementToolsProps {
   currency: string;
   onImported: (notice?: string) => void;
   manualDraft: ManualDraftMemory;
+  historyPending: boolean;
+  searchRevision: number;
   quickRequest?: { readonly key: number; readonly kind: 'income' | 'expense' | 'transfer' } | null;
 }
 
@@ -55,7 +58,7 @@ function ManualBudgetPanel({ open, kind, openAccounts, categories, command, onIm
   </>;
 }
 
-export function MovementTools({ accounts, categories, currency, onImported, quickRequest, manualDraft }: MovementToolsProps) {
+export function MovementTools({ accounts, categories, currency, onImported, quickRequest, manualDraft, historyPending, searchRevision }: MovementToolsProps) {
   const openAccounts = useMemo(() => accounts.filter((account) => !account.closed), [accounts]);
   const [manualOpen, setManualOpen] = useState(() => manualDraft.current !== null);
   const [manualKind, setManualKind] = useState<ManualKind>(() => manualDraft.current?.fields.kind ?? 'any');
@@ -64,6 +67,13 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
   const [manualCommand, setManualCommand] = useState<MovementCommand | null>(null);
   const [transferCommand, setTransferCommand] = useState<MovementCommand | null>(null);
   const [importResetKey, setImportResetKey] = useState(0);
+  const budget = useMovementToolBudget(transferOpen, csvOpen, historyPending, searchRevision);
+
+  useEffect(() => {
+    if (!budget.rejected) return;
+    setTransferOpen(false);
+    setCsvOpen(false);
+  }, [budget.rejected]);
 
   function issueManual(type: MovementCommand['type']): void {
     setManualCommand((previous) => ({ id: (previous?.id ?? 0) + 1, type }));
@@ -117,10 +127,14 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
           <button className="button secondary" type="button" aria-expanded={csvOpen} onClick={toggleImport}><MovementActionIcon kind="import" /><span>{csvOpen ? 'Cerrar importación' : 'Importar un extracto'}</span></button>
         </div>
       </div>
-      <ManualBudgetPanel open={manualOpen} kind={manualKind} openAccounts={openAccounts}
+      <ManualBudgetPanel open={manualOpen && !historyPending} kind={manualKind} openAccounts={openAccounts}
         categories={categories} command={manualCommand} onImported={onImported} manualDraft={manualDraft} />
-      <TransferForm open={transferOpen} openAccounts={openAccounts} currency={currency} command={transferCommand} onImported={onImported} />
-      <ImportPanel open={csvOpen} resetKey={importResetKey} openAccounts={openAccounts} categories={categories} onImported={onImported} />
+      {budget.notice ? <p role="alert" className="form-alert">{budget.notice}</p> : null}
+      {budget.checking && !historyPending ? <p role="status">Comprobando el presupuesto local…</p> : null}
+      <div className="movement-tool-drafts" hidden={!budget.ready || (!transferOpen && !csvOpen)} key={budget.generation}>
+        <TransferForm open={transferOpen && budget.transfer} openAccounts={openAccounts} currency={currency} command={transferCommand} onImported={onImported} reviewRevision={searchRevision} />
+        <ImportPanel open={csvOpen && budget.csv} resetKey={importResetKey} openAccounts={openAccounts} categories={categories} onImported={onImported} reviewRevision={searchRevision} />
+      </div>
     </section>
   );
 }

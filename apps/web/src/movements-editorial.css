@@ -175,3 +175,5 @@
   overflow-wrap: anywhere;
 }
 .statement-preview-check p { margin: var(--space-2) 0 0; }
+
+[aria-labelledby="movements-heading"] .movement-tool-drafts:not([hidden]) { display: grid; gap: var(--space-3); min-width: 0; }
