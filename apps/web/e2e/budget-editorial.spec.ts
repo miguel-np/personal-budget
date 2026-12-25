@@ -50,7 +50,7 @@ test('a rejected allocation keeps the draft, the category and its period visible
     if (route.request().method() !== 'PUT') return route.fallback();
     writes.push(route.request().postDataJSON());
     if (writes.length !== 1) return route.fallback();
-    return route.fulfill({ status: 503, json: { error: { message: 'El presupuesto local no está disponible.' } } });
+    return route.fulfill({ status: 400, json: { error: { code: 'INVALID_CATEGORY', message: 'La API rechazó la asignación.' } } });
   });
   await page.goto('/budgets');
   await page.getByRole('button', { name: /Editar asignación de Alimentación/ }).click();
@@ -67,7 +67,7 @@ test('a rejected allocation keeps the draft, the category and its period visible
   }
   await field.fill('1.234,56');
   await field.press('Enter');
-  await expect(editor.getByRole('alert')).toContainText('El presupuesto local no está disponible');
+  await expect(editor.getByRole('alert')).toContainText('La API rechazó la asignación');
   await expect(field).toHaveValue('1.234,56');
   await expect(editor.getByText('El importe se guardará en el presupuesto para el mes ' + await page.getByLabel('Mes del presupuesto').inputValue() + '.')).toBeVisible();
   await expect(page.getByRole('rowheader', { name: /Alimentación sintética/ })).toBeVisible();

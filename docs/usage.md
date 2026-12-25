@@ -62,7 +62,7 @@ Consulta [Movimientos e importaciones](transactions-and-imports.md) y [perfiles 
 
 ### 4. Presupuestos: compara lo previsto con lo observado
 
-Revisa la asignación de cada categoría y el gasto del periodo. Si escribes un nuevo importe y cambias de categoría o de mes, puedes conservar el borrador o descartarlo sin guardar. Para editar una asignación, escribe el importe sin símbolo de moneda y con hasta dos decimales, por ejemplo `1234,56` o `1234.56`. Las alertas locales señalan umbrales configurados; no cambian asignaciones ni envían notificaciones fuera de la aplicación.
+Revisa la asignación de cada categoría y el gasto del periodo. Si escribes un nuevo importe y cambias de categoría o de mes, puedes conservar el borrador o descartarlo sin guardar. Para editar una asignación, escribe el importe sin símbolo de moneda y con hasta dos decimales, por ejemplo `1234,56` o `1234.56`. Las alertas locales señalan umbrales configurados; no cambian asignaciones ni envían notificaciones fuera de la aplicación. Si no se puede confirmar un guardado, conserva el importe escrito y pulsa **Comprobar asignación**. Se consulta el mes y la divisa sin guardar de nuevo; revisa el resultado antes de repetir una asignación. Si no puedes comprobarla, puedes cerrar el borrador de forma explícita; esto no revierte un posible cambio y exige una nueva consulta antes de editar.
 
 Si una categoría no tiene presupuesto conocido, no interpretes ese dato como presupuesto cero.
 
