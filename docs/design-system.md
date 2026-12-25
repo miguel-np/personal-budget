@@ -106,7 +106,7 @@ El acceso «Hacer una pregunta» aparece inmediatamente después de la comparaci
 
 ## Ajustes
 
-Los enlaces de sección llevan a interfaz, presupuesto, divisa, servicios, privacidad y recuperación. Los cambios de interfaz y divisa se editan en un borrador hasta guardar; al descartarlos no se envía ninguna solicitud. Las tasas se identifican por divisas, fecha y fuente. El diagnóstico queda junto a las preferencias principales y diferencia configuración de disponibilidad y no ejecuta consultas externas. Las copias restaurables y el restablecimiento de preferencias se presentan por separado; restablecer requiere confirmación y no elimina los movimientos.
+Los enlaces de sección llevan a interfaz, presupuesto, divisa, servicios, privacidad y recuperación. Los cambios de interfaz y divisa se editan en un borrador hasta guardar; al descartarlos no se envía ninguna solicitud. Las tasas se identifican por divisas, fecha y fuente. El diagnóstico queda junto a las preferencias principales y diferencia configuración de disponibilidad y no ejecuta consultas externas. Una respuesta local que no se puede verificar no indica disponibilidad; si falta seleccionar el presupuesto activo, se indica sin confundirlo con una conexión comprobada. Las copias restaurables y el restablecimiento de preferencias se presentan por separado; restablecer requiere confirmación y no elimina los movimientos.
 
 ### Comparación de importes
 

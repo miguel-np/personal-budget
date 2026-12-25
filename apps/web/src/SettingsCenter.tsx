@@ -7,7 +7,7 @@ export interface AppPreferences {
   theme: 'system' | 'dark' | 'light';
   locale: 'es-ES' | 'en-GB';
 }
-interface ServiceState { label: string; detail: string; models?: ModelEvidence[]; state: 'checking' | 'configured' | 'ok' | 'warning' | 'error' | 'disabled' | 'unverified' }
+interface ServiceState { label: string; detail: string; models?: ModelEvidence[]; statusLabel?: string; state: 'checking' | 'configured' | 'ok' | 'warning' | 'error' | 'disabled' | 'unverified' }
 interface SettingsCenterProps {
   preferences: AppPreferences;
   onSave: (preferences: AppPreferences) => void;
@@ -40,19 +40,24 @@ function statusIcon(state: ServiceState['state']): string {
 
 async function apiServiceState(): Promise<ServiceState> {
   try {
-    await readStatus('/health');
+    const health = await readStatus('/health');
+    if (health.status !== 'ok' || typeof health.service !== 'string' || !health.service.trim()) throw new Error('Estado de API sin verificar.');
     return { label: 'API local', detail: 'El backend responde en el equipo.', state: 'ok' };
   } catch {
-    return { label: 'API local', detail: 'No se pudo comprobar la API local. Comprueba que la aplicación esté iniciada.', state: 'error' };
+    return { label: 'API local', detail: 'No se pudo comprobar la API local. Comprueba que la aplicación esté iniciada.', state: 'unverified' };
   }
 }
 
 async function budgetServiceState(): Promise<ServiceState> {
   try {
-    await readStatus('/ready');
+    const ready = await readStatus('/ready');
+    if (ready.status === 'budget_selection_required') {
+      return { label: 'Presupuesto local', detail: 'No hay un presupuesto activo. Elígelo en Presupuesto local activo.', state: 'warning', statusLabel: 'Seleccionar presupuesto' };
+    }
+    if (ready.status !== 'configured') throw new Error('Estado de presupuesto sin verificar.');
     return { label: 'Presupuesto local', detail: 'Hay un presupuesto configurado. Este diagnóstico verifica la configuración de la conexión.', state: 'ok' };
   } catch {
-    return { label: 'Presupuesto local', detail: 'No se pudo comprobar la disponibilidad del presupuesto. Comprueba el servicio local y vuelve a intentar el diagnóstico.', state: 'error' };
+    return { label: 'Presupuesto local', detail: 'No se pudo comprobar la disponibilidad del presupuesto. Comprueba el servicio local y vuelve a intentar el diagnóstico.', state: 'unverified' };
   }
 }
 
@@ -346,7 +351,7 @@ function ServiceDiagnostics() {
               <strong>{service.label}</strong><small>{service.detail}</small>
               <ServiceModelEvidence models={service.models ?? []} />
             </div>
-            <span className={'settings-service-state ' + service.state}>{statusIcon(service.state)}</span>
+            <span className={'settings-service-state ' + service.state}>{service.statusLabel ?? statusIcon(service.state)}</span>
           </li>
         ))}
       </ul>

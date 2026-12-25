@@ -60,6 +60,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ### Cambiado
 - Presupuestos: los avisos porcentuales activos del periodo aparecen antes del listado, con el consumo y umbral configurado, y permiten abrir la categoría sin cambiar asignaciones.
 - Presupuestos conserva la asignación cuando la confirmación no es verificable y permite comprobar el importe actual antes de volver a guardar.
+- Ajustes diferencia una respuesta local sin verificar de un presupuesto que todavía necesita seleccionarse.
 - Patrimonio permite buscar y elegir el movimiento que se vincula a un justificante, con opciones avanzadas para registros fuera de la búsqueda.
 - Desde una cuenta abierta que no está incluida, puedes ir a la selección de cuentas sin cambiarla automáticamente.
 - El patrimonio consolidado ajusta la precisión de las valoraciones externas antes de sumarlas a los saldos de Actual.
