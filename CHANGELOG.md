@@ -113,6 +113,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ### Corregido
 - Resumen muestra los límites en la divisa del presupuesto y evita presentar importes sin una divisa confirmada.
+- Inteligencia financiera: valida los recibos y el historial de clasificación local, y permite consultar el estado ante respuestas inciertas sin repetir la operación.
 - El borrador manual conserva la fecha y la categoría elegidas en los nuevos selectores al volver a Movimientos.
 - Las exportaciones Excel e imprimible de Movimientos respetan la escala monetaria del registro y del análisis en todas las divisas.
 - Excel y la vista imprimible de Informes muestran los importes y su anexo con la misma escala monetaria que la aplicación, también en divisas como JPY y KWD.
