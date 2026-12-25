@@ -13,11 +13,12 @@ export function getAppPreferences() {
 }
 
 export const syntheticBudgetKey = 'a'.repeat(64);
+export const syntheticMovementContext = 'c'.repeat(64);
 let activeBudgetKey = syntheticBudgetKey;
 
 export async function handleRequest(req, res, url, readBody, send) {
   if (req.method === 'GET' && url.pathname === '/api/v1/budgets') {
-    send(res, 200, { data: [{ key: syntheticBudgetKey, name: 'Presupuesto sintético', active: activeBudgetKey === syntheticBudgetKey }] });
+    send(res, 200, { data: [{ key: syntheticBudgetKey, name: 'Presupuesto sintético', active: activeBudgetKey === syntheticBudgetKey }], movementContext: syntheticMovementContext });
     return true;
   }
   if (req.method === 'POST' && url.pathname === '/api/v1/budgets/active') {

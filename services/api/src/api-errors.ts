@@ -2,9 +2,13 @@ import { BudgetRepositoryError } from '@personal-budget/finance-core';
 import { ZodError } from 'zod';
 import { AccountScopeError } from './account-scope.js';
 import { ImportBudgetChangedError } from './import-schemas.js';
+import { MovementContextChangedError } from './movement-context.js';
 import { InboxError } from './statement-inbox.js';
 
 export function sanitizedErrorResponse(error: unknown): { statusCode: number; body: { error: { code: string; message: string } } } {
+  if (error instanceof MovementContextChangedError) {
+    return { statusCode: 409, body: { error: { code: 'MOVEMENT_CONTEXT_CHANGED', message: error.message } } };
+  }
   if (error instanceof ImportBudgetChangedError) {
     return { statusCode: 409, body: { error: { code: 'IMPORT_BUDGET_CHANGED', message: error.message } } };
   }

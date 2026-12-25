@@ -155,7 +155,7 @@ for (const outcome of ['changed', 'unavailable'] as const) {
       budgetReads += 1;
       await route.fulfill(unavailable
         ? { status: 503, json: { error: 'Synthetic unavailable' } }
-        : { status: 200, json: { data: [{ key: active, active: true }] } });
+        : { status: 200, json: { data: [{ key: active, active: true }], movementContext: active === 'a'.repeat(64) ? 'c'.repeat(64) : 'd'.repeat(64) } });
     });
     const calls = nonReadRequests(page);
     await page.goto('/movements');
@@ -164,7 +164,7 @@ for (const outcome of ['changed', 'unavailable'] as const) {
     await expect(panel).toBeVisible();
     await panel.getByLabel('Notas (opcional)', { exact: true }).fill('No mostrar entre presupuestos');
     const before = budgetReads;
-    active = 'b'.repeat(64);
+    if (outcome === 'changed') active = 'b'.repeat(64);
     unavailable = outcome === 'unavailable';
     await searchOnly(page, () => expect(budgetReads).toBe(before));
     await expect(page.getByRole('alert')).toContainText(outcome === 'changed'
@@ -173,8 +173,10 @@ for (const outcome of ['changed', 'unavailable'] as const) {
     expect(budgetReads).toBe(before + 1);
     expect(calls).toEqual([]);
 
-    // A later explicit opening is fresh; no stale fields or confirmation.
+    // A different activation requires an explicit reload; a transient failure
+    // can be retried only in the same original context. Neither restores the old draft.
     unavailable = false;
+    if (outcome === 'changed') await page.getByRole('button', { name: 'Recargar aplicación' }).press('Enter');
     await page.getByRole('button', { name: 'Registrar un traspaso' }).click();
     await expect(panel).toBeVisible();
     await expect(panel.getByLabel('Notas (opcional)', { exact: true })).toHaveValue('');

@@ -41,6 +41,8 @@ describe('local budget selection routes', () => {
   it('rate limits repeated local budget discovery requests', async () => {
     const budgetContext = {
       hasActiveBudget: false,
+      getActiveBudgetKey: vi.fn(() => null),
+      getActivationRevision: vi.fn(() => 0),
       refreshBudgets: vi.fn(async () => [{ key: 'a'.repeat(64), name: 'Budget A', active: false }]),
       listBudgets: vi.fn(() => []),
       switchBudget: vi.fn(),
@@ -50,6 +52,8 @@ describe('local budget selection routes', () => {
       for (let index = 0; index < 60; index += 1) {
         const response = await app.inject({ method: 'GET', url: '/api/v1/budgets' });
         expect(response.statusCode).toBe(200);
+        expect(response.json().movementContext).toBeNull();
+        expect(response.headers['cache-control']).toBe('no-store');
       }
       const limited = await app.inject({ method: 'GET', url: '/api/v1/budgets' });
       expect(limited.statusCode).toBe(429);
@@ -63,6 +67,8 @@ describe('local budget selection routes', () => {
     const budget = { key, name: 'Budget B', active: true };
     const budgetContext = {
       hasActiveBudget: false,
+      getActiveBudgetKey: vi.fn(() => null),
+      getActivationRevision: vi.fn(() => 0),
       refreshBudgets: vi.fn(async () => [budget]),
       listBudgets: vi.fn(() => [budget]),
       switchBudget: vi.fn(async () => budget),

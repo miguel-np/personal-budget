@@ -3,7 +3,7 @@ import { DateField } from './DateField.js';
 import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { isValidIsoDate } from './csv-import.js';
 import { FormAlert } from './MovementFormAlert.js';
-import { localToday, newIdentifier, parseMoney, sendTransfer } from './movement-api.js';
+import { localToday, newIdentifier, parseMoney, sendTransfer, MovementContextChangedError, requireMovementContext } from './movement-api.js';
 import type { MovementAccount, MovementCommand, TransferRequestPayload, TransferResult } from './movement-types.js';
 
 interface TransferFormProps {
@@ -12,6 +12,8 @@ interface TransferFormProps {
   currency: string;
   command: MovementCommand | null;
   reviewRevision: number;
+  movementContext: string | null;
+  onContextChanged: () => void;
   onImported: (notice?: string) => void;
 }
 
@@ -44,7 +46,7 @@ function positiveTransferAmount(value: string): number | null {
   return minor !== null && minor > 0 ? minor : null;
 }
 
-export function TransferForm({ open, openAccounts, currency, command, onImported, reviewRevision }: TransferFormProps) {
+export function TransferForm({ open, openAccounts, currency, command, onImported, reviewRevision, movementContext, onContextChanged }: TransferFormProps) {
   const [sourceId, setSourceId] = useState(openAccounts[0]?.id ?? '');
   const [destinationId, setDestinationId] = useState(openAccounts.find((account) => account.id !== openAccounts[0]?.id)?.id ?? '');
   const [date, setDate] = useState(localToday);
@@ -91,6 +93,7 @@ export function TransferForm({ open, openAccounts, currency, command, onImported
   }
   function payload(amountMinor: number): TransferRequestPayload {
     return {
+      expectedMovementContext: requireMovementContext(movementContext),
       sourceAccountId: sourceId,
       destinationAccountId: destinationId,
       date,
@@ -131,6 +134,7 @@ export function TransferForm({ open, openAccounts, currency, command, onImported
         ? 'La previsualización no encontró cambios para confirmar.'
         : 'Revisa las cuentas y el importe. La transferencia solo se guarda cuando confirmas.');
     } catch (caught) {
+      if (caught instanceof MovementContextChangedError) { onContextChanged(); return; }
       if (version === previewVersion.current) setError(caught instanceof Error ? caught.message : 'No se ha podido previsualizar la transferencia.');
     } finally {
       setBusy(false);
@@ -162,6 +166,7 @@ export function TransferForm({ open, openAccounts, currency, command, onImported
       setImportId(newIdentifier());
       onImported('Transferencia confirmada. La salida y la entrada quedan vinculadas.');
     } catch (caught) {
+      if (caught instanceof MovementContextChangedError) { setResult(null); onContextChanged(); return; }
       setError(caught instanceof Error ? caught.message : 'No se ha podido confirmar la transferencia.');
     } finally {
       setBusy(false);
