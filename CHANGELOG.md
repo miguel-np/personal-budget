@@ -62,6 +62,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Presupuestos: los avisos porcentuales activos del periodo aparecen antes del listado, con el consumo y umbral configurado, y permiten abrir la categoría sin cambiar asignaciones.
 - Presupuestos conserva la asignación cuando la confirmación no es verificable y permite comprobar el importe actual antes de volver a guardar.
 - Ajustes diferencia una respuesta local sin verificar de un presupuesto que todavía necesita seleccionarse.
+- Ajustes sitúa las cuentas y la divisa del análisis antes del diagnóstico de servicios y mantiene el acceso directo a la recuperación.
 - Informes sitúa la exportación junto a la comparativa y el gráfico, antes de las consultas opcionales de índices oficiales.
 - Planificación agrupa las herramientas de ahorro, deudas e ingresos por objetivo y mantiene los avisos de sugerencias junto a sus resultados.
 - Planificación y Asistente ya no consultan un informe de periodo que no muestran; conservan la divisa de análisis configurada.
