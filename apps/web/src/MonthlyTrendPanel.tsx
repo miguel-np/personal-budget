@@ -21,6 +21,7 @@ export function MonthlyTrendPanel({ points, currency, loading, error }: { points
       {points.length ? (
         <div className="trend-table-wrap" role="region" aria-label="Tabla de tendencia mensual; desplázate horizontalmente para ver todas las columnas" tabIndex={0}>
           <table className="trend-table">
+            <caption className="sr-only">Tendencia mensual de ingresos, gastos y ahorro</caption>
             <thead><tr><th scope="col">Mes</th><th scope="col">Comparación visual</th><th scope="col">Ingresos</th><th scope="col">Gastos</th><th scope="col">Ahorro neto</th></tr></thead>
             <tbody>{points.map((point) => {
               const label = new Intl.DateTimeFormat('es-ES', { month: 'short', year: '2-digit', timeZone: 'UTC' }).format(new Date(point.month + '-01T00:00:00.000Z'));

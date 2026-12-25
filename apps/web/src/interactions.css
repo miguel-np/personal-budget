@@ -185,6 +185,8 @@
 .trend-tooltip > span { display: flex; justify-content: space-between; gap: .75rem; margin-top: .5rem; white-space: normal; font-variant-numeric: tabular-nums; }
 .trend-tooltip strong { color: var(--focus-ring); text-transform: capitalize; }
 .app-shell .trend-track { background: var(--control-divider); }
+.app-shell .monthly-trend-panel .trend-table tbody td { font-size: var(--text-xs); }
+.app-shell .monthly-trend-panel .trend-track .expense { background: var(--negative); }
 .loading-state:not(.compact) { flex-wrap: wrap; }
 .loading-preview { flex: 1 0 100%; display: grid; grid-template-columns: 2fr 1fr; gap: .875rem; margin-top: .6rem; }
 .loading-preview span { width: 80%; height: .65rem; background: var(--control-divider); border-radius: .3rem; opacity: .6; }
