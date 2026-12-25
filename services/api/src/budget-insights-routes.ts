@@ -51,7 +51,7 @@ type OpenAccountTransactions = (
 ) => Promise<OpenAccountTransactionsResult>;
 
 export interface BudgetInsightsRoutesDependencies {
-  readonly config: Pick<AppConfig, 'aiEnabled' | 'aiCategoryClassificationEnabled' | 'aiCategoryClassificationIncludePayee' | 'ollamaModel' | 'ollamaTaskModels'>;
+  readonly config: Pick<AppConfig, 'budgetCurrency' | 'aiEnabled' | 'aiCategoryClassificationEnabled' | 'aiCategoryClassificationIncludePayee' | 'ollamaModel' | 'ollamaTaskModels'>;
   readonly repository: BudgetRepository;
   readonly currencyPreferences: () => Promise<CurrencyPreferences>;
   readonly accountScopePreference: () => Promise<AccountScopePreference>;
@@ -116,6 +116,7 @@ function monthsBefore(date: string, months: number): string {
       return {
         data: {
           month: budget.month,
+          currency: config.budgetCurrency,
           totals: {
             totalBudgetedMinor: budget.totalBudgeted ?? null,
             totalSpentMinor: budget.totalSpent === undefined ? null : Math.abs(budget.totalSpent),
