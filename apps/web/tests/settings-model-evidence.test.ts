@@ -11,7 +11,7 @@ describe('settings model evidence', () => {
     expect(settingsModelEvidence('openai', { status: 'configured', models })[0]?.evidence)
       .toBe('Respondió con texto en esta instancia');
     expect(settingsModelEvidence('compatible', { status: 'configured', models })[0]?.evidence)
-      .toBe('Respondió a una solicitud pública en esta instancia');
+      .toBe('Se recibió una respuesta del proveedor en esta instancia');
   });
 
   it('does not use declared capabilities or an aggregate status as evidence for one model', () => {

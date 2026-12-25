@@ -91,7 +91,7 @@ function openAiAssistantState(assistant: Record<string, unknown>, openai?: Recor
   const limit = String(assistant.openAiRequestLimitPerMinute ?? 10);
   const models = settingsModelEvidence('openai', openai);
   const detail = status === 'available'
-    ? 'Hay respuestas públicas comprobadas en esta instancia. Límite local: ' + limit + ' por minuto y 2 simultáneas.'
+    ? 'Se han recibido respuestas del proveedor en esta instancia. El diagnóstico no envía preguntas. Límite local: ' + limit + ' por minuto y 2 simultáneas.'
     : status === 'configured'
       ? 'Consulta el estado de cada modelo; el diagnóstico no envía preguntas. Límite local: ' + limit + ' por minuto y 2 simultáneas.'
       : status === 'not_configured'
@@ -110,7 +110,7 @@ async function assistantServiceStates(): Promise<ServiceState[]> {
       label: String(item.label),
       models: settingsModelEvidence('compatible', item),
       state: item.status === 'available' ? 'ok' : item.status === 'configured' ? 'configured' : item.status === 'not_configured' ? 'warning' : 'error',
-      detail: item.status === 'available' ? 'Hay respuestas públicas comprobadas en esta instancia.'
+      detail: item.status === 'available' ? 'Se han recibido respuestas del proveedor en esta instancia. El diagnóstico no envía preguntas.'
         : item.status === 'configured' ? 'Consulta el estado de cada modelo; el diagnóstico no envía preguntas.'
           : 'Revisa la clave y la configuración del proveedor en el servidor.',
     }));

@@ -39,7 +39,7 @@ La imagen endurecida 26.12.0 se fija por digest en Compose y en la política de 
 
 La API y la web deben permanecer en loopback. `APP_MAGICDNS_ORIGIN` añade únicamente ese origin y su Host a la frontera del navegador y a Vite; no cambia las interfaces de escucha ni habilita CORS general. Debe ser un origin HTTPS canónico de un nombre completo `dispositivo.tailnet.ts.net`, sin ruta ni barra final. Consulta [Operación local](operations.md) antes de habilitar el acceso remoto. No publiques los puertos en LAN o Internet.
 
-En **Ajustes → Estado de los servicios**, despliega **Estado de los modelos** para ver la evidencia disponible en cada conexión. Un modelo configurado aún puede estar sin verificar. Si Ollama lo detecta, el modelo figura en la lista local, pero no se ha probado que responda. En una conexión remota, «Respondió» indica que la aplicación registró una respuesta en esta instancia; no acredita funciones avanzadas. Actualizar el diagnóstico no envía preguntas.
+En **Ajustes → Estado de los servicios**, despliega **Estado de los modelos** para ver la evidencia disponible en cada conexión. Un modelo configurado aún puede estar sin verificar. Si Ollama lo detecta, el modelo figura en la lista local, pero no se ha probado que responda. En una conexión remota, una respuesta recibida indica que la aplicación aceptó una respuesta en esta instancia del servidor; no identifica el tipo de consulta, no confirma la exactitud del contenido ni acredita funciones avanzadas. En una conexión compatible, la respuesta puede ser una propuesta de herramienta sin texto. Actualizar el diagnóstico no envía preguntas ni revela el contenido de consultas anteriores.
 
 ## IA local opcional: Ollama
 

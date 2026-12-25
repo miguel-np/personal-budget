@@ -121,6 +121,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- Ajustes distingue las respuestas recibidas de los proveedores remotos sin atribuirles un tipo de consulta ni acreditar capacidades avanzadas.
 - Patrimonio diferencia un fallo de consulta del cálculo de una cobertura incompleta y permite reintentar solo el consolidado, conservando el resto de la sección.
 - La tendencia mensual tiene una tabla con nombre accesible, cifras más legibles y barras con contraste en ambos temas.
 - Objetivos distingue la fecha de cálculo de la fecha objetivo y no inventa la referencia temporal cuando falta.
