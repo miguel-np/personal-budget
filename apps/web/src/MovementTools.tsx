@@ -1,6 +1,7 @@
 import { useManualBudget, useManualOperation, type ManualDraftMemory } from './manual-draft-memory.js';
 import './movements-editorial.css';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { MovementBudgetSnapshot } from './movement-budget-snapshot.js';
 import { useMovementToolBudget } from './movement-tool-budget.js';
 import { ImportPanel } from './ImportPanel.js';
 import { ManualMovementForm, type ManualKind } from './ManualMovementForm.js';
@@ -15,6 +16,7 @@ interface MovementToolsProps {
   currency: string;
   onImported: (notice?: string) => void;
   manualDraft: ManualDraftMemory;
+  movementBudget: MovementBudgetSnapshot | null;
   historyPending: boolean;
   searchRevision: number;
   quickRequest?: { readonly key: number; readonly kind: 'income' | 'expense' | 'transfer' } | null;
@@ -58,7 +60,7 @@ function ManualBudgetPanel({ open, kind, openAccounts, categories, command, onIm
   </>;
 }
 
-export function MovementTools({ accounts, categories, currency, onImported, quickRequest, manualDraft, historyPending, searchRevision }: MovementToolsProps) {
+export function MovementTools({ accounts, categories, currency, onImported, quickRequest, manualDraft, movementBudget, historyPending, searchRevision }: MovementToolsProps) {
   const openAccounts = useMemo(() => accounts.filter((account) => !account.closed), [accounts]);
   const [manualOpen, setManualOpen] = useState(() => manualDraft.current !== null);
   const [manualKind, setManualKind] = useState<ManualKind>(() => manualDraft.current?.fields.kind ?? 'any');
@@ -67,7 +69,29 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
   const [manualCommand, setManualCommand] = useState<MovementCommand | null>(null);
   const [transferCommand, setTransferCommand] = useState<MovementCommand | null>(null);
   const [importResetKey, setImportResetKey] = useState(0);
-  const budget = useMovementToolBudget(transferOpen, csvOpen, historyPending, searchRevision);
+  const tools = useRef<HTMLElement>(null);
+  const reload = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  const interactedInside = useRef(false);
+  useEffect(() => {
+    function track(event: Event) {
+      if (event.type === 'focusin' && event.target === document.body) return;
+      interactedInside.current = event.target instanceof Node && tools.current?.contains(event.target) === true;
+    }
+    document.addEventListener('focusin', track);
+    document.addEventListener('pointerdown', track);
+    return () => { document.removeEventListener('focusin', track); document.removeEventListener('pointerdown', track); };
+  }, []);
+  const trackRecoveryFocus = useCallback(() => {
+    restoreFocus.current = tools.current?.contains(document.activeElement) === true ||
+      (document.activeElement === document.body && interactedInside.current);
+  }, []);
+  const budget = useMovementToolBudget(transferOpen, csvOpen, historyPending, searchRevision, movementBudget, trackRecoveryFocus);
+  const movementContext = movementBudget?.movementContext ?? null;
+
+  useLayoutEffect(() => {
+    if (budget.reloadRequired && restoreFocus.current) { restoreFocus.current = false; reload.current?.focus(); }
+  }, [budget.reloadRequired]);
 
   useEffect(() => {
     if (!budget.rejected) return;
@@ -85,6 +109,7 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
   useEffect(() => {
     if (!quickRequest) return;
     if (quickRequest.kind === 'transfer') {
+      if (budget.reloadRequired) return;
       setTransferOpen(true);
       setManualOpen(false);
       issueTransfer('open');
@@ -118,22 +143,24 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
   }
 
   return (
-    <section className="movement-tools" aria-label="Registro e importación de movimientos">
+    <section ref={tools} className="movement-tools" aria-label="Registro e importación de movimientos">
       <div className="movement-tools-header">
         <h3>Registro de movimientos</h3>
         <div className="tool-actions">
           <button className="button primary" type="button" aria-expanded={manualOpen} onClick={toggleManual}><MovementActionIcon kind="add" /><span>{manualOpen ? 'Cerrar formulario' : 'Añadir un movimiento'}</span></button>
-          <button className="button secondary" type="button" disabled={openAccounts.length < 2} aria-expanded={transferOpen} onClick={toggleTransfer}><MovementActionIcon kind="transfer" /><span>{transferOpen ? 'Cerrar traspaso' : 'Registrar un traspaso'}</span></button>
-          <button className="button secondary" type="button" aria-expanded={csvOpen} onClick={toggleImport}><MovementActionIcon kind="import" /><span>{csvOpen ? 'Cerrar importación' : 'Importar un extracto'}</span></button>
+          <button className="button secondary" type="button" disabled={openAccounts.length < 2 || budget.reloadRequired} aria-expanded={transferOpen} onClick={toggleTransfer}><MovementActionIcon kind="transfer" /><span>{transferOpen ? 'Cerrar traspaso' : 'Registrar un traspaso'}</span></button>
+          <button className="button secondary" type="button" disabled={budget.reloadRequired} aria-expanded={csvOpen} onClick={toggleImport}><MovementActionIcon kind="import" /><span>{csvOpen ? 'Cerrar importación' : 'Importar un extracto'}</span></button>
         </div>
       </div>
       <ManualBudgetPanel open={manualOpen && !historyPending} kind={manualKind} openAccounts={openAccounts}
         categories={categories} command={manualCommand} onImported={onImported} manualDraft={manualDraft} />
-      {budget.notice ? <p role="alert" className="form-alert">{budget.notice}</p> : null}
+      {budget.notice ? <div role="alert" className="form-alert error"><p>{budget.notice}</p>
+        {budget.reloadRequired ? <button type="button" className="button secondary" ref={reload} onClick={() => window.location.reload()}>Recargar aplicación</button> : null}
+      </div> : null}
       {budget.checking && !historyPending ? <p role="status">Comprobando el presupuesto local…</p> : null}
       <div className="movement-tool-drafts" hidden={!budget.ready || (!transferOpen && !csvOpen)} key={budget.generation}>
-        <TransferForm open={transferOpen && budget.transfer} openAccounts={openAccounts} currency={currency} command={transferCommand} onImported={onImported} reviewRevision={searchRevision} />
-        <ImportPanel open={csvOpen && budget.csv} resetKey={importResetKey} openAccounts={openAccounts} categories={categories} onImported={onImported} reviewRevision={searchRevision} />
+        <TransferForm open={transferOpen && budget.transfer} openAccounts={openAccounts} currency={currency} command={transferCommand} onImported={onImported} reviewRevision={searchRevision} movementContext={movementContext} onContextChanged={budget.invalidate} />
+        <ImportPanel open={csvOpen && budget.csv} resetKey={importResetKey} openAccounts={openAccounts} categories={categories} onImported={onImported} reviewRevision={searchRevision} movementContext={movementContext} onContextChanged={budget.invalidate} />
       </div>
     </section>
   );

@@ -14,6 +14,7 @@ import type {
 } from './setup-contracts.js';
 import type { SetupPeriod } from './setup-contracts.js';
 import type { SummaryEmptyScope } from './summary-response.js';
+import { parseMovementBudgetSnapshot, type MovementBudgetSnapshot } from './movement-budget-snapshot.js';
 
 interface LocalBudgetOption {
   readonly key: string;
@@ -27,20 +28,26 @@ interface BootData {
   readonly currencyPreferences: SetupCurrencyPreferences;
   readonly appPreferences: SetupAppPreferences;
   readonly metadata: SetupMetadata;
+  readonly movementBudget: MovementBudgetSnapshot | null;
 }
 
 interface ApiEnvelope<T> {
   readonly data?: T;
+  readonly movementContext?: unknown;
   readonly error?: { readonly message?: string };
 }
 
-async function readApi<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(url, { headers: { Accept: 'application/json' }, ...(signal ? { signal } : {}) });
+async function readApiEnvelope<T>(url: string, signal?: AbortSignal, cache: RequestCache = 'default'): Promise<ApiEnvelope<T> & { data: T }> {
+  const response = await fetch(url, { headers: { Accept: 'application/json' }, cache, ...(signal ? { signal } : {}) });
   const result = await response.json() as ApiEnvelope<T>;
   if (!response.ok || result.data === undefined) {
     throw new Error(result.error?.message ?? 'No se pudo consultar la configuración local.');
   }
-  return result.data;
+  return { ...result, data: result.data };
+}
+
+async function readApi<T>(url: string, signal?: AbortSignal): Promise<T> {
+  return (await readApiEnvelope<T>(url, signal)).data;
 }
 
 async function writeApi<T>(url: string, payload: unknown): Promise<T> {
@@ -108,7 +115,8 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
           if (!controller.signal.aborted) setLoading(false);
           return;
         }
-        const availableBudgets = await readApi<LocalBudgetOption[]>('/api/v1/budgets', controller.signal);
+        const inventory = await readApiEnvelope<LocalBudgetOption[]>('/api/v1/budgets', controller.signal, 'no-store');
+        const availableBudgets = inventory.data;
         const activeBudget = availableBudgets.find((budget) => budget.active);
         if (!activeBudget) {
           if (!controller.signal.aborted) {
@@ -128,7 +136,7 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
           readApi<SetupMetadata>('/api/v1/setup', controller.signal),
         ]);
         if (!controller.signal.aborted) {
-          setBoot({ accounts, accountScope, currencyPreferences, appPreferences,
+          setBoot({ accounts, accountScope, currencyPreferences, appPreferences, movementBudget: parseMovementBudgetSnapshot(inventory),
             metadata: { ...metadata, activeBudgetName: metadata.activeBudgetName ?? activeBudget.name } });
           setLoading(false);
         }
@@ -278,7 +286,7 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
       </main>
     );
   }
-  if (!boot) return <App confirm={confirm} firstSummary={null} />;
+  if (!boot) return <App confirm={confirm} firstSummary={null} movementBudget={null} />;
 
   return showWizard ? (
     <main className="app-shell setup-shell" id="main-content">
@@ -295,5 +303,5 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
         onClose={() => window.location.assign('/settings')}
       />
     </main>
-  ) : <App confirm={confirm} firstSummary={firstSummary} />;
+  ) : <App confirm={confirm} firstSummary={firstSummary} movementBudget={boot.movementBudget} />;
 }

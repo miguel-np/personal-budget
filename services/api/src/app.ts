@@ -37,7 +37,7 @@ import { registerSimulationRoutes } from './simulation-routes.js';
 import { registerAccountRoutes, registerTransactionRoutes } from './ledger-routes.js';
 import { StatementInbox } from './statement-inbox.js';
 import { validateInboxStatement } from './statement-validation.js';
-import { parseImportRequest, TransferRequestSchema } from './import-schemas.js';
+import { parseImportRequest, parseTransferRequest } from './import-schemas.js';
 import { sanitizedErrorResponse } from './api-errors.js';
 import { createDocumentLinkContext } from './document-link-context.js';
 
@@ -163,7 +163,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
   const inbox = new StatementInbox(config.statementInboxFolders ?? [], () => config.actualDataDir);
   app.addHook('onClose', async () => { await inbox.close(); });
 
-  await registerBudgetRoutes(app, {
+  const movementContext = await registerBudgetRoutes(app, {
     ...(dependencies.budgetContext ? { budgetContext: dependencies.budgetContext } : {}),
     requestAdmission,
     beforeBudgetSwitch: () => inbox.pauseAll(),
@@ -346,7 +346,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     dryRun: boolean,
   ) => {
     try {
-      const parsed = parseImportRequest(request.body, dependencies.budgetContext?.getActiveBudgetKey());
+      const parsed = parseImportRequest(request.body, dependencies.budgetContext?.getActiveBudgetKey(), movementContext());
       const budget = config.actualDataDir;
       return await inbox.serialize(budget, async () => {
       if (typeof repository.importTransactions !== 'function') {
@@ -422,7 +422,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
 
   const handleTransfer = async (request: FastifyRequest, reply: FastifyReply, dryRun: boolean) => {
     try {
-      const parsed = TransferRequestSchema.parse(request.body);
+      const parsed = parseTransferRequest(request.body, movementContext());
       if (typeof repository.importTransactions !== 'function' || typeof repository.listTransferPayees !== 'function') {
         return reply.code(503).send({
           error: { code: 'TRANSFER_NOT_SUPPORTED', message: 'El servicio de presupuesto no permite registrar transferencias vinculadas de forma segura.' },

@@ -1,6 +1,7 @@
 import { isIsoDate } from '@personal-budget/finance-core';
 import { z } from 'zod';
 import { InboxOptionsSchema } from './statement-validation.js';
+import { assertExpectedMovementContext, MovementContextSchema } from './movement-context.js';
 
 const ImportRecordSchema = z.object({
   date: z.string().refine(isIsoDate, 'date must be a valid YYYY-MM-DD date.'),
@@ -13,6 +14,7 @@ const ImportRecordSchema = z.object({
 }).strict();
 export const ImportRequestSchema = z.object({
   expectedBudgetKey: z.string().regex(/^[a-f0-9]{64}$/).optional(),
+  expectedMovementContext: MovementContextSchema.optional(),
   accountId: z.string().trim().min(1).max(128),
   sourceFormat: z.literal('ofx').optional(),
   sourceCurrencyCode: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'sourceCurrencyCode must be an ISO-style currency code.').optional(),
@@ -38,15 +40,17 @@ export class ImportBudgetChangedError extends Error {
 
 // Call under the HTTP admission lease, before inbox work or adapter reads.
 // Discovery, setup and switching acquire exclusive admission before changing the adapter.
-export function parseImportRequest(body: unknown, activeBudgetKey: string | null | undefined) {
+export function parseImportRequest(body: unknown, activeBudgetKey: string | null | undefined, movementContext: string | null = null) {
   const request = ImportRequestSchema.parse(body);
   if (request.expectedBudgetKey !== undefined && request.expectedBudgetKey !== activeBudgetKey) {
     throw new ImportBudgetChangedError();
   }
+  assertExpectedMovementContext(request.expectedMovementContext, movementContext);
   return request;
 }
 
 export const TransferRequestSchema = z.object({
+  expectedMovementContext: MovementContextSchema.optional(),
   sourceAccountId: z.string().trim().min(1).max(128),
   destinationAccountId: z.string().trim().min(1).max(128),
   date: z.string().refine(isIsoDate, 'date must be a valid YYYY-MM-DD date.'),
@@ -54,3 +58,9 @@ export const TransferRequestSchema = z.object({
   notes: z.string().max(2_000).optional(),
   importedId: z.string().trim().min(1).max(500),
 }).strict();
+
+export function parseTransferRequest(body: unknown, movementContext: string | null) {
+  const request = TransferRequestSchema.parse(body);
+  assertExpectedMovementContext(request.expectedMovementContext, movementContext);
+  return request;
+}

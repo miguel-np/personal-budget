@@ -5,7 +5,7 @@ import {
   ImportActionButtons, ImportOutcomeMessages, ImportPanelGuidance, ImportPanelHeading, ImportParsedSource,
   ImportRecoveryPanel, ImportSourceFields, previewMessage, type FileFormat,
 } from './ImportPanelParts.js';
-import { accountCurrency, accountNativeCurrency, ImportRequestError, sendImport } from './movement-api.js';
+import { accountCurrency, accountNativeCurrency, ImportRequestError, sendImport, MovementContextChangedError, requireMovementContext } from './movement-api.js';
 import { StatementInbox } from './StatementInbox.js';
 import { getInboxFile, inboxNeedsReview, type InboxStatement } from './statement-inbox-api.js';
 import {
@@ -18,6 +18,8 @@ interface ImportPanelProps {
   open: boolean;
   resetKey: number;
   reviewRevision?: number;
+  movementContext: string | null;
+  onContextChanged: () => void;
   openAccounts: readonly MovementAccount[];
   categories: readonly MovementCategory[];
   onImported: (notice?: string) => void;
@@ -87,7 +89,7 @@ function deriveView(input: ViewInput) {
 }
 
 
-export function ImportPanel({ open, resetKey, openAccounts, categories, onImported, reviewRevision = 0 }: ImportPanelProps) {
+export function ImportPanel({ open, resetKey, openAccounts, categories, onImported, reviewRevision = 0, movementContext, onContextChanged }: ImportPanelProps) {
   const [accountId, setAccountId] = useState('');
   const [fileName, setFileName] = useState('');
   const [csvText, setCsvText] = useState('');
@@ -326,13 +328,14 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     if (analysis.records.length === 0) throw new Error('No hay movimientos válidos que importar. No se ha guardado ningún cambio.');
     return [...analysis.records];
   }
-  function sourceOptions(): ImportSourceOptions | undefined {
+  function sourceOptions(): ImportSourceOptions {
+    const context = { expectedMovementContext: requireMovementContext(movementContext) };
     const ofx = fileFormat === 'ofx' && ofxParsed
       ? ofxSourceOptions(ofxParsed, ofxCurrencyState(ofxParsed, selectedNativeCurrency), ofxAcknowledged) : undefined;
-    if (!inboxId) return ofx;
-    if (fileFormat === 'ofx') return { ...ofx, inboxId, inboxOptions: { format: 'ofx', rejectedAcknowledged: ofxRejectedAcknowledged } };
+    if (!inboxId) return { ...context, ...ofx };
+    if (fileFormat === 'ofx') return { ...context, ...ofx, inboxId, inboxOptions: { format: 'ofx', rejectedAcknowledged: ofxRejectedAcknowledged } };
     if (fileFormat === 'csv') return {
-      inboxId,
+      ...context, inboxId,
       inboxOptions: {
         format: 'csv', delimiter, decimalSeparator, dateFormat, invertSign,
         columns: { ...columns }, duplicatePolicy: csvDuplicatePolicy, validOnlyAcknowledged: csvValidOnlyAcknowledged,
@@ -372,6 +375,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
       setResult(response);
       setMessage(previewMessage(fileFormat, ofxParsed, resolved.length, response));
     } catch (caught) {
+      if (caught instanceof MovementContextChangedError) { onContextChanged(); return; }
       if (inboxPreviewSent && inboxId) {
         inboxRecovery.current.set(inboxId, 'review');
         setRecoveryState('review');
@@ -427,6 +431,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
         }
       }
       const options = previewSourceOptions.current;
+      if (options?.expectedMovementContext !== requireMovementContext(movementContext)) throw new MovementContextChangedError();
       const response = await sendImport('/api/v1/import/commit', previewAccountId, records,
         options?.inboxId && recoveryState !== 'none' && manualReviewAcknowledged
           ? { ...options, reviewAcknowledged: true } : options);
@@ -447,6 +452,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
         ' error(es). Los movimientos se concilian mediante su identificador importado.',
       );
     } catch (caught) {
+      if (caught instanceof MovementContextChangedError) { setRecords(null); setResult(null); onContextChanged(); return; }
       handleCommitFailure(caught);
     } finally {
       if (operationId === operationVersion.current) setBusy(false);

@@ -32,6 +32,7 @@ export interface ImportResult {
 }
 export interface ImportSourceOptions {
   readonly expectedBudgetKey?: string;
+  readonly expectedMovementContext?: string;
   readonly sourceFormat?: 'ofx';
   readonly sourceCurrencyCode?: string;
   readonly allowUnverifiedCurrency?: boolean;
@@ -52,6 +53,7 @@ export type InboxImportOptions =
   }
   | { readonly format: 'ofx'; readonly rejectedAcknowledged: boolean };
 export interface TransferRequestPayload {
+  readonly expectedMovementContext: string;
   readonly sourceAccountId: string;
   readonly destinationAccountId: string;
   readonly date: string;

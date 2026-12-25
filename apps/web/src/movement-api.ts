@@ -147,6 +147,13 @@ function verifiedImportResult(payload: ImportPayload, committing: boolean): Impo
 
 export class ImportBudgetChangedError extends Error {}
 
+export class MovementContextChangedError extends Error {}
+
+export function requireMovementContext(value: string | null): string {
+  if (value === null || !/^[a-f0-9]{64}$/u.test(value)) throw new MovementContextChangedError();
+  return value;
+}
+
 export async function sendImport(
   path: '/api/v1/import/preview' | '/api/v1/import/commit',
   accountId: string,
@@ -157,6 +164,7 @@ export async function sendImport(
   const response = await postImportRequest(path, accountId, records, sourceOptions);
   const payload = await readImportPayload(response, committing);
   if (response.status === 409 && payload.error?.code === 'IMPORT_BUDGET_CHANGED') throw new ImportBudgetChangedError();
+  if (response.status === 409 && payload.error?.code === 'MOVEMENT_CONTEXT_CHANGED') throw new MovementContextChangedError();
   if (!response.ok) throw importHttpFailure(response, payload, committing);
   return verifiedImportResult(payload, committing);
 }
@@ -167,6 +175,7 @@ export async function sendTransfer(path: '/api/v1/transfers/preview' | '/api/v1/
     body: JSON.stringify(request),
   });
   const payload = await response.json().catch(() => ({})) as ApiResponse<TransferResult>;
+  if (response.status === 409 && payload.error?.code === 'MOVEMENT_CONTEXT_CHANGED') throw new MovementContextChangedError();
   if (!response.ok) throw new Error(payload.error?.message ?? 'La API local rechazó la transferencia.');
   if (!payload.data) throw new Error('La API local no devolvió una previsualización verificable de la transferencia.');
   return payload.data;

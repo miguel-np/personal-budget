@@ -10,6 +10,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - El candidato de Actual fija tar 8.2.1, que corrige el [aviso GHSA-q375-c72j-q2hj](https://github.com/isaacs/node-tar/security/advisories/GHSA-q375-c72j-q2hj). Se mantiene la validación por imagen y plataforma antes de publicar.
 - El candidato Alpine de Actual incorpora Axios 1.23.0, versión corregida para [CVE-2026-144616](https://github.com/advisories/GHSA-26pv-57r2-4g6r), sin cambiar las imágenes de instalación.
 - Las autorizaciones del Asistente para compartir datos dejan de ser válidas tras cambiar de presupuesto, incluso al volver al anterior.
+- Movimientos rechaza las revisiones de extractos y traspasos de una activación de presupuesto anterior, aunque vuelvas al mismo presupuesto. La aplicación pide recargar y revisar antes de confirmar de nuevo.
 - Se omiten identificadores internos en los hallazgos de MCP que no los requieren.
 - El acceso con Tailscale Serve requiere configurar `APP_ACCESS_TOKEN`. La misma protección está disponible en equipos compartidos.
 - Las instalaciones nuevas y el actualizador de Actual usan referencias oficiales fijadas por digest. No se cambian los permisos ni el directorio de datos de una instalación existente.

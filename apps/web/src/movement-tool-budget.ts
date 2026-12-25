@@ -1,4 +1,5 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
+import { parseMovementBudgetSnapshot, sameMovementBudgetSnapshot, type MovementBudgetSnapshot } from './movement-budget-snapshot.js';
 
 interface Admission {
   readonly revision: number;
@@ -6,23 +7,33 @@ interface Admission {
   readonly csv: boolean;
 }
 
-async function currentBudgetKey(signal: AbortSignal): Promise<string> {
-  const response = await fetch('/api/v1/budgets', { signal, headers: { Accept: 'application/json' } });
+const changedNotice = 'El presupuesto activo cambió. No se restauraron los borradores anteriores. Esta solicitud no ha escrito movimientos. Si había alguna confirmación anterior pendiente o incierta, revisa su resultado en el presupuesto correspondiente antes de volver a enviar.';
+const unavailableNotice = 'No se pudo comprobar el presupuesto. Los borradores anteriores no se restauraron. Si había alguna confirmación anterior pendiente o incierta, revisa su resultado en el presupuesto correspondiente antes de volver a enviar.';
+
+async function readMovementBudget(signal: AbortSignal): Promise<MovementBudgetSnapshot | null> {
+  const response = await fetch('/api/v1/budgets', { signal, cache: 'no-store', headers: { Accept: 'application/json' } });
   if (!response.ok) throw new Error();
-  const body = await response.json() as { data?: { active?: boolean; key?: unknown }[] };
-  const active = Array.isArray(body.data) ? body.data.filter((item) => item?.active === true) : [];
-  const key = active[0]?.key;
-  if (active.length !== 1 || typeof key !== 'string' || !/^[0-9a-f]{64}$/u.test(key)) throw new Error();
-  return key;
+  return parseMovementBudgetSnapshot(await response.json().catch(() => null));
 }
 
-export function useMovementToolBudget(transfer: boolean, csv: boolean, pending: boolean, revision: number) {
-  const expectedKey = useRef<string | null>(null);
+export function useMovementToolBudget(transfer: boolean, csv: boolean, pending: boolean, revision: number,
+  initial: MovementBudgetSnapshot | null, onReloadRequired: () => void) {
   const [admission, setAdmission] = useState<Admission | null>(null);
   const [generation, setGeneration] = useState(0);
   const [notice, setNotice] = useState('');
   const [rejected, setRejected] = useState(false);
+  const [reloadRequired, setReloadRequired] = useState(false);
   const requested = transfer || csv;
+
+  const reject = useCallback((message: string, reload: boolean) => {
+    if (reload) { onReloadRequired(); setReloadRequired(true); }
+    setAdmission(null);
+    setGeneration(value => value + 1);
+    setNotice(message);
+    setRejected(true);
+  }, [onReloadRequired]);
+
+  const invalidate = useCallback(() => reject(changedNotice, true), [reject]);
 
   useLayoutEffect(() => {
     if (!requested) {
@@ -30,35 +41,25 @@ export function useMovementToolBudget(transfer: boolean, csv: boolean, pending: 
       setRejected(false);
       return;
     }
-    setAdmission((previous) => previous ? { ...previous, transfer: transfer && previous.transfer, csv: csv && previous.csv } : null);
-    if (pending || rejected) return;
+    setAdmission(previous => previous ? { ...previous, transfer: transfer && previous.transfer, csv: csv && previous.csv } : null);
+    if (pending || rejected || reloadRequired) return;
     const controller = new AbortController();
     setNotice('');
-    function reject(message: string): void {
-      expectedKey.current = null;
-      setAdmission(null);
-      setGeneration((value) => value + 1);
-      setNotice(message);
-      setRejected(true);
-    }
-    void currentBudgetKey(controller.signal).then((key) => {
+    void readMovementBudget(controller.signal).then(current => {
       if (controller.signal.aborted) return;
-      if (expectedKey.current !== null && expectedKey.current !== key) {
-        reject('El presupuesto activo cambió. No se restauraron los borradores anteriores.');
-        return;
-      }
-      expectedKey.current = key;
+      if (!current || !initial) { reject(unavailableNotice, true); return; }
+      if (!sameMovementBudgetSnapshot(initial, current)) { reject(changedNotice, true); return; }
       setAdmission({ revision, transfer, csv });
     }).catch(() => {
-      if (!controller.signal.aborted) reject('No se pudo comprobar el presupuesto. Los borradores anteriores no se restauraron.');
+      if (!controller.signal.aborted) reject(unavailableNotice, false);
     });
     return () => controller.abort();
-  }, [requested, pending, revision, transfer, csv, rejected]);
+  }, [requested, pending, revision, transfer, csv, rejected, reloadRequired, initial, reject]);
 
-  const ready = !pending && !rejected && admission?.revision === revision &&
+  const ready = !pending && !rejected && !reloadRequired && admission?.revision === revision &&
     admission.transfer === transfer && admission.csv === csv;
   return {
-    notice, rejected, generation, ready, checking: requested && !ready && !rejected,
-    transfer: admission?.transfer === true, csv: admission?.csv === true,
+    notice, rejected, reloadRequired, generation, ready, checking: requested && !ready && !rejected && !reloadRequired,
+    transfer: admission?.transfer === true, csv: admission?.csv === true, invalidate,
   };
 }

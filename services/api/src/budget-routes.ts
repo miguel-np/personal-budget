@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type { BudgetContextManager } from './budget-context.js';
 import type { RequestAdmissionController } from './request-admission.js';
+import { createMovementContext, type MovementContext } from './movement-context.js';
 
 interface SanitizedErrorResponse {
   readonly statusCode: number;
@@ -42,9 +43,10 @@ export class FixedWindowRateLimiter {
 export async function registerBudgetRoutes(
   app: FastifyInstance,
   dependencies: BudgetRoutesDependencies,
-): Promise<void> {
+): Promise<MovementContext> {
   const { budgetContext, requestAdmission, sanitizedErrorResponse } = dependencies;
-  if (!budgetContext) return;
+  const movementContext = createMovementContext(budgetContext);
+  if (!budgetContext) return movementContext;
 
   const listRateLimiter = new FixedWindowRateLimiter(60, 60_000);
   const switchRateLimiter = new FixedWindowRateLimiter(5, 60_000);
@@ -77,7 +79,8 @@ export async function registerBudgetRoutes(
       release = await requestAdmission.beginExclusive();
       previous = dependencies.budgetStateDirectory?.() ?? null;
       const data = await budgetContext.refreshBudgets();
-      return { data };
+      reply.header('cache-control', 'no-store');
+      return { data, movementContext: movementContext() };
     } catch (error) {
       const normalized = sanitizedErrorResponse(error);
       return reply.code(normalized.statusCode >= 500 ? 503 : normalized.statusCode).send(
@@ -120,4 +123,5 @@ export async function registerBudgetRoutes(
       release?.();
     }
   });
+  return movementContext;
 }

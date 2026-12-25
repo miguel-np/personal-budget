@@ -29,6 +29,7 @@ import { focusMovementRoute, movementCategoryFromLocation } from './movement-cat
 import { setFinanceLocale, urlPeriod as p } from './finance-format.js';
 import { useReportHistorySync } from './use-report-history-sync.js';
 import type { AppPreferences } from './SettingsCenter.js';
+import type { MovementBudgetSnapshot } from './movement-budget-snapshot.js';
 import type { CurrencyPreferences } from './CurrencySettings.js';
 
 const CurrencySettings = lazy(() => import('./CurrencySettings.js').then(({ CurrencySettings }) => ({ default: CurrencySettings })));
@@ -90,7 +91,7 @@ function wealthSearchContext(scope: AccountScopePreference | undefined | null, s
   return { scopeReady: Boolean(scope && !scope.warning), scopeUpdating: scopeSaving || currencySaving };
 }
 
-export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; firstSummary: SummaryEmptyScope | null }) {
+export function App({ confirm, firstSummary, movementBudget }: { confirm: ConfirmFunction; firstSummary: SummaryEmptyScope | null; movementBudget: MovementBudgetSnapshot | null }) {
   const [firstSummaryScope, setFirstSummaryScope] = useState(firstSummary);
   const titleRef = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
@@ -546,7 +547,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
                 setAccountFilter, setCategoryFilter, setUncategorizedOnly, setPage,
               }}
               tools={{
-                accounts: movementAccounts, categories, currency, quickRequest: manualQuickRequest, manualDraft,
+                accounts: movementAccounts, categories, currency, quickRequest: manualQuickRequest, manualDraft, movementBudget,
                 onImported: (notice) => {
                   if (notice) { setRegisterNotice(notice); setMovementNotice(notice); }
                   setPage(1);
