@@ -174,8 +174,16 @@ export async function updateDocumentMetadata(directory: string, id: string, upda
   });
 }
 
-export async function setDocumentLinks(directory: string, id: string, links: unknown): Promise<DocumentMetadata | null> {
+export class DocumentLinksChangedError extends Error {
+  constructor() {
+    super('La lista de vínculos ha cambiado.');
+    this.name = 'DocumentLinksChangedError';
+  }
+}
+
+export async function setDocumentLinks(directory: string, id: string, links: unknown, expectedLinks?: unknown): Promise<DocumentMetadata | null> {
   const parsedLinks = z.array(LinkSchema).max(100).parse(links);
+  const expected = expectedLinks === undefined ? undefined : z.array(LinkSchema).max(100).parse(expectedLinks);
   const keys = new Set<string>();
   for (const link of parsedLinks) {
     const key = [link.transactionId, link.accountId, link.transactionDate].join('|');
@@ -186,6 +194,7 @@ export async function setDocumentLinks(directory: string, id: string, links: unk
     const current = await readDocumentIndex(directory);
     const existing = current.documents.find((item) => item.id === id);
     if (!existing) return null;
+    if (expected !== undefined && JSON.stringify(existing.links) !== JSON.stringify(expected)) throw new DocumentLinksChangedError();
     const next = DocumentMetadataSchema.parse({ ...existing, links: parsedLinks });
     await writeIndex(directory, DocumentIndexSchema.parse({
       version: 1, documents: current.documents.map((item) => item.id === id ? next : item),

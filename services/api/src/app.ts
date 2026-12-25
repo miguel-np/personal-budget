@@ -39,6 +39,7 @@ import { StatementInbox } from './statement-inbox.js';
 import { validateInboxStatement } from './statement-validation.js';
 import { parseImportRequest, TransferRequestSchema } from './import-schemas.js';
 import { sanitizedErrorResponse } from './api-errors.js';
+import { createDocumentLinkContext } from './document-link-context.js';
 
 const MAX_REPORT_DAYS = 366 * 5;
 export interface AppDependencies {
@@ -291,7 +292,9 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     sanitizedErrorResponse,
   });
 
+  const documentLinkContext = createDocumentLinkContext(dependencies.budgetContext);
   const ledgerRouteDependencies = {
+    documentLinkContext,
     config,
     repository,
     currencyPreferences,
@@ -684,7 +687,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     sanitizedErrorResponse,
   });
 
-  await registerPortfolioRoutes(app, { config, repository });
+  await registerPortfolioRoutes(app, { config, repository, documentLinkContext });
 
   return app;
 }
