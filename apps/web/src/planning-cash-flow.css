@@ -89,7 +89,7 @@
 .cash-flow-lead .button:is(.primary, .secondary):hover:not(:disabled) { background: #174440; }
 .cash-flow-lead .button:focus-visible, .planning-section-links a:focus-visible { outline: 2px solid #89bfb0; outline-offset: 3px; }
 :root[data-theme="light"] :is(.cash-flow-lead .button, .planning-section-links a):focus-visible { outline-color: #205652; }
-.cash-flow-lead .forecast-result { display: grid; gap: .75rem; min-width: 0; }
+.cash-flow-lead .forecast-result { display: grid; grid-template-columns: minmax(0, 1fr); gap: .75rem; min-width: 0; }
 
 .income-scenario { min-width: 0; scroll-margin-block-start: 1rem; }
 .income-scenario > summary { cursor: pointer; min-block-size: var(--target-size); align-content: center; font-weight: 650; }
