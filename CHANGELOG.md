@@ -125,6 +125,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Resumen muestra los límites en la divisa del presupuesto y evita presentar importes sin una divisa confirmada.
 - Inteligencia financiera: valida los recibos y el historial de clasificación local, y permite consultar el estado ante respuestas inciertas sin repetir la operación.
 - El borrador manual conserva la fecha y la categoría elegidas en los nuevos selectores al volver a Movimientos.
+- La previsualización de Informes explica la escala de los archivos CSV/JSON y que Excel y la vista imprimible siguen los importes de pantalla.
 - Al vincular un justificante, la aplicación pide recargar si cambia el presupuesto o actualizar los vínculos si otra operación modificó la lista. No vuelve a guardar automáticamente ni reemplaza los vínculos añadidos entretanto.
 - La API local admite guardar vínculos de justificantes de forma condicional; una revisión realizada en otro presupuesto o sobre una lista de vínculos desactualizada no sobrescribe la lista vigente.
 - Inteligencia y Revisión muestran los importes, recuentos y porcentajes de la evidencia con los mismos criterios y formato regional.

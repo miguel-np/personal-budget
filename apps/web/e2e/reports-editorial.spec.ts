@@ -522,6 +522,9 @@ for (const [currency, locale] of [['JPY', 'es-ES'], ['KWD', 'en-GB']] as const) 
     await expect(onScreen).toContainText(amountText(currentMinor, currency));
     await page.getByRole('button', { name: 'Preparar exportación del informe' }).press('Enter');
     const panel = page.getByRole('region', { name: 'Previsualización de exportación del informe' });
+    await panel.getByText('Contenido, conversiones y avisos', { exact: true }).press('Enter');
+    await expect(panel.getByText(/CSV y JSON conservan los enteros originales \(dos decimales implícitos en cualquier divisa\)\. Excel y la vista imprimible muestran los importes como en pantalla\./u)).toBeVisible();
+    await expect(panel.getByText(/según la precisión de cada divisa/u)).toHaveCount(0);
     await panel.getByRole('checkbox', { name: /Incluir anexo/ }).check();
     const [xlsx] = await Promise.all([page.waitForEvent('download'), panel.getByRole('button', { name: 'Descargar libro Excel (XLSX)' }).press('Enter')]);
     const archive = await readFile(await xlsx.path());
