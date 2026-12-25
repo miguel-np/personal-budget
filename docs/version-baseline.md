@@ -19,7 +19,7 @@
 | tsx (comandos locales) | 4.23.16 | [Release oficial](https://github.com/privatenumber/tsx/releases/tag/v4.23.16) |
 | TypeScript | 6.0.3 | [Release oficial](https://github.com/microsoft/TypeScript/releases) |
 | @types/node | 26.6.12 | [NPM](https://www.npmjs.com/package/@types/node) |
-| typescript-eslint | 8.76.0 | [Release](https://github.com/typescript-eslint/typescript-eslint/releases) |
+| typescript-eslint | 8.77.0 | [Release](https://github.com/typescript-eslint/typescript-eslint/releases/tag/v8.77.0) |
 | Vitest + coverage | 5.1.2 | [Vitest 5.1](https://vitest.dev/blog/vitest-5-1) · [NPM](https://www.npmjs.com/package/vitest) |
 | Playwright Test | 1.66.1 | [Release oficial](https://github.com/microsoft/playwright/releases/tag/v1.66.1) |
 | SDK cliente MCP (desarrollo) | `@modelcontextprotocol/client` 2.6.0 | [SDK v2 docs](https://ts.sdk.modelcontextprotocol.io/v2/) · [Protocol versions](https://ts.sdk.modelcontextprotocol.io/v2/protocol-versions) |
@@ -41,7 +41,7 @@
 - **Fastify 5.12.10** incluye la corrección del [aviso GHSA-7qrp-hgc9-5878](https://github.com/fastify/fastify/security/advisories/GHSA-7qrp-hgc9-5878). La actualización preventiva no cambia el enlace local de la API ni habilita HTTP/2.
 - **Vite 8.4.6** incluye la corrección que se publicó en 8.3.8 para [GHSA-p4f5-76q4-ffq7](https://github.com/vitejs/vite/security/advisories/GHSA-p4f5-76q4-ffq7). El servidor de desarrollo se enlaza a `127.0.0.1`.
 
-Se selecciona TypeScript 6.0.3, no la versión 7.1.2, porque la versión estable de typescript-eslint fijada en este proyecto declara compatibilidad de TypeScript menor que 6.1.0. Evitamos forzar peer dependencies incompatibles.
+Se mantiene TypeScript 6.0.3 porque typescript-eslint 8.77.0 declara compatibilidad con TypeScript `>=4.8.4 <6.1.0`. No se fuerza la instalación de TypeScript 7 ni de otras versiones fuera de ese intervalo.
 
 ## Controles
 
