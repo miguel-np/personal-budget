@@ -6,7 +6,7 @@ import './wealth-editorial.css';
 import { useConfirm } from './ConfirmDialog.js';
 import { currencyMinorUnitExponent, downloadTextFile, exportDateStamp } from './export-utils.js';
 
-import { WealthBreakdown } from './WealthBreakdown.js';
+import { WealthSummarySection } from './WealthHeadline.js';
 import { DocumentMovementPicker } from './DocumentMovementPicker.js';
 import { DocumentLinkRecoveryNotice, LinkConflictError, readDocumentSnapshot, submitDocumentLink, useDocumentLinkSnapshot, type LinkSaveResult } from './document-link-client.js';
 import { formatValuationAmount } from './wealth-valuation-display.js';
@@ -36,7 +36,8 @@ const PORTABLE_DATASETS = [
   { id: 'documents', label: 'Metadatos y vínculos de justificantes' },
   { id: 'budgets', label: 'Presupuestos mensuales' },
 ] as const;
-type RetryResource = 'wealth' | 'documents';
+type RetryResource = 'wealth' | 'documents' | 'summary';
+const retryHeadingIds: Record<RetryResource, string> = { wealth: 'wealth-register-heading', documents: 'wealth-documents-list-heading', summary: 'wealth-summary-heading' };
 const wealthUrl = '/api/v1/wealth';
 const summaryUrl = '/api/v1/wealth/summary';
 
@@ -48,11 +49,6 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   if (!response.ok || payload.data === undefined) throw new Error(payload.error?.message ?? 'La API local no pudo completar la operación.');
   return payload.data;
 }
-function money(amountMinor: number | null, currency: string): string {
-  if (amountMinor === null) return 'No disponible';
-  try { return new Intl.NumberFormat('es-ES', { style: 'currency', currency }).format(amountMinor / 100); }
-  catch { return amountMinor.toLocaleString('es-ES') + ' unidades menores · ' + currency; }
-}
 function latest(asset: WealthAsset): Valuation | null {
   return [...asset.valuations].sort((a, b) => b.valuedAt.localeCompare(a.valuedAt) || b.createdAt.localeCompare(a.createdAt))[0] ?? null;
 }
@@ -62,19 +58,6 @@ function formatSize(bytes: number): string {
 
 function documentCountLabel(count: number): string {
   return count + (count === 1 ? ' visible' : ' visibles');
-}
-
-function WealthHeadline({ summary }: { summary: WealthSummary | null }) {
-  if (!summary) return <article className="panel"><h3>Patrimonio consolidado no disponible</h3><p>El cálculo necesita saldos clasificados y valoraciones externas vigentes que puedan convertirse a la divisa de análisis.</p></article>;
-  return (
-        <article className="panel wealth-summary" aria-labelledby="wealth-summary-heading">
-          <div className="panel-heading"><div><h3 id="wealth-summary-heading">Patrimonio neto en {summary.currency}</h3><p className="wealth-coverage-date">Valorado a {formatCivilDate(summary.asOfDate)}</p></div><span className="status-chip">{summary.status === 'available' ? 'Cobertura completa' : 'Cobertura incompleta'}</span></div>
-          <strong className="wealth-net-worth">{money(summary.netWorthMinor, summary.currency)}</strong>
-          <WealthBreakdown summary={summary} format={money} />
-          <p className="section-footnote">La liquidez se presenta separada del patrimonio: efectivo externo identificado {money(summary.liquidity.cashLikeExternalMinor, summary.currency)}. No se considera dinero disponible para gastar ni se infiere rentabilidad.</p>
-          {summary.warnings.length ? <ul className="warning-list">{summary.warnings.map((item) => <li key={item}>{item}</li>)}</ul> : null}
-        </article>
-  );
 }
 
 function valuationMinor(raw: string, currency: string): number {
@@ -150,6 +133,7 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision, search
   const retryFocus = useRef<{ trigger: HTMLButtonElement; headingId: string } | null>(null);
   const [retrying, setRetrying] = useState<RetryResource | null>(null);
   const [wealthUnavailable, setWealthUnavailable] = useState(false);
+  const [summaryUnavailable, setSummaryUnavailable] = useState(false);
   const [documentsUnavailable, setDocumentsUnavailable] = useState(false);
   const [assetName, setAssetName] = useState('');
   const [assetKind, setAssetKind] = useState<WealthKind>('investment_portfolio');
@@ -189,6 +173,7 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision, search
     if (nextDocuments.status === 'fulfilled') acceptDocuments(nextDocuments.value); else forgetDocuments();
     setDocumentsUnavailable(nextDocuments.status === 'rejected');
     setSummary(nextSummary.status === 'fulfilled' ? nextSummary.value : null);
+    setSummaryUnavailable(nextSummary.status === 'rejected');
     setLoading(false);
   }, [scope, acceptDocuments, forgetDocuments]);
 
@@ -227,6 +212,12 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision, search
         setWealth(inventory.value);
         setSummary(consolidated.value);
         setWealthUnavailable(false);
+        setSummaryUnavailable(false);
+      } else if (resource === 'summary') {
+        const consolidated = await request<WealthSummary>(summaryUrl, { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        setSummary(consolidated);
+        setSummaryUnavailable(false);
       } else {
         const data = await readDocumentSnapshot(controller.signal);
         if (controller.signal.aborted) return;
@@ -234,7 +225,7 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision, search
         setDocumentsUnavailable(false);
       }
       if (document.activeElement === trigger) {
-        retryFocus.current = { trigger, headingId: resource === 'wealth' ? 'wealth-register-heading' : 'wealth-documents-list-heading' };
+        retryFocus.current = { trigger, headingId: retryHeadingIds[resource] };
       }
     } catch {
       // Keep the existing section error and retry action; other sections remain unchanged.
@@ -445,7 +436,8 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision, search
       {notice ? <FeedbackMessage tone="success">{notice}</FeedbackMessage> : null}
       {loading ? <LoadingState message="Cargando patrimonio y justificantes locales…" /> : null}
 
-      {!loading ? <WealthHeadline summary={summary} /> : null}
+      <WealthSummarySection loading={loading} summaryUnavailable={summaryUnavailable} wealthUnavailable={wealthUnavailable}
+        summary={summary} retryAction={retryAction('summary', 'Reintentar patrimonio')} />
 
       {wealthUnavailable ? <FeedbackMessage tone="error" title="No se ha podido cargar el inventario" action={retryAction('wealth', 'Reintentar inventario')}>El inventario y el patrimonio consolidado se vuelven a consultar juntos. Los justificantes se cargan por separado.</FeedbackMessage> : null}
       {wealth ? (

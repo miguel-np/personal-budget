@@ -35,7 +35,7 @@ GET /api/v1/wealth/summary consolida los saldos de las cuentas Actual incluidas 
 - Activos y pasivos se muestran por separado. El patrimonio neto descuenta pasivos con signo. El efectivo externo solo suma las valoraciones recientes que se pudieron convertir. Con cobertura incompleta, ese subtotal no acredita el saldo total ni que sea cero; tampoco se interpreta como saldo presupuestario ni como dinero automáticamente disponible.
 - Elementos archivados, duplicados por Actual o excluidos expresamente no contribuyen al total y se identifican en la cobertura.
 
-No se debe confundir el patrimonio neto con el saldo de caja, la liquidez disponible, el valor de compra o la rentabilidad.
+No se debe confundir el patrimonio neto con el saldo de caja, la liquidez disponible, el valor de compra o la rentabilidad. Si falla únicamente la consulta del patrimonio consolidado, puedes reintentar el cálculo sin volver a cargar el inventario o los justificantes. Un error de consulta no equivale a una cobertura incompleta ni a un valor cero.
 
 ## Contrato de justificantes
 
