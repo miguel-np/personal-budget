@@ -141,5 +141,4 @@
 }
 
 .settings-center .settings-grid { align-items: start; }
-.settings-top-controls { display: grid; gap: 1rem; align-content: start; min-width: 0; }
 .settings-center .settings-services .panel-heading .button { white-space: normal; }
