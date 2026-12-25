@@ -58,6 +58,8 @@ Para guardar movimientos en el presupuesto, confirma la operación. Para importa
 4. Corrige o cancela si hay datos incorrectos. Si cancelas, puedes volver a previsualizar sin cargar el archivo ni configurar el mapeo de nuevo.
 5. Confirma solo cuando el conjunto sea correcto.
 
+Al buscar en el historial, se conservan los datos de un traspaso o extracto si se vuelve a comprobar el mismo presupuesto. Revisa de nuevo la previsualización antes de confirmar. Si no se puede comprobar el presupuesto, no se restaura el borrador anterior.
+
 Consulta [Movimientos e importaciones](transactions-and-imports.md) y [perfiles OFX](ofx-import.md) antes de importar un historial grande. Haz un backup previo.
 
 ### 4. Presupuestos: compara lo previsto con lo observado

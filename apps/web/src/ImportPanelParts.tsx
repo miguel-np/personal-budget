@@ -12,6 +12,16 @@ import type { ImportRecord, ImportResult, MovementAccount, MovementCategory } fr
 export type FileFormat = 'csv' | 'ofx';
 export type RecoveryState = 'none' | 'partial' | 'unknown' | 'review';
 
+export function previewMessage(format: FileFormat | null, parsed: OfxParseResult | null, count: number, result: ImportResult): string {
+  if (format === 'ofx' && parsed) {
+    return 'Previsualización OFX de ' + parsed.profile + ': ' + count + ' operaciones válidas; ' +
+      parsed.rejected.length + ' rechazadas y ' + parsed.duplicateRecords +
+      ' duplicadas internas omitidas. La previsualización indica ' + result.added + ' nuevas y ' + result.updated +
+      ' posibles coincidencias/actualizaciones. No se han escrito cambios.';
+  }
+  return 'Previsualización completada: ' + result.added + ' movimientos nuevos y ' + result.updated + ' posibles conciliaciones/actualizaciones. No se han escrito cambios.';
+}
+
 interface ImportSourceFieldsProps {
   openAccounts: readonly MovementAccount[];
   accountId: string;

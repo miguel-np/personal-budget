@@ -1,6 +1,6 @@
 import { MoneyInput } from './MoneyInput.js';
 import { DateField } from './DateField.js';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { isValidIsoDate } from './csv-import.js';
 import { FormAlert } from './MovementFormAlert.js';
 import { localToday, newIdentifier, parseMoney, sendTransfer } from './movement-api.js';
@@ -11,6 +11,7 @@ interface TransferFormProps {
   openAccounts: readonly MovementAccount[];
   currency: string;
   command: MovementCommand | null;
+  reviewRevision: number;
   onImported: (notice?: string) => void;
 }
 
@@ -43,7 +44,7 @@ function positiveTransferAmount(value: string): number | null {
   return minor !== null && minor > 0 ? minor : null;
 }
 
-export function TransferForm({ open, openAccounts, currency, command, onImported }: TransferFormProps) {
+export function TransferForm({ open, openAccounts, currency, command, onImported, reviewRevision }: TransferFormProps) {
   const [sourceId, setSourceId] = useState(openAccounts[0]?.id ?? '');
   const [destinationId, setDestinationId] = useState(openAccounts.find((account) => account.id !== openAccounts[0]?.id)?.id ?? '');
   const [date, setDate] = useState(localToday);
@@ -54,12 +55,14 @@ export function TransferForm({ open, openAccounts, currency, command, onImported
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const previewVersion = useRef(0);
   const source = openAccounts.find((account) => account.id === sourceId);
   const transferCurrency = source?.currencyCode ?? source?.nativeCurrencyCode ?? currency;
   const previewAmount = positiveTransferAmount(amount);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!command) return;
+    previewVersion.current += 1;
     if (command.type === 'close') {
       setResult(null);
       setMessage('');
@@ -78,7 +81,10 @@ export function TransferForm({ open, openAccounts, currency, command, onImported
     setError('');
   }, [command]);
 
+  useLayoutEffect(() => { previewVersion.current += 1; setResult(null); setMessage(''); setError(''); }, [reviewRevision]);
+
   function clearFeedback(): void {
+    previewVersion.current += 1;
     setResult(null);
     setMessage('');
     setError('');
@@ -116,14 +122,16 @@ export function TransferForm({ open, openAccounts, currency, command, onImported
       return;
     }
     setBusy(true);
+    const version = ++previewVersion.current;
     try {
       const response = await sendTransfer('/api/v1/transfers/preview', payload(amountMinor));
+      if (version !== previewVersion.current) return;
       setResult(response);
       setMessage(response.added === 0 && response.updated === 0
         ? 'La previsualización no encontró cambios para confirmar.'
         : 'Revisa las cuentas y el importe. La transferencia solo se guarda cuando confirmas.');
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'No se ha podido previsualizar la transferencia.');
+      if (version === previewVersion.current) setError(caught instanceof Error ? caught.message : 'No se ha podido previsualizar la transferencia.');
     } finally {
       setBusy(false);
     }

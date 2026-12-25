@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ComponentProps, type Dispatch, type SetStateAction } from 'react';
+import { lazy, Suspense, useLayoutEffect, useState, type ComponentProps, type Dispatch, type SetStateAction } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { MovementFilters } from './MovementFilters.js';
 
@@ -31,7 +31,9 @@ function MovementResults({ manager, page, setPage }: MovementResultsProps) {
 
 interface MovementsViewProps extends MovementResultsProps {
   filters: ComponentProps<typeof MovementFilters>;
-  tools: ComponentProps<typeof MovementTools>;
+  tools: Omit<ComponentProps<typeof MovementTools>, 'historyPending' | 'searchRevision'>;
+  toolsContext: string;
+  searchRevision: number;
   hasOpenAccounts: boolean;
   hasFindingSelection: boolean;
   onClearFinding: () => void;
@@ -39,8 +41,14 @@ interface MovementsViewProps extends MovementResultsProps {
   error: string;
 }
 
-export function MovementsView({ manager, page, setPage, filters, tools, hasOpenAccounts, hasFindingSelection, onClearFinding, pending, error }: MovementsViewProps) {
+export function MovementsView({ manager, page, setPage, filters, tools, hasOpenAccounts, hasFindingSelection, onClearFinding, pending, error, toolsContext, searchRevision }: MovementsViewProps) {
   const ready = !pending && !error;
+  const [lastReady, setLastReady] = useState<{ context: string; revision: number } | null>(null);
+  useLayoutEffect(() => {
+    if (ready) setLastReady({ context: toolsContext, revision: searchRevision });
+    else setLastReady((previous) => error || previous?.context !== toolsContext || previous?.revision === searchRevision ? null : previous);
+  }, [ready, error, toolsContext, searchRevision]);
+  const retainTools = pending && !error && lastReady?.context === toolsContext && lastReady.revision !== searchRevision;
   return (
     <section className="content-section" aria-labelledby="movements-heading">
       <div className="section-heading movement-heading">
@@ -54,7 +62,9 @@ export function MovementsView({ manager, page, setPage, filters, tools, hasOpenA
           <button className="button secondary" type="button" onClick={onClearFinding}>Mostrar todos los movimientos del periodo</button>
         </div>
       ) : null}
-      {ready ? <Suspense fallback={<LoadingState />}><MovementTools {...tools} /></Suspense> : null}
+      {ready || retainTools ? <div hidden={!ready}><Suspense fallback={<LoadingState />}>
+        <MovementTools key={toolsContext} {...tools} historyPending={pending} searchRevision={searchRevision} />
+      </Suspense></div> : null}
       {pending ? <LoadingState message="Actualizando movimientos…" /> : null}
       {!pending && error ? <FeedbackMessage tone="error" title="No se han podido actualizar los datos"
         action={<button className="button secondary" type="button" onClick={() => window.location.reload()}>Reintentar</button>}>{error}</FeedbackMessage> : null}

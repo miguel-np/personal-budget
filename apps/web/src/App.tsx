@@ -114,6 +114,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
   const [accountFilter, setAccountFilter] = useState('all');
   const [categoryFilter, setCategoryFilter] = useState(movementCategoryFromLocation);
   const [searchText, setSearchText] = useState('');
+  const [searchRevision, setSearchRevision] = useState(0);
   const [uncategorizedOnly, setUncategorizedOnly] = useState(false);
   const [page, setPage] = useState(1);
   const [sortKey, setSortKey] = useState<SortKey>('date');
@@ -398,6 +399,10 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
     setPage(1);
   }
   const currency = summary?.currency ?? currencyPreferences.displayCurrency ?? 'EUR';
+  const movementToolsContext = JSON.stringify([summaryKey, accountFilter, categoryFilter, findingTransactionIds,
+    sortAscending, sortKey, uncategorizedOnly, accountScope, currencyPreferences.displayCurrency,
+    currencyPreferences.budgetCurrency, currency, currencyPreferences.accountCurrencyOverrides, movementAccounts.map(({ id, closed, offBudget, currencyCode, nativeCurrencyCode }) =>
+      [id, closed, offBudget, currencyCode, nativeCurrencyCode]), categories.map(({ id, name, groupId, isIncome }) => [id, name, groupId, isIncome])]);
   async function applyCurrencySettings(saved: CurrencyPreferences): Promise<void> {
     setAccountsCurrent(false);
     setCurrencyPreferences(saved);
@@ -519,10 +524,12 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
 
             {showMovements && <MovementsView page={page} setPage={setPage} hasOpenAccounts={hasOpenAccounts}
               pending={movementsPending} error={dataError} hasFindingSelection={findingTransactionIds.length > 0}
+              toolsContext={movementToolsContext} searchRevision={searchRevision}
               onClearFinding={clearFinding}
               filters={{
                 accounts: movementAccounts, categories, searchText, accountFilter, categoryFilter, uncategorizedOnly,
-                setSearchText, setAccountFilter, setCategoryFilter, setUncategorizedOnly, setPage,
+                setSearchText: (value) => { setSearchText(value); setSearchRevision((revision) => revision + 1); },
+                setAccountFilter, setCategoryFilter, setUncategorizedOnly, setPage,
               }}
               tools={{
                 accounts: movementAccounts, categories, currency, quickRequest: manualQuickRequest, manualDraft,
