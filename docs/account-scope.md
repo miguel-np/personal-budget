@@ -8,7 +8,7 @@ Personal Budget analiza un único presupuesto de Actual Budget, que puede conten
 - **Cuentas seleccionadas** incluye únicamente las cuentas abiertas guardadas en la preferencia. Una selección vacía significa literalmente cero cuentas, nunca equivale a «todas».
 - En Movimientos se puede escoger además una cuenta concreta como filtro local. El backend comprueba que la cuenta esté dentro del ámbito global y rechaza una petición que lo ampliaría.
 
-La preferencia se guarda en account-scope-preferences.json bajo ACTUAL_DATA_DIR (por defecto .local/actual-api) mediante reemplazo atómico y permisos restrictivos donde el sistema los soporta. La API revalida los IDs cada vez que resuelve el ámbito. Si una cuenta seleccionada se cierra o desaparece del presupuesto, las consultas fallan con un error accionable y Configuración sigue disponible para reparar o restablecer la selección; no se amplía silenciosamente el ámbito.
+La preferencia se guarda en `account-scope-preferences.json` en la partición del presupuesto activo, bajo `APP_STATE_DIR/budgets/<clave-opaca>/` (por defecto en `.local/hardened/app-state`) mediante reemplazo atómico y permisos restrictivos donde el sistema los soporta. La API revalida los IDs cada vez que resuelve el ámbito. Si una cuenta seleccionada se cierra o desaparece del presupuesto, las consultas fallan con un error accionable y Configuración sigue disponible para reparar o restablecer la selección; no se amplía silenciosamente el ámbito.
 
 ## Superficies afectadas
 

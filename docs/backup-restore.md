@@ -90,14 +90,14 @@ Tras validar el manifiesto y sus hashes, la restauración migra la copia tempora
 
 La API de Personal Budget debe permanecer detenida hasta que termine la restauración. No se sobrescribe el directorio de caché completo de @actual-app/api: solo se reemplazan los almacenes explícitos del estado legado y las particiones de APP_STATE_DIR, mientras que los datos del servidor Actual se restauran desde su propio volumen.
 
-### Restaurar solo un presupuesto (schema v3)
+### Restaurar solo un presupuesto (esquemas v3 y v4)
 
-También admite el formato v4. Esta operación es independiente del servidor Actual; no restaura sus movimientos. Requiere que exista ya una partición endurecida cuyo marcador corresponda a la clave opaca elegida.
+Admite exclusivamente copias autenticadas en los formatos v3 y v4. Esta operación es independiente del servidor Actual; no restaura sus movimientos. Requiere que exista ya una partición endurecida cuyo marcador corresponda a la clave opaca elegida.
 
 Antes de detener la API, consulta `GET http://127.0.0.1:3000/api/v1/budgets` y anota la clave opaca del presupuesto deseado. Detén Personal Budget y ejecuta:
 
 ~~~bash
-npm run restore:actual -- .local/backups/personal-budget-YYYYMMDDTHHMMSSZ.tar.gz.enc --confirm-data-restore --budget-key <clave-opaca>
+npm run restore:actual -- .local/hardened/backups/personal-budget-FECHA-ID.tar.gz.enc --confirm-data-restore --budget-key <clave-opaca>
 ~~~
 
 Para una copia externa, puedes especificar el archivo y su clave original con `--key-file /ruta/privada/backup-key.bin`, solo al restaurar la partición seleccionada. No modifica la clave ni el archivo de origen. El comando verifica checksum, autenticación, manifiesto e inventario completo. Después aplica la misma migración de revisión a la bandeja seleccionada y reemplaza atómicamente solo `APP_STATE_DIR/budgets/<clave-opaca>`, conservando una copia previa de esa partición. No detiene ni reemplaza Actual, no modifica el estado legado ni cambia el marcador de propiedad, y deja intactas las particiones de los demás presupuestos. No admite restauración selectiva desde v1/v2 porque esos manifiestos no contienen identidad de presupuesto.
