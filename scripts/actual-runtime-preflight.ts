@@ -186,12 +186,13 @@ export function parseApprovedEnvironmentFile(source: string): Record<string, str
 
 export function assertApprovedEnvironment(values: Record<string, string>, root: string, runtime: ValidatedActualRuntime): void {
   const paths = hardenedPaths(root);
+  const expectedLocalPath = (path: string) => './' + relative(root, path).replaceAll('\\', '/');
   const expected = {
     ACTUAL_RUNTIME_PLATFORM: runtime.identity.platform, ACTUAL_RUNTIME_USER: runtime.user,
     ACTUAL_SERVER_URL: 'http://127.0.0.1:5006', APP_HOST: '127.0.0.1', APP_PORT: '3000',
-    ACTUAL_SERVER_DATA_DIR: './' + relative(root, paths.dataDirectory), ACTUAL_DATA_DIR: './' + relative(root, paths.legacyData),
-    APP_STATE_DIR: './' + relative(root, paths.appState), BACKUP_DIR: './' + relative(root, paths.backupDirectory),
-    BACKUP_ENCRYPTION_KEY_FILE: './' + relative(root, paths.keyFile),
+    ACTUAL_SERVER_DATA_DIR: expectedLocalPath(paths.dataDirectory), ACTUAL_DATA_DIR: expectedLocalPath(paths.legacyData),
+    APP_STATE_DIR: expectedLocalPath(paths.appState), BACKUP_DIR: expectedLocalPath(paths.backupDirectory),
+    BACKUP_ENCRYPTION_KEY_FILE: expectedLocalPath(paths.keyFile),
   };
   if (Object.keys(values).some((name) => name === 'ACTUAL_IMAGE' || /^(DOCKER_|COMPOSE_|ACTUAL_CANDIDATE_)/u.test(name)) ||
       Object.entries(expected).some(([name, value]) => values[name] !== value)) {

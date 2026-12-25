@@ -68,31 +68,55 @@ approved_container running
 curl --silent --show-error --fail --max-time 3 http://127.0.0.1:5006/ -o /dev/null
 if [[ "$mode" == smoke ]]; then
   npm run build
-  node --import tsx scripts/start-local-approved.ts > "$RUNNER_TEMP/pb-approved-local-runtime.log" 2>&1 &
+  local_log="$RUNNER_TEMP/pb-approved-local-runtime.log"
+  node --import tsx scripts/start-local-approved.ts > "$local_log" 2>&1 &
   local_pid=$!
   ready=false
   for _ in {1..70}; do
     kill -0 "$local_pid" 2>/dev/null || break
     if curl --silent --fail --max-time 1 http://127.0.0.1:3000/health -o /dev/null &&
        curl --silent --fail --max-time 1 http://127.0.0.1:4173/ -o /dev/null &&
-       grep -Fq 'personal-budget listo en http://127.0.0.1:4173' "$RUNNER_TEMP/pb-approved-local-runtime.log"; then
+       grep -Fq 'personal-budget listo en http://127.0.0.1:4173' "$local_log" &&
+       [[ ! -e .local/hardened/.runtime-operation.lock && ! -L .local/hardened/.runtime-operation.lock ]]; then
       ready=true; break
     fi
     sleep 1
   done
-  [[ "$ready" == true ]]
+  if [[ "$ready" != true ]]; then
+    echo 'Canonical application did not complete startup and release its operation lock.' >&2
+    # The API startup diagnostic already excludes error messages and configuration values.
+    grep -E '^personal-budget API failed to start; (Error|TypeError|ZodError|RangeError|SyntaxError)( \[[A-Z0-9_]{1,64}\])?( at [^[:cntrl:]]{1,1000})?\. Verify local configuration\.$' "$local_log" >&2 || true
+    if grep -Fq 'API local terminó inesperadamente' "$local_log"; then echo 'The local API terminated during startup.' >&2; fi
+    if grep -Fq 'Frontend compilado terminó inesperadamente' "$local_log"; then echo 'The compiled frontend terminated during startup.' >&2; fi
+    if grep -Fq 'La aplicación local terminó antes de estar lista.' "$local_log"; then echo 'The launcher reported that its child exited before readiness.' >&2; fi
+    if [[ -e .local/hardened/.runtime-operation.lock || -L .local/hardened/.runtime-operation.lock ]]; then echo 'The runtime operation lock is still present.' >&2; fi
+    exit 1
+  fi
+  echo 'PUBLISHED_HARDENED_APPLICATION_READY'
   if output="$(npm run backup:actual 2>&1)"; then
     echo 'Backup unexpectedly ran while the canonical local API was listening.' >&2; exit 1
   fi
-  grep -Fq 'Personal Budget API is still listening.' <<< "$output"
-  [[ -z "$(find .local/hardened/backups -mindepth 1 -maxdepth 1 -print -quit)" ]]
+  if ! grep -Fq 'Personal Budget API is still listening.' <<< "$output"; then
+    echo 'Backup was rejected, but not by the expected active API guard.' >&2
+    if grep -Fq 'operation lock already exists' <<< "$output"; then echo 'The backup encountered an existing runtime operation lock.' >&2; fi
+    if grep -Fq 'Actual hardened paths must be private' <<< "$output"; then echo 'The backup encountered an invalid private path.' >&2; fi
+    if grep -Fq 'existing Actual container is not the approved' <<< "$output"; then echo 'The backup encountered a mismatched runtime identity.' >&2; fi
+    exit 1
+  fi
+  if [[ -n "$(find .local/hardened/backups -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
+    echo 'The rejected backup unexpectedly created files.' >&2; exit 1
+  fi
+  echo 'PUBLISHED_HARDENED_ACTIVE_API_BACKUP_REJECTED'
   kill -TERM "$local_pid"
-  wait "$local_pid"
+  if ! wait "$local_pid"; then
+    echo 'The canonical local launcher exited unsuccessfully after shutdown.' >&2; exit 1
+  fi
   local_pid=''
   if curl --silent --max-time 1 http://127.0.0.1:3000/health -o /dev/null ||
      curl --silent --max-time 1 http://127.0.0.1:4173/ -o /dev/null; then
     echo 'Canonical application ports remain occupied after shutdown.' >&2; exit 1
   fi
+  echo 'PUBLISHED_HARDENED_APPLICATION_STOPPED'
   approved_container running
   exit 0
 fi

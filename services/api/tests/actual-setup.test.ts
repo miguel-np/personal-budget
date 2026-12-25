@@ -51,6 +51,7 @@ describe('approved setup admission', () => {
     expect(rendered).toContain('ACTUAL_RUNTIME_PLATFORM=linux/amd64');
     expect(rendered).toContain('ACTUAL_RUNTIME_USER=1000:1000');
     expect(() => renderHardenedEnvironment(template + '\nACTUAL_IMAGE=legacy-fixture\n', '/fixture', runtime)).toThrow(/not the approved/);
+    expect(() => renderHardenedEnvironment(template.replace('ACTUAL_DATA_DIR=./.local/hardened/actual-api', 'ACTUAL_DATA_DIR=.\\.local\\hardened\\actual-api'), '/fixture', runtime)).toThrow(/not the approved/);
     expect(() => renderHardenedEnvironment(template.replace('ACTUAL_RUNTIME_USER=', 'ACTUAL_RUNTIME_USER=0:0'), '/fixture', runtime)).toThrow(/template/);
   });
 });
