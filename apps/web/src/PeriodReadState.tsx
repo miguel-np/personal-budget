@@ -20,18 +20,20 @@ export function ErrorNotice({ title, message, onRetry }: { title: string; messag
 
 export function PeriodReadState({
   accounts,
+  independent,
   invalidPeriod,
   showMovements,
   dataError,
   dataLoading,
 }: {
   accounts: boolean;
+  independent: boolean;
   invalidPeriod: boolean;
   showMovements: boolean;
   dataError: string;
   dataLoading: boolean;
 }) {
-  if (accounts) return null;
+  if (accounts || independent) return null;
   return (
     <>
       {invalidPeriod ? (

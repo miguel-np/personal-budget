@@ -82,6 +82,10 @@ function accountsScreenState(route: string, current: boolean, updating: boolean)
     available: active && !updating && current, hideScope: active && (!current || updating) };
 }
 
+function displayCurrencyForRoute(independent: boolean, summaryCurrency: string | undefined, preference: string | undefined) {
+  return (independent ? preference : summaryCurrency ?? preference) ?? 'EUR';
+}
+
 function wealthSearchContext(scope: AccountScopePreference | undefined | null, scopeSaving: boolean, currencySaving: boolean) {
   return { scopeReady: Boolean(scope && !scope.warning), scopeUpdating: scopeSaving || currencySaving };
 }
@@ -185,6 +189,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
   const previous = useMemo(() => previousPeriod(mode, period), [mode, period]);
   const trendWindows = useMemo(() => monthlyTrendWindows(mode, period, anchor), [mode, period, anchor]);
   const invalidPeriod = period.startDate > period.endDate;
+  const independentPeriodRoute = ['/planning', '/assistant'].includes(route);
   const summaryKey = [route, period.startDate, period.endDate, refreshKey].join(':');
   const showMovements = !invalidPeriod && route === '/movements';
   // Results must match the current controls even before the next request effect runs.
@@ -234,7 +239,16 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
   }, []);
 
   useEffect(() => {
-    if (!bootLoaded || connection !== 'connected' || invalidPeriod) return;
+    if (!bootLoaded || connection !== 'connected') return;
+    if (independentPeriodRoute) {
+      setDataLoading(false);
+      setDataError('');
+      setSummary(null);
+      setComparison(null);
+      setSettledMovementRequest(null);
+      return;
+    }
+    if (invalidPeriod) return;
     const controller = new AbortController();
     let active = true;
     setDataLoading(true);
@@ -279,7 +293,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
         setDataLoading(false);
       });
     return () => { active = false; controller.abort(); };
-  }, [accountFilter, accounts, bootLoaded, categoryFilter, connection, findingTransactionIds, invalidPeriod, movementRequest, page, period, previous, refreshKey, route, searchText, sortAscending, sortKey, summaryKey, uncategorizedOnly]);
+  }, [accountFilter, accounts, bootLoaded, categoryFilter, connection, findingTransactionIds, independentPeriodRoute, invalidPeriod, movementRequest, page, period, previous, refreshKey, route, searchText, sortAscending, sortKey, summaryKey, uncategorizedOnly]);
 
 
   const { trendPoints, trendLoading, trendError } = useMonthlyTrend(bootLoaded && connection === 'connected' && route === '/', refreshKey, trendWindows);
@@ -398,7 +412,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
     setMode(nextMode);
     setPage(1);
   }
-  const currency = summary?.currency ?? currencyPreferences.displayCurrency ?? 'EUR';
+  const currency = displayCurrencyForRoute(independentPeriodRoute, summary?.currency, currencyPreferences.displayCurrency);
   const movementToolsContext = JSON.stringify([summaryKey, accountFilter, categoryFilter, findingTransactionIds,
     sortAscending, sortKey, uncategorizedOnly, accountScope, currencyPreferences.displayCurrency,
     currencyPreferences.budgetCurrency, currency, currencyPreferences.accountCurrencyOverrides, movementAccounts.map(({ id, closed, offBudget, currencyCode, nativeCurrencyCode }) =>
@@ -449,7 +463,7 @@ export function App({ confirm, firstSummary }: { confirm: ConfirmFunction; first
                 updateMode={updateMode} setAnchor={setAnchor} setCustomStart={setCustomStart} setCustomEnd={setCustomEnd} setPage={setPage} />
             )}
 
-            <PeriodReadState accounts={accountsScreen.active} invalidPeriod={invalidPeriod} showMovements={showMovements} dataError={dataError} dataLoading={dataLoading} />
+            <PeriodReadState accounts={accountsScreen.active} independent={independentPeriodRoute} invalidPeriod={invalidPeriod} showMovements={showMovements} dataError={dataError} dataLoading={dataLoading} />
 
             {!dataLoading && !dataError && !invalidPeriod && route === '/' && (
               <section className="content-section summary-overview" aria-labelledby="overview-heading">
