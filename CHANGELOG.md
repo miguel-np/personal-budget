@@ -122,6 +122,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ### Corregido
 - Patrimonio diferencia un fallo de consulta del cálculo de una cobertura incompleta y permite reintentar solo el consolidado, conservando el resto de la sección.
+- La tendencia mensual tiene una tabla con nombre accesible, cifras más legibles y barras con contraste en ambos temas.
 - Objetivos distingue la fecha de cálculo de la fecha objetivo y no inventa la referencia temporal cuando falta.
 - Los escenarios de objetivos se invalidan cuando cambia la planificación, conservando el borrador y requiriendo recalcular.
 - Resumen muestra los límites en la divisa del presupuesto y evita presentar importes sin una divisa confirmada.
