@@ -2,6 +2,7 @@ import { expect, test } from '@playwright/test';
 
 const fixture = 'http://127.0.0.1:3000';
 const a = 'a'.repeat(64), b = 'b'.repeat(64);
+const contextFor = (key: string) => key === a ? 'c'.repeat(64) : 'd'.repeat(64);
 
 test('manual draft returns only to the same budget, without reusing its preview', async ({ page, request }) => {
   await request.post(fixture + '/__test__/reset');
@@ -11,7 +12,7 @@ test('manual draft returns only to the same budget, without reusing its preview'
   const posts: { path: string; key: string }[] = [];
   await page.route('**/api/v1/budgets', (route) => unavailable
     ? route.fulfill({ status: 503, json: { error: { message: 'No disponible' } } })
-    : route.fulfill({ json: { data: [{ key, active: true, name: 'Presupuesto idéntico' }] } }));
+    : route.fulfill({ json: { data: [{ key, active: true, name: 'Presupuesto idéntico' }], movementContext: contextFor(key) } }));
   await page.route('**/api/v1/import/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
     posts.push({ path, key: route.request().postDataJSON().expectedBudgetKey });
@@ -42,13 +43,17 @@ test('manual draft returns only to the same budget, without reusing its preview'
   key = b;
   await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
   await expect(page.getByText('El presupuesto activo cambió.', { exact: false })).toBeVisible();
-  await expect(concept).toHaveValue('');
+  await expect(concept).toHaveCount(0);
   expect(posts).toHaveLength(1);
+  await page.getByRole('button', { name: 'Recargar aplicación' }).press('Enter');
+  await page.getByRole('button', { name: 'Añadir un movimiento' }).press('Enter');
+  await expect(concept).toHaveValue('');
   await concept.fill('Otro borrador sintético');
   await form.getByRole('textbox', { name: /^Importe/ }).fill('-12,50');
   await preview.press('Enter');
   await form.getByRole('button', { name: /Confirmar/ }).press('Enter');
-  await expect(concept).toHaveValue('');
+  await expect(concept).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Recargar aplicación' })).toBeVisible();
   expect(posts.map((entry) => entry.key)).toEqual([a, b, b]);
   const state = await (await request.get(fixture + '/__test__/state')).json();
   expect(state.transactionWrites).toBe(0);
@@ -58,7 +63,7 @@ test('manual draft returns only to the same budget, without reusing its preview'
 test('do not offer another preview after remount during an admitted commit', async ({ page, request }) => {
   await request.post('http://127.0.0.1:3000/__test__/reset');
   await page.setViewportSize({ width: 320, height: 640 });
-  await page.route('**/api/v1/budgets', (route) => route.fulfill({ json: { data: [{ key: 'a'.repeat(64), active: true }] } }));
+  await page.route('**/api/v1/budgets', (route) => route.fulfill({ json: { data: [{ key: a, active: true }], movementContext: contextFor(a) } }));
   let started = 0;
   let finish!: () => void;
   const gate = new Promise<void>((resolve) => { finish = resolve; });
@@ -88,7 +93,7 @@ test('do not offer another preview after remount during an admitted commit', asy
   } finally { finish(); }
 });
 
-test('late A response does not lock or replace B draft; uncertain B write requires deliberate recovery', async ({ page, request }) => {
+test('late A response does not lock or replace the reloaded B draft; uncertain B write requires deliberate recovery', async ({ context, page, request }) => {
   await request.post(fixture + '/__test__/reset');
   await page.setViewportSize({ width: 320, height: 640 });
   let key = a;
@@ -96,8 +101,8 @@ test('late A response does not lock or replace B draft; uncertain B write requir
   let rejectB = true;
   let releaseA!: () => void;
   const gate = new Promise<void>((resolve) => { releaseA = resolve; });
-  await page.route('**/api/v1/budgets', (route) => route.fulfill({ json: { data: [{ key, active: true, name: 'Mismo nombre' }] } }));
-  await page.route('**/api/v1/import/commit', async (route) => {
+  await context.route('**/api/v1/budgets', (route) => route.fulfill({ json: { data: [{ key, active: true, name: 'Mismo nombre' }], movementContext: contextFor(key) } }));
+  await context.route('**/api/v1/import/commit', async (route) => {
     const expected = route.request().postDataJSON().expectedBudgetKey;
     submitted.push(expected);
     if (expected === a) {
@@ -110,20 +115,37 @@ test('late A response does not lock or replace B draft; uncertain B write requir
     }
     return route.fulfill({ status: 503, json: { error: { code: 'UPSTREAM_FAILURE' } } });
   });
-  const concept = page.getByRole('textbox', { name: 'Concepto', exact: true });
-  const amount = page.getByRole('textbox', { name: /^Importe/ });
-  const preview = page.getByRole('button', { name: 'Previsualizar', exact: true });
-  const confirm = page.getByRole('button', { name: 'Confirmar y registrar' });
+  const aConcept = page.getByRole('textbox', { name: 'Concepto', exact: true });
+  const aPreview = page.getByRole('button', { name: 'Previsualizar', exact: true });
+  const aConfirm = page.getByRole('button', { name: 'Confirmar y registrar' });
+  const other = await context.newPage();
+  const concept = other.getByRole('textbox', { name: 'Concepto', exact: true });
+  const amount = other.getByRole('textbox', { name: /^Importe/ });
+  const preview = other.getByRole('button', { name: 'Previsualizar', exact: true });
+  const confirm = other.getByRole('button', { name: 'Confirmar y registrar' });
   try {
+    await other.goto('/movements');
+    await expect(other.locator('.transactions-table')).toBeVisible();
     await page.goto('/movements');
     await page.getByRole('button', { name: 'Añadir un movimiento' }).press('Enter');
-    await concept.fill('Gasto A');
-    await amount.fill('-13,50');
-    await preview.press('Enter');
-    await confirm.press('Enter');
+    await aConcept.fill('Gasto A');
+    await page.getByRole('textbox', { name: /^Importe/ }).fill('-13,50');
+    await aPreview.press('Enter');
+    await aConfirm.press('Enter');
     await expect.poll(() => submitted).toEqual([a]);
     key = b;
     await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+    await expect(page.getByText('El presupuesto activo cambió.', { exact: false })).toBeVisible();
+    await expect(aConcept).toHaveCount(0);
+
+    // Keep A's old request alive in its own tab; B must explicitly reload
+    // its original A view before a new B draft may be admitted.
+    await other.bringToFront();
+    await other.getByRole('button', { name: 'Añadir un movimiento' }).press('Enter');
+    await expect(other.getByText('El presupuesto activo cambió.', { exact: false })).toBeVisible();
+    await expect(concept).toHaveCount(0);
+    await other.getByRole('button', { name: 'Recargar aplicación' }).press('Enter');
+    await other.getByRole('button', { name: 'Añadir un movimiento' }).press('Enter');
     await expect(concept).toHaveValue('');
     await expect(preview).toBeEnabled();
     await concept.fill('Gasto B');
@@ -132,24 +154,25 @@ test('late A response does not lock or replace B draft; uncertain B write requir
     releaseA();
     await aFinished;
     await expect(concept).toHaveValue('Gasto B');
+    await expect(other.getByText('Movimiento confirmado:', { exact: false })).toHaveCount(0);
     await expect(page.getByText('Movimiento confirmado:', { exact: false })).toHaveCount(0);
     await amount.fill('-17,50');
     await preview.press('Enter');
     await confirm.press('Enter');
-    await expect(page.getByText('La cuenta no está disponible.', { exact: true })).toBeVisible();
+    await expect(other.getByText('La cuenta no está disponible.', { exact: true })).toBeVisible();
     await expect(concept).toHaveValue('Gasto B');
     await expect(preview).toBeEnabled();
     await expect(confirm).toBeEnabled();
     await confirm.press('Enter');
-    await expect(page.getByText('No se pudo confirmar si se guardó el movimiento.', { exact: false })).toBeVisible();
+    await expect(other.getByText('No se pudo confirmar si se guardó el movimiento.', { exact: false })).toBeVisible();
     await expect(confirm).toHaveCount(0);
     await expect(preview).toBeDisabled();
     await expect(concept).toHaveValue('Gasto B');
-    await page.getByRole('button', { name: 'Descartar borrador tras revisar los movimientos' }).press('Enter');
+    await other.getByRole('button', { name: 'Descartar borrador tras revisar los movimientos' }).press('Enter');
     await expect(concept).toHaveValue('');
     expect(submitted).toEqual([a, b, b]);
     expect((await (await request.get(fixture + '/__test__/state')).json()).commitCount).toBe(0);
-  } finally { releaseA(); }
+  } finally { releaseA(); await other.close(); }
 });
 
 test('two tabs: changing the active budget in Settings cannot restore an older draft or preview', async ({ context, page, request }) => {
@@ -160,7 +183,7 @@ test('two tabs: changing the active budget in Settings cannot restore an older d
   const imports: { phase: string; key: string }[] = [];
   const budgets = [{ key: a, name: 'Presupuesto habitual' }, { key: b, name: 'Presupuesto alternativo' }];
   await context.route('**/api/v1/budgets', (route) => route.fulfill({ json: {
-    data: budgets.map((budget) => ({ ...budget, active: budget.key === activeKey })),
+    data: budgets.map((budget) => ({ ...budget, active: budget.key === activeKey })), movementContext: contextFor(activeKey),
   } }));
   await context.route('**/api/v1/budgets/active', (route) => {
     const key = route.request().postDataJSON().key;
@@ -211,6 +234,10 @@ test('two tabs: changing the active budget in Settings cannot restore an older d
     await page.bringToFront();
     await page.goBack();
     await expect(page.getByText('El presupuesto activo cambió.', { exact: false })).toBeVisible();
+    await expect(concept).toHaveCount(0);
+    await expect(confirm).toHaveCount(0);
+    await page.getByRole('button', { name: 'Recargar aplicación' }).press('Enter');
+    await page.getByRole('button', { name: 'Añadir un movimiento' }).press('Enter');
     await expect(concept).toHaveValue('');
     await expect(amount).toHaveValue('');
     await expect(confirm).toHaveCount(0);
@@ -222,7 +249,7 @@ test('two tabs: changing the active budget in Settings cannot restore an older d
 
 test('rejection after remount restores draft but never its earlier confirmed review', async ({ page, request }) => {
   await request.post(fixture + '/__test__/reset');
-  await page.route('**/api/v1/budgets', (route) => route.fulfill({ json: { data: [{ key: a, active: true }] } }));
+  await page.route('**/api/v1/budgets', (route) => route.fulfill({ json: { data: [{ key: a, active: true }], movementContext: contextFor(a) } }));
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
   let attempts = 0;

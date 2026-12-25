@@ -6,7 +6,7 @@ import { useCallback, useId, useLayoutEffect, useRef, useState, type FormEvent }
 import { isValidIsoDate } from './csv-import.js';
 import { formatMoney } from './finance-format.js';
 import { FormAlert } from './MovementFormAlert.js';
-import { accountCurrency, localToday, newIdentifier, parseMoney, sendImport, ImportBudgetChangedError, ImportRequestError } from './movement-api.js';
+import { accountCurrency, localToday, newIdentifier, parseMoney, sendImport, ImportBudgetChangedError, ImportRequestError, MovementContextChangedError } from './movement-api.js';
 import type { ImportRecord, ImportResult, MovementAccount, MovementCategory, MovementCommand } from './movement-types.js';
 
 export type ManualKind = 'any' | 'income' | 'expense';
@@ -18,6 +18,7 @@ interface ManualMovementFormProps {
   categories: readonly MovementCategory[];
   command: MovementCommand | null;
   budgetKey: string;
+  movementContext: string;
   saving: boolean;
   draftMemory: ManualDraftMemory;
   onBudgetChanged: () => void;
@@ -37,6 +38,8 @@ function hintSuffix(kind: ManualKind): string {
   return kind === 'expense' ? '; este formulario valida que el importe sea negativo.' : '.';
 }
 interface Review {
+  budgetKey: string;
+  movementContext: string;
   accountId: string;
   accountName: string;
   currency: string;
@@ -83,7 +86,7 @@ function amountError(kind: ManualKind, amountMinor: number | null): string | nul
   return null;
 }
 
-export function ManualMovementForm({ open, kind, openAccounts, categories, command, onImported, budgetKey, saving, draftMemory, onBudgetChanged }: ManualMovementFormProps) {
+export function ManualMovementForm({ open, kind, openAccounts, categories, command, onImported, budgetKey, movementContext, saving, draftMemory, onBudgetChanged }: ManualMovementFormProps) {
   const restored = draftMemory.current?.key === budgetKey ? draftMemory.current.fields : null;
   const dirty = useRef(false);
   const [accountId, setAccountId] = useState(() => restored ? (openAccounts.some((item) => item.id === restored.accountId) ? restored.accountId : '') : openAccounts[0]?.id ?? '');
@@ -112,7 +115,7 @@ export function ManualMovementForm({ open, kind, openAccounts, categories, comma
 
   useLayoutEffect(() => {
     invalidate();
-  }, [open, command, kind, accountId, accountName, currency, invalidate]);
+  }, [open, command, kind, accountId, accountName, currency, movementContext, invalidate]);
 
   useLayoutEffect(() => {
     mounted.current = true;
@@ -167,12 +170,12 @@ export function ManualMovementForm({ open, kind, openAccounts, categories, comma
     };
     setFeedback({ kind: 'pending' });
     try {
-      const result = await sendImport('/api/v1/import/preview', account.id, [record], { expectedBudgetKey: budgetKey });
+      const result = await sendImport('/api/v1/import/preview', account.id, [record], { expectedBudgetKey: budgetKey, expectedMovementContext: movementContext });
       if (startVersion !== version.current) return;
-      setFeedback({ kind: 'review', review: { accountId: account.id, accountName: account.name, currency, record, result } });
+      setFeedback({ kind: 'review', review: { budgetKey, movementContext, accountId: account.id, accountName: account.name, currency, record, result } });
     } catch (caught) {
       if (!mounted.current || startVersion !== version.current) return;
-      if (caught instanceof ImportBudgetChangedError) { onBudgetChanged(); return; }
+      if (caught instanceof ImportBudgetChangedError || caught instanceof MovementContextChangedError) { onBudgetChanged(); return; }
       setFeedback({ kind: 'error', text: caught instanceof Error ? caught.message : 'No se ha podido previsualizar el movimiento.' });
     }
   }
@@ -180,7 +183,7 @@ export function ManualMovementForm({ open, kind, openAccounts, categories, comma
   async function commit() {
     if (saving || feedback.kind !== 'review') return;
     const { review } = feedback;
-    if (!account || review.accountId !== account.id || review.currency !== currency) {
+    if (!account || review.accountId !== account.id || review.currency !== currency || review.budgetKey !== budgetKey || review.movementContext !== movementContext) {
       setFeedback({ kind: 'error', text: 'La cuenta destino ha cambiado desde la previsualización. Previsualiza de nuevo antes de confirmar.' });
       return;
     }
@@ -189,12 +192,12 @@ export function ManualMovementForm({ open, kind, openAccounts, categories, comma
     if (!draftMemory.begin(budgetKey)) return;
     setFeedback({ kind: 'review', review });
     try {
-      const response = await sendImport('/api/v1/import/commit', review.accountId, [review.record], { expectedBudgetKey: budgetKey });
+      const response = await sendImport('/api/v1/import/commit', review.accountId, [review.record], { expectedBudgetKey: review.budgetKey, expectedMovementContext: review.movementContext });
       draftMemory.complete(budgetKey, submittedDraft, 'Movimiento confirmado: ' + response.added + ' añadido(s), ' +
         response.updated + ' actualizado(s) y ' + response.errors + ' error(es).');
       if (mounted.current) onImported();
     } catch (caught) {
-      if (caught instanceof ImportBudgetChangedError) {
+      if (caught instanceof ImportBudgetChangedError || caught instanceof MovementContextChangedError) {
         draftMemory.settle(budgetKey, 'idle', submittedDraft, true);
         if (mounted.current) onBudgetChanged();
       } else {

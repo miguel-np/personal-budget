@@ -17,3 +17,11 @@ export function parseMovementBudgetSnapshot(value: unknown): MovementBudgetSnaps
 export function sameMovementBudgetSnapshot(left: MovementBudgetSnapshot | null, right: MovementBudgetSnapshot | null): boolean {
   return left !== null && right !== null && left.key === right.key && left.movementContext === right.movementContext;
 }
+
+export type BeginMovementBudgetObservation = () => (snapshot: MovementBudgetSnapshot | null) => boolean;
+
+export async function readMovementBudgetSnapshot(signal?: AbortSignal): Promise<MovementBudgetSnapshot | null> {
+  const response = await fetch('/api/v1/budgets', { ...(signal ? { signal } : {}), cache: 'no-store', headers: { Accept: 'application/json' } });
+  if (!response.ok) throw new Error();
+  return parseMovementBudgetSnapshot(await response.json().catch(() => null));
+}
