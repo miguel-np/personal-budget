@@ -31,7 +31,7 @@ Abre **Guía de uso** junto al menú para conocer las doce secciones, una a una.
 
 El balance muestra la diferencia entre ingresos y gastos registrados de las cuentas y fechas seleccionadas, no un saldo bancario. Si la fecha actual está dentro del intervalo, se indica **Periodo en curso**. Cuando faltan conversiones, los importes son parciales y la tasa de ahorro, si aparece, usa solo las cifras incluidas.
 
-Abre **Resumen**. Comprueba el intervalo de fechas, las cuentas incluidas y la divisa. Revisa ingresos, gastos, ahorro neto y distribución por categorías. Si los periodos no son comparables, el Resumen conserva los datos actuales y explica por qué no muestra el cambio.
+Abre **Resumen**. Comprueba el intervalo de fechas, las cuentas incluidas y la divisa. Revisa ingresos, gastos, ahorro neto y distribución por categorías. Si los periodos no son comparables, el Resumen conserva los datos actuales y explica por qué no muestra el cambio. Los límites mensuales pertenecen al presupuesto completo y muestran sus importes en la divisa del presupuesto, que puede ser distinta de la divisa de análisis. Si no se conoce, se mantienen los porcentajes sin presentar importes.
 
 Si un total no coincide con tus expectativas, comprueba primero:
 - Que estás mirando el mismo periodo.

@@ -402,10 +402,10 @@ const server = createServer(async (req, res) => {
     if (req.method === 'GET' && monthMatch) {
       const month = monthMatch[1];
       return send(res, 200, { data: {
-        month,
+        month, currency: 'EUR',
         totals: { totalBudgetedMinor: budgetedMinor, totalSpentMinor: 25000, totalBalanceMinor: budgetedMinor - 25000, totalIncomeMinor: 425000, incomeAvailableMinor: 425000, toBudgetMinor: 10000 },
         categories: [{ categoryId: categories[0].id, categoryName: categories[0].name, groupId: 'synthetic-group', groupName: 'Gastos sintéticos', isIncome: false, hidden: false, budgetedMinor, spentMinor: 25000, availableMinor: budgetedMinor - 25000, percentUsed: budgetedMinor > 0 ? 50 : null, carryover: false, state: 'budgeted' }],
-        notes: ['Fixtures sintéticos de aceptación de navegador.'],
+        notes: ['Presupuesto sintético.'],
       } });
     }
     const allocationMatch = url.pathname.match(/^\/api\/v1\/budgets\/\d{4}-\d{2}\/([^/]+)$/);

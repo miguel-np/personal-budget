@@ -30,7 +30,7 @@ No cambies la divisa nativa dentro de Actual para simular una preferencia de pre
 
 ## Presupuestos de Actual
 
-Los presupuestos por categoría, las asignaciones y el disponible de Actual siguen expresados en la divisa propia del presupuesto; cambiar displayCurrency no convierte ni reescribe las asignaciones en Actual. La interfaz de Presupuestos usa la divisa de presupuesto y debe interpretarse en ese contexto, aunque los informes y el dashboard usen otra. No se deben comparar importes de gasto convertidos contra un presupuesto nativo sin convertir explícitamente también el presupuesto y advertir sobre el tratamiento de arrastres/asignaciones.
+Los presupuestos por categoría, las asignaciones y el disponible de Actual siguen expresados en la divisa propia del presupuesto; cambiar displayCurrency no convierte ni reescribe las asignaciones en Actual. La interfaz de Presupuestos usa la divisa del presupuesto. La respuesta mensual de la API (`GET /api/v1/budgets/:month`) incluye `currency` junto a los importes nativos; las alertas de Resumen conservan esa divisa aunque los informes y otros totales de Resumen usen la de análisis. Si no se conoce, se muestran los porcentajes sin atribuir moneda a los importes. No se deben comparar importes de gasto convertidos contra un presupuesto nativo sin convertir explícitamente también el presupuesto y advertir sobre el tratamiento de arrastres/asignaciones.
 
 ## Formato regional
 
