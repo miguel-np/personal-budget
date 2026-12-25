@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
+import { syntheticBudgetMonth } from './budget-fixtures.mjs';
 import * as setupState from './setup-state.mjs';
 import { handlePlanningFixture, handleFindingsFixture, handleMerchantReviewFixture } from './financial-fixtures.mjs';
 
@@ -400,18 +401,12 @@ const server = createServer(async (req, res) => {
     }
     const monthMatch = url.pathname.match(/^\/api\/v1\/budgets\/(\d{4}-\d{2})$/);
     if (req.method === 'GET' && monthMatch) {
-      const month = monthMatch[1];
-      return send(res, 200, { data: {
-        month, currency: 'EUR',
-        totals: { totalBudgetedMinor: budgetedMinor, totalSpentMinor: 25000, totalBalanceMinor: budgetedMinor - 25000, totalIncomeMinor: 425000, incomeAvailableMinor: 425000, toBudgetMinor: 10000 },
-        categories: [{ categoryId: categories[0].id, categoryName: categories[0].name, groupId: 'synthetic-group', groupName: 'Gastos sintéticos', isIncome: false, hidden: false, budgetedMinor, spentMinor: 25000, availableMinor: budgetedMinor - 25000, percentUsed: budgetedMinor > 0 ? 50 : null, carryover: false, state: 'budgeted' }],
-        notes: ['Presupuesto sintético.'],
-      } });
+      return send(res, 200, { data: syntheticBudgetMonth(monthMatch[1], categories[0], budgetedMinor) });
     }
-    const allocationMatch = url.pathname.match(/^\/api\/v1\/budgets\/\d{4}-\d{2}\/([^/]+)$/);
+    const allocationMatch = url.pathname.match(/^\/api\/v1\/budgets\/(\d{4}-\d{2})\/([^/]+)$/);
     if (req.method === 'PUT' && allocationMatch) {
       const body = await readBody(req); budgetedMinor = body.amountMinor;
-      return send(res, 200, { data: { updated: true } });
+      return send(res, 200, { data: { month: allocationMatch[1], categoryId: decodeURIComponent(allocationMatch[2]), amountMinor: body.amountMinor, updated: true } });
     }
     if (req.method === 'GET' && url.pathname === '/api/v1/insights/recurring') return send(res, 200, { data: recurring });
     if (req.method === 'GET' && url.pathname === '/api/v1/insights/category-suggestions') return send(res, 200, { data: suggestions });
