@@ -248,97 +248,107 @@ export function PlanningPanel({ currency, accountContext }: { currency: string; 
       </div>
       <nav className="planning-section-links" aria-label="En esta página">
         <a href="#planning-cash-flow">Flujo de caja</a>
+        <a href="#budget-improvements-heading">Ahorrar</a>
+        <a href="#planning-suggestions">Sugerencias</a>
         <a href="#planning-debts">Deudas</a>
         <a href="#planning-extra-income">Ingresos extra</a>
         <SalaryGuideJumpLink />
-        <a href="#planning-suggestions">Sugerencias</a>
       </nav>
       <CashFlowPanel currency={currency} accountContext={accountContext} />
-      {loadError ? <FeedbackMessage tone="error" title="Sugerencias no disponibles">{loadError}</FeedbackMessage> : null}
-      <PlanningConversationPanel currency={currency} />
-      <BudgetImprovementPanel currency={currency} />
-      <div id="planning-debts" tabIndex={-1}><DebtPlannerPanel currency={currency} /></div>
-      <MortgageReviews />
-      <IncomeScenarioPanel />
-      <IncomeValidationPanel />
-      <SalaryConversationPanel />
-
-      <article className="panel planning-panel" id="planning-suggestions" tabIndex={-1}>
-        <div className="panel-heading"><div><p className="eyebrow">SUGERENCIAS</p><h3>Pagos recurrentes y categorías para revisar</h3></div></div>
-        {candidates.length === 0 && visibleSuggestions.length === 0
-          ? <p className="muted-copy">No hay candidatos recurrentes ni movimientos sin categoría con evidencia histórica en el periodo analizado.</p> : null}
-        {candidates.length > 0 ? (
-          <div className="suggestion-block">
-            <h4>Pagos recurrentes detectados ({candidates.length})</h4>
-            <p className="section-footnote">Señales deterministas: beneficiario, frecuencia, importe y fechas. Son candidatos, no garantías de que el gasto se repita.</p>
-            {candidates.map((candidate) => (
-              <div className="comparison-row" key={[candidate.accountId, candidate.categoryId ?? '', candidate.currencyCode ?? '', candidate.payee].join('|')}>
-                <div><span>{candidate.payeeVariants[0] ?? candidate.payee}</span><strong>{candidate.currencyCode ? money(candidate.meanAbsoluteAmountMinor, candidate.currencyCode) : 'Divisa desconocida'}</strong></div>
-                <div className="comparison-meta">
-                  <span>{candidate.occurrenceCount} cargos · {candidate.estimatedFrequency ?? 'cadencia irregular'} · {candidate.firstDate} — {candidate.lastDate}</span>
-                  <span>Cuenta: {accounts.find((account) => account.id === candidate.accountId)?.name ?? 'No disponible'} · Categoría: {categories.find((category) => category.id === candidate.categoryId)?.name ?? 'Sin categoría'} · Divisa nativa: {candidate.currencyCode ?? 'No identificada'}</span>
-                  {candidate.warnings.map((warning) => <span key={warning} className="warning-text">{warning}</span>)}
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : null}
-        {visibleSuggestions.length > 0 ? (
-          <div className="suggestion-block">
-            <h4>Sugerencias de categoría ({visibleSuggestions.length})</h4>
-            <p className="section-footnote">La fuente se identifica por movimiento: reglas deterministas, IA local o ausencia de sugerencia. La incertidumbre de IA es cualitativa, no una probabilidad. En los casos sin sugerencia, selecciona una categoría manualmente. Nada se modifica sin previsualización y confirmación explícita.</p>
-            {visibleSuggestions.map((suggestion) => (
-              <div className="comparison-row" key={suggestion.transactionId}>
-                <div><span>{suggestion.payeeLabel} · {suggestion.date}</span><strong>{money(suggestion.amountMinor, currency)}</strong></div>
-                <div className="comparison-meta">
-                  {suggestion.source === 'rule_based'
-                    ? <span>Reglas deterministas: {suggestion.evidenceCount} evidencia(s) en {suggestion.suggestedCategoryName} (última {suggestion.lastEvidenceDate}).</span>
-                    : suggestion.source === 'local_ai'
-                      ? <span>IA local · incertidumbre cualitativa baja (no es una probabilidad). {suggestion.rationale}</span>
-                      : <span>Sin sugerencia automática. {suggestion.rationale ?? 'Elige una categoría manualmente.'}</span>}
-                  <label className="field-label compact-label">
-                    Categoría
-                    <select
-                      disabled={busy || pendingChanges.length > 0}
-                      value={chosenCategory[suggestion.transactionId] ?? suggestion.suggestedCategoryId ?? ''}
-                      onChange={(event) => {
-                      const categoryId = event.currentTarget.value;
-                      setChosenCategory((previous) => ({ ...previous, [suggestion.transactionId]: categoryId }));
-                    }}
-                    >
-                      <option value="">Selecciona una categoría…</option>
-                      {expenseCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-                    </select>
-                  </label>
-                  <div className="button-row">
-                    <button className="button primary small" type="button" disabled={busy || pendingChanges.length > 0 || !(chosenCategory[suggestion.transactionId] ?? suggestion.suggestedCategoryId)} onClick={() => { void previewApply([suggestion.transactionId]); }}>Previsualizar</button>
-                    <button className="button small" type="button" disabled={busy || pendingChanges.length > 0} onClick={() => discard(suggestion.transactionId)}>Descartar</button>
+      <section className="planning-task-group" id="planning-saving-tools" aria-labelledby="planning-saving-tools-heading">
+        <h2 id="planning-saving-tools-heading">Revisar gastos y ahorrar</h2>
+        <BudgetImprovementPanel currency={currency} />
+        <article className="panel planning-panel" id="planning-suggestions" tabIndex={-1}>
+          <div className="panel-heading"><div><p className="eyebrow">SUGERENCIAS</p><h3>Pagos recurrentes y categorías para revisar</h3></div></div>
+          {loadError ? <FeedbackMessage tone="error" title="Sugerencias no disponibles">{loadError}</FeedbackMessage> : null}
+          {!loadError && candidates.length === 0 && visibleSuggestions.length === 0
+            ? <p className="muted-copy">No hay candidatos recurrentes ni movimientos sin categoría con evidencia histórica en el periodo analizado.</p> : null}
+          {candidates.length > 0 ? (
+            <div className="suggestion-block">
+              <h4>Pagos recurrentes detectados ({candidates.length})</h4>
+              <p className="section-footnote">Señales deterministas: beneficiario, frecuencia, importe y fechas. Son candidatos, no garantías de que el gasto se repita.</p>
+              {candidates.map((candidate) => (
+                <div className="comparison-row" key={[candidate.accountId, candidate.categoryId ?? '', candidate.currencyCode ?? '', candidate.payee].join('|')}>
+                  <div><span>{candidate.payeeVariants[0] ?? candidate.payee}</span><strong>{candidate.currencyCode ? money(candidate.meanAbsoluteAmountMinor, candidate.currencyCode) : 'Divisa desconocida'}</strong></div>
+                  <div className="comparison-meta">
+                    <span>{candidate.occurrenceCount} cargos · {candidate.estimatedFrequency ?? 'cadencia irregular'} · {candidate.firstDate} — {candidate.lastDate}</span>
+                    <span>Cuenta: {accounts.find((account) => account.id === candidate.accountId)?.name ?? 'No disponible'} · Categoría: {categories.find((category) => category.id === candidate.categoryId)?.name ?? 'Sin categoría'} · Divisa nativa: {candidate.currencyCode ?? 'No identificada'}</span>
+                    {candidate.warnings.map((warning) => <span key={warning} className="warning-text">{warning}</span>)}
                   </div>
                 </div>
+              ))}
+            </div>
+          ) : null}
+          {visibleSuggestions.length > 0 ? (
+            <div className="suggestion-block">
+              <h4>Sugerencias de categoría ({visibleSuggestions.length})</h4>
+              <p className="section-footnote">La fuente se identifica por movimiento: reglas deterministas, IA local o ausencia de sugerencia. La incertidumbre de IA es cualitativa, no una probabilidad. En los casos sin sugerencia, selecciona una categoría manualmente. Nada se modifica sin previsualización y confirmación explícita.</p>
+              {visibleSuggestions.map((suggestion) => (
+                <div className="comparison-row" key={suggestion.transactionId}>
+                  <div><span>{suggestion.payeeLabel} · {suggestion.date}</span><strong>{money(suggestion.amountMinor, currency)}</strong></div>
+                  <div className="comparison-meta">
+                    {suggestion.source === 'rule_based'
+                      ? <span>Reglas deterministas: {suggestion.evidenceCount} evidencia(s) en {suggestion.suggestedCategoryName} (última {suggestion.lastEvidenceDate}).</span>
+                      : suggestion.source === 'local_ai'
+                        ? <span>IA local · incertidumbre cualitativa baja (no es una probabilidad). {suggestion.rationale}</span>
+                        : <span>Sin sugerencia automática. {suggestion.rationale ?? 'Elige una categoría manualmente.'}</span>}
+                    <label className="field-label compact-label">
+                      Categoría
+                      <select
+                        disabled={busy || pendingChanges.length > 0}
+                        value={chosenCategory[suggestion.transactionId] ?? suggestion.suggestedCategoryId ?? ''}
+                        onChange={(event) => {
+                        const categoryId = event.currentTarget.value;
+                        setChosenCategory((previous) => ({ ...previous, [suggestion.transactionId]: categoryId }));
+                      }}
+                      >
+                        <option value="">Selecciona una categoría…</option>
+                        {expenseCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
+                      </select>
+                    </label>
+                    <div className="button-row">
+                      <button className="button primary small" type="button" disabled={busy || pendingChanges.length > 0 || !(chosenCategory[suggestion.transactionId] ?? suggestion.suggestedCategoryId)} onClick={() => { void previewApply([suggestion.transactionId]); }}>Previsualizar</button>
+                      <button className="button small" type="button" disabled={busy || pendingChanges.length > 0} onClick={() => discard(suggestion.transactionId)}>Descartar</button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              <div className="button-row">
+                <button className="button primary" type="button" disabled={busy || pendingChanges.length > 0 || !canPreviewAll} onClick={() => { void previewApply(visibleSuggestions.map((suggestion) => suggestion.transactionId)); }}>
+                  {busy ? 'Preparando…' : 'Previsualizar todas las sugerencias visibles'}
+                </button>
               </div>
-            ))}
-            <div className="button-row">
-              <button className="button primary" type="button" disabled={busy || pendingChanges.length > 0 || !canPreviewAll} onClick={() => { void previewApply(visibleSuggestions.map((suggestion) => suggestion.transactionId)); }}>
-                {busy ? 'Preparando…' : 'Previsualizar todas las sugerencias visibles'}
-              </button>
             </div>
-          </div>
-        ) : null}
-        {pendingChanges.length > 0 ? (
-          <div className="panel confirmation-panel" role="group" aria-label="Confirmación de categorización">
-            <h4>Revisar cambios antes de guardar</h4>
-            <p>{pendingChanges.length} movimiento(s) se modificarán en el presupuesto. La previsualización no ha escrito nada; confirma para aplicar exactamente las categorías revisadas.</p>
-            <div className="button-row">
-              <button className="button primary" type="button" disabled={busy} onClick={() => { void commitPreview(); }}>{busy ? 'Guardando…' : 'Confirmar aplicación'}</button>
-              <button className="button secondary" type="button" disabled={busy} onClick={cancelPreview}>Cancelar</button>
+          ) : null}
+          {pendingChanges.length > 0 ? (
+            <div className="panel confirmation-panel" role="group" aria-label="Confirmación de categorización">
+              <h4>Revisar cambios antes de guardar</h4>
+              <p>{pendingChanges.length} movimiento(s) se modificarán en el presupuesto. La previsualización no ha escrito nada; confirma para aplicar exactamente las categorías revisadas.</p>
+              <div className="button-row">
+                <button className="button primary" type="button" disabled={busy} onClick={() => { void commitPreview(); }}>{busy ? 'Guardando…' : 'Confirmar aplicación'}</button>
+                <button className="button secondary" type="button" disabled={busy} onClick={cancelPreview}>Cancelar</button>
+              </div>
             </div>
-          </div>
-        ) : null}
-        {error ? <FeedbackMessage tone="error">{error}</FeedbackMessage> : null}
-        {notice ? <FeedbackMessage tone="success">{notice}</FeedbackMessage> : null}
-      </article>
+          ) : null}
+          {error ? <FeedbackMessage tone="error">{error}</FeedbackMessage> : null}
+          {notice ? <FeedbackMessage tone="success">{notice}</FeedbackMessage> : null}
+        </article>
+        <ForecastPanel categories={categories} accounts={accounts} />
+        <PlanningConversationPanel currency={currency} />
+      </section>
 
-      <ForecastPanel categories={categories} accounts={accounts} />
+      <section className="planning-task-group" id="planning-debt-tools" aria-labelledby="planning-debt-tools-heading">
+        <h2 id="planning-debt-tools-heading">Organizar mis deudas</h2>
+        <div id="planning-debts" tabIndex={-1}><DebtPlannerPanel currency={currency} /></div>
+        <MortgageReviews />
+      </section>
+
+      <section className="planning-task-group" id="planning-income-tools" aria-labelledby="planning-income-tools-heading">
+        <h2 id="planning-income-tools-heading">Explorar más ingresos</h2>
+        <IncomeScenarioPanel />
+        <IncomeValidationPanel />
+        <SalaryConversationPanel />
+      </section>
     </section>
   );
 }

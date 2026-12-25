@@ -102,7 +102,7 @@ Un informe exportado no es un backup restaurable.
 
 ### 6. Planificación: revisa candidatos y simulaciones
 
-En **Planificación** puedes revisar posibles pagos recurrentes, sugerencias de categoría y previsiones.
+En **Planificación**, empieza por **Saldo estimado y flujo de caja** para calcular el saldo futuro y consultar los primeros cobros y pagos incluidos. Después, las herramientas se agrupan en **Revisar gastos y ahorrar**, **Organizar mis deudas** y **Explorar más ingresos**. El enlace **Ahorrar** te lleva al diagnóstico presupuestario, sin aplicar cambios. Si falla la consulta de sugerencias, el aviso distingue ese fallo de un resultado sin candidatos.
 
 En **Simular ingresos extra**, puedes comparar hasta cinco ideas con tus propios supuestos en euros para un mismo mes típico. Añade las ideas que quieras explorar y estima cada una con los datos que conozcas. Las cifras son estimaciones antes de impuestos. Los campos vacíos no cuentan como cero; si introduces un coste inicial, solo afecta al resultado del primer mes. Las ideas se mantienen como borrador durante la simulación. La estimación distingue el margen por venta y las ventas mínimas para cubrir costes en el primer mes y los posteriores; no estima demanda. Si indicas tus horas de dedicación en un mes típico, verás el resultado de ese mes por hora antes de impuestos. No es un salario ni incluye el coste inicial. «Descargar ideas y supuestos» crea un archivo local sin cifrar con los borradores y notas de todas las ideas; revisa con quién lo compartes.
 
