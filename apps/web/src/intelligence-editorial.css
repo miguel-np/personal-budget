@@ -121,6 +121,8 @@
 .intelligence-warnings, .intelligence-ai-note, .intelligence-merchant-review { border: 1px solid var(--signal-border); border-radius: .65rem; background: var(--signal-tint); padding: .45rem .75rem; }
 .intelligence-card :is(.intelligence-ai-note, .intelligence-merchant-review) { margin-block-start: .75rem; }
 .intelligence-merchant-review p, .intelligence-ai-note p { max-width: 67ch; margin: .35rem 0; }
+.intelligence-merchant-review .form-alert { overflow-wrap: anywhere; }
+.intelligence-merchant-review [data-merchant-check] { margin-block-start: .75rem; }
 .intelligence-related-transactions ul { list-style: none; margin: 0; padding: 0; }
 .intelligence-related-transactions li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .15rem .75rem; padding: .45rem 0; border-block-end: 1px solid var(--signal-border); }
 .intelligence-related-transactions li > span { display: grid; gap: .15rem; }

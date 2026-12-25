@@ -4,13 +4,15 @@ import { formatCivilDate, formatMoney as money } from './finance-format.js';
 import { ANOMALY_KIND_DEFAULTS, AnomalySettings, type AnomalyKind } from './AnomalySettings.js';
 import { formatEvidence } from './intelligence-evidence-format.js';
 import { findingExplanationKey, useFindingExplanations } from './finding-explanations.js';
+import { FindingMerchantReview } from './FindingMerchantReview.js';
+import { useMerchantReview } from './merchant-review-actions.js';
+import { merchantIdentity, type MerchantReviewSnapshot } from './merchant-review-receipt.js';
 import './intelligence-editorial.css';
 
 type FindingType =
   | 'expense-change' | 'income-change' | 'budget-overspend' | 'pending-categorization'
   | 'commitment-upcoming' | 'recurring-candidate-upcoming' | 'goal-at-risk' | 'goal-progress' | 'financial-anomaly';
 type ReviewStatus = 'new' | 'reviewed' | 'expected' | 'dismissed' | 'snoozed';
-type MerchantReviewStatus = 'recognized' | 'unknown' | 'pending';
 type Confidence = 'observed' | 'estimated' | 'candidate' | 'suggestion';
 type NavigationTarget = '/reports' | '/movements' | '/budgets' | '/planning' | '/goals';
 
@@ -52,13 +54,7 @@ interface Finding {
   calculatedAt: string;
   reviewStatus: ReviewStatus;
   snoozedUntil?: string;
-  merchantReview?: {
-    status: MerchantReviewStatus;
-    history: readonly { status: MerchantReviewStatus; updatedAt: string }[];
-    currentIndex: number;
-    canUndo: boolean;
-    canRedo: boolean;
-  };
+  merchantReview?: MerchantReviewSnapshot;
   navigationTarget: NavigationTarget;
 }
 
@@ -110,9 +106,6 @@ const PRIORITY_LABELS = { high: 'Alta', medium: 'Media', low: 'Baja' } as const;
 const REVIEW_LABELS: Record<ReviewStatus, string> = {
   new: 'Pendiente', reviewed: 'Útil confirmado', expected: 'Esperada', dismissed: 'Descartado', snoozed: 'Aplazado',
 };
-const MERCHANT_REVIEW_LABELS: Record<MerchantReviewStatus, string> = {
-  recognized: 'Comercio reconocido', unknown: 'Comercio no reconocido', pending: 'Pendiente de confirmar',
-};
 function dateRange(period: { startDate: string; endDate: string }): string {
   return period.startDate === period.endDate
     ? formatCivilDate(period.startDate)
@@ -162,29 +155,6 @@ function FindingEvidenceDetails({ finding }: { finding: Finding }) {
         </details>
       ) : null}
     </>
-  );
-}
-
-function FindingMerchantReview({ finding, busyMerchant, updateMerchantReview }: {
-  finding: Finding;
-  busyMerchant: string;
-  updateMerchantReview: (finding: Finding, action: 'set' | 'undo' | 'redo', status?: MerchantReviewStatus) => Promise<void>;
-}) {
-  const { merchantReview } = finding;
-  if (!merchantReview) return null;
-  return (
-    <section className="intelligence-merchant-review" aria-label="Clasificación local del comercio">
-      <div><strong>Clasificación local: {MERCHANT_REVIEW_LABELS[merchantReview.status]}</strong><p>Esta decisión es reversible y no modifica ni borra movimientos. No reconocer un comercio no confirma fraude; verifica cualquier cargo con tu banco por sus canales oficiales.</p></div>
-      <div className="intelligence-actions">
-        <button className="button secondary" type="button" disabled={Boolean(busyMerchant)} onClick={() => { void updateMerchantReview(finding, 'set', 'recognized'); }}>Lo reconozco</button>
-        <button className="button secondary" type="button" disabled={Boolean(busyMerchant)} onClick={() => { void updateMerchantReview(finding, 'set', 'unknown'); }}>No lo reconozco</button>
-        <button className="button secondary" type="button" disabled={Boolean(busyMerchant)} onClick={() => { void updateMerchantReview(finding, 'set', 'pending'); }}>Dejar pendiente</button>
-        {merchantReview.canUndo ? <button className="button text-button" type="button" disabled={Boolean(busyMerchant)} onClick={() => { void updateMerchantReview(finding, 'undo'); }}>Deshacer</button> : null}
-        {merchantReview.canRedo ? <button className="button text-button" type="button" disabled={Boolean(busyMerchant)} onClick={() => { void updateMerchantReview(finding, 'redo'); }}>Rehacer</button> : null}
-        {busyMerchant === finding.id ? <span role="status" className="muted-label">Guardando clasificación…</span> : null}
-      </div>
-      {merchantReview.history.length ? <details><summary>Historial de clasificación ({merchantReview.history.length})</summary><ol>{merchantReview.history.map((revision, index) => <li key={revision.updatedAt + '-' + index}>{MERCHANT_REVIEW_LABELS[revision.status]} · {new Date(revision.updatedAt).toLocaleString('es-ES')} · {index === merchantReview.currentIndex ? 'Actual' : index > (merchantReview.currentIndex) ? 'Por rehacer' : 'Anterior'}</li>)}</ol></details> : null}
-    </section>
   );
 }
 
@@ -349,6 +319,11 @@ function FindingPrioritySummary({ findings, loading, error, invalidRange }: {
   </section>;
 }
 
+function merchantViewData(payload: FindingsPayload | null, loading: boolean, error: string, invalidRange: boolean, startDate: string, endDate: string) {
+  return { findings: payload?.findings ?? [],
+    ready: !loading && !error && !invalidRange && payload?.period.startDate === startDate && payload.period.endDate === endDate };
+}
+
 export function FinancialIntelligencePanel({
   startDate, endDate, refreshKey, onNavigate,
 }: {
@@ -372,7 +347,6 @@ export function FinancialIntelligencePanel({
   const resultsHeading = useRef<HTMLHeadingElement>(null);
   const invalidRange = !rangeStart || !rangeEnd || rangeStart > rangeEnd;
   const [busyFinding, setBusyFinding] = useState('');
-  const [busyMerchant, setBusyMerchant] = useState('');
   const [actionError, setActionError] = useState('');
   const [notice, setNotice] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
@@ -380,6 +354,26 @@ export function FinancialIntelligencePanel({
     minimumAbsoluteChangeMinor, minimumRelativeChangePercent, [...enabledAnomalyKinds].sort()]);
   const { state: explanationState, reconcile: reconcileExplanations, request: requestExplanation } = useFindingExplanations();
   const currentExplanations = explanationState.scope === explanationScope ? explanationState : null;
+  const findingsQuery = useMemo(() => {
+      const query = new URLSearchParams({ startDate: rangeStart, endDate: rangeEnd, referenceWindows: String(referenceWindows), minimumAbsoluteChangeMinor: String(minimumAbsoluteChangeMinor), minimumRelativeChangePercent: String(minimumRelativeChangePercent), offset: String(offset) });
+      if (statusFilter !== 'all') query.set('reviewStatus', statusFilter);
+      if (typeFilter !== 'all') query.set('findingType', typeFilter);
+      enabledAnomalyKinds.forEach((kind) => query.append('enabledAnomalyKinds', kind));
+    return query.toString();
+  }, [rangeStart, rangeEnd, referenceWindows, minimumAbsoluteChangeMinor, minimumRelativeChangePercent,
+    offset, statusFilter, typeFilter, enabledAnomalyKinds]);
+  const merchant = useMerchantReview({
+    key: JSON.stringify([explanationScope, findingsQuery, reloadKey]), query: findingsQuery,
+    period: { startDate: rangeStart, endDate: rangeEnd }, settings: {
+      referenceWindows, minimumAbsoluteChangeMinor, minimumRelativeChangePercent, enabledAnomalyKinds,
+    },
+    ...merchantViewData(payload, loading, error, invalidRange, rangeStart, rangeEnd),
+  }, {
+    clear: () => { setNotice(''); setActionError(''); },
+    notice: setNotice, error: setActionError,
+    apply: (finding, merchantReview) => setPayload((previous) => previous &&
+      { ...previous, findings: previous.findings.map((item) => merchantIdentity(item) === merchantIdentity(finding) ? { ...item, merchantReview } : item) }),
+  });
 
   useEffect(() => {
     const controller = new AbortController();
@@ -392,11 +386,7 @@ export function FinancialIntelligencePanel({
       setLoading(false);
       return () => controller.abort();
     }
-    const query = new URLSearchParams({ startDate: rangeStart, endDate: rangeEnd, referenceWindows: String(referenceWindows), minimumAbsoluteChangeMinor: String(minimumAbsoluteChangeMinor), minimumRelativeChangePercent: String(minimumRelativeChangePercent), offset: String(offset) });
-    if (statusFilter !== 'all') query.set('reviewStatus', statusFilter);
-    if (typeFilter !== 'all') query.set('findingType', typeFilter);
-    enabledAnomalyKinds.forEach((kind) => query.append('enabledAnomalyKinds', kind));
-    void fetch('/api/v1/intelligence/findings?' + query.toString(), {
+    void fetch('/api/v1/intelligence/findings?' + findingsQuery, {
       signal: controller.signal, headers: { Accept: 'application/json' },
     }).then(async (response) => {
       const result = await response.json() as ApiPayload<FindingsPayload>;
@@ -417,7 +407,7 @@ export function FinancialIntelligencePanel({
       if (!controller.signal.aborted) setLoading(false);
     });
     return () => controller.abort();
-  }, [rangeStart, rangeEnd, refreshKey, reloadKey, referenceWindows, minimumAbsoluteChangeMinor, minimumRelativeChangePercent, enabledAnomalyKinds, offset, statusFilter, typeFilter, invalidRange, explanationScope, reconcileExplanations]);
+  }, [rangeStart, rangeEnd, refreshKey, reloadKey, referenceWindows, minimumAbsoluteChangeMinor, minimumRelativeChangePercent, enabledAnomalyKinds, offset, statusFilter, typeFilter, invalidRange, explanationScope, reconcileExplanations, findingsQuery]);
 
   useEffect(() => { setOffset(0); }, [rangeStart, rangeEnd, referenceWindows, minimumAbsoluteChangeMinor, minimumRelativeChangePercent, enabledAnomalyKinds, statusFilter, typeFilter]);
   useEffect(() => {
@@ -465,35 +455,6 @@ export function FinancialIntelligencePanel({
       setActionError(cause instanceof Error ? cause.message : 'No se pudo guardar el estado de revisión.');
     } finally {
       setBusyFinding('');
-    }
-  }
-
-  async function updateMerchantReview(
-    finding: Finding,
-    action: 'set' | 'undo' | 'redo',
-    status?: MerchantReviewStatus,
-  ): Promise<void> {
-    setBusyMerchant(finding.id);
-    setActionError('');
-    setNotice('');
-    try {
-      const request = await fetch('/api/v1/intelligence/merchant-review', {
-        method: 'POST', headers: { 'content-type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({
-          findingId: finding.id, startDate: rangeStart, endDate: rangeEnd, action, status,
-          referenceWindows, minimumAbsoluteChangeMinor, minimumRelativeChangePercent, enabledAnomalyKinds,
-        }),
-      });
-      const result = await request.json() as ApiPayload<{ merchantReview: NonNullable<Finding['merchantReview']> }>;
-      if (!request.ok || !result.data) throw new Error(result.error?.message ?? 'No se pudo guardar la clasificación local del comercio.');
-      setNotice(action === 'undo' ? 'Se deshizo la última clasificación del comercio.' : action === 'redo'
-        ? 'Se rehízo la clasificación del comercio.' : 'Clasificación local actualizada: ' + MERCHANT_REVIEW_LABELS[result.data.merchantReview.status] + '.');
-      const merchantReview = result.data.merchantReview;
-      setPayload((previous) => previous && { ...previous, findings: previous.findings.map((item) => item.id === finding.id ? { ...item, merchantReview } : item) });
-    } catch (cause) {
-      setActionError(cause instanceof Error ? cause.message : 'No se pudo guardar la clasificación local del comercio.');
-    } finally {
-      setBusyMerchant('');
     }
   }
 
@@ -556,7 +517,8 @@ export function FinancialIntelligencePanel({
             <p className="intelligence-explanation">{finding.explanation}</p>
             {finding.impactMinor !== null ? <div className="intelligence-impact"><span>Importe asociado a la señal</span><strong>{money(finding.impactMinor, finding.currency)}</strong></div> : null}
             <FindingEvidenceDetails finding={finding} />
-            <FindingMerchantReview finding={finding} busyMerchant={busyMerchant} updateMerchantReview={updateMerchantReview} />
+            <FindingMerchantReview finding={finding} busyMerchant={merchant.busy} uncertainty={merchant.uncertainty(finding)}
+              updateMerchantReview={merchant.update} checkMerchant={merchant.check} />
             {localExplanation?.text ? <div className="intelligence-ai-note" role="status"><strong>Explicación cualitativa de IA local</strong><p>{localExplanation.text}</p><small>El cálculo determinista es la fuente de verdad; la explicación no añade evidencias.</small></div> : null}
             {localExplanation?.error ? <p className="form-alert error" role="alert">{localExplanation.error}</p> : null}
             <div className="intelligence-actions">
