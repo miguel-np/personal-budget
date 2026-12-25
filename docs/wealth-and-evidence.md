@@ -45,7 +45,9 @@ El archivo documents-index.json usa version: 1. Los binarios viven fuera del dir
 - Se admiten solo firmas PDF, JPEG y PNG; no se confía en el nombre ni en el MIME enviado por el navegador.
 - El fichero usa permisos privados 0600 y el directorio 0700. La metadata conserva tamaño, SHA-256, tipo detectado, fecha, emisor, importe/divisa opcionales, clasificación, tags, notas y estado de revisión.
 - Los estados pending, reviewed e incomplete son decisiones manuales. No hay OCR, extracción fiscal automática ni envío remoto a IA.
+- Para vincular un justificante, elige una cuenta abierta incluida en el análisis, el mes y, si te ayuda, el concepto. La búsqueda local muestra hasta 20 resultados por consulta; selecciona el movimiento y pulsa Guardar vínculo. No se guarda nada al buscar o seleccionar. Los movimientos de otra cuenta abierta o el registro original de un desglose se pueden indicar mediante Opciones avanzadas si conoces su identificador, cuenta y fecha.
 - Los vínculos guardan ID de movimiento, cuenta y fecha. Antes de guardarlos, el servidor vuelve a leer el movimiento en Actual y exige que coincidan los tres campos. No escribe ni altera el movimiento.
+- Si el presupuesto cambia en otra pestaña, la búsqueda o el guardado del vínculo se bloquean hasta recargar la aplicación. Si solo cambió la lista de vínculos, pulsa Actualizar vínculos, revisa la lista actual y vuelve a elegir el movimiento. No se repite el guardado automáticamente.
 - Archivar conserva archivo, metadata y vínculos. El borrado exige confirmación y elimina el índice y el binario; no equivale a archivar. La eliminación no es una función de retención automática.
 
 El inventario de backup valida que no existan binarios huérfanos, rutas no generadas, enlaces simbólicos, tamaños distintos o hashes/firmas inconsistentes. Un índice o carpeta incoherentes provocan que el backup falle en lugar de omitir evidencia.

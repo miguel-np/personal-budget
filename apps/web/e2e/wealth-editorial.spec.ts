@@ -10,6 +10,7 @@ const receiptDoc = {
   id: 'doc-1', fileName: 'recibo.pdf', displayName: 'Recibo ficticio', mediaType: 'application/pdf', sizeBytes: 1200,
   tags: [], classification: 'receipt', reviewStatus: 'pending', addedAt: '2026-12-01', links: [],
 };
+const linkContext = 'a'.repeat(64);
 const oldDocument = { ...receiptDoc, id: 'doc-2', displayName: 'Contrato archivado ficticio', archivedAt: '2026-12-02' };
 
 test.beforeEach(async ({ request, page }) => {
@@ -24,7 +25,7 @@ test.beforeEach(async ({ request, page }) => {
     version: 1, settings: { staleAfterDays: 180, includeOffBudgetAccounts: true },
     assets: [asset, second, archived], accountClassifications: [],
   } } }));
-  await page.route('**/api/v1/documents?includeArchived=true', (route) => route.fulfill({ json: { data: [receiptDoc, oldDocument] } }));
+  await page.route('**/api/v1/documents?includeArchived=true', (route) => route.fulfill({ json: { data: [receiptDoc, oldDocument], linkContext } }));
 });
 
 test('wealth archives and valuation forms remain independent at a narrow width', async ({ page }) => {
@@ -61,12 +62,13 @@ test('a document can be linked despite an inventory error and its export attachm
   await expect(page.getByText('No se ha podido cargar el inventario')).toBeVisible();
   const receipt = page.locator('.local-document-card').filter({ has: page.getByRole('heading', { name: receiptDoc.displayName }) });
   await receipt.getByText('Vincular a un movimiento', { exact: true }).press('Enter');
+  await receipt.getByText('Opciones avanzadas', { exact: true }).press('Enter');
   await receipt.getByLabel('ID del movimiento').fill('transaccion-ficticia');
-  await receipt.getByRole('combobox', { name: 'Cuenta', exact: true }).selectOption('synthetic-account-1');
+  await receipt.getByRole('combobox', { name: 'Cuenta del vínculo manual', exact: true }).selectOption('synthetic-account-1');
   await receipt.getByLabel('Fecha', { exact: true }).fill('2026-12-05');
-  await receipt.getByRole('button', { name: 'Guardar vínculo' }).click();
+  await receipt.getByRole('button', { name: 'Guardar vínculo manual' }).click();
   await expect(page.getByText(/Vínculo guardado/)).toBeVisible();
-  expect(linked).toEqual([{ transactionId: 'transaccion-ficticia', accountId: 'synthetic-account-1', transactionDate: '2026-12-05' }]);
+  expect(linked).toEqual({ expectedLinkContext: linkContext, expectedLinks: [], links: [{ transactionId: 'transaccion-ficticia', accountId: 'synthetic-account-1', transactionDate: '2026-12-05' }] });
 
   const metadata = page.getByRole('checkbox', { name: 'Metadatos y vínculos de justificantes' });
   const files = page.getByRole('checkbox', { name: /Incluir los archivos de los justificantes/ });
@@ -359,4 +361,155 @@ test('a linked asset never asks for a valuation, but a separate asset still does
   expect(saved[0]).toMatchObject({ name: 'Valor vinculado sintético', actualAccountId: 'synthetic-account-1', includeInNetWorth: false });
   expect(saved[1]).toMatchObject({ name: 'Valor independiente sintético', includeInNetWorth: true });
   expect(saved[1]).not.toHaveProperty('actualAccountId');
+});
+
+
+test('finds and links a known movement without typing its identifiers', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  const payloads: unknown[] = [];
+  let failedSave = true;
+  const originalLink = { transactionId: 'original-id', accountId: 'synthetic-account-1', transactionDate: '2026-12-01' };
+  const newLink = { transactionId: 'real-id', accountId: 'synthetic-account-1', transactionDate: '2026-12-05' };
+  let savedLinks = [originalLink];
+  await page.route('**/api/v1/documents?includeArchived=true', route => route.fulfill({ json: { data: [{ ...receiptDoc, links: savedLinks }, oldDocument], linkContext } }));
+  const dated = { account: 'synthetic-account-1', date: '2026-12-05', amount: -12550, currencyCode: 'EUR' };
+  const searches: string[] = [];
+  const slowStarted = Promise.withResolvers<void>();
+  const releaseSlow = Promise.withResolvers<void>();
+  await page.route('**/api/v1/transactions?*', async route => {
+    const query = new URL(route.request().url()).searchParams;
+    expect(query.get('accountId')).toBe('synthetic-account-1');
+    expect(query.get('startDate')).toBe('2026-12-01');
+    expect(query.get('endDate')).toBe('2026-12-31');
+    expect(query.get('limit')).toBe('20');
+    expect(query.get('expectedLinkContext')).toBe(linkContext);
+    const term = query.get('search') ?? '';
+    searches.push(term);
+    if (term === 'lento') {
+      slowStarted.resolve();
+      await releaseSlow.promise;
+      return route.fulfill({ json: { data: [{ ...dated, id: 'old-id', payee_name: 'Resultado anterior' }],
+        pagination: { total: 1, limit: 20, offset: 0 },
+        accountScope: { mode: 'all', accountIds: ['synthetic-account-1'] } } }).catch(() => undefined);
+    }
+    if (term === 'fallo' && searches.filter(value => value === 'fallo').length === 1) {
+      return route.fulfill({ status: 503, json: { error: { message: 'Búsqueda temporalmente no disponible.' } } });
+    }
+    await route.fulfill({ json: { data: [
+      { ...dated, id: 'real-id', payee_name: 'Comercio ficticio' },
+      { ...dated, id: 'original-id', date: '2026-12-01', payee_name: 'Comercio vinculado' },
+      { ...dated, id: 'note-only', notes: 'Descripción sin comercio' },
+      { ...dated, id: 'generated:split:0', is_split_child: true, parent_transaction_id: 'generated', payee_name: 'Desglose ficticio' },
+      { ...dated, id: 'other-account', account: 'synthetic-account-2', payee_name: 'Otra cuenta ficticia' },
+    ], pagination: { total: 5, limit: 20, offset: 0 },
+      accountScope: { mode: 'all', accountIds: ['synthetic-account-1'], label: 'Filtro local: Cuenta sintética' },
+    } });
+  });
+  await page.route('**/api/v1/documents/doc-1/links', async route => {
+    payloads.push(route.request().postDataJSON());
+    if (failedSave) {
+      failedSave = false;
+      return route.fulfill({ status: 503, json: { error: { message: 'No se pudo guardar el vínculo.' } } });
+    }
+    savedLinks = [originalLink, newLink];
+    return route.fulfill({ json: { data: { ...receiptDoc, links: savedLinks } } });
+  });
+  await page.goto('/patrimony');
+  const receipt = page.locator('.local-document-card').filter({ has: page.getByRole('heading', { name: receiptDoc.displayName }) });
+  await receipt.getByText('Vincular a un movimiento', { exact: true }).press('Enter');
+  const picker = receipt.getByRole('region', { name: 'Buscar un movimiento' });
+  const search = picker.getByRole('button', { name: 'Buscar movimientos' });
+  const save = picker.getByRole('button', { name: 'Guardar vínculo', exact: true });
+  const term = picker.getByLabel('Concepto o descripción');
+  await picker.getByRole('combobox', { name: 'Cuenta', exact: true }).selectOption('synthetic-account-1');
+  await picker.getByLabel('Mes del movimiento').fill('2026-12');
+  await term.fill('lento');
+  await search.press('Enter');
+  await slowStarted.promise;
+  await term.fill('fallo');
+  await search.press('Enter');
+  await expect(picker.getByRole('alert')).toContainText('Búsqueda temporalmente no disponible');
+  await expect(term).toHaveValue('fallo');
+  await expect(save).toBeDisabled();
+  await search.press('Enter');
+  const choice = picker.getByRole('button', { name: /Comercio ficticio/ });
+  await expect(choice).toBeVisible();
+  await expect(picker.getByRole('button', { name: /Comercio vinculado/ })).toBeDisabled();
+  await expect(picker.getByRole('button', { name: /Descripción sin comercio/ })).toBeVisible();
+  releaseSlow.resolve();
+  await expect(picker.getByRole('button', { name: /Resultado anterior/ })).toHaveCount(0);
+  await expect(picker.getByRole('button', { name: /Desglose ficticio|Otra cuenta ficticia/ })).toHaveCount(0);
+  await choice.press('Enter');
+  await expect(choice).toHaveAttribute('aria-pressed', 'true');
+  await expect(save).toBeEnabled();
+  expect(payloads).toEqual([]);
+
+  await term.fill('nuevo');
+  await expect(save).toBeDisabled();
+  await expect(choice).toHaveCount(0);
+  await search.press('Enter');
+  await choice.press('Enter');
+  await save.press('Enter');
+  await expect(page.getByText('No se pudo guardar el vínculo.', { exact: true })).toBeVisible();
+  await expect(save).toBeFocused();
+  await expect(choice).toHaveAttribute('aria-pressed', 'true');
+  expect(payloads).toHaveLength(1);
+  await save.press('Enter');
+  await expect(page.getByText(/Vínculo guardado/)).toBeVisible();
+  expect(payloads).toEqual(Array(2).fill({ expectedLinkContext: linkContext, expectedLinks: [originalLink], links: [originalLink, newLink] }));
+  await expect(choice).toBeDisabled();
+  await expect(choice).toContainText('Ya vinculado');
+  expect(searches).toEqual(['lento', 'fallo', 'fallo', 'nuevo']);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  const grid = picker.locator('.form-grid');
+  for (const [width, columns] of [[320, 1], [768, 3], [1280, 3]] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    const layout = await grid.evaluate(node => {
+      const style = getComputedStyle(node);
+      return { display: style.display, columns: style.gridTemplateColumns.split(' ').filter(track => Number.parseFloat(track) > 0).length };
+    });
+    expect(layout).toEqual({ display: 'grid', columns });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});
+
+
+test('a change of analysis accounts discards a pending document movement search', async ({ request, page }) => {
+  const fixture = 'http://127.0.0.1:3000';
+  expect((await request.put(fixture + '/api/v1/preferences/accounts', { data: { mode: 'selected', accountIds: ['synthetic-account-1'] } })).ok()).toBe(true);
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const writes: unknown[] = [];
+  await page.route('**/api/v1/transactions?*', async route => {
+    expect(new URL(route.request().url()).searchParams.get('expectedLinkContext')).toBe(linkContext);
+    started.resolve();
+    await release.promise;
+    await route.fulfill({ json: { data: [{ id: 'old-scope', account: 'synthetic-account-1', date: '2026-12-05', amount: -100,
+      currencyCode: 'EUR', payee_name: 'Movimiento de la cuenta anterior' }], pagination: { total: 1, limit: 20, offset: 0 },
+      accountScope: { mode: 'selected', accountIds: ['synthetic-account-1'] } } }).catch(() => undefined);
+  });
+  await page.route('**/api/v1/documents/doc-1/links', route => {
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({ json: { data: receiptDoc } });
+  });
+  await page.goto('/patrimony');
+  const receipt = page.locator('.local-document-card').filter({ has: page.getByRole('heading', { name: receiptDoc.displayName }) });
+  await receipt.getByText('Vincular a un movimiento', { exact: true }).press('Enter');
+  const picker = receipt.getByRole('region', { name: 'Buscar un movimiento' });
+  await picker.getByRole('combobox', { name: 'Cuenta', exact: true }).selectOption('synthetic-account-1');
+  await picker.getByLabel('Mes del movimiento').fill('2026-12');
+  await picker.getByRole('button', { name: 'Buscar movimientos' }).press('Enter');
+  await started.promise;
+  try {
+    await page.getByRole('link', { name: 'Cambiar cuentas del análisis', exact: true }).press('Enter');
+    const chooser = page.getByRole('group', { name: 'Cuentas seleccionadas para análisis' });
+    await chooser.getByRole('checkbox', { name: 'Cuenta sintética secundaria', exact: true }).check();
+    await chooser.getByRole('checkbox', { name: 'Cuenta sintética', exact: true }).uncheck();
+    await page.getByRole('button', { name: 'Guardar ámbito' }).press('Enter');
+    await expect(picker.getByRole('combobox', { name: 'Cuenta', exact: true }).locator('option[value="synthetic-account-1"]')).toHaveCount(0);
+  } finally { release.resolve(); }
+  await expect(picker.getByRole('button', { name: /Movimiento de la cuenta anterior/ })).toHaveCount(0);
+  await expect(picker.getByRole('button', { name: 'Guardar vínculo', exact: true })).toBeDisabled();
+  expect(writes).toEqual([]);
 });

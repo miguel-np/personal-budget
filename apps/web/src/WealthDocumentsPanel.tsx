@@ -7,6 +7,8 @@ import { useConfirm } from './ConfirmDialog.js';
 import { currencyMinorUnitExponent, downloadTextFile, exportDateStamp } from './export-utils.js';
 
 import { WealthBreakdown } from './WealthBreakdown.js';
+import { DocumentMovementPicker } from './DocumentMovementPicker.js';
+import { DocumentLinkRecoveryNotice, LinkConflictError, readDocumentSnapshot, submitDocumentLink, useDocumentLinkSnapshot, type LinkSaveResult } from './document-link-client.js';
 import { formatValuationAmount } from './wealth-valuation-display.js';
 import type { Account, LocalDocument, Valuation, WealthAsset, WealthData, WealthKind, WealthSummary } from './wealth-types.js';
 
@@ -37,7 +39,6 @@ const PORTABLE_DATASETS = [
 type RetryResource = 'wealth' | 'documents';
 const wealthUrl = '/api/v1/wealth';
 const summaryUrl = '/api/v1/wealth/summary';
-const documentsUrl = '/api/v1/documents?includeArchived=true';
 
 type PortableDataset = typeof PORTABLE_DATASETS[number]['id'];
 
@@ -129,11 +130,13 @@ function ValuationForm({ asset, today, busy, onSubmitAttempt, onSave }: {
   );
 }
 
-export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { accounts: readonly Account[]; currency: string; scopeRevision: number }) {
+export function WealthDocumentsPanel({ accounts, currency, scopeRevision, searchAccounts, scopeReady, scopeUpdating }: {
+  accounts: readonly Account[]; currency: string; scopeRevision: number; searchAccounts: readonly Account[]; scopeReady: boolean; scopeUpdating: boolean;
+}) {
   const { confirm } = useConfirm();
   const [wealth, setWealth] = useState<WealthData | null>(null);
   const [summary, setSummary] = useState<WealthSummary | null>(null);
-  const [documents, setDocuments] = useState<readonly LocalDocument[]>([]);
+  const { documents, linkContext, recovery, accept: acceptDocuments, forget: forgetDocuments, refresh: refreshDocuments, conflict: markLinkConflict } = useDocumentLinkSnapshot();
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -158,7 +161,7 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
   const [documentDate, setDocumentDate] = useState('');
   const [documentIssuer, setDocumentIssuer] = useState('');
   const [documentClass, setDocumentClass] = useState<LocalDocument['classification']>('receipt');
-  const [linkDrafts, setLinkDrafts] = useState<Record<string, { transactionId: string; accountId: string; transactionDate: string }>>({});
+  const linkWrite = useRef(false);
   const [datasets, setDatasets] = useState<PortableDataset[]>(['planning', 'preferences', 'wealth']);
   const [budgetMonth, setBudgetMonth] = useState(new Date().toISOString().slice(0, 7));
   const [includeDocumentFiles, setIncludeDocumentFiles] = useState(false);
@@ -176,18 +179,18 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
     setError('');
     const [nextWealth, nextDocuments, nextSummary] = await Promise.allSettled([
       request<WealthData>(wealthUrl, { signal: controller.signal }),
-      request<LocalDocument[]>(documentsUrl, { signal: controller.signal }),
+      readDocumentSnapshot(controller.signal),
       request<WealthSummary>(summaryUrl, { signal: controller.signal }),
     ]);
     if (controller.signal.aborted) return;
     fullRequest.current = null;
     setWealth(nextWealth.status === 'fulfilled' ? nextWealth.value : null);
     setWealthUnavailable(nextWealth.status === 'rejected');
-    setDocuments(nextDocuments.status === 'fulfilled' ? nextDocuments.value : []);
+    if (nextDocuments.status === 'fulfilled') acceptDocuments(nextDocuments.value); else forgetDocuments();
     setDocumentsUnavailable(nextDocuments.status === 'rejected');
     setSummary(nextSummary.status === 'fulfilled' ? nextSummary.value : null);
     setLoading(false);
-  }, [scope]);
+  }, [scope, acceptDocuments, forgetDocuments]);
 
   useLayoutEffect(() => {
     activeScope.current = scope;
@@ -225,9 +228,9 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
         setSummary(consolidated.value);
         setWealthUnavailable(false);
       } else {
-        const data = await request<LocalDocument[]>(documentsUrl, { signal: controller.signal });
+        const data = await readDocumentSnapshot(controller.signal);
         if (controller.signal.aborted) return;
-        setDocuments(data);
+        refreshDocuments(data);
         setDocumentsUnavailable(false);
       }
       if (document.activeElement === trigger) {
@@ -359,19 +362,24 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
     } catch (caught) { setError(caught instanceof Error ? caught.message : 'No se pudo actualizar el justificante.'); }
     finally { setBusy(false); }
   }
-  async function updateLinks(documentItem: LocalDocument) {
-    const draft = linkDrafts[documentItem.id];
-    if (!draft?.transactionId || !draft.accountId || !draft.transactionDate) {
-      setError('Completa el identificador, la cuenta y la fecha del movimiento.'); return;
+  async function updateLinks(documentItem: LocalDocument, draft: LocalDocument['links'][number]): Promise<LinkSaveResult> {
+    if (!linkContext || busy || loading || documentsUnavailable || scopeUpdating || linkWrite.current || activeScope.current !== scope) {
+      return { kind: 'error', message: 'Espera a que se confirme el contexto antes de guardar el vínculo.' };
     }
+    if (!draft.transactionId || !draft.accountId || !draft.transactionDate) return { kind: 'error', message: 'Elige un movimiento válido.' };
+    if (documentItem.links.some(link => link.transactionId === draft.transactionId)) return { kind: 'error', message: 'El movimiento ya está vinculado.' };
+    linkWrite.current = true;
     setBusy(true); setError(''); setNotice('');
     try {
-      await mutate('/api/v1/documents/' + documentItem.id + '/links', 'PUT', [...documentItem.links, draft]);
-      setLinkDrafts((current) => ({ ...current, [documentItem.id]: { transactionId: '', accountId: '', transactionDate: '' } }));
+      await submitDocumentLink(documentItem, draft, linkContext);
+      if (activeScope.current !== scope) return { kind: 'conflict' };
       setNotice('Vínculo guardado después de verificar que el movimiento está registrado en el presupuesto.');
       await load();
-    } catch (caught) { setError(caught instanceof Error ? caught.message : 'No se pudo vincular el movimiento.'); }
-    finally { setBusy(false); }
+      return { kind: 'saved' };
+    } catch (caught) {
+      if (caught instanceof LinkConflictError) { markLinkConflict(caught.conflict); return { kind: 'conflict' }; }
+      return { kind: 'error', message: caught instanceof Error ? caught.message : 'No se pudo vincular el movimiento.' };
+    } finally { linkWrite.current = false; setBusy(false); }
   }
   async function archiveDocument(documentItem: LocalDocument) {
     const archived = !documentItem.archivedAt;
@@ -416,10 +424,6 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
   const visibleDocuments = documents.filter((item) => includeArchivedDocuments || !item.archivedAt);
   const selectedDocumentCount = visibleDocuments.length;
   const today = new Date().toISOString().slice(0, 10);
-
-  function changeLink(id: string, field: 'transactionId' | 'accountId' | 'transactionDate', value: string) {
-    setLinkDrafts((old) => ({ ...old, [id]: { transactionId: '', accountId: '', transactionDate: '', ...old[id], [field]: value } }));
-  }
 
   function changeDataset(id: PortableDataset, checked: boolean) {
     setDatasets((current) => checked ? [...current, id] : current.filter((item) => item !== id));
@@ -530,6 +534,8 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
         </form>
         </details>
         {documentsUnavailable ? <FeedbackMessage tone="error" title="No se han podido consultar los justificantes" action={retryAction('documents', 'Reintentar justificantes')}>No se muestran como vacíos mientras no se pueda consultar el archivo.</FeedbackMessage> : null}
+        <DocumentLinkRecoveryNotice recovery={recovery} linkContext={linkContext} loading={loading} documentsUnavailable={documentsUnavailable}
+          busy={busy} retrying={retrying !== null} onRefresh={trigger => { void retry('documents', trigger); }} />
         <div className="document-list-controls"><label className="check-field"><input type="checkbox" checked={includeArchivedDocuments} onChange={(event) => setIncludeArchivedDocuments(event.currentTarget.checked)} /> Mostrar justificantes archivados</label></div>
         <div className="local-document-list">
           {visibleDocuments.map((item) => (
@@ -537,13 +543,10 @@ export function WealthDocumentsPanel({ accounts, currency, scopeRevision }: { ac
               <div className="wealth-asset-title"><div><h4>{item.displayName}</h4><p>{item.mediaType === 'application/pdf' ? 'PDF' : item.mediaType === 'image/png' ? 'PNG' : 'JPEG'} · {formatSize(item.sizeBytes)} · {item.documentDate ? formatCivilDate(item.documentDate) : 'Fecha no indicada'} · {item.reviewStatus === 'reviewed' ? 'Revisado' : item.reviewStatus === 'incomplete' ? 'Incompleto' : 'Pendiente de revisar'}</p></div><a className="button secondary" href={'/api/v1/documents/' + item.id + '/file'} aria-label={'Descargar ' + item.displayName}>Descargar</a></div>
               {item.issuer ? <p>Emisor: {item.issuer}</p> : null}
               {item.links.length ? <p>{item.links.length} movimiento(s) vinculado(s): {item.links.map((link) => formatCivilDate(link.transactionDate) + ' · ' + (accounts.find((account) => account.id === link.accountId)?.name ?? link.accountId)).join('; ')}</p> : <p className="muted-copy">Sin movimientos vinculados.</p>}
-              <details className="wealth-row-details"><summary>Vincular a un movimiento</summary><p>Elige la cuenta y la fecha, e introduce el identificador de un movimiento existente. Guardar este vínculo no cambia el movimiento.</p>
-              <div className="form-grid document-link-form">
-                <label className="field-label">ID del movimiento<input value={linkDrafts[item.id]?.transactionId ?? ''} onChange={(event) => changeLink(item.id, 'transactionId', event.currentTarget.value)} /></label>
-                <label className="field-label">Cuenta<select value={linkDrafts[item.id]?.accountId ?? ''} onChange={(event) => changeLink(item.id, 'accountId', event.currentTarget.value)}><option value="">Selecciona cuenta</option>{openAccounts.map((account)=><option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
-                <label className="field-label">Fecha<DateField type="date" value={linkDrafts[item.id]?.transactionDate ?? ''} onValueChange={next => changeLink(item.id, 'transactionDate', next)} /></label>
-              </div>
-                <button className="button secondary" type="button" disabled={busy} onClick={() => { void updateLinks(item); }}>Guardar vínculo</button>
+              <details className="wealth-row-details"><summary>Vincular a un movimiento</summary>
+                <DocumentMovementPicker key={JSON.stringify([scopeRevision, currency])} documentItem={item}
+                  accounts={openAccounts} searchAccounts={searchAccounts} scopeReady={scopeReady && !scopeUpdating}
+                  linkContext={linkContext} onConflict={markLinkConflict} blocked={busy || loading || documentsUnavailable || scopeUpdating} onSave={(draft) => updateLinks(item, draft)} />
               </details>
               <div className="button-row">
                 <label className="field-label">Revisión<select disabled={busy} value={item.reviewStatus} onChange={(event)=>{void updateDocument(item,{reviewStatus:event.currentTarget.value});}}><option value="pending">Pendiente</option><option value="reviewed">Revisado</option><option value="incomplete">Incompleto</option></select></label>
