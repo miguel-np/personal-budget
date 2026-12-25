@@ -1,6 +1,6 @@
 # Copias de seguridad unificadas y restauración
 
-Los datos financieros de Actual Budget y el estado propio de Personal Budget (planificación, decisiones, patrimonio manual y justificantes) son persistencia crítica. El comando npm run backup:actual crea una única copia cifrada que contiene ambos conjuntos y un manifiesto versionado. No realiza una sincronización en la nube.
+Los datos financieros de Actual Budget y el estado propio de Personal Budget (planificación, decisiones, patrimonio manual y justificantes) son persistencia crítica. En una instalación endurecida aprobada, el comando npm run backup:actual crea una única copia cifrada que contiene ambos conjuntos y un manifiesto versionado. No realiza una sincronización en la nube.
 
 ## Qué se incluye
 
@@ -9,7 +9,7 @@ El archivo cifrado contiene esta estructura lógica:
 - actual-server-data/: volumen persistente completo del servidor Actual Budget (ACTUAL_SERVER_DATA_DIR).
 - personal-budget-state/legacy/: almacenes globales anteriores a la migración.
 - personal-budget-state/budgets/<clave-opaca>/: cada presupuesto local tiene sus almacenes JSON, documentos y marcador de identidad.
-- backup-manifest.json: formato v3, fecha, propietario del legado, inventario por presupuesto, tamaños y SHA-256 por fichero.
+- backup-manifest.json: formato v4, fecha, identidad de imagen endurecida y plataforma, propietario del estado global, inventario por presupuesto, tamaños y SHA-256 por fichero.
 
 La whitelist de estado de Personal Budget es:
 
@@ -26,9 +26,9 @@ La whitelist de estado de Personal Budget es:
 | documents-index.json | Metadata versionada, estado de revisión y vínculos de justificantes locales |
 | statement-inbox.json | Metadatos de la bandeja local de extractos, por presupuesto |
 
-En schema v3, los binarios se guardan dentro de la partición propietaria: `personal-budget-state/budgets/<clave-opaca>/documents/<uuid>.(pdf|jpg|png)`; los documentos heredados se guardan bajo `legacy/documents/`. El nombre es generado por el servidor; el índice, tamaño, firma real y SHA-256 deben coincidir. El backup no sigue rutas suministradas por usuarios.
+En los formatos particionados v3 y v4, los binarios se guardan dentro de la partición propietaria: `personal-budget-state/budgets/<clave-opaca>/documents/<uuid>.(pdf|jpg|png)`; los documentos heredados se guardan bajo `legacy/documents/`. El nombre es generado por el servidor; el índice, tamaño, firma real y SHA-256 deben coincidir. El backup no sigue rutas suministradas por usuarios.
 
-Los archivos ausentes se registran como ausentes: no se inventa estado durante la restauración. La whitelist contiene diez almacenes JSON; la bandeja solo se admite en particiones de presupuesto v3, no en estado global heredado. Los documentos se respaldan en una carpeta separada del índice para mantener el inventario binario explícito. Los ficheros que no estén referenciados por el índice provocan un fallo cerrado del backup, en lugar de quedar excluidos silenciosamente.
+Los archivos ausentes se registran como ausentes: no se inventa estado durante la restauración. La whitelist contiene diez almacenes JSON; la bandeja solo se admite en particiones de presupuesto v3/v4, no en estado global heredado. Los documentos se respaldan en una carpeta separada del índice para mantener el inventario binario explícito. Los ficheros que no estén referenciados por el índice provocan un fallo cerrado del backup, en lugar de quedar excluidos silenciosamente.
 
 El contrato de la bandeja usa la raíz estricta `{version: 1, salt, entries}`. `salt` es hexadecimal minúsculo de 64 caracteres. Cada entrada estricta contiene `id` UUID único en la bandeja, `folderId` y `digest` hexadecimales de 64 caracteres, `name` (nombre de fichero de 1 a 255 caracteres, sin separadores de ruta), `format` (`csv` u `ofx`), `size` (entero de 1 a 350.000), `status` (`new`, `validating`, `prepared`, `review`, `partial`, `unknown`, `confirmed` o `imported`), `needsReview` booleano y `previewHash` opcional hexadecimal de 64 caracteres. Se rechazan campos adicionales, rutas y contenido de extractos, en lugar de copiarlos o descartarlos silenciosamente. Se admiten hasta 10.000 entradas y 16 MiB por fichero. El nombre del fichero, las huellas y el salt son metadatos potencialmente sensibles y quedan protegidos por el cifrado del backup.
 
@@ -46,23 +46,23 @@ La exclusión de los ficheros no inventariados evita incorporar accidentalmente 
 ## Crear una copia consistente
 
 1. Cierra Personal Budget con Ctrl+C (npm run start:local, npm run dev:api o el proceso que esté utilizando el puerto local de la API). El comando de backup comprueba que APP_HOST:APP_PORT no acepta conexiones y falla antes de modificar nada si la API sigue activa.
-2. Comprueba que Docker/Actual está disponible y que hay espacio.
+2. Comprueba que la instalación endurecida aprobada está en ejecución y hay espacio. El comando verifica la imagen exacta y la configuración antes de detenerla.
 3. Ejecuta desde la raíz del repositorio:
 
    ~~~bash
    npm run backup:actual
    ~~~
 
-4. El script detiene el servicio Actual, copia el volumen, el estado legado y todas las particiones inventariadas, crea el manifiesto v3, empaqueta y valida rutas/tipos, cifra el paquete con AES-256-GCM y escribe un checksum SHA-256. Después vuelve a iniciar Actual y comprueba que responde.
-5. El archivo se guarda en .local/backups/personal-budget-<fecha>.tar.gz.enc, acompañado de .sha256.
+4. El script detiene el servicio Actual, copia el volumen, el estado legado y todas las particiones inventariadas, crea el manifiesto v4, empaqueta y valida rutas/tipos, cifra el paquete con AES-256-GCM y escribe un checksum SHA-256. Después vuelve a iniciar únicamente el mismo contenedor aprobado y comprueba que responde.
+5. El archivo se guarda en .local/hardened/backups/personal-budget-<fecha>-<identificador>.tar.gz.enc, acompañado de .sha256.
 
-ACTUAL_SERVER_DATA_DIR controla la ruta montada por Compose y la ruta leída por el backup. ACTUAL_DATA_DIR identifica la caché del SDK oficial de Actual y conserva, solo como legado, los antiguos almacenes globales de Personal Budget. APP_STATE_DIR contiene las particiones por presupuesto. BACKUP_DIR, BACKUP_ENCRYPTION_KEY_FILE y BACKUP_RETENTION_DAYS controlan el destino, la clave y la retención. Las rutas relativas se resuelven desde la raíz del repositorio. Conserva el `.env` y la ruta de datos de tu instalación al actualizar Personal Budget. No utilices una copia real con la imagen candidata ni cambies permisos del volumen para forzar una copia o recuperación.
+Los datos aprobados, el estado de aplicación, las copias y su clave se mantienen en `.local/hardened`. El comando comprueba la configuración de la instalación, usa una operación exclusiva y no elimina copias antiguas automáticamente. No cambies rutas ni permisos para intentar copiar un volumen anterior.
 
-El backup exige que el servidor API esté parado para no competir con las escrituras atómicas. No uses el directorio .local/actual-api como sustituto del volumen de Actual: contienen datos diferentes y ambos quedan cubiertos solo por la copia unificada.
+El directorio `.local/hardened/actual-api` no sustituye al volumen de Actual: contienen datos distintos.
 
 ## Clave y protección
 
-La clave aleatoria de 32 bytes se crea en la primera copia y se guarda separada del archivo, en .local/backup-key.bin por defecto. Puede cambiarse con BACKUP_ENCRYPTION_KEY_FILE; es preferible una ruta protegida fuera del checkout. El archivo no se incluye en el backup ni se imprime en argumentos o logs. Conserva una copia independiente de la clave en un gestor de contraseñas o soporte seguro y comprueba que puedes recuperarla.
+La clave aleatoria de 32 bytes se crea en la primera copia y se guarda separada del archivo, en .local/hardened/backup-key.bin. El archivo no se incluye en el backup ni se imprime en argumentos o logs. Conserva una copia independiente de la clave en un gestor de contraseñas o soporte seguro, separado de las copias, y comprueba que puedes recuperarla.
 
 Perder la clave impide descifrar todas las copias creadas con ella. No la reemplaces por una nueva esperando recuperar archivos antiguos. La rotación requiere conservar la clave antigua hasta que sus backups hayan caducado o se hayan migrado y verificado con la nueva clave.
 
@@ -70,10 +70,10 @@ Los permisos locales restringen el acceso a la clave, al paquete y a los archivo
 
 ## Restaurar
 
-La restauración sustituye datos y requiere confirmación explícita. Cierra Personal Budget antes de ejecutar:
+La restauración completa sustituye datos y requiere confirmación explícita. Solo admite una copia v4 con identidad de la misma imagen endurecida y plataforma aprobadas. Coloca el archivo y su comprobante `.sha256` en la carpeta privada de copias, conserva la clave original y cierra Personal Budget antes de ejecutar (sustituye el nombre por el de tu copia):
 
 ~~~bash
-npm run restore:actual -- .local/backups/personal-budget-YYYYMMDDTHHMMSSZ.tar.gz.enc --confirm-data-restore
+npm run restore:actual -- .local/hardened/backups/personal-budget-FECHA-ID.tar.gz.enc --confirm-data-restore
 ~~~
 
 Antes de parar Actual o sustituir cualquier fichero, el script:
@@ -81,10 +81,10 @@ Antes de parar Actual o sustituir cualquier fichero, el script:
 1. Comprueba el checksum y la etiqueta de autenticación AES-GCM.
 2. Descifra en un directorio temporal privado.
 3. Rechaza miembros con rutas inseguras, enlaces o tipos especiales.
-4. Rechaza manifiestos ausentes, malformados o con una versión no soportada.
+4. Rechaza manifiestos ausentes, malformados, sin procedencia endurecida o cuya imagen y plataforma no coinciden.
 5. Comprueba que los archivos restaurables coinciden exactamente con el manifiesto (nombre, tamaño y SHA-256) y que contienen JSON válido.
 
-Después detiene Actual, conserva el directorio de datos anterior y una copia separada de los almacenes JSON y la carpeta documental existentes, instala el volumen, los almacenes y los binarios documentales del backup y vuelve a iniciar Actual. Si el servicio no arranca, el procedimiento intenta recuperar el volumen y los almacenes anteriores y reinicia el servicio con el estado previo. Las copias *.pre-restore-* se conservan para inspección; no las borres hasta comprobar la restauración.
+Después detiene Actual, conserva el directorio de datos anterior y una copia separada de los almacenes JSON y la carpeta documental existentes, instala el volumen, los almacenes y los binarios documentales del backup y vuelve a iniciar Actual. Si el servicio no arranca, el procedimiento conserva la copia fallida, intenta recuperar el volumen y los almacenes anteriores en disco y deja Actual detenido. No inicia una imagen anterior ni intenta una recuperación automática en otro runtime. Las copias *.pre-restore-* se conservan para inspección; no las borres hasta comprobar la restauración.
 
 Tras validar el manifiesto y sus hashes, la restauración migra la copia temporal de cada `statement-inbox.json`: las entradas cuyo `status` no sea `imported` pasan a `status: "review"`, `needsReview: true` y pierden `previewHash`. El salt, las identidades y los demás metadatos se conservan; las entradas `imported` se conservan sin cambios. La copia cifrada original no cambia y el rollback recupera el estado previo sin aplicar esta migración. Tras restaurar o reiniciar la API, la vigilancia queda pausada y hay que volver a autorizar las carpetas; no se reanudan reintentos automáticamente.
 
@@ -92,20 +92,22 @@ La API de Personal Budget debe permanecer detenida hasta que termine la restaura
 
 ### Restaurar solo un presupuesto (schema v3)
 
+También admite el formato v4. Esta operación es independiente del servidor Actual; no restaura sus movimientos. Requiere que exista ya una partición endurecida cuyo marcador corresponda a la clave opaca elegida.
+
 Antes de detener la API, consulta `GET http://127.0.0.1:3000/api/v1/budgets` y anota la clave opaca del presupuesto deseado. Detén Personal Budget y ejecuta:
 
 ~~~bash
 npm run restore:actual -- .local/backups/personal-budget-YYYYMMDDTHHMMSSZ.tar.gz.enc --confirm-data-restore --budget-key <clave-opaca>
 ~~~
 
-El comando verifica checksum, autenticación, manifiesto e inventario completo. Después aplica la misma migración de revisión a la bandeja seleccionada y reemplaza atómicamente solo `APP_STATE_DIR/budgets/<clave-opaca>`, conservando una copia previa de esa partición. No detiene ni reemplaza Actual, no modifica el estado legado ni cambia el marcador de propiedad, y deja intactas las particiones de los demás presupuestos. No admite restauración selectiva desde v1/v2 porque esos manifiestos no contienen identidad de presupuesto.
+Para una copia externa, puedes especificar el archivo y su clave original con `--key-file /ruta/privada/backup-key.bin`, solo al restaurar la partición seleccionada. No modifica la clave ni el archivo de origen. El comando verifica checksum, autenticación, manifiesto e inventario completo. Después aplica la misma migración de revisión a la bandeja seleccionada y reemplaza atómicamente solo `APP_STATE_DIR/budgets/<clave-opaca>`, conservando una copia previa de esa partición. No detiene ni reemplaza Actual, no modifica el estado legado ni cambia el marcador de propiedad, y deja intactas las particiones de los demás presupuestos. No admite restauración selectiva desde v1/v2 porque esos manifiestos no contienen identidad de presupuesto.
 
 ### Compatibilidad de backups v1/v2
 
-Los backups v1/v2 mantienen su significado histórico de estado global. La restauración completa los instala en el área heredada `ACTUAL_DATA_DIR`; el primer presupuesto local que se active después puede reclamar esos datos una sola vez mediante el marcador de propiedad. No se asigna automáticamente a todos los presupuestos.
+Los backups v1/v2 mantienen su significado histórico de estado global, pero no identifican una partición de presupuesto ni acreditan la procedencia de la imagen endurecida. No se admiten para una restauración completa o selectiva. Igualmente, v3 no permite una restauración completa sin procedencia endurecida; sí puede recuperar una partición existente como se explica arriba.
 
-Para evitar una restauración cruzada, el restore v1/v2 falla de forma cerrada si `APP_STATE_DIR/budgets/` ya contiene particiones o si existe un marcador de propietario heredado. En ese caso conserva los archivos sin modificar; primero debe resolverse la pertenencia del estado o utilizarse un backup v3. Los backups v1/v2 no permiten identificar qué presupuesto poseía el estado original.
+Conserva las copias antiguas y sus claves. No las conviertas, sobrescribas ni arranques un runtime anterior para intentar recuperar los datos.
 
 ## Verificar la recuperación
 
-Antes de depender de una copia, conserva la clave por separado y ensaya la restauración en una instancia aislada. No uses el presupuesto personal ni su directorio para ensayos destructivos.
+Conserva la clave por separado y verifica el inventario financiero y documental restaurado antes de volver al uso habitual. No sobrescribas tus copias originales ni elimines las copias de seguridad previas hasta confirmar la recuperación.

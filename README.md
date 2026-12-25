@@ -52,14 +52,15 @@ Consulta la [guía de instalación](docs/installation.md) y el [procedimiento de
 
 ## Uso diario
 
-Si tu instancia local de Actual ya está en ejecución, desde WSL y la carpeta del repositorio:
+Desde WSL y la carpeta del proyecto ya preparado:
 
 ```bash
+npm run actual:start
 npm run doctor
 npm run start:local
 ```
 
-La [imagen endurecida de Actual](docs/hardened-actual.md#límite-del-candidato) está pendiente de publicación como destino validado. Conserva tus datos y copias y no arranques una imagen anterior para una instalación nueva, migración o recuperación durante esta transición.
+La [imagen endurecida de Actual 26.12.0](docs/hardened-actual.md) se fija por digest y se comprueba antes del arranque. Las instalaciones anteriores y sus copias no se migran automáticamente; consérvalas.
 
 Abre **http://127.0.0.1:4173** en el navegador. El último comando inicia la aplicación. Para detener Personal Budget, pulsa `Ctrl+C` en esa terminal.
 
@@ -102,6 +103,8 @@ Consulta [Arquitectura](docs/architecture.md), [estado de implementación](docs/
 
 | Comando | Para qué sirve |
 |---|---|
+| `npm run actual:start` | Inicia exclusivamente Actual Budget endurecido aprobado. |
+| `npm run actual:stop` | Detiene la imagen endurecida aprobada una vez cerrada la API. |
 | `npm run doctor` | Comprueba requisitos, configuración y servicios locales. |
 | `npm run dev` | Inicia API y frontend en modo desarrollo desde una sola terminal. |
 | `npm run start:local` | Compila e inicia la aplicación para uso diario. |

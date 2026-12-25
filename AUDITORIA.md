@@ -1,6 +1,6 @@
 # Auditoría de Personal Budget
 
-Los hallazgos de este informe describen el commit auditado. La sección final resume las correcciones posteriores.
+**Informe histórico, no una descripción operativa vigente.** Los hallazgos y recomendaciones describen el commit auditado y el estado de las correcciones registrado en esa fecha. Las referencias a imágenes oficiales, variantes antiguas, migraciones y resultados de seguridad no constituyen una aprobación de uso actual. Consulta la [política vigente](docs/safe-updates.md) y [la imagen endurecida](docs/hardened-actual.md).
 
 **18 de diciembre de 2026 · Rama work · Revisión 67d22e16afd39a5914af5a32dc19fe674dac4714**
 

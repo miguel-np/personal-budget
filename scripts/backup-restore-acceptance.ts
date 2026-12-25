@@ -6,6 +6,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertHardenedAcceptanceFixture } from './hardened-candidate-fixture.js';
 import { assertApprovedRuntime, assertRuntimeContainer, runCandidateDocker } from './hardened-candidate-actual-runtime-preflight.js';
+import { assertApprovedRuntime as assertPublishedRuntime, assertRuntimeContainer as assertPublishedContainer, runApprovedDocker } from './actual-runtime-preflight.js';
 import { assertHardenedDataDirectory } from './hardened-candidate-actual-runtime-provenance.js';
 import { readAccountScope } from '../services/api/src/account-scope.js';
 import { readAppPreferences } from '../services/api/src/app-preferences.js';
@@ -18,11 +19,9 @@ import { readCurrencyPreferences } from '../services/api/src/currency-preference
 import { readPeriodicReviewState } from '../services/api/src/periodic-review-store.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-await assertHardenedAcceptanceFixture(root);
-const appStateDir = process.env.APP_STATE_DIR!;
-const legacyDataDir = process.env.ACTUAL_DATA_DIR!;
-const backupDir = process.env.BACKUP_DIR!;
-const keyFile = process.env.BACKUP_ENCRYPTION_KEY_FILE!;
+const acceptance = await assertHardenedAcceptanceFixture(root);
+const { appState: appStateDir, legacyData: legacyDataDir, backupDirectory: backupDir, keyFile } = acceptance.paths;
+const backupScript = acceptance.mode === 'published' ? 'scripts/actual-backup.ts' : 'scripts/hardened-candidate-actual-backup.ts';
 const files = [
   'account-scope-preferences.json',
   'app-preferences.json',
@@ -254,12 +253,19 @@ async function verifySyntheticDataChild(path: string): Promise<void> {
 }
 
 async function clearSyntheticActualForRestore(): Promise<void> {
-  const data = process.env.ACTUAL_SERVER_DATA_DIR!;
-  const runtime = await assertApprovedRuntime(root, data);
-  await assertRuntimeContainer(root, runtime, data, 'running');
+  const data = acceptance.dataDirectory;
   await assertHardenedDataDirectory(data, false);
-  await runCandidateDocker(root, ['compose', 'stop', 'actual']);
-  await assertRuntimeContainer(root, runtime, data, 'stopped');
+  if (acceptance.mode === 'published') {
+    const runtime = await assertPublishedRuntime(root, data);
+    await assertPublishedContainer(root, runtime, data, 'running');
+    await runApprovedDocker(root, ['compose', 'stop', 'actual']);
+    await assertPublishedContainer(root, runtime, data, 'stopped');
+  } else {
+    const runtime = await assertApprovedRuntime(root, data);
+    await assertRuntimeContainer(root, runtime, data, 'running');
+    await runCandidateDocker(root, ['compose', 'stop', 'actual']);
+    await assertRuntimeContainer(root, runtime, data, 'stopped');
+  }
   await assertHardenedDataDirectory(data, false);
   if (await realpath(data) !== data) throw new Error('Synthetic Actual data path changed before the wipe.');
   const children = (await readdir(data)).map((name) => join(data, name));
@@ -271,7 +277,7 @@ async function clearSyntheticActualForRestore(): Promise<void> {
 async function roundtrip(): Promise<void> {
   await verifyAppState();
   const backupStartedAt = performance.now();
-  run(process.execPath, ['--import', 'tsx', 'scripts/hardened-candidate-actual-backup.ts', 'backup']);
+  run(process.execPath, ['--import', 'tsx', backupScript, 'backup']);
   const backupDurationMs = Math.round(performance.now() - backupStartedAt);
   const keyBefore = await readFile(keyFile);
 
@@ -289,7 +295,7 @@ async function roundtrip(): Promise<void> {
     await writeFile(keyFile, randomBytes(32), { mode: 0o600 });
     await chmod(keyFile, 0o600).catch(() => undefined);
     const wrongKeyStartedAt = performance.now();
-    expectFailure(process.execPath, ['--import', 'tsx', 'scripts/hardened-candidate-actual-backup.ts', 'restore', archive, '--confirm-data-restore']);
+    expectFailure(process.execPath, ['--import', 'tsx', backupScript, 'restore', archive, '--confirm-data-restore']);
     wrongKeyRejectionDurationMs = Math.round(performance.now() - wrongKeyStartedAt);
   } finally {
     await writeFile(keyFile, keyBefore, { mode: 0o600 });
@@ -308,7 +314,7 @@ async function roundtrip(): Promise<void> {
     theme: 'system', locale: 'en-GB', setupCompleted: true, analysisHistoryMonths: 24,
   }, null, 2) + '\n', { mode: 0o600 });
   const selectiveStartedAt = performance.now();
-  run(process.execPath, ['--import', 'tsx', 'scripts/hardened-candidate-actual-backup.ts', 'restore', archive, '--confirm-data-restore', '--budget-key', budgetAKey]);
+  run(process.execPath, ['--import', 'tsx', backupScript, 'restore', archive, '--confirm-data-restore', '--budget-key', budgetAKey]);
   const selectiveRestoreDurationMs = Math.round(performance.now() - selectiveStartedAt);
   if ((await readAppPreferences(budgetAPath)).theme !== 'dark') throw new Error('Selective restore did not restore budget A.');
   await verifyBudgetState('A', true);
@@ -331,7 +337,7 @@ async function roundtrip(): Promise<void> {
   await rm(join(legacyDataDir, 'documents'), { recursive: true, force: true });
 
   const restoreStartedAt = performance.now();
-  run(process.execPath, ['--import', 'tsx', 'scripts/hardened-candidate-actual-backup.ts', 'restore', archive, '--confirm-data-restore']);
+  run(process.execPath, ['--import', 'tsx', backupScript, 'restore', archive, '--confirm-data-restore']);
   await verifyAppState(true);
   run(process.execPath, ['--import', 'tsx', 'scripts/actual-update-acceptance.ts', 'verify']);
   const restoreAndVerifyDurationMs = Math.round(performance.now() - restoreStartedAt);

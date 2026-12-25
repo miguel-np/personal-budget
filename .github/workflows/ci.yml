@@ -83,12 +83,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
-      COMPOSE_FILE: ${{ github.workspace }}/infrastructure/actual/compose.synthetic.yaml
-      COMPOSE_PROJECT_NAME: personal-budget-actual-candidate-ci
-      ACTUAL_IMAGE: personal-budget-actual:26.12.0-hardened
-      ACTUAL_CANDIDATE_ARCHITECTURE: amd64
-      ACTUAL_SERVER_URL: http://127.0.0.1:5006
-      ACTUAL_SERVER_PASSWORD: ci-only-password-for-synthetic-acceptance
       NODE_ENV: test
     steps:
       - name: Checkout
@@ -100,37 +94,13 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            infrastructure/actual/package-lock.json
+          cache-dependency-path: package-lock.json
       - name: Pin npm CLI
         run: |
           npm install --global npm@12.2.3
           test "$(npm --version)" = "12.2.3"
-      - name: Build, scan and require zero reported vulnerabilities before boot
-        run: bash scripts/build-scan-hardened-actual.sh
-      - name: Prepare disposable candidate data directory
-        id: candidate-data
-        shell: bash
-        run: |
-          [[ ! -e .env && ! -L .env && ! -e .local && ! -L .local ]]
-          data_dir="$(mktemp -d "${RUNNER_TEMP}/actual-candidate.XXXXXX")"
-          state_root="$(mktemp -d "${RUNNER_TEMP}/actual-candidate-state.XXXXXX")"
-          install -d -m 700 "$state_root"/{legacy,state,backups,acceptance}
-          {
-            printf 'ACTUAL_CANDIDATE_USER=%s:%s\n' "$(id -u)" "$(id -g)"
-            printf 'ACTUAL_CANDIDATE_DATA_DIR=%s\nACTUAL_SERVER_DATA_DIR=%s\n' "$data_dir" "$data_dir"
-            printf 'ACTUAL_DATA_DIR=%s/legacy\nAPP_STATE_DIR=%s/state\nBACKUP_DIR=%s/backups\nBACKUP_ENCRYPTION_KEY_FILE=%s/backup-key.bin\nACTUAL_ACCEPTANCE_DIR=%s/acceptance\n' "$state_root" "$state_root" "$state_root" "$state_root" "$state_root"
-          } >> "$GITHUB_ENV"
-      - name: Start digest-pinned and scanned hardened Actual
-        run: |
-          bash scripts/verify-hardened-actual-runtime.sh fresh
-          docker --context default compose up -d --wait --wait-timeout 120 actual
-          bash scripts/verify-hardened-actual-runtime.sh running
-      - name: Check Actual Budget answers on the loopback-bound port
-        run: curl --silent --show-error --fail --max-time 3 http://127.0.0.1:5006/ -o /dev/null
-      - name: Verify the running container security settings
-        run: bash scripts/verify-hardened-actual-runtime.sh running
+      - name: Verify the exact published hardened runtime through canonical local commands
+        run: bash scripts/run-approved-actual-ci.sh smoke
       - name: Upload exact hardened scan and identity
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -140,13 +110,8 @@ jobs:
             actual-hardened-trivy.json
             actual-hardened-trivy-db.json
             actual-hardened-identity.json
+            actual-approved-policy-identity.json
           retention-days: 7
-      - name: Show synthetic container logs on failure
-        if: failure() && steps.candidate-data.outcome == 'success'
-        run: docker --context default compose ps -a && docker --context default compose logs --no-color --tail 200 actual
-      - name: Stop the disposable hardened test service
-        if: always() && steps.candidate-data.outcome == 'success'
-        run: docker --context default compose down --remove-orphans
 
   browser-e2e:
     runs-on: ubuntu-24.04
@@ -241,12 +206,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     env:
-      COMPOSE_FILE: ${{ github.workspace }}/infrastructure/actual/compose.synthetic.yaml
-      COMPOSE_PROJECT_NAME: personal-budget-actual-candidate-ci
-      ACTUAL_IMAGE: personal-budget-actual:26.12.0-hardened
-      ACTUAL_CANDIDATE_ARCHITECTURE: amd64
-      ACTUAL_SERVER_URL: http://127.0.0.1:5006
-      ACTUAL_SERVER_PASSWORD: ci-only-password-for-synthetic-acceptance
       NODE_ENV: test
     steps:
       - name: Checkout
@@ -258,107 +217,13 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            infrastructure/actual/package-lock.json
+          cache-dependency-path: package-lock.json
       - name: Pin npm CLI
         run: |
           npm install --global npm@12.2.3
           test "$(npm --version)" = "12.2.3"
-      - name: Install exact repository dependencies and build libraries
-        run: |
-          npm ci --include=dev
-          npm run build:libs
-      - name: Build, scan and require zero reported vulnerabilities before boot
-        run: bash scripts/build-scan-hardened-actual.sh
-      - name: Prepare disposable candidate data directory
-        id: candidate-data
-        shell: bash
-        run: |
-          [[ ! -e .env && ! -L .env && ! -e .local && ! -L .local ]]
-          data_dir="$(mktemp -d "${RUNNER_TEMP}/actual-candidate.XXXXXX")"
-          state_root="$(mktemp -d "${RUNNER_TEMP}/actual-candidate-state.XXXXXX")"
-          install -d -m 700 "$state_root"/{legacy,state,backups,acceptance}
-          {
-            printf 'ACTUAL_CANDIDATE_USER=%s:%s\n' "$(id -u)" "$(id -g)"
-            printf 'ACTUAL_CANDIDATE_DATA_DIR=%s\nACTUAL_SERVER_DATA_DIR=%s\n' "$data_dir" "$data_dir"
-            printf 'ACTUAL_DATA_DIR=%s/legacy\nAPP_STATE_DIR=%s/state\nBACKUP_DIR=%s/backups\nBACKUP_ENCRYPTION_KEY_FILE=%s/backup-key.bin\nACTUAL_ACCEPTANCE_DIR=%s/acceptance\n' "$state_root" "$state_root" "$state_root" "$state_root" "$state_root"
-          } >> "$GITHUB_ENV"
-      - name: Start digest-pinned and scanned hardened Actual
-        run: |
-          bash scripts/verify-hardened-actual-runtime.sh fresh
-          docker --context default compose up -d --wait --wait-timeout 120 actual
-          bash scripts/verify-hardened-actual-runtime.sh running
-      - name: Bootstrap isolated hardened Actual with a CI-only password
-        run: |
-          curl --silent --show-error --fail --retry 5 --retry-delay 1 -X POST http://127.0.0.1:5006/account/bootstrap -H 'content-type: application/json' --data "$(node -e 'process.stdout.write(JSON.stringify({password:process.env.ACTUAL_SERVER_PASSWORD}))')" -o /dev/null
-      - name: Seed and verify synthetic linked financial inventory
-        run: |
-          node --import tsx scripts/actual-update-acceptance.ts seed
-          node --import tsx scripts/actual-update-acceptance.ts migration-seed-links
-          node --import tsx scripts/actual-update-acceptance.ts migration-verify-links
-      - name: Seed synthetic Personal Budget application state
-        run: node --import tsx scripts/backup-restore-acceptance.ts seed
-      - name: Verify encrypted backup, wrong-key rejection, and selective/full restoration
-        run: |
-          node --import tsx scripts/backup-restore-acceptance.ts roundtrip
-          bash scripts/verify-hardened-actual-runtime.sh running
-          node --import tsx scripts/actual-update-acceptance.ts migration-verify-links
-      - name: Restart hardened Actual and verify fresh clients and app state
-        run: |
-          docker --context default compose stop --timeout 30 actual
-          docker --context default compose start actual
-          bash scripts/verify-hardened-actual-runtime.sh running
-          node --import tsx scripts/actual-update-acceptance.ts migration-verify-links
-          node --import tsx scripts/backup-restore-acceptance.ts verify-restored
-      - name: Verify linked transfer and split edits after recovery
-        run: node --import tsx scripts/actual-update-acceptance.ts transactions
-      - name: Reject unsupported runtime transitions without touching synthetic data
-        run: |
-          bash scripts/verify-hardened-actual-runtime.sh running
-          bash scripts/verify-hardened-update-rejection.sh
-          bash scripts/verify-hardened-actual-runtime.sh running
-          node --import tsx scripts/actual-update-acceptance.ts migration-verify-links
-          node --import tsx scripts/backup-restore-acceptance.ts verify-restored
-      - name: Reject authenticated archives without matching hardened provenance
-        run: |
-          ./node_modules/.bin/tsx scripts/verify-hardened-backup-rejection.ts
-          node --import tsx scripts/actual-update-acceptance.ts migration-verify-links
-          node --import tsx scripts/backup-restore-acceptance.ts verify-restored
-      - name: Verify post-switch restore failure preserves the previous hardened data
-        run: |
-          node --import tsx scripts/backup-restore-acceptance.ts prepare-rollback-witness
-          bash scripts/verify-hardened-restore-failure.sh
-          node --import tsx scripts/backup-restore-acceptance.ts verify-rollback-witness
-          node --import tsx scripts/actual-update-acceptance.ts migration-verify-links
-      - name: Restore encrypted source archive into independent empty data and app directories
-        shell: bash
-        run: |
-          shopt -s nullglob
-          archives=("$BACKUP_DIR"/personal-budget-*.tar.gz.enc)
-          [[ "${#archives[@]}" == 1 && -s "${archives[0]}.sha256" ]]
-          docker --context default compose down
-          cold_data="$(mktemp -d "$RUNNER_TEMP/actual-candidate.XXXXXX")"
-          cold_app="$(mktemp -d "$RUNNER_TEMP/actual-candidate-state.XXXXXX")"
-          install -d -m 700 "$cold_app"/{legacy,state}
-          export ACTUAL_CANDIDATE_DATA_DIR="$cold_data" ACTUAL_SERVER_DATA_DIR="$cold_data"
-          export ACTUAL_DATA_DIR="$cold_app/legacy" APP_STATE_DIR="$cold_app/state"
-          bash scripts/verify-hardened-actual-runtime.sh fresh
-          [[ -z "$(find "$ACTUAL_DATA_DIR" "$APP_STATE_DIR" -mindepth 1 -maxdepth 1 -print -quit)" ]]
-          node --import tsx scripts/hardened-candidate-actual-backup.ts restore "${archives[0]}" --confirm-data-restore
-          bash scripts/verify-hardened-actual-runtime.sh running
-          node --import tsx scripts/actual-update-acceptance.ts migration-verify-links
-          node --import tsx scripts/backup-restore-acceptance.ts verify-restored
-          {
-            printf 'ACTUAL_CANDIDATE_DATA_DIR=%s\nACTUAL_SERVER_DATA_DIR=%s\n' "$ACTUAL_CANDIDATE_DATA_DIR" "$ACTUAL_SERVER_DATA_DIR"
-            printf 'ACTUAL_DATA_DIR=%s\nAPP_STATE_DIR=%s\n' "$ACTUAL_DATA_DIR" "$APP_STATE_DIR"
-          } >> "$GITHUB_ENV"
-      - name: Verify category batch commit, stale preflight, and retry against isolated Actual
-        run: node --import tsx scripts/category-batch-acceptance.ts
-      - name: Verify import dry-run, idempotency, and deleted-transaction exclusion against the pinned Actual API
-        env:
-          PERSONAL_BUDGET_RUN_SYNTHETIC_ACTUAL_IMPORT_ACCEPTANCE: '1'
-        run: node --import tsx scripts/actual-import-acceptance.ts
+      - name: Verify the exact published hardened runtime through canonical local commands
+        run: bash scripts/run-approved-actual-ci.sh acceptance
       - name: Upload exact hardened scan and identity
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -368,10 +233,39 @@ jobs:
             actual-hardened-trivy.json
             actual-hardened-trivy-db.json
             actual-hardened-identity.json
+            actual-approved-policy-identity.json
           retention-days: 7
-      - name: Show synthetic container logs on failure
-        if: failure() && steps.candidate-data.outcome == 'success'
-        run: docker --context default compose ps -a && docker --context default compose logs --no-color --tail 200 actual
-      - name: Stop the disposable hardened test service
-        if: always() && steps.candidate-data.outcome == 'success'
-        run: docker --context default compose down --remove-orphans
+
+  actual-update-acceptance-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 40
+    env:
+      NODE_ENV: test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js LTS
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Pin npm CLI
+        run: |
+          npm install --global npm@12.2.3
+          test "$(npm --version)" = "12.2.3"
+      - name: Verify the exact published hardened runtime through canonical local commands
+        run: bash scripts/run-approved-actual-ci.sh acceptance
+      - name: Upload exact hardened scan and identity
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: actual-hardened-acceptance-arm64-report
+          path: |
+            actual-hardened-trivy.json
+            actual-hardened-trivy-db.json
+            actual-hardened-identity.json
+            actual-approved-policy-identity.json
+          retention-days: 7

@@ -31,8 +31,8 @@
 - El servidor y `@actual-app/api` se actualizan conjuntamente a 26.12.0. La release añade claves API revocables por presupuesto, presupuestos hasta cinco años, filtros inclusivos «is between», informes trimestrales y etiquetas en móvil, además de correcciones de sincronización, búsqueda y edición. [Notas oficiales](https://actualbudget.org/blog/release-26.12.0/).
 - Actual habilita Enable Banking y Akahu para todos los usuarios en esta release. Personal Budget no activa sincronización bancaria ni configura credenciales de proveedores; la actualización no habilita esas integraciones.
 - La release corrige el escalado de importes en divisas sin decimales (por ejemplo, JPY, KRW y rial). Según las notas oficiales, algunos importes de presupuestos, reglas y programaciones introducidos antes de la corrección pueden requerir volver a introducirse; no se automatiza ninguna modificación de valores existentes.
-- `.env.example` y `compose.yaml` conservan temporalmente la referencia heredada 26.10.0 para no alterar instalaciones existentes durante la transición. No es el destino de una nueva instalación, migración o recuperación. El servidor y SDK objetivo son 26.12.0.
-- La [variante endurecida de Actual 26.12.0](hardened-actual.md) se valida de forma aislada y todavía no es la imagen predeterminada publicada. No se declara compatible una migración desde 26.10.0 o 26.11.0 ni una recuperación sobre esas versiones.
+- `compose.yaml` fija la referencia inmutable de Actual 26.12.0 endurecido. La [política de runtime](../infrastructure/actual/approved-runtime.json) identifica la compilación, su plataforma y el contenido publicado; `.env.example` no permite sustituir la imagen.
+- La [variante endurecida de Actual 26.12.0](hardened-actual.md) es el runtime aprobado. No se declara compatible una migración desde versiones anteriores ni una recuperación completa con otra imagen o plataforma.
 
 ## Compatibilidad y avisos de seguridad
 
@@ -52,7 +52,7 @@ Se selecciona TypeScript 6.0.3, no la versión 7.1.2, porque la versión estable
 - Ejecutar auditorías semanalmente y antes de cada release.
 - Revisa el lockfile y no integres cambios sin que los controles de CI estén en verde.
 - No aplicar `npm audit fix --force` sin evaluar cambios de major.
-- Actual Budget se fija en Compose a una versión explícita; actualizar requiere backup y preflight.
+- Actual Budget se fija por digest inmutable en Compose y en la política de runtime. No hay transiciones de versión aprobadas; una futura actualización exige una nueva imagen verificada y compatibilidad acreditada.
 
 ## Sobre “libre de vulnerabilidades”
 
@@ -63,4 +63,4 @@ No puede garantizarse ausencia de vulnerabilidades para siempre. Las bases de av
 
 - [GitHub CodeQL Action v4.39.7](https://github.com/github/codeql-action/releases/tag/v4.39.7) se fija al commit `536ab0cf61cdc964bbc218ac93b5274e7c297b2c`; las actualizaciones semanales de GitHub Actions se gestionan con Dependabot y deben conservar el pin SHA completo.
 - Dependabot revisa semanalmente npm workspaces y GitHub Actions. Agrupa actualizaciones patch/minor y major por separado; todas llegan como PR y deben superar la CI antes de integrarse.
-- La imagen de Actual no se actualiza con Dependabot. Usa el procedimiento de [actualización segura](safe-updates.md), con backup cifrado y preflight.
+- La imagen de Actual no se actualiza con Dependabot. Consulta la [política de actualización y recuperación](safe-updates.md); no se admite sustituir automáticamente el digest aprobado ni volver a una imagen anterior.

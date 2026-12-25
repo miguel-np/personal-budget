@@ -17,7 +17,7 @@ El snapshot refleja el estado de `main` consultado para esta revisión. Este doc
 | Servidor MCP | 0.3.0 |
 | Protocolo MCP | `2024-11-05` |
 
-Compose conserva deliberadamente Actual 26.10.0 como versión de origen del flujo de actualización controlada. No debe confundirse con la versión objetivo 26.12.0 del SDK y del servidor. La matriz y las transiciones verificadas están en [Actualizaciones seguras](safe-updates.md) y [Compatibilidad de actualizaciones](update-compatibility.json).
+Compose fija la imagen endurecida aprobada de Actual 26.12.0 por digest y el SDK corresponde a la misma versión. No hay transiciones de actualización o migración aprobadas desde instalaciones anteriores. La política y el alcance de la recuperación están en [Actualizaciones seguras](safe-updates.md) y [Compatibilidad de actualizaciones](update-compatibility.json).
 
 ## Estado técnico de las capacidades
 

@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -7,10 +7,13 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const dataDir = await mkdtemp(join(tmpdir(), 'personal-budget-runtime-lifecycle-'));
-const sentinelPath = join(dataDir, 'persistence-sentinel.json');
+const dataDir = await realpath(await mkdtemp(join(tmpdir(), 'personal-budget-runtime-lifecycle-')));
+await mkdir(join(dataDir, 'state'), { mode: 0o700 });
+const cacheDir = join(dataDir, 'cache');
+await mkdir(cacheDir, { mode: 0o700 });
+const sentinelPath = join(cacheDir, 'persistence-sentinel.json');
 await writeFile(sentinelPath, JSON.stringify({ marker: 'runtime-lifecycle', revision: 1 }), 'utf8');
-await writeFile(join(dataDir, 'currency-preferences.json'), JSON.stringify({ displayCurrency: 'GBP', accountCurrencyOverrides: {}, exchangeRates: [] }), 'utf8');
+await writeFile(join(cacheDir, 'currency-preferences.json'), JSON.stringify({ displayCurrency: 'GBP', accountCurrencyOverrides: {}, exchangeRates: [] }), 'utf8');
 const initialDataSnapshot = await snapshotDirectory(dataDir);
 let runtime;
 let runtimeExit;
@@ -29,12 +32,15 @@ function startRuntime() {
     env: {
       ...process.env,
       NODE_ENV: 'test',
+      PERSONAL_BUDGET_RUNTIME_MODE: 'isolated',
+      PERSONAL_BUDGET_ISOLATED_ROOT: dataDir,
       APP_HOST: '127.0.0.1',
       APP_PORT: '3000',
       ACTUAL_BUDGET_ID: '',
       ACTUAL_SERVER_PASSWORD: '',
       ACTUAL_SERVER_URL: 'http://127.0.0.1:9',
-      ACTUAL_DATA_DIR: dataDir,
+      ACTUAL_DATA_DIR: cacheDir,
+      APP_STATE_DIR: join(dataDir, 'state'),
       AI_ENABLED: 'false',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -143,7 +149,7 @@ async function assertRunningAndReady() {
   if (!validEmptyInventory && !validUnavailable) {
     throw new Error('La enumeración desconectada debe devolver una lista local vacía o el error BUDGET_DISCOVERY_FAILED, nunca presupuestos no confirmados.');
   }
-  const legacyPreferences = JSON.parse(await readFile(join(dataDir, 'currency-preferences.json'), 'utf8'));
+  const legacyPreferences = JSON.parse(await readFile(join(cacheDir, 'currency-preferences.json'), 'utf8'));
   if (legacyPreferences.displayCurrency !== 'GBP') {
     throw new Error('El runtime modificó el estado global legado aunque no había un presupuesto seleccionado.');
   }

@@ -1,6 +1,6 @@
 # Instalar Personal Budget en Windows
 
-**La nueva ruta de instalación está pendiente de la imagen endurecida de Actual 26.12.0 validada y publicada por digest.** Mientras tanto, no inicies una instalación nueva, migración ni recuperación con imágenes anteriores. Conserva los presupuestos, la configuración, los volúmenes y las copias existentes. Consulta el [estado de la nueva imagen](hardened-actual.md#límite-del-candidato).
+**La instalación utiliza Actual Budget 26.12.0 endurecido, fijado por un digest inmutable y verificado para tu plataforma.** Si ya tienes una instalación anterior, conserva sus datos, configuración y copias. No se realizará una migración automática.
 
 Personal Budget y Actual funcionan en tu equipo: Actual guarda el presupuesto y Personal Budget te ayuda a entenderlo.
 
@@ -10,7 +10,7 @@ Personal Budget y Actual funcionan en tu equipo: Actual guarda el presupuesto y 
 - La preparación usa Node.js **26.15.1** y npm **12.2.3**, fijados en el proyecto.
 - No necesitas conectar el banco, usar IA ni instalar Ollama, SearXNG o un cliente MCP.
 
-Si ya instalaste la aplicación y Actual sigue en ejecución, ve a [Volver a abrir la aplicación](#volver-a-abrir-la-aplicación).
+Si ya preparaste la instalación endurecida, ve a [Volver a abrir la aplicación](#volver-a-abrir-la-aplicación).
 
 ## 1. Preparar Windows y Ubuntu
 
@@ -42,55 +42,66 @@ git clone https://github.com/miguel-np/personal-budget.git
 cd personal-budget
 ```
 
-Si ya tienes una copia, conserva su archivo `.env` y la carpeta `.local`. No regeneres la configuración: el asistente de preparación todavía conserva la referencia anterior y no es la nueva ruta aprobada. El resto de los pasos de instalación se publicarán con la imagen validada.
+Si ya tienes una copia de una instalación anterior, conserva su archivo `.env` y la carpeta `.local`. No regeneres la configuración ni copies los datos de un servidor anterior al nuevo directorio.
+
+En una instalación nueva, ejecuta:
+
+~~~bash
+bash scripts/setup-local.sh
+~~~
+
+El asistente prepara Node.js y npm, instala las dependencias, comprueba la imagen endurecida aprobada para tu equipo y crea la configuración privada. No arranca servicios ni cambia presupuestos.
 
 ## 3. Conectar Actual Budget
 
-Si ya tienes Actual en ejecución, Personal Budget utiliza su **Sync ID** y, si corresponde, la contraseña de Actual para localizar el presupuesto. Conserva `ACTUAL_BUDGET_ID`, `ACTUAL_SERVER_PASSWORD`, `ACTUAL_SERVER_URL=http://127.0.0.1:5006` y `APP_HOST=127.0.0.1` en la configuración existente. No compartas el archivo `.env`.
+Desde la raíz del proyecto:
 
-Si Actual no está en ejecución o no tienes una instalación previa, espera a la nueva ruta aprobada. No crees un contenedor ni montes un volumen anterior sobre la imagen de laboratorio.
+~~~bash
+nvm use
+npm run actual:start
+~~~
+
+Abre **http://127.0.0.1:5006**. Configura Actual y crea tu presupuesto. En Personal Budget puedes seleccionar el presupuesto disponible desde la configuración. Si necesitas introducir un Sync ID o la contraseña de Actual, hazlo en tu archivo privado `.env`; no lo compartas.
 
 ## 4. Comprobar la versión de Actual
 
-Personal Budget usa el SDK de Actual **26.12.0**. La referencia anterior de Compose y de la plantilla local (26.10.0) permanece temporalmente sin cambios para no alterar instalaciones existentes durante esta transición. No es el destino de una nueva instalación, migración o recuperación.
+El servidor endurecido y el SDK corresponden a **26.12.0**. El asistente y los comandos de operación comprueban la referencia inmutable, la plataforma, el usuario y el directorio de datos antes del inicio. Si no coinciden, se detienen sin iniciar otra imagen.
 
-La versión endurecida requiere un digest publicado y verificado, además de la compatibilidad acreditada con los datos que se vayan a utilizar. No se deduce esa compatibilidad a partir del número de versión.
+<a id="solo-si-tienes-26100-pasar-a-26110"></a>
+<a id="si-tienes-26110-pasar-a-26120"></a>
 
-### Solo si tienes 26.10.0: pasar a 26.11.0
+### Si ya tienes una instalación anterior
 
-Referencia histórica de la ruta anterior. No ejecutes esa transición; conserva tus datos, configuración y copias. Consulta el [estado de la actualización](safe-updates.md).
-
-### Si tienes 26.11.0: pasar a 26.12.0
-
-Referencia histórica de la ruta anterior. No inicies esa actualización ni uses la imagen oficial como alternativa de recuperación. La nueva ruta se documentará cuando esté aprobada.
+No existe una migración aprobada desde versiones anteriores a la variante endurecida. Conserva tus datos, configuración y copias. No arranques una imagen antigua para recuperar datos ni montes un volumen anterior en el nuevo contenedor. Consulta [Actualización segura](safe-updates.md).
 
 ## 5. Abrir tu primer Resumen
 
-Si tu instancia instalada de Actual sigue disponible en `http://127.0.0.1:5006` y Personal Budget ya está preparado, puedes comprobar la conexión:
+Una vez que el nuevo servidor endurecido esté disponible, comprueba la conexión:
 
 ```bash
 npm run doctor
 npm run start:local
 ```
 
-Si Actual no responde, detente sin iniciar otro contenedor ni cambiar los datos. Cuando Personal Budget esté listo, abre **http://127.0.0.1:4173** desde el navegador de Windows. Pulsa **Ver mi resumen** para empezar con las preferencias actuales o **Personalizar análisis** para elegir cuentas, divisa y periodo.
+Si Actual no responde, revisa el diagnóstico; no inicies otro contenedor ni cambies los datos. Cuando Personal Budget esté listo, abre **http://127.0.0.1:4173** desde el navegador de Windows. Pulsa **Ver mi resumen** para empezar con las preferencias actuales o **Personalizar análisis** para elegir cuentas, divisa y periodo.
 
 Consulta la [guía de uso](usage.md) para añadir o importar movimientos y revisar presupuestos.
 
 ## Volver a abrir la aplicación
 
-Solo si tu instancia existente de Actual continúa en ejecución, desde tu carpeta del proyecto en Ubuntu:
+Desde la carpeta del proyecto en Ubuntu:
 
-```bash
+~~~bash
 nvm use
+npm run actual:start
 npm run start:local
-```
+~~~
 
 Omite `nvm use` si ya tienes las versiones fijadas activas. No recrees ni reinicies una imagen anterior como reparación. Para cerrar Personal Budget, pulsa `Ctrl+C` en la terminal.
 
 ## Antes de utilizar datos reales
 
-Conserva las copias cifradas y sus claves en lugares separados. No publiques ni compartas `.env`, claves, archivos bancarios, la carpeta `.local`, copias de seguridad ni logs sin sanear. La recuperación de la imagen endurecida se habilitará mediante una ruta aprobada, no mediante la reactivación de una imagen anterior.
+Conserva las copias cifradas y sus claves en lugares separados. No publiques ni compartas `.env`, claves, archivos bancarios, la carpeta `.local`, copias de seguridad ni logs sin sanear. La recuperación completa admite únicamente copias con procedencia de la misma imagen endurecida aprobada. Consulta [Copias y restauración](backup-restore.md).
 
 La IA, la [búsqueda web](web-search.md) y [MCP](mcp.md) siguen siendo opcionales.
 

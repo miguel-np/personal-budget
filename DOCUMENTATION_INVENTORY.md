@@ -47,7 +47,7 @@ Este inventario facilita encontrar la documentación versionada. La ruta de entr
 - docs/implementation-status.md — capacidades y evidencias técnicas.
 - docs/roadmap.md — dirección estratégica del proyecto.
 - docs/scope-policy.md — ciclo de vida y criterios de entrada/salida.
-- docs/update-compatibility.json — transiciones de Actual verificadas (datos versionados, no documento narrativo).
+- docs/update-compatibility.json — política versionada de compatibilidad de Actual; no contiene transiciones activas heredadas.
 
 ## IA e integraciones
 

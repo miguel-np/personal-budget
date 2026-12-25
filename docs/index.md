@@ -81,7 +81,8 @@ Elige la ruta que corresponda a lo que quieres hacer. No necesitas leer toda la 
 - [Política de alcance](scope-policy.md)
 - [Criterios y aceptación P2](p2-acceptance.md)
 - [Informe de auditoría de UI (2026-11-05)](ui-audit-2026-11.md)
-- [Compatibilidad de actualizaciones](update-compatibility.json)
+- [Política de compatibilidad de Actual](update-compatibility.json) (sin transiciones activas)
+- [Identidad de la imagen endurecida aprobada](../infrastructure/actual/approved-runtime.json)
 - [Changelog](../CHANGELOG.md)
 - [Inventario documental](../DOCUMENTATION_INVENTORY.md)
 

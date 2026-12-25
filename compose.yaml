@@ -1,30 +1,31 @@
+name: personal-budget-hardened
 services:
   actual:
-    # Keep the legacy fallback; fresh setups and the safe updater pin reviewed digests.
-    pull_policy: build
-    build:
-      context: ./infrastructure/actual/runtime
-      args:
-        ACTUAL_BASE: ${ACTUAL_IMAGE:-actualbudget/actual-server:26.10.0@sha256:24645e971da6bb1a1f953d6859e307a0b29be1e8b4130a35b3220c209b5b860c}
+    image: ghcr.io/miguel-np/personal-budget-actual@sha256:2959c149005a1fd1dcac3f795d92c4a05549b2eda366f4cd953224ef1bad12c0
+    platform: ${ACTUAL_RUNTIME_PLATFORM:?Configure the approved native Actual platform with setup-local}
+    pull_policy: never
     container_name: personal-budget-actual
-    restart: unless-stopped
+    restart: "no"
     init: true
+    user: "${ACTUAL_RUNTIME_USER:?Configure the unprivileged Actual owner with setup-local}"
+    read_only: true
     security_opt:
       - no-new-privileges:true
-    # The image runs as root and writes to a bind mount owned by the host user;
-    # DAC_OVERRIDE is the only capability verified as necessary (EACCES without it).
-    # `user:` and `read_only:` are not enabled because they are not verified with this image.
     cap_drop:
       - ALL
-    cap_add:
-      - DAC_OVERRIDE
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
     mem_limit: 1g
     cpus: 2
     pids_limit: 512
     ports:
       - "127.0.0.1:5006:5006"
     volumes:
-      - ${ACTUAL_SERVER_DATA_DIR:-./.local/actual-server-data}:/data
+      - type: bind
+        source: ./.local/hardened/actual-server-data
+        target: /data
+        bind:
+          create_host_path: false
     healthcheck:
       test:
         - CMD
@@ -34,4 +35,4 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
-      start_period: 20s
+      start_period: 30s

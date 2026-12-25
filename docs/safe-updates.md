@@ -1,43 +1,37 @@
 # Actual Budget: actualización segura y recuperación
 
-**La ruta endurecida de Actual 26.12.0 se encuentra en preparación.** Todavía no existe un digest publicado y aprobado como destino de instalación, actualización o recuperación. No inicies una migración nueva ni arranques una imagen oficial o Debian anterior como alternativa de recuperación. Conserva tu configuración, los datos y las copias existentes.
+Actual Budget 26.12.0 endurecido es el único runtime aprobado para nuevas instalaciones y recuperación completa. La referencia inmutable y las plataformas aprobadas están en [la política de runtime](../infrastructure/actual/approved-runtime.json).
 
 ## Política de actualización
 
-La configuración instalada anterior conserva temporalmente la referencia 26.10.0 de Compose o la que ya hubiera configurado el usuario. La ruta histórica 26.10.0 → 26.11.0 → 26.12.0 no constituye una migración aprobada a la variante endurecida. La nueva aceptación recupera datos sintéticos únicamente sobre la misma imagen endurecida, no sobre una imagen anterior.
-
-El servidor y SDK objetivo son 26.12.0. No se admite deducir una transición por la versión numérica: debe validarse el objeto de imagen exacto y demostrar la compatibilidad del origen y el destino.
+No se admite una transición por el número de versión. Una actualización futura requiere validar la imagen exacta, su plataforma y la compatibilidad acreditada con los datos del origen y el destino. No hay un arco de migración aprobado desde instalaciones anteriores ni una reversión a otra imagen.
 
 ## Preflight
 
-La futura comprobación previa identificará la imagen aprobada, su plataforma y el contenedor en ejecución, verificará la compatibilidad de origen y destino, la disponibilidad de una copia cifrada y el espacio necesario. No se ofrece actualmente una orden de transición a la variante endurecida.
-
-No cambies el archivo `.env` ni el volumen para intentar forzar una actualización.
+Los comandos de preparación, arranque y copia comprueban la referencia inmutable, el identificador de imagen por plataforma, el contenedor, el usuario y los directorios privados. Una configuración o procedencia incompatible impide continuar. No cambies `.env`, permisos ni el volumen para intentar forzar una transición.
 
 ## Aplicar una actualización
 
-No hay una transición a la variante endurecida aprobada para ejecutar sobre instalaciones anteriores. La actualización se documentará cuando exista un digest publicado y la evidencia concreta de compatibilidad. No se ofrece una reversión automática a una imagen distinta.
+No existe actualmente una transición de versión de Actual aprobada. El actualizador rechaza las solicitudes de actualización o rollback sin sustituir el contenedor ni los datos.
 
 ## Recuperación explícita tras una actualización fallida
 
-Conserva el directorio de datos, el archivo `.env`, la información de estado de la actualización, las copias cifradas y sus claves. No sustituyas esos archivos ni elimines copias para intentar iniciar de nuevo el servidor.
+Conserva el directorio de datos, la configuración, las copias cifradas y sus claves. Sigue [Copias y restauración](backup-restore.md) únicamente cuando la copia completa acredite la misma imagen endurecida y plataforma aprobadas.
 
-La recuperación de datos anteriores requiere una ruta expresamente comprobada. Una recuperación sobre la misma imagen endurecida no acredita que un archivo de procedencia anterior pueda restaurarse en otro runtime. No se utilizará el arranque de una imagen oficial o Debian antigua como método de recuperación.
+Si falla una restauración, el procedimiento conserva las copias de seguridad y recupera el estado previo del disco cuando es posible; no inicia una imagen anterior. Consulta el error antes de continuar.
 
 ## Qué comprobar después
 
-Una vez aprobada una recuperación, verifica que se conservan la identidad del presupuesto, sus cuentas, fechas, importes, categorías y movimientos vinculados. Comprueba también tus preferencias y documentos de Personal Budget. No utilices datos reales para validar una imagen de laboratorio.
+Verifica la identidad del presupuesto, sus cuentas, fechas, importes, categorías y movimientos vinculados. Comprueba también tus preferencias y documentos de Personal Budget.
 
 ## Digest de imagen y versiones del proyecto
 
-El número 26.12.0 por sí solo no identifica una compilación. El digest de distribución identifica el contenido de la imagen publicada y su plataforma; el identificador de configuración del contenedor permite comprobar qué imagen exacta está en ejecución. La [variante endurecida](hardened-actual.md) se vinculará a esa evidencia antes de convertirse en destino de instalación.
-
-La etiqueta local de construcción no es una imagen publicada ni una referencia inmutable para usuarios.
+El número 26.12.0 por sí solo no identifica una compilación. El digest de distribución identifica el contenido publicado; el identificador de configuración permite comprobar la imagen exacta de cada plataforma. La etiqueta local de construcción no sirve como referencia de instalación. Consulta [Actual endurecido](hardened-actual.md).
 
 ## Instalaciones existentes y permisos del volumen
 
-Conserva `.env`, `.local` y las rutas personalizadas de datos. No cambies propietarios, permisos, volúmenes ni la referencia de imagen para intentar adoptar el candidato. La configuración de instalaciones existentes no se modifica en esta etapa.
+Las nuevas instalaciones mantienen datos privados en `.local/hardened`. Los datos, configuración y copias de instalaciones anteriores se conservan; no se trasladan ni sobrescriben automáticamente. No cambies propietarios, permisos ni volúmenes para forzar su acceso.
 
 ### Parches locales del servidor
 
-Los parches Debian de la ruta anterior se conservan temporalmente en el código para no modificar automáticamente una instalación existente. No son un destino de una nueva instalación, migración o recuperación. El objetivo es una imagen Alpine endurecida, con ejecución sin privilegios, raíz de solo lectura y comprobación de procedencia antes del inicio. Consulta [su estado y límites](hardened-actual.md#límite-del-candidato).
+La ruta Debian anterior es una referencia histórica, no un destino de instalación, migración o recuperación. La imagen aprobada usa Alpine, un usuario sin privilegios, raíz de solo lectura y comprobaciones de identidad antes del inicio.

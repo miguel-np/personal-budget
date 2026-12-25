@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "actualVersion": "26.12.0",
+  "sourceCommit": "21b056e987f8f68cc239f0562f853e3f6498b1d2",
+  "reference": "ghcr.io/miguel-np/personal-budget-actual@sha256:2959c149005a1fd1dcac3f795d92c4a05549b2eda366f4cd953224ef1bad12c0",
+  "platforms": {
+    "linux/amd64": {
+      "manifestDigest": "sha256:4312e9805eff63d0f6bab46f5b71a6b62aa728d185a4228951001b0928504dd1",
+      "imageId": "sha256:758c786d9e0881e0599f6c8f3f26990d4779643915c6065654401a7821517fc4"
+    },
+    "linux/arm64": {
+      "manifestDigest": "sha256:c97913740c9b1a2ec5856dfb086a9fa97ab2aed4718d814ba4d298ec19749fae",
+      "imageId": "sha256:8140b810b43054159f1f6c078309cb13f787f27b107b86f3b2a6eed9bb8c4a4f"
+    }
+  },
+  "composeSha256": "bee91f7a801b22bed7c4d92572bf2f3e3ae9aed0d588dcf7af1eb699524cc1ec"
+}

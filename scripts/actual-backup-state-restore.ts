@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { chmod, copyFile, cp, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { assertExistingBudgetPartition } from './actual-backup-paths.js';
 import { migrateStatementInboxForRestore, type BackupManifest, type BackupManifestDocumentFile, type BackupManifestFile } from './backup-restore.js';
 
 export interface StateRestoreDependencies {
@@ -301,21 +302,14 @@ export function createAppStateRestoreService(dependencies: StateRestoreDependenc
     extracted: ExtractedBudgetBundle,
     budgetKey: string,
   ): Promise<{ appStateSafetyCopy: string }> {
-    if (extracted.manifest.schemaVersion !== 3) {
-      throw new Error('Selective budget restore requires backup schema v3; restore the full legacy archive to preserve its original meaning.');
+    if (extracted.manifest.schemaVersion !== 3 && extracted.manifest.schemaVersion !== 4) {
+      throw new Error('Selective budget restore requires a partitioned schema v3 or v4 backup. Preserve older archives; full legacy restore is unsupported.');
     }
     const partition = extracted.manifest.personalBudgetState.budgets?.filter((item) => item.key === budgetKey) ?? [];
     if (partition.length !== 1) throw new Error('The requested budget partition is not present exactly once in this backup.');
-    const budgetsRoot = join(appDataDir, 'budgets');
-    await mkdir(budgetsRoot, { recursive: true, mode: 0o700 });
-    await assertDirectory(budgetsRoot, 'Current budget partition directory is unsafe.');
-    const target = join(budgetsRoot, budgetKey);
-    const targetInfo = await lstat(target).catch((error: unknown) => isMissing(error) ? null : Promise.reject(error));
-    if (targetInfo && (!targetInfo.isDirectory() || targetInfo.isSymbolicLink())) {
-      throw new Error('The target budget state partition is unsafe.');
-    }
+    const target = await assertExistingBudgetPartition(appDataDir, budgetKey);
 
-    const timestamp = new Date().toISOString().replace(/[-:.]/g, '');
+    const timestamp = new Date().toISOString().replace(/[-:.]/g, '') + '-' + randomUUID();
     const safetyCopy = join(appDataDir, '.budget-restore-safety-' + budgetKey + '-' + timestamp);
     await mkdir(safetyCopy, { recursive: true, mode: 0o700 });
     const previous = join(safetyCopy, 'previous-partition');
@@ -323,10 +317,8 @@ export function createAppStateRestoreService(dependencies: StateRestoreDependenc
     let moved = false;
     try {
       await migratePartition(join(extracted.bundle, appStateRoot, partition[0]!.directory), partition[0]!.files);
-      if (targetInfo) {
-        await rename(target, previous);
-        moved = true;
-      }
+      await rename(target, previous);
+      moved = true;
       await cp(join(extracted.bundle, appStateRoot, partition[0]!.directory), temporary, {
         recursive: true, errorOnExist: true, force: false, verbatimSymlinks: true,
       });

@@ -407,7 +407,7 @@ async function checkDocumentation() {
   const readDocument = (filePath) => readFile(path.join(ROOT, filePath), 'utf8');
   const [
     nvmrc, versionBaseline, readme, contributing, installation, development,
-    ciWorkflow, securityWorkflow, mcpServer, mcpDoc, composeYaml, safeUpdates,
+    ciWorkflow, securityWorkflow, mcpServer, mcpDoc, composeYaml, safeUpdates, approvedRuntimeJson,
   ] = await Promise.all([
     readDocument('.nvmrc'),
     readDocument('docs/version-baseline.md'),
@@ -421,11 +421,12 @@ async function checkDocumentation() {
     readDocument('docs/mcp.md'),
     readDocument('compose.yaml'),
     readDocument('docs/safe-updates.md'),
+    readDocument('infrastructure/actual/approved-runtime.json'),
   ]);
   errors.push(...evaluateVersionConsistency({
     nvmrc, rootManifest, lockfile, adapterManifest, versionBaseline,
     readme, contributing, installation, development, ciWorkflow, securityWorkflow,
-    mcpServer, mcpDoc, composeYaml, safeUpdates,
+    mcpServer, mcpDoc, composeYaml, safeUpdates, approvedRuntime: JSON.parse(approvedRuntimeJson),
   }));
 
   const rootScripts = new Set(Object.keys(rootManifest.scripts ?? {}));

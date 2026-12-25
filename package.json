@@ -41,16 +41,14 @@
     "mcp:integrations": "node services/mcp/integrations.mjs",
     "test:ollama:acceptance": "vitest run services/api/tests/local-ai-live-acceptance.test.ts",
     "start": "npm run start:local",
-    "start:local": "npm run build && node scripts/local-runtime.mjs",
-    "start:built": "node scripts/local-runtime.mjs",
+    "start:local": "npm run build && npm run start:built",
+    "start:built": "tsx scripts/start-local-approved.ts",
     "doctor": "tsx scripts/doctor.ts",
     "test:e2e": "playwright test",
     "setup:e2e": "playwright install chromium",
     "validate": "npm run check && npm run build && npm run audit && npm run audit:production && npm run test:coverage:web && npm run test:e2e",
     "update:actual": "tsx scripts/safe-update.ts",
-    "test:update:acceptance": "tsx scripts/actual-update-acceptance.ts",
     "test:runtime:lifecycle": "node scripts/runtime-lifecycle-smoke.mjs",
-    "test:backup:acceptance": "tsx scripts/backup-restore-acceptance.ts",
     "test:planning-ai:acceptance": "vitest run services/api/tests/planning-intent-live-acceptance.test.ts",
     "benchmark:api": "npm run build:libs && npm run build --workspace=@personal-budget/api && node scripts/api-load-benchmark.mjs",
     "benchmark:debt": "npm run build --workspace=@personal-budget/finance-core && node scripts/debt-planner-benchmark.mjs",
@@ -59,7 +57,8 @@
     "quality:repo": "node scripts/quality/repository-checks.mjs",
     "quality:repo:test": "node --test scripts/quality/repository-checks.test.mjs",
     "test:scripts": "node --test \"scripts/**/*.test.mjs\"",
-    "test:actual:import-acceptance": "tsx scripts/actual-import-acceptance.ts"
+    "actual:start": "tsx scripts/start-actual-approved.ts",
+    "actual:stop": "tsx scripts/stop-actual-approved.ts"
   },
   "dependencies": {
     "@actual-app/api": "26.12.0",

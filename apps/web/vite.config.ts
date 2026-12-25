@@ -50,9 +50,10 @@ const localSecurityHeaders = {
 
 export default defineConfig(({ mode }) => {
   const root = fileURLToPath(new URL('../..', import.meta.url));
-  const env = loadEnv(mode, root, ['APP_MAGICDNS_ORIGIN', 'APP_ACCESS_TOKEN']);
-  const origin = parseMagicDnsOrigin(process.env.APP_MAGICDNS_ORIGIN ?? env.APP_MAGICDNS_ORIGIN);
-  const token = parseLocalAccessToken(process.env.APP_ACCESS_TOKEN ?? env.APP_ACCESS_TOKEN, origin);
+  const isolated = process.env.PERSONAL_BUDGET_RUNTIME_MODE === 'isolated';
+  const env = isolated ? {} : loadEnv(mode, root, ['APP_MAGICDNS_ORIGIN', 'APP_ACCESS_TOKEN']);
+  const origin = parseMagicDnsOrigin(isolated ? '' : process.env.APP_MAGICDNS_ORIGIN ?? env.APP_MAGICDNS_ORIGIN);
+  const token = parseLocalAccessToken(isolated ? '' : process.env.APP_ACCESS_TOKEN ?? env.APP_ACCESS_TOKEN, origin);
   const allowedHosts = ['127.0.0.1', 'localhost', ...(origin ? [new URL(origin).hostname] : [])];
 
   return {

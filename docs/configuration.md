@@ -12,9 +12,9 @@ La aplicación valida la configuración de runtime mediante Zod. Los valores pri
 | `ACTUAL_SERVER_URL` | Dirección del servidor Actual | `http://127.0.0.1:5006` |
 | `ACTUAL_SERVER_PASSWORD` | Contraseña del servidor Actual, si configuraste una | Vacío por defecto |
 | `ACTUAL_BUDGET_ID` | Sync ID inicial opcional; normalmente se elige en Configuración | Vacío |
-| `ACTUAL_SERVER_DATA_DIR` | Volumen persistente de Actual en Compose | `./.local/actual-server-data` |
-| `ACTUAL_DATA_DIR` | Caché y directorio de trabajo del SDK oficial de Actual | `./.local/actual-api` |
-| `APP_STATE_DIR` | Estado propio particionado por presupuesto | `./.local/personal-budget-state` |
+| `ACTUAL_SERVER_DATA_DIR` | Volumen persistente de Actual en Compose | `./.local/hardened/actual-server-data` |
+| `ACTUAL_DATA_DIR` | Caché y directorio de trabajo del SDK oficial de Actual | `./.local/hardened/actual-api` |
+| `APP_STATE_DIR` | Estado propio particionado por presupuesto | `./.local/hardened/app-state` |
 | `STATEMENT_INBOX_FOLDERS` | Lista JSON de hasta diez rutas absolutas autorizadas para la bandeja Linux; exige activación en la interfaz | `[]` |
 | `BUDGET_CURRENCY` | Divisa base de configuración | `EUR` |
 
@@ -31,7 +31,10 @@ No confundas `ACTUAL_SERVER_PASSWORD` con una contraseña bancaria. Personal Bud
 | `API_MAX_INFLIGHT_REQUESTS` | Máximo de solicitudes API normales admitidas simultáneamente por proceso; sin cola | `96` (entre `1` y `128`) |
 | `APP_ALLOWED_ORIGINS` | Lista exacta de orígenes permitidos | Localhost de la plantilla |
 | `APP_ACCESS_TOKEN` | Credencial de acceso compartida de 64 caracteres hexadecimales en minúsculas. Obligatoria con MagicDNS | Vacío |
-| `ACTUAL_IMAGE` | Referencia de la imagen oficial de Actual que usa Compose. Conserva la existente y usa el actualizador para cambiarla | La plantilla nueva fija `26.10.0` por digest |
+| `ACTUAL_RUNTIME_PLATFORM` | Plataforma nativa aprobada, generada por el asistente | Según la imagen verificada |
+| `ACTUAL_RUNTIME_USER` | Usuario Linux sin privilegios, generado por el asistente | UID:GID del usuario local |
+
+La imagen endurecida 26.12.0 se fija por digest en Compose y en la política de runtime; no se admite sustituirla mediante `ACTUAL_IMAGE`. No cambies las rutas, plataforma ni usuario aprobados. Conserva las instalaciones anteriores.
 | `APP_MAGICDNS_ORIGIN` | Origin HTTPS exacto de Tailscale Serve, opcional | Vacío |
 
 La API y la web deben permanecer en loopback. `APP_MAGICDNS_ORIGIN` añade únicamente ese origin y su Host a la frontera del navegador y a Vite; no cambia las interfaces de escucha ni habilita CORS general. Debe ser un origin HTTPS canónico de un nombre completo `dispositivo.tailnet.ts.net`, sin ruta ni barra final. Consulta [Operación local](operations.md) antes de habilitar el acceso remoto. No publiques los puertos en LAN o Internet.
@@ -124,7 +127,7 @@ El estado de finalización y la ventana histórica se guardan en `app-preference
 
 ## Variables operativas de backup
 
-Los scripts de backup utilizan variables adicionales como `BACKUP_DIR`, `BACKUP_ENCRYPTION_KEY_FILE` y `BACKUP_RETENTION_DAYS`. Las rutas relativas se resuelven desde la raíz del repositorio. Consulta [Backup y restauración](backup-restore.md) antes de cambiarlas.
+`BACKUP_DIR` y `BACKUP_ENCRYPTION_KEY_FILE` se fijan en `./.local/hardened/backups` y `./.local/hardened/backup-key.bin` para la instalación aprobada. No se eliminan copias automáticamente. Consulta [Backup y restauración](backup-restore.md).
 
 ## Seguridad de configuración
 

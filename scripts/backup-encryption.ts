@@ -14,12 +14,12 @@ function assertKey(key: Buffer): void {
   if (key.length !== KEY_BYTES) throw new Error('Backup encryption key must contain exactly 32 bytes.');
 }
 
-export async function readBackupKey(path: string): Promise<Buffer> {
+export async function readBackupKey(path: string, options: { readonly preserveMode?: boolean } = {}): Promise<Buffer> {
   const info = await lstat(path).catch(() => null);
   if (!info || !info.isFile() || info.isSymbolicLink()) {
     throw new Error('Backup encryption key is missing or is not a regular file. Restore the original key file before continuing.');
   }
-  if ((info.mode & 0o077) !== 0) await chmod(path, 0o600);
+  if (!options.preserveMode && (info.mode & 0o077) !== 0) await chmod(path, 0o600);
   const key = await readFile(path);
   assertKey(key);
   return key;

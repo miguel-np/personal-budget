@@ -29,7 +29,7 @@ La lectura `getTransactions(accountId, startDate, endDate)` devuelve todos los m
 
 Actual también ofrece ActualQL (`q` / `aqlQuery`) para filtrar, ordenar y seleccionar datos. La documentación de ActualQL explica expresamente los modos de splits `inline`, `grouped` y `all`; la interfaz elegida cambia qué filas aparecen y cómo se representan los padres e hijos. La referencia del CLI documenta además opciones `limit`, `offset` y `count` para consultas. Estas capacidades no deben atribuirse a la firma de `getTransactions`, ni asumirse como un cursor o una instantánea consistente.
 
-La issue #28 verificó contra `@actual-app/api` 26.10.0 que la vía ActualQL permite empujar filtros, orden, selección y límites/offset al origen. No proporciona por sí sola cursor ni snapshot entre peticiones. El uso de offset sobre un conjunto mutable puede desplazar resultados; obtener un total exacto puede requerir una consulta adicional. La semántica de splits debe fijarse y probarse antes de sustituir el recorrido actual.
+Como evidencia histórica del SDK (no una versión operativa del servidor), la issue #28 verificó contra `@actual-app/api` 26.10.0 que la vía ActualQL permite empujar filtros, orden, selección y límites/offset al origen. No proporciona por sí sola cursor ni snapshot entre peticiones. El uso de offset sobre un conjunto mutable puede desplazar resultados; obtener un total exacto puede requerir una consulta adicional. La semántica de splits debe fijarse y probarse antes de sustituir el recorrido actual.
 
 ### Garantías y semántica relevantes
 

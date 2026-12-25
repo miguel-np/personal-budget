@@ -5,6 +5,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Seguridad
+- La instalación, el arranque y la recuperación admiten exclusivamente Actual 26.12.0 endurecido, con una referencia inmutable para AMD64 y ARM64. Los datos y las copias anteriores se conservan; no se arrancan imágenes antiguas como alternativa.
 - Las herramientas de desarrollo utilizan minimatch 11.0.23, que incorpora la corrección del aviso [GHSA-x3pc-7mcg-p4r2](https://github.com/isaacs/minimatch/security/advisories/GHSA-x3pc-7mcg-p4r2).
 - El candidato de Actual fija tar 8.2.1, que corrige el [aviso GHSA-q375-c72j-q2hj](https://github.com/isaacs/node-tar/security/advisories/GHSA-q375-c72j-q2hj). Se mantiene la validación por imagen y plataforma antes de publicar.
 - El candidato Alpine de Actual incorpora Axios 1.23.0, versión corregida para [CVE-2026-144616](https://github.com/advisories/GHSA-26pv-57r2-4g6r), sin cambiar las imágenes de instalación.
