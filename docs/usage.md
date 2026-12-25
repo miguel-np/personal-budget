@@ -124,7 +124,7 @@ Una previsualización no escribe datos. Cuando una operación requiere confirmac
 
 ### 7. Inteligencia financiera y Revisión financiera
 
-En **Inteligencia financiera**, usa **Ver evidencia y criterio** para consultar la regla y la fuente de un hallazgo. El botón de cada ficha indica la sección a la que te lleva, como **Ver informe del periodo** o **Abrir movimientos señalados**. Una variación no explica por sí sola su causa.
+En **Inteligencia financiera**, usa **Ver evidencia y criterio** para consultar la regla y la fuente de un hallazgo. El botón de cada ficha indica la sección a la que te lleva, como **Ver informe del periodo** o **Abrir movimientos señalados**. Una variación no explica por sí sola su causa. En Inteligencia y Revisión, la evidencia distingue los importes en la divisa del hallazgo, los recuentos y los porcentajes.
 
 Desde **Resumen > Qué merece tu atención** puedes abrir las señales más prioritarias o preparar una revisión. En la evidencia de un comercio nuevo o un importe inusual, el importe observado se muestra en la divisa del hallazgo, separado de las fechas y los recuentos. Si el periodo de Resumen pertenece a un solo mes y ese mes ya ha empezado, el acceso preselecciona ese mes; no genera la revisión automáticamente.
 

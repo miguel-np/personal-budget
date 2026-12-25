@@ -7,6 +7,7 @@ import { currentReviewProgress, historyProgressLabel, reviewProgressLabel } from
 import './intelligence-editorial.css';
 import './periodic-review-editorial.css';
 import { ReviewProgressDetails } from './ReviewProgressDetails.js';
+import { FindingEvidence } from './FindingEvidence.js';
 import { trackReviewFocus, type ReviewFocus } from './review-focus.js';
 
 type FindingType =
@@ -205,19 +206,6 @@ function openReviewEvidence(finding: Finding, open: OpenFinding): void {
   open(finding.navigationTarget, finding.period, ids, finding.type === 'pending-categorization' && ids.length === 0);
 }
 
-const changeEvidenceMoneyLabels = new Set([
-  'Valor del periodo actual', 'Valor del periodo comparable', 'Variación absoluta', 'Umbral de activación',
-]);
-
-function evidenceValue(finding: Finding, evidence: Finding['evidence'][number], isChange: boolean): string {
-  const monetary = isChange
-    ? changeEvidenceMoneyLabels.has(evidence.label)
-    : /importe|gasto|ingreso|presupuesto|saldo|brecha|exceso|mediana/i.test(evidence.label);
-  return typeof evidence.value === 'number' && monetary
-    ? formatMoney(evidence.value, finding.currency)
-    : String(evidence.value);
-}
-
 function ReviewFinding({ item, finding, disabled, historicalDraft, saving, error, onNavigate, onUpdate }: {
   item: ReviewItem;
   finding: Finding;
@@ -245,10 +233,7 @@ function ReviewFinding({ item, finding, disabled, historicalDraft, saving, error
       <span className="intelligence-review-state">{item.status === 'reviewed' ? 'Revisado' : item.status === 'postponed' ? 'Aplazado hasta ' + (item.postponedUntil ? formatCivilDate(item.postponedUntil) : 'fecha pendiente') : 'Pendiente'}</span></div>
       <p className="intelligence-explanation">{finding.explanation}</p>
       <div className="intelligence-impact"><span>Importe asociado al punto</span><strong>{findingAmount(finding)}</strong></div>
-      <details className="intelligence-evidence"><summary>Ver evidencia y criterio</summary><dl>{finding.evidence.map((evidence, index) => <div key={evidence.label + '-' + index}><dt>{evidence.label}</dt><dd>{evidenceValue(finding, evidence, isChange)}</dd><small>{evidence.rule} · Fuente: {evidence.source}</small></div>)}</dl>
-        <p className="intelligence-priority-reason"><strong>Por qué esta prioridad:</strong> {finding.priorityReason}</p>
-      </details>
-      {finding.limitations.length ? <details className="intelligence-limitations"><summary>Limitaciones ({finding.limitations.length})</summary><ul>{finding.limitations.map((limitation, index) => <li key={index}>{limitation}</li>)}</ul></details> : null}
+      <FindingEvidence finding={finding} />
       <div className="intelligence-actions">
         <button className="button secondary" type="button" disabled={historicalDraft} onClick={() => openReviewEvidence(finding, onNavigate)}>Abrir detalle</button>
         {item.status === 'pending' ? <>

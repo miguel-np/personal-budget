@@ -124,6 +124,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - El borrador manual conserva la fecha y la categoría elegidas en los nuevos selectores al volver a Movimientos.
 - Al vincular un justificante, la aplicación pide recargar si cambia el presupuesto o actualizar los vínculos si otra operación modificó la lista. No vuelve a guardar automáticamente ni reemplaza los vínculos añadidos entretanto.
 - La API local admite guardar vínculos de justificantes de forma condicional; una revisión realizada en otro presupuesto o sobre una lista de vínculos desactualizada no sobrescribe la lista vigente.
+- Inteligencia y Revisión muestran los importes, recuentos y porcentajes de la evidencia con los mismos criterios y formato regional.
 - Las exportaciones Excel e imprimible de Movimientos respetan la escala monetaria del registro y del análisis en todas las divisas.
 - Excel y la vista imprimible de Informes muestran los importes y su anexo con la misma escala monetaria que la aplicación, también en divisas como JPY y KWD.
 - Planificación limita la evaluación de la reserva a los cobros y pagos incluidos y permite consultar sus avisos desde el resultado.

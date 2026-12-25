@@ -2,7 +2,7 @@ import { DateField } from './DateField.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatCivilDate, formatMoney as money } from './finance-format.js';
 import { ANOMALY_KIND_DEFAULTS, AnomalySettings, type AnomalyKind } from './AnomalySettings.js';
-import { formatEvidence } from './intelligence-evidence-format.js';
+import { FindingEvidence } from './FindingEvidence.js';
 import { findingExplanationKey, useFindingExplanations } from './finding-explanations.js';
 import { FindingMerchantReview } from './FindingMerchantReview.js';
 import { useMerchantReview } from './merchant-review-actions.js';
@@ -120,24 +120,7 @@ function snoozeDate(days: number): string {
 function FindingEvidenceDetails({ finding }: { finding: Finding }) {
   return (
     <>
-      <details className="intelligence-evidence">
-        <summary>Ver evidencia y criterio</summary>
-        <dl>
-          {finding.evidence.map((item, index) => (
-            <div key={item.label + '-' + index}>
-              <dt>{item.label}</dt><dd>{formatEvidence(item.value, item.label, finding)}</dd>
-              <small>{item.rule} · Fuente: {item.source}</small>
-            </div>
-          ))}
-        </dl>
-        <p className="intelligence-priority-reason"><strong>Por qué esta prioridad:</strong> {finding.priorityReason}</p>
-      </details>
-      {finding.limitations.length ? (
-        <details className="intelligence-limitations">
-          <summary>Limitaciones ({finding.limitations.length})</summary>
-          <ul>{finding.limitations.map((limitation, index) => <li key={index}>{limitation}</li>)}</ul>
-        </details>
-      ) : null}
+      <FindingEvidence finding={finding} />
       {finding.relatedTransactions?.length ? (
         <details className="intelligence-related-transactions" open>
           <summary>Movimientos que originan la señal ({finding.relatedTransactions.length})</summary>

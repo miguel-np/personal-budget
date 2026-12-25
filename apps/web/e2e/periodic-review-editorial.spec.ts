@@ -250,7 +250,7 @@ test('review identifies comparison periods and monetary evidence when the summar
   await control.press('Enter');
   await expect(control).toBeFocused();
   const values = finding.locator('.intelligence-evidence dd');
-  await expect(values).toHaveText([/400,00\s*€/, /1300,00\s*€/, /-900,00\s*€/, '-69.23', /50,00\s*€/]);
+  await expect(values).toHaveText([/400,00\s*€/, /1300,00\s*€/, /-900,00\s*€/, '-69,23 %', /50,00\s*€/]);
   const summary = page.locator('.periodic-review-stats article').filter({ has: page.getByText('Gastos', { exact: true }) });
   await expect(summary).toContainText(/400,00\s*€/);
   await expect(summary).toContainText(/Periodo comparable: 300,00\s*€/);
@@ -279,6 +279,65 @@ test('review identifies comparison periods and monetary evidence when the summar
   await expect(values.nth(1)).toHaveText(/1300,00\s*€/);
 });
 
+
+test('review evidence uses the financial units of the finding', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  const evidence = (label: string, value: string | number) => ({ label, value, source: 'finance-core', rule: 'Evidencia sintética' });
+  const cases = [
+    { type: 'financial-anomaly', kind: 'category-change', currency: 'KWD', evidence: [evidence('Valor observado en el periodo', 12345), evidence('Umbral de activación', 5000), evidence('Observaciones históricas válidas', 5)], values: [/123,45\s*KWD/u, /50,00\s*KWD/u, '5'] },
+    { type: 'financial-anomaly', kind: 'frequency-change', currency: 'EUR', evidence: [evidence('Umbral de activación', 3), evidence('Operaciones del periodo', 12)], values: ['3', '12'] },
+    { type: 'pending-categorization', kind: '', currency: 'GBP', evidence: [evidence('Entrada sin categoría', 9876)], values: [/98,76\s*GBP/u] },
+    { type: 'financial-anomaly', kind: 'repeated-small-charges', currency: 'EUR', evidence: [evidence('Límite por cargo', 1000)], values: [/10,00\s*€/u] },
+  ] as const;
+  let selected = 0;
+  await page.route('**/api/v1/reviews/periodic', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const response = await route.fetch();
+    const payload = await response.json();
+    const { type, kind, currency, evidence: items } = cases[selected]!;
+    const finding = payload.data.findings[0];
+    payload.data.run.items[0].findingType = type;
+    Object.assign(finding, { type, currency, title: 'Evidencia sintética', metrics: { anomalyKind: kind }, evidence: items });
+    await route.fulfill({ response, json: payload });
+  });
+  await page.goto('/review');
+  const card = page.locator('.intelligence-card').filter({ has: page.getByRole('heading', { name: 'Evidencia sintética', exact: true }) });
+  for (const [index, item] of cases.entries()) {
+    selected = index;
+    await page.getByRole('button', { name: index === 0 ? 'Iniciar revisión' : 'Volver a generar' }).press('Enter');
+    await expect(card).toBeVisible();
+    const detail = card.getByText('Ver evidencia y criterio', { exact: true });
+    if (await detail.locator('..').getAttribute('open') === null) await detail.press('Enter');
+    await expect(card.locator('.intelligence-evidence dd')).toHaveText([...item.values]);
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  }
+});
+
+test('review evidence uses the selected regional number format', async ({ page }) => {
+  await page.route('**/api/v1/preferences/app', async (route) => {
+    const response = await route.fetch();
+    const payload = await response.json();
+    await route.fulfill({ response, json: { ...payload, data: { ...payload.data, locale: 'en-GB' } } });
+  });
+  await page.route('**/api/v1/reviews/periodic', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const response = await route.fetch();
+    const payload = await response.json();
+    const finding = payload.data.findings[0];
+    payload.data.run.items[0].findingType = 'expense-change';
+    Object.assign(finding, { type: 'expense-change', title: 'Evidencia regional', currency: 'EUR', evidence: [
+      { label: 'Valor del periodo actual', value: 12345, source: 'finance-core', rule: 'Evidencia sintética' },
+      { label: 'Variación relativa (%)', value: 12.34, source: 'finance-core', rule: 'Evidencia sintética' },
+    ] });
+    await route.fulfill({ response, json: payload });
+  });
+  await page.goto('/review');
+  await page.getByRole('button', { name: 'Iniciar revisión' }).press('Enter');
+  const card = page.locator('.intelligence-card').filter({ has: page.getByRole('heading', { name: 'Evidencia regional', exact: true }) });
+  await card.getByText('Ver evidencia y criterio', { exact: true }).press('Enter');
+  await expect(card.locator('.intelligence-evidence dd')).toHaveText(['€123.45', '12.34 %']);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+});
 
 test('does not count missing findings as gone on an open monthly review', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
