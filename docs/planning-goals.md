@@ -34,7 +34,7 @@ El fichero `planning-data.json` utiliza la versión 4. La migración conserva ob
 - No se aplica interés, rentabilidad, inflación ni cambio automático de supuestos. Los candidatos de recurrencia no se suman al flujo ni se convierten en compromisos sin confirmación manual.
 - Los movimientos futuros ya registrados en Actual se muestran identificados como movimientos reales. No se duplican automáticamente como compromiso manual ni se suman por separado a la proyección, que utiliza el historial mensual y los compromisos manuales; revisa posibles duplicados antes de añadir un compromiso que ya esté registrado como transacción.
 
-Las cifras son estimaciones deterministas, no asesoramiento financiero ni garantía de que haya efectivo disponible. La barra representa el ahorro inicial registrado, que no se verifica contra una cuenta concreta. El porcentaje estimado para la fecha objetivo figura por separado y no implica que la meta ya se haya alcanzado.
+Las cifras son estimaciones deterministas, no asesoramiento financiero ni garantía de que haya efectivo disponible. La barra representa el ahorro inicial registrado, que no se verifica contra una cuenta concreta. El porcentaje estimado para la fecha objetivo figura por separado y no implica que la meta ya se haya alcanzado. La fecha de cálculo identifica cuándo se obtuvo la estimación y es distinta de la fecha en que quieres alcanzar la meta. Si no está disponible, se indica sin sustituirla por la fecha actual.
 
 ## Agenda y API
 
