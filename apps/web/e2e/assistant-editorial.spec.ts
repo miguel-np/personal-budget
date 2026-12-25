@@ -13,6 +13,85 @@ const providers = {
 };
 test.beforeEach(async ({ request }) => { await request.post(fixture + '/__test__/reset'); });
 
+test('offers mode-specific question ideas without sending or replacing a draft', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.route('**/api/v1/assistant/status', route => route.fulfill({ json: providers }));
+  const submissions: string[] = [];
+  await page.route('**/api/v1/assistant/**', async route => {
+    if (route.request().method() === 'POST') {
+      submissions.push(route.request().url());
+      await route.abort();
+    } else await route.fallback();
+  });
+  await page.goto('/assistant');
+  const composer = page.locator('.assistant-composer');
+  const provider = composer.getByLabel('Proveedor de IA');
+  const question = composer.getByRole('textbox', { name: 'Pregunta', exact: true });
+  const ideas = composer.getByText('Ideas para empezar', { exact: true });
+  const localIdea = composer.getByRole('button', { name: '¿Cuánto ahorré en el periodo elegido?', exact: true });
+  const publicIdea = composer.getByRole('button', { name: '¿Qué es un fondo de emergencia?', exact: true });
+  await expect(provider).toHaveValue('');
+  await expect(ideas).toHaveCount(0);
+  await provider.selectOption('ollama');
+  const model = composer.getByLabel('Modelo');
+  await expect(model).toHaveValue('');
+  await expect(ideas).toHaveCount(0);
+  await model.selectOption('local-synthetic');
+  await expect(ideas).toBeVisible();
+  await expect(localIdea).toBeHidden();
+  await ideas.press('Enter');
+  await expect(ideas).toBeFocused();
+  await expect(publicIdea).toHaveCount(0);
+  await expect.poll(() => localIdea.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  await localIdea.press('Enter');
+  await expect(question).toHaveValue('¿Cuánto ahorré en el periodo elegido?');
+  await expect(question).toBeFocused();
+  await expect(ideas).toHaveCount(0);
+  await question.fill('Mi borrador privado');
+  await provider.selectOption('openai');
+  await expect(model).toHaveValue('');
+  await expect(question).toHaveValue('');
+  await model.selectOption('public-synthetic');
+  await expect(ideas).toBeVisible();
+  await expect(publicIdea).toBeHidden();
+  await ideas.press('Enter');
+  await expect(localIdea).toHaveCount(0);
+  for (const width of [320, 768, 1280]) {
+    await page.setViewportSize({ width, height: 640 });
+    for (const theme of ['light', 'dark']) {
+      await page.evaluate(value => { document.documentElement.dataset.theme = value; }, theme);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    }
+  }
+  await page.setViewportSize({ width: 320, height: 640 });
+  await publicIdea.press('Enter');
+  await expect(question).toHaveValue('¿Qué es un fondo de emergencia?');
+  await expect(question).toBeFocused();
+  const preview = composer.getByRole('region', { name: 'Antes de enviar a OpenAI' });
+  await expect(preview).toContainText('¿Qué es un fondo de emergencia?');
+  await expect(preview).not.toContainText('Mi borrador privado');
+  await expect(preview.getByRole('checkbox')).not.toBeChecked();
+  const send = composer.getByRole('button', { name: 'Enviar consulta a OpenAI' });
+  await expect(send).toBeDisabled();
+  await provider.selectOption('ollama');
+  await model.selectOption('local-synthetic');
+  await expect(question).toHaveValue('Mi borrador privado');
+  await expect(ideas).toHaveCount(0);
+  await provider.selectOption('openai');
+  await model.selectOption('public-synthetic');
+  await expect(question).toHaveValue('¿Qué es un fondo de emergencia?');
+  await expect(ideas).toHaveCount(0);
+  await preview.getByRole('checkbox').check();
+  await question.fill('');
+  await expect(preview.getByRole('checkbox')).not.toBeChecked();
+  await ideas.press('Space');
+  await publicIdea.press('Enter');
+  await expect(preview.getByRole('checkbox')).not.toBeChecked();
+  await expect(send).toBeDisabled();
+  expect(submissions).toEqual([]);
+});
+
 test('shows separate API billing before approving an OpenAI consultation', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.route('**/api/v1/assistant/status', (route) => route.fulfill({ json: providers }));

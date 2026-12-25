@@ -75,8 +75,12 @@
   min-height: var(--target-size); color: var(--assistant-ink); font-size: .9rem; font-weight: 650; cursor: pointer;
 }
 .assistant-editorial details > summary:hover { text-decoration: underline; text-underline-offset: .2em; }
-.assistant-editorial .assistant-model-details { border-block: 1px solid var(--assistant-border); }
-.assistant-editorial .assistant-model-details p { margin: 0 0 .65rem; }
+.assistant-editorial :is(.assistant-model-details, .assistant-question-ideas) { border-block: 1px solid var(--assistant-border); }
+.assistant-editorial :is(.assistant-model-details, .assistant-question-ideas) p { margin: 0 0 .65rem; }
+.assistant-editorial .assistant-question-ideas-list {
+  display: grid; justify-items: start; gap: var(--space-2); margin-block-end: var(--space-3);
+}
+.assistant-editorial .assistant-question-ideas-list .button { text-align: start; }
 .assistant-editorial .external-send-preview {
   margin: 0; padding: .8rem; border: 1px solid var(--assistant-border); border-radius: .65rem; background: var(--assistant-tint);
 }

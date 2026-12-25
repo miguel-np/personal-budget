@@ -164,6 +164,8 @@ Desde **Explorar ingresos extra** puedes abrir el simulador de Planificación, s
 
 El **Asistente** es opcional. Selecciona un proveedor y un modelo disponibles para cada consulta. Para explicar resultados del presupuesto, usa una opción local: los datos financieros no salen del equipo. Si eliges un servicio externo para una pregunta general, revisa qué se enviará y confirma solo si el texto es público o sintético. No hay proveedor predeterminado; las funciones financieras funcionan sin IA. Si ningún proveedor está habilitado y configurado, puedes consultar el estado de los servicios desde el Asistente. Para usar información propia con un modelo remoto, abre **Compartir mis datos** y sigue la [revisión de datos personales](privacy.md#compartir-mis-datos).
 
+Si la pregunta está vacía y ya puedes consultar con el modelo elegido, abre **Ideas para empezar** para completar un ejemplo editable. En local verás preguntas sobre el presupuesto; con un proveedor externo, solo preguntas generales. Elegir un ejemplo no envía la consulta.
+
 La investigación web es independiente y requiere consentimiento por consulta. MCP requiere un cliente compatible y expone herramientas de lectura/simulación. Lee [privacidad](privacy.md), [IA local](local-ai.md), [búsqueda web](web-search.md) y [MCP](mcp.md) antes de activarlos.
 
 ### Configuración: cambiar o restablecer las preferencias

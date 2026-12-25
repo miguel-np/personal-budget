@@ -1,5 +1,6 @@
 import { SharingStatus } from './SharingStatus.js';
 import { PersonalSharing, type SharingAccount } from './PersonalSharing.js';
+import { AssistantQuestionIdeas } from './AssistantQuestionIdeas.js';
 import { AssistantTaskIndex } from './AssistantTaskIndex.js';
 import { AnalysisEvidenceDownload } from './AnalysisEvidenceDownload.js';
 import type { ProviderId, ProviderModel, ProviderStatus } from './assistant-provider-types.js';
@@ -248,6 +249,8 @@ function AssistantForm(props: {
           <ModelCapabilities provider={props.selectedProvider} model={props.selectedModel} />
           {props.provider === 'openai' && <ReasoningOptions ready={props.ready} key={props.model} model={props.model} choice={props.reasoning} onChange={props.onReasoningChange} />}
           {props.provider === 'ollama' ? <OllamaGuidance month={props.month} today={props.today} periods={props.periods} scopeLabel={props.scopeLabel} onMonthChange={props.onMonthChange} /> : null}
+          <AssistantQuestionIdeas provider={props.provider} ready={props.ready} question={props.question}
+            onChoose={(value) => { props.onQuestionChange(value); setCancelled(false); questionRef.current?.focus(); }} />
           <label className="field-label">Pregunta
             <textarea ref={questionRef} value={props.question} onChange={(event) => props.onQuestionChange(event.currentTarget.value)}
               aria-describedby="assistant-question-hint" maxLength={2_000} rows={3} required />
