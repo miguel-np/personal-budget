@@ -12,7 +12,7 @@ const expectedPackages = new Map([
   ['glob', '14.0.9'],
   ['minimatch', '11.0.18'],
   ['semver', '7.8.6'],
-  ['tar', '8.1.10'],
+  ['tar', '8.2.1'],
 ]);
 
 function requireIdentity(report, imageId, architecture, sourceCommit) {

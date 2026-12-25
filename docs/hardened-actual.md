@@ -9,9 +9,11 @@ La compilación conserva el servidor Actual 26.12.0 de un digest oficial. Sustit
 | glob | 10.5.0 | 14.0.9 |
 | minimatch | 10.2.5 | 11.0.18 |
 | semver | 7.7.4 | 7.8.6 |
-| tar | 7.5.22 | 8.1.10 |
+| tar | 7.5.22 | 8.2.1 |
 
 El [Dockerfile](../infrastructure/actual/Dockerfile) fija ambas bases por digest. La instalación de cinco dependencias usa el [lockfile de los parches](../infrastructure/actual/package-lock.json), con integridad verificada y scripts de paquetes desactivados. Axios se obtiene como archivo de npm fijado por SHA-256, se extrae sin red ni scripts de instalación y reutiliza las dependencias compatibles de la imagen oficial. La imagen arranca con Node sin privilegios. El directorio de datos debe pertenecer al usuario de ejecución; un marcador local distingue un directorio ya inicializado con esta variante. No se convierte ni se corrige automáticamente un directorio anterior sin ese marcador. El Compose exclusivo de CI ejecuta el candidato con el usuario propietario de un directorio temporal, mantiene la raíz en modo de solo lectura y retira todas las capacidades. No usa el volumen de la instalación oficial.
+
+El reemplazo de tar 8.2.1 incorpora la corrección del [aviso GHSA-q375-c72j-q2hj](https://github.com/isaacs/node-tar/security/advisories/GHSA-q375-c72j-q2hj), relativo a la creación de archivos en Windows. El candidato conserva la obligación de escanear y verificar cada compilación antes de publicarla.
 
 ## Construcción y aceptación
 

@@ -17,7 +17,7 @@ function report(architecture = 'amd64') {
       { Class: 'os-pkgs', Type: 'alpine', Packages: [{ Name: 'musl', Version: '1.2.6-r0' }] },
       { Class: 'lang-pkgs', Type: 'node-pkg', Packages: [
         ['axios', '1.23.0'], ['cross-spawn', '7.1.2'], ['glob', '14.0.9'],
-        ['minimatch', '11.0.18'], ['semver', '7.8.6'], ['tar', '8.1.10'],
+        ['minimatch', '11.0.18'], ['semver', '7.8.6'], ['tar', '8.2.1'],
       ].map(([Name, Version]) => ({ Name, Version, FilePath: 'app/node_modules/' + Name + '/package.json' })) },
     ],
   };
@@ -69,6 +69,7 @@ test('rejects a missing, outdated, misleadingly nested, or duplicated patched pa
   const cases = [
     (packages) => { packages.shift(); },
     (packages) => { packages[0].Version = '1.21.0'; },
+    (packages) => { packages.find((pkg) => pkg.Name === 'tar').Version = '8.1.10'; },
     (packages) => { packages[0].FilePath = 'elsewhere/node_modules/axios/package.json'; },
     (packages) => { packages.push({ ...packages[0] }); },
   ];
