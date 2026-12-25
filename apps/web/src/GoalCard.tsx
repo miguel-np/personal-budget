@@ -1,5 +1,5 @@
 import { MoneyInput } from './MoneyInput.js';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { apiRequest, civilDate, goalScenarioHeadingId, inputAmount, money, toMinor, goalAmountPreview, type Goal, type GoalProjection } from './goals-model.js';
 
 interface GoalScenarioResponse {
@@ -9,19 +9,53 @@ interface GoalScenarioResponse {
   projection: GoalProjection;
 }
 
-function GoalScenarioComparator({ goal, baseline }: { goal: Goal; baseline: GoalProjection }) {
+function GoalScenarioFeedback({ blocked, error, notice }: { blocked: boolean; error: string; notice: string }) {
+  if (blocked) return null;
+  return <>
+    {error ? <p className="form-alert error" role="alert">{error}</p> : null}
+    {notice ? <p className="form-alert" role="status">{notice}</p> : null}
+  </>;
+}
+
+function GoalScenarioComparator({ goal, baseline, planningContext, blocked }: {
+  goal: Goal; baseline: GoalProjection; planningContext: string; blocked: boolean;
+}) {
   const initialRow = baseline.monthlyProjection[0];
   const [contribution, setContribution] = useState(inputAmount(goal.monthlyContributionMinor));
   const [income, setIncome] = useState(inputAmount(goal.monthlyIncomeMinor ?? initialRow?.incomeMinor ?? 0));
   const [expense, setExpense] = useState(inputAmount(goal.monthlyExpenseMinor ?? initialRow?.expenseMinor ?? 0));
-  const [scenario, setScenario] = useState<GoalScenarioResponse | null>(null);
+  const contextKey = JSON.stringify([planningContext, baseline]);
+  const currentContext = useRef(contextKey);
+  const activeRequest = useRef<{ controller: AbortController; contextKey: string } | null>(null);
+  const [storedScenario, setScenario] = useState<{ contextKey: string; result: GoalScenarioResponse } | null>(null);
+  const scenario = !blocked && storedScenario?.contextKey === contextKey ? storedScenario.result : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const controlsBlocked = busy || blocked;
+
+  useLayoutEffect(() => {
+    const changed = currentContext.current !== contextKey;
+    currentContext.current = contextKey;
+    const pending = activeRequest.current;
+    if (changed || blocked) {
+      if (pending) {
+        activeRequest.current = null;
+        pending.controller.abort();
+        setBusy(false);
+      }
+      if (changed || pending) { setScenario(null); setError(''); }
+      if ((changed && storedScenario) || pending) setNotice('La planificación ha cambiado. Vuelve a comparar el escenario.');
+    }
+  }, [contextKey, blocked, storedScenario]);
+
+  useEffect(() => () => { activeRequest.current?.controller.abort(); activeRequest.current = null; }, []);
 
   async function compare(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault();
-    if (busy) return;
+    if (controlsBlocked || activeRequest.current) return;
+    const pending = { controller: new AbortController(), contextKey };
+    activeRequest.current = pending;
     setBusy(true); setError(''); setNotice('');
     try {
       const inputs = {
@@ -30,15 +64,21 @@ function GoalScenarioComparator({ goal, baseline }: { goal: Goal; baseline: Goal
         monthlyExpenseMinor: toMinor(expense, 'Gasto del escenario'),
       };
       const result = await apiRequest<GoalScenarioResponse>('/api/v1/planning/goals/' + goal.id + '/simulate', {
-        method: 'POST', body: JSON.stringify(inputs),
+        method: 'POST', body: JSON.stringify(inputs), signal: pending.controller.signal,
       });
-      setScenario(result);
+      if (activeRequest.current !== pending || pending.controller.signal.aborted || currentContext.current !== pending.contextKey) return;
+      setScenario({ contextKey: pending.contextKey, result });
       setNotice('Escenario calculado localmente. No se ha guardado ni cambiado el objetivo.');
     } catch (caught) {
-      setScenario(null);
-      setError(caught instanceof Error ? caught.message : 'No se pudo comparar el escenario.');
+      if (activeRequest.current === pending && !pending.controller.signal.aborted) {
+        setScenario(null);
+        setError(caught instanceof Error ? caught.message : 'No se pudo comparar el escenario.');
+      }
     } finally {
-      setBusy(false);
+      if (activeRequest.current === pending) {
+        activeRequest.current = null;
+        setBusy(false);
+      }
     }
   }
 
@@ -49,18 +89,17 @@ function GoalScenarioComparator({ goal, baseline }: { goal: Goal; baseline: Goal
       <p className="section-footnote">Prueba aportación e ingresos/gastos alternativos manteniendo el mismo objetivo y los compromisos activos. Solo se simula; el objetivo guardado no cambia.</p>
       <form className="form-grid goals-scenario-form" onSubmit={(event) => { void compare(event); }}>
         <label className="field-label">Aportación mensual ({goal.currency})
-          <MoneyInput currency={goal.currency} minor={goalAmountPreview(contribution)} disabled={busy} value={contribution} required onChange={(event) => { setContribution(event.currentTarget.value); setScenario(null); setNotice(''); setError(''); }} />
+          <MoneyInput currency={goal.currency} minor={goalAmountPreview(contribution)} disabled={controlsBlocked} value={contribution} required onChange={(event) => { setContribution(event.currentTarget.value); setScenario(null); setNotice(''); setError(''); }} />
         </label>
         <label className="field-label">Ingreso mensual supuesto ({goal.currency})
-          <MoneyInput currency={goal.currency} minor={goalAmountPreview(income, true)} disabled={busy} value={income} required onChange={(event) => { setIncome(event.currentTarget.value); setScenario(null); setNotice(''); setError(''); }} />
+          <MoneyInput currency={goal.currency} minor={goalAmountPreview(income, true)} disabled={controlsBlocked} value={income} required onChange={(event) => { setIncome(event.currentTarget.value); setScenario(null); setNotice(''); setError(''); }} />
         </label>
         <label className="field-label">Gasto mensual supuesto ({goal.currency})
-          <MoneyInput currency={goal.currency} minor={goalAmountPreview(expense)} disabled={busy} value={expense} required onChange={(event) => { setExpense(event.currentTarget.value); setScenario(null); setNotice(''); setError(''); }} />
+          <MoneyInput currency={goal.currency} minor={goalAmountPreview(expense)} disabled={controlsBlocked} value={expense} required onChange={(event) => { setExpense(event.currentTarget.value); setScenario(null); setNotice(''); setError(''); }} />
         </label>
-        <div className="scenario-submit"><button className="button secondary" type="submit" disabled={busy}>{busy ? 'Calculando…' : 'Comparar escenario'}</button></div>
+        <div className="scenario-submit"><button className="button secondary" type="submit" disabled={controlsBlocked}>{busy ? 'Calculando…' : 'Comparar escenario'}</button></div>
       </form>
-      {error ? <p className="form-alert error" role="alert">{error}</p> : null}
-      {notice ? <p className="form-alert" role="status">{notice}</p> : null}
+      <GoalScenarioFeedback blocked={blocked} error={error} notice={notice} />
       {scenario ? (
         <div className="scenario-comparison-grid" aria-live="polite">
           <article className="scenario-result">
@@ -115,7 +154,9 @@ function GoalProgress({ goal, projection }: { goal: Goal; projection: GoalProjec
   );
 }
 
-function GoalProjectionDetails({ goal, projection }: { goal: Goal; projection: GoalProjection }) {
+function GoalProjectionDetails({ goal, projection, planningContext, scenarioBlocked }: {
+  goal: Goal; projection: GoalProjection; planningContext: string; scenarioBlocked: boolean;
+}) {
   return (
     <details className="goal-projection-details">
       <summary>Ver evolución mensual y supuestos</summary>
@@ -143,14 +184,16 @@ function GoalProjectionDetails({ goal, projection }: { goal: Goal; projection: G
       ) : <p className="muted-copy">No hay meses completos antes de la fecha objetivo.</p>}
       <h5>Supuestos del cálculo</h5>
       <ul className="assumption-list">{projection.assumptions.map((assumption) => <li key={assumption}>{assumption}</li>)}</ul>
-      <GoalScenarioComparator key={goal.id + ':' + goal.updatedAt} goal={goal} baseline={projection} />
+      <GoalScenarioComparator key={goal.id + ':' + goal.updatedAt} goal={goal} baseline={projection} planningContext={planningContext} blocked={scenarioBlocked} />
     </details>
   );
 }
 
-export function GoalCard({ goal, busy, onEdit, onToggle, onDelete }: {
+export function GoalCard({ goal, busy, planningContext, scenarioBlocked, onEdit, onToggle, onDelete }: {
   goal: Goal;
   busy: boolean;
+  planningContext: string;
+  scenarioBlocked: boolean;
   onEdit: (trigger: HTMLButtonElement) => void;
   onToggle: () => void;
   onDelete: () => void;
@@ -181,7 +224,7 @@ export function GoalCard({ goal, busy, onEdit, onToggle, onDelete }: {
         </>
       ) : <p className="section-footnote">No se genera una proyección: {goal.planningWarnings.join(' ') || 'el objetivo está en pausa o falta un ámbito válido.'}</p>}
       {(!goal.scopeMatches || !goal.currencyMatches) ? <p className="form-alert error" role="alert">El contexto guardado no coincide con la configuración actual. Edita el objetivo para revisar los importes y confirmar el contexto nuevo. No se convierte el importe automáticamente.</p> : null}
-      {projection ? <GoalProjectionDetails goal={goal} projection={projection} /> : (
+      {projection ? <GoalProjectionDetails goal={goal} projection={projection} planningContext={planningContext} scenarioBlocked={scenarioBlocked} /> : (
         <details className="goal-projection-details">
           <summary>Ver progreso registrado</summary>
           <GoalProgress goal={goal} projection={null} />

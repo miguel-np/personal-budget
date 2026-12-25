@@ -112,6 +112,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- Los escenarios de objetivos se invalidan cuando cambia la planificación, conservando el borrador y requiriendo recalcular.
 - Resumen muestra los límites en la divisa del presupuesto y evita presentar importes sin una divisa confirmada.
 - Inteligencia financiera: valida los recibos y el historial de clasificación local, y permite consultar el estado ante respuestas inciertas sin repetir la operación.
 - El borrador manual conserva la fecha y la categoría elegidas en los nuevos selectores al volver a Movimientos.
