@@ -399,20 +399,20 @@ test('labels the last cash projection and its applied reserve when a recalculati
   expect(state.commitCount).toBe(0);
 });
 
-test('keeps the five planning jumps at the shared target size and keyboard operable', async ({ page }) => {
+test('keeps the six planning jumps at the shared target size and keyboard operable', async ({ page }) => {
   for (const [width, colorScheme] of [[320, 'dark'], [390, 'light'], [1340, 'dark']] as const) {
     await page.setViewportSize({ width, height: 850 });
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
     await page.goto('/planning');
     const navigation = page.getByRole('navigation', { name: 'En esta página' });
     const links = navigation.getByRole('link');
-    await expect(links).toHaveText(['Flujo de caja', 'Deudas', 'Ingresos extra', 'Conversación salarial', 'Sugerencias']);
+    await expect(links).toHaveText(['Flujo de caja', 'Ahorrar', 'Sugerencias', 'Deudas', 'Ingresos extra', 'Conversación salarial']);
     const hitTargets = await links.evaluateAll(items => items.map(link => {
       const bounds = link.getBoundingClientRect();
       return bounds.width >= 44 && bounds.height >= 44 &&
         document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + 42)?.closest('a') === link;
     }));
-    expect(hitTargets).toEqual([true, true, true, true, true]);
+    expect(hitTargets).toEqual([true, true, true, true, true, true]);
     const jump = navigation.getByRole('link', { name: 'Flujo de caja', exact: true });
     await jump.focus();
     await expect(jump).toBeFocused();

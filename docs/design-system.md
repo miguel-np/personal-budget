@@ -70,7 +70,7 @@ El Resumen refuerza el importe registrado con un contraste alto y distingue ahor
 
 Movimientos presenta primero el registro y la importación. Distingue el filtro de la lista del ámbito global de cuentas y ofrece acceso al ámbito en la propia sección. Los importes se alinean en una columna; las unidades menores sin divisa nativa se mantienen visibles y su explicación se separa tipográficamente del importe sin atribuirles ninguna moneda. En pantallas estrechas se desplaza la tabla dentro de su región, no toda la página.
 
-Planificación abre con el flujo de caja y ofrece accesos a deudas y sugerencias. El saldo mínimo, la reserva y sus avisos se leen junto al resultado. Los escenarios se identifican como simulaciones que no guardan movimientos; el detalle y la procedencia siguen disponibles.
+Planificación abre con el flujo de caja y agrupa el resto de herramientas por propósito: revisar gastos y ahorrar, organizar deudas y explorar más ingresos. Los accesos permiten llegar directamente al diagnóstico presupuestario y a las herramientas existentes. Los avisos de consulta de sugerencias aparecen junto a sus resultados; un fallo no se presenta como un conjunto vacío. El saldo mínimo, la reserva y sus avisos se leen junto al resultado. Los escenarios se identifican como simulaciones que no guardan movimientos; el detalle y la procedencia siguen disponibles.
 
 ## Presupuestos
 

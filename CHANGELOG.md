@@ -62,6 +62,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Presupuestos: los avisos porcentuales activos del periodo aparecen antes del listado, con el consumo y umbral configurado, y permiten abrir la categoría sin cambiar asignaciones.
 - Presupuestos conserva la asignación cuando la confirmación no es verificable y permite comprobar el importe actual antes de volver a guardar.
 - Ajustes diferencia una respuesta local sin verificar de un presupuesto que todavía necesita seleccionarse.
+- Planificación agrupa las herramientas de ahorro, deudas e ingresos por objetivo y mantiene los avisos de sugerencias junto a sus resultados.
 - Planificación y Asistente ya no consultan un informe de periodo que no muestran; conservan la divisa de análisis configurada.
 - Patrimonio permite buscar y elegir el movimiento que se vincula a un justificante, con opciones avanzadas para registros fuera de la búsqueda.
 - Movimientos conserva el borrador de un traspaso o extracto al buscar en el historial, si se comprueba el mismo presupuesto. Antes de confirmar, vuelve a previsualizarlo.
