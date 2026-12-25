@@ -85,10 +85,10 @@ function GoalEditor({ editor, editing, draft, setDraft, data, busy, blocked, err
   );
 }
 
-function GoalsList({ goals, shownGoals, filter, onFilter, busy, editGoal, toggleGoal, deleteGoal, scenarioUnavailable }: {
+function GoalsList({ goals, shownGoals, filter, onFilter, busy, editGoal, toggleGoal, deleteGoal, scenarioUnavailable, planningContext, scenarioBlocked }: {
   goals: readonly Goal[];
   shownGoals: readonly Goal[];
-  scenarioUnavailable: boolean;
+  scenarioUnavailable: boolean; planningContext: string; scenarioBlocked: boolean;
   filter: 'all' | PlanningStatus;
   onFilter: (value: 'all' | PlanningStatus) => void;
   busy: boolean;
@@ -113,7 +113,7 @@ function GoalsList({ goals, shownGoals, filter, onFilter, busy, editGoal, toggle
       </p> : null}
       <div className="goals-cards-grid">
         {shownGoals.map((goal) => (
-          <GoalCard key={goal.id} goal={goal} busy={busy} onEdit={(trigger) => editGoal(goal, trigger)}
+          <GoalCard key={goal.id} goal={goal} busy={busy} planningContext={planningContext} scenarioBlocked={scenarioBlocked} onEdit={(trigger) => editGoal(goal, trigger)}
             onToggle={() => toggleGoal(goal)} onDelete={() => deleteGoal(goal)} />
         ))}
       </div>
@@ -245,6 +245,8 @@ export function GoalsPanel({ confirm, scopeRevision, scopeUpdating, currencyUpda
   const [busy, setBusy] = useState(false);
   const mutationBlocked = busy || changingScope;
   const [loadError, setLoadError] = useState('');
+  const planningContext = useMemo(() => JSON.stringify([scopeRevision, data?.asOfDate, data?.currency, data?.accountScope, data?.history, data?.commitments]), [data, scopeRevision]);
+  const scenarioBlocked = [mutationBlocked, loading, scopeUpdating, currencyUpdating, Boolean(loadError)].some(Boolean);
   const [error, setError] = useState('');
   const [errorTarget, setErrorTarget] = useState<'page' | 'goal' | 'commitment'>('page');
   const [notice, setNotice] = useState('');
@@ -559,7 +561,7 @@ export function GoalsPanel({ confirm, scopeRevision, scopeUpdating, currencyUpda
 
           <GoalsList goals={data.goals} shownGoals={shownGoals} filter={goalFilter} onFilter={setGoalFilter}
             busy={mutationBlocked} editGoal={(goal, trigger) => { void openGoal(goal, trigger); }} toggleGoal={toggleGoal} deleteGoal={deleteGoal}
-            scenarioUnavailable={scenarioUnavailable} />
+            scenarioUnavailable={scenarioUnavailable} planningContext={planningContext} scenarioBlocked={scenarioBlocked} />
 
           <GoalEditor editor={goalEditor} draft={goalDraft} setDraft={setGoalDraft} editing={Boolean(editingGoalId)}
             data={data} busy={busy} blocked={mutationBlocked} error={goalError} onSave={saveGoal} onCancel={cancelGoal} />
