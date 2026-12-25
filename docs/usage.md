@@ -23,7 +23,7 @@ El historial incluye el mes en curso. El primer Resumen usa las mismas fechas qu
 
 Puedes volver a abrir el asistente desde **Configuración → Revisar configuración inicial**. Completarlo o revisarlo solo guarda preferencias locales; no modifica tus movimientos ni los envía a servicios de IA.
 
-En móvil, **Todas las secciones** muestra cuatro grupos: **Mi dinero**, **Planificar**, **Analizar** y **Herramientas**. También puedes deslizar la barra horizontal de accesos rápidos. En escritorio, los mismos grupos aparecen en la barra lateral. Con el foco sobre un enlace del menú, pulsa **Inicio** para ir al primer enlace o **Fin** para ir al último. Pulsa **Intro** para abrir la sección.
+En móvil, **Todas las secciones** muestra cuatro grupos: **Mi dinero**, **Planificar**, **Analizar** y **Herramientas**. También puedes deslizar la barra horizontal del menú. En pantallas estrechas, al bajar por la página aparece una barra inferior con **Inicio**, **Registro**, **Planificar**, **Asistente** y **Más**; Más vuelve al menú completo. La barra se oculta durante la edición de texto y los diálogos. En escritorio, los mismos grupos aparecen en la barra lateral. Con el foco sobre un enlace del menú, pulsa **Inicio** para ir al primer enlace o **Fin** para ir al último. Pulsa **Intro** para abrir la sección.
 
 Abre **Guía de uso** junto al menú para conocer las doce secciones, una a una. Puedes entrar en una sección sin ejecutar operaciones, pausar la guía, omitirla o retomarla cuando quieras. Al terminar u omitirla, **Empezar de nuevo** vuelve al primer paso. El progreso se conserva en el navegador cuando su almacenamiento está disponible; no contiene datos financieros ni se envía fuera.
 
