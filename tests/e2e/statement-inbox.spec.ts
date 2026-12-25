@@ -6,6 +6,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BudgetRepository } from '@personal-budget/finance-core';
+import type { ActualBudgetAdapter } from '@personal-budget/actual-adapter';
+import { BudgetContextManager } from '../../services/api/src/budget-context.js';
 import { buildApp } from '../../services/api/src/app.js';
 import { loadConfig } from '../../services/api/src/config.js';
 
@@ -38,6 +40,9 @@ test.afterAll(async () => {
 });
 
 test.beforeEach(async ({ page }) => {
+  await page.route('**/api/v1/budgets', (route) => route.fulfill({ json: {
+    data: [{ key: 'a'.repeat(64), active: true }], movementContext: 'c'.repeat(64),
+  } }));
   await page.route('**/api/v1/statement-inbox/errors', (route) => route.fulfill({ json: { data: { errors: [] } } }));
 });
 
@@ -345,10 +350,25 @@ test('controles accesibles en móvil y escritorio', async ({ page }, testInfo) =
   }
 });
 
+function createInboxBudgetContext(root: string, repository: BudgetRepository, serverURL: string) {
+  const budget = { cloudFileId: 'inbox-synthetic-budget', syncId: 'inbox-synthetic-sync', name: 'Presupuesto sintético' };
+  return new BudgetContextManager({
+    serverURL, cacheDirectory: join(root, 'cache'), stateDirectory: join(root, 'state'),
+    legacyStateDirectory: join(root, 'legacy'),
+    createAdapter: (budgetId) => ({
+      ...repository, isConfigured: budgetId === budget.syncId,
+      listLocalBudgets: async () => [budget],
+      getSetupInfo: async () => ({ activeBudgetName: budget.name, budgetNameAvailable: budgetId === budget.syncId }),
+      close: async () => {},
+    }) as unknown as ActualBudgetAdapter,
+  });
+}
+
 test('importa un CSV sintético mediante la interfaz y la API reales', async ({ page }) => {
   test.skip(process.platform !== 'linux', 'La bandeja requiere Linux.');
   const root = await mkdtemp(join(tmpdir(), 'personal-budget-inbox-integration-'));
   let app: Awaited<ReturnType<typeof buildApp>> | undefined;
+  let manager: BudgetContextManager | undefined;
   try {
     const folder = join(root, 'folder');
     await mkdir(folder);
@@ -364,20 +384,31 @@ test('importa un CSV sintético mediante la interfaz y la API reales', async ({ 
         return { added: records.map((record) => record.imported_id!), updated: [], errors: [] };
       },
     };
+    const config = loadConfig({ NODE_ENV: 'test', LOG_LEVEL: 'silent', APP_STATE_DIR: join(root, 'state'), STATEMENT_INBOX_FOLDERS: JSON.stringify([folder]) });
+    const budgetContext = createInboxBudgetContext(root, repository, config.actualServerURL);
+    manager = budgetContext;
     app = await buildApp({
-      repository,
-      config: loadConfig({ NODE_ENV: 'test', LOG_LEVEL: 'silent', APP_STATE_DIR: join(root, 'state'), STATEMENT_INBOX_FOLDERS: JSON.stringify([folder]) }),
+      repository: budgetContext.repository,
+      budgetContext,
+      config: { ...config, get actualDataDir() { return budgetContext.getStateDirectory(); } },
       logger: false,
     });
+    const contexts: unknown[] = [];
+    let observedContext: unknown;
     const api = app;
     await page.route('**/api/v1/**', async (route) => {
       const request = route.request();
       const payload = request.postData();
+      const pathname = new URL(request.url()).pathname;
       const response = await api.inject({
         method: request.method(),
-        url: new URL(request.url()).pathname,
+        url: pathname,
         ...(payload ? { headers: { 'content-type': request.headers()['content-type'] ?? 'application/json' }, payload } : {}),
       });
+      if (pathname === '/api/v1/budgets') observedContext = response.json().movementContext;
+      if (pathname === '/api/v1/import/preview' || pathname === '/api/v1/import/commit') {
+        contexts.push(request.postDataJSON().expectedMovementContext);
+      }
       const contentType = response.headers['content-type'];
       await route.fulfill({ status: response.statusCode, ...(contentType ? { contentType } : {}), body: response.rawPayload });
     });
@@ -395,8 +426,13 @@ test('importa un CSV sintético mediante la interfaz y la API reales', async ({ 
     await confirm.click();
     await expect.poll(() => writes).toEqual([true, false]);
     await expect(page.getByRole('list', { name: 'Extractos disponibles' })).toContainText('importado');
+    expect(observedContext).toMatch(/^[a-f0-9]{64}$/u);
+    expect(contexts).toEqual([observedContext, observedContext]);
   } finally {
-    await app?.close();
-    await rm(root, { recursive: true, force: true });
+    try { await app?.close(); }
+    finally {
+      try { await manager?.close(); }
+      finally { await rm(root, { recursive: true, force: true }); }
+    }
   }
 });
