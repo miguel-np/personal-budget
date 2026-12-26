@@ -119,7 +119,7 @@ function createTrackedApi(inventory, month) {
       ],
     }],
   };
-  const state = { sdkCalls: 0, syncCalls: 0, activeCalls: 0, maxConcurrentSdkCalls: 0 };
+  const state = { sdkCalls: 0, syncCalls: 0, accountInventoryCalls: 0, ledgerBalanceCalls: 0, activeCalls: 0, maxConcurrentSdkCalls: 0 };
   const track = async (operation) => {
     state.sdkCalls += 1;
     state.activeCalls += 1;
@@ -135,14 +135,23 @@ function createTrackedApi(inventory, month) {
     downloadBudget: async () => track(async () => undefined),
     sync: async () => track(async () => { state.syncCalls += 1; }),
     shutdown: async () => track(async () => undefined),
-    getAccounts: async () => track(async () => inventory.accounts.map((account) => ({
-      id: account.id,
-      name: account.name,
-      currency: account.currencyCode,
-      closed: account.closed,
-      offbudget: account.offBudget,
-      balance_current: account.currentBalanceMinor,
-    }))),
+    getAccounts: async () => track(async () => {
+      state.accountInventoryCalls += 1;
+      return inventory.accounts.map((account) => ({
+        id: account.id,
+        name: account.name,
+        currency: account.currencyCode,
+        closed: account.closed,
+        offbudget: account.offBudget,
+        balance_current: account.currentBalanceMinor,
+      }));
+    }),
+    getAccountBalance: async (accountId) => track(async () => {
+      state.ledgerBalanceCalls += 1;
+      const balance = inventory.accounts.find(account => account.id === accountId)?.currentBalanceMinor;
+      if (!Number.isSafeInteger(balance)) throw new Error('Synthetic ledger balance unavailable.');
+      return balance;
+    }),
     getCategories: async () => track(async () => inventory.categories.map((category) => ({
       id: category.id,
       name: category.name,
@@ -506,6 +515,8 @@ async function main() {
       syntheticAdapter: {
         sdkCalls: syntheticApiMetrics.sdkCalls,
         syncCalls: syntheticApiMetrics.syncCalls,
+        accountInventoryCalls: syntheticApiMetrics.accountInventoryCalls,
+        ledgerBalanceCalls: syntheticApiMetrics.ledgerBalanceCalls,
         maxConcurrentSdkCalls: syntheticApiMetrics.maxConcurrentSdkCalls,
         note: 'The adapter queue is real; the upstream SDK is synthetic and in-memory. These timings are not Actual server latency.',
       },

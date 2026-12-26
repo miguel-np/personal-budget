@@ -64,6 +64,7 @@ export interface ActualApiContract {
   getServerVersion?(): Promise<ActualServerVersionRecord>;
   shutdown(): Promise<void>;
   getAccounts(): Promise<readonly ActualAccountRecord[]>;
+  getAccountBalance?(id: string, cutoff?: Date): Promise<number>;
   createAccount?(account: { readonly name: string; readonly offbudget: boolean }, initialBalance: number): Promise<string>;
   getCategories(): Promise<readonly ActualCategoryRecord[]>;
   getPayees?(): Promise<readonly ActualPayeeRecord[]>;
@@ -93,14 +94,14 @@ export interface ActualAdapterConfig {
   readonly budgetId?: string;
 }
 
-export function mapActualAccount(account: ActualAccountRecord): BudgetAccount {
+export function mapActualAccount(account: ActualAccountRecord, ledgerBalance: number | null = null): BudgetAccount {
   return {
     id: account.id,
     name: account.name,
     currencyCode: account.currency !== undefined ? account.currency : account.currency_code ?? null,
     closed: account.closed ?? false,
     offBudget: account.offbudget ?? false,
-    currentBalanceMinor: account.balance_current ?? null,
+    currentBalanceMinor: ledgerBalance,
   };
 }
 

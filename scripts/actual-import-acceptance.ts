@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -24,7 +25,8 @@ interface AcceptanceContext {
   readonly accountId: string;
 }
 interface ActualImportApi extends ActualApiContract {
-  deleteTransaction(transactionId: string): Promise<null>;
+  deleteTransaction(transactionId: string): Promise<unknown>;
+  addTransactions(accountId: string, transactions: readonly Record<string, unknown>[]): Promise<unknown>;
 }
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -175,7 +177,7 @@ async function verifyHistoricalAccount(adapter: ActualBudgetAdapter): Promise<st
       account.openingBalanceMinor !== initial.openingBalanceMinor || account.openingDate !== initial.openingDate ||
       account.currency !== initial.currency) throw new Error('The adapter did not confirm the requested synthetic account.');
   const accounts = await adapter.listAccounts();
-  if (accounts.filter(item => item.id === account.id && item.name === initial.name && !item.closed && !item.offBudget).length !== 1) {
+  if (accounts.filter(item => item.id === account.id && item.name === initial.name && !item.closed && !item.offBudget && item.currentBalanceMinor === initial.openingBalanceMinor).length !== 1) {
     throw new Error('The new synthetic account is not consistently visible.');
   }
   const openingRows = await adapter.listTransactions(account.id, initial.openingDate, initial.openingDate);
@@ -204,6 +206,36 @@ async function verifyNewAccountCsv(adapter: ActualBudgetAdapter, accountId: stri
       complete.reduce((sum, item) => sum + item.amount, 0) !== 11095) {
     throw new Error('The new account does not contain exactly the opening and CSV movements.');
   }
+  if ((await adapter.listAccounts()).find(item => item.id === accountId)?.currentBalanceMinor !== 11095) {
+    throw new Error('The current ledger balance does not match the opening and CSV movements.');
+  }
+}
+
+async function verifyLedgerStock(adapter: ActualBudgetAdapter, accountId: string): Promise<void> {
+  acceptancePhase = 'ledger stock excludes future and deleted records and counts split once';
+  const date = '2026-08-22';
+  const future = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  const parentId = randomUUID();
+  const deletedId = randomUUID();
+  const category = (await adapter.listCategories()).find(item => !item.isIncome)?.id;
+  if (!category) throw new Error('Synthetic stock acceptance requires a category.');
+  await api.addTransactions(accountId, [
+    { id: randomUUID(), date: future, amount: -300, payee_name: 'Futuro sintético' },
+    { id: deletedId, date, amount: -200, payee_name: 'Eliminado sintético' },
+    { id: parentId, date, amount: -500, payee_name: 'Dividido sintético', is_parent: true, subtransactions: [
+      { id: randomUUID(), account: accountId, date, amount: -200, parent_id: parentId, is_child: true, is_parent: false, category },
+      { id: randomUUID(), account: accountId, date, amount: -300, parent_id: parentId, is_child: true, is_parent: false, category },
+    ] },
+  ]);
+  await api.sync();
+  const balance = async () => (await adapter.listAccounts()).find(item => item.id === accountId)?.currentBalanceMinor;
+  const split = (await adapter.listTransactions(accountId, date, date)).find(item => item.id === parentId);
+  if (split?.subtransactions?.length !== 2 || split.amount !== -500 || await balance() !== 10395) {
+    throw new Error('The ledger stock included a future movement or counted a split incorrectly.');
+  }
+  await api.deleteTransaction(deletedId);
+  await api.sync();
+  if (await balance() !== 10595) throw new Error('The ledger stock included a deleted movement.');
 }
 
 async function verifyZeroAccount(adapter: ActualBudgetAdapter): Promise<void> {
@@ -211,7 +243,7 @@ async function verifyZeroAccount(adapter: ActualBudgetAdapter): Promise<void> {
   const zero = await adapter.createAccount({ name: 'Cuenta sintética saldo cero', offBudget: true,
     openingBalanceMinor: 0, openingDate: '2026-08-20', currency: 'EUR' });
   const zeroAccounts = await adapter.listAccounts();
-  if (zeroAccounts.filter(item => item.id === zero.id && item.name === zero.name && item.offBudget && !item.closed).length !== 1 ||
+  if (zeroAccounts.filter(item => item.id === zero.id && item.name === zero.name && item.offBudget && !item.closed && item.currentBalanceMinor === 0).length !== 1 ||
       (await adapter.listTransactions(zero.id, '2026-01-01', new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10))).length) {
     throw new Error('A zero-balance synthetic account was not created without an opening movement.');
   }
@@ -220,6 +252,7 @@ async function verifyZeroAccount(adapter: ActualBudgetAdapter): Promise<void> {
 async function verifyAccountCreationAndCsv(adapter: ActualBudgetAdapter): Promise<void> {
   const accountId = await verifyHistoricalAccount(adapter);
   await verifyNewAccountCsv(adapter, accountId);
+  await verifyLedgerStock(adapter, accountId);
   await verifyZeroAccount(adapter);
   process.stdout.write('ACTUAL_ACCOUNT_CREATE_AND_CSV_OK: historical opening, zero balance, CSV preview, commit and reimport verified with synthetic data.\n');
 }
