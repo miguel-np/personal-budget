@@ -304,7 +304,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     assertPeriod,
     sanitizedErrorResponse,
   };
-  await registerAccountRoutes(app, ledgerRouteDependencies);
+  await registerAccountRoutes(app, ledgerRouteDependencies, movementContext, dependencies.budgetContext);
 
   await registerPreferencesRoutes(app, { repository, config, currencyPreferences, accountScopePreference, sanitizedErrorResponse });
   await registerSetupRoutes(app, {

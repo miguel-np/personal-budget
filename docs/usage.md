@@ -39,9 +39,13 @@ Si un total no coincide con tus expectativas, comprueba primero:
 - Que los movimientos tienen divisa conocida y conversión válida.
 - Que los traspasos entre cuentas propias no se están interpretando como gasto o ingreso.
 
-### 2. Cuentas: elige el ámbito del análisis
+### 2. Cuentas: crea cuentas y elige el ámbito del análisis
 
 Abre **Cuentas** y comprueba qué cuentas están abiertas, cerradas o fuera de presupuesto. La preferencia de ámbito permite analizar todas las cuentas abiertas o una selección. Si una cuenta está incluida, **Ver movimientos** abre su historial en el periodo elegido sin aplicar búsquedas ni filtros de categoría usados antes.
+
+Para añadir una cuenta, pulsa **Crear cuenta** y escribe su nombre, tipo, saldo inicial y fecha. Si vas a importar un extracto, utiliza el saldo inmediatamente anterior a su primer movimiento, no el saldo de hoy. Si no había saldo, escribe 0. La divisa es la del presupuesto local, no la divisa de análisis. Pulsa **Revisar nueva cuenta**, comprueba los datos y después **Confirmar y crear cuenta**. La aplicación registra la cuenta y, si el saldo inicial no es cero, el movimiento de apertura en Actual Budget; todavía no importa el extracto.
+
+Cuando la cuenta aparezca en el listado, puedes ir a **Importar un extracto**. Si utilizas una selección de cuentas, inclúyela expresamente antes de elegirla en la importación. La selección no se amplía sola. Si aparece un aviso de resultado incierto o de divisa pendiente, usa **Comprobar listado de cuentas** y revisa lo registrado; no vuelvas a crear la cuenta sin comprobarlo.
 
 Una selección vacía representa cero cuentas. Si una cuenta seleccionada deja de existir o se cierra, la aplicación puede pedirte que revises la selección en lugar de ampliar el ámbito silenciosamente.
 

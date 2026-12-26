@@ -70,3 +70,16 @@ export async function writeCurrencyPreferences(dataDirectory: string, preference
     await rm(temporaryPath, { force: true }).catch(() => undefined);
   }
 }
+
+// Serialize read-modify-write account-currency assignment with explicit PUT/reset
+// in the same budget partition. Reads remain atomic through rename.
+const currencyMutations = new Map<string, Promise<void>>();
+export async function serializeCurrencyMutation<T>(dataDirectory: string, action: () => Promise<T>): Promise<T> {
+  const key = resolve(dataDirectory);
+  const previous = currencyMutations.get(key) ?? Promise.resolve();
+  const result = previous.then(action);
+  const tail = result.then(() => undefined, () => undefined);
+  currencyMutations.set(key, tail);
+  try { return await result; }
+  finally { if (currencyMutations.get(key) === tail) currencyMutations.delete(key); }
+}

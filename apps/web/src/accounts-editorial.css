@@ -109,3 +109,15 @@
 @media (max-width: 620px) {
   .accounts-page .account-ledger-row > div:first-child { min-height: 0; }
 }
+
+.account-create-heading { flex-wrap: wrap; gap: .75rem; }
+.account-create-panel p { margin-block: .5rem; color: var(--accounts-muted); overflow-wrap: anywhere; }
+.account-create-form fieldset { display: grid; gap: .7rem; margin: .75rem 0; padding: 0; border: 0; min-width: 0; }
+.account-create-form legend { font-weight: 650; margin-bottom: .5rem; }
+.account-create-form .field-label { min-width: 0; }
+.account-create-form .field-label > :is(input, select) { width: 100%; }
+.account-create-actions, .account-create-outcome { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; }
+.account-create-outcome p { flex: 1 1 100%; }
+.account-create-confirmation { border-top: 1px solid var(--accounts-border); padding-top: .75rem; }
+.account-create-review { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .6rem; }
+.account-create-review dd { margin: .2rem 0; font-weight: 650; overflow-wrap: anywhere; }

@@ -12,7 +12,7 @@ import {
   AppPreferencesSchema, defaultAppPreferences, readAppPreferences, writeAppPreferences,
 } from './app-preferences.js';
 import {
-  CurrencyPreferencesSchema, defaultCurrencyPreferences, readCurrencyPreferences, writeCurrencyPreferences,
+  CurrencyPreferencesSchema, defaultCurrencyPreferences, readCurrencyPreferences, serializeCurrencyMutation, writeCurrencyPreferences,
 } from './currency-preferences.js';
 import type { CurrencyPreferences } from './currency-preferences.js';
 
@@ -80,18 +80,20 @@ export async function registerPreferencesRoutes(
   app.put('/api/v1/preferences/currency', async (request, reply) => {
     try {
       const preferences = CurrencyPreferencesSchema.parse(request.body);
-      const accounts = await repository.listAccounts();
-      const accountById = new Map(accounts.filter((account) => !account.closed).map((account) => [account.id, account]));
-      for (const [accountId, currencyCode] of Object.entries(preferences.accountCurrencyOverrides)) {
-        const account = accountById.get(accountId);
-        if (!account) return reply.code(400).send({ error: { code: 'INVALID_ACCOUNT_CURRENCY', message: 'La divisa solo se puede asignar a una cuenta abierta del presupuesto configurado.' } });
-        const sourceCurrency = normalizeCurrencyCode(account.currencyCode);
-        if (sourceCurrency && sourceCurrency !== currencyCode) {
-          return reply.code(400).send({ error: { code: 'NATIVE_CURRENCY_IS_AUTHORITATIVE', message: 'La divisa registrada en la cuenta tiene prioridad sobre la preferencia de análisis.' } });
+      return await serializeCurrencyMutation(config.actualDataDir, async () => {
+        const accounts = await repository.listAccounts();
+        const accountById = new Map(accounts.filter((account) => !account.closed).map((account) => [account.id, account]));
+        for (const [accountId, currencyCode] of Object.entries(preferences.accountCurrencyOverrides)) {
+          const account = accountById.get(accountId);
+          if (!account) return reply.code(400).send({ error: { code: 'INVALID_ACCOUNT_CURRENCY', message: 'La divisa solo se puede asignar a una cuenta abierta del presupuesto configurado.' } });
+          const sourceCurrency = normalizeCurrencyCode(account.currencyCode);
+          if (sourceCurrency && sourceCurrency !== currencyCode) {
+            return reply.code(400).send({ error: { code: 'NATIVE_CURRENCY_IS_AUTHORITATIVE', message: 'La divisa registrada en la cuenta tiene prioridad sobre la preferencia de análisis.' } });
+          }
         }
-      }
-      await writeCurrencyPreferences(config.actualDataDir, preferences);
-      return { data: { ...(await currencyPreferences()), budgetCurrency: config.budgetCurrency } };
+        await writeCurrencyPreferences(config.actualDataDir, preferences);
+        return { data: { ...(await currencyPreferences()), budgetCurrency: config.budgetCurrency } };
+      });
     } catch (error) {
       const normalized = sanitizedErrorResponse(error);
       return reply.code(normalized.statusCode).send(normalized.body);
@@ -123,7 +125,7 @@ export async function registerPreferencesRoutes(
       // Reset only app-owned JSON preferences. Never remove Actual's data directory, backups or browser downloads.
       await Promise.all([
         writeAppPreferences(config.actualDataDir, defaultAppPreferences()),
-        writeCurrencyPreferences(config.actualDataDir, defaultCurrencyPreferences(config.budgetCurrency)),
+        serializeCurrencyMutation(config.actualDataDir, () => writeCurrencyPreferences(config.actualDataDir, defaultCurrencyPreferences(config.budgetCurrency))),
         writeAccountScope(config.actualDataDir, defaultAccountScope()),
       ]);
       return {

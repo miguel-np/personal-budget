@@ -49,7 +49,7 @@ export class BudgetContextManager {
               property === 'updateTransactionCategory' || property === 'updateTransaction' ||
               property === 'getBudgetMonth' || property === 'getBudgetAllocations' ||
               property === 'setBudgetAmount' || property === 'listTransferPayees' ||
-              property === 'importTransactions') return undefined;
+              property === 'importTransactions' || property === 'createAccount') return undefined;
           return () => Promise.reject(new BudgetRepositoryError('NOT_CONFIGURED', 'Select a local Actual Budget before requesting financial data.'));
         }
         const value = Reflect.get(adapter, property, adapter) as unknown;

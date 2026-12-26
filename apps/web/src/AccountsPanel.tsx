@@ -1,3 +1,6 @@
+import { AccountCreation } from './AccountCreation.js';
+import type { AccountsRefresh } from './account-creation.js';
+import type { MovementBudgetSnapshot } from './movement-budget-snapshot.js';
 import { SearchField } from './SearchField.js';
 import { useMemo, useRef, useState } from 'react';
 import { EmptyState } from './AsyncStates.js';
@@ -10,6 +13,8 @@ interface AccountsPanelProps {
   readonly currency: string;
   readonly activeAccountIds: readonly string[];
   readonly onOpenMovements: (accountId: string) => void;
+  readonly movementBudget: MovementBudgetSnapshot | null;
+  readonly onAccountsRefresh: (value: AccountsRefresh) => void;
 }
 
 type ListFilter = 'all' | 'open' | 'closed' | 'off-budget';
@@ -38,7 +43,7 @@ function NetWorthSummary({ assessment, currency, includeOffBudget, onChange }: {
   );
 }
 
-export function AccountsPanel({ accounts, currency, activeAccountIds, onOpenMovements }: AccountsPanelProps) {
+export function AccountsPanel({ accounts, currency, activeAccountIds, onOpenMovements, movementBudget, onAccountsRefresh }: AccountsPanelProps) {
   const [includeOffBudget, setIncludeOffBudget] = useState(true);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<ListFilter>('all');
@@ -57,6 +62,7 @@ export function AccountsPanel({ accounts, currency, activeAccountIds, onOpenMove
         <span className="date-badge">Divisa de análisis: {currency}</span>
       </div>
 
+      <AccountCreation empty={openCount === 0} budget={movementBudget} onRefresh={onAccountsRefresh} />
       <section className="panel accounts-ledger" aria-labelledby="accounts-ledger-heading">
         <div className="panel-heading"><h3 id="accounts-ledger-heading">Listado de cuentas</h3><span>{openCount} abiertas · {accounts.length - openCount} cerradas</span></div>
         <nav className="accounts-jump-links" aria-label="En esta página">

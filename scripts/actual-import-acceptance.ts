@@ -1,6 +1,7 @@
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildCsvRecords, detectColumns, parseCsv } from '@personal-budget/statement-import';
 import { assertHardenedAcceptanceFixture } from './hardened-candidate-fixture.js';
 import { ActualBudgetAdapter } from '../services/actual-adapter/src/actual-budget-adapter.js';
 import type { ActualApiContract } from '../services/actual-adapter/src/actual-api-contract.js';
@@ -165,6 +166,63 @@ async function verifyDeletedReimport(
   }
 }
 
+async function verifyHistoricalAccount(adapter: ActualBudgetAdapter): Promise<string> {
+  acceptancePhase = 'new account with historical opening balance';
+  const initial = { name: 'Cuenta sintética importación nueva', offBudget: false,
+    openingBalanceMinor: 12345, openingDate: '2026-08-20', currency: 'EUR' };
+  const account = await adapter.createAccount(initial);
+  if (!account.id || account.name !== initial.name || account.offBudget !== initial.offBudget ||
+      account.openingBalanceMinor !== initial.openingBalanceMinor || account.openingDate !== initial.openingDate ||
+      account.currency !== initial.currency) throw new Error('The adapter did not confirm the requested synthetic account.');
+  const accounts = await adapter.listAccounts();
+  if (accounts.filter(item => item.id === account.id && item.name === initial.name && !item.closed && !item.offBudget).length !== 1) {
+    throw new Error('The new synthetic account is not consistently visible.');
+  }
+  const openingRows = await adapter.listTransactions(account.id, initial.openingDate, initial.openingDate);
+  if (openingRows.length !== 1 || openingRows[0]?.account !== account.id ||
+      openingRows[0]?.date !== initial.openingDate || openingRows[0]?.amount !== initial.openingBalanceMinor) {
+    throw new Error('The opening balance was not recorded once at the requested historical date.');
+  }
+  return account.id;
+}
+
+async function verifyNewAccountCsv(adapter: ActualBudgetAdapter, accountId: string): Promise<void> {
+  acceptancePhase = 'validate CSV for the newly created account';
+  const [header, ...rows] = parseCsv('Fecha;Concepto;Importe\n2026-08-21;Compra sintética;-12,50', ';');
+  if (!header) throw new Error('Synthetic CSV has no header.');
+  const parsed = await buildCsvRecords(rows, [], { accountId, expectedColumns: header.length,
+    columns: detectColumns(header), dateFormat: 'iso', decimalSeparator: ',', invertSign: false });
+  const record = parsed.records[0];
+  if (parsed.rejected.length || parsed.duplicateGroups.length || parsed.records.length !== 1 || !record?.imported_id ||
+      record.amount !== -1250 || !record.imported_payee || !record.payee_name) throw new Error('Synthetic CSV did not parse into the expected record.');
+  const importRecord = { ...record, imported_id: record.imported_id, imported_payee: record.imported_payee, payee_name: record.payee_name };
+  const importedId = await verifyDryRunAndCommit(adapter, accountId, importRecord);
+  await verifySameIdReimport(adapter, accountId, importRecord, importedId);
+  acceptancePhase = 'opening balance and CSV total reconciliation';
+  const complete = await adapter.listTransactions(accountId, '2026-08-20', importRecord.date);
+  if (complete.length !== 2 || complete.reduce((sum, item) => sum + item.amount, 0) !== 11095) {
+    throw new Error('The new account does not contain exactly the opening and CSV movements.');
+  }
+}
+
+async function verifyZeroAccount(adapter: ActualBudgetAdapter): Promise<void> {
+  acceptancePhase = 'new zero-balance account';
+  const zero = await adapter.createAccount({ name: 'Cuenta sintética saldo cero', offBudget: true,
+    openingBalanceMinor: 0, openingDate: '2026-08-20', currency: 'EUR' });
+  const zeroAccounts = await adapter.listAccounts();
+  if (zeroAccounts.filter(item => item.id === zero.id && item.name === zero.name && item.offBudget && !item.closed).length !== 1 ||
+      (await adapter.listTransactions(zero.id, '2026-01-01', new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10))).length) {
+    throw new Error('A zero-balance synthetic account was not created without an opening movement.');
+  }
+}
+
+async function verifyAccountCreationAndCsv(adapter: ActualBudgetAdapter): Promise<void> {
+  const accountId = await verifyHistoricalAccount(adapter);
+  await verifyNewAccountCsv(adapter, accountId);
+  await verifyZeroAccount(adapter);
+  process.stdout.write('ACTUAL_ACCOUNT_CREATE_AND_CSV_OK: historical opening, zero balance, CSV preview, commit and reimport verified with synthetic data.\n');
+}
+
 async function verifyImports(): Promise<void> {
   acceptancePhase = 'load synthetic acceptance fixture';
   const expected = await getAcceptanceContext();
@@ -198,6 +256,7 @@ async function verifyImports(): Promise<void> {
     const changedRecord = await verifyChangedImport(adapter, expected.accountId, firstRecord, transactionId);
     await verifySameIdReimport(adapter, expected.accountId, changedRecord, transactionId);
     await verifyDeletedReimport(adapter, expected.accountId, deletedRecord);
+    await verifyAccountCreationAndCsv(adapter);
     process.stdout.write('ACTUAL_IMPORT_IDEMPOTENCY_OK: adapter dry-run, explicit commit, same-ID no-op, changed-record update, and deleted-transaction exclusion verified with synthetic data.\n');
   } finally {
     await adapter.close().catch(() => undefined);
