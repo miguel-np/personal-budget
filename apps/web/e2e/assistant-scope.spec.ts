@@ -280,13 +280,15 @@ test('keyboard opts into local analysis and reads deterministic evidence', async
   const printButton = page.getByRole('button', { name: 'Imprimir / Guardar como PDF' });
   const [printView] = await Promise.all([page.waitForEvent('popup'), printButton.press('Enter')]);
   await expect(printView.getByRole('heading', { name: 'Cifras citadas por el Asistente' })).toBeVisible();
+  await expect(printView.locator('body')).toHaveCSS('font-family', /Arial/u);
+  await expect(printView.locator('table')).toHaveCSS('border-collapse', 'collapse');
   await expect(printView.getByRole('cell', { name: '125,00 EUR' })).toBeVisible();
   await expect(printView.locator('time')).toHaveAttribute('datetime', calculatedAt);
   await expect(printView.getByText('Cuenta sintética secundaria', { exact: false })).toHaveCount(0);
   await expect(printView.getByText('Ámbito de cuentas: Cuentas seleccionadas', { exact: true })).toBeVisible();
   await expect(printView.getByText('private-account-id', { exact: false })).toHaveCount(0);
   await expect(printView.getByText(query, { exact: true })).toHaveCount(0);
-  expect(printView.url()).toBe('about:blank');
+  expect(printView.url()).toBe('http://127.0.0.1:4173/personal-budget-print.html');
   expect(requests).toBe(1);
   await printView.close();
   await expect(printButton).toBeFocused();

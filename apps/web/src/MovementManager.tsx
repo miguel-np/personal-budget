@@ -81,7 +81,7 @@ export function MovementManager(props: MovementManagerProps) {
     batchError, batchNotice, selectedTransactions, allSelectableSelected, expenseCategories, selectableTransactions,
     previewBatch, commitBatch } = useMovementBatch(props, categoryNames);
   const { exportBusy, exportMessage, exportError, exportPreview, prepareExport, downloadExport,
-    setExportMessage, setExportPreview, setExportError } = useMovementExport(props, accountNames, categoryNames);
+    cancelExport } = useMovementExport(props, accountNames, categoryNames);
   useEffect(() => {
     if (editing || !lastEditId.current) return;
     const id = lastEditId.current;
@@ -289,11 +289,11 @@ export function MovementManager(props: MovementManagerProps) {
             </dl>
             <p className="setting-hint">CSV: UTF-8 con BOM, separador punto y coma, fechas ISO y cantidades enteras en unidades menores. JSON conserva identificadores, relaciones e información de conversión disponible. La exportación es local y no sustituye a una copia de seguridad completa. XLSX conserva fechas y cantidades en celdas tipadas y añade una hoja de criterios; el PDF imprimible está limitado a 1.000 movimientos. Texto y notas nunca se interpretan como fórmulas.</p>
             <div className="button-row">
-              <button className="button primary" type="button" onClick={() => downloadExport('xlsx')}>Descargar Excel (XLSX)</button>
-              <button className="button secondary" type="button" onClick={() => downloadExport('pdf')}>Imprimir / Guardar como PDF</button>
-              <button className="button secondary" type="button" onClick={() => downloadExport('csv')}>Descargar CSV</button>
-              <button className="button secondary" type="button" onClick={() => downloadExport('json')}>Descargar JSON</button>
-              <button className="button secondary" type="button" onClick={() => { setExportPreview(null); setExportMessage('Previsualización cancelada; no se ha creado ningún archivo.'); setExportError(''); }}>Cancelar</button>
+              <button className="button primary" type="button" aria-disabled={exportBusy} onClick={() => { void downloadExport('xlsx'); }}>Descargar Excel (XLSX)</button>
+              <button className="button secondary" type="button" aria-disabled={exportBusy} onClick={() => { void downloadExport('pdf'); }}>Imprimir / Guardar como PDF</button>
+              <button className="button secondary" type="button" aria-disabled={exportBusy} onClick={() => { void downloadExport('csv'); }}>Descargar CSV</button>
+              <button className="button secondary" type="button" aria-disabled={exportBusy} onClick={() => { void downloadExport('json'); }}>Descargar JSON</button>
+              <button className="button secondary" type="button" onClick={cancelExport}>Cancelar</button>
             </div>
           </section>
         ) : null}

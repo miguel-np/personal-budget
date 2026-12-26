@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useLayoutEffect, useRef } from 'react';
 import { formatMoney } from './finance-format.js';
 import {
   requestJson,
@@ -338,7 +338,7 @@ export function useMovementExport(
   const [exportError, setExportError] = useState('');
   const [exportPreview, setExportPreview] = useState<MovementExportPreview | null>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     setExportBusy(false);
     setExportMessage('');
     setExportError('');
@@ -410,8 +410,10 @@ export function useMovementExport(
     }
   }
 
-  function downloadExport(format: 'csv' | 'json' | 'xlsx' | 'pdf'): void {
-    if (!exportPreview) return;
+  async function downloadExport(format: 'csv' | 'json' | 'xlsx' | 'pdf'): Promise<void> {
+    if (!exportPreview || active.current) return;
+    const controller = format === 'pdf' ? new AbortController() : null;
+    if (controller) { active.current = controller; setExportBusy(true); setExportMessage(''); }
     setExportError('');
     try {
       const filename = 'movimientos-filtrados-' + exportDateStamp(new Date(exportPreview.generatedAt));
@@ -426,7 +428,8 @@ export function useMovementExport(
               ' movimientos o menos para evitar un documento excesivo. Excel admite hasta 10.000 movimientos por exportación.',
           );
         }
-        printHtmlDocument('Movimientos financieros', movementPrintHtml(exportPreview, accountNames, categoryNames, locale));
+        await printHtmlDocument('Movimientos financieros', movementPrintHtml(exportPreview, accountNames, categoryNames, locale), undefined, controller?.signal);
+        controller?.signal.throwIfAborted();
         setExportMessage(
           'Se ha abierto el listado imprimible. En el diálogo del navegador elige “Guardar como PDF”; los datos permanecen en este equipo.',
         );
@@ -519,8 +522,19 @@ export function useMovementExport(
       }
       setExportMessage('Descarga iniciada en el navegador. El archivo no se guarda en el servidor ni se envía a terceros.');
     } catch (error) {
-      setExportError(error instanceof Error ? error.message : 'No se ha podido generar el archivo de exportación.');
+      if (!controller?.signal.aborted) setExportError(error instanceof Error ? error.message : 'No se ha podido generar el archivo de exportación.');
+    } finally {
+      if (controller && active.current === controller) { active.current = null; setExportBusy(false); }
     }
+  }
+
+  function cancelExport(): void {
+    active.current?.abort();
+    active.current = null;
+    setExportBusy(false);
+    setExportPreview(null);
+    setExportMessage('Previsualización cancelada; no se ha creado ningún archivo.');
+    setExportError('');
   }
 
   return {
@@ -530,8 +544,6 @@ export function useMovementExport(
     exportPreview,
     prepareExport,
     downloadExport,
-    setExportMessage,
-    setExportPreview,
-    setExportError,
+    cancelExport,
   };
 }
