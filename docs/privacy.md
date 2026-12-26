@@ -146,6 +146,16 @@ El análisis opcional de Ollama usa entre dos y cuatro turnos. El primero selecc
 
 En Asistente, elige Ollama y un modelo disponible, revisa las cuentas guardadas y el periodo que aparece antes de la consulta, escribe la pregunta y activa «Análisis libre local» para esa consulta. La respuesta muestra las cuentas, los periodos y las cifras calculadas. Cancelar descarta la respuesta pendiente y conserva tu pregunta.
 
+El análisis libre comprueba que la comparación preceda al periodo actual antes de consultar datos. El permiso distingue ambas lecturas y se revoca al cancelar la ejecución.
+
+Antes de enviar cada turno de análisis a Ollama, incluso tras esperar en cola, se vuelven a comprobar la instalación local del modelo y el permiso vigente. Las ejecuciones privadas no comparten inferencias pendientes.
+
+Las ocho operaciones de análisis usan un inventario interno versionado para validar los planes, describir las operaciones al modelo y comprobar cada resultado. La simulación del 10 % no guarda cambios. El inventario no amplía los permisos de MCP.
+
+El análisis privado admite de dos a cuatro turnos (AI_ANALYSIS_MAX_TURNS), hasta cuatro operaciones distintas y 256 tokens de salida por turno. El límite conjunto es de 50 000 filas, 50 000 apuntes normalizados, 32 KiB de contenido de entrada serializado y 60 segundos. Las peticiones repetidas o excesivas de operaciones dejan un resultado parcial.
+
+«Continuar el análisis local anterior» incluye la última pregunta y los nombres de las operaciones en una nueva consulta a Ollama. El servidor comprueba una huella de un solo uso durante cinco minutos. Cambiar de modelo, proveedor, periodo o ámbito descarta la opción. Los importes se calculan de nuevo.
+
 ### Plan público y ejecución local
 
 Con un modelo de OpenAI o de un proveedor compatible configurado, despliega la opción de plan público. Elige un objetivo entre gasto, tendencia y recorte hipotético del 10 %. La previsualización se prepara sin llamar al proveedor seleccionado. Muestra el cuerpo JSON del envío, sin cabeceras ni credenciales. Al confirmar, el servidor comprueba que la vista previa corresponde al objetivo, al modelo y al contenido que enviará. La confirmación solo se puede usar una vez y caduca a los cinco minutos. Si deja de estar disponible, revisa el contenido de nuevo. El proveedor conoce el objetivo elegido y recibe los identificadores públicos de las operaciones. No recibe tu borrador ni el periodo. Pedir el plan al proveedor puede generar un coste de uso de la API. Si no se completa o dejas de esperar, revisa el contenido otra vez para confirmar un nuevo envío; cancelar no retira una solicitud ya enviada.
@@ -154,28 +164,18 @@ Revisa las operaciones propuestas, las fechas, las cuentas y la divisa antes de 
 
 El catálogo también admite gasto por categorías (hasta diez), candidatos recurrentes, indicios de duplicados o pequeños cargos repetidos y una referencia mensual: mediana de ingresos menos mediana de gastos (si esta es negativa, se usa cero). La referencia solo se calcula con meses naturales cerrados y con movimientos observados en cada mes; no es una previsión de saldo. Un periodo corto puede limitar la detección de recurrencias. Los indicios y la referencia mensual requieren movimientos en la divisa del informe. Se admiten hasta cuatro operaciones por plan, sin entregar filas del libro al modelo. Las barras por categoría comparan solo importes positivos de las categorías mostradas; los importes cero y negativos se siguen mostrando por escrito.
 
-### Comprobar el esfuerzo de razonamiento de OpenAI
-
-La comprobación envía únicamente un ejemplo sintético al modelo y nivel elegidos. La vista previa muestra el destino, el contenido y el máximo de salida; el envío puede tener coste. Antes de enviar una pregunta pública se muestra también el nivel elegido, si lo hay. Cada modelo conserva sus niveles comprobados durante una hora. Cambiar de nivel o perder su vigencia invalida la confirmación previa; no se reenvía ni se cambia de nivel automáticamente. Ninguno de estos pasos usa el presupuesto.
-
-El análisis libre comprueba que la comparación preceda al periodo actual antes de consultar datos. El permiso distingue ambas lecturas y se revoca al cancelar la ejecución.
-
-Antes de enviar cada turno de análisis a Ollama, incluso tras esperar en cola, se vuelven a comprobar la instalación local del modelo y el permiso vigente. Las ejecuciones privadas no comparten inferencias pendientes.
-
-En conexiones compatibles, el asistente distingue las funciones declaradas de las observadas en respuestas válidas durante la última hora. La observación se limita al modelo y la conexión, sin conceder permisos. Solo OpenAI admite los niveles de esfuerzo comprobados.
-
-### Diagnóstico de conexiones compatibles
-
-En «Capacidades del modelo», cada botón de prueba envía una sola solicitud sintética al modelo elegido. Solo aparecen funciones habilitadas por el operador. Cada prueba pide un máximo de 128 tokens y puede tener coste. El diagnóstico comprueba la terminación del flujo, el esquema de respuesta o una propuesta de función ficticia. No ejecuta la función ni concede acceso a las herramientas financieras.
+El plan público admite conexiones compatibles con Chat Completions. La confirmación vincula el destino configurado y el cuerpo exacto de la petición. Si la receta no es válida, puedes elegir una plantilla local sin otro envío.
 
 ### Límite de respuesta para preguntas públicas
 
 Puedes reducir el límite de salida de 512 a 256 o 128 tokens en OpenAI y conexiones compatibles. El cambio exige volver a confirmar la consulta y se restablece al cambiar de proveedor o modelo. Un límite bajo puede impedir que se complete la respuesta, especialmente con razonamiento. El límite no determina el precio final.
 
-Las ocho operaciones de análisis usan un inventario interno versionado para validar los planes, describir las operaciones al modelo y comprobar cada resultado. La simulación del 10 % no guarda cambios. El inventario no amplía los permisos de MCP.
+### Comprobar el esfuerzo de razonamiento de OpenAI
 
-El análisis privado admite de dos a cuatro turnos (AI_ANALYSIS_MAX_TURNS), hasta cuatro operaciones distintas y 256 tokens de salida por turno. El límite conjunto es de 50 000 filas, 50 000 apuntes normalizados, 32 KiB de contenido de entrada serializado y 60 segundos. Las peticiones repetidas o excesivas de operaciones dejan un resultado parcial.
+La comprobación envía únicamente un ejemplo sintético al modelo y nivel elegidos. La vista previa muestra el destino, el contenido y el máximo de salida; el envío puede tener coste. Antes de enviar una pregunta pública se muestra también el nivel elegido, si lo hay. Cada modelo conserva sus niveles comprobados durante una hora. Cambiar de nivel o perder su vigencia invalida la confirmación previa; no se reenvía ni se cambia de nivel automáticamente. Ninguno de estos pasos usa el presupuesto.
 
-«Continuar el análisis local anterior» incluye la última pregunta y los nombres de las operaciones en una nueva consulta a Ollama. El servidor comprueba una huella de un solo uso durante cinco minutos. Cambiar de modelo, proveedor, periodo o ámbito descarta la opción. Los importes se calculan de nuevo.
+### Diagnóstico de conexiones compatibles
 
-El plan público admite conexiones compatibles con Chat Completions. La confirmación vincula el destino configurado y el cuerpo exacto de la petición. Si la receta no es válida, puedes elegir una plantilla local sin otro envío.
+En «Capacidades del modelo», cada botón de prueba envía una sola solicitud sintética al modelo elegido. Solo aparecen funciones habilitadas por el operador. Cada prueba pide un máximo de 128 tokens y puede tener coste. El diagnóstico comprueba la terminación del flujo, el esquema de respuesta o una propuesta de función ficticia. No ejecuta la función ni concede acceso a las herramientas financieras.
+
+En conexiones compatibles, el asistente distingue las funciones declaradas de las observadas en respuestas válidas durante la última hora. La observación se limita al modelo y la conexión, sin conceder permisos. Solo OpenAI admite los niveles de esfuerzo comprobados.

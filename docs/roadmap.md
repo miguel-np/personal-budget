@@ -67,3 +67,27 @@ Ninguna fila de esta secuencia autoriza por sí misma la implementación de otra
 - No abrir trabajo de una dependencia si su decisión previa no lo justifica.
 - No duplicar el seguimiento de issues en listas marcadas manualmente dentro de documentación.
 - Revisar esta dirección cuando cambien la arquitectura, las restricciones de privacidad, el modelo de mantenimiento o la evidencia de uso.
+
+## AI Workspace y criterios de aceptación
+
+La [épica #342](https://github.com/miguel-np/personal-budget/issues/342) coordina los recorridos del Asistente. El [ADR de privacidad](decisions/0005-ai-workspace-privacy.md) distingue entre la inferencia local, las peticiones públicas y la selección personal voluntaria. El permiso de una modalidad no habilita otra.
+
+| Entrega | Qué se debe verificar antes de su aceptación |
+|---|---|
+| [#333](https://github.com/miguel-np/personal-budget/issues/333) Privacidad | Usar marcadores sintéticos y revocar durante carga, espera y cancelación. Comprobar transporte y registros por modalidad, incluida la selección voluntaria independiente. |
+| [#334](https://github.com/miguel-np/personal-budget/issues/334) Proveedores | Distinguir declaración, observación y vigencia por modelo. Probar destino, parámetros, cuotas, cancelación y errores sin exponer claves. Una respuesta de texto no acredita llamadas a funciones. |
+| [#335](https://github.com/miguel-np/personal-budget/issues/335) Herramientas | Comparar cálculos con informes para la misma selección, incluidas divisas ausentes, traspasos y periodos incompletos. Verificar límites y permisos externos independientes de MCP. |
+| [#336](https://github.com/miguel-np/personal-budget/issues/336) Orquestación | Verificar rondas, contabilidad acumulada, rechazos, abstención y aislamiento bajo carga. El plan de operaciones tipadas de Ollama no acredita llamadas nativas multironda de otros modelos. |
+| [#337](https://github.com/miguel-np/personal-budget/issues/337) Seguimiento | Confirmar que no se reenvíen preguntas al cambiar de contexto. Completar la revisión manual descrita abajo. |
+| [#338](https://github.com/miguel-np/personal-budget/issues/338) Plan público | Comparar gasto, tendencia y recorte simulado con la plantilla local usando los mismos datos sintéticos. Contrastar la vista previa y el envío. Los resultados y errores locales no deben volver al planificador. |
+
+### Revisión manual del Asistente
+
+Registrar sistema, navegador, lector de pantalla, versiones y resultado por paso. Usar datos ficticios. La comprobación automatizada del foco y el teclado no acredita la experiencia con lector de pantalla.
+
+1. Navegar solo con teclado a proveedor y modelo. Verificar nombres, estados, instrucciones y foco visible en ambas apariencias y al ampliar hasta 400 %.
+2. Activar el análisis local, enviar y cancelar. Verificar un solo anuncio de estado y el retorno del foco a la pregunta. Repetir y recorrer las referencias a los cálculos.
+3. Elegir el seguimiento, cambiar de ámbito y confirmar que desaparece el contexto anterior. Comprobar que la pregunta local no aparece en una conexión externa.
+4. Revisar destino y contenido del plan público. Cancelar antes del envío y confirmar que la plantilla local sigue disponible. Verificar los avisos de error, coste y consentimiento sin desplazamiento horizontal a 320 píxeles CSS.
+
+La aceptación operativa de proveedores se registra por separado con datos sintéticos y autorización expresa. Las entregas posteriores reutilizarán el motor para #241. La persistencia de #339 y los adjuntos de #340 necesitan permisos propios. Los informes de #341 deben conservar el ámbito y la procedencia de las cifras.

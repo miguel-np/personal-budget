@@ -52,6 +52,7 @@ La IA está desactivada por defecto. Para activarla, instala Ollama, descarga un
 | `OLLAMA_MODEL` | Nombre exacto del modelo instalado | Vacío hasta configurarlo |
 | `OLLAMA_MODELS` | Hasta 12 nombres adicionales separados por comas para elegir en el Asistente. La detección no verifica que puedan generar texto. | Vacío |
 | `OLLAMA_REQUEST_TIMEOUT_SECONDS` | Tiempo máximo de inferencia | `120` |
+| `AI_ANALYSIS_MAX_TURNS` | Turnos de análisis local, de 2 a 4 en total, incluidos plan y respuesta | `4` |
 | `AI_MAX_CONTEXT_CHARS` | Límite de contexto | `4000` |
 | `AI_CATEGORY_CLASSIFICATION_ENABLED` | Activa clasificación híbrida | `false` |
 | `AI_CATEGORY_CLASSIFICATION_INCLUDE_PAYEE` | Permite etiquetas normalizadas de beneficiario para clasificación local | `true` |
@@ -72,7 +73,7 @@ AI_GEMINI_API_KEY=
 
 - Admite hasta 16 proveedores con 32 modelos únicos por proveedor. Usa un identificador `custom-` seguido de una letra minúscula y hasta 39 letras minúsculas, dígitos o guiones. Para `custom-mi-servicio` la clave se lee de `AI_MI_SERVICIO_API_KEY`. Sin clave, el proveedor aparece sin configurar.
 - El destino debe ser una URL HTTPS canónica terminada en `/chat/completions`, sin credenciales, parámetros ni fragmentos. Debe aceptar Bearer, mensajes `system` y `user`, `max_tokens` y `stream`. Para protocolos distintos usa una pasarela compatible de confianza o implementa un adaptador en la API. Revisa también los destinos posteriores y la retención de esa pasarela.
-- Cada modelo empieza con generación de texto. Solo si has verificado cada función para ese modelo y destino, declárala en su objeto, por ejemplo `{"id":"mi-modelo","verified":["streaming","structuredOutput","toolCalling"]}`. El contrato interno admite SSE con cierre `[DONE]`, JSON Schema y propuestas de funciones. La pantalla de chat solicita únicamente texto. Las capacidades avanzadas se declaran por configuración y no se sondean automáticamente.
+- Cada modelo empieza con generación de texto. Solo si has verificado cada función para ese modelo y destino, declárala en su objeto, por ejemplo `{"id":"mi-modelo","verified":["streaming","structuredOutput","toolCalling"]}`. El contrato interno admite SSE con cierre `[DONE]`, JSON Schema y propuestas de funciones. La pantalla de chat solicita únicamente texto. Las capacidades avanzadas se declaran por configuración. Puedes [probarlas individualmente](privacy.md#diagnóstico-de-conexiones-compatibles) desde el Asistente. Consultar el estado no inicia pruebas remotas.
 - `OPENAI_REQUEST_TIMEOUT_SECONDS` y `OPENAI_MAX_REQUESTS_PER_MINUTE` conservan sus nombres por compatibilidad y se aplican a todos los proveedores externos del chat. Comparten la cuota por proceso y el máximo de dos consultas simultáneas. Las tarifas y los límites de la cuenta del proveedor son independientes.
 - El modo **Solo local para esta consulta** limita el selector a Ollama. Para desactivar todo el chat remoto, deja vacías las claves y usa `AI_COMPATIBLE_PROVIDERS=[]`. La búsqueda web tiene un permiso separado.
 
