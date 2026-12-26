@@ -11,7 +11,7 @@ interface MonthlyReviewStepsProps {
 export function MonthlyReviewSteps({ period, summary, disabled, onOpenUncategorized, onCompare }: MonthlyReviewStepsProps) {
   if (period.periodType !== 'monthly') return null;
   const unconverted = summary.unconvertedTransactionCount;
-  return <section className="panel periodic-review-overview monthly-review-steps" aria-labelledby="monthly-review-steps">
+  return <section className="panel monthly-review-steps" aria-labelledby="monthly-review-steps">
     <h3 id="monthly-review-steps">Pasos para revisar el mes</h3>
     <p className="setting-hint">{period.complete ? 'Mes finalizado. Comprueba los pendientes antes de dar por revisadas las cifras.'
       : 'Mes en curso. Puedes avanzar la revisión y repetirla al final del mes.'}</p>

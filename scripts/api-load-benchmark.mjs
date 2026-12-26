@@ -458,7 +458,9 @@ async function main() {
     for (const scenario of scenarios) {
       const warmup = { httpRequests: 0, responseBytes: 0, http4xx: 0, http5xx: 0, transportErrors: 0, timeouts: 0, statusCounts: {} };
       if (!await scenario.execute(baseUrl, warmup)) {
-        throw new Error('Synthetic warm-up failed for scenario ' + scenario.id + '.');
+        throw new Error('Synthetic warm-up failed for scenario ' + scenario.id + ': ' + JSON.stringify({
+          statusCounts: warmup.statusCounts, transportErrors: warmup.transportErrors, timeouts: warmup.timeouts,
+        }));
       }
       for (const concurrency of concurrencyLevels) {
         const measured = [];
