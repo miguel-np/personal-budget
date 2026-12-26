@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { chmod, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import type * as Net from 'node:net';
+import type * as RuntimePreflight from '../../../scripts/actual-runtime-preflight.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -17,7 +18,9 @@ const preflight = vi.hoisted(() => ({
   assertRuntimeContainer: vi.fn(),
   runApprovedDocker: vi.fn(),
 }));
-vi.mock('../../../scripts/actual-runtime-preflight.js', () => preflight);
+vi.mock('../../../scripts/actual-runtime-preflight.js', async (importOriginal) => ({
+  ...await importOriginal<typeof RuntimePreflight>(), ...preflight,
+}));
 vi.mock('node:net', async (importOriginal) => {
   const actual = await importOriginal<typeof Net>();
   const { EventEmitter } = await import('node:events');
@@ -120,6 +123,17 @@ describe.skipIf(process.platform === 'win32')('offline selected app-state recove
     expect(await readFile(keyFile)).toEqual(key);
     expect((await lstat(keyFile)).mode).toBe(modeBefore);
     await expect(lstat(join(hardened, '.runtime-operation.lock'))).rejects.toThrow(/ENOENT/);
+    expectNoDocker();
+  });
+  it('blocks recovery while a fresh initialization is incomplete without touching Docker or the archive', async () => {
+    const { root, hardened, target } = await fixture();
+    await writeFile(join(hardened, '.fresh-actual-prepared.json'), JSON.stringify({
+      version: 1, id: '00000000-0000-4000-8000-000000000001', passwordHash: 'a'.repeat(64), runtime: {},
+    }), { mode: 0o600 });
+    const archive = join(root, 'missing.tar.gz.enc');
+    await expect(runActualBackupCommand(root, ['restore', archive, '--confirm-data-restore', '--budget-key', budgetKey]))
+      .rejects.toThrow(/primera instalación no se ha verificado/);
+    expect(await readFile(join(target, 'app-preferences.json'), 'utf8')).toBe(preference('light'));
     expectNoDocker();
   });
   it('rejects a mismatched existing partition before key or archive reads and before acquiring a lock', async () => {

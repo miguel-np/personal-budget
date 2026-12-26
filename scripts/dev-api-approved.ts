@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { createConnection } from 'node:net';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { assertFreshInitializationComplete } from './actual-fresh-initialization.js';
 import { withActualRuntimeLock } from './actual-runtime-lock.mjs';
 import { assertApprovedRuntime, assertRuntimeContainer, readApprovedLocalConfig } from './actual-runtime-preflight.js';
 
@@ -27,6 +28,7 @@ export async function runApprovedDevApi(root: string, built: boolean): Promise<n
     // Keep the lock across watch reloads, including moments when the API port is free.
     return await withActualRuntimeLock(root, async () => {
       const config = await readApprovedLocalConfig(root);
+      await assertFreshInitializationComplete(root, config);
       const runtime = await assertApprovedRuntime(root, config.dataDirectory);
       await assertRuntimeContainer(root, runtime, config.dataDirectory, 'running');
       await requireFreeApiPort();

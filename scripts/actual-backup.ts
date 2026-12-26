@@ -21,6 +21,7 @@ import type { HardenedRuntimeIdentity } from './actual-runtime-provenance.js';
 import { assertApprovedRuntime, assertRuntimeContainer, assertApprovedArchivePath, assertApprovedBackupPaths, inspectApprovedContainer, readApprovedLocalConfig, runApprovedDocker } from './actual-runtime-preflight.js';
 import type { ValidatedActualRuntime } from './actual-runtime-preflight.js';
 import { assertExistingBudgetPartition, selectRestoreStagingParent } from './actual-backup-paths.js';
+import { assertFreshInitializationComplete } from './actual-fresh-initialization.js';
 import { parseActualBackupIntent } from './actual-backup-intent.js';
 import { withActualRuntimeLock } from './actual-runtime-lock.mjs';
 import { assertFirstBudgetSettledForBackup } from '../services/api/src/first-budget-intent.js';
@@ -381,6 +382,7 @@ export async function runActualBackupCommand(root: string, args: readonly string
   if (intent.kind === 'selected-restore') await assertExistingBudgetPartition(initial.appState, intent.budgetKey);
   return withActualRuntimeLock<ActualBackupResult>(root, async () => {
     const config = await validateBackupConfiguration(root);
+    await assertFreshInitializationComplete(root, config);
     await assertFirstBudgetSettledForBackup(config.appState);
     const operations = createBackupOperations(root, config);
     if (intent.kind === 'backup') return { kind: 'backup', archive: await operations.backup() };

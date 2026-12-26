@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { proveSyntheticBootstrap, type BootstrapRequest } from '../../../scripts/actual-bootstrap-proof.js';
+import { initializeFreshPassword, proveSyntheticBootstrap, type BootstrapRequest } from '../../../scripts/actual-bootstrap-proof.js';
 
 const fresh = { status: 'ok', data: { bootstrapped: false, loginMethod: 'password', availableLoginMethods: [], multiuser: false } };
 const ready = { status: 'ok', data: { bootstrapped: true, loginMethod: 'password', availableLoginMethods: [{ method: 'password', active: 1, displayName: 'Password' }], multiuser: false } };
@@ -88,5 +88,29 @@ describe('disposable Actual authentication bootstrap proof', () => {
     const f = fixture(positive.map((response, i) => i === 9 ? { status: 200, body: alternate } : response));
     await expect(proveSyntheticBootstrap(f.request, 'first', 'second')).rejects.toThrow('Original synthetic administrator changed.');
     expect(f.calls.filter(call => call[1] === '/logout')).toHaveLength(3);
+  });
+});
+
+describe('production fresh-only protocol', () => {
+  it('uses exactly one bootstrap and verifies empty active inventory with original authenticated session', async () => {
+    const f = fixture([...positive.slice(0, 6), { status: 200, body: { status: 'ok', data: [] } }]);
+    await initializeFreshPassword(f.request, 'original-synthetic-password');
+    expect(f.calls.filter(call => call[1] === '/bootstrap')).toHaveLength(1);
+    expect(f.calls.filter(call => call[1] === '/sync/list-user-files')).toEqual([
+      ['GET', '/sync/list-user-files', undefined, '00000000-0000-4000-8000-000000000002'],
+    ]);
+    expect(f.calls.filter(call => call[1] === '/logout')).toHaveLength(2);
+  });
+
+  it.each([{ status: 'ok', data: [{ fileId: 'unexpected' }] }, { status: 'ok', data: null }])('rejects unverifiable or nonempty inventory %#', async body => {
+    const f = fixture([...positive.slice(0, 6), { status: 200, body }]);
+    await expect(initializeFreshPassword(f.request, 'first')).rejects.toThrow('Fresh active budget inventory could not be verified.');
+    expect(f.calls.filter(call => call[1] === '/bootstrap')).toHaveLength(1);
+  });
+
+  it('never retries after unknown bootstrap result', async () => {
+    const f = fixture([{ status: 200, body: fresh }, { status: 502, body: {} }]);
+    await expect(initializeFreshPassword(f.request, 'first')).rejects.toThrow();
+    expect(f.calls.filter(call => call[1] === '/bootstrap')).toHaveLength(1);
   });
 });

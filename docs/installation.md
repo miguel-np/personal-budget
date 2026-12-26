@@ -47,10 +47,10 @@ Si ya tienes una copia de una instalación anterior, conserva su archivo `.env` 
 En una instalación nueva, ejecuta:
 
 ~~~bash
-bash scripts/setup-local.sh
+bash scripts/setup-local.sh --new-first-install
 ~~~
 
-El asistente prepara Node.js y npm, instala las dependencias, comprueba la imagen endurecida aprobada para tu equipo y crea la configuración privada. No arranca servicios ni cambia presupuestos.
+El asistente prepara Node.js y npm, instala las dependencias, comprueba la imagen endurecida aprobada para tu equipo y crea la configuración privada con una contraseña local aleatoria. No arranca servicios ni cambia presupuestos. Usa esta opción únicamente para una instalación completamente nueva. Si ya tienes una configuración o vas a recuperar una copia, utiliza la preparación habitual sin la opción `--new-first-install`; conserva tu `.env` original y sus credenciales.
 
 ## 3. Conectar Actual Budget
 
@@ -58,10 +58,12 @@ Desde la raíz del proyecto:
 
 ~~~bash
 nvm use
-npm run actual:start
+npm run actual:start -- --initialize-fresh
 ~~~
 
-Antes de abrir Personal Budget, el servidor Actual debe estar configurado con contraseña y en modo de usuario único; la contraseña debe coincidir con la de tu archivo privado `.env`. Si todavía no has inicializado el servidor, abre **http://127.0.0.1:5006** solo para completar esa configuración; no necesitas crear el presupuesto allí. La creación del presupuesto se realiza en Personal Budget, en el paso 5. No compartas la contraseña ni el archivo `.env`.
+Solo para una instalación completamente nueva preparada en el paso anterior. El comando inicializa una única vez el servidor local de Actual, verifica la contraseña privada y comprueba que no hay presupuestos activos. No crea un presupuesto ni una cuenta: la creación del primer presupuesto se realiza en Personal Budget, en el paso 5. No necesitas abrir Actual para configurar su contraseña.
+
+Si una inicialización no se puede verificar, conserva `.env` y `.local`. No repitas un intento ya iniciado ni restablezcas el servidor. Para instalaciones existentes y verificadas usa `npm run actual:start`, sin la opción de primera inicialización. No compartas tu archivo `.env`.
 
 ## 4. Comprobar la versión de Actual
 

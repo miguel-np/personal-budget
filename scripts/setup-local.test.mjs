@@ -39,7 +39,11 @@ function setup(t, overrides = {}) {
       --version) if [ "$BOOTSTRAP_RUNTIME" = 1 ] && [ ! -f .fixture-node ]; then echo v24.0.0; else echo v26.15.1; fi ;;
       -p) echo 12.2.3 ;;
       --import)
-        [ "$*" = "--import tsx scripts/setup-hardened-actual.ts" ] || exit 99
+        case "$*" in
+          "--import tsx scripts/setup-hardened-actual.ts") ;;
+          "--import tsx scripts/setup-hardened-actual.ts --prepare-fresh-initialization") touch .fresh-mode ;;
+          *) exit 99 ;;
+        esac
         if [ -f .env ]; then echo "Se ha conservado tu configuración endurecida existente."; else
           mkdir -p .local/hardened
           touch .local/hardened/.prepared-runtime.json
@@ -57,7 +61,7 @@ function setup(t, overrides = {}) {
   for (const [command, body] of Object.entries(tools)) {
     writeFileSync(join(bin, command), '#!/bin/sh\n' + body + '\n', { mode: 0o700 });
   }
-  const run = () => spawnSync('bash', ['scripts/setup-local.sh'], {
+  const run = (args = []) => spawnSync('bash', ['scripts/setup-local.sh', ...args], {
     cwd: root,
     encoding: 'utf8',
     env: { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^(DOCKER_|COMPOSE_)/u.test(name))), PATH: bin + ':/usr/bin:/bin', HOME: root, NVM_DIR: join(root, '.nvm'), ...overrides },
@@ -129,4 +133,20 @@ test('setup preserves prior configuration and refuses runtime overrides', option
   const remote = setup(t, { DOCKER_HOST: 'tcp://127.0.0.1:2375' });
   assert.equal(remote.run().status, 1);
   assert.equal(existsSync(remote.envFile), false);
+});
+
+test('explicit first-install preparation forwards the exact flag and next command', options, (t) => {
+  const { root, run } = setup(t);
+  const result = run(['--new-first-install']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(existsSync(join(root, '.fresh-mode')), true);
+  assert.match(result.stdout, /npm run actual:start -- --initialize-fresh/);
+});
+
+test('unknown setup flags refuse before installing', options, (t) => {
+  const { run, envFile } = setup(t);
+  const result = run(['--unexpected']);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Opción no válida/);
+  assert.equal(existsSync(envFile), false);
 });

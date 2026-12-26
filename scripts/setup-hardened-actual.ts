@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { link, lstat, mkdir, open, readFile, readdir, realpath, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +8,7 @@ import {
   readApprovedLocalConfig, resolveApprovedRuntimeForHost,
 } from './actual-runtime-preflight.js';
 import type { ValidatedActualRuntime } from './actual-runtime-preflight.js';
+import { createFreshPreparationRecord } from './actual-fresh-initialization.js';
 import { assertHardenedDataDirectory } from './actual-runtime-provenance.js';
 
 const expectedPreparedEntries = ['.prepared-runtime.json', 'actual-api', 'actual-server-data', 'app-state', 'backups'];
@@ -58,7 +59,7 @@ async function createPrivateFile(path: string, value: string): Promise<void> {
   } finally { await rm(temporary, { force: true }); }
 }
 
-export function renderHardenedEnvironment(template: string, root: string, runtime: ValidatedActualRuntime): string {
+export function renderHardenedEnvironment(template: string, root: string, runtime: ValidatedActualRuntime, password?: string): string {
   let rendered = template;
   for (const [name, value] of [
     ['ACTUAL_RUNTIME_PLATFORM', runtime.identity.platform], ['ACTUAL_RUNTIME_USER', runtime.user],
@@ -67,15 +68,21 @@ export function renderHardenedEnvironment(template: string, root: string, runtim
     if ([...rendered.matchAll(placeholder)].length !== 1) throw new Error('The hardened environment template is invalid.');
     rendered = rendered.replace(placeholder, name + '=' + value);
   }
+  if (password !== undefined) {
+    if (!/^[a-f0-9]{64}$/u.test(password) ||
+        [...rendered.matchAll(/^[ 	]*(?:export[ 	]+)?ACTUAL_SERVER_PASSWORD[ 	]*=/gmu)].length !== 1 ||
+        [...rendered.matchAll(/^ACTUAL_SERVER_PASSWORD=$/gmu)].length !== 1) throw new Error('The hardened password template is invalid.');
+    rendered = rendered.replace(/^ACTUAL_SERVER_PASSWORD=$/mu, 'ACTUAL_SERVER_PASSWORD=' + password);
+  }
   assertApprovedEnvironment(parseApprovedEnvironmentFile(rendered), root, runtime);
   return rendered;
 }
 
-async function readTemplate(root: string, runtime: ValidatedActualRuntime): Promise<string> {
+async function readTemplate(root: string, runtime: ValidatedActualRuntime, password?: string): Promise<string> {
   const path = join(root, '.env.example');
   const info = await lstat(path);
   if (!info.isFile() || info.isSymbolicLink() || await realpath(path) !== path) throw new Error('The environment template is unsafe.');
-  return renderHardenedEnvironment(await readFile(path, 'utf8'), root, runtime);
+  return renderHardenedEnvironment(await readFile(path, 'utf8'), root, runtime, password);
 }
 
 async function inspectFreshPreparation(root: string, runtime: ValidatedActualRuntime, deps: SetupDependencies): Promise<'new' | 'resume'> {
@@ -123,12 +130,19 @@ async function preservePreparedInstallation(root: string, deps: SetupDependencie
   return 'preserved';
 }
 
-export async function prepareHardenedSetup(root: string, deps: SetupDependencies = defaults): Promise<'prepared' | 'preserved'> {
+export async function prepareHardenedSetup(root: string, deps: SetupDependencies = defaults, initializeFresh = false): Promise<'prepared' | 'preserved'> {
   const runtime = await deps.resolveRuntime(root);
   const envFile = join(root, '.env');
-  if (await exists(envFile)) return preservePreparedInstallation(root, deps);
+  if (await exists(envFile)) {
+    if (initializeFresh) throw new Error('Ya existe una configuración privada. No se creará otra ni se cambiará la contraseña.');
+    return preservePreparedInstallation(root, deps);
+  }
   const initial = await inspectFreshPreparation(root, runtime, deps);
-  const rendered = await readTemplate(root, runtime);
+  if (initializeFresh && (initial !== 'new' || process.env.ACTUAL_SERVER_PASSWORD !== undefined)) {
+    throw new Error('La inicialización requiere una instalación nueva sin contraseña exportada. Conserva los archivos existentes.');
+  }
+  const password = initializeFresh ? randomBytes(32).toString('hex') : undefined;
+  const rendered = await readTemplate(root, runtime, password);
   if (await deps.existing(root) !== null) {
     throw new Error('An existing Actual container was found. Preserve its configuration, data and backups; a fresh installation will not be created.');
   }
@@ -138,20 +152,30 @@ export async function prepareHardenedSetup(root: string, deps: SetupDependencies
     throw new Error('The installation state changed during preparation. Existing files will not be overwritten.');
   }
   if (initial === 'new') await createFreshLayout(root, runtime);
+  // A durable marker precedes .env: an interrupted explicit preparation must
+  // never masquerade as an ordinary preconfigured installation.
+  if (password !== undefined) await createFreshPreparationRecord(root, runtime, password);
   await createPrivateFile(envFile, rendered);
+  if (password !== undefined) {
+    const directory = await open(root, 'r');
+    try { await directory.sync(); } finally { await directory.close(); }
+  }
   await deps.assertRuntime(root, hardenedPaths(root).dataDirectory);
   return 'prepared';
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+  const args = process.argv.slice(2);
+  const initializeFresh = args.length === 1 && args[0] === '--prepare-fresh-initialization';
   try {
-    const result = await prepareHardenedSetup(root);
+    if (args.length !== 0 && !initializeFresh) throw new Error('Opción de preparación no válida.');
+    const result = await prepareHardenedSetup(root, defaults, initializeFresh);
     process.stdout.write(result === 'prepared'
-      ? 'Configuración privada preparada con la imagen endurecida aprobada. No se han iniciado servicios.\n'
+      ? (initializeFresh ? 'Nueva configuración privada preparada. Continúa con el comando de inicialización. No se han iniciado servicios.\n' : 'Configuración privada preparada con la imagen endurecida aprobada. No se han iniciado servicios.\n')
       : 'Se ha conservado tu configuración endurecida existente. No se han iniciado servicios.\n');
   } catch (error) {
-    process.stderr.write((error instanceof Error ? error.message : 'No se pudo preparar Actual endurecida.') + '\n');
+    process.stderr.write((initializeFresh ? 'No se pudo preparar una instalación nueva. Conserva .env, .local y tus copias; no se ha restablecido Actual.' : error instanceof Error ? error.message : 'No se pudo preparar Actual endurecida.') + '\n');
     process.exitCode = 1;
   }
 }

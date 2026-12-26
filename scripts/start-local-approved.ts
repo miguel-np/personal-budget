@@ -1,20 +1,10 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { createConnection } from 'node:net';
+import { requireFreePort } from './local-port-guard.js';
+import { assertFreshInitializationComplete } from './actual-fresh-initialization.js';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withActualRuntimeLock } from './actual-runtime-lock.mjs';
 import { assertApprovedRuntime, assertRuntimeContainer, readApprovedLocalConfig } from './actual-runtime-preflight.js';
-
-async function requireFreePort(port: number): Promise<void> {
-  const available = await new Promise<boolean>((done) => {
-    const socket = createConnection({ port, host: '127.0.0.1' });
-    const finish = (result: boolean) => { socket.destroy(); done(result); };
-    socket.once('connect', () => finish(false));
-    socket.once('error', (error: NodeJS.ErrnoException) => finish(error.code === 'ECONNREFUSED'));
-    socket.setTimeout(1_000, () => finish(false));
-  });
-  if (!available) throw new Error('El puerto local ' + port + ' no está disponible. Detén la aplicación anterior antes de arrancar.');
-}
 
 function awaitLocalReady(child: ChildProcess): Promise<void> {
   return new Promise((done, fail) => {
@@ -65,6 +55,7 @@ async function startLocalApproved(root: string): Promise<number> {
   try {
     await withActualRuntimeLock(root, async () => {
       const config = await readApprovedLocalConfig(root);
+      await assertFreshInitializationComplete(root, config);
       const runtime = await assertApprovedRuntime(root, config.dataDirectory);
       await assertRuntimeContainer(root, runtime, config.dataDirectory, 'running');
       await requireFreePort(3000);

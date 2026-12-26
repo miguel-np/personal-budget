@@ -11,6 +11,8 @@ const preflight = vi.hoisted(() => ({
 }));
 const provenance = vi.hoisted(() => ({ assertHardenedDataDirectory: vi.fn() }));
 vi.mock('../../../scripts/actual-runtime-preflight.js', () => preflight);
+const fresh = vi.hoisted(() => ({ assertFreshInitializationComplete: vi.fn() }));
+vi.mock('../../../scripts/actual-fresh-initialization.js', () => fresh);
 vi.mock('../../../scripts/actual-runtime-provenance.js', () => provenance);
 vi.mock('../../../scripts/actual-runtime-lock.mjs', () => ({
   withActualRuntimeLock: (_root: string, callback: () => Promise<unknown>) => callback(),
@@ -24,6 +26,7 @@ const runtime = {};
 beforeEach(() => {
   vi.resetAllMocks();
   operations.length = 0;
+  fresh.assertFreshInitializationComplete.mockResolvedValue(undefined);
   preflight.readApprovedLocalConfig.mockResolvedValue({ dataDirectory });
   preflight.assertApprovedRuntime.mockResolvedValue(runtime);
   preflight.inspectApprovedContainer.mockResolvedValue('absent');
@@ -45,6 +48,14 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('approved Actual startup sequencing', () => {
+  it('refuses ordinary startup of an incomplete first initialization before Docker or network', async () => {
+    fresh.assertFreshInitializationComplete.mockRejectedValueOnce(new Error('initialization incomplete'));
+    await expect(startApprovedActual(root)).rejects.toThrow(/initialization incomplete/);
+    expect(preflight.assertApprovedRuntime).not.toHaveBeenCalled();
+    expect(preflight.runApprovedDocker).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it('creates without running and verifies stopped identity before starting the approved container', async () => {
     await startApprovedActual(root);
     expect(operations).toEqual([

@@ -22,6 +22,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Fastify 5.12.10 incorpora el [parche preventivo de seguridad](https://github.com/fastify/fastify/security/advisories/GHSA-7qrp-hgc9-5878), sin habilitar HTTP/2.
 
 ### Añadido
+- Primera inicialización explícita del servidor local endurecido desde la instalación de Personal Budget, con contraseña privada generada, verificación de inventario vacío y protección contra repetición. No se restablecen instalaciones existentes.
 - El análisis libre comprueba los periodos y revoca el permiso al cancelar. Cada inferencia en cola revalida el ámbito y el modelo local.
 - El Asistente permite probar capacidades declaradas y ajustar el límite de tokens de una consulta pública.
 - El catálogo valida la evidencia de las ocho operaciones de análisis financiero.
