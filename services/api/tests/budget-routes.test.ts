@@ -41,6 +41,7 @@ describe('local budget selection routes', () => {
   it('rate limits repeated local budget discovery requests', async () => {
     const budgetContext = {
       hasActiveBudget: false,
+      firstBudgetCreationPending: vi.fn(async () => false),
       getActiveBudgetKey: vi.fn(() => null),
       getActivationRevision: vi.fn(() => 0),
       refreshBudgets: vi.fn(async () => [{ key: 'a'.repeat(64), name: 'Budget A', active: false }]),
@@ -67,6 +68,7 @@ describe('local budget selection routes', () => {
     const budget = { key, name: 'Budget B', active: true };
     const budgetContext = {
       hasActiveBudget: false,
+      firstBudgetCreationPending: vi.fn(async () => false),
       getActiveBudgetKey: vi.fn(() => null),
       getActivationRevision: vi.fn(() => 0),
       refreshBudgets: vi.fn(async () => [budget]),

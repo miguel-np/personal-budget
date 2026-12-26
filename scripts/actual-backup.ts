@@ -23,6 +23,7 @@ import type { ValidatedActualRuntime } from './actual-runtime-preflight.js';
 import { assertExistingBudgetPartition, selectRestoreStagingParent } from './actual-backup-paths.js';
 import { parseActualBackupIntent } from './actual-backup-intent.js';
 import { withActualRuntimeLock } from './actual-runtime-lock.mjs';
+import { assertFirstBudgetSettledForBackup } from '../services/api/src/first-budget-intent.js';
 import { publishVerifiedBackup } from './backup-file-publication.js';
 import { waitForApprovedActual } from './actual-runtime-ready.js';
 
@@ -199,6 +200,7 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
     await assertRuntimeContainer(root, runtime, dataDir, 'running');
     await assertHardenedDataDirectory(dataDir, false);
     await assertApiStopped();
+    await assertFirstBudgetSettledForBackup(appDataDir);
     await mkdir(appDataDir, { recursive: true, mode: 0o700 });
     await assertDirectory(appDataDir, 'Personal Budget application data directory is unsafe.');
     await mkdir(backupDir, { recursive: true, mode: 0o700 });
@@ -261,6 +263,7 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
     const runtime = await validateRestoreDestination(archive, dataDir);
     if (selectedBudgetKey !== undefined) await assertExistingBudgetPartition(appDataDir, selectedBudgetKey);
     await assertApiStopped();
+    await assertFirstBudgetSettledForBackup(appDataDir);
     const key = await readBackupKey(explicitKeyFile === undefined ? keyFile : resolve(root, explicitKeyFile), { preserveMode: true });
     const stagingParent = await selectRestoreStagingParent(archive, appDataDir, dataDir);
     const extracted = await extractAndValidate(archive, key, stagingParent);
@@ -378,6 +381,7 @@ export async function runActualBackupCommand(root: string, args: readonly string
   if (intent.kind === 'selected-restore') await assertExistingBudgetPartition(initial.appState, intent.budgetKey);
   return withActualRuntimeLock<ActualBackupResult>(root, async () => {
     const config = await validateBackupConfiguration(root);
+    await assertFirstBudgetSettledForBackup(config.appState);
     const operations = createBackupOperations(root, config);
     if (intent.kind === 'backup') return { kind: 'backup', archive: await operations.backup() };
     if (intent.kind === 'selected-restore') {

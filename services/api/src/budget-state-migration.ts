@@ -234,3 +234,17 @@ export async function ensureBudgetStatePartition(
   }
   return target;
 }
+
+/** Prepare an empty partition for a newly created budget, never adopting legacy files. */
+export async function ensureFreshBudgetStatePartition(stateDirectory: string, legacyDirectory: string, key: string): Promise<void> {
+  if (!/^[a-f0-9]{64}$/u.test(key)) throw new Error('Invalid new budget state key.');
+  const stateRoot = resolve(stateDirectory);
+  if (await hasLegacyState(legacyDirectory) || await exists(join(stateRoot, OWNER_MARKER))) {
+    throw new Error('Existing application state must not be assigned to a new budget.');
+  }
+  const budgetsRoot = join(stateRoot, 'budgets');
+  await mkdir(budgetsRoot, { recursive: true, mode: 0o700 });
+  const info = await lstat(budgetsRoot);
+  if (!info.isDirectory() || info.isSymbolicLink() || (await readdir(budgetsRoot)).length) throw new Error('Existing budget partitions must be preserved.');
+  await installLegacyPartition(legacyDirectory, join(budgetsRoot, key), key, false);
+}

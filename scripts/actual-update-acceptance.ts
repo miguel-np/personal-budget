@@ -3,6 +3,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertHardenedAcceptanceFixture } from './hardened-candidate-fixture.js';
+import { verifyFirstBudgetAcceptance } from './first-budget-acceptance.js';
 
 interface AcceptanceSubtransaction {
   readonly id: string;
@@ -50,11 +51,11 @@ interface ActualBudgetListing {
   readonly name?: string;
   readonly groupId?: string;
   readonly cloudFileId?: string;
+  readonly state?: string;
 }
 interface ActualApiClient {
   init(options: { readonly dataDir: string; readonly serverURL: string; readonly password?: string }): Promise<void>;
   shutdown(): Promise<void>;
-  runImport(name: string, callback: () => Promise<void>): Promise<void>;
   createAccount(account: { readonly name: string; readonly offbudget?: boolean }): Promise<string>;
   addTransactions(
     accountId: string,
@@ -99,6 +100,7 @@ async function seed(): Promise<void> {
   await mkdir(acceptanceDir, { recursive: true, mode: 0o700 });
   await rm(seedCache, { recursive: true, force: true });
   await mkdir(seedCache, { recursive: true, mode: 0o700 });
+  await verifyFirstBudgetAcceptance(root);
   const categoryGroupName = 'Grupo sintético original';
   const categoryTargetGroupName = 'Grupo sintético destino';
   const categoryName = 'Categoría sintética actualización';
@@ -110,21 +112,24 @@ async function seed(): Promise<void> {
   let seededTransactions: readonly AcceptanceTransaction[] = [];
   await api.init({ dataDir: seedCache, serverURL, ...(serverPassword ? { password: serverPassword } : {}) });
   try {
-    await api.runImport(budgetName, async () => {
-      accountId = await api.createAccount({ name: accountName, offbudget: false });
-      await api.addTransactions(accountId, sourceTransactions.map((transaction) => ({
-        date: transaction.date,
-        amount: transaction.amount,
-        payee: transaction.payee,
-      })));
-      seededTransactions = await api.getTransactions(accountId, '2026-01-01', '2026-01-31');
-      transactionIds = seededTransactions.map((transaction) => transaction.id);
-      // Include the complete fixture in the first upload performed by runImport.
-      categoryGroupId = await api.createCategoryGroup({ name: categoryGroupName });
-      categoryTargetGroupId = await api.createCategoryGroup({ name: categoryTargetGroupName });
-      categoryId = await api.createCategory({ name: categoryName, group_id: categoryGroupId });
-    });
+    const initial = await api.getBudgets();
+    const local = initial.filter(item => item.state !== 'remote');
+    const remote = initial.filter(item => item.state === 'remote');
+    if (local.length !== 1 || remote.length !== 1 || !local[0]?.groupId || local[0].name !== budgetName ||
+        remote[0]?.groupId !== local[0].groupId || remote[0].cloudFileId !== local[0].cloudFileId) throw new Error('First synthetic budget identity differs.');
+    await api.downloadBudget(local[0].groupId);
+    accountId = await api.createAccount({ name: accountName, offbudget: false });
+    await api.addTransactions(accountId, sourceTransactions.map(transaction => ({
+      date: transaction.date, amount: transaction.amount, payee: transaction.payee,
+    })));
+    // Populate the already verified first budget; downstream fresh downloads
+    // and cold restores still verify the complete original inventory and links.
+    categoryGroupId = await api.createCategoryGroup({ name: categoryGroupName });
+    categoryTargetGroupId = await api.createCategoryGroup({ name: categoryTargetGroupName });
+    categoryId = await api.createCategory({ name: categoryName, group_id: categoryGroupId });
     await api.sync();
+    seededTransactions = await api.getTransactions(accountId, '2026-01-01', '2026-01-31');
+    transactionIds = seededTransactions.map(transaction => transaction.id);
     const seededCategories = await api.getCategories();
     const budgets = await api.getBudgets();
     const listing = budgets.find((budget) => budget.name === budgetName &&

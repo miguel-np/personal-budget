@@ -146,4 +146,37 @@ describe.skipIf(process.platform === 'win32')('offline selected app-state recove
     expect(await readFile(archive)).toEqual(archiveBefore);
     expectNoDocker();
   });
+  it.each(['pending', 'corrupt'])('blocks full backup and restore with a %s creation marker before Docker or state writes', async status => {
+    const { root, hardened, target, config } = await fixture();
+    const markerPath = join(config.appState, '.first-budget-creation.json');
+    const before = status === 'pending'
+      ? JSON.stringify({ version: 1, id: '00000000-0000-4000-8000-000000000001', name: 'Synthetic', currency: 'EUR', status: 'pending' })
+      : '{incomplete';
+    await writeFile(markerPath, before, { mode: 0o600 });
+    await expect(runActualBackupCommand(root, ['backup'])).rejects.toThrow(/budget creation is pending/i);
+    await expect(runActualBackupCommand(root, ['restore', join(root, 'missing.tar.gz.enc'), '--confirm-data-restore'])).rejects.toThrow(/budget creation is pending/i);
+    await expect(runActualBackupCommand(root, ['restore', join(root, 'missing.tar.gz.enc'), '--confirm-data-restore', '--budget-key', budgetKey])).rejects.toThrow(/budget creation is pending/i);
+    expect(await readFile(markerPath, 'utf8')).toBe(before);
+    expect(await readFile(join(target, 'app-preferences.json'), 'utf8')).toBe(preference('light'));
+    expect(await readFile(join(config.dataDirectory, 'untouched'), 'utf8')).toBe('synthetic ledger sentinel');
+    await expect(lstat(join(hardened, '.runtime-operation.lock'))).rejects.toThrow(/ENOENT/);
+    expectNoDocker();
+  });
+
+  it('still permits matching selected restore with a completed creation marker and preserves it byte-for-byte', async () => {
+    const { root, config, target } = await fixture();
+    const { archive, keyFile } = await makeStaticArchive(root);
+    const markerPath = join(config.appState, '.first-budget-creation.json');
+    const before = JSON.stringify({
+      version: 1, id: '00000000-0000-4000-8000-000000000001', name: 'Synthetic', currency: 'EUR', status: 'completed', budgetKey,
+      verifiedRemote: { cloudFileId: '00000000-0000-4000-8000-000000000002', syncId: '00000000-0000-4000-8000-000000000003', categoryDigest: 'a'.repeat(64) },
+    });
+    await writeFile(markerPath, before, { mode: 0o600 });
+    const result = await runActualBackupCommand(root, ['restore', archive, '--confirm-data-restore', '--budget-key', budgetKey, '--key-file', keyFile]);
+    expect(result.kind).toBe('selected-restore');
+    expect(await readFile(markerPath, 'utf8')).toBe(before);
+    expect(await readFile(join(target, 'app-preferences.json'), 'utf8')).toBe(preference('dark'));
+    expectNoDocker();
+  });
+
 });

@@ -167,7 +167,7 @@ export function registerRequestAdmissionHooks(
     }
 
     if (pathname === '/ready' || pathname === '/api/v1/setup' ||
-        pathname === '/api/v1/budgets' || pathname === '/api/v1/budgets/active') return;
+        pathname === '/api/v1/budgets' || pathname === '/api/v1/budgets/active' || pathname === '/api/v1/budgets/preview') return;
 
     const abort = new AbortController();
     const onClose = () => abort.abort();

@@ -143,7 +143,9 @@ Incluye preferencias de divisa, ámbito de cuentas y otros ajustes locales que s
 
 ### Configuración inicial guiada
 
-Si no hay un presupuesto activo, la aplicación muestra los presupuestos disponibles en el equipo. Elige uno y pulsa «Activar presupuesto». Si ya hay uno activo, la configuración guiada muestra cuál es y permite elegir las cuentas, la divisa de análisis y un historial de 3, 6, 12, 24 o 60 meses. Volver a abrir la guía desde Configuración permite revisar esas preferencias; no cambia el presupuesto activo.
+Si no hay un presupuesto activo, la aplicación muestra los presupuestos disponibles en el equipo. Elige uno y pulsa «Activar presupuesto». En una instalación sin presupuestos ni datos anteriores, con el servidor local ya configurado con contraseña y en modo de usuario único, también puedes revisar y confirmar la creación del primero desde Personal Budget. Se comprueba el nombre y la moneda configurada antes de confirmar. Una creación cuyo resultado no se puede verificar queda bloqueada, incluso después de reiniciar; consultar el estado no vuelve a crear ni resuelve la operación. No se importan presupuestos anteriores ni se inicializa el servidor en este flujo.
+
+Si ya hay un presupuesto activo, la configuración guiada muestra cuál es y permite elegir las cuentas, la divisa de análisis y un historial de 3, 6, 12, 24 o 60 meses. Volver a abrir la guía desde Configuración permite revisar esas preferencias; no cambia el presupuesto activo.
 
 La vista de cobertura informa de cuentas incluidas/excluidas, cuentas y movimientos sin divisa identificable, movimientos sin categoría o conversión y fechas mínima/máxima observadas. Esas fechas describen los movimientos disponibles, pero no demuestran que todos los días o extractos intermedios estén presentes. El historial global de importaciones no se conserva; la aplicación no certifica qué extractos faltan.
 
