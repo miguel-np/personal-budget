@@ -128,6 +128,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- Al cancelar un análisis financiero del Asistente, se descarta la operación sin iniciar nuevas lecturas cuando termine la que estaba en curso.
 - Los diálogos de confirmación mantienen la identidad común y distinguen las acciones destructivas con texto legible en ambos temas.
 - En Movimientos, la confirmación destaca después de revisar un registro, traspaso o extracto. Al modificar o cancelar la revisión, la previsualización vuelve a ser la acción principal.
 - La proyección de flujo de caja conserva el desplazamiento horizontal dentro de sus tablas también al simular en tabletas.

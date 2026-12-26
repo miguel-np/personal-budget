@@ -63,15 +63,21 @@ export async function runAnalysis(
   confirmed?: { plan: AnalysisPlan; revision: string; reviewInstance: string },
 ) {
   const signal = AbortSignal.any([caller, AbortSignal.timeout(60_000)]);
+  function assertActive() {
+    if (signal.aborted) throw new AiProviderCancelledError();
+  }
+  assertActive();
   const { scope, preferences, grant } = await currentScope(query, deps);
+  assertActive();
   if (confirmed && confirmed.revision !== previewRevision(query, grant, confirmed.plan, confirmed.reviewInstance)) {
     throw new AnalysisScopeChangedError();
   }
   let live = grant;
   const run = privateAnalysis(() => live, ['summary'], signal);
   const refresh = async () => {
+    assertActive();
     live = (await currentScope(query, deps)).grant;
-    if (signal.aborted) throw new AiProviderCancelledError();
+    assertActive();
     if (JSON.stringify(live) !== JSON.stringify(grant)) {
       if (confirmed) throw new AnalysisScopeChangedError();
       throw new AiProviderUnavailableError();
