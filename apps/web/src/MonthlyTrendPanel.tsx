@@ -1,7 +1,16 @@
-import { useId } from 'react';
+import { useId, type KeyboardEvent } from 'react';
 import { EmptyState, LoadingState } from './AsyncStates.js';
 import { formatMoney } from './finance-format.js';
 import type { Summary } from './summary-response.js';
+
+function scrollTrendByArrow(event: KeyboardEvent<HTMLDivElement>): void {
+  const region = event.currentTarget;
+  if (event.target !== region || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+      region.scrollWidth <= region.clientWidth || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
+  // A native animated arrow scroll can finish after Tab and undo the sticky-column focus reveal.
+  event.preventDefault();
+  region.scrollBy({ left: event.key === 'ArrowRight' ? 40 : -40, behavior: 'instant' });
+}
 
 function revealFocusedTrend(button: HTMLButtonElement): void {
   // Native focus scrolling does not account for the sticky month column.
@@ -37,7 +46,7 @@ export function MonthlyTrendPanel({ points, currency, loading, error }: { points
       {!loading && !error && points.length === 0 ? <EmptyState title="Tendencia no disponible" body="No hay meses para comparar en este momento." /> : null}
       {points.length ? <p className="setting-hint trend-interaction-hint">Pulsa una gráfica o desliza la tabla para ver los importes.</p> : null}
       {points.length ? (
-        <div className="trend-table-wrap" role="region" aria-label="Tabla de tendencia mensual; desplázate horizontalmente para ver todas las columnas" tabIndex={0}>
+        <div className="trend-table-wrap" role="region" aria-label="Tabla de tendencia mensual; desplázate horizontalmente para ver todas las columnas" tabIndex={0} onKeyDown={scrollTrendByArrow}>
           <table className="trend-table">
             <caption className="sr-only">Tendencia mensual de ingresos, gastos y ahorro</caption>
             <thead><tr><th scope="col">Mes</th><th scope="col">Comparación visual</th><th scope="col">Ingresos</th><th scope="col">Gastos</th><th scope="col">Ahorro neto</th></tr></thead>
