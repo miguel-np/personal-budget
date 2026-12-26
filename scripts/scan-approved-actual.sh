@@ -48,5 +48,5 @@ node --input-type=module -e '
   }
   process.stdout.write(JSON.stringify(db, null, 2) + "\n");
 ' "$cache/db/metadata.json" > actual-hardened-trivy-db.json
-node scripts/verify-hardened-actual-report.mjs actual-hardened-trivy.json "$image_id" "$architecture" "$source_commit" actual-hardened-trivy-db.json > actual-hardened-identity.json
+node scripts/verify-hardened-actual-report.mjs actual-hardened-trivy.json "$image_id" "$architecture" "$source_commit" actual-hardened-trivy-db.json approved > actual-hardened-identity.json
 printf '%s\n' "$identity" > actual-approved-policy-identity.json

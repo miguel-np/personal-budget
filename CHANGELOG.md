@@ -5,6 +5,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ## [Unreleased]
 
 ### Seguridad
+- La receta del siguiente candidato de Actual fija minimatch 11.0.27 y @isaacs/nonrecursive-glob-match 1.1.13 para corregir [GHSA-p9q2-3w37-w9wr](https://github.com/isaacs/minimatch/security/advisories/GHSA-p9q2-3w37-w9wr) y [GHSA-69rp-mmxg-f33g](https://github.com/isaacs/minimatch/security/advisories/GHSA-69rp-mmxg-f33g). El digest publicado no cambia ni queda corregido hasta validar y aprobar su reemplazo.
 - La instalación, el arranque y la recuperación admiten exclusivamente Actual 26.12.0 endurecido, con una referencia inmutable para AMD64 y ARM64. Los datos y las copias anteriores se conservan; no se arrancan imágenes antiguas como alternativa.
 - Las herramientas de desarrollo utilizan minimatch 11.0.27 y @isaacs/nonrecursive-glob-match 1.1.13, con las correcciones de [GHSA-p9q2-3w37-w9wr](https://github.com/isaacs/minimatch/security/advisories/GHSA-p9q2-3w37-w9wr) y [GHSA-69rp-mmxg-f33g](https://github.com/isaacs/minimatch/security/advisories/GHSA-69rp-mmxg-f33g).
 - El candidato de Actual fija tar 8.2.1, que corrige el [aviso GHSA-q375-c72j-q2hj](https://github.com/isaacs/node-tar/security/advisories/GHSA-q375-c72j-q2hj). Se mantiene la validación por imagen y plataforma antes de publicar.
