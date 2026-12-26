@@ -174,7 +174,7 @@ export function HybridAnalysis({ model, noSavedAccounts, chatBusy }: { model: st
     if (plan) {
       setLocalPreview(undefined);
       setResult(undefined);
-      setError('Las cuentas o la divisa han cambiado. Revisa de nuevo el alcance antes de calcular.');
+      setError('La revisión ya no es válida para el presupuesto actual. Vuelve a revisar las cuentas, las fechas y la divisa antes de calcular.');
       return true;
     }
     return false;
