@@ -1,8 +1,8 @@
 const maxTracked = 256;
 
 /** Separate outer gate, without exemptions for budget transitions or writes. */
-export function createMaintenanceAdmission() {
-  let state = 'open';
+export function createMaintenanceAdmission(initiallyFenced=false) {
+  let state = initiallyFenced?'fenced':'open';
   let inFlight = 0;
   let finishDrain = null;
   return Object.freeze({
@@ -19,8 +19,12 @@ export function createMaintenanceAdmission() {
         if (inFlight === 0 && state === 'draining') finishDrain?.(true);
       };
     },
+    admit() {
+      if(state!=='fenced'||inFlight!==0)return false;
+      state='open';return true;
+    },
     async drain(timeoutMs) {
-      if (state !== 'open') return false;
+      if (state !== 'open'&&state!=='fenced') return false;
       state = 'draining';
       if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 120_000) {
         state = 'failed';

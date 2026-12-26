@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withActualRuntimeLockLease } from '../../../scripts/actual-runtime-lock.mjs';
 import { publishDurableBackupPair } from '../../../scripts/backup-durable-publication.js';
 import { checksumSidecarContents } from '../../../scripts/backup-restore.js';
-import { advanceMaintenanceJournal, createMaintenanceJournal, inspectMaintenanceJournal, type MaintenanceJournalHandle } from '../../../scripts/maintenance-journal.js';
+import { advanceMaintenanceJournal, createMaintenanceJournal, createApprovedMaintenanceJournal, inspectMaintenanceJournal, type MaintenanceJournalHandle } from '../../../scripts/maintenance-journal.js';
+import { readCompletedSnapshotForProof,archiveCompletedForProof,retireCompletedForProof,verifyRetiredHistory,inspectRetiredMaintenanceClear,readApprovedCompletedSnapshot } from '../../../scripts/maintenance-journal-history.js';
 import { authorizeSyntheticRotation, executeSyntheticRotation } from '../../../scripts/maintenance-rotation-proof.js';
 
 vi.mock('node:fs/promises', async importOriginal => {
@@ -83,6 +84,23 @@ afterEach(async()=>{
 });
 
 describe.skipIf(process.platform!=='linux')('explicit synthetic completed journal rotation proof',()=>{
+  it('verifies a retired history against the same opaque snapshot and admits only positively empty active state',async()=>{
+    const f=await completedFixture();
+    await withActualRuntimeLockLease(f.root,async lease=>{
+      await expect(readApprovedCompletedSnapshot(f.root,lease,intent.bootId,{})).rejects.toThrow();
+      const snapshot=await readCompletedSnapshotForProof(f.root,lease);
+      expect(await inspectRetiredMaintenanceClear(f.root,lease)).toEqual({kind:'blocked'});
+      const archived=await archiveCompletedForProof(f.root,lease,snapshot,[]);
+      const retired=await retireCompletedForProof(f.root,lease,archived);
+      await verifyRetiredHistory(f.root,lease,retired,snapshot);
+      await expect(createApprovedMaintenanceJournal(f.root,lease,intent.bootId,intent2)).rejects.toThrow();
+      await expect(verifyRetiredHistory(f.root,lease,{...retired},snapshot)).rejects.toThrow();
+      expect(await inspectRetiredMaintenanceClear(f.root,lease)).toEqual({kind:'clear',history:[{operationId:intent.operationId,chainDigest:snapshot.chainDigest}]});
+      await writeFile(join(f.history,intent.operationId,'retired.json'),'tampered',{mode:0o600});
+      await expect(verifyRetiredHistory(f.root,lease,retired,snapshot)).rejects.toThrow();
+      expect(await inspectRetiredMaintenanceClear(f.root,lease)).toEqual({kind:'blocked'});
+    });
+  });
   it('archives every immutable prior record, retires only own active marker and creates a new intent within the same fresh lock',async()=>{
     const f=await completedFixture(), prior=await readStages(f.journal), p=providers();
     await withActualRuntimeLockLease(f.root,async lease=>{

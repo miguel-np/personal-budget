@@ -1,21 +1,21 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import {
-  cp, lstat, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile,
+  cp, lstat, mkdir, rename, rm, writeFile,
 } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { createConnection } from 'node:net';
-import { dirname, basename, resolve, join } from 'node:path';
+import { dirname, resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import {
   checksumSidecarContents, makeBackupFilename,
-  validateArchiveEntryTypes, validateArchiveMembers, validateBackupManifest,
 } from './backup-restore.js';
 import type { BackupManifest } from './backup-restore.js';
-import { buildBudgetStateSnapshot, validateBudgetStateSnapshot } from './actual-backup-state-bundle.js';
+import { buildBudgetStateSnapshot } from './actual-backup-state-bundle.js';
+import { archiveMembers as validateArchiveMembers, extractAndValidateBackup, type ExtractedBackupBundle as ExtractedBundle } from './backup-bundle-validation.js';
 import { createAppStateRestoreService } from './actual-backup-state-restore.js';
-import { decryptBackupFile, encryptBackupFile, readBackupKey } from './backup-encryption.js';
+import { encryptBackupFile, readBackupKey } from './backup-encryption.js';
 import { assertHardenedDataDirectory, assertMatchingBackupRuntime } from './actual-runtime-provenance.js';
 import type { HardenedRuntimeIdentity } from './actual-runtime-provenance.js';
 import { assertApprovedRuntime, assertRuntimeContainer, assertApprovedArchivePath, assertApprovedBackupPaths, inspectApprovedContainer, readApprovedLocalConfig, runApprovedDocker } from './actual-runtime-preflight.js';
@@ -27,10 +27,22 @@ import { assertActualRuntimeLockHeld, withActualRuntimeLock, withActualRuntimeLo
 import type { ActualRuntimeLockLease } from './actual-runtime-lock.mjs';
 import { assertFirstBudgetSettledForBackup } from '../services/api/src/first-budget-intent.js';
 import { publishDurableBackupPair, retireDurableBackupStage } from './backup-durable-publication.js';
-import { assertStandaloneBackupClear, assertStandaloneKeyUnchanged, prepareCanonicalBackupStage, readOrInitializeStandaloneKey } from './actual-backup-work.js';
+import { assertBackupWorkspaceClear, assertStandaloneBackupClear, assertStandaloneKeyUnchanged, prepareCanonicalBackupStage, readOrInitializeStandaloneKey } from './actual-backup-work.js';
+import { supervisedBackupGuard, type SupervisedBackupRequest, type CanonicalArchivePublicationGuard, type BackupRestartGuard } from './actual-supervised-backup.js';
 import { waitForApprovedActual } from './actual-runtime-ready.js';
 
 type ApprovedBackupConfig = Awaited<ReturnType<typeof readApprovedLocalConfig>>;
+interface VerifiedArchive {
+  readonly archive:string;readonly manifestHash:string;readonly runtime:ValidatedActualRuntime;
+}
+/** Private evidence from the canonical publisher, after exact pair retirement.
+ * This is not a restore authority or an API-ready/restart proof. */
+interface CanonicalPublishedArchive extends VerifiedArchive {
+  readonly archiveName:string;readonly digest:string;readonly sizeBytes:number;
+}
+declare const publishedArchiveBrand:unique symbol;
+export interface PublishedSupervisedArchive {readonly [publishedArchiveBrand]:true}
+const supervisedPublications=new WeakMap<object,{readonly root:string;readonly lease:ActualRuntimeLockLease;readonly restart:()=>Promise<VerifiedArchive>}>();
 
 function createBackupOperations(root: string, config: ApprovedBackupConfig) {
   const execFileAsync = promisify(execFile);
@@ -49,12 +61,6 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
   });
 
   type BundleManifest = BackupManifest;
-
-  interface ExtractedBundle {
-    readonly stage: string;
-    readonly bundle: string;
-    readonly manifest: BundleManifest;
-  }
 
   async function command(program: string, args: string[]): Promise<{ stdout: string; stderr: string }> {
     if (program === 'docker') return runApprovedDocker(root, args);
@@ -99,18 +105,7 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
     });
   }
 
-  async function archiveMembers(archive: string): Promise<string[]> {
-    const [listing, detailedListing] = await Promise.all([
-      command('tar', ['-tzf', archive]),
-      command('tar', ['-tvzf', archive]),
-    ]);
-    const members = listing.stdout.split(/\r?\n/).map((item) => item.trim()).filter(Boolean);
-    const entries = detailedListing.stdout.split(/\r?\n/).filter(Boolean);
-    validateArchiveMembers(members, archiveRoot);
-    validateArchiveEntryTypes(entries);
-    if (new Set(members).size !== members.length) throw new Error('Backup archive contains duplicate paths.');
-    return members;
-  }
+  const archiveMembers = (archive: string) => validateArchiveMembers(root, archive);
 
   async function buildBundle(stage: string, runtime: HardenedRuntimeIdentity, dataDir: string): Promise<string> {
     const bundle = join(stage, archiveRoot);
@@ -146,51 +141,7 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
     return bundle;
   }
 
-  async function validateExtractedBundle(bundle: string): Promise<BundleManifest> {
-    await assertDirectory(bundle, 'Backup bundle root is missing.');
-    await assertDirectory(join(bundle, actualRoot), 'Backup is missing Actual server data.');
-    await assertDirectory(join(bundle, appStateRoot), 'Backup is missing Personal Budget state directory.');
-    const manifestPath = join(bundle, 'backup-manifest.json');
-    const rootEntries = (await readdir(bundle)).sort();
-    if (rootEntries.join('|') !== ['actual-server-data', 'backup-manifest.json', 'personal-budget-state'].sort().join('|')) {
-      throw new Error('Backup bundle contains unexpected top-level entries.');
-    }
-    const manifestInfo = await lstat(manifestPath).catch(() => null);
-    if (!manifestInfo?.isFile() || manifestInfo.isSymbolicLink()) throw new Error('Backup manifest is missing or unsafe.');
-    const manifest = JSON.parse(await readFile(manifestPath, 'utf8')) as unknown;
-    validateBackupManifest(manifest);
-    const typed = manifest as BundleManifest;
-    await validateBudgetStateSnapshot(join(bundle, appStateRoot), typed, { assertDirectory, checksumFile });
-    return typed;
-  }
-
-  async function extractAndValidate(archive: string, key: Buffer, parent: string): Promise<ExtractedBundle> {
-    const info = await lstat(archive).catch(() => null);
-    const sidecarInfo = await lstat(archive + '.sha256').catch(() => null);
-    if (!info?.isFile() || info.isSymbolicLink() || !sidecarInfo?.isFile() || sidecarInfo.isSymbolicLink() || sidecarInfo.size > 4_096) {
-      throw new Error('Encrypted backup archive or checksum is missing or unsafe.');
-    }
-    const sidecar = await readFile(archive + '.sha256', 'utf8');
-    const [expected, namedFile] = sidecar.trim().split(/\s+/);
-    if (!expected || namedFile !== basename(archive) || !/^[a-f0-9]{64}$/.test(expected)) {
-      throw new Error('Backup checksum file is invalid.');
-    }
-    if (await checksumFile(archive) !== expected) throw new Error('Backup checksum verification failed.');
-
-    const stage = await mkdtemp(join(parent, '.personal-budget-restore-stage-'));
-    const plaintext = join(stage, 'verified.tar.gz');
-    try {
-      await decryptBackupFile(archive, plaintext, key);
-      await archiveMembers(plaintext);
-      await command('tar', ['-xzf', plaintext, '-C', stage]);
-      const bundle = join(stage, archiveRoot);
-      const manifest = await validateExtractedBundle(bundle);
-      return { stage, bundle, manifest };
-    } catch (error) {
-      await rm(stage, { recursive: true, force: true }).catch(() => undefined);
-      throw error;
-    }
-  }
+  const extractAndValidate = (archive: string, key: Buffer, parent: string) => extractAndValidateBackup(root, archive, key, parent);
 
   async function verifyPreparedArchive(archive: string, key: Buffer, work: string, bundle: string, runtime: HardenedRuntimeIdentity): Promise<string> {
     const extracted = await extractAndValidate(archive, key, work);
@@ -203,31 +154,30 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
     return manifestHash;
   }
 
-  interface VerifiedArchive {
-    readonly archive: string;
-    readonly manifestHash: string;
-    readonly runtime: ValidatedActualRuntime;
-  }
-
-  async function publishArchive(lease: ActualRuntimeLockLease): Promise<VerifiedArchive> {
+  async function publishArchive(lease: ActualRuntimeLockLease, supervised?:CanonicalArchivePublicationGuard): Promise<CanonicalPublishedArchive> {
     await assertActualRuntimeLockHeld(root, lease);
     const dataDir = configuredDataDir;
-    await assertStandaloneBackupClear(root, lease, backupDir);
+    if(supervised)await assertBackupWorkspaceClear(root,lease,backupDir);
+    else await assertStandaloneBackupClear(root, lease, backupDir);
     const runtime = await assertApprovedRuntime(root, dataDir);
+    if(supervised)await supervised.assertIntent(runtime.identity);
     await assertRuntimeContainer(root, runtime, dataDir, 'running');
     await assertHardenedDataDirectory(dataDir, false);
     await assertApiStopped();
     await assertFirstBudgetSettledForBackup(appDataDir);
     await mkdir(appDataDir, { recursive: true, mode: 0o700 });
     await assertDirectory(appDataDir, 'Personal Budget application data directory is unsafe.');
-    const key = await readOrInitializeStandaloneKey(root, lease, backupDir, keyFile);
     const archiveName = makeBackupFilename().replace(/\.tar\.gz$/, '-' + randomUUID() + '.tar.gz.enc');
     const archive = join(backupDir, archiveName);
+    if(supervised)await supervised.planArchive(runtime.identity,archiveName);
+    const key = await readOrInitializeStandaloneKey(root, lease, backupDir, keyFile, supervised?.keyExpectation);
     const prepared = await prepareCanonicalBackupStage(root, lease, backupDir, async (work, stage) => {
       const plaintext = join(work, 'backup.tar.gz');
       const stagedArchive = join(stage, archiveName);
       await assertActualRuntimeLockHeld(root, lease);
       await assertApiStopped();
+      if(supervised)await supervised.assertPaused(runtime.identity);
+      await assertStandaloneKeyUnchanged(root,lease,key);
       await command('docker', ['compose', 'stop', 'actual']);
       await assertRuntimeContainer(root, runtime, dataDir, 'stopped');
       const bundle = await buildBundle(work, runtime.identity, dataDir);
@@ -240,11 +190,22 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
       return { digest, manifestHash };
     });
     await assertStandaloneKeyUnchanged(root, lease, key);
+    if(supervised){
+      await supervised.recordPrepared(runtime.identity,prepared.value,key);
+      await supervised.assertPaused(runtime.identity);
+      await assertStandaloneKeyUnchanged(root,lease,key);
+    }
     const pair = await publishDurableBackupPair(root, lease, { stageName: prepared.stageName, archiveName, expectedDigest: prepared.value.digest });
     await assertStandaloneKeyUnchanged(root, lease, key);
+    if(supervised){
+      await supervised.recordDurablePair(runtime.identity,pair,key);
+      await supervised.assertPaused(runtime.identity);
+      await assertStandaloneKeyUnchanged(root,lease,key);
+    }
     await retireDurableBackupStage(root, lease, pair);
+    if(supervised)await supervised.assertPaused(runtime.identity);
     await assertStandaloneKeyUnchanged(root, lease, key);
-    return { archive, runtime, manifestHash: prepared.value.manifestHash };
+    return Object.freeze({ archive,archiveName,digest:prepared.value.digest,sizeBytes:pair.sizeBytes,runtime,manifestHash:prepared.value.manifestHash });
   }
 
   async function restartVerifiedArchive(lease: ActualRuntimeLockLease, verified: VerifiedArchive): Promise<string> {
@@ -275,6 +236,11 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
   async function backup(lease: ActualRuntimeLockLease): Promise<string> {
     const verified = await publishArchive(lease);
     return restartVerifiedArchive(lease, verified);
+  }
+  async function restartSupervisedBackup(lease:ActualRuntimeLockLease,guard:BackupRestartGuard,verified:CanonicalPublishedArchive):Promise<VerifiedArchive> {
+    await guard.begin(verified.runtime.identity);
+    await restartVerifiedArchive(lease,verified);
+    return {archive:verified.archive,manifestHash:verified.manifestHash,runtime:verified.runtime};
   }
 
   async function validateRestoreDestination(archive: string, dataDir: string | undefined): Promise<ValidatedActualRuntime | undefined> {
@@ -404,7 +370,7 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
     };
   }
 
-  return { backup, verify, restore };
+  return { backup, verify, restore, publishArchive, restartSupervisedBackup };
 }
 
 type ActualBackupResult =
@@ -416,6 +382,33 @@ async function validateBackupConfiguration(root: string): Promise<ApprovedBackup
   const config = await readApprovedLocalConfig(root);
   await assertApprovedBackupPaths(root, config);
   return config;
+}
+
+/** No standalone/public flag enters this path. Parent retains the same live
+ * owner lease and the current operation's closed API and fenced Vite proof. */
+export async function publishApprovedSupervisedBackup(root:string,lease:ActualRuntimeLockLease,request:SupervisedBackupRequest):Promise<PublishedSupervisedArchive> {
+  const config=await validateBackupConfiguration(root);
+  await assertFreshInitializationComplete(root,config);
+  await assertFirstBudgetSettledForBackup(config.appState);
+  const operations=createBackupOperations(root,config);
+  const guard=supervisedBackupGuard(root,lease,request);
+  const verified=await operations.publishArchive(lease,guard.publication);
+  const proof=Object.freeze(Object.create(null)) as PublishedSupervisedArchive;
+  supervisedPublications.set(proof,{root,lease,restart:()=>operations.restartSupervisedBackup(lease,guard.restart,verified)});
+  return proof;
+}
+export async function restartApprovedSupervisedBackup(root:string,lease:ActualRuntimeLockLease,proof:unknown):Promise<VerifiedArchive> {
+  await assertActualRuntimeLockHeld(root,lease);
+  const published=proof&&typeof proof==='object'?supervisedPublications.get(proof):undefined;
+  if(!published||published.root!==root||published.lease!==lease)throw Error('Verified supervised publication required.');
+  supervisedPublications.delete(proof as object);
+  return published.restart();
+}
+/** Internal complete canonical slice; the actual parent uses separate
+ * publication and restart milestones to report honest durable progress. */
+export async function runApprovedSupervisedBackup(root:string,lease:ActualRuntimeLockLease,request:SupervisedBackupRequest):Promise<VerifiedArchive> {
+  const proof=await publishApprovedSupervisedBackup(root,lease,request);
+  return restartApprovedSupervisedBackup(root,lease,proof);
 }
 
 export async function runActualBackupCommand(root: string, args: readonly string[]): Promise<ActualBackupResult> {

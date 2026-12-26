@@ -2,6 +2,7 @@ import { ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createConnection } from 'node:net';
 import { bindOwnedTransport, connectVerifiedOwner } from './maintenance-owner-transport.mjs';
+import { attachOwnedBackupParentIpc } from './maintenance-backup-ipc.mjs';
 import { isMaintenanceStatus } from './maintenance-request-gate.mjs';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
@@ -10,6 +11,8 @@ const validContext = key => key === null || typeof key === 'string' && context.t
 const timeout = 70_000;
 const unavailable = () => Error('Owned local processes could not be verified.');
 const completed = new WeakMap();
+const pausedForBackup = new WeakMap();
+const readyForRotation = new WeakMap();
 const children = new WeakMap();
 const portValid = port => Number.isSafeInteger(port) && port > 0 && port <= 65535;
 const idValid = value => typeof value === 'string' && uuid.test(value);
@@ -88,7 +91,7 @@ async function requireRefused(port) {
   }
   throw unavailable();
 }
-function emptyPeerHealth(socket,port) {
+function emptyPeerHealth(socket,port,fenced=false) {
   return new Promise((resolve,reject)=>{
     let bytes=Buffer.alloc(0);
     const timer=setTimeout(()=>finish(unavailable()),5000);
@@ -103,7 +106,10 @@ function emptyPeerHealth(socket,port) {
       if(bytes.length<end+4+length)return;
       try{
         const body=JSON.parse(bytes.subarray(end+4,end+4+length).toString());
-        if(!/^HTTP\/1\.1 200(?: |$)/u.test(head)||!exact(body,{status:'ok',service:'personal-budget-api'}))throw unavailable();
+        if(fenced){
+          if(!/^HTTP\/1\.1 503(?: |$)/u.test(head)||!exact(body,{error:body?.error})||
+             !exact(body.error,{code:'MAINTENANCE_PENDING',message:'La aplicación está en mantenimiento.'}))throw unavailable();
+        }else if(!/^HTTP\/1\.1 200(?: |$)/u.test(head)||!exact(body,{status:'ok',service:'personal-budget-api'}))throw unavailable();
         finish();
       }catch{finish(unavailable());}
     };
@@ -123,14 +129,17 @@ export async function prepareOwnedApiChild(child,ownerBootId,directPort,recorded
   const exit=observeExit(child),bootId=randomUUID(),key=randomBytes(32);
   const transport=await bindOwnedTransport(child,recordedPrivatePort);
   const capability=Object.freeze({bootId,port:transport.port,key:key.toString('hex')});
-  let state='inert',operationId,directClosed=false;
+  let state='inert',operationId,directClosed=false,fencedSelection,verifying=false,backupIpc;
   const controller=Object.freeze({
     capability,
     get state(){return state;},
     async start(selection={kind:'observe-current'}) {
       const observe=exact(selection,{kind:'observe-current'});
       const requireExact=validContext(selection?.key)&&exact(selection,{kind:'require-exact',key:selection.key});
-      if(state!=='inert'||(!observe&&!requireExact))throw unavailable();
+      const fenced=typeof selection?.key==='string'&&context.test(selection.key)&&idValid(selection?.operationId)&&
+        exact(selection,{kind:'require-exact-fenced',key:selection.key,operationId:selection.operationId});
+      if(state!=='inert'||(!observe&&!requireExact&&!fenced))throw unavailable();
+      fencedSelection=fenced?Object.freeze({...selection}):undefined;
       state='starting';
       try{
         const ready=await exchange(child,{version:1,kind:'owned-api-start',ownerBootId,bootId,key:capability.key,privatePort:capability.port,selection},{
@@ -139,25 +148,54 @@ export async function prepareOwnedApiChild(child,ownerBootId,directPort,recorded
         });
         if(!transport.open(child))throw unavailable();
         const socket=await connectVerifiedOwner({port:capability.port,key},()=>active(child)&&state==='starting');
-        await emptyPeerHealth(socket,capability.port);
+        await emptyPeerHealth(socket,capability.port,fenced);
         if(!active(child))throw unavailable();
-        state='ready';
+        state=fenced?'fenced-ready':'ready';
         return ready['owned-api-ready'].contextKey;
       }catch{state='failed';await transport.pause();throw unavailable();}
     },
+    async verifyFenced(id,key) {
+      if(state!=='fenced-ready'||verifying||fencedSelection?.operationId!==id||fencedSelection.key!==key||!active(child))throw unavailable();
+      verifying=true;
+      try{
+      const socket=await connectVerifiedOwner({port:capability.port,key:Buffer.from(capability.key,'hex')},()=>active(child)&&state==='fenced-ready');
+      await emptyPeerHealth(socket,capability.port,true);
+      await exchange(child,{version:1,kind:'owned-api-check-fenced',bootId,operationId:id},{
+        'owned-api-fenced-ready':reply=>exact(reply,{version:1,kind:'owned-api-fenced-ready',bootId,operationId:id,contextKey:key}),
+      });
+      if(state!=='fenced-ready'||!active(child))throw unavailable();
+      }finally{verifying=false;}
+    },
+    async admit(id,key) {
+      if(state!=='fenced-ready'||verifying||fencedSelection?.operationId!==id||fencedSelection.key!==key)throw unavailable();
+      state='admitting';
+      try{
+        await exchange(child,{version:1,kind:'owned-api-admit',bootId,operationId:id},{
+          'owned-api-admitted':reply=>exact(reply,{version:1,kind:'owned-api-admitted',bootId,operationId:id,contextKey:key}),
+        });
+        const socket=await connectVerifiedOwner({port:capability.port,key:Buffer.from(capability.key,'hex')},()=>active(child)&&state==='admitting');
+        await emptyPeerHealth(socket,capability.port);
+        if(!active(child))throw unavailable();state='ready';
+      }catch{state='failed';await transport.pause();throw unavailable();}
+    },
+    attachBackupCreation(callbacks) {
+      if(state!=='ready'||backupIpc||!active(child))throw unavailable();
+      backupIpc=attachOwnedBackupParentIpc(child,{...callbacks,ownerBootId,apiBootId:bootId});
+      return backupIpc;
+    },
     async drain(id) {
       if(state!=='ready'||!idValid(id))throw unavailable();
-      state='draining';operationId=id;
+      state='draining';operationId=id;backupIpc?.close();
       try{
         await transport.pause();
         const reply=await exchange(child,{version:1,kind:'owned-api-drain',bootId,operationId},{
           'owned-api-drained-context':value=>(value.contextKey===null||typeof value.contextKey==='string'&&context.test(value.contextKey))&&
-            typeof value.creationPending==='boolean'&&exact(value,{version:1,kind:'owned-api-drained-context',bootId,operationId,contextKey:value.contextKey,creationPending:value.creationPending}),
+            typeof value.creationPending==='boolean'&&validContext(value.movementContext)&&exact(value,{version:1,kind:'owned-api-drained-context',bootId,operationId,contextKey:value.contextKey,creationPending:value.creationPending,movementContext:value.movementContext}),
           'backup-drained':value=>exact(value,{version:1,kind:'backup-drained',operationId}),
         });
         state='drained';
         const confirmed=reply['owned-api-drained-context'];
-        return Object.freeze({contextKey:confirmed.contextKey,creationPending:confirmed.creationPending});
+        return Object.freeze({contextKey:confirmed.contextKey,creationPending:confirmed.creationPending,movementContext:confirmed.movementContext});
       }catch{state='failed';throw unavailable();}
     },
     async close() {
@@ -176,10 +214,10 @@ export async function prepareOwnedApiChild(child,ownerBootId,directPort,recorded
         directClosed=true;state='closed';
       }catch{state='failed';throw unavailable();}
     },
-    async fence() {await transport.pause();}, // never force-exit a child
-    async abandon() { await transport.close(); }, // no positive child/owner proof
+    async fence() {backupIpc?.close();await transport.pause();}, // never force-exit a child
+    async abandon() { backupIpc?.close();await transport.close(); }, // no positive child/owner proof
   });
-  children.set(controller,{kind:'api',child,ownerBootId,port:directPort,privatePort:capability.port,closed:()=>state==='closed'&&directClosed});
+  children.set(controller,{kind:'api',child,ownerBootId,port:directPort,privatePort:capability.port,closed:()=>state==='closed'&&directClosed,operation:()=>operationId});
   return controller;
 }
 
@@ -239,7 +277,7 @@ export function prepareOwnedFrontendChild(child,ownerBootId,frontendPort,configu
       }catch{state='failed';throw unavailable();}
     },
   });
-  children.set(controller,{kind:'frontend',child,ownerBootId,port:frontendPort,closed:()=>state==='closed',apiBoot:()=>api.bootId});
+  children.set(controller,{kind:'frontend',child,ownerBootId,port:frontendPort,closed:()=>state==='closed',apiBoot:()=>api.bootId,paused:()=>state==='paused',operation:()=>operationId});
   return controller;
 }
 
@@ -263,4 +301,57 @@ export async function assertOwnedChildrenClosed(proof,ownerBootId,ports) {
   if(!result||result.ownerBootId!==ownerBootId||!exact(ports,result.ports))throw unavailable();
   checkClosed(result.api,result.frontend,ownerBootId,ports);
   if(!(await Promise.all(allPorts(ports).map(refused))).every(Boolean))throw unavailable();
+}
+
+/** The original API has fully retired; the exact frontend remains alive but
+ * fenced for the same operation. This proof never permits a restore. */
+function checkBackupPause(api,frontend,ownerBootId,operationId,ports) {
+  const a=children.get(api),f=children.get(frontend);
+  if(!a||!f||a.kind!=='api'||f.kind!=='frontend'||!idValid(operationId)||
+      a.ownerBootId!==ownerBootId||f.ownerBootId!==ownerBootId||
+      a.port!==ports.api||f.port!==ports.frontend||a.privatePort!==ports.private||
+      f.apiBoot()!==api.capability.bootId||a.operation()!==operationId||f.operation()!==operationId||
+      !a.closed()||!f.paused()||!active(f.child)||a.child.exitCode!==0||a.child.signalCode!==null)throw unavailable();
+}
+
+async function verifyBackupPause(api,frontend,ownerBootId,operationId,ports) {
+  checkBackupPause(api,frontend,ownerBootId,operationId,ports);
+  if(!(await Promise.all([ports.api,ports.private].map(refused))).every(Boolean))throw unavailable();
+  checkBackupPause(api,frontend,ownerBootId,operationId,ports);
+}
+export async function proveOwnedApiPausedForBackup(api,frontend,ownerBootId,operationId,ports) {
+  await verifyBackupPause(api,frontend,ownerBootId,operationId,ports);
+  const proof=Object.freeze(Object.create(null));
+  pausedForBackup.set(proof,{api,frontend,ownerBootId,operationId,ports:Object.freeze({...ports})});
+  return proof;
+}
+export async function assertOwnedApiPausedForBackup(proof,ownerBootId,operationId,ports,apiBootId) {
+  const binding=proof&&typeof proof==='object'?pausedForBackup.get(proof):undefined;
+  if(!binding||binding.ownerBootId!==ownerBootId||binding.operationId!==operationId||binding.api.capability.bootId!==apiBootId||!exact(ports,binding.ports))throw unavailable();
+  await verifyBackupPause(binding.api,binding.frontend,ownerBootId,operationId,ports);
+}
+
+function rotationChildren(api,frontend,ownerBootId,operationId,ports,key) {
+  const a=children.get(api),f=children.get(frontend);
+  if(!a||!f||a.kind!=='api'||f.kind!=='frontend'||a.ownerBootId!==ownerBootId||f.ownerBootId!==ownerBootId||
+    a.port!==ports.api||f.port!==ports.frontend||a.privatePort!==ports.private||!f.paused()||f.operation()!==operationId||
+    f.apiBoot()===api.capability.bootId||!active(f.child)||!active(a.child)||typeof key!=='string'||!context.test(key))throw unavailable();
+  return {a,f};
+}
+async function checkReadyForRotation(api,frontend,ownerBootId,operationId,ports,key) {
+  const {a,f}=rotationChildren(api,frontend,ownerBootId,operationId,ports,key);
+  await api.verifyFenced(operationId,key);
+  if(!f.paused()||!active(f.child)||!active(a.child)||api.state!=='fenced-ready')throw unavailable();
+}
+export async function proveOwnedApiReadyForRotation(api,frontend,ownerBootId,operationId,ports,key) {
+  await checkReadyForRotation(api,frontend,ownerBootId,operationId,ports,key);
+  const proof=Object.freeze(Object.create(null));
+  readyForRotation.set(proof,{api,frontend,ownerBootId,operationId,ports:Object.freeze({...ports}),key});
+  return proof;
+}
+export async function assertOwnedApiReadyForRotation(proof,ownerBootId,operationId,ports,key,apiBootId) {
+  const binding=proof&&typeof proof==='object'?readyForRotation.get(proof):undefined;
+  if(!binding||binding.ownerBootId!==ownerBootId||binding.operationId!==operationId||binding.key!==key||
+    binding.api.capability.bootId!==apiBootId||!exact(ports,binding.ports))throw unavailable();
+  await checkReadyForRotation(binding.api,binding.frontend,ownerBootId,operationId,ports,key);
 }
