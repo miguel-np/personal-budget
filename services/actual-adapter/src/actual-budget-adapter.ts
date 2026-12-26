@@ -1,3 +1,5 @@
+import { readReopenReview, writeAccountReopen } from './account-reopen.js';
+import type { AccountReopenReceipt, AccountReopenReview } from '@personal-budget/finance-core';
 import { readAccountRenameReview, writeAccountRename } from './account-rename.js';
 import type { AccountRenameInput, AccountRenameReceipt, AccountRenameReview } from '@personal-budget/finance-core';
 import { readCategoryCatalog, writeCategoryCatalog } from './category-catalog.js';
@@ -8,7 +10,8 @@ import type { AccountCreationInput, AccountCreationResult, BudgetAccount, Budget
 import { BudgetRepositoryError, isIsoDate, validatePeriod } from '@personal-budget/finance-core';
 import { z } from 'zod';
 import type { ActualAdapterConfig, ActualApiContract, ActualServerVersionRecord, ActualSyncedPreferencesRecord } from './actual-api-contract.js';
-import { mapActualAccount, mapActualCategory } from './actual-api-contract.js';
+import { readActualAccountInventory } from './account-inventory.js';
+import { mapActualCategory } from './actual-api-contract.js';
 import { applyImportedUpdates, planImportedRecords, transactionMatchesUpdate } from './import-reconciliation.js';
 
 import { ActualAdapterError } from './actual-adapter-error.js';
@@ -179,24 +182,7 @@ export class ActualBudgetAdapter implements BudgetRepository {
   }
 
   public async listAccounts(): Promise<readonly BudgetAccount[]> {
-    return this.enqueue(async () => {
-      const inventory = await this.api.getAccounts();
-      // The SDK interprets a Date in host-local time. Match the UTC civil date used by planning.
-      const now = new Date();
-      const cutoff = new Date(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 12);
-      const accounts: BudgetAccount[] = [];
-      for (const account of inventory) {
-        let balance: number | null = null;
-        try {
-          const value = await this.api.getAccountBalance?.(account.id, cutoff);
-          if (typeof value === 'number' && Number.isSafeInteger(value)) balance = value;
-        } catch {
-          // A failed ledger read is not proof of zero or the last bank-synced balance.
-        }
-        accounts.push(mapActualAccount(account, balance));
-      }
-      return accounts;
-    });
+    return this.enqueue(() => readActualAccountInventory(this.api));
   }
 
   /** Creates a new ledger account, and only dates its own verified starting-balance transaction. */
@@ -212,6 +198,14 @@ export class ActualBudgetAdapter implements BudgetRepository {
 
   public renameAccount(input: AccountRenameInput, reviewed: string): Promise<AccountRenameReceipt> {
     return this.enqueue(() => writeAccountRename(this.api, input, reviewed, () => this.sync()));
+  }
+
+  public reviewAccountReopen(accountId: string): Promise<AccountReopenReview> {
+    return this.enqueue(() => readReopenReview(this.api, accountId));
+  }
+
+  public reopenAccount(accountId: string, reviewed: string): Promise<AccountReopenReceipt> {
+    return this.enqueue(() => writeAccountReopen(this.api, accountId, reviewed, () => this.sync()));
   }
 
   public listCategoryCatalog(): Promise<BudgetCatalogSnapshot> {
@@ -616,7 +610,7 @@ export class ActualBudgetAdapter implements BudgetRepository {
         await this.sync();
         return await operation();
       } catch (error) {
-        if (error instanceof BudgetRepositoryError && ['CATEGORY_NAME_EXISTS', 'CATEGORY_REVIEW_REQUIRED', 'CATEGORY_MUTATION_UNCERTAIN', 'TARGET_NOT_AVAILABLE', 'INVALID_INPUT', 'ACCOUNT_NAME_EXISTS', 'ACCOUNT_REVIEW_REQUIRED', 'ACCOUNT_RENAME_UNCERTAIN', 'ACCOUNT_CREATION_UNCERTAIN', 'ACCOUNT_CURRENCY_CHANGED'].includes(error.code)) throw error;
+        if (error instanceof BudgetRepositoryError && ['CATEGORY_NAME_EXISTS', 'CATEGORY_REVIEW_REQUIRED', 'CATEGORY_MUTATION_UNCERTAIN', 'TARGET_NOT_AVAILABLE', 'INVALID_INPUT', 'ACCOUNT_NAME_EXISTS', 'ACCOUNT_REVIEW_REQUIRED', 'ACCOUNT_RENAME_UNCERTAIN', 'ACCOUNT_ALREADY_OPEN', 'ACCOUNT_REOPEN_UNCERTAIN', 'ACCOUNT_CREATION_UNCERTAIN', 'ACCOUNT_CURRENCY_CHANGED'].includes(error.code)) throw error;
         throw new ActualAdapterError('UPSTREAM_FAILURE', 'Actual Budget operation failed.');
       }
     });

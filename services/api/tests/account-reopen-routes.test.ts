@@ -1,0 +1,50 @@
+import Fastify from 'fastify';
+import { expect, test, vi } from 'vitest';
+import type { BudgetRepository } from '@personal-budget/finance-core';
+import type { AccountScopePreference } from '../src/account-scope.js';
+import { registerAccountReopenRoutes } from '../src/account-reopen-routes.js';
+
+test('strict reopen preview binds scope and active context, rejects changed scope and token replay', async () => {
+  const app = Fastify();
+  const context = 'a'.repeat(64);
+  let active: string | null = context;
+  let scope: AccountScopePreference = { mode: 'all', accountIds: [] };
+  const reviewAccountReopen = vi.fn(async (id: string) => ({ receipt: { id, name: 'Ficticia', closed: true, offBudget: false, currencyCode: null }, snapshot: 'review' }));
+  const reopenAccount = vi.fn(async (id: string) => ({ id, name: 'Ficticia', closed: false, offBudget: false, currencyCode: null }));
+  await registerAccountReopenRoutes(app, { reviewAccountReopen, reopenAccount } as unknown as BudgetRepository, () => active, async () => scope);
+  const post = (path: string, payload: object) => app.inject({ method: 'POST', url: '/api/v1/accounts/reopen' + path, payload });
+  const input = { accountId: 'target', expectedMovementContext: context };
+  try {
+    expect((await post('/preview', { ...input, closed: false })).statusCode).toBe(400);
+    expect((await post('/preview', { ...input, expectedMovementContext: 'invalid' })).statusCode).toBe(400);
+    const all = await post('/preview', input);
+    expect(all.json().data).toMatchObject({ id: 'target', closed: true, includedAfterReopen: true, scope });
+    expect(all.headers['cache-control']).toBe('no-store');
+    expect(reopenAccount).not.toHaveBeenCalled();
+    scope = { mode: 'selected', accountIds: ['other'] };
+    expect((await post('', { ...input, reviewToken: all.json().data.reviewToken, confirmed: true })).json().error.code).toBe('ACCOUNT_REVIEW_REQUIRED');
+    const excluded = await post('/preview', input);
+    expect(excluded.json().data).toMatchObject({ includedAfterReopen: false, scope });
+    scope = { mode: 'selected', accountIds: ['target', 'other'] };
+    const ordered = await post('/preview', input);
+    expect(ordered.json().data.scope).toEqual(scope);
+    scope = { mode: 'selected', accountIds: ['other', 'target'] };
+    expect((await post('', { ...input, reviewToken: ordered.json().data.reviewToken, confirmed: true })).json().error.code).toBe('ACCOUNT_REVIEW_REQUIRED');
+    scope = { mode: 'selected', accountIds: ['target'] };
+    const selected = await post('/preview', input);
+    expect(selected.json().data).toMatchObject({ includedAfterReopen: true, scope });
+    const commit = { ...input, reviewToken: selected.json().data.reviewToken, confirmed: true };
+    expect((await post('', { ...commit, confirmed: false })).statusCode).toBe(400);
+    const committed = await post('', commit);
+    expect(committed.statusCode).toBe(200);
+    expect(committed.json().data).toMatchObject({ id: 'target', closed: false, includedAfterReopen: true, scope });
+    expect(committed.json().data).not.toHaveProperty('reviewToken');
+    expect((await post('', commit)).json().error.code).toBe('ACCOUNT_REVIEW_REQUIRED');
+    const stale = await post('/preview', input);
+    active = null;
+    expect((await post('', { ...commit, reviewToken: stale.json().data.reviewToken })).json().error.code).toBe('MOVEMENT_CONTEXT_CHANGED');
+    active = context;
+    expect((await post('', { ...commit, reviewToken: stale.json().data.reviewToken })).json().error.code).toBe('ACCOUNT_REVIEW_REQUIRED');
+    expect(reopenAccount).toHaveBeenCalledExactlyOnceWith('target', 'review');
+  } finally { await app.close(); }
+});

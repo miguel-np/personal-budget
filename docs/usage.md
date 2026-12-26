@@ -53,6 +53,8 @@ Cuando la cuenta aparezca en el listado, puedes ir a **Importar un extracto**. S
 
 Para cambiar el nombre de una cuenta, pulsa **Cambiar nombre**, escribe el nuevo nombre y elige **Revisar cambio**. Comprueba el nombre, estado, tipo y divisa nativa antes de pulsar **Confirmar cambio de nombre**. El nuevo nombre aparecerá también en el historial; la operación no modifica los movimientos, los saldos, la divisa ni las cuentas seleccionadas para el análisis. Una cuenta cerrada seguirá cerrada. Si no se puede comprobar el cambio, utiliza **Comprobar listado** y revisa el nombre registrado: la aplicación no repite automáticamente la operación.
 
+Para recuperar una cuenta cerrada que todavía existe, pulsa **Reabrir cuenta**, revisa el estado, tipo, divisa nativa y efecto sobre el ámbito guardado, y elige **Confirmar reapertura**. La cuenta conserva sus movimientos y no vuelve a conectar el banco. Con todas las cuentas abiertas, se incluye al reabrirla; una selección explícita se conserva tal como estaba, incluida una cuenta que ya figurara en ella. Si el ámbito cambia, vuelve a revisar antes de confirmar. Si el resultado queda incierto, pulsa **Comprobar listado** y comprueba el estado antes de actuar de nuevo; no se repite automáticamente.
+
 Una selección vacía representa cero cuentas. Si una cuenta seleccionada deja de existir o se cierra, la aplicación puede pedirte que revises la selección en lugar de ampliar el ámbito silenciosamente.
 
 ### 3. Movimientos: consulta y registra operaciones
