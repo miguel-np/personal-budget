@@ -37,6 +37,7 @@ const inboxSchema = z.object({
   version: z.literal(1),
   salt: inboxHex,
   entries: z.array(inboxEntrySchema).max(MAX_STATEMENT_INBOX_ENTRIES),
+  manualPending: z.record(inboxHex, z.string().uuid()).refine((pending) => Object.keys(pending).length <= 256).optional(),
 }).strict().refine((state) => new Set(state.entries.map((entry) => entry.id)).size === state.entries.length);
 type StatementInbox = z.infer<typeof inboxSchema>;
 

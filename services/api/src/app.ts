@@ -358,18 +358,16 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
         ...(record.notes === undefined ? {} : { notes: record.notes }),
       }));
       const performImport = () => repository.importTransactions!(parsed.accountId, records, { dryRun });
-      const result = parsed.inboxId
-        ? await inbox.execute(budget, parsed.inboxId, dryRun, parsed.reviewAcknowledged,
+      const hasErrors = (value: Awaited<ReturnType<typeof performImport>>) => value.errors.length > 0;
+      const { result, manualReviewToken } = parsed.inboxId
+        ? { result: await inbox.execute(budget, parsed.inboxId, dryRun, parsed.reviewAcknowledged,
           { accountId: parsed.accountId, sourceFormat: parsed.sourceFormat, sourceCurrencyCode: parsed.sourceCurrencyCode,
             allowUnverifiedCurrency: parsed.allowUnverifiedCurrency, inboxOptions: parsed.inboxOptions, records },
           records,
           (bytes, format, name) => validateInboxStatement(bytes, format, parsed.inboxOptions, parsed.accountId, records,
             categories, parsed.sourceFormat, parsed.sourceCurrencyCode, name),
-          performImport, (value) => value.errors.length > 0)
-        : await (async () => {
-          if (!dryRun) await inbox.assertManualImportSafe(budget, records);
-          return performImport();
-        })();
+          performImport, hasErrors), manualReviewToken: undefined }
+        : await inbox.executeManual(budget, parsed, records, dryRun, performImport, hasErrors);
       if (result.errors.length > 0) {
         return reply.code(409).send({
           error: { code: 'IMPORT_RECONCILIATION_FAILED', message: 'Se produjo un error al validar la importación. Revisa los movimientos del presupuesto antes de reintentar.' },
@@ -383,6 +381,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
           errors: result.errors.length,
           submitted: records.length,
           dryRun,
+          ...(manualReviewToken ? { manualReviewToken } : {}),
         },
       };
       });

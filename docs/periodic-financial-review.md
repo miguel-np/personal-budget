@@ -2,6 +2,8 @@
 
 La revisión periódica reúne en un recorrido explícito el resumen de un periodo, la comparación temporal y los hallazgos que merece la pena comprobar. Está disponible en **Revisión financiera** y se genera bajo demanda; no crea tareas en segundo plano ni envía notificaciones. La fecha de referencia elige el periodo. Una vez generado, la pantalla muestra el contexto y los puntos que necesitan atención antes del resumen financiero.
 
+Desde el balance del Resumen, **Revisar el mes** prepara la revisión de ese mes. Tras generarla, los pasos mensuales permiten abrir los movimientos sin categoría, comprobar qué quedó fuera por falta de conversión y abrir el informe con las fechas revisadas. Si cambias el periodo, genera la revisión de nuevo para habilitar las acciones del nuevo mes.
+
 ## Periodos y fecha de corte
 
 - **Semanal:** semana natural de lunes a domingo para la fecha de referencia.

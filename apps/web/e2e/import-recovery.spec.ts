@@ -394,3 +394,22 @@ for (const [width, theme] of [[320, 'dark'], [768, 'light'], [1280, 'dark']] as 
     expect(state.commitCount).toBe(0);
   });
 }
+
+test('a pending review reported by the server requires consent in a fresh browser session', async ({ page }) => {
+  await loadSingleCsv(page);
+  const previewToken = '00000000-0000-4000-8000-000000000001';
+  await page.route('**/api/v1/import/preview', async route => {
+    const response = await route.fetch();
+    const payload = await response.json();
+    payload.data.manualReviewToken = previewToken;
+    await route.fulfill({ response, json: payload });
+  });
+  await page.getByRole('button', { name: 'Validar y previsualizar' }).click();
+  await expect(page.getByText('Revisión requerida', { exact: true })).toBeVisible();
+  const confirm = page.getByRole('button', { name: 'Confirmar importación (1)' });
+  await expect(confirm).toBeDisabled();
+  await page.getByRole('checkbox', { name: /He revisado los movimientos del presupuesto/ }).check();
+  const request = page.waitForRequest('**/api/v1/import/commit');
+  await confirm.click();
+  expect((await request).postDataJSON()).toMatchObject({ manualStatement: true, reviewAcknowledged: true, manualReviewToken: previewToken });
+});

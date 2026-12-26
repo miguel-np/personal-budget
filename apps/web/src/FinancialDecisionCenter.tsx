@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { formatCivilDate, formatMoney as sharedFormatMoney } from './finance-format.js';
 import { calendarAmount, type CalendarItem as PlanningCalendarItem } from './goals-model.js';
 
-import { reviewDestination, type ReviewHref } from './review-navigation.js';
 
 type FindingType =
   | 'expense-change' | 'income-change' | 'budget-overspend' | 'pending-categorization'
@@ -108,16 +107,14 @@ function DecisionFinding({ finding, currency, onOpenFinding }: {
   );
 }
 
-function AttentionSignals({ currency, review, findings, loading, error, retry, onOpenFinding, onNavigate, onReviewLink }: {
+function AttentionSignals({ currency, findings, loading, error, retry, onOpenFinding, onNavigate }: {
   currency: string;
-  review: ReturnType<typeof reviewDestination>;
   findings: FindingsPayload | null;
   loading: boolean;
   error: string;
   retry: () => void;
   onOpenFinding: OpenFinding;
   onNavigate: (target: '/intelligence') => void;
-  onReviewLink: (event: MouseEvent<HTMLAnchorElement>, target: ReviewHref) => void;
 }) {
   const attentionHeading = useRef<HTMLHeadingElement>(null);
   const pendingFindings = useMemo(() => (findings?.findings ?? [])
@@ -127,10 +124,6 @@ function AttentionSignals({ currency, review, findings, loading, error, retry, o
   return (
     <article className="panel decision-priorities" aria-labelledby="decision-priorities-heading">
       <div className="panel-heading"><div><h3 id="decision-priorities-heading" tabIndex={-1} ref={attentionHeading}>Qué merece tu atención</h3><p className="panel-description">Hasta tres señales pendientes. Abre el detalle para comprobar por qué aparecen.</p></div></div>
-      <div className="decision-review-action">
-        <a className="button secondary" href={review.href} onClick={(event) => onReviewLink(event, review.href)}>{review.text}</a>
-        <span>{review.href === '/review' ? 'Elige una semana o un mes en la revisión.' : 'Prepara una revisión del mes con las mismas cuentas y divisa.'}</span>
-      </div>
       {loading ? <LoadingState message="Cargando asuntos a revisar…" compact /> : null}
       {error ? <FeedbackMessage tone="error" title="Señales no disponibles"
         action={<button className="text-button" type="button" onClick={() => { attentionHeading.current?.focus(); retry(); }}>Volver a cargar señales</button>}>{error} Puedes seguir consultando la planificación.</FeedbackMessage> : null}
@@ -150,16 +143,14 @@ function AttentionSignals({ currency, review, findings, loading, error, retry, o
 }
 
 export function FinancialDecisionCenter({
-  startDate, endDate, asOfDate, currency, onOpenFinding, onOpenMovement, onNavigate, onReviewLink,
+  startDate, endDate, currency, onOpenFinding, onOpenMovement, onNavigate,
 }: {
   readonly startDate: string;
   readonly endDate: string;
   readonly currency: string;
-  readonly asOfDate: string;
   readonly onOpenFinding: OpenFinding;
   readonly onOpenMovement: (item: CalendarItem) => void;
   readonly onNavigate: (target: NavigationTarget | '/intelligence') => void;
-  readonly onReviewLink: (event: MouseEvent<HTMLAnchorElement>, target: ReviewHref) => void;
 }) {
   const [findings, setFindings] = useState<FindingsPayload | null>(null);
   const [planning, setPlanning] = useState<PlanningPayload | null>(null);
@@ -168,7 +159,6 @@ export function FinancialDecisionCenter({
   const [findingsError, setFindingsError] = useState('');
   const [planningError, setPlanningError] = useState('');
   const [findingsRetry, setFindingsRetry] = useState(0);
-  const review = reviewDestination(startDate, endDate, asOfDate);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -244,8 +234,8 @@ export function FinancialDecisionCenter({
         <span className="date-badge">{range(startDate, endDate)}</span>
       </div>
       <div className="decision-center-grid">
-        <AttentionSignals currency={currency} review={review} findings={findings} loading={findingsLoading} error={findingsError}
-          retry={() => setFindingsRetry((value) => value + 1)} onOpenFinding={onOpenFinding} onNavigate={onNavigate} onReviewLink={onReviewLink} />
+        <AttentionSignals currency={currency} findings={findings} loading={findingsLoading} error={findingsError}
+          retry={() => setFindingsRetry((value) => value + 1)} onOpenFinding={onOpenFinding} onNavigate={onNavigate} />
 
         <article className="panel decision-forecast" aria-labelledby="decision-forecast-heading">
           <div className="panel-heading"><div><h3 id="decision-forecast-heading">Próximos cargos e ingresos</h3><p className="panel-description">Compromisos, movimientos futuros y patrones candidatos disponibles hasta el final del próximo mes.</p></div><button type="button" className="text-button" onClick={() => onNavigate('/planning')}>Planificar</button></div>

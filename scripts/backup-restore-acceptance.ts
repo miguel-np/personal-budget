@@ -54,6 +54,7 @@ function inboxFixture(tag: 'A' | 'B', restored = false) {
   return {
     version: 1,
     salt: lower.repeat(64),
+    manualPending: { [lower.repeat(64)]: '00000000-0000-4000-8000-000000000024' },
     entries: [
       {
         ...common, id: '00000000-0000-4000-8000-000000000021',

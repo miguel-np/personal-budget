@@ -4,6 +4,9 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ## [Unreleased]
 
+- El Resumen ofrece la revisión mensual junto al balance. Los pasos de la revisión enlazan con los movimientos sin categoría, la cobertura de divisas y el informe del periodo.
+- Las importaciones manuales con resultado pendiente requieren una nueva revisión aunque se reinicie la API o se abra el extracto desde otro navegador conectado a la misma instalación.
+
 ### Seguridad
 - La imagen endurecida de Actual 26.12.0 publicada el 26 de diciembre incorpora minimatch 11.0.27 y @isaacs/nonrecursive-glob-match 1.1.13 para corregir [GHSA-p9q2-3w37-w9wr](https://github.com/isaacs/minimatch/security/advisories/GHSA-p9q2-3w37-w9wr) y [GHSA-69rp-mmxg-f33g](https://github.com/isaacs/minimatch/security/advisories/GHSA-69rp-mmxg-f33g). Sustituye el digest anterior para nuevas instalaciones y recuperación completa de copias de la misma imagen y plataforma; no se migran datos de instalaciones anteriores, incluso si indican 26.12.0.
 - La instalación, el arranque y la recuperación admiten exclusivamente Actual 26.12.0 endurecido, con una referencia inmutable para AMD64 y ARM64. Los datos y las copias anteriores se conservan; no se arrancan imágenes antiguas como alternativa.

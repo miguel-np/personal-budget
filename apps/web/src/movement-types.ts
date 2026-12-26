@@ -29,6 +29,7 @@ export interface ImportResult {
   errors: number;
   submitted: number;
   dryRun: boolean;
+  manualReviewToken?: string;
 }
 export interface ImportSourceOptions {
   readonly expectedBudgetKey?: string;
@@ -37,6 +38,8 @@ export interface ImportSourceOptions {
   readonly sourceCurrencyCode?: string;
   readonly allowUnverifiedCurrency?: boolean;
   readonly inboxId?: string;
+  readonly manualStatement?: boolean;
+  readonly manualReviewToken?: string;
   readonly reviewAcknowledged?: boolean;
   readonly inboxOptions?: InboxImportOptions;
 }

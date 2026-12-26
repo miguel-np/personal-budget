@@ -175,3 +175,13 @@ El destino predeterminado es `http://127.0.0.1:3000`. La variable opcional `PERS
 La ejecución debe repetirse de forma controlada con SearXNG no disponible y con un host/documento oficial inaccesible; ambos escenarios deben terminar como resultados parciales/no aceptados, sin ampliar la allowlist. No adjuntes datos del presupuesto ni introduzcas consultas personales.
 
 La [variante aislada](web-search.md#aceptación-con-una-api-aislada) añade comprobaciones de las peticiones salientes y de los logs de la API en memoria sin configurar un presupuesto. Para cerrar la aceptación, inspecciona los parámetros reales de las peticiones salientes y los logs locales de API y SearXNG, confirmando que contienen únicamente la consulta pública aprobada y metadatos operativos. Hasta documentar esa comprobación, `privacy.status` y la aceptación global permanecen pendientes. La CI ejecuta exclusivamente las pruebas deterministas de loopback y coherencia entre los hosts de aceptación y la allowlist; no intenta conectarse a servicios reales.
+
+### Evidencia financiera por modelo
+
+Configura uno o varios modelos ya instalados en Ollama y ejecuta la suite con datos sintéticos.
+
+```bash
+PERSONAL_BUDGET_RUN_OLLAMA_ACCEPTANCE=1 PERSONAL_BUDGET_EVALUATION_MODELS='qwen3:8b' npm run test:ollama:acceptance
+```
+
+Separa varios identificadores con comas. La evaluación usa la ruta de análisis del Asistente y comprueba por modelo el periodo, la cuenta, la divisa y la referencia a un gasto conocido. Para un periodo sin movimientos exige que la respuesta se abstenga de dar una cifra. Registra el resultado junto al modelo instalado y su versión.

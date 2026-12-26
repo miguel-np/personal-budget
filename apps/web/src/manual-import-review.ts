@@ -1,5 +1,5 @@
 import { ImportBudgetChangedError, ImportRequestError, MovementContextChangedError, sendImport } from './movement-api.js';
-import type { ImportRecord, ImportSourceOptions } from './movement-types.js';
+import type { ImportRecord, ImportResult, ImportSourceOptions } from './movement-types.js';
 import { stableDigest } from './stable-digest.js';
 
 // A browser-local reminder, never proof of a write or authority to retry.
@@ -55,7 +55,7 @@ export async function commitStatement(
   if (!review || (review.previous !== null && !acknowledged)) throw new Error('Vuelve a previsualizar y revisar el extracto.');
   const finish = beginManualReview(review);
   try {
-    const response = await sendImport(path, accountId, records, options);
+    const response = await sendImport(path, accountId, records, acknowledged ? { ...options, reviewAcknowledged: true } : options);
     finish(true);
     return response;
   } catch (error) {
@@ -63,4 +63,8 @@ export async function commitStatement(
         (error instanceof ImportRequestError && error.outcome === 'rejected')) finish(false);
     throw error;
   }
+}
+
+export function withManualReviewToken(options: ImportSourceOptions, result: ImportResult): ImportSourceOptions {
+  return result.manualReviewToken ? { ...options, manualReviewToken: result.manualReviewToken } : options;
 }

@@ -20,10 +20,15 @@ export const ImportRequestSchema = z.object({
   sourceCurrencyCode: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, 'sourceCurrencyCode must be an ISO-style currency code.').optional(),
   allowUnverifiedCurrency: z.boolean().optional().default(false),
   inboxId: z.string().uuid().optional(),
+  manualStatement: z.boolean().default(false),
+  manualReviewToken: z.string().uuid().optional(),
   reviewAcknowledged: z.boolean().optional().default(false),
   inboxOptions: InboxOptionsSchema.optional(),
   records: z.array(ImportRecordSchema).min(1).max(2_000),
 }).strict().superRefine((request, context) => {
+  if ((request.manualStatement || request.manualReviewToken) && (!request.expectedMovementContext || request.inboxId)) {
+    context.addIssue({ code: 'custom', path: ['manualStatement'], message: 'A manual statement requires an active movement context and no inbox ID.' });
+  }
   if (request.sourceFormat !== 'ofx' && (request.sourceCurrencyCode !== undefined || request.allowUnverifiedCurrency)) {
     context.addIssue({
       code: 'custom',
