@@ -49,6 +49,8 @@ En Personal Budget, pulsa **Actualizar lista** si esperas que aparezca un presup
 
 Si aparece «No se ha podido confirmar el resultado de la creación», no vuelvas a crear el presupuesto, aunque hayas reiniciado la aplicación. **Consultar estado** no repite la operación ni confirma una creación pendiente. Conserva la configuración privada, los datos y las copias; no borres archivos para desbloquear la creación. La creación y activación quedan bloqueadas hasta una recuperación específica. Tampoco se pueden crear copias ni restaurar datos mientras exista una creación pendiente o su estado no se pueda verificar.
 
+Si una copia iniciada desde Configuración no termina o muestra un resultado incierto, pulsa **Comprobar estado**. No vuelvas a confirmar la solicitud ni elimines archivos para desbloquear la operación. El aviso distingue una copia verificada de la disponibilidad de la aplicación; una copia puede estar creada aunque el servicio no haya vuelto. **Comprobar si se puede iniciar una nueva copia** solo comprueba la disponibilidad. Si no lo confirma, conserva la configuración y las copias, junto con su clave y los comprobantes, y consulta la [guía de copias de seguridad](backup-restore.md).
+
 Si no hay una creación pendiente y la conexión falla, comprueba en el archivo privado `.env`:
 
 - `ACTUAL_SERVER_URL=http://127.0.0.1:5006`

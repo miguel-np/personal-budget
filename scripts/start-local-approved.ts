@@ -3,7 +3,11 @@ import { requireFreePort } from './local-port-guard.js';
 import { assertFreshInitializationComplete } from './actual-fresh-initialization.js';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { withActualRuntimeLock } from './actual-runtime-lock.mjs';
+import { withActualRuntimeLockLease, inspectRuntimeOwnerPresence } from './actual-runtime-lock.mjs';
+import { assertOwnerKernelPrerequisite } from './maintenance-owner-kernel-lease.mjs';
+import { launchApprovedOwnedRuntime } from './maintenance-approved-parent.mjs';
+import { inspectRetiredMaintenanceClear } from './maintenance-journal-history.js';
+import { assertBackupWorkspaceClear } from './actual-backup-work.js';
 import { assertApprovedRuntime, assertRuntimeContainer, readApprovedLocalConfig } from './actual-runtime-preflight.js';
 
 function awaitLocalReady(child: ChildProcess): Promise<void> {
@@ -44,7 +48,7 @@ export function observeLocalChildExit(child: ChildProcess): Promise<number> {
   });
 }
 
-async function startLocalApproved(root: string): Promise<number> {
+async function startStandaloneApproved(root: string): Promise<number> {
   await readApprovedLocalConfig(root);
   let child: ChildProcess | undefined;
   let closed: Promise<number> | undefined;
@@ -53,14 +57,21 @@ async function startLocalApproved(root: string): Promise<number> {
   process.once('SIGINT', forward);
   process.once('SIGTERM', forward);
   try {
-    await withActualRuntimeLock(root, async () => {
+    await withActualRuntimeLockLease(root, async lease => {
       const config = await readApprovedLocalConfig(root);
       await assertFreshInitializationComplete(root, config);
       const runtime = await assertApprovedRuntime(root, config.dataDirectory);
       await assertRuntimeContainer(root, runtime, config.dataDirectory, 'running');
+      // Missing optional kernel prerequisite may select standalone before any
+      // owner is created. Never use that fallback across unknown prior state.
+      if(await inspectRuntimeOwnerPresence(root)!=='absent'||(await inspectRetiredMaintenanceClear(root,lease)).kind!=='clear'){
+        throw Error('Hay una operación local pendiente de comprobar. Conserva los archivos existentes.');
+      }
+      await assertBackupWorkspaceClear(root,lease,config.backupDirectory);
       await requireFreePort(3000);
       await requireFreePort(4173);
       if (interrupted) throw new Error('Arranque cancelado.');
+      process.stderr.write('Las copias desde la aplicación no están disponibles en este entorno. Se inicia el modo local habitual.\n');
       child = spawn(process.execPath, [join(root, 'scripts/local-runtime.mjs')], {
         cwd: root, env: { ...config.values, ...process.env, PERSONAL_BUDGET_RUNTIME_MODE: 'approved' }, stdio: ['inherit', 'inherit', 'inherit', 'ipc'], windowsHide: true,
       });
@@ -81,6 +92,47 @@ async function startLocalApproved(root: string): Promise<number> {
     process.off('SIGINT', forward);
     process.off('SIGTERM', forward);
   }
+}
+
+interface OwnedLauncherSession {
+  readonly childExit:Promise<void>;
+  shutdown():Promise<void>;
+}
+
+/** Exact foreground parent owns all signals. Repeated Ctrl+C must not bypass
+ * the one-use graceful shutdown or interrupt a confirmed copy in flight. */
+export async function runOwnedLauncherSession(launch:()=>Promise<OwnedLauncherSession>,ready:()=>void):Promise<number> {
+  let resolveInterruption!:()=>void;
+  const interruption=new Promise<void>(resolve=>{resolveInterruption=resolve;});
+  let interrupted=false;
+  const onSignal=()=>{interrupted=true;resolveInterruption();};
+  process.on('SIGINT',onSignal);process.on('SIGTERM',onSignal);
+  try{
+    const runtime=await launch();
+    try{
+      if(!interrupted)ready();
+      return await Promise.race([
+        interruption.then(()=>0),
+        runtime.childExit.then(()=>1),
+      ]);
+    }finally{await runtime.shutdown();}
+  }finally{
+    process.off('SIGINT',onSignal);process.off('SIGTERM',onSignal);
+  }
+}
+
+/** Only an unavailable prerequisite before startup may select the existing
+ * standalone routine. An owned launch failure is never a fallback signal. */
+export async function selectApprovedLauncher(prerequisite:()=>Promise<void>,owned:()=>Promise<number>,standalone:()=>Promise<number>):Promise<number>{
+  try{await prerequisite();}
+  catch{return standalone();}
+  return owned();
+}
+
+async function startLocalApproved(root:string):Promise<number>{
+  return selectApprovedLauncher(assertOwnerKernelPrerequisite,
+    ()=>runOwnedLauncherSession(launchApprovedOwnedRuntime,()=>process.stdout.write('personal-budget listo en http://127.0.0.1:4173\n')),
+    ()=>startStandaloneApproved(root));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

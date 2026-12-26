@@ -27,7 +27,11 @@ approved_container() {
   node --import tsx --input-type=module -e '
     import { assertPublishedAcceptanceRoot } from "./scripts/hardened-candidate-fixture.ts";
     import { assertApprovedRuntime, assertRuntimeContainer, inspectApprovedContainer, readApprovedLocalConfig, runApprovedDocker } from "./scripts/actual-runtime-preflight.ts";
+    import { inspectRuntimeOwnerPresence } from "./scripts/actual-runtime-lock.mjs";
     await assertPublishedAcceptanceRoot(process.cwd());
+    if (["stop","down"].includes(process.argv[1]) && await inspectRuntimeOwnerPresence(process.cwd()) !== "absent") {
+      throw new Error("Unresolved owned runtime; preserve synthetic fixture.");
+    }
     const config = await readApprovedLocalConfig(process.cwd());
     const runtime = await assertApprovedRuntime(process.cwd(), config.dataDirectory);
     if (process.argv[1] === "stop") {
@@ -68,6 +72,14 @@ approved_container running
 curl --silent --show-error --fail --max-time 3 http://127.0.0.1:5006/ -o /dev/null
 if [[ "$mode" == smoke ]]; then
   npm run build
+  # The hosted Linux fixture must prove the real owner prerequisite, not
+  # silently exercise the unavailable-prerequisite standalone path.
+  node --import tsx --input-type=module -e '
+    import { assertPublishedAcceptanceRoot } from "./scripts/hardened-candidate-fixture.ts";
+    import { assertOwnerKernelPrerequisite } from "./scripts/maintenance-owner-kernel-lease.mjs";
+    await assertPublishedAcceptanceRoot(process.cwd());
+    await assertOwnerKernelPrerequisite();
+  '
   local_log="$RUNNER_TEMP/pb-approved-local-runtime.log"
   node --import tsx scripts/start-local-approved.ts > "$local_log" 2>&1 &
   local_pid=$!
@@ -92,17 +104,33 @@ if [[ "$mode" == smoke ]]; then
     if [[ -e .local/hardened/.runtime-operation.lock || -L .local/hardened/.runtime-operation.lock ]]; then echo 'The runtime operation lock is still present.' >&2; fi
     exit 1
   fi
+  private_port="$(node --import tsx --input-type=module -e '
+    import { assertPublishedAcceptanceRoot } from "./scripts/hardened-candidate-fixture.ts";
+    import { readApprovedOwnerMarkerSnapshot } from "./scripts/maintenance-approved-owner-marker.mjs";
+    import { inspectRuntimeOwnerPresence, withActualRuntimeLock } from "./scripts/actual-runtime-lock.mjs";
+    const root=process.cwd();
+    await assertPublishedAcceptanceRoot(root);
+    const {record}=await readApprovedOwnerMarkerSnapshot(root);
+    if(await inspectRuntimeOwnerPresence(root)!=="unresolved")throw Error("Expected live approved owner marker.");
+    let entered=false,rejected=false;
+    try{await withActualRuntimeLock(root,async()=>{entered=true;});}
+    catch(error){rejected=error instanceof Error&&error.message==="Runtime owner is active or unconfirmed. Preserve the owner marker and existing data.";}
+    if(entered||!rejected)throw Error("Expected ordinary operation exclusion by approved owner.");
+    process.stdout.write(String(record.ports.private));
+  ')"
+  [[ "$private_port" =~ ^[0-9]+$ ]]
+  [[ ! -e .local/hardened/backup-key.bin && ! -L .local/hardened/backup-key.bin ]]
   echo 'PUBLISHED_HARDENED_APPLICATION_READY'
   if output="$(npm run backup:actual 2>&1)"; then
     echo 'Backup unexpectedly ran while the canonical local API was listening.' >&2; exit 1
   fi
-  if ! grep -Fq 'Personal Budget API is still listening.' <<< "$output"; then
-    echo 'Backup was rejected, but not by the expected active API guard.' >&2
-    if grep -Fq 'operation lock already exists' <<< "$output"; then echo 'The backup encountered an existing runtime operation lock.' >&2; fi
-    if grep -Fq 'Actual hardened paths must be private' <<< "$output"; then echo 'The backup encountered an invalid private path.' >&2; fi
-    if grep -Fq 'existing Actual container is not the approved' <<< "$output"; then echo 'The backup encountered a mismatched runtime identity.' >&2; fi
+  if ! grep -Fq 'Runtime owner is active or unconfirmed. Preserve the owner marker and existing data.' <<< "$output"; then
+    echo 'Backup was rejected, but not by the exact approved owner guard.' >&2
     exit 1
   fi
+  [[ ! -e .local/hardened/backup-key.bin && ! -L .local/hardened/backup-key.bin ]]
+  [[ ! -e .local/hardened/.maintenance-journal && ! -L .local/hardened/.maintenance-journal ]]
+  [[ ! -e .local/hardened/.maintenance-history && ! -L .local/hardened/.maintenance-history ]]
   if [[ -n "$(find .local/hardened/backups -mindepth 1 -maxdepth 1 -print -quit)" ]]; then
     echo 'The rejected backup unexpectedly created files.' >&2; exit 1
   fi
@@ -116,6 +144,16 @@ if [[ "$mode" == smoke ]]; then
      curl --silent --max-time 1 http://127.0.0.1:4173/ -o /dev/null; then
     echo 'Canonical application ports remain occupied after shutdown.' >&2; exit 1
   fi
+  node --import tsx --input-type=module -e '
+    import { assertPublishedAcceptanceRoot } from "./scripts/hardened-candidate-fixture.ts";
+    import { inspectRuntimeOwnerPresence, withActualRuntimeLock } from "./scripts/actual-runtime-lock.mjs";
+    import { requireFreePort } from "./scripts/local-port-guard.ts";
+    const root=process.cwd();
+    await assertPublishedAcceptanceRoot(root);
+    if(await inspectRuntimeOwnerPresence(root)!=="absent")throw Error("Owned launcher did not retire its marker.");
+    await requireFreePort(3000);await requireFreePort(4173);await requireFreePort(Number(process.argv[1]));
+    await withActualRuntimeLock(root,async()=>{});
+  ' "$private_port"
   echo 'PUBLISHED_HARDENED_APPLICATION_STOPPED'
   approved_container running
   exit 0
