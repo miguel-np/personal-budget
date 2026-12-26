@@ -61,6 +61,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - El catálogo interno calcula gastos, diferencias y ahorro hipotético sobre resúmenes locales.
 
 ### Cambiado
+- La tendencia mensual conserva el mes a la vista al desplazar la tabla y explica cómo consultar los importes de cada gráfica.
 - Presupuestos: los avisos porcentuales activos del periodo aparecen antes del listado, con el consumo y umbral configurado, y permiten abrir la categoría sin cambiar asignaciones.
 - Presupuestos conserva la asignación cuando la confirmación no es verificable y permite comprobar el importe actual antes de volver a guardar.
 - Ajustes diferencia una respuesta local sin verificar de un presupuesto que todavía necesita seleccionarse.
