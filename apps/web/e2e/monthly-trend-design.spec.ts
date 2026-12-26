@@ -97,6 +97,18 @@ for (const [width, height] of [[320, 640], [768, 900], [1440, 900]] as const) {
         expect.soft(mark.ratio, mark.kind + ' against its own computed track').toBeGreaterThanOrEqual(3);
         expect.soft(mark.animationName, 'reduced-motion chart').toBe('none');
       }
+      // Motion can be changed while reading a chart; the exact text stays available.
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'no-preference' });
+      await expect(positive.locator('.trend-track > span').first()).toHaveCSS('animation-name', 'draw-value');
+      for (const [sample, month] of [[zero, '2026-07'], [negative, '2026-08'], [positive, '2026-09']] as const) {
+        const expected = amounts(month);
+        await expect(sample.locator('td.trend-number')).toHaveText([
+          money(expected.incomeMinor), money(expected.expenseMinor), money(expected.savingsMinor),
+        ]);
+      }
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+      await expect(positive.locator('.trend-track > span').first()).toHaveCSS('animation-name', 'none');
+      expect(await zero.locator('.trend-track > span').evaluateAll(elements => elements.map(element => element.getBoundingClientRect().width))).toEqual([0, 0, 0]);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       expect(blocked).toEqual([]);
     });

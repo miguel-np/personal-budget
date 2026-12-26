@@ -52,14 +52,27 @@ test('recorded savings and estimated savings are distinct, including when filter
   await details.press('Space');
   await expect(goal.getByRole('progressbar')).toHaveCount(0);
   expect(calls).toHaveLength(initialCalls);
-  for (const [width, colorScheme] of [[320, 'dark'], [768, 'light'], [1280, 'dark']] as const) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    await details.press('Space');
-    await expect(goal.getByRole('button', { name: 'Comparar escenario' })).toBeVisible();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    await details.press('Space');
+  for (const width of [320, 768, 1280]) {
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme, reducedMotion: 'no-preference' });
+      await expect(page.locator('html')).toHaveAttribute('data-theme', colorScheme);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await details.press('Space');
+      await expect(goal.locator('.goal-projection-details')).toHaveCSS('animation-name', 'goal-detail-reveal');
+      await expect(goal.getByRole('button', { name: 'Comparar escenario' })).toBeVisible();
+      await expect(goal.getByRole('progressbar').first()).toHaveAttribute('value', '25');
+      await expect(goal.getByRole('progressbar').last()).toHaveAttribute('value', '75');
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await expect(goal.locator('.goal-projection-details')).toHaveCSS('animation-name', 'none');
+      await expect(details).toBeFocused();
+      await expect(goal.getByRole('progressbar', { name: 'Ahorro inicial registrado para Fondo de estudio' })).toHaveAttribute('value', '25');
+      await expect(goal.getByRole('progressbar', { name: 'Progreso estimado para Fondo de estudio' })).toHaveAttribute('value', '75');
+      await expect(metrics.locator('dd')).toHaveText([/25,00\s*€/u, /10,00\s*€/u, /75,00\s*€/u]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      await details.press('Space');
+      await expect(goal.getByRole('progressbar')).toHaveCount(0);
+    }
   }
   expect(calls).toHaveLength(initialCalls);
   await page.getByLabel('Estado del objetivo').selectOption('paused');
