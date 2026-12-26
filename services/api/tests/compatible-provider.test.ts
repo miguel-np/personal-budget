@@ -279,6 +279,30 @@ it('records only validated structured output for one model and expires the obser
   expect(fetcher).toHaveBeenCalledOnce();
 });
 
+it('binds a public hybrid recipe to the compatible endpoint and sends exactly its preview once', async () => {
+  const fetcher = vi.fn<typeof fetch>(async () => response('{"version":1,"operations":["trend"]}'));
+  vi.stubGlobal('fetch', fetcher);
+  const repo = createRepository();
+  const app = await createTestApp(repo, { ...config, compatibleProviders: settings });
+  const post = (overrides = {}) => app.inject({ method: 'POST', url: '/api/v1/assistant/plan',
+    payload: { provider: 'custom-one', model: 'basic', goal: 'trend', confirmed: false, ...overrides } });
+  expect((await post({ history: 'private-marker' })).statusCode).toBe(400);
+  const first = (await post()).json();
+  expect(first.destination).toBe(endpoint);
+  expect((await post({ provider: 'custom-two', confirmed: true, confirmationId: first.confirmationId })).statusCode).toBe(409);
+  expect(fetcher).not.toHaveBeenCalled();
+  const { preview, confirmationId } = (await post()).json();
+  const confirmed = { confirmed: true, confirmationId };
+  expect((await post(confirmed)).json().plan).toEqual({ version: 1, operations: ['trend'] });
+  expect((await post(confirmed)).statusCode).toBe(409);
+  expect(fetcher).toHaveBeenCalledOnce();
+  const [url, options] = fetcher.mock.calls[0]!;
+  expect(url).toBe(endpoint);
+  expect(JSON.parse(String(options?.body))).toEqual(preview);
+  expect(JSON.stringify(preview)).not.toMatch(/private-marker|synthetic-key|2026-/);
+  expect(repo.listTransactions).not.toHaveBeenCalled();
+});
+
 it('probes only one declared capability after consent without executing any proposal', async () => {
   const fetcher = vi.fn<typeof fetch>(async () => response('{"ok":true}'));
   vi.stubGlobal('fetch', fetcher);

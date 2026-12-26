@@ -6,6 +6,8 @@ import type { AssistantRoutesDependencies } from './assistant-routes.js';
 import { AiProviderUnavailableError, type ProviderGenerationRequest } from './ai-provider.js';
 import { AnalysisScopeChangedError, planInstructions, previewAnalysis, runAnalysis } from './analysis-runtime.js';
 import { planSchema } from './analysis-tools.js';
+import { compatibleProviderId } from './compatible-config.js';
+import { compatibleRequestBody } from './compatible-provider.js';
 import { prepareRemoteInput } from './remote-ai.js';
 import { OPENAI_RESPONSES_URL, openAiResponsesBody } from './openai-provider.js';
 import { createHybridPlanConfirmations } from './hybrid-plan-confirmations.js';
@@ -16,7 +18,7 @@ const goals = {
   'reduce-spending-10': 'Simulate reducing spending by ten percent.',
 } as const;
 const publicSelection = z.strictObject({
-  provider: z.literal('openai'), model: z.string().min(1).max(128), goal: z.enum(['spending', 'trend', 'reduce-spending-10']),
+  provider: z.union([z.literal('openai'), compatibleProviderId]), model: z.string().min(1).max(128), goal: z.enum(['spending', 'trend', 'reduce-spending-10']),
 });
 const publicExecution = z.discriminatedUnion('confirmed', [
   publicSelection.extend({ confirmed: z.literal(false) }),
@@ -67,12 +69,16 @@ export function registerHybrid(app: FastifyInstance, deps: AssistantRoutesDepend
     const status = await provider.status(combined);
     if (!status.configured || !status.models.some(m => m.id === message.model &&
       (m.status === 'configured' || m.status === 'available'))) return reply.code(400).send({});
-    const preview = openAiResponsesBody(message, prepareRemoteInput(message, deps.config.aiMaxContextChars));
-    const binding = ['hybrid-plan-preview-v1', selection.provider, selection.goal, message.purpose, OPENAI_RESPONSES_URL, preview];
+    const destination = selection.provider === 'openai' ? OPENAI_RESPONSES_URL
+      : deps.config.compatibleProviders?.find(item => item.id === selection.provider)?.endpoint;
+    if (!destination || status.id !== selection.provider) return reply.code(400).send({});
+    const input = prepareRemoteInput(message, deps.config.aiMaxContextChars);
+    const preview = selection.provider === 'openai' ? openAiResponsesBody(message, input) : compatibleRequestBody(message, input);
+    const binding = ['hybrid-plan-preview-v1', selection.provider, selection.goal, message.purpose, destination, preview];
     if (!selection.confirmed) {
       const confirmationId = confirmations.issue(binding);
       if (!confirmationId) return reply.code(503).send({ error: { code: 'PLAN_PREVIEW_CAPACITY' } });
-      return reply.header('cache-control', 'no-store').send({ preview, confirmationId });
+      return reply.header('cache-control', 'no-store').send({ preview, confirmationId, destination });
     }
     if (!confirmations.consume(selection.confirmationId, binding)) {
       return reply.code(409).send({ error: { code: 'PLAN_PREVIEW_REQUIRED' } });
@@ -83,7 +89,7 @@ export function registerHybrid(app: FastifyInstance, deps: AssistantRoutesDepend
       combined.throwIfAborted();
       const result = await provider.generateText(message, combined);
       combined.throwIfAborted();
-      if (result.model !== message.model || result.provider !== 'openai') throw new AiProviderUnavailableError();
+      if (result.model !== message.model || result.provider !== selection.provider) throw new AiProviderUnavailableError();
       return { plan: validRecipe(result.text, selection.goal) };
     } catch {
       return reply.code(422).send({});

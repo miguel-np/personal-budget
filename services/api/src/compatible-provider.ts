@@ -47,6 +47,13 @@ function modelStatus(model: CompatibleProviderConfig['models'][number], availabl
   };
 }
 
+export function compatibleRequestBody(request: ProviderGenerationRequest, input: string, stream = false) {
+  return {
+    model: request.model, max_tokens: request.maxOutputTokens, stream,
+    messages: [{ role: 'system', content: request.instructions }, { role: 'user', content: input }],
+  };
+}
+
 /** HTTPS Chat Completions. Only the server configuration supplies the address and credentials. */
 export class CompatibleProvider implements AiProviderAdapter {
   public readonly id;
@@ -105,8 +112,7 @@ export class CompatibleProvider implements AiProviderAdapter {
         method: 'POST', redirect: 'error', signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
         headers: { Authorization: 'Bearer ' + this.config.apiKey, 'content-type': 'application/json' },
         body: JSON.stringify({
-          model: model.id, max_tokens: request.maxOutputTokens, stream: capability === 'streaming',
-          messages: [{ role: 'system', content: request.instructions }, { role: 'user', content: input }],
+          ...compatibleRequestBody(request, input, capability === 'streaming'),
           ...extra,
         }),
       });
