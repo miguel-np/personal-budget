@@ -59,6 +59,7 @@ function inboxFixture(tag: 'A' | 'B', restored = false) {
         ...(restored ? {} : { previewHash: 'd'.repeat(64) }),
       },
       { ...common, id: '00000000-0000-4000-8000-000000000022', status: 'imported', needsReview: false },
+      { ...common, id: '00000000-0000-4000-8000-000000000023', name: 'synthetic-compatible.qfx', format: 'ofx', digest: 'e'.repeat(64), status: restored ? 'review' : 'partial', needsReview: true, writeHashes: ['f'.repeat(64)] },
     ],
   };
 }

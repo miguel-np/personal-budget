@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { decodeCsvBytes, MAX_CSV_FILE_BYTES, parseCsv, type DateFormat, type Delimiter } from './csv-import.js';
-import { decodeOfxBytes, MAX_OFX_FILE_BYTES, parseOfx, type OfxParseResult } from './ofx-import.js';
+import { decodeOfxBytes, MAX_OFX_FILE_BYTES, parseOfx, parseQfxBytes, type OfxParseResult } from './ofx-import.js';
 import {
   ImportActionButtons, ImportCategoryGuidance, ImportOutcomeMessages, ImportPanelGuidance, ImportPanelHeading, ImportParsedSource,
-  ImportRecoveryPanel, ImportSourceFields, previewMessage, type FileFormat,
+  ImportRecoveryPanel, ImportSourceFields, importConfirmationLabel, previewMessage, type FileFormat,
 } from './ImportPanelParts.js';
 import { ImportRequestError, sendImport, MovementContextChangedError, requireMovementContext } from './movement-api.js';
 import { deriveView } from './import-panel-view.js';
@@ -31,7 +31,7 @@ interface ImportPanelProps {
 function classifyFile(file: File): FileFormat | null {
   const hasExtension = /\.[^.]+$/i.test(file.name);
   if (/\.csv$/i.test(file.name) || (!hasExtension && (file.type === 'text/csv' || file.type === 'application/vnd.ms-excel'))) return 'csv';
-  if (/\.ofx$/i.test(file.name) || (!hasExtension && (file.type === 'application/x-ofx' || file.type === 'application/ofx'))) return 'ofx';
+  if (/\.(?:ofx|qfx)$/i.test(file.name) || (!hasExtension && (file.type === 'application/x-ofx' || file.type === 'application/ofx'))) return 'ofx';
   return null;
 }
 function readTable(text: string, delimiter: Delimiter, failure: string): { headerRow: string[]; rows: string[][] } {
@@ -126,7 +126,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
   async function loadOfx(file: File, readVersion: number, fromInbox = false) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (readVersion !== fileReadVersion.current) return;
-    const parsed = parseOfx(decodeOfxBytes(bytes));
+    const parsed = /\.qfx$/iu.test(file.name) ? parseQfxBytes(bytes) : parseOfx(decodeOfxBytes(bytes));
     if (readVersion !== fileReadVersion.current) return;
     setFileFormat('ofx');
     setOfxParsed(parsed);
@@ -163,7 +163,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     if (!file) return;
     const format = classifyFile(file);
     if (!format) {
-      setError('Selecciona un archivo .csv o .ofx. No se admiten QFX, QIF ni CAMT.');
+      setError('Selecciona CSV, OFX o QFX compatible. QIF y CAMT no se admiten todavía.');
       input.value = '';
       return;
     }
@@ -194,7 +194,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     setBusy(true);
     try {
       const format = statement.format.toLowerCase();
-      if (format !== 'csv' && format !== 'ofx') throw new Error('El formato de este extracto no es CSV ni OFX.');
+      if (format !== 'csv' && format !== 'ofx') throw new Error('El formato de este extracto no es CSV ni OFX compatible.');
       const file = await getInboxFile(statement, format === 'csv' ? MAX_CSV_FILE_BYTES : MAX_OFX_FILE_BYTES);
       if (readVersion !== fileReadVersion.current) return;
       if (format === 'ofx') await loadOfx(file, readVersion, true);
@@ -258,7 +258,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     if (expectedVersion !== version.current) return null;
     if (fileFormat === 'ofx') {
       if (ofxParsed?.rejected.length && !ofxRejectedAcknowledged) {
-        setMessage('Confirma que deseas continuar solo con los registros OFX válidos y omitir los rechazados.');
+        setMessage('Confirma que deseas continuar solo con los registros válidos del extracto y omitir los rechazados.');
         return null;
       }
       return ofxPreviewRecords(ofxParsed, selectedNativeCurrency, ofxAcknowledged);
@@ -402,7 +402,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
       setResult(response);
       setRecords(null);
       onImported(
-        (fileFormat === 'ofx' ? 'Importación OFX confirmada: ' : 'Importación confirmada: ') +
+        importConfirmationLabel(fileFormat, ofxParsed) +
         response.added + ' añadido(s), ' + response.updated +
         ' actualizado(s) y ' + response.errors +
         ' error(es). Los movimientos se concilian mediante su identificador importado.',

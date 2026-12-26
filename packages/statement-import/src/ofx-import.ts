@@ -1,5 +1,6 @@
 export const MAX_OFX_FILE_BYTES = 350_000;
 export const MAX_OFX_RECORDS = 2_000;
+export const OFX_ENCODING_PROBE_BYTES = 4096;
 const MAX_TEXT_FIELD_LENGTH = 500;
 
 export interface OfxImportRecord {
@@ -12,6 +13,7 @@ export interface OfxImportRecord {
 }
 
 export interface OfxParseResult {
+  readonly compatibleQfx?: true;
   readonly profile: 'OFX SGML 1.02' | 'OFX SGML 1.03' | 'OFX XML 2.x';
   readonly currencyCode: string | null;
   readonly controlCurrencyCode: string | null;
@@ -47,7 +49,7 @@ export function decodeOfxBytes(bytes: Uint8Array): string {
     fail('La codificación UTF-16/UTF-32 no está admitida. Exporta el extracto como UTF-8 o Windows-1252 declarado.');
   }
 
-  const sample = new TextDecoder('windows-1252').decode(bytes.subarray(0, Math.min(bytes.byteLength, 4096)));
+  const sample = new TextDecoder('windows-1252').decode(bytes.subarray(0, Math.min(bytes.byteLength, OFX_ENCODING_PROBE_BYTES)));
   const ofxStart = sample.search(/<OFX\b/i);
   const header = (ofxStart >= 0 ? sample.slice(0, ofxStart) : sample).replace(/^\uFEFF/, '');
   const charset = header.match(/^\s*CHARSET\s*:\s*([^\r\n]+)/im)?.[1]?.trim().toUpperCase();

@@ -10,7 +10,7 @@ test('OFX hides CSV settings and changing file format requires a new preview', a
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await page.goto('/movements');
   await page.getByRole('button', { name: 'Importar un extracto' }).press('Enter');
-  const file = page.getByLabel('Archivo CSV u OFX');
+  const file = page.getByLabel('Archivo CSV, OFX o QFX compatible');
   const account = page.getByLabel('Cuenta destino');
   const delimiter = page.getByLabel('Delimitador');
   const decimal = page.getByLabel('Separador decimal');

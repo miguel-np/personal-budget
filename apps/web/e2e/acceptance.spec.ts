@@ -112,7 +112,7 @@ test('CSV import requires preview and explicit confirmation; errors preserve ent
 test('OFX import parses locally, previews normalized records and commits only after confirmation', async ({ page, request }) => {
   await page.goto('/movements');
   await page.getByRole('button', { name: /^Importar un/ }).click();
-  await page.getByLabel('Archivo CSV u OFX').setInputFiles({
+  await page.getByLabel('Archivo CSV, OFX').setInputFiles({
     name: 'extracto-sintetico.ofx',
     mimeType: 'application/x-ofx',
     buffer: syntheticOfx(),
@@ -155,7 +155,7 @@ test('OFX import parses locally, previews normalized records and commits only af
 test('OFX currency mismatch disables preview and never calls the import API', async ({ page, request }) => {
   await page.goto('/movements');
   await page.getByRole('button', { name: /^Importar un/ }).click();
-  await page.getByLabel('Archivo CSV u OFX').setInputFiles({
+  await page.getByLabel('Archivo CSV, OFX').setInputFiles({
     name: 'extracto-sintetico.ofx',
     mimeType: 'application/x-ofx',
     buffer: syntheticOfx('EUR'),

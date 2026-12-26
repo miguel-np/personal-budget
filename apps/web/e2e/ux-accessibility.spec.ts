@@ -33,7 +33,7 @@ test('financial form groups are named and import mapping stays read-only before 
 
   await page.getByRole('button', { name: 'Importar un extracto' }).click();
   await expect(page.getByRole('group', { name: 'Archivo, cuenta y formato' })).toBeVisible();
-  await page.getByLabel('Archivo CSV u OFX').setInputFiles({
+  await page.getByLabel('Archivo CSV, OFX o QFX compatible').setInputFiles({
     name: 'movimientos-sinteticos.csv',
     mimeType: 'text/csv',
     buffer: Buffer.from('Fecha;Concepto;Importe\n2026-10-12;Compra sintética;-12,34', 'utf8'),

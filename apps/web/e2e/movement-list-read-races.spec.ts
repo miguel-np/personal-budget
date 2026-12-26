@@ -33,7 +33,7 @@ async function beginImport(page: Page) {
   await page.getByRole('button', { name: 'Importar un extracto' }).click();
   const panel = page.locator('.import-panel');
   await expect(panel).toBeVisible();
-  await panel.getByLabel('Archivo CSV u OFX').setInputFiles({
+  await panel.getByLabel('Archivo CSV, OFX o QFX compatible').setInputFiles({
     name: 'extracto-pendiente-sintetico.csv', mimeType: 'text/csv',
     buffer: Buffer.from('date;description;amount\n2026-10-12;Extracto pendiente sintético;12,50\n'),
   });

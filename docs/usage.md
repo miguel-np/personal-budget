@@ -63,7 +63,7 @@ Usa **Buscar** para localizar un movimiento. Abre **Más filtros** para limitar 
 
 **Registrar un gasto de 12,50 €.** En **Resumen → Registrar gasto**, elige una cuenta en euros y una fecha, escribe `-12,50` y un concepto, por ejemplo «Supermercado». Pulsa **Previsualizar** y comprueba la cuenta, la fecha, la divisa y los datos del formulario junto con el resultado. Si algo no cuadra, pulsa **Cancelar**, corrige los datos y vuelve a previsualizar. Nada se registra hasta pulsar **Confirmar y registrar**.
 
-Para guardar movimientos en el presupuesto, confirma la operación. Para importaciones CSV/OFX:
+Para guardar movimientos en el presupuesto, confirma la operación. Para importaciones CSV/OFX y QFX compatible:
 1. Exporta el fichero desde la web de tu banco; no entregues credenciales bancarias a Personal Budget.
 2. Abre la importación desde Movimientos y selecciona el fichero local.
 3. Revisa el resultado de la previsualización, los signos de importes, las fechas, las cuentas y los posibles duplicados.

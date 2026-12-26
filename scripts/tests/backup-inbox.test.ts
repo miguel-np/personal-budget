@@ -33,6 +33,7 @@ const inbox = {
     { ...entry, status: 'new', needsReview: false, previewHash: 'c'.repeat(64) },
     { ...entry, id: '00000000-0000-4000-8000-000000000002', status: 'review', needsReview: false, previewHash: 'd'.repeat(64) },
     { ...entry, id: '00000000-0000-4000-8000-000000000003', status: 'imported', needsReview: false, previewHash: 'e'.repeat(64) },
+    { ...entry, id: '00000000-0000-4000-8000-000000000004', name: 'synthetic.qfx', format: 'ofx', digest: 'a'.repeat(64), status: 'partial', needsReview: true, writeHashes: ['d'.repeat(64)] },
   ],
 };
 const reviewed = {
@@ -42,6 +43,7 @@ const reviewed = {
     { ...entry, status: 'review', needsReview: true },
     { ...entry, id: '00000000-0000-4000-8000-000000000002', status: 'review', needsReview: true },
     inbox.entries[2],
+    { ...inbox.entries[3], status: 'review', needsReview: true },
   ],
 };
 const tempRoots: string[] = [];

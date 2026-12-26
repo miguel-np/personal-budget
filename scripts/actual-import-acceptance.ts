@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
 import { registerAccountReopenRoutes } from '../services/api/src/account-reopen-routes.js';
 import type { AccountRenameReceipt, AccountReopenReceipt, BudgetTransaction } from '@personal-budget/finance-core';
-import { buildCsvRecords, detectColumns, parseCsv } from '@personal-budget/statement-import';
+import { buildCsvRecords, decodeOfxBytes, detectColumns, parseCsv, parseOfx, parseQfxBytes } from '@personal-budget/statement-import';
 import { assertHardenedAcceptanceFixture } from './hardened-candidate-fixture.js';
 import { ActualBudgetAdapter } from '../services/actual-adapter/src/actual-budget-adapter.js';
 import type { ActualApiContract } from '../services/actual-adapter/src/actual-api-contract.js';
@@ -17,6 +17,7 @@ interface ImportRecord {
   readonly imported_payee: string;
   readonly imported_id: string;
   readonly category?: string;
+  readonly notes?: string;
 }
 interface ActualImportResult {
   readonly errors: readonly unknown[];
@@ -395,6 +396,61 @@ async function verifyClosedReopen(adapter: ActualBudgetAdapter, stock: number): 
   return evidence;
 }
 
+interface QfxEvidence {
+  readonly accountId: string;
+  readonly id: string;
+  readonly record: ImportRecord;
+}
+function equivalentQfxRecords(fitid: string, memo: string): { qfx: ImportRecord; ofx: ImportRecord } {
+  const source = Buffer.from([
+    'OFXHEADER:100', 'DATA:OFXSGML', 'VERSION:102', 'SECURITY:NONE', 'CHARSET:UTF-8', '',
+    '<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>EUR',
+    '<BANKACCTFROM><BANKID>synthetic-bank<ACCTID>synthetic-qfx-account</BANKACCTFROM>',
+    '<BANKTRANLIST><DTSTART>20260801<DTEND>20260831',
+    '<STMTTRN><TRNTYPE>DEBIT<DTPOSTED>20260824<TRNAMT>-12.50<FITID>' + fitid,
+    '<NAME>Compra sintetica QFX<MEMO>' + memo,
+    '</STMTTRN></BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>',
+  ].join('\n'), 'utf8');
+  const decoded = decodeOfxBytes(source);
+  const strict = parseQfxBytes(source);
+  const ordinary = parseOfx(decoded);
+  if (strict.currencyCode !== 'EUR' || strict.controlCurrencyCode !== 'EUR' || strict.rejected.length ||
+      strict.records.length !== 1 || JSON.stringify(strict.records) !== JSON.stringify(ordinary.records)) {
+    throw new Error('Synthetic equivalent QFX and OFX records differ.');
+  }
+  const qfx = strict.records[0]!;
+  const ofx = ordinary.records[0]!;
+  if (!qfx.imported_payee || !ofx.imported_payee || qfx.date !== '2026-08-24' || qfx.amount !== -1250) throw new Error('Synthetic QFX normalization differs.');
+  return { qfx: { ...qfx, imported_payee: qfx.imported_payee }, ofx: { ...ofx, imported_payee: ofx.imported_payee } };
+}
+async function verifyQfxImports(adapter: ActualBudgetAdapter): Promise<QfxEvidence> {
+  acceptancePhase = 'compatible QFX account and exact record identity';
+  const account = await adapter.createAccount({ name: 'Cuenta sintetica QFX', offBudget: false,
+    openingBalanceMinor: 0, openingDate: '2026-08-20', currency: 'EUR' });
+  const first = equivalentQfxRecords('synthetic-qfx-first', 'Memo inicial');
+  const id = await verifyDryRunAndCommit(adapter, account.id, first.qfx);
+  await verifySameIdReimport(adapter, account.id, first.ofx, id);
+  const changed = equivalentQfxRecords('synthetic-qfx-first', 'Memo actualizado');
+  acceptancePhase = 'changed compatible QFX reconciliation';
+  const result = await adapter.importTransactions(account.id, [changed.qfx], { dryRun: false });
+  requireNoErrors(result, 'QFX changed memo');
+  if (result.added.length || !result.updated.includes(id)) throw new Error('Changed QFX did not update its original transaction.');
+  await verifySameIdReimport(adapter, account.id, changed.ofx, id);
+  const removed = equivalentQfxRecords('synthetic-qfx-deleted', 'Memo eliminado');
+  await verifyDeletedReimport(adapter, account.id, removed.qfx);
+  return { accountId: account.id, id, record: changed.ofx };
+}
+async function verifyQfxEvidence(adapter: ActualBudgetAdapter, evidence: QfxEvidence): Promise<void> {
+  const rows = await adapter.listTransactions(evidence.accountId, evidence.record.date, evidence.record.date);
+  const record = rows[0];
+  if (rows.length !== 1 || record?.id !== evidence.id || record.imported_id !== evidence.record.imported_id ||
+      record.imported_payee !== evidence.record.imported_payee || record.amount !== -1250 ||
+      record.account !== evidence.accountId || record.date !== evidence.record.date || record.notes !== evidence.record.notes ||
+      (await adapter.listAccounts()).find(item => item.id === evidence.accountId)?.currentBalanceMinor !== -1250) {
+    throw new Error('Compatible QFX readback did not preserve the one expected transaction.');
+  }
+}
+
 async function verifyImports(): Promise<void> {
   acceptancePhase = 'load synthetic acceptance fixture';
   const expected = await getAcceptanceContext();
@@ -409,6 +465,7 @@ async function verifyImports(): Promise<void> {
   }, api as ActualApiContract);
   let renameEvidence: RenameEvidence;
   let reopenEvidence: ReopenEvidence[];
+  let qfxEvidence: QfxEvidence;
   try {
     const firstRecord: ImportRecord = {
       date: '2026-08-21',
@@ -432,6 +489,7 @@ async function verifyImports(): Promise<void> {
     await verifyDeletedReimport(adapter, expected.accountId, deletedRecord);
     renameEvidence = await verifyAccountCreationAndCsv(adapter);
     reopenEvidence = [await verifyClosedReopen(adapter, 0), await verifyClosedReopen(adapter, 12345)];
+    qfxEvidence = await verifyQfxImports(adapter);
     await adapter.close();
     process.stdout.write('ACTUAL_IMPORT_IDEMPOTENCY_OK: adapter dry-run, explicit commit, same-ID no-op, changed-record update, and deleted-transaction exclusion verified with synthetic data.\n');
   } finally {
@@ -451,6 +509,8 @@ async function verifyImports(): Promise<void> {
     await verifyRenameEvidence(reader, renameEvidence);
     for (const evidence of reopenEvidence) await verifyReopenEvidence(reader, evidence);
     process.stdout.write('ACTUAL_ACCOUNT_REOPEN_OK: empty and historical closed accounts retained identity, stock, history and transfer payee after fresh download.\n');
+    await verifyQfxEvidence(reader, qfxEvidence);
+    process.stdout.write('ACTUAL_QFX_COMPATIBILITY_OK: equivalent OFX/QFX identity, dry-run, commit, no-op, update, deleted exclusion and fresh readback verified.\n');
     process.stdout.write('ACTUAL_ACCOUNT_RENAME_OK: same account, opening, split, future movement and current ledger stock verified after a fresh download.\n');
   } finally {
     await reader.close();

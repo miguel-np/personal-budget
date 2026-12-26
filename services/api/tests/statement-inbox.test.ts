@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { access, chmod, copyFile, mkdir, readFile, rename, rm, truncate, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { buildCsvRecords, parseOfx } from '@personal-budget/statement-import';
+import { buildCsvRecords, decodeOfxBytes, parseOfx, parseQfx } from '@personal-budget/statement-import';
 import type { BudgetRepository, ImportRecord, ImportResult } from '@personal-budget/finance-core';
 import { buildApp } from '../src/app.js';
 import { loadConfig } from '../src/config.js';
@@ -177,7 +177,7 @@ describe.skipIf(process.platform !== 'linux')('statement inbox', () => {
   it('validates identity, duplicates and CSV integrity', async () => {
     const bytes = Buffer.from('date;description;amount\n2026-01-02;Shop;-1.00\n2026-01-02;Shop;-1.00\n');
     const validate = (contents: Buffer, records: ImportRecord[]) =>
-      validateInboxStatement(contents, 'csv', { ...csvOptions, duplicatePolicy: 'omit' }, 'account', records, [], undefined, undefined);
+      validateInboxStatement(contents, 'csv', { ...csvOptions, duplicatePolicy: 'omit' }, 'account', records, [], undefined, undefined, 'synthetic.csv');
     await expect(validate(bytes, [record])).resolves.toBeUndefined();
     await expect(validate(bytes, [record, record])).rejects.toThrow();
     await expect(validate(bytes, [{ ...record, amount: -200 }])).rejects.toThrow();
@@ -213,6 +213,51 @@ describe.skipIf(process.platform !== 'linux')('statement inbox', () => {
     expect((await f.commit(body)).statusCode).toBe(200);
   });
 
+  it('validates compatible QFX using the authoritative inbox filename and preserves OFX-family identity across a rename', async () => {
+    const f = await fixture();
+    const text = 'OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\nSECURITY:NONE\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>EUR<BANKACCTFROM><BANKID>synthetic-bank<ACCTID>synthetic-account</BANKACCTFROM><BANKTRANLIST><STMTTRN><DTPOSTED>20260102<TRNAMT>-1.00<FITID>one<NAME>Shop</STMTTRN></BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>';
+    await writeFile(join(f.folder, 'synthetic.QFX'), text);
+    await f.app.inject({ method: 'POST', url: `/api/v1/statement-inbox/folders/${f.folderId}/scan` });
+    const statement = (await f.list()).statements.find((item: { name: string }) => item.name === 'synthetic.QFX');
+    expect(statement).toMatchObject({ format: 'ofx', status: 'new' });
+    const body = { accountId: 'account', inboxId: statement.id, sourceFormat: 'ofx', sourceCurrencyCode: 'EUR', allowUnverifiedCurrency: false,
+      inboxOptions: { format: 'ofx', rejectedAcknowledged: false }, records: parseQfx(text).records };
+    expect(body.records).toEqual(parseOfx(text).records);
+    expect((await f.preview({ ...body, records: [{ ...body.records[0], amount: -200 }] })).statusCode).toBe(422);
+    expect((await f.preview(body)).statusCode).toBe(200);
+    expect((await f.commit(body)).statusCode).toBe(200);
+    await rename(join(f.folder, 'synthetic.QFX'), join(f.folder, 'synthetic.ofx'));
+    await f.app.inject({ method: 'POST', url: `/api/v1/statement-inbox/folders/${f.folderId}/scan` });
+    expect((await f.list()).statements.find((item: { id: string }) => item.id === statement.id)).toMatchObject({ name: 'synthetic.ofx', format: 'ofx', status: 'imported' });
+    expect((await f.commit(body)).statusCode).toBe(409);
+    expect(f.importTransactions).toHaveBeenCalledTimes(2);
+  });
+
+  it('rejects malformed or proprietary QFX even if caller submits matching loose OFX records', async () => {
+    const f = await fixture();
+    const text = 'OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\nSECURITY:NONE\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>EUR<BANKACCTFROM><BANKID>synthetic-bank<ACCTID>synthetic-account</BANKACCTFROM><BANKTRANLIST><STMTTRN><DTPOSTED>20260102<TRNAMT>-1.00<FITID>one<CORRECTFITID>previous<NAME>Shop</STMTTRN></BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>';
+    await writeFile(join(f.folder, 'unsupported.qfx'), text);
+    await f.app.inject({ method: 'POST', url: `/api/v1/statement-inbox/folders/${f.folderId}/scan` });
+    const statement = (await f.list()).statements.find((item: { name: string }) => item.name === 'unsupported.qfx');
+    const body = { accountId: 'account', inboxId: statement.id, sourceFormat: 'ofx', sourceCurrencyCode: 'EUR', allowUnverifiedCurrency: false,
+      inboxOptions: { format: 'ofx', rejectedAcknowledged: false }, records: parseOfx(text).records };
+    expect(body.records).toHaveLength(1);
+    expect((await f.preview(body)).statusCode).toBe(422);
+    expect((await f.commit(body)).statusCode).toBe(422);
+    const lateHeader = 'OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\nSECURITY:NONE\nOLDFILEUID:' + 'A'.repeat(4100) + '\nCHARSET:1252\n\n';
+    const markup = text.slice(text.indexOf('<OFX>')).replace('<CORRECTFITID>previous', '').replace('Shop', 'Tienda é');
+    const bytes = Buffer.from(lateHeader + markup, 'utf8');
+    await writeFile(join(f.folder, 'late-charset.qfx'), bytes);
+    await f.app.inject({ method: 'POST', url: `/api/v1/statement-inbox/folders/${f.folderId}/scan` });
+    const late = (await f.list()).statements.find((item: { name: string }) => item.name === 'late-charset.qfx');
+    const lateRecords = parseOfx(decodeOfxBytes(bytes)).records;
+    expect(lateRecords[0]?.payee_name).toBe('Tienda é');
+    const lateBody = { ...body, inboxId: late.id, records: lateRecords };
+    expect((await f.preview(lateBody)).statusCode).toBe(422);
+    expect((await f.commit(lateBody)).statusCode).toBe(422);
+    expect(f.importTransactions).not.toHaveBeenCalled();
+  });
+
   it('recomputes manual CSV mappings, split amounts and explicit rejected-row decisions', async () => {
     const f = await fixture();
     const text = 'when;who;debit;credit;ref\n02/01/2026;Shop;1,00;;synthetic-ref\ninvalid;Shop;2,00;;invalid-ref\n';
@@ -242,7 +287,7 @@ describe.skipIf(process.platform !== 'linux')('statement inbox', () => {
       if (!item.payee_name) throw new Error('Expected parsed payee');
       return { ...item, payee_name: item.payee_name.trim() };
     });
-    await expect(validateInboxStatement(Buffer.from(text), 'csv', csvOptions, 'account', parsedRecords, [], undefined, undefined)).resolves.toBeUndefined();
+    await expect(validateInboxStatement(Buffer.from(text), 'csv', csvOptions, 'account', parsedRecords, [], undefined, undefined, 'synthetic.csv')).resolves.toBeUndefined();
   });
 
   it('exposes safe actionable scan errors and clears them on a successful scan', async () => {

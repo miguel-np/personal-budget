@@ -12,9 +12,14 @@ import type { ImportRecord, ImportResult, MovementAccount, MovementCategory } fr
 export type FileFormat = 'csv' | 'ofx';
 export type RecoveryState = 'none' | 'partial' | 'unknown' | 'review';
 
+export function importConfirmationLabel(format: FileFormat | null, parsed: OfxParseResult | null): string {
+  if (format !== 'ofx') return 'Importación confirmada: ';
+  return parsed?.compatibleQfx ? 'Importación QFX compatible confirmada: ' : 'Importación OFX confirmada: ';
+}
+
 export function previewMessage(format: FileFormat | null, parsed: OfxParseResult | null, count: number, result: ImportResult): string {
   if (format === 'ofx' && parsed) {
-    return 'Previsualización OFX de ' + parsed.profile + ': ' + count + ' operaciones válidas; ' +
+    return (parsed.compatibleQfx ? 'Previsualización QFX compatible de ' : 'Previsualización OFX de ') + parsed.profile + ': ' + count + ' operaciones válidas; ' +
       parsed.rejected.length + ' rechazadas y ' + parsed.duplicateRecords +
       ' duplicadas internas omitidas. La previsualización indica ' + result.added + ' nuevas y ' + result.updated +
       ' posibles coincidencias/actualizaciones. No se han escrito cambios.';
@@ -53,7 +58,7 @@ export function ImportSourceFields(props: ImportSourceFieldsProps) {
       <fieldset className="form-section import-source-fields">
         <legend>Archivo, cuenta y formato</legend>
         <div className="csv-controls-top">
-          <label className="field-label">Archivo CSV u OFX<input ref={fileInputRef} type="file" accept=".csv,text/csv,.ofx,application/x-ofx,application/ofx" disabled={disabled} onChange={onFileChange} /></label>
+          <label className="field-label">Archivo CSV, OFX o QFX compatible<input ref={fileInputRef} type="file" accept=".csv,text/csv,.ofx,application/x-ofx,application/ofx,.qfx" disabled={disabled} onChange={onFileChange} /></label>
           <label className="field-label">Cuenta destino<select value={accountId} disabled={disabled} onChange={(event) => onAccountChange(event.currentTarget.value)} required><option value="">Selecciona cuenta destino…</option>{openAccounts.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label>
           {fileFormat !== 'ofx' && (<>
             <label className="field-label">Delimitador<select value={delimiter === '\t' ? 'tab' : delimiter} disabled={disabled} onChange={(event) => onDelimiterChange(event.currentTarget.value === 'tab' ? '\t' : event.currentTarget.value as Delimiter)}><option value=";">Punto y coma (;)</option><option value=",">Coma (,)</option><option value="tab">Tabulador</option></select></label>
@@ -63,7 +68,7 @@ export function ImportSourceFields(props: ImportSourceFieldsProps) {
           </>)}
         </div>
       </fieldset>
-      {fileName ? <p className="file-caption">Archivo cargado: <strong>{fileName}</strong>{fileFormat === 'ofx' ? ' · Extracto OFX local' : ' · ' + csvRows.length + ' filas de datos'}</p> : null}
+      {fileName ? <p className="file-caption">Archivo cargado: <strong>{fileName}</strong>{fileFormat === 'ofx' ? (/\.qfx$/iu.test(fileName) ? ' · Extracto QFX compatible' : ' · Extracto OFX local') : ' · ' + csvRows.length + ' filas de datos'}</p> : null}
     </>
   );
 }
@@ -223,14 +228,14 @@ export function ImportOutcomeMessages({ result, message, error }: { result: Impo
 }
 
 export function ImportPanelHeading() {
-  return <div className="panel-heading import-panel-heading"><div><p className="eyebrow">EXTRACTO LOCAL</p><h4>CSV / OFX con previsualización y conciliación</h4></div><span className="muted-label">Máx. 350 KB / 2.000 operaciones</span></div>;
+  return <div className="panel-heading import-panel-heading"><div><p className="eyebrow">EXTRACTO LOCAL</p><h4>Importar CSV, OFX o QFX compatible</h4></div><span className="muted-label">Máx. 350 KB / 2.000 operaciones</span></div>;
 }
 
 export function ImportPanelGuidance() {
   return (
     <>
       <p className="tool-hint">Selección manual: el archivo original se lee y analiza en el navegador y no se envía al servidor. Bandeja: el servidor local lee el archivo autorizado y lo entrega al navegador para analizarlo. En ambos casos, al previsualizar o confirmar se envían los registros normalizados a la API local.</p>
-      <p className="tool-hint">Selecciona la cuenta destino de forma explícita y revisa los registros, advertencias y posibles coincidencias antes de confirmar. OFX admite SGML 1.02/1.03 y XML OFX 2.x; no se admiten QFX, QIF ni CAMT. Consulta la <a href="https://github.com/miguel-np/personal-budget/blob/main/docs/ofx-import.md" target="_blank" rel="noreferrer">guía de importación OFX</a>.</p>
+      <p className="tool-hint">Selecciona la cuenta destino de forma explícita y revisa los registros, advertencias y posibles coincidencias antes de confirmar. OFX admite SGML 1.02/1.03 y XML OFX 2.x. QFX solo se admite si contiene un extracto bancario o de tarjeta compatible, sin extensiones propietarias. Si no es compatible, exporta OFX o CSV desde tu banco. QIF y CAMT no se admiten todavía. Consulta la <a href="https://github.com/miguel-np/personal-budget/blob/main/docs/ofx-import.md" target="_blank" rel="noreferrer">guía de importación OFX</a>.</p>
       <p className="tool-hint">Los IDs CSV generados por versiones anteriores (basados en el número de fila) no se migran automáticamente. Antes de reimportar un extracto que ya se cargó anteriormente, revisa los movimientos ya registrados y compara el periodo para evitar duplicados.</p>
     </>
   );

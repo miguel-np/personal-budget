@@ -165,7 +165,7 @@ test('import links to catalog before choosing a file, never silently drops a sel
   await page.goto('/movements'); await page.getByRole('button', { name: 'Importar un extracto' }).press('Enter');
   const link = page.getByRole('link', { name: 'Gestiona las categorías en Presupuestos' });
   await expect(link).toHaveAttribute('href', '/budgets#category-catalog');
-  await page.getByLabel('Archivo CSV u OFX').setInputFiles({ name: 'ficticio.csv', mimeType: 'text/csv', buffer: Buffer.from('Fecha;Concepto;Importe\n2026-01-01;Ficticio;-10,00') });
+  await page.getByLabel('Archivo CSV, OFX o QFX compatible').setInputFiles({ name: 'ficticio.csv', mimeType: 'text/csv', buffer: Buffer.from('Fecha;Concepto;Importe\n2026-01-01;Ficticio;-10,00') });
   await expect(page.getByText(/Archivo cargado:/)).toBeVisible();
   await expect(link).toHaveCount(0); await expect(page.getByText(/volver a seleccionar el archivo al regresar/)).toBeVisible();
   await page.goto('/movements'); await page.getByRole('button', { name: 'Importar un extracto' }).press('Enter');

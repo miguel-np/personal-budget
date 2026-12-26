@@ -296,7 +296,7 @@ export class StatementInbox {
   }
   async execute<T>(
     budget: string, id: string, dryRun: boolean, reviewAcknowledged: boolean,
-    payload: unknown, records: readonly ImportRecord[], validate: (bytes: Buffer, format: Entry['format']) => Promise<void>,
+    payload: unknown, records: readonly ImportRecord[], validate: (bytes: Buffer, format: Entry['format'], name: string) => Promise<void>,
     run: () => Promise<T>, hasErrors: (result: T) => boolean,
   ): Promise<T> {
       const state = await this.load(budget);
@@ -304,7 +304,7 @@ export class StatementInbox {
       const entry = this.entry(state, id);
       const related = state.entries.filter((item) => item.digest === entry.digest);
       const bytes = await this.readEntry(budget, state, entry);
-      await validate(bytes, entry.format);
+      await validate(bytes, entry.format, entry.name);
       this.authorization(budget, entry.folderId);
       const hash = createHash('sha256').update(JSON.stringify([entry.digest, payload])).digest('hex');
       if (related.some((item) => item.status === 'imported')) throw new InboxError('INBOX_ALREADY_IMPORTED', 'El extracto ya se ha importado.');

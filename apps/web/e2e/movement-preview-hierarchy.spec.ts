@@ -99,7 +99,7 @@ async function statementReview(page: Page, width: number, kind: 'csv' | 'ofx') {
   await openMovements(page);
   await page.getByRole('button', { name: 'Importar un extracto' }).press('Enter');
   const panel = page.locator('.import-panel');
-  await panel.getByLabel('Archivo CSV u OFX').setInputFiles({
+  await panel.getByLabel('Archivo CSV, OFX o QFX compatible').setInputFiles({
     name: 'extracto-sintetico.' + kind, mimeType: kind === 'csv' ? 'text/csv' : 'application/x-ofx',
     buffer: kind === 'csv' ? Buffer.from('date;description;amount\n2026-10-12;Extracto sintético;12,50\n') : syntheticOfx(),
   });

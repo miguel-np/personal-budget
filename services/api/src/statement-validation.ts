@@ -1,4 +1,4 @@
-import { buildCsvRecords, decodeCsvBytes, decodeOfxBytes, parseCsv, parseOfx } from '@personal-budget/statement-import';
+import { buildCsvRecords, decodeCsvBytes, decodeOfxBytes, parseCsv, parseOfx, parseQfxBytes } from '@personal-budget/statement-import';
 import type { BudgetCategory, ImportRecord } from '@personal-budget/finance-core';
 import { z } from 'zod';
 import { InboxError } from './statement-inbox.js';
@@ -25,12 +25,22 @@ function canonical(records: readonly ImportRecord[]): string[] {
     notes: record.notes ?? null, imported_id: record.imported_id?.trim() ?? null,
   })).sort();
 }
+function parseInboxOfx(
+  bytes: Buffer, sourceName: string, rejectedAcknowledged: boolean,
+  sourceFormat: 'ofx' | undefined, sourceCurrencyCode: string | undefined,
+): readonly ImportRecord[] {
+  if (sourceFormat !== 'ofx') invalid();
+  const result = /\.qfx$/iu.test(sourceName) ? parseQfxBytes(bytes) : parseOfx(decodeOfxBytes(bytes));
+  if (result.rejected.length && !rejectedAcknowledged) invalid();
+  if ((result.currencyCode ?? undefined) !== sourceCurrencyCode) invalid();
+  return result.records;
+}
 export async function validateInboxStatement(
   bytes: Buffer, format: 'csv' | 'ofx', options: InboxOptions | undefined, accountId: string,
   records: readonly ImportRecord[], categories: readonly BudgetCategory[],
-  sourceFormat: 'ofx' | undefined, sourceCurrencyCode: string | undefined,
+  sourceFormat: 'ofx' | undefined, sourceCurrencyCode: string | undefined, sourceName: string,
 ): Promise<void> {
-  if (!options || options.format !== format) invalid();
+  if (!options || options.format !== format || (format === 'csv' ? !/\.csv$/iu.test(sourceName) : !/\.(?:ofx|qfx)$/iu.test(sourceName))) invalid();
   try {
     let expected: readonly ImportRecord[];
     if (options.format === 'csv') {
@@ -47,11 +57,7 @@ export async function validateInboxStatement(
       if (result.duplicateGroups.length && !options.duplicatePolicy) invalid();
       expected = result.records;
     } else {
-      if (sourceFormat !== 'ofx') invalid();
-      const result = parseOfx(decodeOfxBytes(bytes));
-      if (result.rejected.length && !options.rejectedAcknowledged) invalid();
-      if ((result.currencyCode ?? undefined) !== sourceCurrencyCode) invalid();
-      expected = result.records;
+      expected = parseInboxOfx(bytes, sourceName, options.rejectedAcknowledged, sourceFormat, sourceCurrencyCode);
     }
     if (!expected.length || JSON.stringify(canonical(records)) !== JSON.stringify(canonical(expected))) invalid();
   } catch (error) {
