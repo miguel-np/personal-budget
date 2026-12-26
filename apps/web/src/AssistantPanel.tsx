@@ -24,15 +24,16 @@ import './assistant-editorial.css';
 interface Summary {
   currency: string; startDate: string; endDate: string; incomeMinor: number; expenseMinor: number;
   savingsMinor: number; savingsRatePercent: number | null; transactionCount: number; excludedTransferCount: number;
-  unconvertedTransactionCount: number; warnings: readonly string[];
+  unconvertedTransactionCount: number; unclassifiedInflowMinor?: number; warnings: readonly string[];
   exchangeRatesUsed?: readonly { fromCurrency: string; toCurrency: string; rate: string; effectiveDate: string; source: string; inverseRate: boolean; transactionCount: number }[];
   expensesByCategory: readonly { categoryName: string; amountMinor: number; transactionCount: number }[];
 }
 interface Comparison { currency?: string; startDate: string; endDate: string; incomeMinor: number; expenseMinor: number; savingsMinor: number; }
-type ComparisonUnavailable = 'no-activity' | 'missing-conversions';
+type ComparisonUnavailable = 'no-activity' | 'missing-conversions' | 'unclassified-inflow';
 const comparisonLimits: Record<ComparisonUnavailable, string> = {
   'no-activity': 'Al menos uno de los periodos no tiene ingresos o gastos registrados. Eso no significa que el gasto fuera cero.',
   'missing-conversions': 'Hay movimientos sin convertir en al menos uno de los periodos. No se comparan importes incompletos.',
+  'unclassified-inflow': 'No se comparan los periodos porque hay entradas positivas sin categoría en al menos uno de ellos.',
 };
 function externalName(provider: ProviderStatus | undefined) {
   return provider?.id === 'openai' ? 'OpenAI' : provider?.label ?? '';
@@ -292,6 +293,8 @@ function consolidatedCount(summary: Summary): number {
 
 function PrimaryAmounts({ summary, currency }: { summary: Summary; currency: string }) {
   const hasMissingConversions = summary.unconvertedTransactionCount > 0;
+  const hasUnclassifiedInflow = (summary.unclassifiedInflowMinor ?? 0) > 0;
+  const partial = hasMissingConversions || hasUnclassifiedInflow;
   const recovery = <a className="button secondary" href="/settings#settings-currency">Revisar divisas y conversiones</a>;
 
   if (summary.transactionCount === 0) {
@@ -305,12 +308,12 @@ function PrimaryAmounts({ summary, currency }: { summary: Summary; currency: str
   }
 
   return <>
-    {hasMissingConversions ? <p className="assistant-privacy-note"><strong>Importes parciales</strong>. Solo incluyen los movimientos que se pudieron convertir a la divisa del análisis.</p> : null}
+    {partial ? <p className="assistant-privacy-note"><strong>Importes parciales</strong>.{hasMissingConversions ? ' Solo incluyen los movimientos que se pudieron convertir a la divisa del análisis.' : ''}{hasUnclassifiedInflow ? ' Las entradas positivas sin categoría no cuentan como ingresos hasta clasificarlas.' : ''}</p> : null}
     <dl className="assistant-stats">
       <div><dt>Ingresos</dt><dd>{money(summary.incomeMinor, currency)}</dd></div>
       <div><dt>Gastos</dt><dd>{money(summary.expenseMinor, currency)}</dd></div>
       <div><dt>Ahorro neto</dt><dd>{money(summary.savingsMinor, currency)}</dd>
-        <dd>{summary.savingsRatePercent === null ? 'Tasa no aplicable' : new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(summary.savingsRatePercent) + ' % de ahorro'}</dd></div>
+        <dd>{partial ? 'Tasa no disponible con datos parciales' : summary.savingsRatePercent === null ? 'Tasa no aplicable' : new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(summary.savingsRatePercent) + ' % de ahorro'}</dd></div>
     </dl>
     {hasMissingConversions ? <p>{recovery}</p> : null}
   </>;
