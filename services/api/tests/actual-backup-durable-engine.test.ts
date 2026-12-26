@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { link, lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import type * as FsPromises from 'node:fs/promises';
@@ -7,7 +7,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as RuntimePreflight from '../../../scripts/actual-runtime-preflight.js';
-import { runActualBackupCommand } from '../../../scripts/actual-backup.js';
+import { runActualBackupCommand, runApprovedSupervisedBackup,publishApprovedSupervisedBackup,restartApprovedSupervisedBackup } from '../../../scripts/actual-backup.js';
+import type * as RuntimeLock from '../../../scripts/actual-runtime-lock.mjs';
+import { withActualRuntimeLockLease } from '../../../scripts/actual-runtime-lock.mjs';
+import { supervisedBackupGuard } from '../../../scripts/actual-supervised-backup.js';
+import { createMaintenanceJournal, inspectMaintenanceJournal } from '../../../scripts/maintenance-journal.js';
 import { decryptBackupFile } from '../../../scripts/backup-encryption.js';
 import { HARDENED_IMAGE, HARDENED_MARKER } from '../../../scripts/actual-runtime-provenance.js';
 
@@ -17,8 +21,12 @@ const preflight = vi.hoisted(() => ({
   inspectApprovedContainer: vi.fn(), runApprovedDocker: vi.fn(),
 }));
 const controls = vi.hoisted(() => ({
-  assertFreshInitializationComplete: vi.fn(), waitForApprovedActual: vi.fn(), apiRunning: false,
+  assertFreshInitializationComplete: vi.fn(), waitForApprovedActual: vi.fn(), apiRunning: false, assertOwner: vi.fn(), assertPaused: vi.fn(),
 }));
+vi.mock('../../../scripts/actual-runtime-lock.mjs', async importOriginal => ({
+  ...await importOriginal<typeof RuntimeLock>(), assertApprovedRuntimeOwnerLease: controls.assertOwner,
+}));
+vi.mock('../../../scripts/maintenance-owned-children.mjs', () => ({ assertOwnedApiPausedForBackup: controls.assertPaused }));
 vi.mock('../../../scripts/actual-runtime-preflight.js', async importOriginal => ({
   ...await importOriginal<typeof RuntimePreflight>(), ...preflight,
 }));
@@ -105,6 +113,8 @@ beforeEach(() => {
   vi.clearAllMocks(); controls.apiRunning = false;
   controls.assertFreshInitializationComplete.mockResolvedValue(undefined);
   controls.waitForApprovedActual.mockResolvedValue(undefined);
+  controls.assertOwner.mockRejectedValue(Error('synthetic owner must be explicitly tested'));
+  controls.assertPaused.mockRejectedValue(Error('synthetic pause must be explicitly tested'));
   vi.mocked(link).mockImplementation(fs.link);
 });
 afterEach(async () => {
@@ -126,6 +136,133 @@ describe.skipIf(process.platform !== 'linux')('canonical standalone backup durab
     expect(f.actions).toEqual(['stop', 'start']);
     expect(controls.waitForApprovedActual).toHaveBeenCalledTimes(1);
     await expect(lstat(f.lock)).rejects.toMatchObject({ code: 'ENOENT' });
+  });
+
+
+  async function supervisedFixture(existingKey=true) {
+    const f=await fixture(existingKey);
+    const ownerBootId=randomUUID(), apiBootId=randomUUID(), operationId=randomUUID();
+    controls.assertOwner.mockResolvedValue({ownerBootId,...identity,ports:{api:3000,frontend:4173,private:52001}});
+    controls.assertPaused.mockResolvedValue(undefined);
+    const info=await lstat(existingKey?f.config.keyFile:f.config.backupDirectory,{bigint:true});
+    const directory={dev:String(info.dev),ino:String(info.ino),uid:String(info.uid),gid:String(info.gid),mode:String(info.mode)};
+    const keyExpectation=existingKey?{kind:'existing' as const,identity:{
+      ...directory,nlink:String(info.nlink),size:String(info.size),mtimeNs:String(info.mtimeNs),ctimeNs:String(info.ctimeNs),
+    }}:{kind:'absent' as const,empty:true as const,backupDirectory:directory};
+    return {f,intent:{operationId,bootId:apiBootId,contextHash:budget,imageId:identity.imageId,platform:identity.platform},
+      request:{ownerBootId,apiBootId,operationId,contextKey:budget,keyExpectation,pausedProof:{}}};
+  }
+
+  it.each([true,false])('canonical supervised backup authenticates v4 and records durable publication before restart, existing key=%s', async existingKey=>{
+    const {f,intent,request}=await supervisedFixture(existingKey);
+    await withActualRuntimeLockLease(f.root,async lease=>{
+      const journal=await createMaintenanceJournal(f.root,lease,intent);
+      const result=await runApprovedSupervisedBackup(f.root,lease,{...request,journal});
+      const originalKey=await readFile(f.config.keyFile);
+      if(existingKey)expect(originalKey).toEqual(key);
+      await inspectArchive(f,result.archive,originalKey);
+      expect(await inspectMaintenanceJournal(f.root,lease)).toMatchObject({kind:'record',record:{operationId:request.operationId,phase:'restarting',archiveStatus:'verified',runtimeStatus:'unknown'}});
+      expect(await readdir(f.config.backupDirectory)).toHaveLength(2);
+      expect(f.actions).toEqual(['stop','start']);
+      await expect(runApprovedSupervisedBackup(f.root,lease,{...request,journal})).rejects.toThrow();
+      expect(f.actions).toEqual(['stop','start']);
+    });
+  });
+  it('exposes a verified publication milestone before the separate one-use restart',async()=>{
+    const {f,intent,request}=await supervisedFixture();
+    await withActualRuntimeLockLease(f.root,async lease=>{
+      const journal=await createMaintenanceJournal(f.root,lease,intent);
+      const publication=await publishApprovedSupervisedBackup(f.root,lease,{...request,journal});
+      expect(f.actions).toEqual(['stop']);
+      expect(await inspectMaintenanceJournal(f.root,lease)).toMatchObject({kind:'record',record:{phase:'published',archiveStatus:'verified',runtimeStatus:'unknown'}});
+      await expect(restartApprovedSupervisedBackup(f.root,lease,{...publication})).rejects.toThrow();
+      const verified=await restartApprovedSupervisedBackup(f.root,lease,publication);
+      await inspectArchive(f,verified.archive,key);
+      expect(f.actions).toEqual(['stop','start']);
+      await expect(restartApprovedSupervisedBackup(f.root,lease,publication)).rejects.toThrow();
+      expect(f.actions).toEqual(['stop','start']);
+    });
+  });
+  it('keeps canonical publication authorization separate from C1 restart authorization',async()=>{
+    const {f,intent,request}=await supervisedFixture();
+    await withActualRuntimeLockLease(f.root,async lease=>{
+      const journal=await createMaintenanceJournal(f.root,lease,intent);
+      const guard=supervisedBackupGuard(f.root,lease,{...request,journal});
+      expect(Object.keys(guard.publication).sort()).toEqual(['assertIntent','assertPaused','keyExpectation','planArchive','recordDurablePair','recordPrepared'].sort());
+      expect(Object.keys(guard.restart)).toEqual(['begin']);
+      expect(guard.publication).not.toHaveProperty('append');
+      expect(guard.publication).not.toHaveProperty('begin');
+      expect(f.actions).toEqual([]);
+    });
+  });
+  it('does not record or retire a published pair when the same-operation pause proof stops being valid',async()=>{
+    const {f,intent,request}=await supervisedFixture();
+    let linked=false;
+    vi.mocked(link).mockImplementation(async(source,target)=>{
+      await fs.link(source,target);
+      if(String(source).endsWith('.tar.gz.enc')){linked=true;controls.assertPaused.mockRejectedValue(Error('synthetic pause invalidated after pair link'));}
+    });
+    await withActualRuntimeLockLease(f.root,async lease=>{
+      const journal=await createMaintenanceJournal(f.root,lease,intent);
+      await expect(publishApprovedSupervisedBackup(f.root,lease,{...request,journal})).rejects.toThrow();
+      expect(linked).toBe(true);
+      expect(await inspectMaintenanceJournal(f.root,lease)).toMatchObject({kind:'record',record:{phase:'prepared',archiveStatus:'unknown'}});
+      expect((await readdir(f.config.backupDirectory)).some(name=>name.startsWith('.backup-stage-'))).toBe(true);
+      expect(f.actions).toEqual(['stop']);
+      await expect(lstat(f.config.keyFile)).resolves.toMatchObject({nlink:1});
+      expect(await readFile(f.config.keyFile)).toEqual(key);
+    });
+  });
+  it('preserves the published stage if the original key drifts during the publication guard',async()=>{
+    const {f,intent,request}=await supervisedFixture();
+    let changed=false;
+    const foreign=Buffer.alloc(32,9);
+    vi.mocked(link).mockImplementation(async(source,target)=>{
+      await fs.link(source,target);
+      if(String(source).endsWith('.tar.gz.enc'))controls.assertPaused.mockImplementation(async()=>{
+        if(!changed){changed=true;await writeFile(f.config.keyFile,foreign,{mode:0o600});}
+      });
+    });
+    await withActualRuntimeLockLease(f.root,async lease=>{
+      const journal=await createMaintenanceJournal(f.root,lease,intent);
+      await expect(publishApprovedSupervisedBackup(f.root,lease,{...request,journal})).rejects.toThrow();
+      expect(changed).toBe(true);
+      expect(await inspectMaintenanceJournal(f.root,lease)).toMatchObject({kind:'record',record:{phase:'prepared',archiveStatus:'unknown'}});
+      expect((await readdir(f.config.backupDirectory)).some(name=>name.startsWith('.backup-stage-'))).toBe(true);
+      expect(await readFile(f.config.keyFile)).toEqual(foreign);
+      expect(f.actions).toEqual(['stop']);
+    });
+  });
+  it.each(['missing-key','changed-key','first-key-appeared','wrong-context','invalid-owner','unconfirmed-pause'] as const)('rejects supervised %s without runtime or key mutation',async issue=>{
+    const {f,intent,request}=await supervisedFixture(issue!=='first-key-appeared');
+    if(issue==='missing-key')await rm(f.config.keyFile);
+    if(issue==='changed-key'||issue==='first-key-appeared')await writeFile(f.config.keyFile,Buffer.alloc(32,7),{mode:0o600});
+    if(issue==='invalid-owner')controls.assertOwner.mockRejectedValue(Error('synthetic unconfirmed owner'));
+    if(issue==='unconfirmed-pause')controls.assertPaused.mockRejectedValue(Error('synthetic still-open API'));
+    await withActualRuntimeLockLease(f.root,async lease=>{
+      const journal=await createMaintenanceJournal(f.root,lease,intent);
+      await expect(runApprovedSupervisedBackup(f.root,lease,{...request,...(issue==='wrong-context'?{contextKey:'c'.repeat(64)}:{}),journal})).rejects.toThrow();
+      expect(f.actions).toEqual([]);
+      expect(await readdir(f.config.backupDirectory)).toEqual([]);
+      if(issue==='missing-key')await expect(lstat(f.config.keyFile)).rejects.toMatchObject({code:'ENOENT'});
+      if(issue==='changed-key'||issue==='first-key-appeared')expect(await readFile(f.config.keyFile)).toEqual(Buffer.alloc(32,7));
+    });
+  });
+  it('keeps the encrypted stage and prepared journal on ambiguous publication without restarting or replaying',async()=>{
+    const {f,intent,request}=await supervisedFixture();
+    vi.mocked(link).mockImplementation(async(source,target)=>{
+      await fs.link(source,target);
+      if(String(source).endsWith('.tar.gz.enc'))throw Error('synthetic uncertain publication');
+    });
+    await withActualRuntimeLockLease(f.root,async lease=>{
+      const journal=await createMaintenanceJournal(f.root,lease,intent);
+      await expect(runApprovedSupervisedBackup(f.root,lease,{...request,journal})).rejects.toThrow();
+      expect(await inspectMaintenanceJournal(f.root,lease)).toMatchObject({kind:'record',record:{phase:'prepared',archiveStatus:'unknown'}});
+      expect((await readdir(f.config.backupDirectory)).some(name=>name.startsWith('.backup-stage-'))).toBe(true);
+      expect(f.actions).toEqual(['stop']);
+      await expect(runApprovedSupervisedBackup(f.root,lease,{...request,journal})).rejects.toThrow();
+      expect(f.actions).toEqual(['stop']);
+    });
   });
 
   it('allows a deliberate second standalone backup after verified prior publication without overwriting the first pair or key', async () => {
@@ -164,12 +301,13 @@ describe.skipIf(process.platform !== 'linux')('canonical standalone backup durab
     expect(await readFile(f.config.keyFile)).toEqual(key);
   });
 
-  it.each(['active-api', 'journal', 'history', 'unresolved-stage', 'stale-lock', 'first-budget'] as const)('rejects %s before any Docker state change or key creation', async kind => {
+  it.each(['active-api', 'journal', 'history', 'unresolved-stage', 'retained-review', 'stale-lock', 'first-budget'] as const)('rejects %s before any Docker state change or key creation', async kind => {
     const f = await fixture(false);
     if (kind === 'active-api') controls.apiRunning = true;
     if (kind === 'journal') await mkdir(join(f.hardened, '.maintenance-journal'), { mode: 0o700 });
     if (kind === 'history') await mkdir(join(f.hardened, '.maintenance-history'), { mode: 0o700 });
     if (kind === 'unresolved-stage') await mkdir(join(f.config.backupDirectory, '.backup-stage-abcdef'), { mode: 0o700 });
+    if (kind === 'retained-review') await mkdir(join(f.hardened,'.full-restore-review-abcdef'),{mode:0o700});
     if (kind === 'stale-lock') await writeFile(f.lock, 'synthetic stale marker', { mode: 0o600 });
     if (kind === 'first-budget') controls.assertFreshInitializationComplete.mockRejectedValueOnce(Error('synthetic bootstrap pending'));
     await expect(runActualBackupCommand(f.root, ['backup'])).rejects.toThrow();

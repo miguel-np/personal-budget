@@ -2,14 +2,15 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes, randomUUID, createHash } from 'node:crypto';
 import { once } from 'node:events';
 import { createConnection, createServer } from 'node:net';
-import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, rm, symlink, writeFile, lstat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { prepareOwnedApiChild, prepareOwnedFrontendChild, proveOwnedChildrenClosed, assertOwnedChildrenClosed, type OwnedApiController } from '../../../scripts/maintenance-owned-children.mjs';
+import { prepareOwnedApiChild, prepareOwnedFrontendChild, proveOwnedChildrenClosed, assertOwnedChildrenClosed, proveOwnedApiPausedForBackup, assertOwnedApiPausedForBackup, proveOwnedApiReadyForRotation, assertOwnedApiReadyForRotation, type OwnedApiController } from '../../../scripts/maintenance-owned-children.mjs';
 import { assertApprovedOwnerMarker, readApprovedOwnerMarkerSnapshot } from '../../../scripts/maintenance-approved-owner-marker.mjs';
 import { assertApprovedOwnedApiMarker } from '../../../scripts/maintenance-approved-api-child.mjs';
+import { parseBackupCreationAuthority,parseBackupCreationReservation,type BackupCreationReservation } from '../src/backup-creation.js';
 import { bindOwnedTransport, connectVerifiedOwner } from '../../../scripts/maintenance-owner-transport.mjs';
 
 const token = 'a'.repeat(64), origin = 'http://127.0.0.1:4173';
@@ -48,6 +49,10 @@ function childSource(root: string, delayedStart = false, allowedOrigin = origin,
     import {buildApp} from ${JSON.stringify(uri('services/api/src/app.ts'))};
     import {BudgetContextManager} from ${JSON.stringify(uri('services/api/src/budget-context.ts'))};
     import {StatementDirectory} from ${JSON.stringify(uri('services/api/src/statement-files.ts'))};
+    import {createOwnedBackupChildIpc} from ${JSON.stringify(uri('scripts/maintenance-backup-ipc.mjs'))};
+    import {parseBackupCreationAuthority,parseBackupCreationReservation} from ${JSON.stringify(uri('services/api/src/backup-creation.ts'))};
+    import {readBackupCreationFilesystem} from ${JSON.stringify(uri('services/api/src/backup-creation-filesystem.ts'))};
+    import {readBackupInventory} from ${JSON.stringify(uri('services/api/src/backup-inventory.ts'))};
     import {serveOwnedApiChild} from ${JSON.stringify(uri('scripts/maintenance-owned-api-lifecycle.mjs'))};
     const root=${JSON.stringify(root)};
     const {join}=await import('node:path');
@@ -70,7 +75,9 @@ function childSource(root: string, delayedStart = false, allowedOrigin = origin,
         async listAccounts(){if(hold){if(process.connected)process.send({kind:'fixture-held'});await hold.promise;hold=null;}return [{id:'synthetic-account',name:'Synthetic',currencyCode:'EUR',closed:false,offBudget:false,currentBalanceMinor:42}];}
       };
     }
-    serveOwnedApiChild(async trustedRuntime=>{
+    serveOwnedApiChild(async (trustedRuntime,ownership)=>{
+      const backupIpc=createOwnedBackupChildIpc({ownerBootId:ownership.ownerBootId,apiBootId:ownership.bootId,
+        parseAuthority:parseBackupCreationAuthority,parseReservation:parseBackupCreationReservation,readFilesystem:()=>readBackupCreationFilesystem(root)});
       const context=new BudgetContextManager({serverURL:'http://127.0.0.1:9',cacheDirectory:join(root,'cache'),stateDirectory:join(root,'state'),legacyStateDirectory:join(root,'cache'),createAdapter});
       await context.initialize();
       if(${preselected}){await context.refreshBudgets();await context.switchBudget(context.listBudgets()[0].key);}
@@ -81,9 +88,9 @@ function childSource(root: string, delayedStart = false, allowedOrigin = origin,
         ollamaTimeoutMs:1000,aiMaxContextChars:4096,openAiMaxRequestsPerMinute:10,webSearchEnabled:false,webSearchBaseURL:'http://127.0.0.1:9',
         webSearchTimeoutMs:1000,webSearchMaxResults:3,webSearchMaxQueryChars:300,webSearchMaxResponseBytes:131072};
       const config=Object.create(paths,{actualDataDir:{enumerable:true,get:()=>context.getStateDirectory()}});
-      const app=await buildApp({repository:context.repository,config,budgetContext:context,trustedRuntime,activeBudgetMetadata:async()=>{await context.refreshBudgets();return context.getSetupInfo();}});
+      const app=await buildApp({repository:context.repository,config,budgetContext:context,trustedRuntime:{...trustedRuntime,backupCreation:backupIpc.runtime},backupInventory:()=>readBackupInventory(root),activeBudgetMetadata:async()=>{await context.refreshBudgets();return context.getSetupInfo();}});
       let closing;
-      return {app,config,budgetContext:context,close(){closing??=app.close().then(()=>context.close());return closing;}};
+      return {app,config,budgetContext:context,close(){backupIpc.close();closing??=app.close().then(()=>context.close());return closing;}};
     },${listenPort});
   `;
 }
@@ -320,6 +327,7 @@ describe.skipIf(process.platform!=='linux')('real parent orchestration of owned 
     const frontendPort=await reserveFixturePort(), apiPort=await reserveFixturePort();
     const browserOrigin='http://127.0.0.1:'+frontendPort, ownerBootId=randomUUID();
     await mkdir(join(root,'cache'),{mode:0o700});await mkdir(join(root,'state'),{mode:0o700});await mkdir(join(root,'inbox'),{mode:0o700});
+    for(const dir of ['backups','actual-server-data','app-state','actual-api'])await mkdir(join(root,'.local','hardened',dir),{recursive:true,mode:0o700});
     const webRoot=join(root,'web');await mkdir(join(webRoot,'dist'),{recursive:true,mode:0o700});
     await writeFile(join(webRoot,'dist','index.html'),'<!doctype html><title>Synthetic owned Vite</title>');
     const childRefs:ChildProcess[]=[];
@@ -336,7 +344,7 @@ describe.skipIf(process.platform!=='linux')('real parent orchestration of owned 
     `;
     const fetchBrowser=async(path:string,authorized=true)=>{
       const response=await fetch(browserOrigin+path,{headers:{...(authorized?{authorization:basic}:{}),origin:browserOrigin}});
-      return {status:response.status,body:await response.json() as {data:unknown;error?:{code:string}}};
+      return {status:response.status,body:await response.json() as {data:unknown;movementContext?:string;error?:{code:string}}};
     };
     try{
       const api=await prepareOwnedApiChild(spawnApi(),ownerBootId,apiPort);controllers.push(api);
@@ -356,20 +364,62 @@ describe.skipIf(process.platform!=='linux')('real parent orchestration of owned 
       expect((await fetchBrowser('/api/v1/accounts',false)).status).toBe(401);
       const statusPath='/api/v1/backups/maintenance-status';
       await expect.poll(async()=> (await fetchBrowser(statusPath)).body).toEqual({data:null});
-      const operationId=randomUUID();
+      const expectedMovementContext=(await fetchBrowser('/api/v1/budgets')).body.movementContext;
+      expect(expectedMovementContext).toMatch(/^[a-f0-9]{64}$/);
+      const reservations:BackupCreationReservation[]=[];
+      const backup=api.attachBackupCreation({parseAuthority:parseBackupCreationAuthority,parseReservation:parseBackupCreationReservation,
+        readAuthority:async()=>({available:true,reason:'ready',runtimeFingerprint:'c'.repeat(64),maintenanceFingerprint:'d'.repeat(64)}),
+        afterReservation:value=>reservations.push(value)});
+      await backup.enable();
+      const backupRequest=async(path:string,payload:unknown)=>fetch(browserOrigin+path,{method:'POST',
+        headers:{authorization:basic,origin:browserOrigin,'content-type':'application/json'},body:JSON.stringify(payload)});
+      const preview=await backupRequest('/api/v1/backups/create/preview',{expectedMovementContext});
+      expect(preview.status).toBe(200);
+      const review=(await preview.json() as {data:{operationId:string;reviewToken:string;key:string}}).data;
+      expect(review.key).toBe('will_create');expect(reservations).toHaveLength(0);
+      const committed=await backupRequest('/api/v1/backups/create/commit',{expectedMovementContext,reviewToken:review.reviewToken,confirmed:true});
+      expect(committed.status).toBe(202);
+      await expect.poll(()=>reservations.length).toBe(1);
+      expect(reservations[0]).toMatchObject({operationId:review.operationId,apiBootId:api.capability.bootId,ownerBootId,contextKey:budgetBKey,expectedMovementContext,key:'will_create'});
+      await expect(lstat(join(root,'.local','hardened','backup-key.bin'))).rejects.toMatchObject({code:'ENOENT'});
+      const operationId=review.operationId;
       await frontend.pause(operationId);
       await frontend.status({operationId,phase:'draining',archive:'not-started',runtime:'unknown'});
-      const drained=await api.drain(operationId);expect(drained).toEqual({contextKey:budgetBKey,creationPending:false});
+      const drained=await api.drain(operationId);expect(drained).toEqual({contextKey:budgetBKey,creationPending:false,movementContext:expectedMovementContext});
       await api.close();
+      const backupPorts={api:apiPort,frontend:frontendPort,private:api.capability.port};
+      const pausedProof=await proveOwnedApiPausedForBackup(api,frontend,ownerBootId,operationId,backupPorts);
+      await assertOwnedApiPausedForBackup(pausedProof,ownerBootId,operationId,backupPorts,api.capability.bootId);
+      await expect(assertOwnedApiPausedForBackup({...pausedProof},ownerBootId,operationId,backupPorts,api.capability.bootId)).rejects.toThrow();
+      await expect(assertOwnedApiPausedForBackup(pausedProof,ownerBootId,randomUUID(),backupPorts,api.capability.bootId)).rejects.toThrow();
+      await expect(assertOwnedApiPausedForBackup(pausedProof,ownerBootId,operationId,backupPorts,randomUUID())).rejects.toThrow();
+      const foreignDuringBackup=createServer(socket=>socket.destroy());
+      foreignDuringBackup.listen({host:'127.0.0.1',port:backupPorts.private,exclusive:true});await once(foreignDuringBackup,'listening');
+      try{await expect(assertOwnedApiPausedForBackup(pausedProof,ownerBootId,operationId,backupPorts,api.capability.bootId)).rejects.toThrow();}
+      finally{await new Promise<void>(resolve=>foreignDuringBackup.close(()=>resolve()));}
       expect((await fetchBrowser('/api/v1/accounts')).status).toBe(503);
       expect((await fetchBrowser(statusPath)).body).toEqual({data:{operationId,phase:'draining',archive:'not-started',runtime:'unknown'}});
       const fresh=await prepareOwnedApiChild(spawnApi(),ownerBootId,apiPort,api.capability.port);controllers.push(fresh);
       expect(fresh.capability.port).toBe(api.capability.port);
       expect(fresh.capability.bootId).not.toBe(api.capability.bootId);
       expect(fresh.capability.key).not.toBe(api.capability.key);
-      expect(await fresh.start({kind:'require-exact',key:budgetBKey})).toBe(budgetBKey);
+      expect(await fresh.start({kind:'require-exact-fenced',key:budgetBKey,operationId})).toBe(budgetBKey);
+      expect((await direct(apiPort,'/health')).status).toBe(503);
+      const directMutation=await fetch('http://127.0.0.1:'+apiPort+'/api/v1/budgets/active',{method:'POST',headers:{authorization:basic,'content-type':'application/json'},body:JSON.stringify({key:budgetAKey})});
+      expect(directMutation.status).toBe(503);
+      const readyProof=await proveOwnedApiReadyForRotation(fresh,frontend,ownerBootId,operationId,backupPorts,budgetBKey);
+      await assertOwnedApiReadyForRotation(readyProof,ownerBootId,operationId,backupPorts,budgetBKey,fresh.capability.bootId);
+      await expect(assertOwnedApiReadyForRotation(readyProof,ownerBootId,operationId,backupPorts,budgetAKey,fresh.capability.bootId)).rejects.toThrow();
+      await expect(assertOwnedApiReadyForRotation({...readyProof},ownerBootId,operationId,backupPorts,budgetBKey,fresh.capability.bootId)).rejects.toThrow();
+      await expect(fresh.admit(randomUUID(),budgetBKey)).rejects.toThrow();
+      expect((await direct(apiPort,'/health')).status).toBe(503);
+      expect((await fetchBrowser('/api/v1/accounts')).status).toBe(503);
       await expect(connectVerifiedOwner({port:fresh.capability.port,key:Buffer.from(api.capability.key,'hex')},()=>true)).rejects.toThrow();
+      await fresh.admit(operationId,budgetBKey);
+      await expect(assertOwnedApiReadyForRotation(readyProof,ownerBootId,operationId,backupPorts,budgetBKey,fresh.capability.bootId)).rejects.toThrow();
+      expect((await direct(apiPort,'/health')).status).toBe(200);
       await frontend.resume(fresh.capability);
+      await expect(assertOwnedApiPausedForBackup(pausedProof,ownerBootId,operationId,backupPorts,api.capability.bootId)).rejects.toThrow();
       expect(await fetchBrowser('/api/v1/accounts')).toEqual(before);
       const finalId=randomUUID();
       await frontend.status(null);
