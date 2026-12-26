@@ -7,6 +7,7 @@ import { buildApp } from '../services/api/src/app.js';
 import { loadConfig } from '../services/api/src/config.js';
 import { assertHardenedAcceptanceFixture } from './hardened-candidate-fixture.js';
 import { firstBudgetAcceptanceDiagnostics, syntheticFirstBudgetIntentEvidence } from './first-budget-acceptance-diagnostics.js';
+import { withNativeRunImportPersistence } from './first-budget-acceptance-sdk.js';
 
 type SDK = typeof ActualApiNamespace;
 
@@ -52,7 +53,7 @@ export async function verifyFirstBudgetAcceptance(root: string): Promise<void> {
     serverURL, password, cacheDirectory, stateDirectory, legacyStateDirectory,
     createAdapter: (budgetId, dataDir = cacheDirectory) => new ActualBudgetAdapter({
       serverURL, password, dataDir, ...(budgetId ? { budgetId } : {}),
-    }, diagnostics.observe(createActualApiContract(sdk))),
+    }, diagnostics.observe(withNativeRunImportPersistence(createActualApiContract(sdk)))),
   });
   await context.initialize();
   const config = loadConfig({
