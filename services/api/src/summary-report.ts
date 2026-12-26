@@ -3,6 +3,13 @@ import type { BudgetAccount, BudgetCategory, BudgetTransaction } from '@personal
 import type { resolveAccountScope } from './account-scope.js';
 import type { CurrencyPreferences } from './currency-preferences.js';
 
+// Only a bounded offset is accepted. Existing clients without an offset keep UTC.
+export function summaryCivilDate(now: Date, offsetHeader: unknown): string {
+  const offset = typeof offsetHeader === 'string' && /^-?\d{1,3}$/u.test(offsetHeader) ? Number(offsetHeader) : 0;
+  const minutes = offset >= -720 && offset <= 840 ? offset : 0;
+  return new Date(now.getTime() + minutes * 60_000).toISOString().slice(0, 10);
+}
+
 interface ScopedSummaryReportInput {
   readonly period: { readonly startDate: string; readonly endDate: string };
   readonly accounts: readonly BudgetAccount[];

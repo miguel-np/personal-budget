@@ -15,7 +15,10 @@ test('finds local patterns and preserves the period and scope when opening small
     const source = route.request();
     expect(source.method()).toBe('GET');
     smallExpenseCalls.push(new URL(source.url()).search);
-    return route.fulfill({ json: { data: { groups: [], limitations: [], truncatedGroupCount: 0 } } });
+    return route.fulfill({ json: {
+      accountScope: { accountIds: ['synthetic-account-1'] },
+      data: { period: { startDate: '2026-10-01', endDate: '2027-03-12' }, thresholdMajor: 5, groups: [], limitations: [], truncatedGroupCount: 0 },
+    } });
   });
   await page.setViewportSize({ width: 320, height: 640 });
   let calls = 0;

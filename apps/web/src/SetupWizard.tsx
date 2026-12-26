@@ -1,3 +1,4 @@
+import { summaryHeaders } from './app-api.js';
 import { useEffect, useRef, useState } from 'react';
 import { BrandMark } from './BrandMark.js';
 import type {
@@ -53,7 +54,7 @@ function useSetupCoverage(months: HistoryMonths, scope: SetupScope, enabled: boo
     setLoading(true);
     setError('');
     void fetch('/api/v1/reports/summary?' + query, {
-      headers: { Accept: 'application/json' },
+      headers: summaryHeaders(),
       signal: controller.signal,
     }).then(async (response) => {
       const result = await response.json() as { data?: { coverage?: SetupCoverage }; error?: { message?: string } };

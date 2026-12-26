@@ -180,6 +180,8 @@ shopt -s nullglob
 archives=(.local/hardened/backups/personal-budget-*.tar.gz.enc)
 [[ "${#archives[@]}" == 1 && -s "${archives[0]}.sha256" ]]
 archive_hash="$(sha256sum "${archives[0]}" "${archives[0]}.sha256" .env)"
+npm run verify:backup -- "${archives[0]}"
+[[ "$(sha256sum "${archives[0]}" "${archives[0]}.sha256" .env)" == "$archive_hash" ]]
 rejection_scratch="$(mktemp -d "$RUNNER_TEMP/pb-approved-rejection.XXXXXX")"
 cat > "$rejection_scratch/docker" <<'EOF'
 #!/usr/bin/env bash

@@ -1,3 +1,4 @@
+import { expenseScopeKey } from './small-expense-display.js';
 import { useEffect, useMemo, useState } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { comparePeriodValues, getBudgetAlerts, type BudgetAlert, type BudgetSignalCategory } from './financial-signals.js';
@@ -146,7 +147,7 @@ export function DashboardSignals({
   const [budgetError, setBudgetError] = useState('');
   const budgetMonth = useMemo(localMonth, [reloadKey]);
   const activeIds = useMemo(() => new Set(activeAccountIds), [activeAccountIds]);
-  const activeAccountScopeKey = [...activeAccountIds].sort().join('|');
+  const activeAccountScopeKey = expenseScopeKey(activeAccountIds);
   const scopedOpenAccounts = accounts.filter((account) => !account.closed && activeIds.has(account.id));
   const knownBalances = scopedOpenAccounts.filter((account) => account.currentBalanceMinor !== null);
   const offBudgetAccounts = scopedOpenAccounts.filter((account) => account.offBudget);
@@ -195,7 +196,8 @@ export function DashboardSignals({
 
       <DashboardPeriodComparison summary={summary} comparison={comparison} currency={currency} />
 
-      <SmallExpensesPanel startDate={summary.startDate} endDate={summary.endDate} accountScopeKey={activeAccountScopeKey} accountScopeLabel={accountScopeLabel} reloadKey={reloadKey} onOpenGroup={(group) => onNavigate(group)} />
+      <SmallExpensesPanel key={JSON.stringify([activeAccountScopeKey, summary.startDate, summary.endDate, reloadKey])}
+        startDate={summary.startDate} endDate={summary.endDate} accountScopeKey={activeAccountScopeKey} accountScopeLabel={accountScopeLabel} reloadKey={reloadKey} onOpenGroup={(group) => onNavigate(group)} />
 
       <div className="two-column">
         <article className="panel" aria-labelledby="account-signal-heading">

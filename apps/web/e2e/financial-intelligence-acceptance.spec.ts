@@ -112,7 +112,7 @@ test('dashboard labels annualized small-expense cost as estimated only when cade
   await page.route('**/api/v1/insights/small-expenses**', (route) => route.fulfill({
     status: 200,
     contentType: 'application/json',
-    body: JSON.stringify({ data: {
+    body: JSON.stringify({ accountScope: { accountIds: ['synthetic-account-1', 'synthetic-account-transfer-eur', 'synthetic-account-2'] }, data: {
       period: { startDate: '2026-10-01', endDate: '2026-12-01' },
       thresholdMajor: 5,
       totalSmallExpenseGroups: 1,
@@ -121,7 +121,7 @@ test('dashboard labels annualized small-expense cost as estimated only when cade
       groups: [{
         payeeLabel: 'cafeteria sintetica',
         payeeVariants: ['Cafetería sintética'],
-        accountId: 'synthetic-account',
+        accountId: 'synthetic-account-1',
         accountName: 'Cuenta sintética',
         categoryId: 'synthetic-category',
         categoryName: 'Comida',
@@ -158,7 +158,7 @@ test('dashboard labels annualized small-expense cost as estimated only when cade
       limitations: [],
     } }),
   }));
-  await page.goto('/');
+  await page.goto('/?startDate=2026-10-01&endDate=2026-12-01');
   await expect(page.getByText(/Coste anual estimado \(no observado\):/)).toBeVisible();
 
   annualizedEstimateMinor = null;

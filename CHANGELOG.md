@@ -26,6 +26,8 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Reapertura de cuentas cerradas existentes desde Cuentas, con revisión del efecto sobre el ámbito guardado y confirmación explícita, sin alterar historial, selección ni conexiones bancarias.
 - Importación directa de extractos QFX compatibles con OFX bancario o de tarjeta, con validación estricta, misma identidad de movimientos y revisión antes de confirmar. Las variantes propietarias o ambiguas se rechazan.
 - Primera inicialización explícita del servidor local endurecido desde la instalación de Personal Budget, con contraseña privada generada, verificación de inventario vacío y protección contra repetición. No se restablecen instalaciones existentes.
+- El comando `npm run verify:backup -- ARCHIVO` permite comprobar una copia completa antes de restaurar. Consulta [Copias y restauración](docs/backup-restore.md).
+- El balance parcial enlaza con la cobertura del periodo e indica cuántos movimientos quedaron sin convertir.
 - El análisis libre comprueba los periodos y revoca el permiso al cancelar. Cada inferencia en cola revalida el ámbito y el modelo local.
 - El Asistente permite probar capacidades declaradas y ajustar el límite de tokens de una consulta pública.
 - El catálogo valida la evidencia de las ocho operaciones de análisis financiero.
@@ -145,6 +147,9 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- Resumen y Asistente respetan la precisión nativa de cada divisa en pequeños gastos y descartan desgloses de otras cuentas o periodos.
+- El estado del periodo en el resumen de la API tiene en cuenta el desfase horario del navegador.
+- La selección manual de un mismo extracto vuelve a pedir revisión tras una confirmación incierta al reabrir la pestaña en el mismo contexto. Consulta los [límites de recuperación](docs/transactions-and-imports.md).
 - Los saldos iniciales identificados por Actual permanecen en Movimientos, pero no se contabilizan como ingresos o gastos ni distorsionan el ahorro, las estimaciones o los avisos de actividad. La cobertura distingue esta exclusión de los traspasos.
 - La importación CSV avisa cuando varias categorías tienen el mismo nombre en vez de asignar una automáticamente.
 - Las vistas imprimibles de Informes, Movimientos y las cifras citadas por el Asistente aplican los estilos locales antes de imprimir, sin relajar la seguridad del navegador. Si la carga falla, no se imprime automáticamente.

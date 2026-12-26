@@ -483,7 +483,7 @@ export function App({ confirm, firstSummary, movementBudget }: { confirm: Confir
                       <article className="panel"><div className="panel-heading"><div><h3>Gastos por categoría</h3></div><span className="muted-label">Categorías: {summary.expensesByCategory.length}</span></div>
                         <CategoryBars totals={summary.expensesByCategory.slice(0, 6)} currency={currency} periodLabel={summary.startDate + ' — ' + summary.endDate} />
                       </article>
-                      <article className="panel"><div className="panel-heading"><div><h3>Cobertura de los importes</h3></div></div>
+                      <article className="panel"><div className="panel-heading"><div><h3 id="summary-coverage-heading" tabIndex={-1}>Cobertura de los importes</h3></div></div>
                         {summary.warnings.length ? <ul className="warning-list">{summary.warnings.map((warning) => <li key={warning}>{warning}</li>)}</ul> : <EmptyState title="Sin alertas de clasificación" body="No hay avisos que requieran revisión en este periodo." />}
                         <div className="detail-line"><span>Movimientos consolidados</span><strong>{summary.transactionCount - summary.unconvertedTransactionCount}</strong></div>
                         {summary.unconvertedTransactionCount > 0 ? <div className="detail-line"><span>Movimientos sin conversión</span><strong>{summary.unconvertedTransactionCount}</strong></div> : null}

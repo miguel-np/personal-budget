@@ -192,7 +192,13 @@ test('lost commit response is treated as unknown and blocks blind resubmission',
   const stateAfterLostResponse = await (await request.get(fixtureApi + '/__test__/state')).json();
   expect(stateAfterLostResponse.commitCount).toBe(1);
 
-  await page.getByRole('button', { name: 'Volver a previsualizar para conciliar' }).click();
+  const marker = await page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('personal-budget:import-review:')));
+  expect(marker).toHaveLength(1);
+  expect(marker[0]![0]).toMatch(/^personal-budget:import-review:[a-f0-9]{64}$/u);
+  expect(marker[0]![1]).toMatch(/^[a-f0-9-]{36}$/u);
+  await loadSingleCsv(page);
+  await page.getByRole('button', { name: 'Validar y previsualizar' }).click();
+  await expect(page.getByText('Revisión requerida', { exact: true })).toBeVisible();
   await expect(page.getByRole('cell', { name: 'Movimiento de prueba sintético' })).toBeVisible();
   const confirm = page.getByRole('button', { name: 'Confirmar importación (1)' });
   await expect(confirm).toBeDisabled();
@@ -202,6 +208,9 @@ test('lost commit response is treated as unknown and blocks blind resubmission',
   const stateAfterReadOnlyPreview = await (await request.get(fixtureApi + '/__test__/state')).json();
   expect(stateAfterReadOnlyPreview.importPreviewCount).toBe(2);
   expect(stateAfterReadOnlyPreview.commitCount).toBe(1);
+  await page.unroute('**/api/v1/import/commit');
+  await confirm.click();
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter(key => key.startsWith('personal-budget:import-review:')))).toEqual([]);
 });
 
 

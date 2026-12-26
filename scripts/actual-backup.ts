@@ -252,11 +252,11 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
     return runtime;
   }
 
-  async function restore(
+  async function prepareRecovery(
     archiveInput: string,
     selectedBudgetKey?: string,
     explicitKeyFile?: string,
-  ): Promise<{ actualSafetyCopy?: string; appStateSafetyCopy?: string }> {
+  ) {
     const archive = resolve(root, archiveInput);
     const dataDir = selectedBudgetKey === undefined ? configuredDataDir : undefined;
     const runtime = await validateRestoreDestination(archive, dataDir);
@@ -267,13 +267,7 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
     const stagingParent = await selectRestoreStagingParent(archive, appDataDir, dataDir);
     const extracted = await extractAndValidate(archive, key, stagingParent);
 
-    if (selectedBudgetKey !== undefined) {
-      try {
-        return await stateRestore.restoreSelectedBudgetPartition(extracted, selectedBudgetKey);
-      } finally {
-        await rm(extracted.stage, { recursive: true, force: true }).catch(() => undefined);
-      }
-    }
+    if (selectedBudgetKey !== undefined) return { kind: 'selected' as const, extracted, selectedBudgetKey };
 
     if (!runtime || dataDir === undefined) {
       await rm(extracted.stage, { recursive: true, force: true }).catch(() => undefined);
@@ -287,7 +281,22 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
       throw error;
     }
 
-    return restoreFullBundle(extracted, runtime, dataDir);
+    return { kind: 'full' as const, extracted, runtime, dataDir };
+  }
+
+  async function verify(archive: string): Promise<void> {
+    const { extracted } = await prepareRecovery(archive);
+    await rm(extracted.stage, { recursive: true, force: true });
+  }
+
+  async function restore(archive: string, selectedBudgetKey?: string, explicitKeyFile?: string) {
+    const prepared = await prepareRecovery(archive, selectedBudgetKey, explicitKeyFile);
+    if (prepared.kind === 'full') return restoreFullBundle(prepared.extracted, prepared.runtime, prepared.dataDir);
+    try {
+      return await stateRestore.restoreSelectedBudgetPartition(prepared.extracted, prepared.selectedBudgetKey);
+    } finally {
+      await rm(prepared.extracted.stage, { recursive: true, force: true }).catch(() => undefined);
+    }
   }
 
   async function restoreFullBundle(
@@ -361,10 +370,11 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
     };
   }
 
-  return { backup, restore, publishArchive,restartSupervisedBackup };
+  return { backup, verify, restore, publishArchive, restartSupervisedBackup };
 }
 
 type ActualBackupResult =
+  | { readonly kind: 'verify' }
   | { readonly kind: 'backup'; readonly archive: string }
   | { readonly kind: 'full-restore' | 'selected-restore'; readonly actualSafetyCopy?: string; readonly appStateSafetyCopy?: string };
 
@@ -419,6 +429,10 @@ export async function runActualBackupCommand(root: string, args: readonly string
     await assertFreshInitializationComplete(root, config);
     await assertFirstBudgetSettledForBackup(config.appState);
     const operations = createBackupOperations(root, config);
+    if (intent.kind === 'verify') {
+      await operations.verify(intent.archive);
+      return { kind: 'verify' };
+    }
     if (intent.kind === 'selected-restore') {
       const result = await operations.restore(intent.archive, intent.budgetKey, intent.keyFile);
       return { kind: intent.kind, ...result };
@@ -431,6 +445,10 @@ export async function runActualBackupCommand(root: string, args: readonly string
 async function main(): Promise<void> {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const result = await runActualBackupCommand(root, process.argv.slice(2));
+  if (result.kind === 'verify') {
+    process.stdout.write('Backup integrity and runtime compatibility verified. No data was restored.\n');
+    return;
+  }
   if (result.kind === 'backup') {
     process.stdout.write('Verified encrypted Personal Budget backup created: ' + result.archive + '\n');
     return;

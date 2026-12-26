@@ -14,6 +14,12 @@ La aplicación no configura sincronización bancaria automática ni pide credenc
 - Valoraciones manuales y metadata/binarios documentales privados.
 - Preguntas y respuestas de asistentes locales, sin persistencia de conversaciones por defecto.
 
+### Revisión de extractos en el navegador
+
+Antes de confirmar una importación manual, el navegador conserva en el almacenamiento local una huella asociada al contexto, la cuenta y los registros normalizados, junto con un identificador aleatorio. Esto permite advertir de un envío incierto al reabrir el mismo extracto. La aplicación retira el marcador al confirmar el resultado. Si se pierde la respuesta, puede permanecer hasta una confirmación posterior o hasta borrar los datos del sitio. El marcador no forma parte de la copia cifrada. Consulta los [límites de recuperación](transactions-and-imports.md).
+
+Para determinar si el periodo sigue abierto, el navegador envía a la API local la diferencia en minutos entre su hora y UTC. Esta información solo interviene en la etiqueta temporal del informe.
+
 ## Qué sale del equipo
 
 ### Exportaciones iniciadas por el usuario

@@ -1,5 +1,6 @@
 export type ActualBackupIntent =
   | { readonly kind: 'backup' }
+  | { readonly kind: 'verify'; readonly archive: string }
   | { readonly kind: 'full-restore'; readonly archive: string }
   | { readonly kind: 'selected-restore'; readonly archive: string; readonly budgetKey: string; readonly keyFile?: string };
 
@@ -26,8 +27,12 @@ function parseRestoreOptions(args: readonly string[]): { confirmed: boolean; bud
 export function parseActualBackupIntent(args: readonly string[]): ActualBackupIntent {
   if (args.length === 1 && args[0] === 'backup') return { kind: 'backup' };
   const [action, archive, ...options] = args;
-  if (action !== 'restore' || !archive?.endsWith('.tar.gz.enc') || archive.startsWith('--')) {
-    throw new Error('Choose backup or restore with an encrypted .tar.gz.enc archive.');
+  if ((action !== 'restore' && action !== 'verify') || !archive?.endsWith('.tar.gz.enc') || archive.startsWith('--')) {
+    throw new Error('Choose backup, verify or restore with an encrypted .tar.gz.enc archive.');
+  }
+  if (action === 'verify') {
+    if (options.length) throw new Error('Verification accepts only an archive path.');
+    return { kind: 'verify', archive };
   }
   const { confirmed, budgetKey, keyFile } = parseRestoreOptions(options);
   if (!confirmed) throw new Error('Restoration replaces data and/or app-owned state. Pass --confirm-data-restore explicitly after reviewing the backup.');

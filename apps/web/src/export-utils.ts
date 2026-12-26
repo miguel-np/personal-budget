@@ -92,13 +92,17 @@ export function formatMinorAmount(
   currency: string,
   locale: 'es-ES' | 'en-GB' = 'es-ES',
 ): string {
+  if (!Number.isSafeInteger(amountMinor)) throw new Error('El importe en unidades menores no es un entero seguro.');
   const exponent = currencyMinorUnitExponent(currency);
+  const digits = Math.abs(amountMinor).toString().padStart(exponent + 1, '0');
+  const decimal = exponent ? digits.slice(0, -exponent) + '.' + digits.slice(-exponent) : digits;
+  const exact = (amountMinor < 0 ? '-' + decimal : decimal) as Intl.StringNumericLiteral;
   return new Intl.NumberFormat(locale, {
     style: 'currency',
     currency: currency.trim().toUpperCase(),
     minimumFractionDigits: exponent,
     maximumFractionDigits: exponent,
-  }).format(minorUnitsToMajor(amountMinor, currency));
+  }).format(exact);
 }
 
 function xmlEscape(value: string): string {
