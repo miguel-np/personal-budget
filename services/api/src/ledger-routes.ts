@@ -9,6 +9,9 @@ import type { CurrencyPreferences } from './currency-preferences.js';
 import { readWealthData } from './wealth-store.js';
 import { queryTransactions, TransactionQueryTooBroadError } from './transaction-query.js';
 import { handleTransactionUpdate } from './transaction-update.js';
+import { registerAccountCreationRoutes } from './account-creation-routes.js';
+import type { MovementContext } from './movement-context.js';
+import type { BudgetContextManager } from './budget-context.js';
 import { DocumentLinkContextSchema, documentLinkContextChanged, type DocumentLinkContext } from './document-link-context.js';
 
 const TransactionQuerySchema = z.object({
@@ -46,7 +49,7 @@ type OpenAccountTransactionsResult = {
 
 export interface LedgerRoutesDependencies {
   readonly documentLinkContext: DocumentLinkContext;
-  readonly config: Pick<AppConfig, 'actualDataDir'>;
+  readonly config: Pick<AppConfig, 'actualDataDir' | 'budgetCurrency'>;
   readonly repository: BudgetRepository;
   readonly currencyPreferences: () => Promise<CurrencyPreferences>;
   readonly accountScopePreference: () => Promise<AccountScopePreference>;
@@ -66,6 +69,8 @@ export interface LedgerRoutesDependencies {
 export async function registerAccountRoutes(
   app: FastifyInstance,
   dependencies: LedgerRoutesDependencies,
+  movementContext: MovementContext,
+  budgetContext?: Pick<BudgetContextManager, 'getSetupInfo'>,
 ): Promise<void> {
   const {
     config,
@@ -98,6 +103,10 @@ export async function registerAccountRoutes(
         };
       }) };
     } catch (error) { const normalized = sanitizedErrorResponse(error); return reply.code(normalized.statusCode).send(normalized.body); }
+  });
+  await registerAccountCreationRoutes(app, {
+    repository, config, movementContext,
+    ...(budgetContext ? { actualDefaultCurrency: async () => (await budgetContext.getSetupInfo()).actualDefaultCurrencyCode } : {}),
   });
   app.get('/api/v1/categories', async (_request, reply) => {
     try { return { data: await repository.listCategories() }; }

@@ -5,7 +5,7 @@ import type { ExchangeRateUsage } from './currency.js';
  * failures through this class (or a subclass) so the API layer can map errors to
  * HTTP responses without knowing which provider is connected.
  */
-export type BudgetRepositoryErrorCode = 'NOT_CONFIGURED' | 'CLOSED' | 'UPSTREAM_FAILURE' | 'INVALID_INPUT';
+export type BudgetRepositoryErrorCode = 'NOT_CONFIGURED' | 'CLOSED' | 'UPSTREAM_FAILURE' | 'INVALID_INPUT' | 'ACCOUNT_NAME_EXISTS' | 'ACCOUNT_CREATION_UNCERTAIN' | 'ACCOUNT_CURRENCY_CHANGED';
 
 export class BudgetRepositoryError extends Error {
   public readonly code: BudgetRepositoryErrorCode;
@@ -25,6 +25,28 @@ export interface BudgetAccount {
   readonly closed: boolean;
   readonly offBudget: boolean;
   readonly currentBalanceMinor: number | null;
+}
+
+/** Account creation is an explicitly reviewed ledger write; amounts use Actual's fixed hundredths. */
+export interface AccountCreationInput {
+  readonly name: string;
+  readonly offBudget: boolean;
+  readonly openingBalanceMinor: number;
+  readonly openingDate: string;
+  readonly currency: string;
+}
+export interface AccountCreationResult extends AccountCreationInput {
+  readonly id: string;
+}
+
+/** Unique comparison key only; the display name retains the user's spelling. */
+export function accountCreationNameKey(name: string): string {
+  return name.normalize('NFKC').trim().replace(/\s+/gu, ' ').toLowerCase();
+}
+
+/** The SDK converts integer to decimal and back during account creation. */
+export function validAccountOpeningAmount(amount: number): boolean {
+  return Number.isSafeInteger(amount) && Math.round(amount / 100 * 100) === amount;
 }
 
 export interface BudgetCategory {
@@ -252,6 +274,7 @@ export interface ImportResult {
 export interface BudgetRepository {
   readonly isConfigured: boolean;
   listAccounts(): Promise<readonly BudgetAccount[]>;
+  createAccount?(input: AccountCreationInput): Promise<AccountCreationResult>;
   listCategories(): Promise<readonly BudgetCategory[]>;
   listTransactions(accountId: string, startDate: string, endDate: string): Promise<readonly BudgetTransaction[]>;
   /** Update only fields supported by the official adapter; structure/account/transfer linkage is not editable here. */

@@ -1,18 +1,16 @@
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import type { BudgetAccount, BudgetAllocation, BudgetCategory, BudgetMonthRecord, BudgetRepository, BudgetRepositoryErrorCode, BudgetTransaction, ImportRecord, ImportResult, TransactionCategoryBatchChange, TransactionCategoryBatchResult, TransactionStructureUpdate, TransactionUpdate, TransactionWriteResult } from '@personal-budget/finance-core';
-import { BudgetRepositoryError, isIsoDate, validatePeriod } from '@personal-budget/finance-core';
+import type { AccountCreationInput, AccountCreationResult, BudgetAccount, BudgetAllocation, BudgetCategory, BudgetMonthRecord, BudgetRepository, BudgetTransaction, ImportRecord, ImportResult, TransactionCategoryBatchChange, TransactionCategoryBatchResult, TransactionStructureUpdate, TransactionUpdate, TransactionWriteResult } from '@personal-budget/finance-core';
+import { isIsoDate, validatePeriod } from '@personal-budget/finance-core';
 import { z } from 'zod';
 import type { ActualAdapterConfig, ActualApiContract, ActualServerVersionRecord, ActualSyncedPreferencesRecord } from './actual-api-contract.js';
 import { mapActualAccount, mapActualCategory } from './actual-api-contract.js';
 import { applyImportedUpdates, planImportedRecords, transactionMatchesUpdate } from './import-reconciliation.js';
 
-export class ActualAdapterError extends BudgetRepositoryError {
-  public constructor(code: BudgetRepositoryErrorCode, message: string) {
-    super(code, message);
-    this.name = 'ActualAdapterError';
-  }
-}
+import { ActualAdapterError } from './actual-adapter-error.js';
+import { assertAccountCreationSupported, createVerifiedAccount } from './account-creation.js';
+
+export { ActualAdapterError } from './actual-adapter-error.js';
 
 const IdentifierSchema = z.string().trim().min(1).max(128);
 const TransactionUpdateSchema = z.object({
@@ -162,6 +160,13 @@ export class ActualBudgetAdapter implements BudgetRepository {
   public async listAccounts(): Promise<readonly BudgetAccount[]> {
     return this.enqueue(async () => (await this.api.getAccounts()).map(mapActualAccount));
   }
+
+  /** Creates a new ledger account, and only dates its own verified starting-balance transaction. */
+  public async createAccount(input: AccountCreationInput): Promise<AccountCreationResult> {
+    const today = assertAccountCreationSupported(this.api, input);
+    return this.enqueue(() => createVerifiedAccount(this.api, input, today, () => this.sync()));
+  }
+
 
   public async listCategories(): Promise<readonly BudgetCategory[]> {
     return this.enqueue(async () => (await this.api.getCategories()).map(mapActualCategory));
@@ -542,7 +547,8 @@ export class ActualBudgetAdapter implements BudgetRepository {
       try {
         await this.sync();
         return await operation();
-      } catch {
+      } catch (error) {
+        if (error instanceof ActualAdapterError && ['ACCOUNT_NAME_EXISTS', 'ACCOUNT_CREATION_UNCERTAIN', 'ACCOUNT_CURRENCY_CHANGED'].includes(error.code)) throw error;
         throw new ActualAdapterError('UPSTREAM_FAILURE', 'Actual Budget operation failed.');
       }
     });

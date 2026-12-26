@@ -8,7 +8,7 @@ Actual Budget documenta la importación de CSV, QIF, OFX, QFX y CAMT. La compati
 
 1. Entra en la web oficial de tu banco.
 2. Exporta el periodo de movimientos que quieras importar. No entregues tu contraseña bancaria a `personal-budget`.
-3. Abre la cuenta correspondiente en Actual Budget y utiliza la opción de importación.
+3. En Personal Budget, abre **Cuentas**. Si la cuenta todavía no existe, pulsa **Crear cuenta**, revisa el saldo inicial inmediatamente anterior al extracto y su fecha, y confirma. Si usas un ámbito de cuentas seleccionado, incluye esa cuenta antes de importar. Abre **Movimientos → Importar un extracto** y elige la cuenta destino. Para formatos no admitidos por Personal Budget, utiliza la importación de Actual Budget.
 4. Para CSV, revisa el mapeo de columnas, el formato de fecha, el separador decimal y el signo del importe en la vista previa.
 5. Comprueba que ingresos y gastos no hayan quedado invertidos.
 6. Revisa duplicados y compara el saldo final con el banco.
@@ -29,6 +29,8 @@ No existe garantía de compatibilidad universal con todos los formatos propietar
 ## Importación de datos en `personal-budget`
 
 El flujo propio admite CSV y OFX; QFX, QIF y CAMT siguen fuera de alcance. En la selección manual, los ficheros se leen y analizan en el navegador. El contenido original no se envía al API: únicamente se transmiten los registros normalizados cuando se solicita una previsualización o una confirmación local. Actual Budget sigue siendo la única fuente de verdad y la conciliación se realiza mediante `@actual-app/api`; no se modifican archivos internos, SQLite ni ficheros de sincronización.
+
+Puedes crear la cuenta destino sin salir de Personal Budget. Si no había saldo previo, escribe 0; no se registra un movimiento de apertura para saldo cero. No se importan filas al crear la cuenta. Si no se puede verificar el resultado o su divisa, comprueba el listado y el saldo antes de continuar; no repitas automáticamente la creación. La cuenta nueva utiliza la divisa del presupuesto local.
 
 Antes de confirmar, comprueba el intervalo de las filas preparadas en **Comprueba el extracto**. Si un OFX declara una divisa reconocida y no indica otras divisas, también se muestran cargos, abonos y el neto de las filas. Los importes incluyen las coincidencias que Actual pueda omitir o actualizar; no representan el saldo de la cuenta. El CSV y los OFX sin una divisa verificable muestran fechas, no sumas.
 

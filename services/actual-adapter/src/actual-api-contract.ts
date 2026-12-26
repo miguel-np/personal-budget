@@ -11,7 +11,7 @@ export interface ActualAqlQuery {
 }
 
 export interface ActualAqlResult {
-  readonly data: readonly BudgetTransaction[];
+  readonly data: readonly (BudgetTransaction & { readonly starting_balance_flag?: boolean })[];
 }
 
 /** SDK-facing raw records: these shapes stay inside the adapter boundary. */
@@ -64,6 +64,7 @@ export interface ActualApiContract {
   getServerVersion?(): Promise<ActualServerVersionRecord>;
   shutdown(): Promise<void>;
   getAccounts(): Promise<readonly ActualAccountRecord[]>;
+  createAccount?(account: { readonly name: string; readonly offbudget: boolean }, initialBalance: number): Promise<string>;
   getCategories(): Promise<readonly ActualCategoryRecord[]>;
   getPayees?(): Promise<readonly ActualPayeeRecord[]>;
   getBudgetMonth?(month: string): Promise<BudgetMonthRecord>;

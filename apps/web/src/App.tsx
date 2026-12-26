@@ -1,3 +1,4 @@
+import { accountsScreenState } from './account-creation.js';
 import { MobileDock } from './MobileDock.js';
 import { useManualMovementSession } from './manual-draft-memory.js';
 import type { SortKey, MovementTransaction as Transaction } from './movement-data.js';
@@ -76,12 +77,6 @@ interface AccountScopePreference {
   warning?: string;
 }
 const APP_SHELL_CLASSES = new Map([['/', 'app-shell summary-shell'], ['/movements', 'app-shell movements-shell']]);
-
-function accountsScreenState(route: string, current: boolean, updating: boolean) {
-  const active = route === '/accounts';
-  return { active, pending: active && updating, failed: active && !updating && !current,
-    available: active && !updating && current, hideScope: active && (!current || updating) };
-}
 
 function displayCurrencyForRoute(independent: boolean, summaryCurrency: string | undefined, preference: string | undefined) {
   return (independent ? preference : summaryCurrency ?? preference) ?? 'EUR';
@@ -532,7 +527,8 @@ export function App({ confirm, firstSummary, movementBudget }: { confirm: Confir
                   accounts={accounts}
                   currency={currencyPreferences.displayCurrency}
                   activeAccountIds={accountScope?.activeAccountIds ?? accounts.filter((account) => !account.closed).map((account) => account.id)}
-                  onOpenMovements={openLedger}
+                  onOpenMovements={openLedger} movementBudget={movementBudget}
+                  onAccountsRefresh={({ accounts: current, scope }) => { setAccounts(current); setAccountScope(scope); setRefreshKey(value => value + 1); }}
                 />
               </Suspense>
             )}
