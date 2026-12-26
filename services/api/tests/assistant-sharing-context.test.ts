@@ -26,8 +26,8 @@ const payload = {
   limit: 1,
 };
 
-async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), 'pb-sharing-context-'));
+async function fixture(options: { root?: string; active?: 'a' | 'b' } = {}) {
+  const root = options.root ?? await mkdtemp(join(tmpdir(), 'pb-sharing-context-'));
   let failBudgetB = false;
   const listCategories = vi.fn(async () => structuredClone(categories));
   const listTransactions = vi.fn<(budgetId?: string) => Promise<typeof transactions>>(async () => structuredClone(transactions));
@@ -81,11 +81,11 @@ async function fixture() {
     finally { await rm(root, { force: true, recursive: true }); }
     throw error;
   });
-  const cleanup = async () => {
+  const cleanup = async (keepRoot = false) => {
     try { await app.close(); }
     finally {
       try { await manager.close(); }
-      finally { await rm(root, { force: true, recursive: true }); }
+      finally { if (!keepRoot) await rm(root, { force: true, recursive: true }); }
     }
   };
   try {
@@ -93,10 +93,10 @@ async function fixture() {
     expect(inventory.statusCode).toBe(200);
     const [a, b] = inventory.json().data.map((entry: { key: string }) => entry.key);
     const switchTo = (key: string) => app.inject({ method: 'POST', url: '/api/v1/budgets/active', payload: { key } });
-    expect((await switchTo(a)).statusCode).toBe(200);
+    expect((await switchTo(options.active === 'b' ? b : a)).statusCode).toBe(200);
     const post = (body: object) => app.inject({ method: 'POST', url: '/api/v1/assistant/sharing', payload: body });
     const postLocal = (body: object) => app.inject({ method: 'POST', url: '/api/v1/assistant/apply-plan', payload: body });
-    return { a, b, post, postLocal, switchTo, wire, resolveProvider, listCategories, listTransactions, cleanup,
+    return { root, a, b, post, postLocal, switchTo, wire, resolveProvider, listCategories, listTransactions, cleanup,
       revision: () => manager.getActivationRevision(), failSwitchToB: () => { failBudgetB = true; } };
   } catch (error) {
     await cleanup();
@@ -219,4 +219,47 @@ it('keeps a local review valid after a same-budget selection or failed switch', 
     expect(f.resolveProvider).not.toHaveBeenCalled();
     expect(f.wire).not.toHaveBeenCalled();
   } finally { await f.cleanup(); }
+});
+
+
+it.each(['a', 'b'] as const)('rejects a local review after recreating the app and selecting clone %s', async active => {
+  const first = await fixture();
+  let firstClosed = false;
+  let restarted: Awaited<ReturnType<typeof fixture>> | undefined;
+  try {
+    const response = await first.postLocal({ ...localPlan, confirmed: false });
+    expect(response.statusCode).toBe(200);
+    const previous = response.json().localPreview;
+    expect(first.revision()).toBe(1);
+    await first.cleanup(true);
+    firstClosed = true;
+    restarted = await fixture({ root: first.root, active });
+    expect(restarted.revision()).toBe(1);
+    const review = await restarted.postLocal({ ...localPlan, confirmed: false });
+    expect(review.statusCode).toBe(200);
+    const current = review.json().localPreview;
+    expect(current.accountScope).toEqual(previous.accountScope);
+    expect(current.currency).toEqual(previous.currency);
+    restarted.listCategories.mockClear(); restarted.listTransactions.mockClear();
+    const rejected = await restarted.postLocal({ ...localPlan, confirmed: true, revision: previous.revision });
+    expect(rejected.statusCode).toBe(409);
+    expect(rejected.json()).toEqual({ error: { code: 'ANALYSIS_SCOPE_CHANGED' } });
+    expect(restarted.listCategories).not.toHaveBeenCalled();
+    expect(restarted.listTransactions).not.toHaveBeenCalled();
+    expect(restarted.resolveProvider).not.toHaveBeenCalled();
+    expect(restarted.wire).not.toHaveBeenCalled();
+    expect(current.revision).not.toBe(previous.revision);
+    const repeat = await restarted.postLocal({ ...localPlan, confirmed: false });
+    expect(repeat.json().localPreview.revision).toBe(current.revision);
+    const confirmed = await restarted.postLocal({ ...localPlan, confirmed: true, revision: current.revision });
+    expect(confirmed.statusCode).toBe(200);
+    expect(confirmed.json().data.evidence.metrics).toMatchObject([{ operation: 'summary' }]);
+    expect(restarted.listTransactions).toHaveBeenCalledExactlyOnceWith(active === 'a' ? budgets[0].syncId : budgets[1].syncId);
+    expect(restarted.resolveProvider).not.toHaveBeenCalled();
+    expect(restarted.wire).not.toHaveBeenCalled();
+  } finally {
+    if (restarted) await restarted.cleanup();
+    else if (!firstClosed) await first.cleanup();
+    else await rm(first.root, { recursive: true, force: true });
+  }
 });
