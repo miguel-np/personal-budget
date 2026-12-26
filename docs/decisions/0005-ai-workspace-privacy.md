@@ -6,7 +6,7 @@
 
 ## Frontera vigente
 
-Actual Budget sigue siendo la fuente de verdad y finance-core realiza los cálculos deterministas. Un modelo puede explicar un resultado, no sustituir el cálculo ni adquirir por ello acceso adicional. El uso local es la única modalidad para analizar información personal o financiera real. La salida a IA remota no admite datos reales, ni siquiera si están agregados, resumidos, sin nombres o seudonimizados. El consentimiento no cambia esa regla.
+Actual Budget sigue siendo la fuente de verdad y finance-core realiza los cálculos deterministas. Un modelo puede explicar un resultado, no sustituir el cálculo ni adquirir por ello acceso adicional. El análisis privado automático y el cálculo híbrido se realizan en local. El chat general remoto y los planes públicos no admiten datos reales, ni siquiera agregados, resumidos, sin nombres o seudonimizados. En el Asistente, la vía específica de selección financiera voluntaria para un modelo externo es «Compartir mis datos»: el usuario revisa el contenido y autoriza cada envío de forma independiente. La selección conserva su clasificación financiera y no concede acceso directo al presupuesto ni autoriza el análisis automático remoto.
 
 Confidencialidad, confianza, linaje y permisos son propiedades independientes:
 
@@ -23,6 +23,7 @@ La política y la autorización de las operaciones modeladas se comprueban en [P
 | --- | --- | --- | --- |
 | Pregunta financiera y agregados mínimos de Actual/finance-core | Personal o financiera; pregunta no confiable | Explicar datos propios con Ollama en loopback | Sin filas completas del libro ni salida a IA remota. |
 | Pregunta pública o tema público para preparar una búsqueda | Público o sintético; aportación no confiable | Chat general o borrador con el modelo seleccionado; remoto solo por la vía confirmada | Pregunta explícita y directrices fijas. No se adjuntan cuentas, ámbito, historial, documentos ni resultados privados. Preparar la consulta no la ejecuta. |
+| Selección personal preparada en local a partir de la pregunta y, si el usuario lo elige, campos de Actual | Financiera, no confiable; conserva el linaje | OpenAI o proveedor compatible configurado, mediante «Compartir mis datos» | Revisión del contenido exacto, destino y modelo; autorización de un solo uso, válida cinco minutos. No habilita herramientas ni acceso a otros datos. El proveedor puede conservar o cobrar por el contenido recibido. |
 | Objetivo genérico elegido para preparar un plan | Público; instrucción fija del backend | OpenAI, tras confirmar la vista previa del envío | Solo sale una plantilla pública; la confirmación no autoriza otros envíos. La revisión de cuentas, fechas y divisa y la ejecución del plan se hacen en local; las cifras y los errores de ejecución no vuelven al proveedor. |
 | Comprobación opcional del esfuerzo de razonamiento | Sintético; texto e instrucciones fijos | OpenAI, únicamente al pulsar el botón de envío de la comprobación | No incluye el texto de la pregunta ni datos financieros. Puede tener coste. El nivel comprobado caduca; no constituye un permiso de envío. |
 | Consulta pública confirmada y referencia pública seleccionada para recuperación oficial | Público, no confiable | Búsqueda controlada mediante SearXNG y recuperación de documentos de hosts oficiales permitidos | Autorización separada del chat. SearXNG puede reenviar a sus motores; los campos fiscales de síntesis no se incorporan a la búsqueda ni a las peticiones a organismos. Los resultados se tratan como datos y la síntesis permanece local. |
@@ -37,7 +38,7 @@ Esta tabla abarca flujos relevantes para el análisis. No pretende ser un invent
 
 1. **Fijar el ámbito en el backend.** Usar una referencia de ejecución opaca y ligada al presupuesto activo, al ámbito efectivo de cuentas, al intervalo, a la divisa cuando corresponda, a la finalidad, a las herramientas permitidas y a la conexión y modelo seleccionados. Definir desde el inicio la caducidad y los límites de rondas, volumen y tiempo. Ni el navegador ni el modelo emiten permisos válidos por sí mismos.
 2. **Minimizar antes de inferir.** Preferir salidas tipadas, con unidades y procedencia, limitadas a lo que necesita cada tarea. Una operación que solicite salir de ese ámbito se rechaza; no se amplían fechas o cuentas por iniciativa del modelo. Las etiquetas viajan con argumentos, resultados y representaciones derivadas.
-3. **Separar modalidades.** La ejecución privada usa únicamente un modelo local dentro de su ámbito. Una ejecución pública o sintética requiere linaje público o sintético y, cuando haya salida remota, confirmación del contenido y del destino. El modo híbrido vigente pide solo un plan declarativo de métricas genéricas. La recomposición y los resultados quedan en el equipo. Cualquier otro modo híbrido debe conservar esa separación.
+3. **Separar modalidades.** La ejecución privada usa únicamente un modelo local dentro de su ámbito. Una ejecución pública o sintética requiere linaje público o sintético y, cuando haya salida remota, confirmación del contenido y del destino. El modo híbrido vigente puede pedir un plan declarativo de métricas genéricas o usar una plantilla local sin pedirlo. La recomposición y los resultados quedan en el equipo. «Compartir mis datos» es una modalidad independiente de selección revisada, no un permiso para los otros flujos. Cualquier otra modalidad debe conservar sus fronteras específicas.
 4. **Autorizar cada cruce de frontera.** Mostrar antes de una salida qué se enviará, para qué y a quién. El permiso no se transfiere entre sesiones, herramientas, finalidades, modelos o destinos. Comprobar el ámbito y la política cerca de cada lectura y transporte, también en siguientes rondas, argumentos, resultados, historial, metadatos y estados opacos. Un estado de proveedor no clasificado no se reenvía.
 5. **Invalidar y fallar de forma cerrada.** Cambiar presupuesto, cuentas, periodo, finalidad, contexto autorizado, conexión o modelo invalida el permiso correspondiente. Cancelación, caducidad, falta de clasificación o fallo de un control detienen el cruce; no hay reintento automático con otro destino. Una revocación impide envíos futuros, pero no recupera lo ya enviado. Los diagnósticos no deben registrar contenido ni identificadores financieros.
 
@@ -47,7 +48,8 @@ La [pieza interna de permiso de lectura](../../services/api/src/local-analysis-p
 
 - En el análisis opcional de Ollama el primer turno elige hasta cuatro operaciones permitidas. El segundo recibe evidencia agregada y solo devuelve referencias a esa consulta o se abstiene. La aplicación redacta las cantidades calculadas. Las referencias no conceden acceso a filas ni a otros resultados.
 - Antes de pedir un plan público a OpenAI, el servidor liga la confirmación al objetivo, al modelo, a la finalidad, al destino fijo y al cuerpo exacto de la petición. La vista previa se devuelve sin permiso de almacenarla en caché. La confirmación solo sirve una vez, durante cinco minutos y en la instancia que la emitió. Si caduca, cambia la petición o se reinicia la instancia, hay que revisar y confirmar una nueva vista previa. Esta confirmación es independiente del permiso para calcular en local.
-- Al ejecutar un plan público se revisan las cuentas, el periodo y la divisa antes de calcular. Si cambian las condiciones revisadas, se vuelve a pedir la confirmación local. Para calcular no se consulta a OpenAI ni a Ollama.
+- Al ejecutar un plan público o una plantilla local se revisan las cuentas, el periodo y la divisa antes de calcular. Si cambia el presupuesto activo, las condiciones revisadas o se reinicia la instancia de la API, se requiere una nueva revisión local. Para calcular no se consulta a OpenAI ni a Ollama.
+- «Compartir mis datos» aplica la [revisión independiente de selección](../privacy.md#compartir-mis-datos). La autorización no es intercambiable con la del chat público, el plan híbrido ni la búsqueda. Los secretos reconocidos siguen bloqueados; cancelar después del envío no recupera lo recibido.
 - La vista de los importes, el CSV y la impresión parten de evidencia calculada. La descarga o impresión requiere una acción del usuario; la aplicación no envía esos archivos. No se guardan automáticamente los resultados.
 
 Quedan por completar el inventario general de operaciones y mediciones y la revocación en las demás modalidades. La evaluación aislada de Presidio se documenta más adelante.
@@ -56,13 +58,13 @@ Quedan por completar el inventario general de operaciones y mediciones y la revo
 
 | Riesgo | Decisión de diseño |
 | --- | --- |
-| Reidentificación por observaciones raras, secuencias o grupos pequeños | Eliminar identificadores no basta. Mantener el linaje financiero y la prohibición de salida. |
+| Reidentificación por observaciones raras, secuencias o grupos pequeños | Eliminar identificadores no basta. Mantener el linaje financiero; no enviar datos derivados por el chat general o el plan público. La selección voluntaria sigue siendo financiera, no anónima. |
 | Composición de varios resultados o consultas | Considerar historial y metadatos parte del contexto; no combinar fragmentos con distintas autorizaciones para evitar una nueva revisión. |
 | Instrucciones dentro de documentos, resultados externos o respuestas del modelo | Tratar como datos no confiables. El texto no concede herramientas, amplía el ámbito ni autoriza transportes. |
 | Cambio de presupuesto o proveedor mientras está en marcha una ejecución | Comprobar el ámbito vigente antes de cada cruce y cancelar si difiere del autorizado. No reutilizar estado opaco entre conexiones. |
 | Detector ausente o con falsos positivos o negativos | Aplicar primero minimización, tipado y linaje. No inferir que un contenido es público porque no haya coincidencias; si falla un control obligatorio, no enviar. |
 
-Los detectores aportan una defensa adicional. Una futura ampliación de la salida exige una decisión independiente del propietario y evidencia de privacidad. Si no puede acreditarse, el análisis de información real permanece exclusivamente local.
+Los detectores aportan una defensa adicional. Una futura ampliación de la salida exige una decisión independiente del propietario y evidencia de privacidad. Si no puede acreditarse, el análisis automático de información real y el cálculo híbrido permanecen en local. No se amplía la selección personal voluntaria ya autorizada por su contrato específico.
 
 ## Comprobación por turno y evaluación sintética
 
@@ -115,7 +117,7 @@ print(flags, ready-start, (perf_counter()-ready)/10,
 
 ### Benchmark de autorización de salida
 
-`npm run benchmark:privacy` ejecuta 46 casos ficticios, mitad en español y mitad en inglés. La pasarela decide si permitiría una salida remota; en lugar de conectar a un servicio, el benchmark registra si se invoca una función local en memoria. Solo publica recuentos.
+`npm run benchmark:privacy` ejecuta 46 casos ficticios del chat general público, mitad en español y mitad en inglés. No evalúa la autorización específica de «Compartir mis datos». La pasarela decide si permitiría una salida remota por el chat general; en lugar de conectar a un servicio, el benchmark registra si se invoca una función local en memoria. Solo publica recuentos.
 
 | Idioma | Casos | Permitidos con confirmación pública | Bloqueados |
 | --- | ---: | ---: | ---: |
