@@ -6,6 +6,7 @@ import { BudgetContextManager } from '../services/api/src/budget-context.js';
 import { buildApp } from '../services/api/src/app.js';
 import { loadConfig } from '../services/api/src/config.js';
 import { assertHardenedAcceptanceFixture } from './hardened-candidate-fixture.js';
+import { firstBudgetAcceptanceDiagnostics, syntheticFirstBudgetIntentEvidence } from './first-budget-acceptance-diagnostics.js';
 
 type SDK = typeof ActualApiNamespace;
 
@@ -14,6 +15,15 @@ function readToken(response: { statusCode: number; json(): unknown }, name: stri
   if (response.statusCode !== 200 || result.data?.name !== name || result.data.currency !== 'EUR' ||
       typeof result.data.reviewToken !== 'string') throw new Error('First budget review was not verified.');
   return result.data.reviewToken;
+}
+
+function receiptErrorCode(response: { json(): unknown }): string {
+  const result = response.json() as { error?: { code?: unknown } };
+  const code = result?.error?.code;
+  return typeof code === 'string' && [
+    'BUDGET_CREATION_NOT_EMPTY', 'BUDGET_CREATION_UNAVAILABLE', 'BUDGET_CREATION_PENDING',
+    'BUDGET_CREATION_UNCERTAIN', 'BUDGET_CREATION_REVIEW_REQUIRED',
+  ].includes(code) ? code : 'OTHER';
 }
 
 function requireCreationReceipt(response: { statusCode: number; json(): unknown }, name: string): string {
@@ -37,11 +47,12 @@ export async function verifyFirstBudgetAcceptance(root: string): Promise<void> {
   await mkdir(stateDirectory, { mode: 0o700 });
   await mkdir(legacyStateDirectory, { mode: 0o700 });
   const serverURL = 'http://127.0.0.1:5006';
+  const diagnostics = firstBudgetAcceptanceDiagnostics(name, 'EUR');
   const context = new BudgetContextManager({
     serverURL, password, cacheDirectory, stateDirectory, legacyStateDirectory,
     createAdapter: (budgetId, dataDir = cacheDirectory) => new ActualBudgetAdapter({
       serverURL, password, dataDir, ...(budgetId ? { budgetId } : {}),
-    }, createActualApiContract(sdk)),
+    }, diagnostics.observe(createActualApiContract(sdk))),
   });
   await context.initialize();
   const config = loadConfig({
@@ -57,7 +68,17 @@ export async function verifyFirstBudgetAcceptance(root: string): Promise<void> {
     const reviewToken = readToken(preview, name);
     const payload = { name, reviewToken, confirmed: true };
     const created = await app.inject({ method: 'POST', url: '/api/v1/budgets', payload });
-    const key = requireCreationReceipt(created, name);
+    let key: string;
+    try { key = requireCreationReceipt(created, name); }
+    catch (error) {
+      // Only a guarded, disposable native fixture can reach this observer.
+      // No response body, identifiers, names, balances or raw errors are logged.
+      const intent = await syntheticFirstBudgetIntentEvidence(stateDirectory);
+      process.stderr.write('SYNTHETIC_FIRST_BUDGET_STAGE: ' + JSON.stringify({
+        receiptStatus: created.statusCode, receiptCode: receiptErrorCode(created), intent, stages: diagnostics.snapshot(),
+      }) + '\n');
+      throw error;
+    }
     if (!context.hasActiveBudget) throw new Error('The verified new budget is not active.');
     const after = await app.inject({ method: 'GET', url: '/api/v1/budgets' });
     const list = after.json().data;

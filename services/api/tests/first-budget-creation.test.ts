@@ -1,5 +1,5 @@
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdtemp, mkdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ActualBudgetAdapter, FirstBudgetIdentity, FirstBudgetInput } from '@personal-budget/actual-adapter';
@@ -13,7 +13,7 @@ const cleanup: Array<() => Promise<void>> = [];
 afterEach(async () => { for (const close of cleanup.splice(0)) await close(); });
 
 async function fixture() {
-  const root = await mkdtemp(join(tmpdir(), 'pb-first-budget-manager-'));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'pb-first-budget-manager-')));
   const cacheDirectory = join(root, 'cache');
   const stateDirectory = join(root, 'state');
   const legacyStateDirectory = join(root, 'legacy');
@@ -46,6 +46,7 @@ async function fixture() {
   const options = { serverURL: 'http://127.0.0.1:5006', password: 'synthetic-only', cacheDirectory, stateDirectory, legacyStateDirectory, createAdapter };
   const manager = new BudgetContextManager(options);
   await manager.initialize();
+  for (const path of [cacheDirectory, stateDirectory, legacyStateDirectory]) expect(await realpath(path)).toBe(resolve(path));
   const app = await buildApp({ repository: manager.repository, config: { ...config, get actualDataDir() { return manager.getStateDirectory(); } }, budgetContext: manager, logger: false });
   cleanup.push(async () => { await app.close(); await manager.close(); await rm(root,{ recursive: true, force: true }); });
   const preview = (overrides = {}) => app.inject({ method: 'POST', url: '/api/v1/budgets/preview', payload: { name: input.name, ...overrides } });
