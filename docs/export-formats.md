@@ -11,7 +11,7 @@ En **Informes del periodo → Exportar informe**:
 - **Excel (XLSX)** crea un libro con hojas Resumen, Gastos por categoría e Ingresos por categoría, encabezados, filtros en tablas de categorías y formatos de fecha/número. Si seleccionas el anexo, se añade una hoja Movimientos con celdas de fecha, importes nativos/convertidos separados y los identificadores que permiten rastrear transferencias y desgloses.
 - **CSV y JSON** mantienen los contratos de exportación existentes, conservando los valores enteros de la API local.
 
-Los importes del resumen, las categorías y el anexo proceden del registro de Actual y del análisis consolidado, que usan dos decimales implícitos en cualquier divisa. Excel y la vista imprimible los presentan con esa misma escala, como en la pantalla de Informes; el valor original del anexo se conserva también en su columna de unidades menores. No se convierte una valoración patrimonial externa con esta regla.
+Los importes del resumen, las categorías y el anexo proceden del registro de Actual y del análisis consolidado, que usan dos decimales implícitos en cualquier divisa. Excel y la vista imprimible los presentan con esa misma escala, como en la pantalla de Informes; el valor original del anexo se conserva también en su columna de unidades menores. No se convierte una valoración patrimonial externa con esta regla. Los saldos de apertura identificados por Actual se excluyen de los ingresos, los gastos y el ahorro del informe; sus movimientos siguen disponibles en el anexo cuando pertenecen al periodo y al ámbito seleccionados.
 
 ## Movimientos
 

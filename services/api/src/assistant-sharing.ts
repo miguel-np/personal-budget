@@ -62,7 +62,7 @@ async function snapshot(query: Selection, deps: AssistantRoutesDependencies) {
   const period = { startDate: query.startDate, endDate: query.endDate };
   if (query.mode === 'totals') {
     const { currency, incomeMinor, expenseMinor, savingsMinor, transactionCount, unconvertedTransactionCount } =
-      calculateSummary(normalizeTransactions(rows), categories, {
+      calculateSummary(normalizeTransactions(rows, { includeOpeningBalances: true }), categories, {
         ...period,
         currency: preferences.displayCurrency,
         exchangeRates: preferences.exchangeRates,

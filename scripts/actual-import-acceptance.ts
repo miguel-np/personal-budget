@@ -180,7 +180,7 @@ async function verifyHistoricalAccount(adapter: ActualBudgetAdapter): Promise<st
   }
   const openingRows = await adapter.listTransactions(account.id, initial.openingDate, initial.openingDate);
   if (openingRows.length !== 1 || openingRows[0]?.account !== account.id ||
-      openingRows[0]?.date !== initial.openingDate || openingRows[0]?.amount !== initial.openingBalanceMinor) {
+      openingRows[0]?.date !== initial.openingDate || openingRows[0]?.amount !== initial.openingBalanceMinor || openingRows[0]?.starting_balance_flag !== true) {
     throw new Error('The opening balance was not recorded once at the requested historical date.');
   }
   return account.id;
@@ -200,7 +200,8 @@ async function verifyNewAccountCsv(adapter: ActualBudgetAdapter, accountId: stri
   await verifySameIdReimport(adapter, accountId, importRecord, importedId);
   acceptancePhase = 'opening balance and CSV total reconciliation';
   const complete = await adapter.listTransactions(accountId, '2026-08-20', importRecord.date);
-  if (complete.length !== 2 || complete.reduce((sum, item) => sum + item.amount, 0) !== 11095) {
+  if (complete.length !== 2 || complete.filter(item => item.starting_balance_flag === true).length !== 1 ||
+      complete.reduce((sum, item) => sum + item.amount, 0) !== 11095) {
     throw new Error('The new account does not contain exactly the opening and CSV movements.');
   }
 }

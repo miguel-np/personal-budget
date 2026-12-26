@@ -34,7 +34,7 @@ export interface SmallExpenseAnalysisResult {
   readonly period: { readonly startDate: string; readonly endDate: string }; readonly thresholdMajor: number;
   readonly totalSourceTransactions: number; readonly totalSmallExpenseGroups: number; readonly returnedGroups: number;
   readonly truncatedGroupCount: number; readonly groups: readonly SmallExpenseGroup[];
-  readonly excluded: { readonly transfers: number; readonly income: number; readonly unknownCurrency: number; readonly aboveThreshold: number; readonly zeroAmount: number; };
+  readonly excluded: { readonly transfers: number; readonly income: number; readonly unknownCurrency: number; readonly aboveThreshold: number; readonly zeroAmount: number; readonly openingBalances?: number; };
   readonly limitations: readonly string[];
 }
 export class SmallExpenseAnalysisTooBroadError extends Error {
@@ -84,7 +84,7 @@ function trends(map: ReadonlyMap<string, TrendAccumulator>): SmallExpenseTrendBu
 
 interface SmallExpenseInputs {
   readonly groups: Map<string, GroupAccumulator>;
-  readonly excluded: { transfers: number; income: number; unknownCurrency: number; aboveThreshold: number; zeroAmount: number };
+  readonly excluded: ExcludedCounts;
   readonly recurringInput: BudgetTransaction[];
 }
 function collectRawPayees(transactions: readonly BudgetTransaction[]): Map<string, string> {
@@ -99,7 +99,7 @@ function collectRawPayees(transactions: readonly BudgetTransaction[]): Map<strin
   }
   return rawPayees;
 }
-type ExcludedCounts = { transfers: number; income: number; unknownCurrency: number; aboveThreshold: number; zeroAmount: number };
+type ExcludedCounts = { transfers: number; income: number; unknownCurrency: number; aboveThreshold: number; zeroAmount: number; openingBalances?: number };
 interface PreparedSmallExpenseEntry {
   readonly category: BudgetCategory | undefined;
   readonly currencyCode: string;
@@ -173,7 +173,7 @@ function collectSmallExpenseInputs(
   options: SmallExpenseAnalysisOptions,
   maximumTransactions: number,
 ): SmallExpenseInputs {
-  const entries = normalizeTransactions(transactions);
+  const entries = normalizeTransactions(transactions, { includeOpeningBalances: true });
   if (entries.length > maximumTransactions) throw new SmallExpenseAnalysisTooBroadError();
   const excluded: ExcludedCounts = { transfers: 0, income: 0, unknownCurrency: 0, aboveThreshold: 0, zeroAmount: 0 };
   const groups = new Map<string, GroupAccumulator>();
@@ -181,6 +181,10 @@ function collectSmallExpenseInputs(
   const recurringInput: BudgetTransaction[] = [];
   const rawPayees = collectRawPayees(transactions);
   for (const entry of entries) {
+    if (entry.isOpeningBalance) {
+      if (entry.date >= options.startDate && entry.date <= options.endDate) excluded.openingBalances = safeAdd(excluded.openingBalances ?? 0, 1, 'Opening balance count');
+      continue;
+    }
     const prepared = prepareSmallExpenseEntry(entry, categories, options, excluded);
     if (!prepared) continue;
     if (entry.amountMinor < 0) addSmallExpenseCharge(entry, prepared, groups, rawPayees, recurringInput, excluded);
@@ -335,6 +339,7 @@ export function analyzeSmallExpenses(
       'Los datos disponibles no incluyen una marca de anulación independiente. El cálculo solo utiliza los movimientos registrados.',
       'Los abonos positivos del mismo beneficiario, cuenta, categoría y divisa pueden corresponder a compras anteriores al periodo y requieren revisión.',
       'Las divisas desconocidas quedan fuera del análisis y las distintas divisas nunca se suman entre sí.',
+      ...(inputs.excluded.openingBalances ? ['Los saldos iniciales se excluyen del análisis de gastos pequeños.'] : []),
     ],
   };
 }

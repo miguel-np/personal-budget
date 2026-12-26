@@ -75,6 +75,8 @@ export interface BudgetTransaction {
   readonly imported_id?: string | null;
   readonly notes?: string | null;
   readonly cleared?: boolean;
+  /** True only when Actual registers this as an account's opening stock, not period activity. */
+  readonly starting_balance_flag?: boolean | null;
   readonly is_parent?: boolean;
   readonly is_child?: boolean;
   readonly parent_id?: string | null;
@@ -91,6 +93,8 @@ export interface LedgerEntry {
   readonly categoryId: string | null;
   readonly transferId: string | null;
   readonly isTransfer: boolean;
+  /** Explicit account opening stock, kept only for exclusion accounting. */
+  readonly isOpeningBalance?: boolean;
   /** Cleared/reconciled state when the Actual source provides it. */
   readonly cleared?: boolean;
   /** Normalized beneficiary label, when the source transaction carries one. */
@@ -125,6 +129,8 @@ export interface FinancialSummary {
   readonly uncategorizedOutflowMinor: number;
   readonly unclassifiedInflowMinor: number;
   readonly excludedTransferCount: number;
+  /** Present when starting balances were excluded; never counted as transfers or activity. */
+  readonly excludedOpeningBalanceCount?: number;
   readonly transactionCount: number;
   readonly expensesByCategory: readonly CategoryTotal[];
   readonly incomeByCategory: readonly CategoryTotal[];

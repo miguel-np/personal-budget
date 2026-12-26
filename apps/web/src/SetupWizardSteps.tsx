@@ -151,6 +151,7 @@ function SetupCoveragePreview({ coverage }: { readonly coverage: SetupCoverage }
           <div><span>Cuentas sin divisa conocida</span><strong>{coverage.accounts.unknownCurrencyCount}</strong></div>
           <div><span>Movimientos sin divisa conocida</span><strong>{coverage.transactions.unknownCurrencyCount}</strong></div>
           <div><span>Traspasos excluidos de los totales</span><strong>{coverage.transactions.excludedTransferCount}</strong></div>
+          {coverage.transactions.excludedOpeningBalanceCount ? <div><span>Saldos iniciales (no son ingresos ni gastos)</span><strong>{coverage.transactions.excludedOpeningBalanceCount}</strong></div> : null}
           <div><span>Movimiento observado más antiguo</span><strong>{displayDate(coverage.transactions.oldestObservedDate)}</strong></div>
           <div><span>Antigüedad del último movimiento</span><strong>{displayAge(latest)}</strong></div>
           <div><span>Cuentas abiertas excluidas</span><strong>{coverage.accounts.excludedOpenCount}</strong></div>

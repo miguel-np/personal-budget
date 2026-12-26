@@ -120,7 +120,7 @@ async function buildCurrentSummary(
   const transactions = await dependencies.transactionsForAccounts(
     context.scope.accounts, startDate, endDate, context.preferences,
   );
-  const summary = calculateSummary(normalizeTransactions(transactions), context.categories, {
+  const summary = calculateSummary(normalizeTransactions(transactions, { includeOpeningBalances: true }), context.categories, {
     startDate, endDate,
     currency: context.preferences.displayCurrency,
     exchangeRates: context.preferences.exchangeRates,
@@ -213,7 +213,7 @@ async function buildPeriodComparison(
   const previousTransactions = await dependencies.transactionsForAccounts(
     context.scope.accounts, previousStartDate, previousEndDate, context.preferences,
   );
-  const previousSummary = calculateSummary(normalizeTransactions(previousTransactions), context.categories, {
+  const previousSummary = calculateSummary(normalizeTransactions(previousTransactions, { includeOpeningBalances: true }), context.categories, {
     startDate: previousStartDate, endDate: previousEndDate,
     currency: context.preferences.displayCurrency, exchangeRates: context.preferences.exchangeRates,
   });
@@ -225,7 +225,7 @@ async function buildPeriodComparison(
     const priorTransactions = await dependencies.transactionsForAccounts(
       context.scope.accounts, priorStartDate, priorEndDate, context.preferences,
     );
-    priorSummary = calculateSummary(normalizeTransactions(priorTransactions), context.categories, {
+    priorSummary = calculateSummary(normalizeTransactions(priorTransactions, { includeOpeningBalances: true }), context.categories, {
       startDate: priorStartDate, endDate: priorEndDate,
       currency: context.preferences.displayCurrency, exchangeRates: context.preferences.exchangeRates,
     });

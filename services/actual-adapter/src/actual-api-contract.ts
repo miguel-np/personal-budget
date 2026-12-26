@@ -11,7 +11,7 @@ export interface ActualAqlQuery {
 }
 
 export interface ActualAqlResult {
-  readonly data: readonly (BudgetTransaction & { readonly starting_balance_flag?: boolean })[];
+  readonly data: readonly BudgetTransaction[];
 }
 
 /** SDK-facing raw records: these shapes stay inside the adapter boundary. */
