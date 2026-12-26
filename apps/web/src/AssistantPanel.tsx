@@ -582,7 +582,8 @@ export function AssistantPanel({ accounts, currency, scopeRevision, scopeLabel, 
       {provider && provider !== 'ollama' && ready && <PersonalSharing
         key={JSON.stringify([scopeRevision, provider, model, accounts.map(item => item.id)])}
         accounts={accounts} provider={provider} model={model} destination={externalName(selectedProvider)} />}
-      {provider === "openai" && ready && <HybridAnalysis key={JSON.stringify([scopeRevision, model])} model={model} noSavedAccounts={noSavedAccounts} chatBusy={busy} />}
+      {provider && provider !== 'ollama' && ready && <HybridAnalysis provider={provider} label={externalName(selectedProvider)}
+        key={JSON.stringify([scopeRevision, provider, model])} model={model} noSavedAccounts={noSavedAccounts} chatBusy={busy} />}
       <AssistantResults answer={answer} currency={currency} headingRef={answerHeading} />
       <WebResearchPanel providers={status?.providers ?? []} />
       <SharingStatus />

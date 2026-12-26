@@ -16,14 +16,14 @@ const publicGoals = [
 ] as const;
 type PublicGoal = typeof publicGoals[number]['id'];
 interface Recipe { version: 1; operations: (keyof typeof labels)[] }
-interface ChosenPlan { recipe: Recipe; origin: 'openai' | 'local' }
+interface ChosenPlan { recipe: Recipe; origin: 'remote' | 'local' }
 interface Scope { label: string; mode: 'all' | 'selected'; accountNames: string[]; accountIds: string[] }
 type CalculationPeriods = NonNullable<ReturnType<typeof spendingPeriods>>;
 interface LocalPreview { accountScope: Scope; currency: string; revision: string }
 interface LocalReview extends LocalPreview { periods: CalculationPeriods }
 interface Result { evidence: Evidence; accountScope: Scope }
-interface PublicPreview { body: string; confirmationId: string }
-interface Reply { preview?: object; confirmationId?: string; plan?: Recipe; localPreview?: LocalPreview; data?: Result }
+interface PublicPreview { destination: string; body: string; confirmationId: string }
+interface Reply { destination?: string; preview?: object; confirmationId?: string; plan?: Recipe; localPreview?: LocalPreview; data?: Result }
 
 function calculationPeriods(month: string, today: string, plan?: Recipe, review?: LocalReview) {
   if (review) return review.periods;
@@ -74,12 +74,20 @@ function LocalScopeReview({ preview, showPrevious }: { preview: LocalReview | un
   </dl>;
 }
 
-function planOriginLabel(origin: ChosenPlan['origin'] | undefined) {
-  return origin === 'local' ? 'Plantilla de Personal Budget' : 'Operaciones propuestas por OpenAI';
+function PublicPayload({ preview }: { preview: PublicPreview | undefined }) {
+  if (!preview) return null;
+  return <>
+    <p style={{ overflowWrap: 'anywhere' }}>Contenido para {preview.destination}</p>
+    <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{preview.body}</pre>
+  </>;
 }
 
-function actionLabel(hasPlan: boolean, localReady: boolean, emptyScope: boolean, hasPublicPreview: boolean) {
-  if (!hasPlan) return hasPublicPreview ? 'Confirmar y enviar a OpenAI' : 'Ver contenido antes de enviar';
+function planOriginLabel(origin: ChosenPlan['origin'] | undefined, label: string) {
+  return origin === 'local' ? 'Plantilla de Personal Budget' : `Operaciones propuestas por ${label}`;
+}
+
+function actionLabel(hasPlan: boolean, localReady: boolean, emptyScope: boolean, hasPublicPreview: boolean, label: string) {
+  if (!hasPlan) return hasPublicPreview ? `Confirmar y enviar a ${label}` : 'Ver contenido antes de enviar';
   if (localReady) return 'Confirmar y calcular en local';
   return emptyScope ? 'Volver a revisar cuentas y fechas' : 'Revisar cuentas y fechas';
 }
@@ -107,7 +115,8 @@ function HybridResult({ result, busy }: { result: Result; busy: boolean }) {
   </>;
 }
 
-export function HybridAnalysis({ model, noSavedAccounts, chatBusy }: { model: string; noSavedAccounts: boolean; chatBusy: boolean }) {
+export function HybridAnalysis({ provider, label, model, noSavedAccounts, chatBusy }: {
+  provider: string; label: string; model: string; noSavedAccounts: boolean; chatBusy: boolean }) {
   const [goal, setGoal] = useState<PublicGoal>('spending');
   const [month, setMonth] = useState(localToday().slice(0, 7));
   const [preview, setPreview] = useState<PublicPreview>();
@@ -146,15 +155,17 @@ export function HybridAnalysis({ model, noSavedAccounts, chatBusy }: { model: st
       plan, confirmed: Boolean(review), ...periods.current,
       ...(review ? { revision: review.revision } : {}),
       previousStartDate: periods.previous.startDate, previousEndDate: periods.previous.endDate,
-    } : { provider: 'openai', model, goal, confirmed: publicSend,
+    } : { provider, model, goal, confirmed: publicSend,
       ...(preview ? { confirmationId: preview.confirmationId } : {}) };
   }
 
   function applyReply(payload: Reply, acceptPreview: boolean, requestedPeriods: CalculationPeriods | null) {
     if (acceptPreview && payload.preview && typeof payload.confirmationId === 'string') {
-      setPreview({ body: JSON.stringify(payload.preview, null, 2), confirmationId: payload.confirmationId });
+      const destination = payload.destination ?? (provider === 'openai' ? 'https://api.openai.com/v1/responses' : '');
+      if (!destination) throw new Error();
+      setPreview({ destination, body: JSON.stringify(payload.preview, null, 2), confirmationId: payload.confirmationId });
     }
-    if (payload.plan) setChosenPlan({ recipe: payload.plan, origin: 'openai' });
+    if (payload.plan) setChosenPlan({ recipe: payload.plan, origin: 'remote' });
     if (payload.localPreview && requestedPeriods) {
       setLocalPreview({ ...payload.localPreview, periods: requestedPeriods });
       setResult(undefined);
@@ -197,7 +208,7 @@ export function HybridAnalysis({ model, noSavedAccounts, chatBusy }: { model: st
   function handleResponseStatus(status: number, publicSend: boolean): boolean {
     if (status === 409) return handleConflict(publicSend);
     if (status !== 422 || !publicSend) return false;
-    setError('OpenAI no devolvió un plan que se pueda aplicar. Puedes usar una plantilla local o revisar el contenido antes de volver a enviarlo.');
+    setError(`${label} no devolvió un plan que se pueda aplicar. Puedes usar una plantilla local o revisar el contenido antes de volver a enviarlo.`);
     return true;
   }
 
@@ -223,7 +234,7 @@ export function HybridAnalysis({ model, noSavedAccounts, chatBusy }: { model: st
       applyReply(payload, !plan && !publicSend, periods);
     } catch {
       if (!controller.signal.aborted) setError(publicSend
-        ? 'No se pudo obtener el plan de OpenAI. Para volver a intentarlo, revisa de nuevo el contenido.'
+        ? `No se pudo obtener el plan de ${label}. Para volver a intentarlo, revisa de nuevo el contenido.`
         : 'No se pudo completar la operación. Revisa la selección o el plan.');
     } finally {
       if (active.current?.controller === controller) {
@@ -243,13 +254,13 @@ export function HybridAnalysis({ model, noSavedAccounts, chatBusy }: { model: st
     setBusy(false);
     setLocalPreview(undefined);
     setNotice(request?.publicSend
-      ? 'Se dejó de esperar. Si ya se envió a OpenAI, no se puede retirar.'
-      : plan ? 'Operación cancelada.' : 'Vista previa cancelada. No se envió nada a OpenAI.');
+      ? `Se dejó de esperar. Si ya se envió a ${label}, no se puede retirar.`
+      : plan ? 'Operación cancelada.' : `Vista previa cancelada. No se envió nada a ${label}.`);
   }
 
   return <details className="panel assistant-hybrid">
-    <summary>Preparar un plan público con OpenAI o usar una plantilla local</summary>
-    <p>OpenAI propone operaciones genéricas sin recibir tu pregunta, tus cuentas ni tus cifras. Pedirle un plan puede tener coste.</p>
+    <summary>Preparar un plan público con {label} o usar una plantilla local</summary>
+    <p>{label} propone operaciones genéricas sin recibir tu pregunta, tus cuentas ni tus cifras. Pedirle un plan puede tener coste.</p>
     {chatBusy && <p className="section-footnote" role="status">La consulta del asistente está en curso. Espera a que termine para iniciar otra operación desde aquí.</p>}
     <fieldset disabled={busy || chatBusy}>
       <legend>Objetivo del análisis</legend>
@@ -258,10 +269,9 @@ export function HybridAnalysis({ model, noSavedAccounts, chatBusy }: { model: st
           {publicGoals.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
         </select>
       </label>
-      {showPublicPreview && <><p>Contenido para https://api.openai.com/v1/responses</p>
-        <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{preview?.body}</pre></>}
+      {showPublicPreview && <PublicPayload preview={preview} />}
       {plan && <>
-        <p>{planOriginLabel(chosenPlan?.origin)}</p>
+        <p>{planOriginLabel(chosenPlan?.origin, label)}</p>
         <ul>{plan.operations.map(id => <li key={id}>{labels[id]}</li>)}</ul>
         <CalculationMonthField month={month} max={maxMonth} invalid={!periods} needsClosedMonth={needsClosedMonth} onChange={value => {
           setMonth(value); setLocalPreview(undefined); setResult(undefined); setError(''); setNotice('');
@@ -270,15 +280,15 @@ export function HybridAnalysis({ model, noSavedAccounts, chatBusy }: { model: st
       </>}
       {showScopeNotice && <BeforePublicScopeNotice id={scopeNoticeId} />}
       {showPublicPreview && <p id={costNoticeId} className="section-footnote">
-        Pedir el plan puede generar un coste de uso de la API de OpenAI. El cálculo con tus datos se realiza después, en local y por separado.
+        Pedir el plan puede generar un coste de uso de la API de {label}. El cálculo con tus datos se realiza después, en local y por separado.
       </p>}
       <button ref={submitButton} type="button" className="button primary" aria-describedby={actionDescription || undefined}
         disabled={Boolean(plan && !periods)} onClick={() => void submit()}>
-        {actionLabel(Boolean(plan), Boolean(review), emptyScope, showPublicPreview)}
+        {actionLabel(Boolean(plan), Boolean(review), emptyScope, showPublicPreview, label)}
       </button>
       {!plan && <div className="assistant-local-template">
         <button type="button" className="button secondary" aria-describedby={templateHintId} onClick={useLocalTemplate}>Usar una plantilla local</button>
-        <p id={templateHintId} className="section-footnote">No envía nada a OpenAI. Revisarás las cuentas, las fechas y la divisa antes de calcular.</p>
+        <p id={templateHintId} className="section-footnote">No envía nada a {label}. Revisarás las cuentas, las fechas y la divisa antes de calcular.</p>
       </div>}
     </fieldset>
     {busy && <button ref={cancelButton} type="button" className="button secondary" onClick={cancel}>Cancelar operación</button>}
