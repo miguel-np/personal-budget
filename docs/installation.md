@@ -61,7 +61,7 @@ nvm use
 npm run actual:start
 ~~~
 
-Abre **http://127.0.0.1:5006**. Configura Actual y crea tu presupuesto. En Personal Budget puedes seleccionar el presupuesto disponible desde la configuración. Si necesitas introducir un Sync ID o la contraseña de Actual, hazlo en tu archivo privado `.env`; no lo compartas.
+Antes de abrir Personal Budget, el servidor Actual debe estar configurado con contraseña y en modo de usuario único; la contraseña debe coincidir con la de tu archivo privado `.env`. Si todavía no has inicializado el servidor, abre **http://127.0.0.1:5006** solo para completar esa configuración; no necesitas crear el presupuesto allí. La creación del presupuesto se realiza en Personal Budget, en el paso 5. No compartas la contraseña ni el archivo `.env`.
 
 ## 4. Comprobar la versión de Actual
 
@@ -83,7 +83,13 @@ npm run doctor
 npm run start:local
 ```
 
-Si Actual no responde, revisa el diagnóstico; no inicies otro contenedor ni cambies los datos. Cuando Personal Budget esté listo, abre **http://127.0.0.1:4173** desde el navegador de Windows. Pulsa **Ver mi resumen** para empezar con las preferencias actuales o **Personalizar análisis** para elegir cuentas, divisa y periodo.
+Si Actual no responde, revisa el diagnóstico; no inicies otro contenedor ni cambies los datos. Cuando Personal Budget esté listo, abre **http://127.0.0.1:4173** desde el navegador de Windows.
+
+- Si ya tienes un presupuesto disponible, elígelo y pulsa **Activar presupuesto**.
+- Si no hay presupuestos ni datos anteriores en el servidor local configurado con contraseña y usuario único, escribe un nombre y pulsa **Revisar creación**. Comprueba el nombre y la moneda configurada y pulsa **Crear presupuesto**. La aplicación comprueba el resultado antes de abrirlo. No se importan presupuestos o datos anteriores ni se crean cuentas en este paso.
+- Si no se puede confirmar la creación, no la repitas: **Consultar estado** solo vuelve a consultar el estado y no recupera ni confirma una operación pendiente. Conserva los archivos y consulta [Resolución de problemas](troubleshooting.md#4-personal-budget-no-encuentra-el-presupuesto).
+
+Una vez abierto el presupuesto, pulsa **Ver mi resumen** para empezar con las preferencias actuales o **Personalizar análisis** para elegir cuentas, divisa y periodo.
 
 Consulta la [guía de uso](usage.md) para añadir o importar movimientos y revisar presupuestos.
 
@@ -112,5 +118,5 @@ La IA, la [búsqueda web](web-search.md) y [MCP](mcp.md) siguen siendo opcionale
 | `nvm: command not found` | Instala nvm o vuelve a abrir Ubuntu después de instalarlo. |
 | Docker no responde | Comprueba su integración con Ubuntu; no inicies un servidor alternativo. |
 | Actual no abre en el puerto 5006 | Conserva los datos y la configuración sin recrear el contenedor. |
-| No aparece el presupuesto al usar una instancia existente | Revisa el Sync ID y la contraseña de Actual si la usas, sin compartirlos. |
+| No aparece un presupuesto disponible | Actualiza la lista en Personal Budget y comprueba la conexión local. Si la creación está pendiente, conserva los datos y no repitas la operación. |
 | El puerto está ocupado | Identifica el proceso antes de cerrar nada. Consulta [Resolución de problemas](troubleshooting.md). |

@@ -21,6 +21,7 @@ import type { HardenedRuntimeIdentity } from './hardened-candidate-actual-runtim
 import { assertApprovedRuntime, assertCandidateCliEnvironment, assertRuntimeContainer, assertSyntheticArchivePath, assertSyntheticBackupPaths, runCandidateDocker } from './hardened-candidate-actual-runtime-preflight.js';
 import type { ValidatedActualRuntime } from './hardened-candidate-actual-runtime-preflight.js';
 import { requireActualDataDirectory, selectRestoreStagingParent } from './hardened-candidate-actual-backup-paths.js';
+import { assertFirstBudgetSettledForBackup } from '../services/api/src/first-budget-intent.js';
 import { publishVerifiedBackup } from './hardened-candidate-backup-file-publication.js';
 
 const execFileAsync = promisify(execFile);
@@ -227,6 +228,7 @@ async function backup(): Promise<string> {
   await assertRuntimeContainer(root, runtime, dataDir, 'running');
   await assertHardenedDataDirectory(dataDir, false);
   await assertApiStopped();
+  await assertFirstBudgetSettledForBackup(appDataDir);
   await mkdir(appDataDir, { recursive: true, mode: 0o700 });
   await assertDirectory(appDataDir, 'Personal Budget application data directory is unsafe.');
   await mkdir(backupDir, { recursive: true, mode: 0o700 });
@@ -295,6 +297,7 @@ async function restore(
   const injectFailure = process.env.PERSONAL_BUDGET_TEST_FAIL_AFTER_RESTORE_SWITCH === '1';
   if (injectFailure && !runtime?.synthetic) throw new Error('Restore failure injection is restricted to the isolated synthetic runtime.');
   await assertApiStopped();
+  await assertFirstBudgetSettledForBackup(appDataDir);
   const key = await readBackupKey(keyFile, { preserveMode: true });
   const stagingParent = await selectRestoreStagingParent(archive, appDataDir, dataDir);
   const extracted = await extractAndValidate(archive, key, stagingParent);
@@ -391,6 +394,7 @@ async function restoreFullBundle(
 
 async function main(): Promise<void> {
   assertCandidateCliEnvironment(root);
+  await assertFirstBudgetSettledForBackup(appDataDir);
   const action = process.argv[2];
   if (action === 'backup') {
     const archive = await backup();

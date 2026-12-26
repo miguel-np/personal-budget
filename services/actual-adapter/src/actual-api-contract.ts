@@ -48,6 +48,15 @@ export interface ActualBudgetFileRecord {
   readonly id?: string;
 }
 
+/** Narrow, normalized remote inventory from the pinned SDK session handle. */
+export interface ActualRemoteBudgetRecord {
+  readonly fileId: string;
+  readonly groupId: string;
+  readonly name: string;
+  readonly deleted: boolean;
+  readonly encryptKeyId?: string | null;
+}
+
 export interface ActualSyncedPreferencesRecord {
   readonly defaultCurrencyCode?: string;
 }
@@ -62,9 +71,14 @@ export interface ActualApiContract {
   downloadBudget(budgetId: string): Promise<void>;
   sync(): Promise<void>;
   getBudgets?(): Promise<readonly ActualBudgetFileRecord[]>;
+  verifySingleUserServer?(): Promise<void>;
+  getRemoteBudgets?(): Promise<readonly ActualRemoteBudgetRecord[]>;
+  runImport?(name: string, callback: () => Promise<void>): Promise<void>;
+  setPreference?(id: 'defaultCurrencyCode', currency: string): Promise<void>;
   getPreferences?(): Promise<ActualSyncedPreferencesRecord>;
   getServerVersion?(): Promise<ActualServerVersionRecord>;
   shutdown(): Promise<void>;
+  shutdownWithoutBudgetSync?(): Promise<void>;
   getAccounts(): Promise<readonly ActualAccountRecord[]>;
   getAccountBalance?(id: string, cutoff?: Date): Promise<number>;
   createAccount?(account: { readonly name: string; readonly offbudget: boolean }, initialBalance: number): Promise<string>;

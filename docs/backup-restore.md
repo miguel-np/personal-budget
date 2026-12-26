@@ -2,6 +2,8 @@
 
 Los datos financieros de Actual Budget y el estado propio de Personal Budget (planificación, decisiones, patrimonio manual y justificantes) son persistencia crítica. En una instalación endurecida aprobada, el comando npm run backup:actual crea una única copia cifrada que contiene ambos conjuntos y un manifiesto versionado. No realiza una sincronización en la nube.
 
+Si la creación del primer presupuesto está pendiente de comprobación o su estado no se puede verificar, no se realiza ninguna copia ni restauración hasta resolverla. Conserva el marcador de creación y los datos de Actual. El marcador de una creación confirmada se conserva en esta instalación y no se incluye en el archivo de copia; las cuentas, movimientos y el estado del presupuesto siguen el procedimiento de recuperación descrito aquí.
+
 ## Qué se incluye
 
 El archivo cifrado contiene esta estructura lógica:

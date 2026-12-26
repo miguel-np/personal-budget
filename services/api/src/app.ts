@@ -166,7 +166,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
 
   const movementContext = await registerBudgetRoutes(app, {
     ...(dependencies.budgetContext ? { budgetContext: dependencies.budgetContext } : {}),
-    requestAdmission,
+    requestAdmission, budgetCurrency: config.budgetCurrency,
     beforeBudgetSwitch: () => inbox.pauseAll(),
     budgetStateDirectory: () => config.actualDataDir,
     sanitizedErrorResponse,

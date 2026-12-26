@@ -298,6 +298,7 @@ describe.skipIf(process.platform !== 'linux')('statement inbox', () => {
     const a = 'a'.repeat(64), b = 'b'.repeat(64);
     const budgetContext = {
       hasActiveBudget: true,
+      firstBudgetCreationPending: async () => false,
       switchBudget: async (key: string) => {
         active = join(root, key === a ? 'a' : 'b');
         return { key, name: 'Synthetic', active: true };

@@ -32,9 +32,9 @@ async function main(): Promise<void> {
     legacyStateDirectory: configPaths.actualCacheDir,
     ...(configPaths.actualServerPassword ? { password: configPaths.actualServerPassword } : {}),
     ...(configPaths.actualBudgetId ? { initialBudgetId: configPaths.actualBudgetId } : {}),
-    createAdapter: (budgetId) => new ActualBudgetAdapter({
+    createAdapter: (budgetId, cacheDirectory = configPaths.actualCacheDir) => new ActualBudgetAdapter({
       serverURL: configPaths.actualServerURL,
-      dataDir: configPaths.actualCacheDir,
+      dataDir: cacheDirectory,
       ...(budgetId ? { budgetId } : {}),
       ...(configPaths.actualServerPassword ? { password: configPaths.actualServerPassword } : {}),
     }, createActualApiContract()),

@@ -5,7 +5,7 @@ Esta guía explica cómo orientarte en Personal Budget y cómo interpretar sus r
 ## Antes de utilizarla
 
 - Inicia el entorno local y prepara el presupuesto siguiendo la [guía de instalación](installation.md).
-- En la primera ejecución, abre **Ver mi resumen** con las preferencias actuales o elige **Personalizar análisis** para cambiarlas.
+- Elige o crea tu primer presupuesto desde Personal Budget según la configuración guiada. Una vez activo, abre **Ver mi resumen** con las preferencias actuales o elige **Personalizar análisis** para cambiarlas.
 - Comprueba que el ámbito de cuentas y la divisa son los correctos.
 - No confundas una estimación con un saldo bancario disponible.
 
@@ -15,7 +15,9 @@ Para recorrer los menús, abrir los detalles y salir de un diálogo, consulta la
 
 ### Configuración guiada
 
-Si no hay un presupuesto activo, selecciona uno de los disponibles y pulsa **Activar presupuesto**. Si la lista está vacía, prepara el presupuesto según la [guía de instalación](installation.md) y pulsa **Actualizar lista**.
+Si no hay un presupuesto activo y aparece uno disponible, selecciónalo y pulsa **Activar presupuesto**. Si el servidor local ya está configurado con contraseña para un único usuario y no contiene presupuestos ni existen datos anteriores, podrás crear el primero directamente en Personal Budget: escribe su nombre, pulsa **Revisar creación**, comprueba el nombre y la moneda configurada y pulsa **Crear presupuesto**. Espera a que se confirme el resultado antes de continuar. Si la conexión no está disponible, utiliza **Actualizar lista** cuando esté lista.
+
+Si la aplicación no puede confirmar la creación, no intentes crear otro presupuesto. **Consultar estado** es una consulta de solo lectura y no resuelve una creación pendiente. Conserva los datos y sigue [Resolución de problemas](troubleshooting.md#4-personal-budget-no-encuentra-el-presupuesto).
 
 Comprueba el nombre del presupuesto activo. Si eliges **Personalizar análisis**, selecciona las cuentas que quieras incluir y la divisa del resumen. La ventana histórica define el periodo inicial de los informes.
 

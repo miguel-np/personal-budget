@@ -45,13 +45,17 @@ No elimines `.local/hardened/actual-server-data` ni el contenedor con volúmenes
 
 ## 4. Personal Budget no encuentra el presupuesto
 
-Comprueba en `.env`:
+En Personal Budget, pulsa **Actualizar lista** si esperas que aparezca un presupuesto. Si el servidor local ya está configurado con contraseña para un único usuario, está vacío y no hay datos anteriores, el asistente ofrece revisar y crear el primer presupuesto.
+
+Si aparece «No se ha podido confirmar el resultado de la creación», no vuelvas a crear el presupuesto, aunque hayas reiniciado la aplicación. **Consultar estado** no repite la operación ni confirma una creación pendiente. Conserva la configuración privada, los datos y las copias; no borres archivos para desbloquear la creación. La creación y activación quedan bloqueadas hasta una recuperación específica. Tampoco se pueden crear copias ni restaurar datos mientras exista una creación pendiente o su estado no se pueda verificar.
+
+Si no hay una creación pendiente y la conexión falla, comprueba en el archivo privado `.env`:
 
 - `ACTUAL_SERVER_URL=http://127.0.0.1:5006`
-- `ACTUAL_BUDGET_ID` contiene el Sync ID correcto.
-- `ACTUAL_SERVER_PASSWORD` coincide con la contraseña configurada en el servidor, si existe.
+- `ACTUAL_SERVER_PASSWORD` coincide con la contraseña configurada en el servidor.
+- Si ya has fijado un presupuesto inicial, `ACTUAL_BUDGET_ID` contiene su Sync ID correcto.
 
-El Sync ID no es una contraseña. No inventes endpoints REST: la integración utiliza el SDK oficial `@actual-app/api`.
+El Sync ID no es una contraseña y no hace falta introducirlo al crear el primer presupuesto desde Personal Budget. No compartas esos valores.
 
 ## 5. Error de permisos en .local
 

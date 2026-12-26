@@ -3,8 +3,10 @@ import { mkdir } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { BudgetRepository } from '@personal-budget/finance-core';
 import { BudgetRepositoryError } from '@personal-budget/finance-core';
-import { ActualBudgetAdapter, createActualApiContract } from '@personal-budget/actual-adapter';
+import { ActualBudgetAdapter, createActualApiContract, FirstBudgetInputSchema, type FirstBudgetInput } from '@personal-budget/actual-adapter';
 import { ensureBudgetStatePartition } from './budget-state-migration.js';
+import { assertFirstBudgetDirectoriesEmpty, firstBudgetIntentState } from './first-budget-intent.js';
+import { createVerifiedFirstBudget } from './first-budget-service.js';
 
 export interface LocalBudgetOption {
   readonly key: string;
@@ -23,7 +25,7 @@ export interface BudgetContextOptions {
   readonly stateDirectory: string;
   readonly legacyStateDirectory: string;
   readonly initialBudgetId?: string;
-  readonly createAdapter?: (budgetId?: string) => ActualBudgetAdapter;
+  readonly createAdapter?: (budgetId?: string, cacheDirectory?: string) => ActualBudgetAdapter;
 }
 function opaqueBudgetKey(cloudFileId: string): string {
   return createHash('sha256').update('personal-budget:actual:').update(cloudFileId, 'utf8').digest('hex');
@@ -37,6 +39,7 @@ export class BudgetContextManager {
   private localBudgets: LocalBudgetRecord[] = [];
   private contextQueue: Promise<void> = Promise.resolve();
   private initialized = false;
+  private firstBudgetCreationPoisoned = false;
   public readonly repository: BudgetRepository;
 
   public constructor(private readonly options: BudgetContextOptions) {
@@ -58,11 +61,11 @@ export class BudgetContextManager {
     });
   }
 
-  private createAdapter(budgetId?: string): ActualBudgetAdapter {
-    if (this.options.createAdapter) return this.options.createAdapter(budgetId);
+  private createAdapter(budgetId?: string, cacheDirectory = this.options.cacheDirectory): ActualBudgetAdapter {
+    if (this.options.createAdapter) return this.options.createAdapter(budgetId, cacheDirectory);
     return new ActualBudgetAdapter({
       serverURL: this.options.serverURL,
-      dataDir: this.options.cacheDirectory,
+      dataDir: cacheDirectory,
       ...(this.options.password ? { password: this.options.password } : {}),
       ...(budgetId ? { budgetId } : {}),
     }, createActualApiContract());
@@ -88,13 +91,72 @@ export class BudgetContextManager {
     await mkdir(this.options.stateDirectory, { recursive: true, mode: 0o700 });
     // Do not make API startup depend on an online Actual server. The first
     // budget/setup request performs the official local-budget enumeration.
-    this.adapter = this.createAdapter();
+    if (!await this.firstBudgetCreationPending()) this.adapter = this.createAdapter();
     this.initialized = true;
+  }
+
+  public async firstBudgetCreationPending(): Promise<boolean> {
+    return this.firstBudgetCreationPoisoned || await firstBudgetIntentState(this.options.stateDirectory) === 'pending';
+  }
+
+  private async firstBudgetProbe(): Promise<ActualBudgetAdapter> {
+    if (!this.initialized) await this.initialize();
+    const status = await firstBudgetIntentState(this.options.stateDirectory);
+    if (this.firstBudgetCreationPoisoned || status === 'pending') throw new BudgetRepositoryError('BUDGET_CREATION_PENDING', 'An earlier budget creation requires verification.');
+    if (status === 'completed' || this.hasActiveBudget || this.activationRevision > 0) throw new BudgetRepositoryError('BUDGET_CREATION_NOT_EMPTY', 'The first budget already exists.');
+    if (this.options.initialBudgetId || this.options.serverURL !== 'http://127.0.0.1:5006' || !this.options.password) {
+      throw new BudgetRepositoryError('BUDGET_CREATION_UNAVAILABLE', 'First budget creation requires the configured local server and no selected budget.');
+    }
+    await assertFirstBudgetDirectoriesEmpty(this.options.stateDirectory, this.options.cacheDirectory, this.options.legacyStateDirectory);
+    const probe = this.adapter ?? this.createAdapter();
+    this.adapter = probe;
+    await probe.inspectFirstBudgetInventory();
+    return probe;
+  }
+
+  public inspectFirstBudgetCreation(): Promise<void> {
+    return this.enqueueContextAction(async () => { await this.firstBudgetProbe(); });
+  }
+
+  public createFirstBudget(input: FirstBudgetInput): Promise<LocalBudgetOption> {
+    return this.enqueueContextAction(async () => {
+      const parsed = FirstBudgetInputSchema.safeParse(input);
+      if (!parsed.success) throw new BudgetRepositoryError('INVALID_INPUT', 'Invalid first budget details.');
+      const probe = await this.firstBudgetProbe();
+      // No other handler can select the SDK session during exclusive admission.
+      this.adapter = null;
+      const verified = await createVerifiedFirstBudget(probe, parsed.data, {
+        ...this.options,
+        createAdapter: (id, directory) => this.createAdapter(id, directory),
+        budgetKey: opaqueBudgetKey,
+      }).catch((error: unknown) => {
+        // Even a double failure writing the marker and unloading the SDK must
+        // never allow another SDK singleton in this process.
+        this.firstBudgetCreationPoisoned = true;
+        throw error;
+      });
+      this.adapter = verified.adapter;
+      this.activeBudgetId = verified.identity.cloudFileId;
+      this.activeBudgetKey = verified.key;
+      this.activationRevision += 1;
+      this.localBudgets = [{ cloudFileId: verified.identity.cloudFileId, syncId: verified.identity.syncId, name: verified.identity.name }];
+      return { key: verified.key, name: verified.identity.name, active: true };
+    });
   }
 
   public refreshBudgets(): Promise<readonly LocalBudgetOption[]> {
     return this.enqueueContextAction(async () => {
     if (!this.initialized) await this.initialize();
+    if (await this.firstBudgetCreationPending()) {
+      // Rechecking a pending creation is deliberately status-only. Never
+      // expose or activate a partially created ledger or stale context.
+      await this.adapter?.closeWithoutBudgetSync().catch(() => undefined);
+      this.adapter = null;
+      this.activeBudgetId = null;
+      this.activeBudgetKey = null;
+      this.localBudgets = [];
+      return [];
+    }
     if (this.hasActiveBudget && this.adapter) {
       const refreshed = [...await this.adapter.listLocalBudgets()];
       if (new Set(refreshed.map((budget) => budget.cloudFileId)).size !== refreshed.length) {
@@ -168,6 +230,7 @@ export class BudgetContextManager {
 
   public switchBudget(key: string): Promise<LocalBudgetOption> {
     return this.enqueueContextAction(async () => {
+      if (await this.firstBudgetCreationPending()) throw new BudgetRepositoryError('BUDGET_CREATION_PENDING', 'An earlier budget creation requires verification.');
       const matching = this.listBudgets().filter((budget) => budget.key === key);
       if (matching.length !== 1) throw new BudgetRepositoryError('INVALID_INPUT', 'The selected local budget is not available.');
       const selected = this.findBudgetByKey(key);
@@ -198,7 +261,8 @@ export class BudgetContextManager {
   public async close(): Promise<void> {
     await this.contextQueue;
     if (this.adapter) {
-      await this.adapter.close();
+      if (await this.firstBudgetCreationPending()) await this.adapter.closeWithoutBudgetSync();
+      else await this.adapter.close();
       this.adapter = null;
     }
     this.activeBudgetId = null;

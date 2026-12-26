@@ -3,6 +3,7 @@ import { z } from 'zod';
 import type { BudgetContextManager } from './budget-context.js';
 import type { RequestAdmissionController } from './request-admission.js';
 import { createMovementContext, type MovementContext } from './movement-context.js';
+import { registerFirstBudgetRoutes } from './first-budget-routes.js';
 
 interface SanitizedErrorResponse {
   readonly statusCode: number;
@@ -11,6 +12,7 @@ interface SanitizedErrorResponse {
 interface BudgetRoutesDependencies {
   readonly budgetContext?: BudgetContextManager;
   readonly requestAdmission: RequestAdmissionController;
+  readonly budgetCurrency: string;
   readonly beforeBudgetSwitch?: () => Promise<void>;
   readonly budgetStateDirectory?: () => string;
   readonly sanitizedErrorResponse: (error: unknown) => SanitizedErrorResponse;
@@ -55,7 +57,7 @@ export async function registerBudgetRoutes(
     const pathname = request.url.split('?', 1)[0];
     if (!budgetContext.hasActiveBudget &&
         pathname !== '/health' && pathname !== '/ready' &&
-        pathname !== '/api/v1/budgets' && pathname !== '/api/v1/budgets/active' &&
+        pathname !== '/api/v1/budgets' && pathname !== '/api/v1/budgets/active' && pathname !== '/api/v1/budgets/preview' &&
         pathname !== '/api/v1/setup') {
       return reply.code(503).send({
         error: {
@@ -80,7 +82,7 @@ export async function registerBudgetRoutes(
       previous = dependencies.budgetStateDirectory?.() ?? null;
       const data = await budgetContext.refreshBudgets();
       reply.header('cache-control', 'no-store');
-      return { data, movementContext: movementContext() };
+      return { data, movementContext: movementContext(), ...(await budgetContext.firstBudgetCreationPending() ? { creationPending: true } : {}) };
     } catch (error) {
       const normalized = sanitizedErrorResponse(error);
       return reply.code(normalized.statusCode >= 500 ? 503 : normalized.statusCode).send(
@@ -109,6 +111,9 @@ export async function registerBudgetRoutes(
     let release: (() => void) | null = null;
     try {
       release = await requestAdmission.beginExclusive();
+      if (await budgetContext.firstBudgetCreationPending()) return reply.code(409).send({
+        error: { code: 'BUDGET_CREATION_PENDING', message: 'Hay una creación de presupuesto pendiente de comprobar. No se cambiará el presupuesto activo.' },
+      });
       await dependencies.beforeBudgetSwitch?.();
       const active = await budgetContext.switchBudget(parsed.data.key);
       return { data: active };
@@ -122,6 +127,11 @@ export async function registerBudgetRoutes(
     } finally {
       release?.();
     }
+  });
+  await registerFirstBudgetRoutes(app, {
+    budgetContext, requestAdmission, movementContext, budgetCurrency: dependencies.budgetCurrency,
+    previewLimiter: listRateLimiter, commitLimiter: switchRateLimiter,
+    ...(dependencies.beforeBudgetSwitch ? { beforeBudgetSwitch: dependencies.beforeBudgetSwitch } : {}),
   });
   return movementContext;
 }

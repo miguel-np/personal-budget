@@ -7,6 +7,7 @@ import type { ConfirmFunction } from './settings-confirmations.js';
 import './setup.css';
 import { useRootTheme } from './use-root-theme.js';
 import { trackReviewFocus, type ReviewFocus } from './review-focus.js';
+import { FirstBudgetCreation, PendingFirstBudget } from './FirstBudgetCreation.js';
 import { SetupWizard } from './SetupWizard.js';
 import type {
   HistoryMonths, SetupAccount, SetupAppPreferences, SetupCurrencyPreferences,
@@ -34,6 +35,7 @@ interface BootData {
 interface ApiEnvelope<T> {
   readonly data?: T;
   readonly movementContext?: unknown;
+  readonly creationPending?: unknown;
   readonly error?: { readonly message?: string };
 }
 
@@ -69,6 +71,15 @@ async function reportsUnconfigured(response: Response): Promise<boolean> {
   return result?.status === 'not_configured';
 }
 
+async function mustRecoverSetup(response: Response, path: string, blocked: boolean, created: MovementBudgetSnapshot | null): Promise<boolean> {
+  return blocked || created !== null || path === '/setup' || (path === '/' && !await reportsUnconfigured(response));
+}
+
+function mustBlockCreation(marker: unknown, blocked: boolean, expected: MovementBudgetSnapshot | null, snapshot: MovementBudgetSnapshot | null): boolean {
+  return (marker !== undefined && marker !== false) || blocked ||
+    (expected !== null && (snapshot?.key !== expected.key || snapshot.movementContext !== expected.movementContext));
+}
+
 export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
   const [boot, setBoot] = useState<BootData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -79,6 +90,9 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
   const [budgetSelectionRequired, setBudgetSelectionRequired] = useState(false);
   const [budgetSelectionBusy, setBudgetSelectionBusy] = useState(false);
   const [budgetSelectionError, setBudgetSelectionError] = useState('');
+  const [creationBlocked, setCreationBlocked] = useState(false);
+  const blockedCreation = useRef(false);
+  const createdBudget = useRef<MovementBudgetSnapshot | null>(null);
   const [firstSummary, setFirstSummary] = useState<SummaryEmptyScope | null>(null);
 
   const reviewMode = window.location.pathname.replace(/\/+$/, '') === '/setup';
@@ -109,7 +123,7 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
         if (controller.signal.aborted) return;
         const ready = await fetch('/ready', { headers: { Accept: 'application/json' }, signal: controller.signal });
         if (!ready.ok) {
-          if (requestedPath === '/setup' || (requestedPath === '/' && !await reportsUnconfigured(ready))) {
+          if (await mustRecoverSetup(ready, requestedPath, blockedCreation.current, createdBudget.current)) {
             throw new Error('No se pudo comprobar la conexión local para abrir la configuración.');
           }
           if (!controller.signal.aborted) setLoading(false);
@@ -117,6 +131,16 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
         }
         const inventory = await readApiEnvelope<LocalBudgetOption[]>('/api/v1/budgets', controller.signal, 'no-store');
         const availableBudgets = inventory.data;
+        if (controller.signal.aborted) return;
+        const expected = createdBudget.current;
+        const snapshot = parseMovementBudgetSnapshot(inventory);
+        if (mustBlockCreation(inventory.creationPending, blockedCreation.current, expected, snapshot)) {
+          blockedCreation.current = true;
+          setCreationBlocked(true);
+          setBudgetSelectionRequired(true);
+          setLoading(false);
+          return;
+        }
         const activeBudget = availableBudgets.find((budget) => budget.active);
         if (!activeBudget) {
           if (!controller.signal.aborted) {
@@ -235,7 +259,7 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
           <BrandMark />
           <h1 id="budget-selection-heading" ref={gateHeading} tabIndex={-1}>Bienvenido a Personal Budget</h1>
           <h2>Elige tu presupuesto</h2>
-          {budgets.length > 0 ? (
+          {creationBlocked ? <PendingFirstBudget onRefresh={() => setRetry(value => value + 1)} /> : budgets.length > 0 ? (
             <>
               <label className="field-label" htmlFor="initial-budget-selection">Presupuesto local</label>
               <select id="initial-budget-selection" value={selectedBudgetKey} disabled={budgetSelectionBusy}
@@ -253,11 +277,14 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
               </div>
             </>
           ) : (
-            <>
-              <p className="form-alert" role="status">Todavía no hay presupuestos disponibles en este equipo. Sigue la <a href="https://github.com/miguel-np/personal-budget/blob/main/docs/installation.md">guía de instalación</a> para preparar uno y actualiza la lista.</p>
-              <button className="button secondary" type="button" disabled={budgetSelectionBusy}
-                onClick={() => setRetry((value) => value + 1)}>Actualizar lista</button>
-            </>
+            <FirstBudgetCreation
+              onCreated={snapshot => {
+                createdBudget.current = snapshot;
+                setRetry(value => value + 1);
+              }}
+              onUncertain={() => { blockedCreation.current = true; setCreationBlocked(true); }}
+              onRefresh={() => setRetry(value => value + 1)}
+            />
           )}
           {budgetSelectionError ? <p className="form-alert error" role="alert">{budgetSelectionError}</p> : null}
           <details className="setup-details">

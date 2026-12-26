@@ -22,6 +22,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Fastify 5.12.10 incorpora el [parche preventivo de seguridad](https://github.com/fastify/fastify/security/advisories/GHSA-7qrp-hgc9-5878), sin habilitar HTTP/2.
 
 ### Añadido
+- Creación del primer presupuesto directamente desde Personal Budget, con nombre y moneda revisados, cuando el servidor local de Actual ya está configurado con contraseña para un único usuario y no existen presupuestos ni datos previos. Una creación incierta no se repite automáticamente.
 - Gestión de categorías desde Presupuestos: creación de grupos de gasto, creación de categorías de gastos o ingresos en grupos visibles y renombrado con revisión y confirmación, sin alterar importes ni vínculos del historial.
 - Creación de cuentas desde Cuentas, con revisión y confirmación del nombre, tipo, saldo inicial y fecha, seguida del acceso a la importación de extractos CSV/OFX. La selección de cuentas analizadas no cambia automáticamente.
 - El Asistente ofrece una plantilla para el objetivo elegido sin solicitar previamente un plan a OpenAI, con revisión y confirmación del cálculo local por separado.
