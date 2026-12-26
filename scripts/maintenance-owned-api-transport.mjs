@@ -21,9 +21,9 @@ function closed(set) { return Promise.all([...set].map(socket => new Promise(res
 /** Same real Fastify handler on the canonical primary and transferred private
  * TLS sockets. The secondary never opens a listener on its own.
  */
-export function createOwnedApiTransport(key, privatePort) {
+export function createOwnedApiTransport(key, privatePort, initiallyFenced=false) {
   if (!Number.isSafeInteger(privatePort) || privatePort < 1 || privatePort > 65535) throw unavailable();
-  const admission = createMaintenanceAdmission();
+  const admission = createMaintenanceAdmission(initiallyFenced);
   const directSockets = new Set(), rawSockets = new Set(), secureSockets = new Set();
   let primary, secondary, app, closing = false, installed = false;
   const trustedRuntime = Object.freeze({
@@ -57,10 +57,11 @@ export function createOwnedApiTransport(key, privatePort) {
     },
     accept(message, socket) {
       if (!(socket instanceof Socket)) return false;
-      if (!app || closing || admission.state !== 'open' || secondary.listening || socket.localPort !== privatePort) { socket.destroy(); return false; }
+      if (!app || closing || !['open','fenced'].includes(admission.state) || secondary.listening || socket.localPort !== privatePort) { socket.destroy(); return false; }
       track(rawSockets, socket);
       return acceptOwnedSocket(secondary, message, socket);
     },
+    admit() {return admission.admit();},
     drain(timeoutMs) { return admission.drain(timeoutMs); },
     get state() { return admission.state; },
     async close(runtime) {

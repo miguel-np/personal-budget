@@ -15,7 +15,7 @@ import {
 
 } from './maintenance-owner-kernel-lease.mjs';
 import {
-  withActualRuntimeLockLease, withActualRuntimeLock, inspectRuntimeOwnerPresence, claimSyntheticKernelRuntimeOwner,
+  withActualRuntimeLockLease, withActualRuntimeLock, inspectRuntimeOwnerPresence, claimSyntheticKernelRuntimeOwner, assertApprovedRuntimeOwnerLease,
   withSyntheticKernelOwnedRuntimeLockLease, abandonKernelRuntimeOwner,
   prepareSyntheticKernelRuntimeOwnerRecovery, recoverSyntheticKernelRuntimeOwner,
 } from './actual-runtime-lock.mjs';
@@ -112,7 +112,9 @@ test('exact child FD4 survives parent descriptor loss and only an explicit recov
   assert.deepEqual(record,{version:2,ownerBootId:b.ownerBootId,...identity,guard:(await ownerKernelDescriptor(f.root,b.guard)).identity,ports:b.ports});
   assert.equal((await lstat(f.marker)).mode&0o777,0o600);
   await assert.rejects(withActualRuntimeLock(f.root,async()=>{}));
-  await withSyntheticKernelOwnedRuntimeLockLease(f.root,b.owner,b.parent,async()=>{});
+  await withSyntheticKernelOwnedRuntimeLockLease(f.root,b.owner,b.parent,async lease=>{
+    await assert.rejects(assertApprovedRuntimeOwnerLease(f.root,lease,b.ownerBootId));
+  });
   const first=await child(t,f,b),second=await child(t,f,b);
   assert.equal(first.message.kind,'ready');assert.equal(second.message.kind,'ready');
   await abandonKernelRuntimeOwner(f.root,b.owner,b.parent);

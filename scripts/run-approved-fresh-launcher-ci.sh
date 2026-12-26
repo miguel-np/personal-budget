@@ -28,8 +28,10 @@ cleanup() {
     node --import tsx --input-type=module -e '
       import { assertPublishedAcceptanceRoot } from "./scripts/hardened-candidate-fixture.ts";
       import { assertApprovedRuntime, inspectApprovedContainer, readApprovedLocalConfig, runApprovedDocker } from "./scripts/actual-runtime-preflight.ts";
+      import { inspectRuntimeOwnerPresence } from "./scripts/actual-runtime-lock.mjs";
       const root = process.cwd();
       await assertPublishedAcceptanceRoot(root);
+      if (await inspectRuntimeOwnerPresence(root) !== "absent") throw new Error("Unresolved fresh owner; preserve fixture.");
       const config = await readApprovedLocalConfig(root);
       const runtime = await assertApprovedRuntime(root, config.dataDirectory);
       if (await inspectApprovedContainer(root, runtime, config.dataDirectory) === "running") {
@@ -82,3 +84,9 @@ env -u ACTUAL_SERVER_PASSWORD node --import tsx --input-type=module -e '
 '
 [[ "$(sha256sum .env .local/hardened/.fresh-actual-{prepared,attempted,completed}.json)" == "$marker_hash" ]]
 echo 'PUBLISHED_HARDENED_FRESH_LAUNCHER_OK'
+# The existing fresh installation remains genuinely empty and has never held
+# an archive or key. Prove the first confirmed web backup without removing
+# anything from the separate original published fixture.
+npm run build
+node --import tsx scripts/actual-web-first-backup-acceptance.ts
+[[ "$(sha256sum .env .local/hardened/.fresh-actual-{prepared,attempted,completed}.json)" == "$marker_hash" ]]

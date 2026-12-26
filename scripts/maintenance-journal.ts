@@ -1,9 +1,9 @@
 import { constants, type BigIntStats } from 'node:fs';
 import { link, lstat, mkdir, open, opendir, realpath, unlink, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
-import { assertActualRuntimeLockHeld } from './actual-runtime-lock.mjs';
+import { assertActualRuntimeLockHeld,assertApprovedRuntimeOwnerLease } from './actual-runtime-lock.mjs';
 import { assertDurableBackupPair } from './backup-durable-publication.js';
-import { assertRetiredForNewIntent, inspectMaintenanceHistory } from './maintenance-journal-history.js';
+import { assertRetiredForNewIntent, inspectMaintenanceHistory,inspectRetiredMaintenanceClear } from './maintenance-journal-history.js';
 import {
   initialJournalRecord, journalRecordName, nextJournalRecord, parseJournalEvent,
   parseStoredJournalRecord, serializeJournalRecord, terminal, validJournalTransition, type JournalRecord,
@@ -288,6 +288,19 @@ export async function createMaintenanceJournal(root: string, lease: unknown, inp
     if ((await inspectMaintenanceHistory(root, lease)).kind !== 'absent') throw unavailable();
     return await createJournal(root, lease, record);
   } catch { throw unavailable(); }
+}
+
+/** Approved owner only: a later explicit operation may follow fully retired
+ * immutable history, but never a partial/active journal or a repeated ID. */
+export async function createApprovedMaintenanceJournal(root:string,lease:unknown,ownerBootId:string,input:unknown):Promise<MaintenanceJournalHandle> {
+  const owner=await assertApprovedRuntimeOwnerLease(root,lease,ownerBootId);
+  try{
+    const record=initialJournalRecord(input);
+    if(record.imageId!==owner.imageId||record.platform!==owner.platform||isJournalWriterLease(lease))throw unavailable();
+    const clear=await inspectRetiredMaintenanceClear(root,lease);
+    if(clear.kind!=='clear'||clear.history.length+1>=128||clear.history.some(item=>item.operationId===record.operationId))throw unavailable();
+    return await createJournal(root,lease,record);
+  }catch{throw unavailable();}
 }
 
 export function isJournalWriterLease(lease: unknown): boolean {

@@ -1,3 +1,6 @@
+import { assertApprovedRuntimeOwnerLease } from './actual-runtime-lock.mjs';
+import { readApprovedLocalConfig,assertApprovedRuntime,assertRuntimeContainer,inspectApprovedContainerHealth } from './actual-runtime-preflight.js';
+import { assertOwnedApiReadyForRotation } from './maintenance-owned-children.mjs';
 import { createHash } from 'node:crypto';
 import { mkdir, rmdir, unlink, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -20,19 +23,24 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 type Mode = 'active' | 'sealed' | 'retired';
 interface RecordBytes { readonly name: string; readonly bytes: Buffer; readonly info: BigIntStats }
 interface CompletedChain { readonly record: JournalRecord; readonly files: readonly RecordBytes[]; readonly digest: string }
+type SnapshotAuthority = {readonly kind:'synthetic'} | {readonly kind:'approved';readonly ownerBootId:string;readonly readyProof:unknown};
 interface SnapshotBinding {
   readonly root: string;
   readonly lease: unknown;
   readonly parents: readonly BigIntStats[];
   readonly active: BigIntStats;
   readonly chain: CompletedChain;
+  readonly authority:SnapshotAuthority;
 }
 interface ArchivedBinding {
   readonly source: CompletedSnapshot;
   readonly history: BigIntStats;
   readonly operation: BigIntStats;
 }
-interface RetiredBinding { readonly root: string; readonly lease: unknown; readonly operationId: string; readonly digest: string }
+interface RetiredBinding {
+  readonly root:string;readonly lease:unknown;readonly operationId:string;readonly digest:string;
+  readonly snapshot:CompletedSnapshot;readonly history:BigIntStats;readonly operation:BigIntStats;
+}
 declare const snapshotBrand: unique symbol;
 declare const archivedBrand: unique symbol;
 declare const retiredBrand: unique symbol;
@@ -161,21 +169,44 @@ export function eligibleHistory(inspection: HistoryInspection, oldId: string, ne
   return entries;
 }
 
-export async function readCompletedSnapshotForProof(root: string, lease: unknown): Promise<CompletedSnapshot> {
-  await assertSyntheticRotationRoot(root, lease);
+async function verifySnapshotAuthority(root:string,lease:unknown,authority:SnapshotAuthority,record:JournalRecord):Promise<void> {
+  if(authority.kind==='synthetic'){await assertSyntheticRotationRoot(root,lease);return;}
+  const owner=await assertApprovedRuntimeOwnerLease(root,lease,authority.ownerBootId);
+  if(record.imageId!==owner.imageId||record.platform!==owner.platform||record.resultBootId===null)throw rotationUnavailable();
+  const config=await readApprovedLocalConfig(root);
+  const runtime=await assertApprovedRuntime(root,config.dataDirectory);
+  if(runtime.identity.imageId!==owner.imageId||runtime.identity.platform!==owner.platform)throw rotationUnavailable();
+  await assertRuntimeContainer(root,runtime,config.dataDirectory,'running');
+  if(!await inspectApprovedContainerHealth(root,runtime,config.dataDirectory))throw rotationUnavailable();
+  await assertOwnedApiReadyForRotation(authority.readyProof,owner.ownerBootId,record.operationId,owner.ports,record.contextHash,record.resultBootId);
+}
+async function readCompletedSnapshot(root:string,lease:unknown,authority:SnapshotAuthority):Promise<CompletedSnapshot> {
   const handles: FileHandle[] = [];
   let binding: SnapshotBinding;
   try {
     const parents = await openMaintenanceParents(root, lease, handles);
     const active = await anchoredChild(parents.hardened, activeName, handles);
     const chain = await readCompleteChain(active, 'active');
+    await verifySnapshotAuthority(root,lease,authority,chain.record);
+    await verifyChainFiles(active,chain.files,[]);
     await verifyRotationScope(root, lease, parents, [active]);
-    binding = { root, lease, parents: parentIdentities(parents), active: active.info, chain };
+    binding = { root, lease, parents: parentIdentities(parents), active: active.info, chain,authority };
   } finally { await closeRotationHandles(handles); }
   const record = binding.chain.record;
   const snapshot = Object.freeze({ record: Object.freeze({ ...record, archive: record.archive && Object.freeze({ ...record.archive }) }), chainDigest: binding.chain.digest }) as CompletedSnapshot;
   snapshots.set(snapshot, binding);
   return snapshot;
+}
+export async function readCompletedSnapshotForProof(root:string,lease:unknown):Promise<CompletedSnapshot> {
+  await assertSyntheticRotationRoot(root,lease);
+  return readCompletedSnapshot(root,lease,{kind:'synthetic'});
+}
+/** Fresh real owner lease and the actual new fenced generation, never a fixture flag. */
+export async function readApprovedCompletedSnapshot(root:string,lease:unknown,ownerBootId:string,readyProof:unknown):Promise<CompletedSnapshot> {
+  await assertApprovedRuntimeOwnerLease(root,lease,ownerBootId);
+  const {isJournalWriterLease}=await import('./maintenance-journal.js');
+  if(isJournalWriterLease(lease))throw rotationUnavailable();
+  return readCompletedSnapshot(root,lease,{kind:'approved',ownerBootId,readyProof});
 }
 
 function sourceBinding(root: string, lease: unknown, snapshot: unknown): SnapshotBinding {
@@ -186,6 +217,7 @@ function sourceBinding(root: string, lease: unknown, snapshot: unknown): Snapsho
 
 async function openExactActive(root: string, lease: unknown, snapshot: CompletedSnapshot, handles: FileHandle[]) {
   const source = sourceBinding(root, lease, snapshot);
+  await verifySnapshotAuthority(root,lease,source.authority,source.chain.record);
   const parents = await openMaintenanceParents(root, lease, handles);
   const active = await anchoredChild(parents.hardened, activeName, handles);
   if (parentIdentities(parents).some((info, index) => !sameIdentity(info, source.parents[index]!)) ||
@@ -215,8 +247,7 @@ function sameHistory(a: readonly HistoryEntry[], b: readonly HistoryEntry[]): bo
   return a.length === b.length && a.every((entry, index) => entry.operationId === b[index]?.operationId && entry.chainDigest === b[index]?.chainDigest);
 }
 
-export async function archiveCompletedForProof(root: string, lease: unknown, snapshot: CompletedSnapshot, expected: readonly HistoryEntry[]): Promise<ArchivedHistory> {
-  await assertSyntheticRotationRoot(root, lease);
+async function archiveCompleted(root: string, lease: unknown, snapshot: CompletedSnapshot, expected: readonly HistoryEntry[],approvedAuthProof?:unknown): Promise<ArchivedHistory> {
   const handles: FileHandle[] = [];
   let binding: ArchivedBinding;
   try {
@@ -225,9 +256,11 @@ export async function archiveCompletedForProof(root: string, lease: unknown, sna
     const entries = inspection.kind === 'absent' ? [] : inspection.kind === 'valid' ? inspection.entries : null;
     if (!entries || !sameHistory(entries, expected) || entries.length + 1 >= maxHistory ||
         entries.some(entry => entry.operationId === source.chain.record.operationId)) throw rotationUnavailable();
+    if(source.authority.kind==='approved')await recheckApprovedSources(root,lease,snapshot,approvedAuthProof);
     const history = await openHistoryForArchive(parents, handles);
     const id = source.chain.record.operationId;
     await verifyRotationScope(root, lease, parents, [active, history]);
+    if(source.authority.kind==='approved')await recheckApprovedSources(root,lease,snapshot,approvedAuthProof);
     await mkdir(join(fdPath(history.handle), id), { mode: 0o700 });
     await history.handle.sync();
     const operation = await anchoredChild(history, id, handles);
@@ -249,8 +282,7 @@ export async function archiveCompletedForProof(root: string, lease: unknown, sna
   return capability;
 }
 
-export async function retireCompletedForProof(root: string, lease: unknown, capability: ArchivedHistory): Promise<RetiredHistory> {
-  await assertSyntheticRotationRoot(root, lease);
+async function retireCompleted(root: string, lease: unknown, capability: ArchivedHistory,approvedAuthProof?:unknown): Promise<RetiredHistory> {
   const binding = archived.get(capability);
   if (!binding) throw rotationUnavailable();
   archived.delete(capability); // one attempt, even if a partial retirement occurs
@@ -270,6 +302,7 @@ export async function retireCompletedForProof(root: string, lease: unknown, capa
     while (remaining.length) {
       await verifyRotationScope(root, lease, parents, [active, history, operation]);
       await verifyChainFiles(active, remaining, []);
+      if(source.authority.kind==='approved'&&remaining.length===source.chain.files.length)await recheckApprovedSources(root,lease,binding.source,approvedAuthProof);
       await unlink(join(fdPath(active.handle), remaining[0]!.name));
       remaining.shift();
     }
@@ -287,11 +320,84 @@ export async function retireCompletedForProof(root: string, lease: unknown, capa
     const final = await readCompleteChain(operation, 'retired');
     if (!sameChain(source.chain, final, false)) throw rotationUnavailable();
     await verifyRotationScope(root, lease, parents, [history, operation]);
-    result = { root, lease, operationId: id, digest: source.chain.digest };
+    result = { root, lease, operationId: id, digest: source.chain.digest,snapshot:binding.source,history:history.info,operation:operation.info };
   } finally { await closeRotationHandles(handles); }
   const token = Object.freeze(Object.create(null)) as RetiredHistory;
   retired.set(token, result);
   return token;
+}
+
+export async function archiveCompletedForProof(root:string,lease:unknown,snapshot:CompletedSnapshot,expected:readonly HistoryEntry[]):Promise<ArchivedHistory> {
+  await assertSyntheticRotationRoot(root,lease);
+  if(sourceBinding(root,lease,snapshot).authority.kind!=='synthetic')throw rotationUnavailable();
+  return archiveCompleted(root,lease,snapshot,expected);
+}
+export async function retireCompletedForProof(root:string,lease:unknown,capability:ArchivedHistory):Promise<RetiredHistory> {
+  await assertSyntheticRotationRoot(root,lease);
+  const prior=archived.get(capability);
+  if(!prior||sourceBinding(root,lease,prior.source).authority.kind!=='synthetic')throw rotationUnavailable();
+  return retireCompleted(root,lease,capability);
+}
+async function recheckApprovedSources(root:string,lease:unknown,snapshot:CompletedSnapshot,authProof:unknown):Promise<void>{
+  const {recheckCompletedArchiveSources}=await import('./full-restore-preflight.js');
+  await recheckCompletedArchiveSources(root,lease,authProof,snapshot);
+}
+async function reauthenticateApproved(root:string,lease:unknown,snapshot:CompletedSnapshot,authProof:unknown):Promise<void> {
+  const source=sourceBinding(root,lease,snapshot);
+  if(source.authority.kind!=='approved')throw rotationUnavailable();
+  const {reauthenticateCompletedArchive}=await import('./full-restore-preflight.js');
+  await reauthenticateCompletedArchive(root,lease,authProof,snapshot);
+  await verifySnapshotAuthority(root,lease,source.authority,source.chain.record);
+}
+/** Add only a positively authenticated immutable copy; never retire on copy error. */
+export async function archiveApprovedCompleted(root:string,lease:unknown,snapshot:CompletedSnapshot,authProof:unknown):Promise<ArchivedHistory> {
+  await reauthenticateApproved(root,lease,snapshot,authProof);
+  const inspected=await inspectMaintenanceHistory(root,lease);
+  if(inspected.kind==='blocked')throw rotationUnavailable();
+  return archiveCompleted(root,lease,snapshot,inspected.kind==='valid'?inspected.entries:[],authProof);
+}
+export async function retireApprovedCompleted(root:string,lease:unknown,capability:ArchivedHistory,authProof:unknown):Promise<RetiredHistory> {
+  const prior=archived.get(capability);
+  if(!prior)throw rotationUnavailable();
+  await reauthenticateApproved(root,lease,prior.source,authProof);
+  return retireCompleted(root,lease,capability,authProof);
+}
+/** Verify the exact immutable retired copy against the original snapshot, with
+ * the active journal positively absent. No new operation or deletion. */
+export async function verifyRetiredHistory(root:string,lease:unknown,proof:unknown,expectedSnapshot:CompletedSnapshot):Promise<void> {
+  const binding=proof&&typeof proof==='object'?retired.get(proof):undefined;
+  if(!binding||binding.root!==root||binding.lease!==lease||binding.snapshot!==expectedSnapshot)throw rotationUnavailable();
+  const source=sourceBinding(root,lease,expectedSnapshot);
+  await verifySnapshotAuthority(root,lease,source.authority,source.chain.record);
+  const handles:FileHandle[]=[];
+  try{
+    const parents=await openMaintenanceParents(root,lease,handles);
+    if(await metadata(join(fdPath(parents.hardened.handle),activeName)))throw rotationUnavailable();
+    const history=await anchoredChild(parents.hardened,historyName,handles);
+    const operation=await anchoredChild(history,binding.operationId,handles);
+    if(!sameIdentity(binding.history,history.info)||!sameIdentity(binding.operation,operation.info))throw rotationUnavailable();
+    const final=await readCompleteChain(operation,'retired');
+    if(!sameChain(source.chain,final,false))throw rotationUnavailable();
+    await verifyRotationScope(root,lease,parents,[history,operation]);
+    if(await metadata(join(fdPath(parents.hardened.handle),activeName)))throw rotationUnavailable();
+  }finally{await closeRotationHandles(handles);}
+}
+export type RetiredMaintenanceClear={readonly kind:'blocked'}|{readonly kind:'clear';readonly history:readonly HistoryEntry[]};
+export async function inspectRetiredMaintenanceClear(root:string,lease:unknown):Promise<RetiredMaintenanceClear> {
+  const handles:FileHandle[]=[];
+  try{
+    const parents=await openMaintenanceParents(root,lease,handles);
+    const names=await listBoundedNames(parents.hardened,2_000);
+    if(names.some(name=>name.startsWith(activeName)||(name.startsWith(historyName)&&name!==historyName)))return {kind:'blocked'};
+    const inspected=await inspectMaintenanceHistory(root,lease);
+    if(inspected.kind==='blocked')return {kind:'blocked'};
+    await verifyRotationScope(root,lease,parents);
+    const after=await listBoundedNames(parents.hardened,2_000);
+    if(after.length!==names.length||after.some((name,index)=>name!==names[index])||
+       await metadata(join(fdPath(parents.hardened.handle),activeName)))return {kind:'blocked'};
+    return {kind:'clear',history:inspected.kind==='valid'?inspected.entries:[]};
+  }catch{return {kind:'blocked'};}
+  finally{await closeRotationHandles(handles);}
 }
 
 export async function assertRetiredForNewIntent(root: string, lease: unknown, token: unknown, newOperationId: string): Promise<void> {
