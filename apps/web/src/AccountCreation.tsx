@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import type { Account } from './AccountLedgerRow.js';
 import { DateField } from './DateField.js';
 import { currentDate } from './app-period.js';
 import { formatCivilDate, formatMoney } from './finance-format.js';
@@ -9,10 +10,15 @@ import {
 } from './account-creation.js';
 
 interface Props {
-  empty: boolean; budget: MovementBudgetSnapshot | null; onRefresh: (value: AccountsRefresh) => void;
+  empty: boolean; budget: MovementBudgetSnapshot | null; accounts: readonly Account[]; unverifiedRenames: ReadonlySet<string>; disabled: boolean; onBusy: (busy: boolean) => void; onRefresh: (value: AccountsRefresh) => void;
 }
 const emptyDraft: CreationDraft = { name: '', offBudget: false, balance: '', date: '' };
 type Outcome = { kind: 'created' | 'partial'; receipt: CreationReceipt } | { kind: 'uncertain' };
+
+function currentCreationName(outcome: Outcome | null, accounts: readonly Account[], unverifiedRenames: ReadonlySet<string>): string | null {
+  return outcome && outcome.kind !== 'uncertain' && !unverifiedRenames.has(outcome.receipt.id)
+    ? accounts.find(account => account.id === outcome.receipt.id)?.name ?? null : null;
+}
 
 function ReviewDetails({ review }: { review: CreationReview }) {
   return <dl className="account-create-review">
@@ -23,15 +29,16 @@ function ReviewDetails({ review }: { review: CreationReview }) {
   </dl>;
 }
 
-function AccountCreationOutcome({ outcome, readback, busy, onRefresh, onAnother }: {
-  outcome: Outcome; readback: CreationReadback; busy: boolean; onRefresh: () => void; onAnother: () => void;
+function AccountCreationOutcome({ outcome, readback, currentName, busy, onRefresh, onAnother }: {
+  outcome: Outcome; readback: CreationReadback; currentName: string | null; busy: boolean; onRefresh: () => void; onAnother: () => void;
 }) {
   return <div className="account-create-outcome">
       {outcome.kind === 'uncertain' ? <p className="form-alert warning" role="alert">No se pudo verificar si se creó la cuenta. Comprueba el listado antes de volver a intentarlo. No se volverá a enviar esta creación automáticamente.</p> : <>
         <p role="status">Cuenta creada: {outcome.receipt.name}</p>
         {outcome.kind === 'partial' && <p role="alert">La cuenta está creada, pero queda pendiente comprobar su divisa. Revisa <a href="/settings#settings-currency">la configuración de divisas</a> antes de importar.</p>}
         {readback === 'excluded' && <p>La cuenta está fuera de las cuentas del análisis. <a href="#account-scope-heading">Inclúyela primero en el análisis</a> si deseas importar en ella. No se ha cambiado tu selección.</p>}
-        {readback === 'ready' && outcome.kind === 'created' && <>
+        {currentName && currentName !== outcome.receipt.name && <p>La cuenta figura ahora como {currentName}. Consulta el listado actualizado antes de importar.</p>}
+        {readback === 'ready' && currentName === outcome.receipt.name && outcome.kind === 'created' && <>
           <p>En Registro (Movimientos en el ordenador), pulsa Importar un extracto y elige {outcome.receipt.name} como cuenta destino.</p>
           <a className="button primary" href="/movements">Importar un extracto</a>
         </>}
@@ -41,7 +48,7 @@ function AccountCreationOutcome({ outcome, readback, busy, onRefresh, onAnother 
     </div>;
 }
 
-export function AccountCreation({ empty, budget, onRefresh }: Props) {
+export function AccountCreation({ empty, budget, accounts, unverifiedRenames, disabled, onBusy, onRefresh }: Props) {
   const [open, setOpen] = useState(false);
   const [currency, setCurrency] = useState<string>();
   const [draft, setDraft] = useState(emptyDraft);
@@ -70,11 +77,12 @@ export function AccountCreation({ empty, budget, onRefresh }: Props) {
     setDraft(previous => ({ ...previous, [key]: value })); setReview(null); setError('');
   }
   async function during(action: () => Promise<void>) {
-    if (lock.current) return;
-    lock.current = true; setBusy(true);
-    try { await action(); } finally { lock.current = false; setBusy(false); }
+    if (lock.current || disabled) return;
+    lock.current = true; setBusy(true); onBusy(true);
+    try { await action(); } finally { lock.current = false; setBusy(false); onBusy(false); }
   }
   async function start() {
+    if (disabled || lock.current) return;
     setOpen(true); setCurrency(undefined); setError('');
     await during(async () => {
       try {
@@ -146,13 +154,15 @@ export function AccountCreation({ empty, budget, onRefresh }: Props) {
     });
   }
 
+  const locked = [busy, disabled].some(Boolean);
+  const currentName = currentCreationName(outcome, accounts, unverifiedRenames);
   return <section className="panel account-create-panel" aria-labelledby={id + '-heading'}>
     <div className="panel-heading account-create-heading"><h3 id={id + '-heading'}>Nueva cuenta</h3>
-      {!open && <button ref={toggle} type="button" className={empty ? 'button primary' : 'button secondary'} onClick={() => void start()}>Crear cuenta</button>}
+      {!open && <button ref={toggle} type="button" className={empty ? 'button primary' : 'button secondary'} disabled={locked} onClick={() => void start()}>Crear cuenta</button>}
     </div>
     {!open ? <p>Crea una cuenta en tu presupuesto local para registrar o importar sus movimientos.</p> : null}
     {open && !outcome && <form onSubmit={event => void prepare(event)} className="account-create-form">
-      {currency ? <fieldset disabled={busy}>
+      {currency ? <fieldset disabled={locked}>
         <legend>Datos de la cuenta · {currency}</legend>
         <label className="field-label">Nombre de la cuenta<input ref={nameInput} value={draft.name} onChange={event => edit('name', event.target.value)} required maxLength={120} /></label>
         <label className="field-label">Tipo de cuenta<select value={draft.offBudget ? 'outside' : 'inside'} onChange={event => edit('offBudget', event.target.value === 'outside')}>
@@ -169,14 +179,14 @@ export function AccountCreation({ empty, budget, onRefresh }: Props) {
         <p>Al confirmar se creará la cuenta y, si el saldo inicial no es cero, su movimiento de apertura.</p>
       </section>}
       <div className="button-row account-create-actions">
-        <button type="submit" className={review ? 'button secondary' : 'button primary'} disabled={busy || !currency || openingBalance(draft.balance) === null}>Revisar nueva cuenta</button>
-        {review && <button type="button" className="button primary" disabled={busy} onClick={() => void commit()}>Confirmar y crear cuenta</button>}
-        <button type="button" className="button secondary" disabled={busy} onClick={() => { setOpen(false); setReview(null); setError(''); requestAnimationFrame(() => toggle.current?.focus()); }}>Cerrar formulario</button>
+        <button type="submit" className={review ? 'button secondary' : 'button primary'} disabled={locked || !currency || openingBalance(draft.balance) === null}>Revisar nueva cuenta</button>
+        {review && <button type="button" className="button primary" disabled={locked} onClick={() => void commit()}>Confirmar y crear cuenta</button>}
+        <button type="button" className="button secondary" disabled={locked} onClick={event => { const owner = event.currentTarget; setOpen(false); setReview(null); setError(''); requestAnimationFrame(() => { if (document.activeElement === owner || document.activeElement === document.body) toggle.current?.focus(); }); }}>Cerrar formulario</button>
       </div>
     </form>}
-    {outcome && <AccountCreationOutcome outcome={outcome} readback={readback} busy={busy}
+    {outcome && <AccountCreationOutcome outcome={outcome} readback={readback} currentName={currentName} busy={locked}
       onRefresh={() => void during(() => refresh(outcome.kind === 'uncertain' ? undefined : outcome.receipt))}
-      onAnother={() => { setOutcome(null); setDraft(emptyDraft); setReadback('unverified'); setNotice(''); void start(); }} />}
+      onAnother={() => { if (locked) return; setOutcome(null); setDraft(emptyDraft); setReadback('unverified'); setNotice(''); void start(); }} />}
     {notice && <p role="status">{notice}</p>}
     {error && <p className="form-alert error" role="alert">{error}</p>}
   </section>;

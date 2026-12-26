@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { AccountRenameReceipt, BudgetTransaction } from '@personal-budget/finance-core';
 import { buildCsvRecords, detectColumns, parseCsv } from '@personal-budget/statement-import';
 import { assertHardenedAcceptanceFixture } from './hardened-candidate-fixture.js';
 import { ActualBudgetAdapter } from '../services/actual-adapter/src/actual-budget-adapter.js';
@@ -249,12 +250,63 @@ async function verifyZeroAccount(adapter: ActualBudgetAdapter): Promise<void> {
   }
 }
 
-async function verifyAccountCreationAndCsv(adapter: ActualBudgetAdapter): Promise<void> {
+interface RenameEvidence {
+  readonly receipt: AccountRenameReceipt;
+  readonly end: string;
+  readonly group: string | null;
+  readonly rows: readonly BudgetTransaction[];
+}
+
+async function renameHistory(adapter: ActualBudgetAdapter, id: string, end: string): Promise<readonly BudgetTransaction[]> {
+  return [...await adapter.listTransactions(id, '2026-08-20', end)].sort((a, b) => a.id.localeCompare(b.id));
+}
+
+async function rawAccountGroup(id: string): Promise<string | null> {
+  const account = (await api.getAccounts()).find(row => row.id === id);
+  if (!account) throw new Error('Synthetic renamed account disappeared.');
+  return account.account_group_id ?? null;
+}
+
+async function verifyRenameEvidence(adapter: ActualBudgetAdapter, expected: RenameEvidence): Promise<void> {
+  const { receipt, group, rows, end } = expected;
+  const account = (await adapter.listAccounts()).find(item => item.id === receipt.id);
+  if (!account || account.name !== receipt.name || account.closed !== receipt.closed || account.offBudget !== receipt.offBudget ||
+      account.currentBalanceMinor !== 10595 || (account.currencyCode ?? null) !== receipt.currencyCode || await rawAccountGroup(receipt.id) !== group) {
+    throw new Error('Synthetic account rename changed its identity, metadata or current stock.');
+  }
+  if (JSON.stringify(await renameHistory(adapter, receipt.id, end)) !== JSON.stringify(rows)) {
+    throw new Error('Synthetic account rename changed a movement identity, split or opening balance.');
+  }
+}
+
+async function verifyAccountRename(adapter: ActualBudgetAdapter, accountId: string): Promise<RenameEvidence> {
+  acceptancePhase = 'name-only account rename with complete synthetic history';
+  const end = new Date(Date.now() + 8 * 86400000).toISOString().slice(0, 10);
+  const rows = await renameHistory(adapter, accountId, end);
+  if (rows.length !== 4 || rows.filter(row => row.starting_balance_flag === true).length !== 1 ||
+      rows.filter(row => row.is_parent && row.subtransactions?.length === 2).length !== 1) {
+    throw new Error('Synthetic rename baseline lacks the expected opening, imported, split and future movements.');
+  }
+  const input = { accountId, name: 'Cuenta sintética renombrada ' + randomUUID() };
+  const reviewed = await adapter.reviewAccountRename(input);
+  const group = await rawAccountGroup(accountId);
+  const receipt = await adapter.renameAccount(input, reviewed.snapshot);
+  if (JSON.stringify(receipt) !== JSON.stringify(reviewed.receipt) || receipt.id !== accountId || receipt.name !== input.name ||
+      receipt.previousName === receipt.name || receipt.closed || receipt.offBudget) {
+    throw new Error('The adapter did not acknowledge a name-only rename of the reviewed synthetic account.');
+  }
+  const evidence = { receipt, group, rows, end };
+  await verifyRenameEvidence(adapter, evidence);
+  return evidence;
+}
+
+async function verifyAccountCreationAndCsv(adapter: ActualBudgetAdapter): Promise<RenameEvidence> {
   const accountId = await verifyHistoricalAccount(adapter);
   await verifyNewAccountCsv(adapter, accountId);
   await verifyLedgerStock(adapter, accountId);
   await verifyZeroAccount(adapter);
   process.stdout.write('ACTUAL_ACCOUNT_CREATE_AND_CSV_OK: historical opening, zero balance, CSV preview, commit and reimport verified with synthetic data.\n');
+  return verifyAccountRename(adapter, accountId);
 }
 
 async function verifyImports(): Promise<void> {
@@ -269,6 +321,7 @@ async function verifyImports(): Promise<void> {
     ...(serverPassword ? { password: serverPassword } : {}),
     budgetId: expected.syncId,
   }, api as ActualApiContract);
+  let renameEvidence: RenameEvidence;
   try {
     const firstRecord: ImportRecord = {
       date: '2026-08-21',
@@ -290,11 +343,28 @@ async function verifyImports(): Promise<void> {
     const changedRecord = await verifyChangedImport(adapter, expected.accountId, firstRecord, transactionId);
     await verifySameIdReimport(adapter, expected.accountId, changedRecord, transactionId);
     await verifyDeletedReimport(adapter, expected.accountId, deletedRecord);
-    await verifyAccountCreationAndCsv(adapter);
+    renameEvidence = await verifyAccountCreationAndCsv(adapter);
+    await adapter.close();
     process.stdout.write('ACTUAL_IMPORT_IDEMPOTENCY_OK: adapter dry-run, explicit commit, same-ID no-op, changed-record update, and deleted-transaction exclusion verified with synthetic data.\n');
   } finally {
     await adapter.close().catch(() => undefined);
     await rm(clientCache, { recursive: true, force: true });
+  }
+  acceptancePhase = 'renamed account readback from a fresh synthetic client';
+  const freshCache = join(acceptanceDirectory, 'account-rename-verify-cache');
+  await rm(freshCache, { recursive: true, force: true });
+  await mkdir(freshCache, { recursive: true, mode: 0o700 });
+  const reader = new ActualBudgetAdapter({
+    dataDir: freshCache, serverURL,
+    ...(serverPassword ? { password: serverPassword } : {}),
+    budgetId: expected.syncId,
+  }, api);
+  try {
+    await verifyRenameEvidence(reader, renameEvidence);
+    process.stdout.write('ACTUAL_ACCOUNT_RENAME_OK: same account, opening, split, future movement and current ledger stock verified after a fresh download.\n');
+  } finally {
+    await reader.close();
+    await rm(freshCache, { recursive: true, force: true });
   }
 }
 

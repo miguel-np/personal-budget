@@ -121,3 +121,14 @@
 .account-create-confirmation { border-top: 1px solid var(--accounts-border); padding-top: .75rem; }
 .account-create-review { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .6rem; }
 .account-create-review dd { margin: .2rem 0; font-weight: 650; overflow-wrap: anywhere; }
+
+.account-row-buttons { display: flex; flex-wrap: wrap; gap: .45rem; align-items: center; }
+.account-rename-trigger { min-height: var(--target-size); }
+.account-rename-panel { min-width: 0; border: 1px solid var(--accounts-border); border-radius: var(--radius-lg); padding: .85rem; margin-block: .9rem; background: var(--accounts-tint); }
+.account-rename-panel h4, .account-rename-panel p { overflow-wrap: anywhere; }
+.account-rename-panel h4 { margin: 0 0 .45rem; }
+.account-rename-panel p { color: var(--accounts-muted); margin-block: .55rem; }
+.account-rename-panel .field-label { min-width: 0; }
+.account-rename-panel input, .account-rename-panel button { min-height: var(--target-size); }
+.account-rename-panel input { width: 100%; }
+.account-rename-form { display: grid; gap: .75rem; margin-block: .75rem; }
