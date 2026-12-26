@@ -1,0 +1,18 @@
+.budget-page .budget-catalog { min-width: 0; background: var(--budget-paper); color: var(--budget-ink); border-color: var(--budget-border); box-shadow: none; scroll-margin-block: 1rem; }
+.budget-catalog p { color: var(--budget-muted); margin-block: .65rem; overflow-wrap: anywhere; }
+.budget-catalog :is(h3, h4, li, dd) { overflow-wrap: anywhere; }
+.budget-catalog button { min-height: 44px; white-space: normal; }
+.catalog-inventory { border-block: 1px solid var(--budget-border); margin-block: .8rem; }
+.catalog-inventory summary { min-height: 44px; align-content: center; cursor: pointer; }
+.catalog-inventory ul { padding-inline-start: 1.15rem; }
+.catalog-inventory small { color: var(--budget-muted); }
+.catalog-inventory li { margin-block: .35rem; }
+.catalog-form fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem; min-width: 0; border: 0; padding: 0; margin: .75rem 0; }
+.catalog-form legend { font-weight: 650; margin-bottom: .5rem; }
+.catalog-form .field-label { min-width: 0; }
+.catalog-form .field-label :is(input, select) { width: 100%; min-width: 0; min-height: 44px; }
+.catalog-review { border: 1px solid var(--budget-border); border-radius: var(--radius-lg); padding: .8rem; margin-block: .75rem; background: var(--budget-tint); }
+.catalog-review-data { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .65rem; }
+.catalog-review-data dt { color: var(--budget-muted); }
+.catalog-review-data dd { margin: .2rem 0; font-weight: 650; }
+.catalog-actions { flex-wrap: wrap; margin-block: .75rem; }

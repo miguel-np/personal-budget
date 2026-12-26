@@ -71,12 +71,13 @@ Incluye informes por periodo y comparación, categorías, ingresos y gastos. La 
 **Para qué sirve:** comparar las asignaciones del presupuesto con el gasto observado y revisar alertas locales.
 
 Incluye:
+- **Catálogo de categorías:** creación de grupos de gasto y categorías de gastos o ingresos dentro de grupos visibles, y cambio de nombre de grupos o categorías visibles con revisión y confirmación. Los nombres actualizados se muestran también en el historial sin modificar importes ni vínculos.
 - **Alertas de presupuesto:** reglas y eventos calculados bajo demanda y mostrados dentro de la aplicación. No hay notificaciones push, correo, daemon ni alertas del sistema operativo.
 - **Propuestas de mejora:** sugerencias basadas en evidencia, con escenarios, simulación no persistente y registro de decisiones.
 
 **Cómo utilizarlo:** revisa la categoría, el periodo, el importe asignado y el gasto utilizado. Investiga las alertas antes de cambiar una asignación y compara los escenarios de una propuesta antes de decidir.
 
-**Límite:** una alerta o una propuesta no modifica el presupuesto. Los cambios en las asignaciones se confirman por separado.
+**Límite:** una alerta o una propuesta no modifica el presupuesto. Los cambios en las asignaciones se confirman por separado. La gestión del catálogo no permite eliminar, trasladar, ocultar ni cambiar el tipo de una categoría.
 
 ### 7. Planificación
 

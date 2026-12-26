@@ -333,6 +333,16 @@ test('controles accesibles en móvil y escritorio', async ({ page }, testInfo) =
     });
 
     expect(focused).toBe(true);
+    for (const name of ['Explorar Carpeta sintética', 'Revocar Carpeta sintética', 'Seleccionar sintetico.csv', 'Actualizar bandeja']) {
+      await page.keyboard.press('Tab');
+      await expect(page.getByRole('button', { name })).toBeFocused();
+    }
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: 'Gestiona las categorías en Presupuestos' })).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByLabel('Archivo CSV u OFX')).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(page.getByRole('link', { name: 'Gestiona las categorías en Presupuestos' })).toBeFocused();
     const contrast = await page.locator('.statement-inbox .tool-hint').first().evaluate((element) => {
       function luminance(color: string) {
         const values = color.match(/\d+/g)!.slice(0, 3).map(Number).map((value) => {

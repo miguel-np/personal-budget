@@ -1,7 +1,9 @@
+import { readCategoryCatalog, writeCategoryCatalog } from './category-catalog.js';
+import type { BudgetCatalogSnapshot, CategoryCatalogMutation } from '@personal-budget/finance-core';
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type { AccountCreationInput, AccountCreationResult, BudgetAccount, BudgetAllocation, BudgetCategory, BudgetMonthRecord, BudgetRepository, BudgetTransaction, ImportRecord, ImportResult, TransactionCategoryBatchChange, TransactionCategoryBatchResult, TransactionStructureUpdate, TransactionUpdate, TransactionWriteResult } from '@personal-budget/finance-core';
-import { isIsoDate, validatePeriod } from '@personal-budget/finance-core';
+import { BudgetRepositoryError, isIsoDate, validatePeriod } from '@personal-budget/finance-core';
 import { z } from 'zod';
 import type { ActualAdapterConfig, ActualApiContract, ActualServerVersionRecord, ActualSyncedPreferencesRecord } from './actual-api-contract.js';
 import { mapActualAccount, mapActualCategory } from './actual-api-contract.js';
@@ -184,6 +186,14 @@ export class ActualBudgetAdapter implements BudgetRepository {
     return this.enqueue(() => createVerifiedAccount(this.api, input, today, () => this.sync()));
   }
 
+
+  public listCategoryCatalog(): Promise<BudgetCatalogSnapshot> {
+    return this.enqueue(() => readCategoryCatalog(this.api));
+  }
+
+  public commitCategoryCatalog(input: CategoryCatalogMutation, reviewed: string): Promise<string> {
+    return this.enqueue(() => writeCategoryCatalog(this.api, input, reviewed, () => this.sync()));
+  }
 
   public async listCategories(): Promise<readonly BudgetCategory[]> {
     return this.enqueue(async () => (await this.api.getCategories()).map(mapActualCategory));
@@ -565,7 +575,7 @@ export class ActualBudgetAdapter implements BudgetRepository {
         await this.sync();
         return await operation();
       } catch (error) {
-        if (error instanceof ActualAdapterError && ['ACCOUNT_NAME_EXISTS', 'ACCOUNT_CREATION_UNCERTAIN', 'ACCOUNT_CURRENCY_CHANGED'].includes(error.code)) throw error;
+        if (error instanceof BudgetRepositoryError && ['CATEGORY_NAME_EXISTS', 'CATEGORY_REVIEW_REQUIRED', 'CATEGORY_MUTATION_UNCERTAIN', 'TARGET_NOT_AVAILABLE', 'INVALID_INPUT', 'ACCOUNT_NAME_EXISTS', 'ACCOUNT_CREATION_UNCERTAIN', 'ACCOUNT_CURRENCY_CHANGED'].includes(error.code)) throw error;
         throw new ActualAdapterError('UPSTREAM_FAILURE', 'Actual Budget operation failed.');
       }
     });

@@ -568,7 +568,7 @@ export function App({ confirm, firstSummary, movementBudget }: { confirm: Confir
 
             {route === '/budgets' && (
               <Suspense fallback={<LoadingState />}>
-                <BudgetPanel currency={currencyPreferences.budgetCurrency ?? 'EUR'} onBudgetUpdated={() => { setRefreshKey((value) => value + 1); }} />
+                <BudgetPanel currency={currencyPreferences.budgetCurrency ?? 'EUR'} movementBudget={movementBudget} onCatalogRefresh={current => { setCategories(current); setRefreshKey(value => value + 1); }} onBudgetUpdated={() => { setRefreshKey((value) => value + 1); }} />
               </Suspense>
             )}
 

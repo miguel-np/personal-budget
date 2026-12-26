@@ -234,6 +234,13 @@ export function ImportPanelGuidance() {
   );
 }
 
+export function ImportCategoryGuidance({ catalogLink, hasFile }: { catalogLink: boolean; hasFile: boolean }) {
+  return <>
+      {catalogLink && <p className="tool-hint">¿Falta una categoría? <a href="/budgets#category-catalog">Gestiona las categorías en Presupuestos</a> antes de elegir el extracto.</p>}
+      {hasFile && <p className="tool-hint">Si necesitas crear una categoría en Presupuestos, tendrás que volver a seleccionar el archivo al regresar.</p>}
+  </>;
+}
+
 function resultText(result: ImportResult): string {
   const errors = `${result.errors} ${result.errors === 1 ? 'error' : 'errores'}.`;
   return result.dryRun

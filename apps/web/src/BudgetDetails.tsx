@@ -57,12 +57,12 @@ export function BudgetMonthSummary({ totals, currency }: { totals: BudgetTotals;
   );
 }
 
-export function BudgetAllocationEditor({ currency, editingCategory, month, allocation, saving, unconfirmed, checking, readbackNotice, checkRef, allocationError, inputRef, onChange, onSave, onCheck, onLeave, onCancel }: {
-  currency: string; editingCategory: BudgetCategory; month: string; allocation: string; saving: boolean; allocationError: string;
+export function BudgetAllocationEditor({ currency, editingCategory, month, allocation, saving, blocked, unconfirmed, checking, readbackNotice, checkRef, allocationError, inputRef, onChange, onSave, onCheck, onLeave, onCancel }: {
+  currency: string; editingCategory: BudgetCategory; month: string; allocation: string; saving: boolean; blocked?: boolean; allocationError: string;
   unconfirmed: boolean; checking: boolean; readbackNotice: string; checkRef: Ref<HTMLButtonElement>;
   inputRef: Ref<HTMLInputElement>; onChange: (value: string) => void; onSave: () => void; onCheck: () => void; onLeave: () => void; onCancel: () => void;
 }) {
-  const locked = saving || unconfirmed || checking;
+  const locked = saving || unconfirmed || checking || blocked;
   return (
     <form className="budget-editor" aria-labelledby="budget-edit-title" onSubmit={(event) => {
               event.preventDefault();
