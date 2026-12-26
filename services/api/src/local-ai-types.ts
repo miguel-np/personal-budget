@@ -5,6 +5,7 @@ export interface LocalAiConfig {
   readonly timeoutMs: number;
   readonly maxContextChars: number;
 }
+export type AssistantComparisonUnavailable = 'no-activity' | 'missing-conversions' | 'unclassified-inflow';
 export interface AssistantContext {
   readonly question: string;
   /** Internal-only scope fingerprint. Never serialized into the prompt or logs. */
@@ -20,6 +21,7 @@ export interface AssistantContext {
     readonly transactionCount: number;
     readonly excludedTransferCount: number;
     readonly unconvertedTransactionCount: number;
+    readonly unclassifiedInflowExcluded?: true;
     readonly warnings: readonly string[];
   };
   readonly expensesByCategory: readonly {
@@ -27,6 +29,7 @@ export interface AssistantContext {
     readonly amountMinor: number;
     readonly transactionCount: number;
   }[];
+  readonly comparisonUnavailable?: AssistantComparisonUnavailable;
   readonly comparison?: {
     readonly startDate: string;
     readonly endDate: string;

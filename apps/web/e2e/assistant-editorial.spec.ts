@@ -294,6 +294,7 @@ for (const state of ['empty', 'unconverted', 'partial', 'observed-zero'] as cons
     }
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     if (state === 'partial') {
+      await expect(figures).not.toContainText('100 % de ahorro');
       await recovery.press('Enter');
       await expect(page.getByRole('heading', { name: 'Divisa de análisis y conversiones' })).toBeFocused();
     }
@@ -373,3 +374,51 @@ test('keeps the first comparison above the fold and reveals optional tasks on de
   expect(actions).toEqual([]);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+for (const width of [320, 768, 1280]) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`local chat marks unclassified inflow figures as partial at ${width}px ${theme}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+      await page.route('**/api/v1/assistant/status', route => route.fulfill({ json: providers }));
+      const submissions: unknown[] = [];
+      const external: string[] = [];
+      page.on('request', request => {
+        if (/^https?:/u.test(request.url()) && new URL(request.url()).hostname !== '127.0.0.1') external.push(request.url());
+      });
+      await page.route('**/api/v1/assistant/chat', route => {
+        submissions.push(route.request().postDataJSON());
+        return route.fulfill({ json: { data: {
+          provider: 'ollama', model: 'local-synthetic', answer: 'Explicación sintética.',
+          comparisonUnavailable: 'unclassified-inflow',
+          summary: { currency: 'EUR', startDate: '2026-09-01', endDate: '2026-09-30',
+            incomeMinor: 75000, expenseMinor: 50000, savingsMinor: 25000, savingsRatePercent: 33.3,
+            unclassifiedInflowMinor: 10000, transactionCount: 6, excludedTransferCount: 2,
+            unconvertedTransactionCount: 0, warnings: ['Hay entradas positivas sin categoría; no se contabilizan como ingresos hasta clasificarlas.'], expensesByCategory: [] },
+        } } });
+      });
+      await page.goto('/assistant');
+      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await page.getByLabel('Proveedor de IA').selectOption('ollama');
+      await page.getByLabel('Modelo').selectOption('local-synthetic');
+      await page.getByRole('textbox', { name: 'Pregunta', exact: true }).fill('¿Qué cambió en mi gasto?');
+      await page.getByRole('button', { name: 'Consultar en local' }).press('Enter');
+      await expect(page.getByRole('heading', { name: 'Explicación local' })).toBeFocused();
+      await page.getByRole('link', { name: 'Ver importes calculados' }).press('Enter');
+      const panel = page.getByRole('region', { name: 'Importes calculados por la aplicación' });
+      await expect(panel.getByRole('heading')).toBeFocused();
+      const partial = panel.locator('.assistant-privacy-note');
+      await expect(partial).toContainText('Importes parciales');
+      await expect(partial).toContainText(/entradas positivas sin categoría/u);
+      await expect(panel.locator('.assistant-stats')).toContainText(/750,00\s*€/u);
+      await expect(panel.locator('.assistant-stats')).toContainText(/250,00\s*€/u);
+      await expect(panel.locator('.assistant-stats')).not.toContainText(/33,3\s*%/u);
+      await expect(page.getByRole('heading', { name: 'No se pueden comparar los periodos' })).toBeVisible();
+      await expect(page.getByText('No se comparan los periodos porque hay entradas positivas sin categoría en al menos uno de ellos.', { exact: true })).toBeVisible();
+      await expect(page.getByText('Gasto anterior:', { exact: false })).toHaveCount(0);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      expect(submissions).toHaveLength(1);
+      expect(external).toEqual([]);
+    });
+  }
+}

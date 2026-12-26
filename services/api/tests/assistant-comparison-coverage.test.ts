@@ -10,6 +10,10 @@ it.each([
   { current: 'empty', previous: 'observed', reason: 'no-activity' },
   { current: 'unconverted', previous: 'observed', reason: 'missing-conversions' },
   { current: 'observed', previous: 'unconverted', reason: 'missing-conversions' },
+  { current: 'unclassified', previous: 'observed', reason: 'unclassified-inflow' },
+  { current: 'observed', previous: 'unclassified', reason: 'unclassified-inflow' },
+  { current: 'unclassified', previous: 'unconverted', reason: 'missing-conversions' },
+  { current: 'unclassified', previous: 'empty', reason: 'no-activity' },
   { current: 'observed', previous: 'observed', reason: null },
 ] as const)('compares only usable periods: current=$current previous=$previous', async ({ current, previous, reason }) => {
   const repository = createRepository({
@@ -18,6 +22,7 @@ it.each([
       const transfer = { ...transactions[2]!, date: startDate };
       const row = { ...transactions[0]!, date: startDate, currencyCode: mode === 'unconverted' ? 'USD' : 'EUR' };
       if (mode === 'empty') return [transfer];
+      if (mode === 'unclassified') return [row, { ...row, id: 'unclassified', amount: 10_000, category: null }, transfer];
       const consolidated = { ...transactions[0]!, id: 'consolidated', date: startDate };
       return mode === 'unconverted' ? [row, consolidated, transfer] : [row, transfer];
     }),
@@ -47,6 +52,12 @@ it.each([
   const data = response.json().data;
   expect(data.summary.startDate).toBe('2026-10-01');
   expect(data.answer).toBe('Explicación sintética.');
+  if (current === 'unclassified') {
+    expect(data.summary).toMatchObject({ unclassifiedInflowMinor: 10_000, incomeMinor: 200_000, expenseMinor: 0, savingsMinor: 200_000, savingsRatePercent: 100 });
+    expect(request.context.summary).toMatchObject({ incomeMinor: 200_000, expenseMinor: 0, savingsMinor: 200_000, savingsRatePercent: null, unclassifiedInflowExcluded: true });
+  }
+  if (reason) expect(request.context).toHaveProperty('comparisonUnavailable', reason);
+  if (current === 'unconverted') expect(request.context.summary.savingsRatePercent).toBeNull();
   if (reason) {
     expect(request.context).not.toHaveProperty('comparison');
     expect(data).not.toHaveProperty('comparison');

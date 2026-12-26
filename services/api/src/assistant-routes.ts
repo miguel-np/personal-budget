@@ -23,7 +23,7 @@ import {
   LocalAiUnavailableError,
   PrivacyPolicyViolationError,
 } from './local-ai.js';
-import type { AssistantContext } from './local-ai-types.js';
+import type { AssistantComparisonUnavailable, AssistantContext } from './local-ai-types.js';
 import { OFFICIAL_SOURCE_DOMAINS } from './web-search.js';
 import type { WebSearchProvider } from './web-search.js';
 import { handleAssistantWebSearch } from './assistant-web-search.js';
@@ -210,13 +210,12 @@ async function handlePublicAssistant(
   }
 }
 
-type ComparisonUnavailable = 'no-activity' | 'missing-conversions';
-
 function comparisonCoverage(
   current: ReturnType<typeof calculateSummary>, previous: ReturnType<typeof calculateSummary>,
-): ComparisonUnavailable | undefined {
+): AssistantComparisonUnavailable | undefined {
   if (current.transactionCount === 0 || previous.transactionCount === 0) return 'no-activity';
   if (current.unconvertedTransactionCount > 0 || previous.unconvertedTransactionCount > 0) return 'missing-conversions';
+  if (current.unclassifiedInflowMinor > 0 || previous.unclassifiedInflowMinor > 0) return 'unclassified-inflow';
   return undefined;
 }
 
@@ -242,6 +241,8 @@ async function buildLocalAssistantContext(
     ? await summarize(query.previousStartDate, query.previousEndDate) : undefined;
   const comparisonUnavailable = priorSummary && comparisonCoverage(summary, priorSummary);
   const comparison = comparisonUnavailable ? undefined : priorSummary;
+  const unclassifiedInflowExcluded = summary.unclassifiedInflowMinor > 0;
+  const partial = unclassifiedInflowExcluded || summary.unconvertedTransactionCount > 0;
   const context: AssistantContext = {
     question: query.question,
     deduplicationKey: JSON.stringify({
@@ -253,13 +254,15 @@ async function buildLocalAssistantContext(
     summary: {
       currency: summary.currency, startDate: summary.startDate, endDate: summary.endDate,
       incomeMinor: summary.incomeMinor, expenseMinor: summary.expenseMinor,
-      savingsMinor: summary.savingsMinor, savingsRatePercent: summary.savingsRatePercent,
+      savingsMinor: summary.savingsMinor, savingsRatePercent: partial ? null : summary.savingsRatePercent,
       transactionCount: summary.transactionCount, excludedTransferCount: summary.excludedTransferCount,
       unconvertedTransactionCount: summary.unconvertedTransactionCount, warnings: summary.warnings,
+      ...(unclassifiedInflowExcluded ? { unclassifiedInflowExcluded: true } : {}),
     },
     expensesByCategory: summary.expensesByCategory.slice(0, 15).map((item) => ({
       categoryName: item.categoryName, amountMinor: item.amountMinor, transactionCount: item.transactionCount,
     })),
+    ...(comparisonUnavailable ? { comparisonUnavailable } : {}),
     ...(comparison ? { comparison: {
       startDate: comparison.startDate, endDate: comparison.endDate,
       incomeMinor: comparison.incomeMinor, expenseMinor: comparison.expenseMinor, savingsMinor: comparison.savingsMinor,
