@@ -235,7 +235,7 @@ export function ManualMovementForm({ open, kind, openAccounts, categories, comma
       <p id={amountHintId} className="tool-hint">Los gastos usan importes negativos y los ingresos positivos{hintSuffix(kind)} Antes de guardar, podrás revisar cómo se registrará el movimiento.</p>
       <ManualReviewDetails review={review} saving={saving} />
       <div className="tool-actions">
-        <button ref={previewButton} className="button primary" type="submit"
+        <button ref={previewButton} className={review ? 'button secondary' : 'button primary'} type="submit"
           aria-busy={pending} disabled={pending || saving || openAccounts.length === 0}>{pending ? 'Comprobando…' : 'Previsualizar'}</button>
         {review ? <button className="button primary" type="button" aria-busy={saving} disabled={saving} onClick={() => void commit()}>{saving ? 'Guardando…' : 'Confirmar y registrar'}</button> : null}
         {review || pending ? <button className="button secondary" type="button" disabled={saving} onClick={cancelPreview}>Cancelar</button> : null}

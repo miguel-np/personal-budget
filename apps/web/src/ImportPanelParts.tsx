@@ -202,7 +202,7 @@ export function ImportActionButtons(props: ImportActionButtonsProps) {
     <>
       {busy ? <LoadingState message="Procesando el archivo o la operación local…" compact /> : null}
       <div className="tool-actions">
-        <button className="button primary" type="button" ref={previewButton} disabled={previewBlocked} onClick={onPreview}>{busy ? 'Analizando…' : recoveryState !== 'none' ? 'Volver a previsualizar para conciliar' : 'Validar y previsualizar'}</button>
+        <button className={canConfirm && !confirmDisabled ? 'button secondary' : 'button primary'} type="button" ref={previewButton} disabled={previewBlocked} onClick={onPreview}>{busy ? 'Analizando…' : recoveryState !== 'none' ? 'Volver a previsualizar para conciliar' : 'Validar y previsualizar'}</button>
         {canConfirm ? <button className="button primary" type="button" disabled={confirmDisabled} onClick={onCommit}>{busy ? 'Importando…' : 'Confirmar importación (' + records.length + ')'}</button> : null}
         {records ? <button className="button secondary" type="button" disabled={busy} onClick={() => { onCancel(); previewButton.current?.focus(); }}>Cancelar</button> : null}
       </div>
