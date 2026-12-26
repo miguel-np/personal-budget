@@ -41,6 +41,7 @@ export function modelEvidence(observation: AiModelObservation, declared: readonl
 }
 
 export interface AiProviderModelStatus {
+  readonly observations?: readonly { capability: AiAdvancedCapability; verifiedAt: number; expiresAt: number }[];
   readonly evidence?: AiModelEvidenceV1;
   readonly reasoning?: readonly { effort: ReasoningEffort; verifiedAt: number; expiresAt: number }[];
   readonly id: string;

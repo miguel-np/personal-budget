@@ -18,7 +18,7 @@ export async function generateLocalProviderText(
   callerSignal?: AbortSignal,
 ): Promise<ProviderGenerationResult> {
   const settings = client.providerGenerationSettings;
-  if (!settings.enabled || !settings.model || request.model !== settings.model) throw new LocalAiUnavailableError();
+  if (request.options !== undefined || !settings.enabled || !settings.model || request.model !== settings.model) throw new LocalAiUnavailableError();
   if (callerSignal?.aborted) throw new LocalAiCancelledError();
   if (request.segments.length === 0 || request.segments.some((segment) => segment.content.length > settings.maxContextChars)) {
     throw new LocalAiContextBudgetError();

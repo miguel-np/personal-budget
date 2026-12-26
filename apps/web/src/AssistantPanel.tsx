@@ -171,6 +171,11 @@ function canSend({ busy, provider, model, ready, question, periods, publicDataCo
   return provider !== 'ollama' ? publicDataConfirmed : periods !== null;
 }
 
+function applyPublicLimit(form: HTMLFormElement, body: Record<string, unknown>) {
+  const selector = form.elements.namedItem('publicTokenLimit');
+  if (selector instanceof HTMLSelectElement && selector.value !== '512') body.maxOutputTokens = Number(selector.value);
+}
+
 function submitLabel(props: { busy: boolean; provider: ProviderId | ''; selectedProvider: ProviderStatus | undefined }) {
   return props.busy ? 'Consultando…' : props.provider && props.provider !== 'ollama' ? 'Enviar consulta a ' + externalName(props.selectedProvider) : 'Consultar en local';
 }
@@ -260,7 +265,7 @@ function AssistantForm(props: {
           </label>
           <p id="assistant-question-hint" className="assistant-question-hint">Hasta 2.000 caracteres. No incluyas contraseñas ni claves.</p>
           {external ? (
-            <ExternalGuidance destination={externalName(props.selectedProvider)} model={props.model} effort={props.reasoning?.effort} question={props.question} status={props.status} confirmed={props.publicDataConfirmed} onConfirm={props.onConfirm} />
+            <ExternalGuidance key={JSON.stringify([props.provider, props.model])} destination={externalName(props.selectedProvider)} model={props.model} effort={props.reasoning?.effort} question={props.question} status={props.status} confirmed={props.publicDataConfirmed} onConfirm={props.onConfirm} />
           ) : null}
           {props.provider === 'ollama' && <LocalAnalysisOption key={JSON.stringify([props.scopeRevision, props.model, props.month])} />}
           {props.status ? <AvailabilityNotice provider={props.provider} ready={props.ready} selectedProvider={props.selectedProvider} selectedModel={props.selectedModel} /> : null}
@@ -517,6 +522,7 @@ export function AssistantPanel({ accounts, currency, scopeRevision, scopeLabel, 
       body.effort = reasoning.effort;
     }
     if (provider === 'ollama' && consumeLocalAnalysisOption(event.currentTarget)) body.analysis = true;
+    else if (provider !== 'ollama') applyPublicLimit(event.currentTarget, body);
     const request = { revision: provider === 'ollama' ? scopeRevision : null, controller: new AbortController() };
     activeRequest.current = request;
     if (request.revision !== null) setLocalScopeChanged(false);

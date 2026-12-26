@@ -1,3 +1,4 @@
+import { registerCompatibleProbe } from './compatible-probe.js';
 import { registerSharingStatus } from './sharing-status.js';
 import { effortSchema, registerEffortProbe } from './reasoning-probe.js';
 import { registerSharing } from './assistant-sharing.js';
@@ -78,12 +79,13 @@ const LocalAssistantRequestSchema = z.object({
 });
 const RemoteAssistantRequestSchema = z.object({
   effort: effortSchema.optional(),
+  maxOutputTokens: z.union([z.literal(128), z.literal(256), z.literal(512)]).default(512),
   provider: z.union([z.literal('openai'), compatibleProviderId]),
   model: z.string().trim().min(1).max(128),
   question: z.string().trim().min(1).max(2_000),
   publicDataConfirmed: z.literal(true),
 }).strict();
-const RemoteDraftSchema = RemoteAssistantRequestSchema.omit({ effort: true }).extend({
+const RemoteDraftSchema = RemoteAssistantRequestSchema.omit({ effort: true, maxOutputTokens: true }).extend({
   intent: z.literal('web-search-draft'),
   question: z.string().trim().min(2).max(500),
 });
@@ -196,7 +198,7 @@ async function handlePublicAssistant(
         'No es asesoramiento financiero, fiscal, jurídico ni profesional.',
       ].join(' '),
       segments,
-      maxOutputTokens: 512,
+      maxOutputTokens: query.maxOutputTokens,
     }, signal);
     if (result.provider !== query.provider || result.model !== query.model) throw new AiProviderUnavailableError();
     return {
@@ -349,6 +351,7 @@ export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependenci
   registerHybrid(app, dependencies);
   registerSharing(app, dependencies);
   registerEffortProbe(app, dependencies);
+  registerCompatibleProbe(app, dependencies);
   const {
     config,
     aiProviderRegistry,

@@ -94,6 +94,7 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
       segments: [{ content: 'Synthetic capability check', classification: 'synthetic', source: 'user-input', trust: 'untrusted' }],
     };
     this.verified.get(model)?.delete(effort);
+    if (!['low', 'medium', 'high'].includes(effort)) throw new AiProviderUnavailableError();
     const input = this.prepareInput(request, callerSignal);
     const signal = this.requestSignal(callerSignal);
     const response = await this.sendRequest(request, input, signal, callerSignal);
@@ -141,7 +142,7 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
     callerSignal?: AbortSignal,
   ): Promise<ProviderGenerationResult> {
     const model = request.model;
-    if (request.options && !this.verifiedEfforts(model).some(item => item.effort === request.options?.effort)) {
+    if (request.options && (Object.keys(request.options).length !== 1 || !this.verifiedEfforts(model).some(item => item.effort === request.options?.effort))) {
       throw new AiProviderUnavailableError();
     }
     const input = this.prepareInput(request, callerSignal);

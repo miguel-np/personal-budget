@@ -261,3 +261,54 @@ it('keeps declared capabilities separate from an accepted tool-only response and
   });
   expect(fetcher).toHaveBeenCalledTimes(2);
 });
+
+it('records only validated structured output for one model and expires the observation', async () => {
+  const fetcher = vi.fn<typeof fetch>(async () => response('{"ok":true}'));
+  const adapter = provider(fetcher);
+  await expect(adapter.generateText({ ...request, options: { effort: 'high' } })).rejects.toThrow();
+  expect(fetcher).not.toHaveBeenCalled();
+  await adapter.generateStructured({ ...request, schemaName: 'check', jsonSchema: {
+    type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'], additionalProperties: false,
+  } });
+  const models = (await adapter.status()).models;
+  expect(models[0]?.observations).toMatchObject([{ capability: 'structuredOutput' }]);
+  expect(models[1]?.observations).toBeUndefined();
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(models[0]!.observations![0]!.expiresAt);
+  try { expect((await adapter.status()).models[0]?.observations).toBeUndefined(); }
+  finally { clock.mockRestore(); }
+  expect(fetcher).toHaveBeenCalledOnce();
+});
+
+it('probes only one declared capability after consent without executing any proposal', async () => {
+  const fetcher = vi.fn<typeof fetch>(async () => response('{"ok":true}'));
+  vi.stubGlobal('fetch', fetcher);
+  const repository = createRepository();
+  const app = await createTestApp(repository, { ...config, compatibleProviders: settings });
+  const post = (overrides = {}) => app.inject({ method: 'POST', url: '/api/v1/assistant/check-capability',
+    payload: { provider: 'custom-one', model: 'example/model', capability: 'structuredOutput', confirmed: true, ...overrides } });
+  for (const input of [{ confirmed: false }, { model: 'basic' }, { question: 'private-marker' }, { provider: 'ollama' }]) {
+    expect((await post(input)).statusCode).toBeGreaterThanOrEqual(400);
+  }
+  expect(fetcher).not.toHaveBeenCalled();
+  expect((await post()).json().observation).toMatchObject({ capability: 'structuredOutput' });
+  fetcher.mockResolvedValueOnce(response('', [{ type: 'function', id: 'check-1', function: { name: 'check', arguments: '{"ok":true}' } }]));
+  expect((await post({ capability: 'toolCalling' })).json().observation).toMatchObject({ capability: 'toolCalling' });
+  fetcher.mockResolvedValueOnce(new Response('data: {"choices":[{"delta":{"content":"OK"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n'));
+  expect((await post({ capability: 'streaming' })).json().observation).toMatchObject({ capability: 'streaming' });
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(repository.listTransactions).not.toHaveBeenCalled();
+  expect(JSON.stringify(fetcher.mock.calls)).not.toContain('private-marker');
+});
+
+it('honours smaller public reply limits and rejects unknown limits and draft overrides', async () => {
+  const fetcher = vi.fn<typeof fetch>(async () => response('OK'));
+  vi.stubGlobal('fetch', fetcher);
+  const app = await createTestApp(createRepository(), { ...config, compatibleProviders: settings });
+  const post = (maxOutputTokens: unknown, extra = {}) => app.inject({ method: 'POST', url: '/api/v1/assistant/chat',
+    payload: { provider: 'custom-one', model: 'basic', publicDataConfirmed: true, question: 'Qué significa TAE', maxOutputTokens, ...extra } });
+  for (const limit of [-1, 0, '256', 513, 1024]) expect((await post(limit)).statusCode).toBe(400);
+  expect((await post(128, { intent: 'web-search-draft' })).statusCode).toBe(400);
+  expect(fetcher).not.toHaveBeenCalled();
+  expect((await post(128)).statusCode).toBe(200);
+  expect(JSON.parse(String(fetcher.mock.calls[0]?.[1]?.body))).toMatchObject({ max_tokens: 128 });
+});
