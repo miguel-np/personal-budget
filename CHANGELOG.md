@@ -23,6 +23,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ### Añadido
 - El análisis libre comprueba los periodos y revoca el permiso al cancelar. Cada inferencia en cola revalida el ámbito y el modelo local.
+- El Asistente permite probar capacidades declaradas y ajustar el límite de tokens de una consulta pública.
 - Creación del primer presupuesto directamente desde Personal Budget, con nombre y moneda revisados, cuando el servidor local de Actual ya está configurado con contraseña para un único usuario y no existen presupuestos ni datos previos. Una creación incierta no se repite automáticamente.
 - Cambio de nombre de cuentas abiertas y cerradas desde Cuentas, con revisión y confirmación explícitas, sin modificar movimientos, saldo, divisa, tipo, estado ni ámbito de análisis.
 - Gestión de categorías desde Presupuestos: creación de grupos de gasto, creación de categorías de gastos o ingresos en grupos visibles y renombrado con revisión y confirmación, sin alterar importes ni vínculos del historial.

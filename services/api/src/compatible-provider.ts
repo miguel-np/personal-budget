@@ -52,6 +52,14 @@ export class CompatibleProvider implements AiProviderAdapter {
   public readonly id;
   public readonly label;
   public readonly capabilities;
+  private readonly observations = new Map<string, Map<AiAdvancedCapability, number>>();
+
+  private observe(model: string, capability: AiAdvancedCapability) {
+    const history = this.observations.get(model) ?? new Map<AiAdvancedCapability, number>();
+    history.set(capability, Date.now());
+    this.observations.set(model, history);
+  }
+
   private readonly available = new Set<string>();
 
   constructor(
@@ -71,7 +79,14 @@ export class CompatibleProvider implements AiProviderAdapter {
 
   async status(signal?: AbortSignal): Promise<AiProviderStatus> {
     if (signal?.aborted) throw new AiProviderCancelledError();
-    const models = this.config.models.map(model => modelStatus(model, this.available.has(model.id)));
+    const models = this.config.models.map(model => {
+      const status = modelStatus(model, this.available.has(model.id));
+      const now = Date.now();
+      const observations = [...(this.observations.get(model.id) ?? [])]
+        .map(([capability, verifiedAt]) => ({ capability, verifiedAt, expiresAt: verifiedAt + 3_600_000 }))
+        .filter(item => item.verifiedAt <= now && now < item.expiresAt);
+      return observations.length ? { ...status, observations } : status;
+    });
     return {
       id: this.id, label: this.label, configured: Boolean(this.config.apiKey), models, capabilities: this.capabilities,
       status: !this.config.apiKey ? 'not_configured' : models.every(m => m.status === 'available') ? 'available' : 'configured',
@@ -81,7 +96,7 @@ export class CompatibleProvider implements AiProviderAdapter {
   private async send(request: ProviderGenerationRequest, signal?: AbortSignal, capability?: AiAdvancedCapability, extra = {}) {
     if (signal?.aborted) throw new AiProviderCancelledError();
     const model = this.config.models.find(m => m.id === request.model);
-    if (!model || !this.config.apiKey) throw new AiProviderUnavailableError();
+    if (request.options !== undefined || !model || !this.config.apiKey) throw new AiProviderUnavailableError();
     if (capability && !model.verified.includes(capability)) throw new AiProviderCapabilityUnavailableError(capability);
     const input = prepareRemoteInput(request, this.maxContextChars, capability ? JSON.stringify(extra) : undefined);
     const timeout = AbortSignal.timeout(this.timeoutMs);
@@ -109,6 +124,7 @@ export class CompatibleProvider implements AiProviderAdapter {
 
   private fail(model: string, signal?: AbortSignal): never {
     if (signal?.aborted) throw new AiProviderCancelledError();
+    this.observations.delete(model);
     this.available.delete(model);
     throw new AiProviderUnavailableError();
   }
@@ -127,6 +143,9 @@ export class CompatibleProvider implements AiProviderAdapter {
         provider: this.id, model: request.model, text,
         ...(payload.usage ? { usage: { inputTokens: payload.usage.prompt_tokens, outputTokens: payload.usage.completion_tokens } } : {}),
       });
+      if (capability && (capability !== 'toolCalling' || choice.message.tool_calls?.length)) {
+        this.observe(request.model, capability);
+      }
       this.available.add(request.model);
       return result;
     } catch {
@@ -186,6 +205,7 @@ export class CompatibleProvider implements AiProviderAdapter {
           const data = line.slice(5).trim();
           if (data === '[DONE]' && stopped && chars) {
             this.available.add(request.model);
+            this.observe(request.model, 'streaming');
             yield { type: 'completed' };
             return;
           }

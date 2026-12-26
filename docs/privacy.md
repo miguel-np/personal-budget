@@ -161,3 +161,13 @@ La comprobación envía únicamente un ejemplo sintético al modelo y nivel eleg
 El análisis libre comprueba que la comparación preceda al periodo actual antes de consultar datos. El permiso distingue ambas lecturas y se revoca al cancelar la ejecución.
 
 Antes de enviar cada turno de análisis a Ollama, incluso tras esperar en cola, se vuelven a comprobar la instalación local del modelo y el permiso vigente. Las ejecuciones privadas no comparten inferencias pendientes.
+
+En conexiones compatibles, el asistente distingue las funciones declaradas de las observadas en respuestas válidas durante la última hora. La observación se limita al modelo y la conexión, sin conceder permisos. Solo OpenAI admite los niveles de esfuerzo comprobados.
+
+### Diagnóstico de conexiones compatibles
+
+En «Capacidades del modelo», cada botón de prueba envía una sola solicitud sintética al modelo elegido. Solo aparecen funciones habilitadas por el operador. Cada prueba pide un máximo de 128 tokens y puede tener coste. El diagnóstico comprueba la terminación del flujo, el esquema de respuesta o una propuesta de función ficticia. No ejecuta la función ni concede acceso a las herramientas financieras.
+
+### Límite de respuesta para preguntas públicas
+
+Puedes reducir el límite de salida de 512 a 256 o 128 tokens en OpenAI y conexiones compatibles. El cambio exige volver a confirmar la consulta y se restablece al cambiar de proveedor o modelo. Un límite bajo puede impedir que se complete la respuesta, especialmente con razonamiento. El límite no determina el precio final.
