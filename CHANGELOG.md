@@ -123,6 +123,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- Los diálogos de confirmación mantienen la identidad común y distinguen las acciones destructivas con texto legible en ambos temas.
 - La proyección de flujo de caja conserva el desplazamiento horizontal dentro de sus tablas también al simular en tabletas.
 - Ajustes distingue las respuestas recibidas de los proveedores remotos sin atribuirles un tipo de consulta ni acreditar capacidades avanzadas.
 - Patrimonio diferencia un fallo de consulta del cálculo de una cobertura incompleta y permite reintentar solo el consolidado, conservando el resto de la sección.
