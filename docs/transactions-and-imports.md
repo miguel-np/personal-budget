@@ -2,19 +2,19 @@
 
 ## Formatos admitidos
 
-Actual Budget documenta la importación de CSV, QIF, OFX, QFX y CAMT. La compatibilidad real depende del banco, del formato descargado y de cómo esté construido el archivo. OFX/QFX se recomiendan cuando el banco los ofrece. Fuente: [Importing Transactions — Actual Budget](https://actualbudget.org/docs/transactions/importing/).
+Personal Budget admite CSV, OFX y el perfil QFX compatible descrito abajo. Si tu banco ofrece varias exportaciones, elige OFX o CSV cuando su QFX contenga extensiones no admitidas. La compatibilidad real depende de cómo esté construido el archivo. Actual Budget documenta otros formatos, como QIF y CAMT, que aún no forman parte del flujo propio de Personal Budget ([referencia de Actual](https://actualbudget.org/docs/transactions/importing/)).
 
 ## Flujo recomendado
 
 1. Entra en la web oficial de tu banco.
 2. Exporta el periodo de movimientos que quieras importar. No entregues tu contraseña bancaria a `personal-budget`.
-3. En Personal Budget, abre **Cuentas**. Si la cuenta todavía no existe, pulsa **Crear cuenta**, revisa el saldo inicial inmediatamente anterior al extracto y su fecha, y confirma. Si usas un ámbito de cuentas seleccionado, incluye esa cuenta antes de importar. Abre **Movimientos → Importar un extracto** y elige la cuenta destino. Para formatos no admitidos por Personal Budget, utiliza la importación de Actual Budget.
+3. En Personal Budget, abre **Cuentas**. Si la cuenta todavía no existe, pulsa **Crear cuenta**, revisa el saldo inicial inmediatamente anterior al extracto y su fecha, y confirma. Si usas un ámbito de cuentas seleccionado, incluye esa cuenta antes de importar. Abre **Movimientos → Importar un extracto** y elige la cuenta destino. Si el formato no es compatible, exporta CSV u OFX desde el banco; no cambies la extensión del archivo.
 4. Para CSV, revisa el mapeo de columnas, el formato de fecha, el separador decimal y el signo del importe en la vista previa.
 5. Comprueba que ingresos y gastos no hayan quedado invertidos.
 6. Revisa duplicados y compara el saldo final con el banco.
 7. Clasifica las operaciones que sigan sin categoría.
 
-No existe garantía de compatibilidad universal con todos los formatos propietarios. En algunos casos habrá que convertir el extracto a CSV y revisar el mapeo.
+No existe garantía de compatibilidad universal con todos los formatos propietarios. En algunos casos tendrás que elegir otra exportación disponible en tu banco, como CSV, y revisar el mapeo.
 
 ## Reglas para evitar errores
 
@@ -28,11 +28,11 @@ No existe garantía de compatibilidad universal con todos los formatos propietar
 
 ## Importación de datos en `personal-budget`
 
-El flujo propio admite CSV y OFX; QFX, QIF y CAMT siguen fuera de alcance. En la selección manual, los ficheros se leen y analizan en el navegador. El contenido original no se envía al API: únicamente se transmiten los registros normalizados cuando se solicita una previsualización o una confirmación local. Actual Budget sigue siendo la única fuente de verdad y la conciliación se realiza mediante `@actual-app/api`; no se modifican archivos internos, SQLite ni ficheros de sincronización.
+El flujo propio admite CSV, OFX y QFX compatibles con un perfil OFX bancario o de tarjeta estricto. QFX propietario, QIF y CAMT no se admiten. En la selección manual, los ficheros se leen y analizan en el navegador. El contenido original no se envía al API: únicamente se transmiten los registros normalizados cuando se solicita una previsualización o una confirmación local. Actual Budget sigue siendo la única fuente de verdad y la conciliación se realiza mediante `@actual-app/api`; no se modifican archivos internos, SQLite ni ficheros de sincronización.
 
 Puedes crear la cuenta destino sin salir de Personal Budget. Si no había saldo previo, escribe 0; no se registra un movimiento de apertura para saldo cero. No se importan filas al crear la cuenta. Si no se puede verificar el resultado o su divisa, comprueba el listado y el saldo antes de continuar; no repitas automáticamente la creación. La cuenta nueva utiliza la divisa del presupuesto local.
 
-Antes de confirmar, comprueba el intervalo de las filas preparadas en **Comprueba el extracto**. Si un OFX declara una divisa reconocida y no indica otras divisas, también se muestran cargos, abonos y el neto de las filas. Los importes incluyen las coincidencias que Actual pueda omitir o actualizar; no representan el saldo de la cuenta. El CSV y los OFX sin una divisa verificable muestran fechas, no sumas.
+Antes de confirmar, comprueba el intervalo de las filas preparadas en **Comprueba el extracto**. Si un OFX o QFX compatible declara una divisa reconocida y no indica otras divisas, también se muestran cargos, abonos y el neto de las filas. Los importes incluyen las coincidencias que Actual pueda omitir o actualizar; no representan el saldo de la cuenta. El CSV y los OFX sin una divisa verificable muestran fechas, no sumas.
 
 ### Bandeja de extractos en Linux
 
@@ -40,7 +40,7 @@ La bandeja vigila únicamente carpetas explícitamente configuradas en el equipo
 
 En Movimientos, abre **Importar un extracto**, activa la carpeta y explórala. La API lee los archivos autorizados y los envía al navegador para analizarlos con los mismos parsers que la selección manual. No se piden credenciales bancarias ni se envían extractos a IA. Selecciona la cuenta destino, revisa las filas y advertencias, previsualiza y confirma expresamente la escritura. Activar o explorar una carpeta no importa movimientos.
 
-Cada exploración admite como máximo 2.000 entradas de directorio, 200 extractos y 20 MB en total; cada fichero conserva el límite de 350.000 bytes. Solo se examinan archivos CSV u OFX del directorio configurado, sin recorrer subdirectorios ni seguir enlaces de archivo. Si se alcanza un límite o falla la exploración, reduce el contenido de la carpeta o corrige el problema indicado antes de volver a explorar.
+Cada exploración admite como máximo 2.000 entradas de directorio, 200 extractos y 20 MB en total; cada fichero conserva el límite de 350.000 bytes. Solo se examinan archivos CSV, OFX o QFX del directorio configurado, sin recorrer subdirectorios ni seguir enlaces de archivo. Si se alcanza un límite o falla la exploración, reduce el contenido de la carpeta o corrige el problema indicado antes de volver a explorar.
 
 Pausar o revocar detiene la vigilancia y el acceso de la bandeja. Al reiniciar o restaurar, las carpetas vuelven a quedar pausadas y hay que activarlas de nuevo. La copia cifrada conserva metadatos de la bandeja, no los extractos originales; tras restaurar, las entradas no importadas requieren revisión antes de confirmar. Si el resultado es parcial o incierto, revisa los movimientos en Personal Budget, vuelve a previsualizar y confirma la revisión manual antes de otro envío.
 
@@ -58,9 +58,9 @@ Para evitar eludir esa revisión al seleccionar el mismo archivo manualmente, la
 
 **Compatibilidad de CSV históricos:** versiones anteriores derivaban `imported_id` del número de fila, contenido y categoría. Esos IDs ya guardados no se migran automáticamente y no coincidirán necesariamente con los nuevos IDs. El algoritmo actual no incorpora el número de fila ni la categoría; aun así, no puede reconstruir el ID histórico ni garantizar que Actual concilie automáticamente esos registros. Antes de volver a importar un periodo procesado con una versión anterior, consulta el historial de Movimientos del presupuesto en Personal Budget y realiza una comparación manual respaldada.
 
-### OFX
+### OFX y QFX compatible
 
-La importación OFX propia está limitada a SGML 1.02/1.03 y XML OFX 2.x y tiene sus propios límites, normalización, control de divisas e identidad por FITID. Consulta la [guía de importación OFX](ofx-import.md) para el detalle del perfil soportado, codificaciones y tratamiento de registros rechazados o repetidos.
+La importación OFX propia está limitada a SGML 1.02/1.03 y XML OFX 2.x. El QFX compatible usa la misma normalización e identidad FITID solo si contiene un único extracto bancario o de tarjeta, cuenta de origen identificada, CURDEF reconocido y ninguna extensión propietaria o estructura no admitida. Consulta la [guía de importación OFX](ofx-import.md) para el detalle del perfil soportado, codificaciones y tratamiento de registros rechazados o repetidos.
 
 ### Confirmación, resultados parciales y recuperación
 

@@ -107,7 +107,7 @@ test('searching the history keeps the CSV draft but requires a fresh explicit re
   await page.getByRole('button', { name: 'Importar un extracto' }).click();
   const panel = page.locator('.import-panel');
   await expect(panel).toBeVisible();
-  await panel.getByLabel('Archivo CSV u OFX').setInputFiles({
+  await panel.getByLabel('Archivo CSV, OFX o QFX compatible').setInputFiles({
     name: 'borrador-lista-sintetico.csv', mimeType: 'text/csv',
     buffer: Buffer.from('date;description;amount\n2026-10-12;Borrador sintético de importación;12,50\n'),
   });

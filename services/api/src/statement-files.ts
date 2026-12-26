@@ -17,7 +17,7 @@ export interface StatementFile {
 
 function statementFormat(name: string): StatementFile['format'] | null {
   if (/\.csv$/i.test(name)) return 'csv';
-  if (/\.ofx$/i.test(name)) return 'ofx';
+  if (/\.(?:ofx|qfx)$/i.test(name)) return 'ofx';
   return null;
 }
 

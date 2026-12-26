@@ -9,7 +9,7 @@ test.beforeEach(async ({ request }) => {
 async function loadSingleCsv(page: Page): Promise<void> {
   await page.goto('/movements');
   await page.getByRole('button', { name: 'Importar un extracto' }).click();
-  await page.getByLabel('Archivo CSV u OFX').setInputFiles({
+  await page.getByLabel('Archivo CSV, OFX o QFX compatible').setInputFiles({
     name: 'extracto-sintetico.csv',
     mimeType: 'text/csv',
     buffer: Buffer.from('date;description;amount\n2026-10-12;Movimiento de prueba sintético;12,50\n'),
@@ -22,7 +22,7 @@ async function loadSingleCsv(page: Page): Promise<void> {
 test('tab-delimited CSV can be mapped and previewed without writing', async ({ page, request }) => {
   await page.goto('/movements');
   await page.getByRole('button', { name: 'Importar un extracto' }).click();
-  await page.getByLabel('Archivo CSV u OFX').setInputFiles({
+  await page.getByLabel('Archivo CSV, OFX o QFX compatible').setInputFiles({
     name: 'extracto-tab-sintetico.csv',
     mimeType: 'text/csv',
     buffer: Buffer.from('date\tdescription\tamount\n2026-10-12\tMovimiento tabulado sintético\t12,50\n'),
@@ -45,7 +45,7 @@ test('CSV duplicate and invalid rows require explicit choices before read-only p
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto('/movements');
   await page.getByRole('button', { name: 'Importar un extracto' }).click();
-  await page.getByLabel('Archivo CSV u OFX').setInputFiles({
+  await page.getByLabel('Archivo CSV, OFX o QFX compatible').setInputFiles({
     name: 'duplicados-sinteticos.csv',
     mimeType: 'text/csv',
     buffer: Buffer.from([
@@ -100,7 +100,7 @@ test('ambiguous category names require an explicit mapping decision before previ
   ] } }));
   await page.goto('/movements');
   await page.getByRole('button', { name: 'Importar un extracto' }).click();
-  await page.getByLabel('Archivo CSV u OFX').setInputFiles({
+  await page.getByLabel('Archivo CSV, OFX o QFX compatible').setInputFiles({
     name: 'categorias-sinteticas.csv', mimeType: 'text/csv',
     buffer: Buffer.from('date;description;amount;category\n2026-10-12;Compra sintética;-12,50;Café\n2026-10-13;Cargo sintético;-3,00;\n'),
   });
@@ -219,7 +219,7 @@ test('account, file and mapping controls stay locked while an import preview is 
   });
 
   await page.getByRole('button', { name: 'Validar y previsualizar' }).click();
-  const fileInput = page.getByLabel('Archivo CSV u OFX');
+  const fileInput = page.getByLabel('Archivo CSV, OFX o QFX compatible');
   await expect(fileInput).toBeDisabled();
   await expect(page.locator('.csv-controls-top').getByLabel('Cuenta destino')).toBeDisabled();
   await expect(page.locator('.csv-controls-top').getByLabel('Formato de fecha')).toBeDisabled();
@@ -256,7 +256,7 @@ test('a late file read cannot replace a more recently selected statement', async
   });
   await page.goto('/movements');
   await page.getByRole('button', { name: 'Importar un extracto' }).click();
-  const file = page.getByLabel('Archivo CSV u OFX');
+  const file = page.getByLabel('Archivo CSV, OFX o QFX compatible');
   await file.setInputFiles({
     name: 'extracto-lento.csv',
     mimeType: 'text/csv',

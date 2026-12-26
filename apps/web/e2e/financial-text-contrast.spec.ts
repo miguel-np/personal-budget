@@ -53,7 +53,7 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto('/movements');
       await expectTextContrast(page.locator('.transaction-note').filter({ hasText: 'Transferencia sintética' }).first());
       await page.getByRole('button', { name: 'Importar un extracto' }).press('Enter');
-      await page.getByLabel('Archivo CSV u OFX').setInputFiles({
+      await page.getByLabel('Archivo CSV, OFX o QFX compatible').setInputFiles({
         name: 'contraste.csv',
         mimeType: 'text/csv',
         buffer: Buffer.from('date;description;amount\n2026-12-01;Compra de prueba;-12.50\n'),

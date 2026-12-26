@@ -28,7 +28,7 @@ Si es la primera vez que instalas el proyecto, sigue estos pasos en orden:
 
 - Consultar ingresos, gastos, ahorro y evolución de tus finanzas.
 - Gestionar y revisar movimientos, cuentas, categorías y presupuestos.
-- Importar movimientos CSV y OFX con previsualización y confirmación.
+- Importar movimientos CSV, OFX y QFX compatible con previsualización y confirmación.
 - Comparar periodos y exportar informes a PDF imprimible, Excel, CSV y JSON.
 - Planificar pagos recurrentes candidatos, objetivos de ahorro y compromisos futuros.
 - Revisar alertas, anomalías, tendencias y propuestas presupuestarias.

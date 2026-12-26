@@ -62,7 +62,7 @@ test('one category and one imported movement use sensible labels without saving 
 
   await page.goto('/movements');
   await page.getByRole('button', { name: 'Importar un extracto' }).press('Enter');
-  await page.getByLabel('Archivo CSV u OFX').setInputFiles({
+  await page.getByLabel('Archivo CSV, OFX o QFX compatible').setInputFiles({
     name: 'extracto-sintetico.csv', mimeType: 'text/csv',
     buffer: Buffer.from('date;description;amount\n2026-10-12;Movimiento de prueba sintético;12,50\n'),
   });

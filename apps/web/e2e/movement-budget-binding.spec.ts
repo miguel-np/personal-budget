@@ -70,7 +70,7 @@ async function begin(page: Page, kind: Kind) {
     await panel.getByLabel(/Importe positivo/).fill('25,50');
     await panel.getByLabel('Notas (opcional)', { exact: true }).fill('Traspaso sintético de A');
   } else {
-    await panel.getByLabel('Archivo CSV u OFX').setInputFiles({
+    await panel.getByLabel('Archivo CSV, OFX o QFX compatible').setInputFiles({
       name: 'extracto-presupuesto-a-sintetico.csv', mimeType: 'text/csv',
       buffer: Buffer.from('date;description;amount\n2026-10-12;Extracto sintético de A;12,50\n'),
     });
@@ -170,7 +170,7 @@ for (const invalid of ['missing', 'malformed'] as const) {
     await tools.getByRole('button', { name: 'Registrar un traspaso' }).press('Enter');
     await expect(tools.getByRole('alert')).toContainText('No se pudo comprobar el presupuesto');
     await expect(tools.getByRole('heading', { name: 'Traspaso entre cuentas' })).toHaveCount(0);
-    await expect(tools.getByRole('heading', { name: 'CSV / OFX con previsualización y conciliación' })).toHaveCount(0);
+    await expect(tools.getByRole('heading', { name: 'Importar CSV, OFX o QFX compatible' })).toHaveCount(0);
     const reload = tools.getByRole('button', { name: 'Recargar aplicación' });
     await expect(reload).toBeFocused();
     expect(f.reads()).toBe(readCount + 1);
@@ -244,7 +244,7 @@ test('a later first opening or remount never adopts a different budget over the 
     if (await importButton.isEnabled()) await importButton.press('Enter');
     await expect(tools.getByRole('alert')).toContainText(/presupuesto activo ha cambiado|presupuesto activo cambió/u);
     await expect(tools.getByRole('button', { name: 'Recargar aplicación' })).toBeVisible();
-    await expect(tools.getByRole('heading', { name: 'CSV / OFX con previsualización y conciliación' })).toHaveCount(0);
+    await expect(tools.getByRole('heading', { name: 'Importar CSV, OFX o QFX compatible' })).toHaveCount(0);
     expect(f.calls).toEqual([]);
   } finally { await settings.close(); }
 });

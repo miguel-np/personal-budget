@@ -18,7 +18,7 @@ test('OFX preview checks all prepared rows on mobile without writing transaction
   await page.setViewportSize({ width: 320, height: 800 });
   await page.goto('/movements');
   await page.getByRole('button', { name: 'Importar un extracto' }).click();
-  await page.getByLabel('Archivo CSV u OFX').setInputFiles({
+  await page.getByLabel('Archivo CSV, OFX o QFX compatible').setInputFiles({
     name: 'extracto-sintetico.ofx', mimeType: 'application/x-ofx', buffer: balancedOfx(),
   });
   await page.getByLabel('Cuenta destino').selectOption('synthetic-account-1');
@@ -42,7 +42,7 @@ test('CSV preview shows the captured period without assuming the account currenc
   await request.post(fixtureApi + '/__test__/reset');
   await page.goto('/movements');
   await page.getByRole('button', { name: 'Importar un extracto' }).click();
-  await page.getByLabel('Archivo CSV u OFX').setInputFiles({
+  await page.getByLabel('Archivo CSV, OFX o QFX compatible').setInputFiles({
     name: 'extracto-sintetico.csv', mimeType: 'text/csv',
     buffer: Buffer.from('Fecha;Concepto;Importe\n2026-10-12;Cargo sintético;-0,50\n2026-10-13;Abono sintético;0,50\n'),
   });

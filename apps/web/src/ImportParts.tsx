@@ -37,8 +37,8 @@ function acknowledgementText(currencyCode: string | null | undefined): string {
 
 export function OfxSummary({ parsed, mismatch, needsAcknowledgement, accountSelected, selectedCurrency, acknowledged, onAcknowledge, rejectedAcknowledged, onAcknowledgeRejected, disabled }: OfxSummaryProps) {
   return (
-    <div className="csv-sample ofx-import-summary" role="region" aria-label="Resumen de validación del extracto OFX">
-      <strong>{parsed.profile} · {parsed.currencyCode ?? 'Divisa no declarada'}</strong>
+    <div className="csv-sample ofx-import-summary" role="region" aria-label={parsed.compatibleQfx ? "Resumen de validación del extracto QFX compatible" : "Resumen de validación del extracto OFX"}>
+      <strong>{parsed.compatibleQfx ? "QFX compatible · " : ""}{parsed.profile} · {parsed.currencyCode ?? 'Divisa no declarada'}</strong>
       <p>{parsed.records.length} operaciones válidas · {parsed.rejected.length} rechazadas · {parsed.duplicateRecords} duplicadas dentro del archivo omitidas.</p>
       {parsed.warnings.map((warning, index) => <p className="tool-hint" key={'warning-' + index}>Aviso: {warning}</p>)}
       {parsed.omittedFields.map((field, index) => <p className="tool-hint" key={'omitted-' + index}>Dato omitido: {field}</p>)}

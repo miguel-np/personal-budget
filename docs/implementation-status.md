@@ -25,8 +25,8 @@ Compose fija la imagen endurecida aprobada de Actual 26.12.0 por digest y el SDK
 |---|---|---|
 | Núcleo financiero | Integrado | Actual Budget es la fuente de verdad; `finance-core` contiene contratos neutrales y cálculos deterministas. |
 | Gestión diaria | Integrada | Resumen, cuentas, movimientos, transferencias, divisiones, presupuestos e informes. |
-| Importación | Integrada | Selección manual CSV/OFX y bandeja local de carpetas en Linux; previsualización, conciliación y confirmación obligatorias; los resultados parciales o inciertos requieren recuperación y revisión explícita. |
-| Bandeja local de extractos | Integrada | Exploración revocable de carpetas Linux configuradas (cada 30 s), CSV/OFX, límites por exploración, pausa al reiniciar y confirmación explícita; no descarga datos bancarios. |
+| Importación | Integrada | Selección manual CSV/OFX y QFX compatible y bandeja local de carpetas en Linux; previsualización, conciliación y confirmación obligatorias; los resultados parciales o inciertos requieren recuperación y revisión explícita. |
+| Bandeja local de extractos | Integrada | Exploración revocable de carpetas Linux configuradas (cada 30 s), CSV/OFX y QFX compatible, límites por exploración, pausa al reiniciar y confirmación explícita; no descarga datos bancarios. |
 | Multidivisa | Integrada | Divisas y tasas manuales/locales fechadas; no hay cotizaciones automáticas. |
 | Planificación | Integrada | Candidatos recurrentes, sugerencias híbridas, previsiones, objetivos, compromisos y simulaciones. |
 | Inteligencia financiera | Integrada | Hallazgos, anomalías, revisiones, flujo de caja, propuestas y alertas locales. No se determina automáticamente la causa de una variación. |

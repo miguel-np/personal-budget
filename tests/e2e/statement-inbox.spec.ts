@@ -116,15 +116,15 @@ test('cambiar a archivo manual invalida la preview y no conserva inboxId', async
   });
   await page.goto(harnessUrl);
   const manual = { name: 'manual.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) };
-  await page.getByLabel('Archivo CSV u OFX').setInputFiles(manual);
+  await page.getByLabel('Archivo CSV, OFX o QFX compatible').setInputFiles(manual);
   await page.getByRole('button', { name: 'Seleccionar sintetico.csv' }).click();
-  await expect(page.getByLabel('Archivo CSV u OFX')).toHaveValue('');
+  await expect(page.getByLabel('Archivo CSV, OFX o QFX compatible')).toHaveValue('');
   const controls = page.locator('.csv-controls-top');
   await controls.getByLabel('Cuenta destino').selectOption('synthetic-account-1');
   await controls.getByLabel('Formato de fecha').selectOption('iso');
   await page.getByRole('button', { name: 'Validar y previsualizar' }).click();
   await expect(page.getByRole('button', { name: 'Confirmar importación (1)' })).toBeVisible();
-  await page.getByLabel('Archivo CSV u OFX').setInputFiles(manual);
+  await page.getByLabel('Archivo CSV, OFX o QFX compatible').setInputFiles(manual);
   await expect(page.getByRole('button', { name: /Confirmar importación/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Validar y previsualizar' }).click();
   await expect(page.getByRole('button', { name: 'Confirmar importación (1)' })).toBeVisible();
@@ -164,7 +164,7 @@ test('cambiar a selección manual no elimina la revisión pendiente', async ({ p
   await page.getByRole('button', { name: 'Seleccionar sintetico.csv' }).click();
   await page.locator('.csv-controls-top').getByLabel('Cuenta destino').selectOption('synthetic-account-1');
   await page.locator('.csv-controls-top').getByLabel('Formato de fecha').selectOption('iso');
-  await page.getByLabel('Archivo CSV u OFX').setInputFiles({ name: 'manual.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await page.getByLabel('Archivo CSV, OFX o QFX compatible').setInputFiles({ name: 'manual.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
   await page.getByRole('button', { name: 'Volver a previsualizar para conciliar' }).click();
   await expect(page.getByRole('button', { name: 'Confirmar importación (1)' })).toBeDisabled();
 });
@@ -273,7 +273,7 @@ test('extracto OFX de bandeja usa el parser existente y preview de solo lectura'
   expect(preview).toMatchObject({ inboxId: 'ofx1', sourceFormat: 'ofx', inboxOptions: { format: 'ofx', rejectedAcknowledged: true } });
   await page.getByRole('button', { name: 'Confirmar importación (1)' }).click();
   expect(commit?.inboxOptions).toEqual(preview?.inboxOptions);
-  await page.getByLabel('Archivo CSV u OFX').setInputFiles({ name: 'manual.ofx', mimeType: 'application/x-ofx', buffer: Buffer.from(ofx) });
+  await page.getByLabel('Archivo CSV, OFX o QFX compatible').setInputFiles({ name: 'manual.ofx', mimeType: 'application/x-ofx', buffer: Buffer.from(ofx) });
   await expect(page.getByRole('status').filter({ hasText: 'El archivo seleccionado manualmente se ha leído y analizado en el navegador' })).toBeVisible();
 });
 
@@ -307,7 +307,7 @@ test('avisos periódicos se muestran y pueden reintentarse sin bloquear la impor
   });
   await page.goto(harnessUrl);
   await expect(page.getByText('No se han podido consultar los avisos de exploración. La selección manual sigue disponible.')).toBeVisible();
-  await expect(page.getByLabel('Archivo CSV u OFX')).toBeEnabled();
+  await expect(page.getByLabel('Archivo CSV, OFX o QFX compatible')).toBeEnabled();
   await page.getByRole('button', { name: 'Reintentar avisos' }).click();
   await expect(page.getByText('No se pudo explorar. (SCAN_FAILED)')).toBeVisible();
   await expect(page.getByText('No se han podido consultar los avisos de exploración. La selección manual sigue disponible.')).toHaveCount(0);
@@ -340,7 +340,7 @@ test('controles accesibles en móvil y escritorio', async ({ page }, testInfo) =
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: 'Gestiona las categorías en Presupuestos' })).toBeFocused();
     await page.keyboard.press('Tab');
-    await expect(page.getByLabel('Archivo CSV u OFX')).toBeFocused();
+    await expect(page.getByLabel('Archivo CSV, OFX o QFX compatible')).toBeFocused();
     await page.keyboard.press('Shift+Tab');
     await expect(page.getByRole('link', { name: 'Gestiona las categorías en Presupuestos' })).toBeFocused();
     const contrast = await page.locator('.statement-inbox .tool-hint').first().evaluate((element) => {
@@ -445,4 +445,25 @@ test('importa un CSV sintético mediante la interfaz y la API reales', async ({ 
       finally { await rm(root, { recursive: true, force: true }); }
     }
   }
+});
+
+test('compatible QFX from the inbox validates the original filename and keeps the OFX family request', async ({ page }) => {
+  const qfx = 'OFXHEADER:100\nDATA:OFXSGML\nVERSION:102\nSECURITY:NONE\n\n<OFX><BANKMSGSRSV1><STMTTRNRS><STMTRS><CURDEF>EUR<BANKACCTFROM><BANKID>synthetic-bank<ACCTID>synthetic-account</BANKACCTFROM><BANKTRANLIST><STMTTRN><DTPOSTED>20261012<TRNAMT>-12.50<FITID>synthetic-qfx-id<NAME>Pago QFX sintetico</STMTTRN></BANKTRANLIST></STMTRS></STMTTRNRS></BANKMSGSRSV1></OFX>';
+  await page.route('**/api/v1/statement-inbox', route => route.fulfill({ json: { data: {
+    folders: [], statements: [{ id: 'qfx1', folderId: 'f1', name: 'sintetico.qfx', format: 'ofx', size: qfx.length, status: 'new', needsReview: false }],
+  } } }));
+  await page.route('**/api/v1/statement-inbox/statements/qfx1/file', route => route.fulfill({ body: qfx, contentType: 'application/octet-stream' }));
+  const previews: unknown[] = [];
+  await page.route('**/api/v1/import/preview', route => {
+    previews.push(route.request().postDataJSON());
+    return route.fulfill({ json: { data: { added: 1, updated: 0, errors: 0, submitted: 1, dryRun: true } } });
+  });
+  await page.goto(harnessUrl);
+  await page.getByRole('button', { name: 'Seleccionar sintetico.qfx' }).click();
+  await expect(page.getByRole('region', { name: 'Resumen de validación del extracto QFX compatible' })).toBeVisible();
+  await page.locator('.csv-controls-top').getByLabel('Cuenta destino').selectOption('synthetic-account-1');
+  await page.getByRole('button', { name: 'Validar y previsualizar' }).click();
+  await expect(page.getByRole('cell', { name: 'Pago QFX sintetico' })).toBeVisible();
+  expect(previews).toHaveLength(1);
+  expect(previews[0]).toMatchObject({ inboxId: 'qfx1', sourceFormat: 'ofx', sourceCurrencyCode: 'EUR', inboxOptions: { format: 'ofx', rejectedAcknowledged: false } });
 });

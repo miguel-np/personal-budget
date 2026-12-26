@@ -243,7 +243,7 @@ test('existing record and import drafts stay independent; writes still require c
   await page.getByRole('button', { name: 'Importar un extracto' }).press('Enter');
   await expect(concept).toHaveValue('Apuntado pero no guardado');
 
-  await page.getByLabel('Archivo CSV u OFX').setInputFiles({
+  await page.getByLabel('Archivo CSV, OFX o QFX compatible').setInputFiles({
     name: 'extracto-sintetico.csv', mimeType: 'text/csv',
     buffer: Buffer.from('date;description;amount\n2026-10-12;Extracto sintético;12,50\n'),
   });

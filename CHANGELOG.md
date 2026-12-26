@@ -23,6 +23,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ### Añadido
 - Reapertura de cuentas cerradas existentes desde Cuentas, con revisión del efecto sobre el ámbito guardado y confirmación explícita, sin alterar historial, selección ni conexiones bancarias.
+- Importación directa de extractos QFX compatibles con OFX bancario o de tarjeta, con validación estricta, misma identidad de movimientos y revisión antes de confirmar. Las variantes propietarias o ambiguas se rechazan.
 - Primera inicialización explícita del servidor local endurecido desde la instalación de Personal Budget, con contraseña privada generada, verificación de inventario vacío y protección contra repetición. No se restablecen instalaciones existentes.
 - El análisis libre comprueba los periodos y revoca el permiso al cancelar. Cada inferencia en cola revalida el ámbito y el modelo local.
 - El Asistente permite probar capacidades declaradas y ajustar el límite de tokens de una consulta pública.

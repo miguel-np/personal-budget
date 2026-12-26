@@ -348,8 +348,8 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
           { accountId: parsed.accountId, sourceFormat: parsed.sourceFormat, sourceCurrencyCode: parsed.sourceCurrencyCode,
             allowUnverifiedCurrency: parsed.allowUnverifiedCurrency, inboxOptions: parsed.inboxOptions, records },
           records,
-          (bytes, format) => validateInboxStatement(bytes, format, parsed.inboxOptions, parsed.accountId, records,
-            categories, parsed.sourceFormat, parsed.sourceCurrencyCode),
+          (bytes, format, name) => validateInboxStatement(bytes, format, parsed.inboxOptions, parsed.accountId, records,
+            categories, parsed.sourceFormat, parsed.sourceCurrencyCode, name),
           performImport, (value) => value.errors.length > 0)
         : await (async () => {
           if (!dryRun) await inbox.assertManualImportSafe(budget, records);
