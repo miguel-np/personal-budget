@@ -2,7 +2,7 @@
 
 ## Alcance
 
-Este repositorio incorpora perfiles de trabajo compatibles con el formato de Skills de Codex en `.agents/skills/` y cinco prompts MCP seleccionables. Las Skills orientan a un agente de desarrollo o a un asistente que las cargue explícitamente; los prompts MCP orientan a clientes MCP compatibles. **No se cargan automáticamente en el chat Ollama integrado**: ese chat conserva su contrato sin herramientas.
+Este repositorio incorpora perfiles de trabajo compatibles con el formato de Skills de Codex en `.agents/skills/` y cinco prompts MCP seleccionables. Las Skills orientan a un agente de desarrollo o a un asistente que las cargue explícitamente; los prompts MCP orientan a clientes MCP compatibles. **No se cargan automáticamente en el Asistente integrado**: la consulta general de Ollama no ejecuta herramientas MCP ni Skills.
 
 Los flujos están diseñados para reutilizar los cálculos existentes de `finance-core`, Actual Budget como fuente de verdad y el servidor MCP limitado. No introducen un segundo libro financiero, agentes autónomos, conexiones bancarias, pagos ni escrituras.
 
@@ -55,7 +55,7 @@ Las Skills viven en `.agents/skills/<nombre>/SKILL.md`. Cada agente compatible c
 - MCP continúa por stdio, dirigido a una API loopback, con lista de herramientas cerrada, límites de llamadas, timeout y tamaño de respuesta.
 - Se omiten identificadores de cuentas/activos y de eventos cuando no son necesarios para explicar los resultados.
 - El servidor MCP no expone shell, SQL, filesystem, navegación general ni herramientas de escritura.
-- El chat local integrado no recibe herramientas. Un cliente MCP externo sí recibe los datos que solicite; comprueba dónde los procesa ese cliente antes de conectarlo.
+- La consulta general de Ollama no ejecuta herramientas. El análisis financiero local y el plan público con ejecución local usan operaciones internas de solo lectura y simulaciones acotadas por el backend, sin cargar estas Skills ni depender del transporte MCP. Un cliente MCP externo recibe los datos permitidos por sus herramientas; comprueba dónde los procesa antes de conectarlo.
 - No incluyas `.env`, exportaciones, extractos ni backups en Skills o prompts.
 
 Consulta [MCP](mcp.md), [IA local](local-ai.md), [privacidad](privacy.md) y [flujo de caja](cash-flow.md).

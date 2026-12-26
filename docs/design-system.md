@@ -21,14 +21,14 @@ Los componentes nuevos deben usar estos tokens y evitar valores hexadecimales re
 
 Los controles deben tener reposo, hover, foco, activo y desactivado; los mensajes identifican espera, éxito, aviso y error. El estado no se comunica solo mediante color. Se respeta `prefers-reduced-motion`, y los campos/botones conservan foco de teclado. Los controles principales y destinos de navegación mantienen objetivos de al menos 44 × 44 CSS px; no se admiten excepciones compactas que reduzcan la zona pulsable de una acción. Los nombres de campo, importes, celdas y encabezados de tablas deben priorizar legibilidad: tamaño base de 12 px para etiquetas e importes tabulares y al menos 11 px para encabezados compactos.
 
-## Tipografía, objetivos y confirmaciones (auditoría P1, 2026-12)
+## Tipografía, objetivos y confirmaciones
 
-- **Escala mínima:** `--text-xs` (12 px) para etiquetas, importes y metadatos; `--text-2xs` (11 px) solo para insignias compactas y encabezados de tabla. No se usan 9–10 px ni se reduce el tamaño en móvil.
+- **Escala mínima:** `--text-xs` (12 px) para etiquetas, importes y metadatos; `--text-2xs` (11 px) solo para insignias compactas y encabezados de tabla. Evita tamaños inferiores y conserva esta escala en móvil.
 - **Objetivos:** `--target-size` (44 px) como altura mínima de `.button`, `.check-field` y controles de fila; no se admiten excepciones compactas.
-- **Texto terciario:** `--text-tertiary` se define una sola vez por tema (oscuro `#91a4bb`, claro `#61748a`), con contraste ≥ 4,5:1 sobre las superficies. No se redefine en bloques posteriores.
-- **Tablas:** todas llevan `<caption class="sr-only">`, `th scope="col"` (o `row`) y, si desbordan, un contenedor `role="region"` con nombre y `tabIndex=0`.
+- **Texto terciario:** `--text-tertiary` se define por tema en `styles.css` (oscuro `#91a4bb`, claro `#586d83`). Debe mantener al menos 4,5:1 de contraste sobre la superficie correspondiente para texto normal.
+- **Tablas:** las tablas de datos deben llevar `<caption class="sr-only">`, `th scope="col"` (o `row`) y, si desbordan, un contenedor `role="region"` con nombre y `tabIndex=0`.
 - **Confirmaciones:** no se usa `window.confirm`. `useConfirm()` (`ConfirmDialog.tsx`) abre un `<dialog role="alertdialog">` modal con título y consecuencia, foco inicial en «Cancelar», Esc y clic en el fondo para cancelar, y retorno del foco al control de origen. El botón de confirmación nombra la acción («Eliminar objetivo») y usa `danger` si es destructiva o irreversible.
-- **CSS único:** el foco visible (3 px) y `prefers-reduced-motion` se declaran una sola vez; `.button` no se redefine.
+- **Controles compartidos:** `styles.css` define la base; `ui-refinement.css` e `interactions.css` completan el tema y los estados. Las reglas específicas de sección ajustan la disposición sin perder foco visible, contraste ni el objetivo táctil. Las animaciones no esenciales respetan `prefers-reduced-motion`.
 
 ## Reglas responsive
 
@@ -45,8 +45,8 @@ La referencia viva es la propia aplicación; las capturas no sustituyen componen
 - Al navegar entre secciones, el foco pasa al título principal actualizado y el título se desplaza a la zona visible incluso cuando la navegación comienza tras recorrer una página larga. No debe usarse `preventScroll` sin un desplazamiento explícito posterior.
 - Las regiones de tablas anchas tienen nombre accesible y pueden recibir foco para desplazamiento horizontal local; la tabla de proyección debe seguir esta misma regla. La página completa no debe desbordarse.
 - Los controles de acción frecuentes usan un objetivo de 44 × 44 CSS px cuando corresponde. Los campos visibles deben tener una etiqueta programática; los placeholders no sustituyen a una etiqueta.
-- El contraste de los textos financieros prioritarios se comprueba en tema claro y oscuro sobre el color de fondo compuesto por sus ancestros, con 4,5:1 para texto normal y 3:1 para texto grande.
-- `prefers-reduced-motion: reduce` elimina animaciones, transiciones y desplazamientos espaciales no esenciales (incluido el desplazamiento vertical de botones activos), conservando el feedback no espacial y los cambios funcionales. La revisión manual sigue comprobando teclado, foco, zoom, árbol de accesibilidad/lector de pantalla y tareas completas.
+- El contraste de los textos financieros prioritarios debe alcanzar 4,5:1 para texto normal y 3:1 para texto grande sobre su fondo efectivo, en ambos temas.
+- `prefers-reduced-motion: reduce` elimina animaciones, transiciones y desplazamientos espaciales no esenciales (incluido el desplazamiento vertical de botones activos), conservando el feedback no espacial y los cambios funcionales.
 - Mantén utilizables las doce secciones en ambos temas, desde 320 CSS px hasta escritorio.
 
 
@@ -57,8 +57,8 @@ La referencia viva es la propia aplicación; las capturas no sustituyen componen
 - Los formularios con grupos funcionales usan `fieldset` y `legend`; cada control mantiene su etiqueta y descripción propia. La agrupación semántica no sustituye a la validación del campo.
 - La distribución de gastos por categoría conserva su representación visual y añade una tabla desplegable con categoría, importe exacto en la divisa del resumen y número de movimientos. La tendencia mensual conserva una tabla con título accesible, columnas etiquetadas, cifras exactas de ingresos, gastos y ahorro y barras con contraste mínimo de 3:1 sobre su pista en ambos temas. El mes funciona como encabezado de fila y permanece visible al desplazar la tabla; las gráficas abren el detalle de importes. La proyección reutiliza su región de tabla desplazable.
 - La simulación presupuestaria usa métricas sin tarjetas anidadas; se conservan valores base, horizonte, supuestos, advertencias y tabla mensual.
-- `ConfirmDialog` sigue siendo el patrón único para confirmaciones financieras/destructivas. Importar sigue exigiendo previsualización y una acción explícita de confirmación.
-- La revisión manual con tecnología asistiva y zoom continúa en #196; la aceptación específica de los cambios de confirmación de #195 está registrada en #201.
+- `ConfirmDialog` es el patrón de confirmación modal. El registro, el traspaso y la importación requieren su propia previsualización y una acción explícita de confirmación.
+- La conformidad de accesibilidad requiere además revisión humana con tecnología asistiva y zoom; la documentación de diseño no equivale a una certificación.
 
 ## Identidad compartida y Resumen editorial
 
@@ -68,7 +68,7 @@ El Resumen refuerza el importe registrado con un contraste alto y distingue ahor
 
 ## Movimientos y flujo de caja
 
-Movimientos presenta primero el registro y la importación. Distingue el filtro de la lista del ámbito global de cuentas y ofrece acceso al ámbito en la propia sección. Los importes se alinean en una columna; las unidades menores sin divisa nativa se mantienen visibles y su explicación se separa tipográficamente del importe sin atribuirles ninguna moneda. En pantallas estrechas se desplaza la tabla dentro de su región, no toda la página.
+El historial es la referencia de Movimientos. La búsqueda y los filtros se distinguen de las acciones de registro, traspaso e importación; el ámbito global de cuentas se identifica por separado y tiene acceso desde la propia sección. Los importes se alinean en una columna; las unidades menores sin divisa nativa se mantienen visibles y su explicación se separa tipográficamente del importe sin atribuirles ninguna moneda. En pantallas estrechas se desplaza la tabla dentro de su región, no toda la página.
 
 Planificación abre con el flujo de caja y agrupa el resto de herramientas por propósito: revisar gastos y ahorrar, organizar deudas y explorar más ingresos. Los accesos permiten llegar directamente al diagnóstico presupuestario y a las herramientas existentes. Los avisos de consulta de sugerencias aparecen junto a sus resultados; un fallo no se presenta como un conjunto vacío. El saldo mínimo, la reserva y sus avisos se leen junto al resultado. Los escenarios se identifican como simulaciones que no guardan movimientos; el detalle y la procedencia siguen disponibles.
 
@@ -98,11 +98,11 @@ La fecha de referencia elige una semana o un mes, no programa tareas. El periodo
 
 ## Objetivos
 
-El listado y el filtro de estado preceden al formulario. Las dos barras se distinguen por etiqueta y tratamiento visual: ahorro inicial registrado y progreso estimado para la fecha objetivo. El saldo futuro no se presenta como dinero ya ahorrado. Editar abre el formulario correspondiente y sitúa el foco en el primer campo. Volver al mismo formulario conserva el borrador; para abrir otro objetivo o uno nuevo con cambios sin guardar, se pide confirmación. El cálculo de otro escenario no modifica la meta guardada. Lista y calendario comparten origen y divisa por elemento; la agenda no mezcla datos de distintos meses y el calendario se desplaza dentro de su región en pantallas estrechas.
+El listado y el filtro de estado preceden al formulario. Las dos barras se distinguen por etiqueta y tratamiento visual: ahorro inicial registrado y progreso estimado para la fecha objetivo. El saldo futuro no se presenta como dinero ya ahorrado. Editar abre el formulario correspondiente y sitúa el foco en el primer campo, salvo que lo hayas llevado entretanto a otra acción. Volver al mismo formulario conserva el borrador; para abrir otro objetivo o uno nuevo con cambios sin guardar, se pide confirmación. El cálculo de otro escenario no modifica la meta guardada. Lista y calendario comparten origen y divisa por elemento; la agenda no mezcla datos de distintos meses y el calendario se desplaza dentro de su región en pantallas estrechas.
 
 ## Asistente
 
-El acceso «Hacer una pregunta» aparece inmediatamente después de la comparación de gastos para no desplazar los controles de la primera tarea en móvil; lleva al formulario existente sin seleccionar automáticamente un proveedor ni enviar una consulta. La consulta financiera local, la pregunta pública a un proveedor externo y la investigación web tienen borradores y permisos separados. La previsualización externa identifica el destino, el texto exacto y los datos que no salen. Editar los datos de una consulta externa vuelve a pedir consentimiento. La respuesta del modelo se distingue de los importes, el periodo y las cuentas calculados por la aplicación. La búsqueda pública mantiene a la vista las fuentes y sus limitaciones documentales.
+El acceso «Hacer una pregunta» aparece inmediatamente después de la comparación de gastos para no desplazar los controles de la primera tarea en móvil; lleva al formulario existente sin seleccionar automáticamente un proveedor ni enviar una consulta. La consulta financiera local, la pregunta pública, el plan público con ejecución local y la investigación web distinguen sus borradores y permisos. Con un modelo externo configurado, «Compartir mis datos» permite elegir y revisar en local información personal o campos concretos del presupuesto antes de autorizar un único envío. La previsualización identifica el destino, el modelo y el contenido exacto; cambiar la selección o el destino requiere una nueva autorización. Consulta [Privacidad y flujo de datos](privacy.md#compartir-mis-datos) para conocer los límites de esta modalidad. La respuesta del modelo se distingue de los importes, el periodo y las cuentas calculados por la aplicación. La búsqueda pública mantiene a la vista las fuentes y sus limitaciones documentales.
 
 ## Ajustes
 
