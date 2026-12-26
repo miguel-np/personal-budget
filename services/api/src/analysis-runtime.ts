@@ -1,11 +1,11 @@
 import { localFinancialToolCatalog } from './local-financial-tool-catalog.js';
 import { projectBrowserAnalysisEvidence } from './analysis-browser-evidence.js';
-import { answerInstructions, identifyAnalysisEvidence, validatedAnalysisAnswer } from './analysis-answer.js';
+import { collectEvidence } from './analysis-rounds.js';
 import { createHash } from 'node:crypto';
 import { calculateSummary, normalizeTransactions } from '@personal-budget/finance-core';
 import { resolveAccountScope } from './account-scope.js';
 import { AiProviderCancelledError, AiProviderUnavailableError } from './ai-provider.js';
-import { executeAnalysisPlan, planSchema } from './analysis-tools.js';
+import { planSchema } from './analysis-tools.js';
 import type { AssistantRoutesDependencies } from './assistant-routes.js';
 import { privateAnalysis } from './private-analysis.js';
 
@@ -93,6 +93,8 @@ export async function runAnalysis(
     }
   };
   const run = privateAnalysis(() => live, query.previousStartDate ? ['summary', 'comparison'] : ['summary'], signal, refresh);
+  let rowsLeft = 50_000;
+  let entriesLeft = 50_000;
   async function read(tool: 'summary' | 'comparison') {
     const startDate = tool === 'summary' ? query.startDate : query.previousStartDate;
     const endDate = tool === 'summary' ? query.endDate : query.previousEndDate;
@@ -103,11 +105,13 @@ export async function runAnalysis(
       await refresh();
       const rows = await deps.transactionsForAccounts(scope.accounts, startDate, endDate, preferences);
       await refresh();
-      if (rows.length > 50_000) throw new AiProviderUnavailableError();
+      rowsLeft -= rows.length;
+      if (rowsLeft < 0) throw new AiProviderUnavailableError();
       const transactions = rows.filter(row => row.date >= startDate && row.date <= endDate);
       const entries = normalizeTransactions(transactions, { includeOpeningBalances: true });
       const accounts = new Set(grant.accountIds);
-      if (entries.length > 50_000 || entries.some(entry =>
+      entriesLeft -= entries.length;
+      if (entriesLeft < 0 || entries.some(entry =>
         !accounts.has(entry.accountId) || entry.date < startDate || entry.date > endDate)) {
         throw new AiProviderUnavailableError();
       }
@@ -121,22 +125,21 @@ export async function runAnalysis(
     const provider = confirmed ? undefined : deps.aiProviderRegistry.getForTask('financial-assistant', 'ollama');
     const plan = confirmed?.plan ?? (provider && parsePlan(await run.turn(provider, query.question, planInstructions)));
     if (!plan) throw new AiProviderUnavailableError();
-    const { summary, source } = await read('summary');
-    const previous = plan.operations.includes('trend') && query.previousStartDate && query.previousEndDate
-      ? await read('comparison') : undefined;
-    const calculatedAt = new Date().toISOString();
-    const evidence = identifyAnalysisEvidence(executeAnalysisPlan(plan, summary, previous?.summary,
-      calculatedAt.slice(0, 10), source));
+    const current = await read('summary');
+    const { summary, source } = current;
+    const { evidence, calculatedAt, previous, validation } = await collectEvidence(plan, current,
+      async () => query.previousStartDate ? (await read('comparison')).summary : undefined,
+      provider ? async (instructions, evidenceText) => {
+        await refresh();
+        return run.turn(provider, query.question, instructions, evidenceText);
+      } : undefined, deps.config.aiAnalysisMaxTurns ?? 4, localFinancialToolCatalog.map(tool => tool.key));
     await refresh();
     const browserResult = () => ({
-      evidence: { ...projectBrowserAnalysisEvidence(evidence, summary, source.categories, previous?.summary), calculatedAt },
+      evidence: { ...projectBrowserAnalysisEvidence(evidence, summary, source.categories, previous), calculatedAt },
       accountScope: { ...scope.metadata, effectiveMode: query.accountId === undefined ? scope.metadata.mode : 'selected' as const },
     });
     if (!provider) return { data: browserResult() };
-    const proposedAnswer = await run.turn(provider, query.question, answerInstructions, JSON.stringify(evidence));
-    const validated = validatedAnalysisAnswer(proposedAnswer, evidence);
-    await refresh();
-    return { data: { provider: provider.id, model: query.model, ...browserResult(), ...validated } };
+    return { data: { provider: provider.id, model: query.model, ...browserResult(), ...validation } };
   } finally {
     run.revoke();
   }
