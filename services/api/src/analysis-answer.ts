@@ -30,7 +30,12 @@ export function validatedAnalysisAnswer(text: string, evidence: Evidence) {
   if (selected.some(metric => !metric || metric.unavailable)) return noEvidence;
 
   const money = new Intl.NumberFormat('es-ES', { style: 'currency', currency: evidence.currency, maximumFractionDigits: 2 });
-  const amount = (minor: number) => money.format(minor / 100);
+  const amount = (minor: number) => {
+    const magnitude = BigInt(Math.abs(minor));
+    const decimal = (minor < 0 ? '-' : '') + String(magnitude / 100n) + '.' + String(magnitude % 100n).padStart(2, '0');
+    // Actual uses a fixed hundredths scale, including currencies with other ISO precision.
+    return money.format(decimal as Intl.StringNumericLiteral);
+  };
   const phrases = selected.map(metric => {
     if (!metric) return null;
     if ('incomeMinor' in metric && metric.incomeMinor !== undefined) {
