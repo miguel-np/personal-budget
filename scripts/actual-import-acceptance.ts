@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import type { AccountRenameReceipt, BudgetTransaction } from '@personal-budget/finance-core';
+import Fastify from 'fastify';
+import { registerAccountReopenRoutes } from '../services/api/src/account-reopen-routes.js';
+import type { AccountRenameReceipt, AccountReopenReceipt, BudgetTransaction } from '@personal-budget/finance-core';
 import { buildCsvRecords, detectColumns, parseCsv } from '@personal-budget/statement-import';
 import { assertHardenedAcceptanceFixture } from './hardened-candidate-fixture.js';
 import { ActualBudgetAdapter } from '../services/actual-adapter/src/actual-budget-adapter.js';
@@ -26,6 +28,8 @@ interface AcceptanceContext {
   readonly accountId: string;
 }
 interface ActualImportApi extends ActualApiContract {
+  createAccount(account: { name: string; offbudget: boolean; closed?: boolean }, initialBalance: number): Promise<string>;
+  getPayees(): Promise<readonly { id: string; name: string; transfer_acct?: string | null }[]>;
   deleteTransaction(transactionId: string): Promise<unknown>;
   addTransactions(accountId: string, transactions: readonly Record<string, unknown>[]): Promise<unknown>;
 }
@@ -309,6 +313,88 @@ async function verifyAccountCreationAndCsv(adapter: ActualBudgetAdapter): Promis
   return verifyAccountRename(adapter, accountId);
 }
 
+interface ReopenEvidence {
+  readonly receipt: AccountReopenReceipt;
+  readonly group: string | null;
+  readonly payeeId: string;
+  readonly stock: number;
+  readonly start: string;
+  readonly end: string;
+  readonly rows: readonly BudgetTransaction[];
+}
+
+async function transferPayeeId(id: string): Promise<string> {
+  const payees = (await api.getPayees()).filter(payee => payee.transfer_acct === id);
+  if (payees.length !== 1 || !payees[0]?.id) throw new Error('Synthetic account transfer payee is missing or ambiguous.');
+  return payees[0].id;
+}
+
+async function reopenHistory(adapter: ActualBudgetAdapter, id: string, start: string, end: string): Promise<readonly BudgetTransaction[]> {
+  return [...await adapter.listTransactions(id, start, end)].sort((a, b) => a.id.localeCompare(b.id));
+}
+
+async function verifyReopenEvidence(adapter: ActualBudgetAdapter, expected: ReopenEvidence): Promise<void> {
+  const { receipt, group, payeeId, stock, start, end, rows } = expected;
+  const account = (await adapter.listAccounts()).find(item => item.id === receipt.id);
+  if (!account || account.name !== receipt.name || account.closed !== false || account.offBudget !== receipt.offBudget ||
+      account.currentBalanceMinor !== stock || (account.currencyCode ?? null) !== receipt.currencyCode || await rawAccountGroup(receipt.id) !== group ||
+      await transferPayeeId(receipt.id) !== payeeId) throw new Error('Synthetic reopened account metadata or stock changed.');
+  if (JSON.stringify(await reopenHistory(adapter, receipt.id, start, end)) !== JSON.stringify(rows)) {
+    throw new Error('Synthetic reopening changed movement history.');
+  }
+}
+
+async function verifyClosedSeed(adapter: ActualBudgetAdapter, id: string, name: string, offBudget: boolean, stock: number, start: string, end: string) {
+  const account = (await adapter.listAccounts()).find(row => row.id === id);
+  const rows = await reopenHistory(adapter, id, start, end);
+  if (!account || !account.closed || account.name !== name || account.offBudget !== offBudget || account.currentBalanceMinor !== stock ||
+      rows.length !== (stock === 0 ? 0 : 1) || (stock !== 0 && (rows[0]?.starting_balance_flag !== true || rows[0]?.amount !== stock || rows[0]?.cleared !== true))) {
+    throw new Error('The native synthetic closed account baseline is not verified.');
+  }
+  return { account, rows };
+}
+
+async function commitNativeReopen(adapter: ActualBudgetAdapter, expected: AccountReopenReceipt): Promise<void> {
+  const app = Fastify();
+  const context = 'a'.repeat(64);
+  const scope = { mode: 'selected', accountIds: [expected.id] } as const;
+  await registerAccountReopenRoutes(app, adapter, () => context, async () => scope);
+  const input = { accountId: expected.id, expectedMovementContext: context };
+  try {
+    const preview = await app.inject({ method: 'POST', url: '/api/v1/accounts/reopen/preview', payload: input });
+    const data = preview.json().data;
+    if (preview.statusCode !== 200 || data?.id !== expected.id || data.closed !== true || data.includedAfterReopen !== true ||
+        (await adapter.listAccounts()).find(row => row.id === expected.id)?.closed !== true) throw new Error('Reopen preview was not a verified read-only review.');
+    const payload = { ...input, reviewToken: data.reviewToken, confirmed: true };
+    const committed = await app.inject({ method: 'POST', url: '/api/v1/accounts/reopen', payload });
+    const saved = committed.json().data;
+    if (committed.statusCode !== 200 || saved?.id !== expected.id || saved.name !== expected.name || saved.closed !== false ||
+        saved.offBudget !== expected.offBudget || saved.currencyCode !== expected.currencyCode || JSON.stringify(saved.scope) !== JSON.stringify(scope) ||
+        saved.includedAfterReopen !== true) throw new Error('Native reopen did not return the exact receipt.');
+    const replay = await app.inject({ method: 'POST', url: '/api/v1/accounts/reopen', payload });
+    if (replay.statusCode !== 409) throw new Error('Native reopen unexpectedly accepted a replay.');
+  } finally { await app.close(); }
+}
+
+async function verifyClosedReopen(adapter: ActualBudgetAdapter, stock: number): Promise<ReopenEvidence> {
+  acceptancePhase = 'seed isolated closed account and verify one explicit reopen';
+  // The official pinned createAccount supports closed:true directly for synthetic fixtures.
+  const name = 'Cuenta sintética cerrada ' + randomUUID();
+  const offBudget = stock !== 0;
+  const id = await api.createAccount({ name, offbudget: offBudget, closed: true }, stock);
+  await api.sync();
+  const start = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+  const end = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  const { account, rows } = await verifyClosedSeed(adapter, id, name, offBudget, stock, start, end);
+  const group = await rawAccountGroup(id);
+  const payeeId = await transferPayeeId(id);
+  const receipt = { id, name, closed: false, offBudget, currencyCode: account.currencyCode ?? null };
+  await commitNativeReopen(adapter, receipt);
+  const evidence = { receipt, group, payeeId, stock, start, end, rows };
+  await verifyReopenEvidence(adapter, evidence);
+  return evidence;
+}
+
 async function verifyImports(): Promise<void> {
   acceptancePhase = 'load synthetic acceptance fixture';
   const expected = await getAcceptanceContext();
@@ -322,6 +408,7 @@ async function verifyImports(): Promise<void> {
     budgetId: expected.syncId,
   }, api as ActualApiContract);
   let renameEvidence: RenameEvidence;
+  let reopenEvidence: ReopenEvidence[];
   try {
     const firstRecord: ImportRecord = {
       date: '2026-08-21',
@@ -344,6 +431,7 @@ async function verifyImports(): Promise<void> {
     await verifySameIdReimport(adapter, expected.accountId, changedRecord, transactionId);
     await verifyDeletedReimport(adapter, expected.accountId, deletedRecord);
     renameEvidence = await verifyAccountCreationAndCsv(adapter);
+    reopenEvidence = [await verifyClosedReopen(adapter, 0), await verifyClosedReopen(adapter, 12345)];
     await adapter.close();
     process.stdout.write('ACTUAL_IMPORT_IDEMPOTENCY_OK: adapter dry-run, explicit commit, same-ID no-op, changed-record update, and deleted-transaction exclusion verified with synthetic data.\n');
   } finally {
@@ -361,6 +449,8 @@ async function verifyImports(): Promise<void> {
   }, api);
   try {
     await verifyRenameEvidence(reader, renameEvidence);
+    for (const evidence of reopenEvidence) await verifyReopenEvidence(reader, evidence);
+    process.stdout.write('ACTUAL_ACCOUNT_REOPEN_OK: empty and historical closed accounts retained identity, stock, history and transfer payee after fresh download.\n');
     process.stdout.write('ACTUAL_ACCOUNT_RENAME_OK: same account, opening, split, future movement and current ledger stock verified after a fresh download.\n');
   } finally {
     await reader.close();

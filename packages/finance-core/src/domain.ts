@@ -6,7 +6,7 @@ import type { ExchangeRateUsage } from './currency.js';
  * failures through this class (or a subclass) so the API layer can map errors to
  * HTTP responses without knowing which provider is connected.
  */
-export type BudgetRepositoryErrorCode = 'NOT_CONFIGURED' | 'CLOSED' | 'UPSTREAM_FAILURE' | 'INVALID_INPUT' | 'ACCOUNT_NAME_EXISTS' | 'ACCOUNT_CREATION_UNCERTAIN' | 'ACCOUNT_CURRENCY_CHANGED' | 'ACCOUNT_REVIEW_REQUIRED' | 'ACCOUNT_RENAME_UNCERTAIN' | 'CATEGORY_NAME_EXISTS' | 'CATEGORY_REVIEW_REQUIRED' | 'CATEGORY_MUTATION_UNCERTAIN' | 'TARGET_NOT_AVAILABLE' | 'BUDGET_CREATION_NOT_EMPTY' | 'BUDGET_CREATION_UNAVAILABLE' | 'BUDGET_CREATION_PENDING' | 'BUDGET_CREATION_UNCERTAIN';
+export type BudgetRepositoryErrorCode = 'NOT_CONFIGURED' | 'CLOSED' | 'UPSTREAM_FAILURE' | 'INVALID_INPUT' | 'ACCOUNT_NAME_EXISTS' | 'ACCOUNT_CREATION_UNCERTAIN' | 'ACCOUNT_CURRENCY_CHANGED' | 'ACCOUNT_REVIEW_REQUIRED' | 'ACCOUNT_RENAME_UNCERTAIN' | 'ACCOUNT_ALREADY_OPEN' | 'ACCOUNT_REOPEN_UNCERTAIN' | 'CATEGORY_NAME_EXISTS' | 'CATEGORY_REVIEW_REQUIRED' | 'CATEGORY_MUTATION_UNCERTAIN' | 'TARGET_NOT_AVAILABLE' | 'BUDGET_CREATION_NOT_EMPTY' | 'BUDGET_CREATION_UNAVAILABLE' | 'BUDGET_CREATION_PENDING' | 'BUDGET_CREATION_UNCERTAIN';
 
 export class BudgetRepositoryError extends Error {
   public readonly code: BudgetRepositoryErrorCode;
@@ -58,6 +58,20 @@ export interface AccountRenameReview {
   /** Adapter-owned snapshot of stable upstream identity metadata. */
   readonly snapshot: string;
 }
+
+/** Reopening changes only the native closed flag, never account history or scope. */
+export interface AccountReopenReceipt {
+  readonly id: string;
+  readonly name: string;
+  readonly closed: boolean;
+  readonly offBudget: boolean;
+  readonly currencyCode: string | null;
+}
+export interface AccountReopenReview {
+  readonly receipt: AccountReopenReceipt;
+  readonly snapshot: string;
+}
+
 
 /** Unique comparison key only; the display name retains the user's spelling. */
 export function accountCreationNameKey(name: string): string {
@@ -303,6 +317,8 @@ export interface BudgetRepository {
   createAccount?(input: AccountCreationInput): Promise<AccountCreationResult>;
   reviewAccountRename?(input: AccountRenameInput): Promise<AccountRenameReview>;
   renameAccount?(input: AccountRenameInput, reviewed: string): Promise<AccountRenameReceipt>;
+  reviewAccountReopen?(accountId: string): Promise<AccountReopenReview>;
+  reopenAccount?(accountId: string, reviewed: string): Promise<AccountReopenReceipt>;
   listCategoryCatalog?(): Promise<BudgetCatalogSnapshot>;
   commitCategoryCatalog?(input: CategoryCatalogMutation, reviewed: string): Promise<string>;
   listCategories(): Promise<readonly BudgetCategory[]>;

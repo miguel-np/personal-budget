@@ -36,13 +36,13 @@ Cada exploración está limitada a 2.000 entradas de directorio, 200 extractos y
 
 ### 3. Cuentas
 
-**Para qué sirve:** crear, consultar y renombrar cuentas en el presupuesto activo y decidir cuáles participan en los análisis.
+**Para qué sirve:** crear, consultar, renombrar y reabrir cuentas existentes en el presupuesto activo y decidir cuáles participan en los análisis.
 
 El ámbito global puede incluir todas las cuentas abiertas o solo una selección explícita. La selección vacía significa cero cuentas, no todas.
 
 **Cómo utilizarlo:** pulsa **Crear cuenta**, escribe el nombre, tipo, saldo inicial y fecha, revisa y confirma. Para un extracto, usa el saldo justo antes de su primer movimiento. Si la cuenta aparece en el listado, puedes ir a la importación. Revisa el nombre, saldo, divisa y estado de las cuentas y ajusta el ámbito de análisis expresamente si es necesario.
 
-**Límite:** el ámbito es una preferencia local que solo controla qué cuentas participan en los informes y cálculos. **Cambiar nombre** requiere revisión y confirmación; conserva el historial, la divisa, el tipo y el estado. No permite abrir, cerrar, eliminar ni vincular cuentas bancarias.
+**Límite:** el ámbito es una preferencia local que solo controla qué cuentas participan en los informes y cálculos. **Cambiar nombre** requiere revisión y confirmación; conserva el historial, la divisa, el tipo y el estado. **Reabrir cuenta** permite recuperar una cuenta cerrada existente con revisión y confirmación; conserva el historial y la selección guardada. No conecta el banco ni permite cerrar o eliminar cuentas.
 
 ### 4. Patrimonio y documentos
 

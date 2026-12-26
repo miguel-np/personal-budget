@@ -34,7 +34,7 @@ function opaqueBudgetKey(cloudFileId: string): string {
 const optionalRepositoryMethods = new Set<PropertyKey>([
   'updateTransactionSafely', 'updateTransactionCategoriesBatch', 'updateTransactionCategory', 'updateTransaction',
   'getBudgetMonth', 'getBudgetAllocations', 'setBudgetAmount', 'listTransferPayees', 'importTransactions', 'createAccount',
-  'reviewAccountRename', 'renameAccount', 'listCategoryCatalog', 'commitCategoryCatalog',
+  'reviewAccountRename', 'renameAccount', 'reviewAccountReopen', 'reopenAccount', 'listCategoryCatalog', 'commitCategoryCatalog',
 ]);
 
 export class BudgetContextManager {

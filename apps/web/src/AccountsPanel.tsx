@@ -1,5 +1,6 @@
 import { AccountCreation } from './AccountCreation.js';
 import { AccountRename } from './AccountRename.js';
+import { AccountReopen } from './AccountReopen.js';
 import type { AccountsRefresh } from './account-creation.js';
 import type { MovementBudgetSnapshot } from './movement-budget-snapshot.js';
 import { SearchField } from './SearchField.js';
@@ -44,14 +45,24 @@ function NetWorthSummary({ assessment, currency, includeOffBudget, onChange }: {
   );
 }
 
+function restoreAccountFocus(opener: HTMLButtonElement | undefined, owner: HTMLElement) {
+  requestAnimationFrame(() => {
+    if (document.activeElement !== owner && document.activeElement !== document.body) return;
+    if (opener?.isConnected && !opener.disabled) opener.focus();
+    else document.getElementById('accounts-ledger-heading')?.focus();
+  });
+}
+
 export function AccountsPanel({ accounts, currency, activeAccountIds, onOpenMovements, movementBudget, onAccountsRefresh }: AccountsPanelProps) {
   const [includeOffBudget, setIncludeOffBudget] = useState(true);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<ListFilter>('all');
   const [renameTarget, setRenameTarget] = useState<{ account: Account; opener: HTMLButtonElement } | null>(null);
+  const [reopenTarget, setReopenTarget] = useState<{ account: Account; opener: HTMLButtonElement } | null>(null);
   const [creationBusy, setCreationBusy] = useState(false);
   const [renameBusy, setRenameBusy] = useState(false);
-  const [unverifiedRenames, setUnverifiedRenames] = useState<ReadonlySet<string>>(() => new Set());
+  const [reopenBusy, setReopenBusy] = useState(false);
+  const [unverifiedAccounts, setUnverifiedAccounts] = useState<ReadonlySet<string>>(() => new Set());
   const search = useRef<HTMLInputElement>(null);
   const activeIds = useMemo(() => new Set(activeAccountIds), [activeAccountIds]);
   const openCount = accounts.filter((account) => !account.closed).length;
@@ -59,25 +70,26 @@ export function AccountsPanel({ accounts, currency, activeAccountIds, onOpenMove
   const shown = accounts.filter((account) => matchesFilter(account, query, filter))
     .sort((left, right) => Number(left.closed) - Number(right.closed));
   const clear = () => { setQuery(''); setFilter('all'); search.current?.focus(); };
-  function invalidateRename(id: string) {
-    setUnverifiedRenames(current => new Set([...current, id]));
+  function invalidateAccountChange(id: string) {
+    setUnverifiedAccounts(current => new Set([...current, id]));
   }
   function refreshAccounts(value: AccountsRefresh) {
     onAccountsRefresh(value);
-    setUnverifiedRenames(new Set());
+    setUnverifiedAccounts(new Set());
   }
+  const creationBlocked = [renameBusy, reopenBusy].some(Boolean);
+  const renameBlocked = [creationBusy, reopenBusy].some(Boolean);
+  const reopenBlocked = [creationBusy, renameBusy].some(Boolean);
+  const renameUnavailable = (account: Account) => Boolean(renameTarget) || renameBlocked || reopenTarget?.account.id === account.id;
+  const reopenUnavailable = (account: Account) => Boolean(reopenTarget) || reopenBlocked || renameTarget?.account.id === account.id;
   function openRename(account: Account, opener: HTMLButtonElement) {
-    if (!renameTarget && !creationBusy) setRenameTarget({ account, opener });
+    if (!renameUnavailable(account)) setRenameTarget({ account, opener });
   }
-  function closeRename(owner: HTMLElement) {
-    const opener = renameTarget?.opener;
-    setRenameTarget(null);
-    requestAnimationFrame(() => {
-      if (document.activeElement !== owner && document.activeElement !== document.body) return;
-      if (opener?.isConnected && !opener.disabled) opener.focus();
-      else document.getElementById('accounts-ledger-heading')?.focus();
-    });
+  function openReopen(account: Account, opener: HTMLButtonElement) {
+    if (account.closed && !reopenUnavailable(account)) setReopenTarget({ account, opener });
   }
+  function closeRename(owner: HTMLElement) { restoreAccountFocus(renameTarget?.opener, owner); setRenameTarget(null); }
+  function closeReopen(owner: HTMLElement) { restoreAccountFocus(reopenTarget?.opener, owner); setReopenTarget(null); }
 
   return (
     <section className="content-section accounts-page" aria-labelledby="accounts-heading">
@@ -86,7 +98,7 @@ export function AccountsPanel({ accounts, currency, activeAccountIds, onOpenMove
         <span className="date-badge">Divisa de análisis: {currency}</span>
       </div>
 
-      <AccountCreation empty={openCount === 0} budget={movementBudget} accounts={accounts} unverifiedRenames={unverifiedRenames} disabled={renameBusy} onBusy={setCreationBusy} onRefresh={refreshAccounts} />
+      <AccountCreation empty={openCount === 0} budget={movementBudget} accounts={accounts} activeAccountIds={activeAccountIds} unverifiedAccounts={unverifiedAccounts} disabled={creationBlocked} onBusy={setCreationBusy} onRefresh={refreshAccounts} />
       <section className="panel accounts-ledger" aria-labelledby="accounts-ledger-heading">
         <div className="panel-heading"><h3 id="accounts-ledger-heading" tabIndex={-1}>Listado de cuentas</h3><span>{openCount} abiertas · {accounts.length - openCount} cerradas</span></div>
         <nav className="accounts-jump-links" aria-label="En esta página">
@@ -101,10 +113,12 @@ export function AccountsPanel({ accounts, currency, activeAccountIds, onOpenMove
           <span role="status">{shown.length} de {accounts.length} cuentas</span>
         </div> : null}
         {renameTarget && <AccountRename key={renameTarget.account.id} account={renameTarget.account} opener={renameTarget.opener} budget={movementBudget}
-          disabled={creationBusy} onBusy={setRenameBusy} onMutationStart={invalidateRename} onRefresh={refreshAccounts} onClose={closeRename} />}
+          disabled={renameBlocked} onBusy={setRenameBusy} onMutationStart={invalidateAccountChange} onRefresh={refreshAccounts} onClose={closeRename} />}
+        {reopenTarget && <AccountReopen key={reopenTarget.account.id} account={reopenTarget.account} opener={reopenTarget.opener} budget={movementBudget}
+          disabled={reopenBlocked} onBusy={setReopenBusy} onMutationStart={invalidateAccountChange} onRefresh={refreshAccounts} onClose={closeReopen} />}
         {shown.length > 0 ? <div className="accounts-list">
           {shown.map((account) => <AccountLedgerRow key={account.id} account={account} currency={currency} assessment={assessment}
-            inScope={activeIds.has(account.id)} includeOffBudget={includeOffBudget} onOpenMovements={onOpenMovements} onRename={openRename} renameDisabled={Boolean(renameTarget) || creationBusy} />)}
+            inScope={activeIds.has(account.id)} includeOffBudget={includeOffBudget} onOpenMovements={onOpenMovements} onRename={openRename} renameDisabled={renameUnavailable(account)} onReopen={openReopen} reopenDisabled={reopenUnavailable(account)} />)}
         </div> : <EmptyState title={accounts.length ? 'No hay cuentas con estos filtros' : 'No hay cuentas para mostrar'}
           body={accounts.length ? 'Prueba otro nombre o cambia el filtro de cuentas.' : 'No se encontraron cuentas en el presupuesto seleccionado.'}
           action={accounts.length ? <button className="button secondary" type="button" onClick={clear}>Limpiar filtros</button> : undefined} />}
