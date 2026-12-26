@@ -124,6 +124,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ### Corregido
 - Los diálogos de confirmación mantienen la identidad común y distinguen las acciones destructivas con texto legible en ambos temas.
+- En Movimientos, la confirmación destaca después de revisar un registro, traspaso o extracto. Al modificar o cancelar la revisión, la previsualización vuelve a ser la acción principal.
 - La proyección de flujo de caja conserva el desplazamiento horizontal dentro de sus tablas también al simular en tabletas.
 - Ajustes distingue las respuestas recibidas de los proveedores remotos sin atribuirles un tipo de consulta ni acreditar capacidades avanzadas.
 - El estado de cada modelo distingue su detección local, una respuesta aceptada por el adaptador y las capacidades declaradas por el operador; no presenta una procedencia desconocida como verificada.

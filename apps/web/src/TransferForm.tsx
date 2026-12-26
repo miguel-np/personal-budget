@@ -31,6 +31,9 @@ function destinationFor(openAccounts: readonly MovementAccount[], sourceId: stri
 function canConfirm(result: TransferResult | null): boolean {
   return Boolean(result?.dryRun && result.linkedTransfer && result.errors === 0 && result.added + result.updated > 0);
 }
+function previewClass(result: TransferResult | null): string {
+  return canConfirm(result) ? 'button secondary' : 'button primary';
+}
 function resultText(result: TransferResult): string {
   const summary = result.dryRun
     ? 'Previsualización: ' + result.added + ' nueva(s), ' + result.updated + ' actualizable(s), ' + result.errors + ' error(es).'
@@ -188,7 +191,7 @@ export function TransferForm({ open, openAccounts, currency, command, onImported
       </div>
       <p className="tool-hint">La salida y la entrada solo se anotan en el presupuesto. Elige dos cuentas abiertas de la misma moneda, ambas en el presupuesto o ambas fuera. La transferencia se registra al confirmar.</p>
       <div className="tool-actions">
-        <button className="button primary" type="submit" aria-busy={busy} disabled={busy || tooFew}>{busy ? 'Comprobando…' : 'Previsualizar transferencia'}</button>
+        <button className={previewClass(result)} type="submit" aria-busy={busy} disabled={busy || tooFew}>{busy ? 'Comprobando…' : 'Previsualizar transferencia'}</button>
         {canConfirm(result)
           ? <button className="button primary" type="button" aria-busy={busy} disabled={busy} onClick={() => void commit()}>{busy ? 'Guardando…' : 'Confirmar transferencia'}</button>
           : null}

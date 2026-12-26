@@ -116,8 +116,12 @@ test('partial Actual import result is retained and a second commit needs preview
   await expect(page.getByRole('cell', { name: 'Movimiento de prueba sintético' })).toBeVisible();
   const confirm = page.getByRole('button', { name: 'Confirmar importación (1)' });
   await expect(confirm).toBeDisabled();
+  const reconcile = page.getByRole('button', { name: 'Volver a previsualizar para conciliar' });
+  await expect(reconcile).toHaveClass(/\bprimary\b/u);
   await page.getByRole('checkbox', { name: /He revisado los movimientos del presupuesto/ }).check();
   await expect(confirm).toBeEnabled();
+  await expect(confirm).toHaveClass(/\bprimary\b/u);
+  await expect(reconcile).toHaveClass(/\bsecondary\b/u);
 
   const stateAfterReconciliation = await (await request.get(fixtureApi + '/__test__/state')).json();
   expect(stateAfterReconciliation.importPreviewCount).toBe(2);
