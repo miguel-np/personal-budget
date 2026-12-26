@@ -277,3 +277,111 @@ test('a late file read cannot replace a more recently selected statement', async
   await expect(page.getByText('Extracto actual sintético')).toBeVisible();
   await expect(page.getByText('Extracto anterior sintético')).toHaveCount(0);
 });
+
+test('uncertain confirmation can review only the original account interval without writing again', async ({ page, request }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await loadSingleCsv(page);
+  await page.getByRole('button', { name: 'Validar y previsualizar' }).click();
+  await expect(page.getByRole('cell', { name: 'Movimiento de prueba sintético' })).toBeVisible();
+  let context = '';
+  await page.route('**/api/v1/import/commit', async route => {
+    context = route.request().postDataJSON().expectedMovementContext;
+    expect((await route.fetch()).ok()).toBe(true);
+    await route.abort();
+  });
+  await page.getByRole('button', { name: 'Confirmar importación (1)' }).click();
+  let reads = 0;
+  let invalid = true;
+  let stale = false;
+  let unavailable = true;
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  await page.route('**/api/v1/transactions?*', async route => {
+    const params = new URL(route.request().url()).searchParams;
+    if (!params.has('expectedMovementContext')) return route.continue();
+    reads++;
+    expect(params.get('expectedMovementContext')).toBe(context);
+    expect(params.get('accountId')).toBe('synthetic-account-1');
+    expect(params.get('startDate')).toBe('2026-10-12');
+    expect(params.get('endDate')).toBe('2026-10-12');
+    if (unavailable) { await held; return route.fulfill({ status: 503, json: {} }); }
+    if (stale) return route.fulfill({ status: 409, json: { error: { code: 'MOVEMENT_CONTEXT_CHANGED' } } });
+    await route.fulfill({ json: {
+      data: [{ id: 'synthetic-row', account: invalid ? 'different-account' : 'synthetic-account-1', date: '2026-10-12', amount: -1250, currencyCode: 'EUR', payee_name: 'Historial sintético' }],
+      accountScope: { accountIds: ['synthetic-account-1'] },
+      pagination: { total: 1, limit: 20, offset: 0, sortBy: 'date', order: 'desc' },
+    } });
+  });
+  expect(reads).toBe(0);
+  await page.getByRole('button', { name: 'Consultar movimientos' }).press('Enter');
+  await expect(page.getByText('Consultando movimientos…')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Consultar movimientos' })).toBeFocused();
+  release();
+  await expect(page.getByText('No se pudo consultar la cuenta. El resultado de la importación sigue sin confirmar.')).toBeVisible();
+  await expect(page.getByText('Historial sintético')).toHaveCount(0);
+  unavailable = false;
+  await page.getByRole('button', { name: 'Consultar movimientos' }).click();
+  await expect(page.getByText('No se pudo consultar la cuenta. El resultado de la importación sigue sin confirmar.')).toBeVisible();
+  invalid = false;
+  await page.getByRole('button', { name: 'Consultar movimientos' }).click();
+  await expect(page.getByText('Historial sintético')).toBeVisible();
+  expect(reads).toBe(3);
+  await expect(page.getByRole('button', { name: /Confirmar importación/ })).toHaveCount(0);
+  await expect(page.locator('.csv-controls-top').getByLabel('Cuenta destino')).toHaveValue('synthetic-account-1');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  const state = await (await request.get(fixtureApi + '/__test__/state')).json();
+  expect(state.importPreviewCount).toBe(1);
+  expect(state.commitCount).toBe(1);
+  stale = true;
+  await page.getByRole('button', { name: 'Actualizar consulta' }).click();
+  await expect(page.getByText(/El presupuesto activo cambió/)).toBeVisible();
+  await expect(page.getByText('Historial sintético')).toHaveCount(0);
+  expect((await (await request.get(fixtureApi + '/__test__/state')).json()).commitCount).toBe(1);
+});
+
+for (const [width, theme] of [[320, 'dark'], [768, 'light'], [1280, 'dark']] as const) {
+  test('partial recovery pages are explicit read-only history at ' + width + ' ' + theme, async ({ page, request }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+    await loadSingleCsv(page);
+    await page.getByRole('button', { name: 'Validar y previsualizar' }).click();
+    await expect(page.getByRole('cell', { name: 'Movimiento de prueba sintético' })).toBeVisible();
+    await page.route('**/api/v1/import/commit', route => route.fulfill({ status: 409, json: {
+      error: { code: 'IMPORT_RECONCILIATION_FAILED', message: 'Sintético' },
+      result: { added: 1, updated: 0, errors: 1, dryRun: false },
+    } }));
+    await page.getByRole('button', { name: 'Confirmar importación (1)' }).click();
+    const offsets: number[] = [];
+    await page.route('**/api/v1/transactions?*', route => {
+      const params = new URL(route.request().url()).searchParams;
+      if (!params.has('expectedMovementContext')) return route.continue();
+      const offset = Number(params.get('offset'));
+      offsets.push(offset);
+      const data = Array.from({ length: Math.min(20, 21 - offset) }, (_, index) => ({
+        id: 'synthetic-row-' + (offset + index), account: 'synthetic-account-1', date: '2026-10-12',
+        amount: 1250, currencyCode: 'JPY', payee_name: 'Historial sintético ' + (offset + index + 1),
+      }));
+      return route.fulfill({ json: {
+        data, accountScope: { accountIds: ['synthetic-account-1'] },
+        pagination: { offset, total: 21, limit: 20, sortBy: 'date', order: 'desc' },
+      } });
+    });
+    const panel = page.getByRole('region', { name: 'Revisar movimientos de la cuenta' });
+    await panel.getByRole('button', { name: 'Consultar movimientos' }).press('Enter');
+    await expect(panel.getByRole('status')).toContainText('Filas 1–20 de 21');
+    await expect(panel.getByRole('button', { name: 'Anterior' })).toHaveAttribute('aria-disabled', 'true');
+    const next = panel.getByRole('button', { name: 'Siguiente' });
+    await next.press('Enter');
+    await expect(panel.getByRole('status')).toContainText('Filas 21–21 de 21');
+    await expect(next).toBeFocused();
+    await expect(next).toHaveAttribute('aria-disabled', 'true');
+    await expect(panel.getByText('Historial sintético 21', { exact: true })).toBeVisible();
+    await panel.getByRole('button', { name: 'Anterior' }).press('Enter');
+    await expect(panel.getByRole('status')).toContainText('Filas 1–20 de 21');
+    expect(offsets).toEqual([0, 20, 0]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    const state = await (await request.get(fixtureApi + '/__test__/state')).json();
+    expect(state.importPreviewCount).toBe(1);
+    expect(state.commitCount).toBe(0);
+  });
+}

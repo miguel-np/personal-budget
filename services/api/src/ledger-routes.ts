@@ -11,11 +11,12 @@ import { readWealthData } from './wealth-store.js';
 import { queryTransactions, TransactionQueryTooBroadError } from './transaction-query.js';
 import { handleTransactionUpdate } from './transaction-update.js';
 import { registerAccountCreationRoutes } from './account-creation-routes.js';
-import type { MovementContext } from './movement-context.js';
+import { assertExpectedMovementContext, MovementContextSchema, type MovementContext } from './movement-context.js';
 import type { BudgetContextManager } from './budget-context.js';
 import { DocumentLinkContextSchema, documentLinkContextChanged, type DocumentLinkContext } from './document-link-context.js';
 
 const TransactionQuerySchema = z.object({
+  expectedMovementContext: MovementContextSchema.optional(),
   expectedLinkContext: DocumentLinkContextSchema.optional(),
   accountId: z.string().trim().min(1).max(128).optional(),
   categoryId: z.string().trim().min(1).max(128).optional(),
@@ -119,6 +120,7 @@ export async function registerAccountRoutes(
 export async function registerTransactionRoutes(
   app: FastifyInstance,
   dependencies: LedgerRoutesDependencies,
+  movementContext: MovementContext,
 ): Promise<void> {
   const {
     repository,
@@ -132,7 +134,11 @@ export async function registerTransactionRoutes(
 
   app.get('/api/v1/transactions', async (request, reply) => {
     try {
-      const { transactionId, expectedLinkContext, ...query } = TransactionQuerySchema.parse(request.query);
+      const { transactionId, expectedLinkContext, expectedMovementContext, ...query } = TransactionQuerySchema.parse(request.query);
+      if (expectedMovementContext !== undefined) {
+        reply.header('cache-control', 'no-store');
+        assertExpectedMovementContext(expectedMovementContext, movementContext());
+      }
       if (expectedLinkContext !== undefined) {
         reply.header('cache-control', 'no-store');
         if (expectedLinkContext !== documentLinkContext()) return reply.code(409).send(documentLinkContextChanged);

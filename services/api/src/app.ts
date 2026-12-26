@@ -279,7 +279,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     sanitizedErrorResponse,
   });
 
-  await registerTransactionRoutes(app, ledgerRouteDependencies);
+  await registerTransactionRoutes(app, ledgerRouteDependencies, movementContext);
 
   app.get('/api/v1/statement-inbox', async () => ({ data: await inbox.list(config.actualDataDir) }));
   app.get('/api/v1/statement-inbox/errors', async () => ({ data: inbox.errors(config.actualDataDir) }));

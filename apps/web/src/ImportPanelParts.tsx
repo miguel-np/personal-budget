@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import type { ChangeEvent, RefObject } from 'react';
+import type { ChangeEvent, RefObject, ReactNode } from 'react';
 import { CsvDiagnostics, CsvMapping, CsvPreview, OfxSummary } from './ImportParts.js';
 import { statementControlCurrency } from './statement-preview-check.js';
 import { FormAlert } from './MovementFormAlert.js';
@@ -141,6 +141,7 @@ export function ImportParsedSource(props: ImportParsedSourceProps) {
 }
 
 interface ImportRecoveryPanelProps {
+  children?: ReactNode;
   state: RecoveryState;
   result: ImportResult | null;
   previewReady: boolean;
@@ -148,7 +149,7 @@ interface ImportRecoveryPanelProps {
   onAcknowledge: (checked: boolean) => void;
 }
 
-export function ImportRecoveryPanel({ state, result, previewReady, acknowledged, onAcknowledge }: ImportRecoveryPanelProps) {
+export function ImportRecoveryPanel({ state, result, previewReady, acknowledged, onAcknowledge, children }: ImportRecoveryPanelProps) {
   if (state === 'none') return null;
   return (
     <fieldset className="form-section import-recovery">
@@ -166,6 +167,7 @@ export function ImportRecoveryPanel({ state, result, previewReady, acknowledged,
           Último resultado parcial: {result.added} añadidos, {result.updated} actualizados y {result.errors} errores.
         </p>
       ) : null}
+      {children}
       {previewReady ? (
         <label className="field-label">
           <input type="checkbox" checked={acknowledged} onChange={(event) => onAcknowledge(event.currentTarget.checked)} />

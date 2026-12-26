@@ -1,0 +1,7 @@
+.import-recovery-history { display: grid; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.import-recovery-history h3, .import-recovery-history p { margin: 0; }
+.import-recovery-history button { min-height: 44px; }
+.import-recovery-rows { display: grid; gap: 8px; list-style: none; padding: 0; margin: 0; }
+.import-recovery-rows li { display: grid; gap: 4px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
+.import-recovery-pages { display: flex; flex-wrap: wrap; gap: 8px; }
+.import-recovery-history button[aria-disabled="true"] { opacity: .65; cursor: default; }

@@ -24,6 +24,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 ### Añadido
 - Creación del primer presupuesto directamente desde Personal Budget, con nombre y moneda revisados, cuando el servidor local de Actual ya está configurado con contraseña para un único usuario y no existen presupuestos ni datos previos. Una creación incierta no se repite automáticamente.
 - Gestión de categorías desde Presupuestos: creación de grupos de gasto, creación de categorías de gastos o ingresos en grupos visibles y renombrado con revisión y confirmación, sin alterar importes ni vínculos del historial.
+- La recuperación de un envío de extracto parcial o incierto permite consultar en el mismo formulario el historial de la cuenta y las fechas originales, sin volver a escribir ni certificar qué filas se guardaron.
 - Creación de cuentas desde Cuentas, con revisión y confirmación del nombre, tipo, saldo inicial y fecha, seguida del acceso a la importación de extractos CSV/OFX. La selección de cuentas analizadas no cambia automáticamente.
 - El Asistente ofrece una plantilla para el objetivo elegido sin solicitar previamente un plan a OpenAI, con revisión y confirmación del cálculo local por separado.
 - El Asistente ofrece ideas de preguntas adecuadas al modo elegido, sin enviar consultas ni sustituir borradores.
