@@ -38,6 +38,21 @@ function sortTotals(totals: Map<string, MutableCategoryTotal>): readonly Categor
     .map((item) => ({ ...item }));
 }
 
+function excludeOpeningBalances(entries: readonly LedgerEntry[], period: Period) {
+  let count = 0;
+  const activity = entries.filter(entry => {
+    if (!entry.isOpeningBalance) return true;
+    if (!Number.isSafeInteger(entry.amountMinor)) throw new RangeError('Transaction amount must be a safe integer in minor units.');
+    if (entry.date >= period.startDate && entry.date <= period.endDate) count += 1;
+    return false;
+  });
+  return {
+    activity,
+    details: count ? { excludedOpeningBalanceCount: count } : {},
+    warnings: count ? ['Los saldos iniciales se excluyen de los ingresos y gastos del periodo.'] : [],
+  };
+}
+
 /** Calculate amounts deterministically, preserving Actual's integer minor-unit representation. */
 export function calculateSummary(
   entries: readonly LedgerEntry[],
@@ -57,10 +72,11 @@ export function calculateSummary(
   let excludedTransferCount = 0;
   let transactionCount = 0;
   let unconvertedTransactionCount = 0;
-  const warnings = new Set<string>();
+  const opening = excludeOpeningBalances(entries, options);
+  const warnings = new Set<string>(opening.warnings);
   const rateUsage = new Map<string, ExchangeRateUsage>();
 
-  for (const entry of entries) {
+  for (const entry of opening.activity) {
     if (!Number.isSafeInteger(entry.amountMinor)) throw new RangeError('Transaction amount must be a safe integer in minor units.');
     if (entry.date < options.startDate || entry.date > options.endDate) continue;
     if (entry.isTransfer || entry.transferId) {
@@ -130,6 +146,7 @@ export function calculateSummary(
     uncategorizedOutflowMinor,
     unclassifiedInflowMinor,
     excludedTransferCount,
+    ...opening.details,
     transactionCount,
     expensesByCategory: sortTotals(expensesByCategory),
     incomeByCategory: sortTotals(incomeByCategory),

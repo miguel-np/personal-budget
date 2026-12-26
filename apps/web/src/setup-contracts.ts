@@ -59,6 +59,7 @@ export interface SetupCoverage {
     readonly unknownCurrencyCount: number;
     readonly unconvertedCount: number;
     readonly excludedTransferCount: number;
+    readonly excludedOpeningBalanceCount?: number;
   };
   readonly importHistoryStatus: 'not_recorded';
 }

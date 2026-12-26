@@ -343,6 +343,10 @@ export async function createCashFlowProjection(
     projection.warnings, convertedFuture.warnings, opening.unknownAccounts,
     scope.accounts.length, commitments, convertedHistory.warnings,
   );
+  if (rawFuture.some(transaction => transaction.date > asOfDate &&
+      (transaction.starting_balance_flag === true || transaction.subtransactions?.some(child => child.starting_balance_flag === true)))) {
+    warnings.push('Hay saldos iniciales con fecha posterior a la de corte. No se incluyen como cobros o pagos en la proyección.');
+  }
   return { data: {
     asOfDate, endDate, currency: preferences.displayCurrency, accountScope: scope.metadata,
     openingBalanceMinor: projection.openingBalanceMinor,

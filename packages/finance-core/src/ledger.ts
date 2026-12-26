@@ -45,7 +45,7 @@ function resolvePayeeLabel(
 
 function toEntry(
   transaction: BudgetTransaction,
-  inherited?: { readonly account?: string; readonly date?: string; readonly transfer_id?: string | null; readonly currencyCode?: string | null; readonly category?: string | null; readonly payee_name?: string | null; readonly imported_payee?: string | null; readonly transactionGroupId?: string; readonly isSplitLine?: boolean; readonly cleared?: boolean },
+  inherited?: { readonly account?: string; readonly date?: string; readonly transfer_id?: string | null; readonly currencyCode?: string | null; readonly category?: string | null; readonly payee_name?: string | null; readonly imported_payee?: string | null; readonly transactionGroupId?: string; readonly isSplitLine?: boolean; readonly cleared?: boolean; readonly isOpeningBalance?: boolean },
 ): LedgerEntry {
   const accountId = transaction.account || inherited?.account;
   const date = transaction.date || inherited?.date;
@@ -69,6 +69,7 @@ function toEntry(
     categoryId: resolveCategory(transaction, inherited),
     transferId,
     isTransfer: Boolean(transferId),
+    ...(transaction.starting_balance_flag === true || inherited?.isOpeningBalance ? { isOpeningBalance: true } : {}),
     ...clearedField(transaction, inherited),
     payeeLabel,
     transactionGroupId: inherited?.transactionGroupId ?? transaction.id,
@@ -76,14 +77,23 @@ function toEntry(
   };
 }
 
-/** Flatten split transactions so the parent total is not counted alongside its children. */
-export function normalizeTransactions(transactions: readonly BudgetTransaction[]): readonly LedgerEntry[] {
+function excludedOpeningBalance(transaction: BudgetTransaction, includeOpeningBalances?: boolean): boolean {
+  return transaction.starting_balance_flag === true && !includeOpeningBalances;
+}
+
+/** Flatten activity entries, excluding explicit Actual opening stock by default.
+ * Include opening balances only when reporting their exclusion count, never for income/expense totals.
+ */
+export function normalizeTransactions(transactions: readonly BudgetTransaction[], options: { readonly includeOpeningBalances?: boolean } = {}): readonly LedgerEntry[] {
   const entries: LedgerEntry[] = [];
   for (const transaction of transactions) {
     if (transaction.is_child === true || transaction.parent_id) continue;
+    const openingBalance = transaction.starting_balance_flag === true;
+    if (excludedOpeningBalance(transaction, options.includeOpeningBalances)) continue;
 
     if (transaction.subtransactions && transaction.subtransactions.length > 0) {
       for (const [index, child] of transaction.subtransactions.entries()) {
+        if (excludedOpeningBalance(child, options.includeOpeningBalances)) continue;
         entries.push(toEntry(
           { ...child, id: child.id || transaction.id + ':split:' + index },
           {
@@ -96,6 +106,7 @@ export function normalizeTransactions(transactions: readonly BudgetTransaction[]
             ...(transaction.imported_payee === undefined ? {} : { imported_payee: transaction.imported_payee }),
             transactionGroupId: transaction.id,
             isSplitLine: true,
+            ...(openingBalance ? { isOpeningBalance: true } : {}),
             ...(transaction.cleared === undefined ? {} : { cleared: transaction.cleared }),
           },
         ));

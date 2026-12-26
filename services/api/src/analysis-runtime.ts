@@ -92,7 +92,7 @@ export async function runAnalysis(
       await refresh();
       if (rows.length > 50_000) throw new AiProviderUnavailableError();
       const transactions = rows.filter(row => row.date >= startDate && row.date <= endDate);
-      const entries = normalizeTransactions(transactions);
+      const entries = normalizeTransactions(transactions, { includeOpeningBalances: true });
       const accounts = new Set(grant.accountIds);
       if (entries.length > 50_000 || entries.some(entry =>
         !accounts.has(entry.accountId) || entry.date < startDate || entry.date > endDate)) {

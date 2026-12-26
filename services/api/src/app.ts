@@ -1,6 +1,6 @@
 import Fastify, { LogController, type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import helmet from '@fastify/helmet';
-import { convertAmountMinor, isIsoDate, normalizeCurrencyCode, validatePeriod } from '@personal-budget/finance-core';
+import { isIsoDate, normalizeCurrencyCode, validatePeriod } from '@personal-budget/finance-core';
 import type { BudgetRepository, BudgetTransaction, FinancialFinding, ImportRecord, PlanningCommitment } from '@personal-budget/finance-core';
 import { z } from 'zod';
 import type { AppConfig } from './config.js';
@@ -11,6 +11,7 @@ import { createAiProviderRuntime } from './ai-provider-runtime.js';
 import { SearXNGSearchProvider } from './web-search.js';
 import type { WebSearchProvider } from './web-search.js';
 import { readCurrencyPreferences } from './currency-preferences.js';
+import { convertTransactionsForAnalysis } from './transaction-analysis-currency.js';
 import type { CurrencyPreferences } from './currency-preferences.js';
 import { readAccountScope, resolveAccountScope } from './account-scope.js';
 import type { AccountScopePreference, AccountScopeMetadata } from './account-scope.js';
@@ -234,48 +235,6 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     return groups.flat();
   }
 
-  function convertTransactionsForAnalysis(
-    transactions: readonly BudgetTransaction[],
-    preferences: CurrencyPreferences,
-  ): { readonly transactions: readonly BudgetTransaction[]; readonly warnings: readonly string[] } {
-    const converted: BudgetTransaction[] = [];
-    let unconvertedCount = 0;
-    let firstWarning: string | undefined;
-    const convertOne = (transaction: BudgetTransaction): BudgetTransaction | null => {
-      const sourceCurrency = normalizeCurrencyCode(transaction.currencyCode) ??
-        normalizeCurrencyCode(transaction.currency_code);
-      if (transaction.subtransactions && transaction.subtransactions.length > 0) {
-        const children = transaction.subtransactions.map(convertOne).filter((child): child is BudgetTransaction => child !== null);
-        if (children.length === 0) return null;
-        return { ...transaction, amount: children.reduce((sum, child) => sum + child.amount, 0), currencyCode: preferences.displayCurrency, subtransactions: children };
-      }
-      const conversion = convertAmountMinor(
-        transaction.amount,
-        sourceCurrency,
-        preferences.displayCurrency,
-        transaction.date,
-        preferences.exchangeRates,
-      );
-      if (conversion.amountMinor === null) {
-        unconvertedCount += 1;
-        if (!firstWarning && conversion.warning) firstWarning = conversion.warning;
-        return null;
-      }
-      return { ...transaction, amount: conversion.amountMinor, currencyCode: preferences.displayCurrency, currency_code: preferences.displayCurrency };
-    };
-    for (const transaction of transactions) {
-      if (transaction.is_child === true || transaction.parent_id) continue;
-      const item = convertOne(transaction);
-      if (item) converted.push(item);
-    }
-    return {
-      transactions: converted,
-      warnings: unconvertedCount === 0 ? [] : [
-        unconvertedCount + ' movimiento(s) no se consolidaron por falta de divisa nativa o tipo de cambio válido.',
-        ...(firstWarning ? [firstWarning] : []),
-      ],
-    };
-  }
 
   await app.register(assistantRoutesPlugin, {
     repository,

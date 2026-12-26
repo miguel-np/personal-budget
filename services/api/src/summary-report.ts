@@ -18,7 +18,8 @@ function coverageLeafTransactions(transactions: readonly BudgetTransaction[]): r
   for (const transaction of transactions) {
     if (transaction.is_child === true || transaction.parent_id) continue;
     if (transaction.subtransactions && transaction.subtransactions.length > 0) {
-      leaves.push(...transaction.subtransactions);
+      leaves.push(...transaction.subtransactions.map(child => transaction.starting_balance_flag === true
+        ? { ...child, starting_balance_flag: true } : child));
     } else {
       leaves.push(transaction);
     }
@@ -45,6 +46,7 @@ function accountCoverage({ accounts, scope, preferences }: ScopedSummaryReportIn
 
 function transactionCoverage({ transactions, accounts, categories, preferences }: ScopedSummaryReportInput) {
   const observed = coverageLeafTransactions(transactions);
+  const activity = observed.filter(transaction => transaction.starting_balance_flag !== true);
   const dates = observed.map((transaction) => transaction.date).filter((date) => /^\d{4}-\d{2}-\d{2}$/.test(date));
   const knownCategoryIds = new Set(categories.map((category) => category.id));
   const accountsById = new Map(accounts.map((account) => [account.id, account]));
@@ -58,17 +60,17 @@ function transactionCoverage({ transactions, accounts, categories, preferences }
     observedCount: observed.length,
     oldestObservedDate: dates.length ? dates.reduce((earliest, date) => date < earliest ? date : earliest) : null,
     newestObservedDate: dates.length ? dates.reduce((latest, date) => date > latest ? date : latest) : null,
-    uncategorizedCount: observed.filter((transaction) =>
+    uncategorizedCount: activity.filter((transaction) =>
       !transaction.transfer_id && (!transaction.category || !knownCategoryIds.has(transaction.category)),
     ).length,
-    unknownCurrencyCount: observed.filter((transaction) => !knownCurrency(transaction)).length,
+    unknownCurrencyCount: activity.filter((transaction) => !knownCurrency(transaction)).length,
   };
 }
 
 /** Formats data already read within the caller's effective scope; does not authorize or read it. */
 export function buildScopedSummaryReport(input: ScopedSummaryReportInput) {
   const { period, scope, transactions, categories, preferences, today } = input;
-  const summary = calculateSummary(normalizeTransactions(transactions), categories, {
+  const summary = calculateSummary(normalizeTransactions(transactions, { includeOpeningBalances: true }), categories, {
     startDate: period.startDate, endDate: period.endDate,
     currency: preferences.displayCurrency, exchangeRates: preferences.exchangeRates,
   });
@@ -87,6 +89,7 @@ export function buildScopedSummaryReport(input: ScopedSummaryReportInput) {
         ...transactionCoverage(input),
         unconvertedCount: summary.unconvertedTransactionCount,
         excludedTransferCount: summary.excludedTransferCount,
+        ...(summary.excludedOpeningBalanceCount ? { excludedOpeningBalanceCount: summary.excludedOpeningBalanceCount } : {}),
       },
       importHistoryStatus: 'not_recorded' as const,
     },
@@ -104,7 +107,7 @@ export function yearlyTotals(year: number, transactions: readonly BudgetTransact
   return buckets.map((rows, index) => {
     const startDate = year + '-' + String(index + 1).padStart(2, '0') + '-01';
     const endDate = new Date(Date.UTC(year, index + 1, 0)).toISOString().slice(0, 10);
-    const summary = calculateSummary(normalizeTransactions(rows), categories, {
+    const summary = calculateSummary(normalizeTransactions(rows, { includeOpeningBalances: true }), categories, {
       startDate, endDate, currency: preferences.displayCurrency, exchangeRates: preferences.exchangeRates,
     });
     const { currency, incomeMinor, expenseMinor, savingsMinor, transactionCount, unconvertedTransactionCount } = summary;

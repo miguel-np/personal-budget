@@ -232,7 +232,7 @@ async function buildLocalAssistantContext(
   const scope = resolveAccountScope(allAccounts, preference, query.accountId);
   const summarize = async (startDate: string, endDate: string) => {
     const transactions = await dependencies.transactionsForAccounts(scope.accounts, startDate, endDate, preferences);
-    return calculateSummary(normalizeTransactions(transactions), categories, {
+    return calculateSummary(normalizeTransactions(transactions, { includeOpeningBalances: true }), categories, {
       startDate, endDate, currency: preferences.displayCurrency, exchangeRates: preferences.exchangeRates,
     });
   };

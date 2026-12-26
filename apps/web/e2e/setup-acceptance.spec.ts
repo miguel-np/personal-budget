@@ -199,9 +199,10 @@ test('guided setup configures scope, analysis currency and history without chang
         period: { startDate, endDate, temporalStatus: 'open', completeness: 'not_verified' },
         accounts: { totalCount: 3, openCount, closedCount: 0, includedCount, excludedOpenCount: openCount - includedCount, unknownCurrencyCount: 0 },
         transactions: {
-          observedCount: unconvertedCount, oldestObservedDate: unconvertedCount ? '2026-10-10' : null,
+          observedCount: unconvertedCount + (unconvertedCount ? 1 : 0), oldestObservedDate: unconvertedCount ? '2026-10-10' : null,
           newestObservedDate: unconvertedCount ? '2026-10-12' : null, uncategorizedCount: 0,
           unknownCurrencyCount: unconvertedCount, unconvertedCount, excludedTransferCount: 0,
+          excludedOpeningBalanceCount: unconvertedCount ? 1 : 0,
         },
         importHistoryStatus: 'not_recorded',
       },
@@ -271,6 +272,8 @@ test('guided setup configures scope, analysis currency and history without chang
   await disclosure.press('Enter');
   await expect(disclosure).toBeFocused();
   await expect(details.getByText('En curso', { exact: true })).toBeVisible();
+  await expect(details.getByText('Saldos iniciales (no son ingresos ni gastos)', { exact: true })).toBeVisible();
+  await expect(details.locator('div').filter({ hasText: 'Saldos iniciales (no son ingresos ni gastos)' }).last().locator('strong')).toHaveText('1');
   await expect(details.getByText('Movimientos sin conversión', { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await disclosure.press('Space');

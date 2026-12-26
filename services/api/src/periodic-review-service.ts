@@ -130,7 +130,7 @@ async function buildPreviousSummary(
   const transactions = await dependencies.transactionsForAccounts(
     scoped, period.startDate, period.endDate, preferences,
   );
-  const summary = calculateSummary(normalizeTransactions(transactions), categories, {
+  const summary = calculateSummary(normalizeTransactions(transactions, { includeOpeningBalances: true }), categories, {
     startDate: period.startDate,
     endDate: period.endDate,
     currency: preferences.displayCurrency,

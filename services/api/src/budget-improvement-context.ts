@@ -471,7 +471,8 @@ export async function loadBudgetImprovementContext(
   const rawTransactions = await dependencies.transactionsForAccounts(scope.accounts, startDate, endDate, preferences);
   const converted = dependencies.convertTransactionsForAnalysis(rawTransactions, preferences);
   const entries = normalizeTransactions(converted.transactions);
-  const summary = calculateSummary(entries, categories, {
+  const openingEntries = normalizeTransactions(rawTransactions, { includeOpeningBalances: true }).filter(entry => entry.isOpeningBalance);
+  const summary = calculateSummary([...entries, ...openingEntries], categories, {
     startDate, endDate, currency: preferences.displayCurrency, exchangeRates: preferences.exchangeRates,
   });
   const monthlyMaps = collectMonthlyExpenses(entries, categories);
