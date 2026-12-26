@@ -23,6 +23,11 @@ function createApi(): ActualApiContract {
       id: account.id, name: account.name, closed: account.closed, offbudget: account.offBudget,
       balance_current: account.currentBalanceMinor, currency: account.currencyCode,
     }))),
+    getAccountBalance: vi.fn(async (id: string) => {
+      const account = conformanceFixture.accounts.find(item => item.id === id);
+      if (!account || account.currentBalanceMinor === null) throw new Error('Synthetic ledger balance unavailable.');
+      return account.currentBalanceMinor;
+    }),
     getCategories: vi.fn(async () => conformanceFixture.categories.map((category) => ({
       id: category.id, name: category.name, group_id: category.groupId, is_income: category.isIncome,
     }))),

@@ -14,6 +14,7 @@ function createApi(overrides: Partial<ActualApiContract> = {}): ActualApiContrac
     sync: vi.fn(async () => undefined),
     shutdown: vi.fn(async () => undefined),
     getAccounts: vi.fn(async () => [{ id: 'account-1', name: 'Cuenta', closed: false, offbudget: false, balance_current: 1200 }]),
+    getAccountBalance: vi.fn(async () => 1200),
     getCategories: vi.fn(async () => [{ id: 'food', name: 'Alimentación', group_id: 'expenses', is_income: false }]),
     getTransactions: vi.fn(async () => [] as readonly BudgetTransaction[]),
     importTransactions: vi.fn(async () => ({ errors: [], added: ['new-tx'], updated: [] })),
@@ -89,6 +90,7 @@ describe('ActualBudgetAdapter', () => {
     expect(mapActualAccount({ id: 'account-2', name: 'Ahorro' })).toEqual({
       id: 'account-2', name: 'Ahorro', currencyCode: null, closed: false, offBudget: false, currentBalanceMinor: null,
     });
+    expect(mapActualAccount({ id: 'cache', name: 'Cache bancaria', balance_current: 5000 }).currentBalanceMinor).toBeNull();
     expect(mapActualCategory({ id: 'other', name: 'Otros', group_id: 'expenses' })).toEqual({
       id: 'other', name: 'Otros', groupId: 'expenses', isIncome: false,
     });
