@@ -1,9 +1,11 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { createReadStream } from 'node:fs';
 import { performance } from 'node:perf_hooks';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmod, lstat, mkdir, readFile, readdir, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checksumSidecarContents } from './backup-restore.js';
 import { assertHardenedAcceptanceFixture } from './hardened-candidate-fixture.js';
 import { assertApprovedRuntime, assertRuntimeContainer, runCandidateDocker } from './hardened-candidate-actual-runtime-preflight.js';
 import { assertApprovedRuntime as assertPublishedRuntime, assertRuntimeContainer as assertPublishedContainer, runApprovedDocker } from './actual-runtime-preflight.js';
@@ -275,6 +277,20 @@ async function clearSyntheticActualForRestore(): Promise<void> {
   await assertHardenedDataDirectory(data, true);
 }
 
+async function verifyCanonicalDurablePair(archive: string): Promise<void> {
+  const [archiveInfo, checksumInfo] = await Promise.all([lstat(archive), lstat(archive + '.sha256')]);
+  if ([archiveInfo, checksumInfo].some(info => !info.isFile() || info.isSymbolicLink() ||
+      info.nlink !== 1 || (info.mode & 0o777) !== 0o600 || info.uid !== process.getuid?.())) {
+    throw new Error('Published canonical backup pair is not private and singly linked.');
+  }
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(archive)) hash.update(chunk);
+  if (await readFile(archive + '.sha256', 'utf8') !== checksumSidecarContents(archive, hash.digest('hex')) ||
+      (await readdir(backupDir)).some(name => name.startsWith('.backup-stage-') || name.startsWith('.backup-work-'))) {
+    throw new Error('Published canonical backup has an unverified checksum or remaining stages.');
+  }
+}
+
 async function roundtrip(): Promise<void> {
   await verifyAppState();
   const backupStartedAt = performance.now();
@@ -289,6 +305,7 @@ async function roundtrip(): Promise<void> {
   if (!archiveName) throw new Error('The unified backup command did not create an encrypted archive.');
   const archive = join(backupDir, archiveName);
   const archiveSizeBytes = (await stat(archive)).size;
+  if (acceptance.mode === 'published') await verifyCanonicalDurablePair(archive);
 
   // A wrong key must fail during authenticated decryption, before Actual or app state is touched.
   let wrongKeyRejectionDurationMs = 0;
@@ -357,6 +374,10 @@ async function roundtrip(): Promise<void> {
     measurementsAreSingleAcceptanceSamples: true,
     disposableSyntheticActualRequired: true,
   }) + '\n');
+  if (acceptance.mode === 'published') {
+    await verifyCanonicalDurablePair(archive);
+    process.stdout.write('PB_CANONICAL_DURABLE_BACKUP_OK\n');
+  }
   process.stdout.write('Unified encrypted restore preserved the synthetic Actual inventory and all app-owned budget partitions.\n');
 }
 
