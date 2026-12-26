@@ -17,6 +17,7 @@ export async function serveApprovedOwnedApiChild() {
   const {createLocalApiRuntime} = await import('../services/api/dist/local-api-runtime.js');
   const {nodeRuntimeFailure} = await import('../services/api/dist/node-runtime.js');
   const {readApprovedLocalConfig, assertEnrollment} = await import('./actual-runtime-preflight.ts');
+  const {approvedOwnedRuntimeEnvironment}=await import('./maintenance-approved-environment.ts');
   if (nodeRuntimeFailure(process.versions.node)) throw unavailable();
   serveOwnedApiChild(async (trustedRuntime, ownership) => {
     let phase='APPROVED_CONFIG',runtime;
@@ -27,7 +28,7 @@ export async function serveApprovedOwnedApiChild() {
       phase='OWNER_FD_BEFORE_RUNTIME';
       await assertApprovedOwnerMarker(root, ownership.ownerBootId, config.runtime.identity, ownership.privatePort);
       phase='LOCAL_API_RUNTIME';
-      runtime=await createLocalApiRuntime(root,process.env,trustedRuntime);
+      runtime=await createLocalApiRuntime(root,approvedOwnedRuntimeEnvironment(config.values),trustedRuntime);
       phase='OWNER_FD_AFTER_RUNTIME';
       await assertApprovedOwnerMarker(root, ownership.ownerBootId, config.runtime.identity, ownership.privatePort);
       return runtime;

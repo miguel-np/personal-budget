@@ -7,15 +7,6 @@ import { prepareOwnedApiChild, prepareOwnedFrontendChild, proveOwnedChildrenClos
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const unavailable=phase=>Error('No se pudo verificar el arranque supervisado de Personal Budget. Conserva los archivos existentes.'+(phase?' [OWNED_PARENT:'+phase+']':''));
 const canonicalPorts=Object.freeze({api:3000,frontend:4173});
-const criticalEnvironment=['APP_ACCESS_TOKEN','APP_MAGICDNS_ORIGIN','APP_ALLOWED_ORIGINS'];
-
-function approvedEnvironment(values) {
-  // The actual API and Vite child must use exactly the same private
-  // authorization and origin configuration; don't silently change shell config.
-  if (criticalEnvironment.some(name=>process.env[name]!==undefined&&process.env[name]!==values[name]) ||
-      process.env.DEBUG || process.env.NODE_DEBUG || process.env.NODE_DEBUG_NATIVE) throw unavailable();
-  return {...values,...process.env,PERSONAL_BUDGET_RUNTIME_MODE:'approved'};
-}
 function spawnFixedChild(entry,environment,fd) {
   return spawn(process.execPath,['--import','tsx',join(root,'scripts',entry)],{
     cwd:root,env:environment,stdio:['inherit','inherit','inherit','ipc',fd],
@@ -38,6 +29,7 @@ function observeUnexpectedExit(child) {
  */
 export async function launchApprovedOwnedRuntime() {
   const {readApprovedLocalConfig,assertApprovedRuntime,assertRuntimeContainer}=await import('./actual-runtime-preflight.ts');
+  const {approvedOwnedChildEnvironment}=await import('./maintenance-approved-environment.ts');
   const {assertFreshInitializationComplete}=await import('./actual-fresh-initialization.ts');
   const {requireFreePort}=await import('./local-port-guard.ts');
   const {withActualRuntimeLockLease,claimApprovedRuntimeOwner,withApprovedOwnedRuntimeLockLease,retireApprovedRuntimeOwner}=await import('./actual-runtime-lock.mjs');
@@ -62,7 +54,7 @@ export async function launchApprovedOwnedRuntime() {
     await withActualRuntimeLockLease(root,async lease=>{
       phase='APPROVED_CONFIG';
       const approved=await readApprovedLocalConfig(root);
-      const environment=approvedEnvironment(approved.values);
+      const environment=approvedOwnedChildEnvironment(approved.values);
       phase='FRESH_INITIALIZATION';
       await assertFreshInitializationComplete(root,approved);
       phase='APPROVED_RUNTIME';
