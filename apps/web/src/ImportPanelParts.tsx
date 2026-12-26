@@ -224,16 +224,21 @@ export function ImportPanelHeading() {
   return <div className="panel-heading import-panel-heading"><div><p className="eyebrow">EXTRACTO LOCAL</p><h4>CSV / OFX con previsualización y conciliación</h4></div><span className="muted-label">Máx. 350 KB / 2.000 operaciones</span></div>;
 }
 
-export function ImportPanelGuidance({ catalogLink = false, hasFile = false }: { catalogLink?: boolean; hasFile?: boolean }) {
+export function ImportPanelGuidance() {
   return (
     <>
       <p className="tool-hint">Selección manual: el archivo original se lee y analiza en el navegador y no se envía al servidor. Bandeja: el servidor local lee el archivo autorizado y lo entrega al navegador para analizarlo. En ambos casos, al previsualizar o confirmar se envían los registros normalizados a la API local.</p>
       <p className="tool-hint">Selecciona la cuenta destino de forma explícita y revisa los registros, advertencias y posibles coincidencias antes de confirmar. OFX admite SGML 1.02/1.03 y XML OFX 2.x; no se admiten QFX, QIF ni CAMT. Consulta la <a href="https://github.com/miguel-np/personal-budget/blob/main/docs/ofx-import.md" target="_blank" rel="noreferrer">guía de importación OFX</a>.</p>
-      {catalogLink && <p className="tool-hint">¿Falta una categoría? <a href="/budgets#category-catalog">Gestiona las categorías en Presupuestos</a> antes de elegir el extracto.</p>}
-      {hasFile && <p className="tool-hint">Si necesitas crear una categoría en Presupuestos, tendrás que volver a seleccionar el archivo al regresar.</p>}
       <p className="tool-hint">Los IDs CSV generados por versiones anteriores (basados en el número de fila) no se migran automáticamente. Antes de reimportar un extracto que ya se cargó anteriormente, revisa los movimientos ya registrados y compara el periodo para evitar duplicados.</p>
     </>
   );
+}
+
+export function ImportCategoryGuidance({ catalogLink, hasFile }: { catalogLink: boolean; hasFile: boolean }) {
+  return <>
+      {catalogLink && <p className="tool-hint">¿Falta una categoría? <a href="/budgets#category-catalog">Gestiona las categorías en Presupuestos</a> antes de elegir el extracto.</p>}
+      {hasFile && <p className="tool-hint">Si necesitas crear una categoría en Presupuestos, tendrás que volver a seleccionar el archivo al regresar.</p>}
+  </>;
 }
 
 function resultText(result: ImportResult): string {

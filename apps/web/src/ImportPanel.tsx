@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent
 import { decodeCsvBytes, MAX_CSV_FILE_BYTES, parseCsv, type DateFormat, type Delimiter } from './csv-import.js';
 import { decodeOfxBytes, MAX_OFX_FILE_BYTES, parseOfx, type OfxParseResult } from './ofx-import.js';
 import {
-  ImportActionButtons, ImportOutcomeMessages, ImportPanelGuidance, ImportPanelHeading, ImportParsedSource,
+  ImportActionButtons, ImportCategoryGuidance, ImportOutcomeMessages, ImportPanelGuidance, ImportPanelHeading, ImportParsedSource,
   ImportRecoveryPanel, ImportSourceFields, previewMessage, type FileFormat,
 } from './ImportPanelParts.js';
 import { accountCurrency, accountNativeCurrency, ImportRequestError, sendImport, MovementContextChangedError, requireMovementContext } from './movement-api.js';
@@ -471,8 +471,9 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
   return (
     <div className="tool-panel import-panel">
       <ImportPanelHeading />
-      <ImportPanelGuidance catalogLink={!busy && !recoveryLocked && !fileName} hasFile={!busy && !recoveryLocked && Boolean(fileName)} />
+      <ImportPanelGuidance />
       <StatementInbox disabled={busy || (recoveryLocked && !inboxId)} refreshKey={inboxRefreshKey} onSelect={selectInboxStatement} />
+      <ImportCategoryGuidance catalogLink={!busy && !recoveryLocked && !fileName} hasFile={!busy && !recoveryLocked && Boolean(fileName)} />
       <ImportSourceFields
         openAccounts={openAccounts}
         accountId={accountId}
