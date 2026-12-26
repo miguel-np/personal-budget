@@ -414,42 +414,109 @@ export function escapeHtml(value: unknown): string {
     .replace(/'/g, '&#39;');
 }
 
-/** Build a self-contained print document: no remote scripts, fonts, images or data uploads. */
-export function buildPrintableDocument(title: string, bodyHtml: string): string {
-  return '<!doctype html><html lang="es"><head><meta charset="utf-8">' +
-    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'none\'; style-src \'unsafe-inline\'; object-src \'none\'; base-uri \'none\'; form-action \'none\'">' +
-    '<meta name="referrer" content="no-referrer"><title>' + escapeHtml(title) + '</title>' +
-    '<style>' +
-    '@page{size:A4;margin:14mm}@page appendix{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{font:11px/1.45 Arial,Helvetica,sans-serif;color:#172033;margin:0}' +
-    'h1{font-size:22px;margin:0 0 4px}h2{font-size:15px;margin:22px 0 8px;break-after:avoid}.appendix{page:appendix;break-before:page;page-break-before:always}' +
-    'p{margin:4px 0 10px}.muted{color:#596579}.metadata{display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;margin:12px 0 18px}' +
-    '.metadata div{overflow-wrap:anywhere}.notice{border:1px solid #b8c3d4;padding:8px;margin:10px 0}' +
-    'table{width:100%;border-collapse:collapse;margin:6px 0 16px;font-size:10px;table-layout:auto}' +
-    'thead{display:table-header-group}th,td{border:1px solid #cfd6e1;padding:5px 6px;text-align:left;vertical-align:top;overflow-wrap:anywhere}' +
-    'th{background:#edf1f7;font-weight:700}tr{break-inside:avoid}small{font-size:9px;color:#596579}' +
-    '.numeric{text-align:right;white-space:nowrap}.amount{font-weight:700;white-space:nowrap}.nowrap{white-space:nowrap}' +
-    'ul{padding-left:18px}li{margin:2px 0}.footer{margin-top:20px;padding-top:8px;border-top:1px solid #cfd6e1;font-size:9px;color:#596579}' +
-    '@media print{a{color:inherit;text-decoration:none}.no-print{display:none!important}}' +
-    '</style></head><body>' + bodyHtml + '</body></html>';
+const printWindowChanged = 'Se cerró o cambió la ventana de impresión. Vuelve a preparar la exportación.';
+const printStylesFailed = 'No se pudieron cargar los estilos de impresión. Vuelve a intentarlo.';
+
+interface PrintOwnership {
+  readonly popup: Window;
+  readonly initialDocument: Document;
+  readonly url: string;
+  document: Document | null;
+  invalidated: boolean;
 }
 
-export function printHtmlDocument(title: string, bodyHtml: string, targetWindow?: Window | null): void {
-  const printWindow = targetWindow ?? window.open('', '_blank');
-  if (!printWindow) {
-    throw new Error('El navegador ha bloqueado la ventana de impresión. Permite ventanas emergentes para esta aplicación y vuelve a intentarlo.');
+export interface OwnedPrintWindow extends PrintOwnership { readonly ready: Promise<Document> }
+
+function printShellUrl(): string {
+  const origin = window.location.origin;
+  const url = new URL('personal-budget-print.html', new URL(import.meta.env.BASE_URL, origin));
+  if (url.origin !== origin || !['http:', 'https:'].includes(url.protocol)) throw new Error(printStylesFailed);
+  return url.href;
+}
+
+/** Identify only this reservation's initial blank or fixed local print document. */
+function ownedPrintDocument(owned: PrintOwnership): Document | null {
+  try {
+    const { popup, initialDocument, url } = owned;
+    if (owned.invalidated || popup.closed) throw new Error(printWindowChanged);
+    const document = popup.document;
+    if (!owned.document && document === initialDocument &&
+      (popup.location.href === 'about:blank' || popup.location.href === url)) return null;
+    if (popup.location.href !== url || document.URL !== url || (owned.document && document !== owned.document)) {
+      throw new Error(printWindowChanged);
+    }
+    if (!owned.document) {
+      owned.document = document;
+      popup.addEventListener('pagehide', () => { owned.invalidated = true; }, { once: true });
+    }
+    return document;
+  } catch { owned.invalidated = true; throw new Error(printWindowChanged); }
+}
+
+export function closeOwnedPrintWindow(owned: OwnedPrintWindow | null): void {
+  if (!owned) return;
+  try { ownedPrintDocument(owned); owned.popup.close(); } catch { /* Do not close an unrelated window. */ }
+}
+
+export function reservePrintWindow(signal?: AbortSignal): OwnedPrintWindow {
+  signal?.throwIfAborted();
+  const url = printShellUrl();
+  const popup = window.open('', '_blank');
+  if (!popup) throw new Error('El navegador ha bloqueado la ventana de impresión. Permite ventanas emergentes para esta aplicación y vuelve a intentarlo.');
+  if (popup.location.href !== 'about:blank') throw new Error(printWindowChanged);
+  const owned: PrintOwnership = { popup, initialDocument: popup.document, url, document: null, invalidated: false };
+  popup.opener = null;
+  // The URL contains no budget data. Navigate to a fixed local, script-free document.
+  popup.location.replace(url);
+  // Capture the first document while the caller may still be preparing report data.
+  return Object.assign(owned, { ready: waitForPrintDocument(owned, signal) });
+}
+
+function waitForPrintDocument(owned: PrintOwnership, signal?: AbortSignal): Promise<Document> {
+  return new Promise((resolve, reject) => {
+    const cleanup = () => {
+      window.clearTimeout(timeout);
+      window.clearInterval(monitor);
+      signal?.removeEventListener('abort', aborted);
+    };
+    const fail = (error: unknown) => { cleanup(); reject(error); };
+    const aborted = () => fail(signal?.reason ?? new DOMException('Cancelado', 'AbortError'));
+    const check = () => {
+      try {
+        signal?.throwIfAborted();
+        const document = ownedPrintDocument(owned);
+        if (!document || document.readyState !== 'complete') return;
+        if (!document.getElementById('personal-budget-print-content') ||
+          owned.popup.getComputedStyle(document.documentElement).getPropertyValue('--personal-budget-print-ready').trim() !== '1') {
+          throw new Error(printStylesFailed);
+        }
+        cleanup();
+        resolve(document);
+      } catch (error) { fail(error); }
+    };
+    const timeout = window.setTimeout(() => fail(new Error(printStylesFailed)), 10_000);
+    const monitor = window.setInterval(check, 50);
+    signal?.addEventListener('abort', aborted, { once: true });
+    check();
+  });
+}
+
+export async function printHtmlDocument(title: string, bodyHtml: string, targetWindow?: OwnedPrintWindow | null, signal?: AbortSignal): Promise<void> {
+  signal?.throwIfAborted();
+  if (targetWindow === null) throw new Error(printWindowChanged);
+  const owned = targetWindow ?? reservePrintWindow(signal);
+  try {
+    const document = await owned.ready;
+    signal?.throwIfAborted();
+    if (ownedPrintDocument(owned) !== document) throw new Error(printWindowChanged);
+    const content = document.getElementById('personal-budget-print-content');
+    if (!content) throw new Error(printWindowChanged);
+    document.title = title;
+    content.innerHTML = bodyHtml;
+    owned.popup.focus();
+    owned.popup.print();
+  } catch (error) {
+    closeOwnedPrintWindow(owned);
+    throw error;
   }
-  printWindow.opener = null;
-  let printed = false;
-  const runPrint = (): void => {
-    if (printed || printWindow.closed) return;
-    printed = true;
-    printWindow.focus();
-    printWindow.print();
-  };
-  printWindow.addEventListener('load', runPrint, { once: true });
-  printWindow.document.open();
-  printWindow.document.write(buildPrintableDocument(title, bodyHtml));
-  printWindow.document.close();
-  if (printWindow.document.readyState === 'complete') window.setTimeout(runPrint, 0);
 }

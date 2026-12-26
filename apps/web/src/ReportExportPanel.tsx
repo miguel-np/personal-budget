@@ -5,7 +5,7 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { fetchReportMovements, type ReportMovement } from './report-export-movements.js';
 import { canCompareReportMetric, reportComparison, reportMetrics, reportWarnings } from './report-comparison.js';
 import { ReportExportControls } from './ReportExportControls.js';
-import { downloadTextFile, downloadXlsxFile, exportDateStamp, escapeHtml, printHtmlDocument, serializeCsv, type XlsxCellValue, type XlsxSheet } from './export-utils.js';
+import { downloadTextFile, downloadXlsxFile, exportDateStamp, escapeHtml, closeOwnedPrintWindow, printHtmlDocument, reservePrintWindow, serializeCsv, type OwnedPrintWindow, type XlsxCellValue, type XlsxSheet } from './export-utils.js';
 
 interface ReportCategory {
   categoryId: string | null;
@@ -382,23 +382,13 @@ function reportPrintHtml(
     movementAppendixHtml;
 }
 
-type PendingAnnex = { controller: AbortController; printWindow: Window | null };
+type PendingAnnex = { controller: AbortController; printWindow: OwnedPrintWindow | null };
 
 function discardAnnex(annex: PendingAnnex | null): boolean {
   if (!annex) return false;
   annex.controller.abort();
-  annex.printWindow?.close();
+  closeOwnedPrintWindow(annex.printWindow);
   return true;
-}
-
-function reservePrintWindow(): Window {
-  const popup = window.open('', '_blank');
-  if (!popup) {
-    throw new Error('El navegador ha bloqueado la ventana de impresión. Permite ventanas emergentes para esta aplicación y vuelve a intentarlo.');
-  }
-  popup.document.write('<!doctype html><html lang="es"><meta charset="utf-8"><title>Preparando informe</title><body>Preparando el anexo de movimientos localmente…</body></html>');
-  popup.document.close();
-  return popup;
 }
 
 export function ReportExportPanel({ current, previous, period, comparisonPeriod, periodNotice }: ReportExportPanelProps) {
@@ -485,19 +475,19 @@ export function ReportExportPanel({ current, previous, period, comparisonPeriod,
     return rows;
   }
 
-  function writePdf(movements: readonly ReportMovement[], generatedAt: string, pending: PendingAnnex | null): void {
+  async function writePdf(movements: readonly ReportMovement[], generatedAt: string, pending: PendingAnnex | null, withAnnex: boolean): Promise<void> {
     const locale = getFinanceLocale();
     const labels = reportMovementLabels(current, previous);
-    const appendix = pending
+    const appendix = withAnnex
       ? reportMovementAppendixHtml(movements, labels, current, locale)
       : '';
-    if (pending?.printWindow?.closed) throw new Error('Se cerró la ventana de impresión. Vuelve a preparar la exportación.');
-    printHtmlDocument('Informe financiero', reportPrintHtml(
+    await printHtmlDocument('Informe financiero', reportPrintHtml(
       current, previous, period, comparisonPeriod, displayScope, accountNames,
       comparison, warnings.filter((item) => item !== comparison.notice), ratesText, generatedAt, appendix, locale,
-    ), pending?.printWindow);
+    ), pending?.printWindow, pending?.controller.signal);
+    pending?.controller.signal.throwIfAborted();
     if (pending) pending.printWindow = null;
-    setExportMessage(pending
+    setExportMessage(withAnnex
       ? 'Se ha abierto el informe imprimible con anexo. En el diálogo del navegador elige “Guardar como PDF”; los datos permanecen en este equipo.'
       : 'Se ha abierto el informe imprimible. En el diálogo del navegador elige “Guardar como PDF”; los datos permanecen en este equipo.');
   }
@@ -556,29 +546,33 @@ export function ReportExportPanel({ current, previous, period, comparisonPeriod,
     setExportError('');
     setExportMessage('');
     const wantsAnnex = includeMovements && (format === 'pdf' || format === 'xlsx');
-    const pending: PendingAnnex | null = wantsAnnex ? { controller: new AbortController(), printWindow: null } : null;
+    const pending: PendingAnnex | null = wantsAnnex || format === 'pdf' ? { controller: new AbortController(), printWindow: null } : null;
     pendingAnnex.current = pending;
     try {
       const generatedAt = new Date().toISOString();
       const filename = 'informe-financiero-' + exportDateStamp(new Date(generatedAt));
       let movements: readonly ReportMovement[] = [];
-      if (pending) {
-        // Reserve synchronously before the optional asynchronous local request.
-        if (format === 'pdf') pending.printWindow = reservePrintWindow();
+      // Reserve synchronously before the optional local request and stylesheet load.
+      if (pending && format === 'pdf') {
+        pending.printWindow = reservePrintWindow(pending.controller.signal);
+        await pending.printWindow.ready;
+        pending.controller.signal.throwIfAborted();
+      }
+      if (pending && wantsAnnex) {
         const limit = format === 'pdf' ? 1_000 : 10_000;
         setExportMessage('Consultando los movimientos del periodo y verificando que el conjunto esté completo…');
         movements = await fetchReportMovements(current.accountScope, period, limit, pending.controller.signal);
         pending.controller.signal.throwIfAborted();
       }
       if (format === 'pdf') {
-        writePdf(movements, generatedAt, pending);
+        await writePdf(movements, generatedAt, pending, wantsAnnex);
         return;
       }
-      writeFile(format, filename, generatedAt, movements, Boolean(pending));
+      writeFile(format, filename, generatedAt, movements, wantsAnnex);
       setExportMessage('Descarga iniciada en el navegador. El archivo no se guarda en el servidor ni se envía a terceros.');
     } catch (error) {
       if (!pending?.controller.signal.aborted) {
-        pending?.printWindow?.close();
+        if (pending) closeOwnedPrintWindow(pending.printWindow);
         setExportError(error instanceof Error ? error.message : 'No se ha podido generar la exportación del informe.');
       }
     } finally {

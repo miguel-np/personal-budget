@@ -126,6 +126,8 @@ for (const [nativeCurrency, currency, locale] of [['JPY', 'KWD', 'es-ES'], ['KWD
 
     const [pdf] = await Promise.all([page.waitForEvent('popup'), preview.getByRole('button', { name: 'Imprimir / Guardar como PDF' }).press('Enter')]);
     try {
+      await expect(pdf.locator('body')).toHaveCSS('font-family', /Arial/u);
+      await expect(pdf.locator('table')).toHaveCSS('border-collapse', 'collapse');
       const known = pdf.getByRole('row').filter({ has: pdf.getByText('Movimiento conocido', { exact: true }) });
       await expect(known.getByRole('cell', { name: amountText(-125000, nativeCurrency), exact: true })).toBeVisible();
       await expect(known.getByRole('cell', { name: amountText(-123450, currency), exact: true })).toBeVisible();

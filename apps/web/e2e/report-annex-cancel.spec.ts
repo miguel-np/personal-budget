@@ -74,7 +74,7 @@ test('leaving reports closes only the print window reserved for the pending anne
       page.waitForEvent('popup'), preview.getByRole('button', { name: 'Imprimir / Guardar como PDF' }).press('Enter'),
     ]);
     await expect.poll(() => pending.calls.length).toBe(1);
-    await expect(popup.getByText('Preparando el anexo de movimientos localmente…')).toBeVisible();
+    await expect(popup.getByText('Preparando el informe localmente…')).toBeVisible();
     const aborted = page.waitForEvent('requestfailed', { predicate: entry => transactions(entry.url()) });
     const closed = popup.waitForEvent('close');
     await page.getByRole('link', { name: 'Personal Budget, ir al resumen' }).press('Enter');

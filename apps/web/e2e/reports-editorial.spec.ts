@@ -148,6 +148,8 @@ test('incomplete coverage suppresses changes in Reports and its exports', async 
 
   const [pdf] = await Promise.all([page.waitForEvent('popup'), panel.getByRole('button', { name: 'Imprimir / Guardar como PDF' }).press('Enter')]);
   await expect(pdf.getByText('Hay movimientos sin convertir', { exact: false }).first()).toBeVisible();
+  await expect(pdf.locator('body')).toHaveCSS('font-family', /Arial/u);
+  await expect(pdf.locator('table').first()).toHaveCSS('border-collapse', 'collapse');
   const expenseRow = pdf.getByRole('row').filter({ has: pdf.getByRole('rowheader', { name: 'Gastos', exact: true }) });
   await expect(expenseRow.getByRole('cell')).toHaveText([/150/, /100/, 'Variación omitida']);
   const rateRow = pdf.getByRole('row').filter({ has: pdf.getByRole('rowheader', { name: 'Tasa de ahorro', exact: true }) });

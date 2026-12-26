@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildPrintableDocument, buildXlsxBytes, currencyMinorUnitExponent, escapeHtml, escapeCsvCell, formatMinorAmount, minorUnitsToMajor, serializeCsv, type XlsxSheet } from '../src/export-utils.js';
+import { readFileSync } from 'node:fs';
+import { buildXlsxBytes, currencyMinorUnitExponent, escapeHtml, escapeCsvCell, formatMinorAmount, minorUnitsToMajor, serializeCsv, type XlsxSheet } from '../src/export-utils.js';
 
 describe('local export CSV helpers', () => {
   it('uses UTF-8 BOM, semicolon delimiter, quoted cells and CRLF for Spanish spreadsheets', () => {
@@ -107,17 +108,23 @@ describe('local XLSX/PDF export helpers', () => {
     expect(workbook).toContain('name="Datos 2026 (2)"');
   });
 
-  it('escapes printable title and body values in a self-contained document', () => {
+  it('escapes printable title and body values in a locally styled document', () => {
     const title = '<img src=x onerror=alert(1)>';
-    const html = buildPrintableDocument(title, '<p>' + escapeHtml('<script>unsafe()</script>') + '</p>');
-    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
-    expect(html).toContain('&lt;script&gt;unsafe()&lt;/script&gt;');
+    const html = readFileSync(new URL('../public/personal-budget-print.html', import.meta.url), 'utf8');
+    const css = readFileSync(new URL('../public/personal-budget-print.css', import.meta.url), 'utf8');
+    expect(escapeHtml(title)).toBe('&lt;img src=x onerror=alert(1)&gt;');
+    expect(escapeHtml('<script>unsafe()</script>')).toBe('&lt;script&gt;unsafe()&lt;/script&gt;');
+    expect(html).toContain('href="personal-budget-print.css"');
+    expect(css).toContain('@page { size: A4;');
+    expect(css).not.toMatch(/@import|url\(/u);
     expect(html).toContain('http-equiv="Content-Security-Policy"');
     expect(html).toContain("default-src 'none'");
     expect(html).toContain("script-src 'none'");
-    expect(html).toContain("style-src 'unsafe-inline'");
+    expect(html).toContain("style-src 'self'");
+    expect(html).toContain("style-src-attr 'none'");
+    expect(html).not.toContain('<style>');
+    expect(html).not.toContain('<script');
     expect(html).toContain("object-src 'none'");
-    expect(html).toContain('@page{size:A4');
     expect(html).toContain('name="referrer" content="no-referrer"');
     expect(html).not.toContain('https://fonts.googleapis.com');
   });
