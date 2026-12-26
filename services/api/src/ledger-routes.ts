@@ -10,6 +10,7 @@ import type { CurrencyPreferences } from './currency-preferences.js';
 import { readWealthData } from './wealth-store.js';
 import { queryTransactions, TransactionQueryTooBroadError } from './transaction-query.js';
 import { handleTransactionUpdate } from './transaction-update.js';
+import { registerAccountRenameRoutes } from './account-rename-routes.js';
 import { registerAccountCreationRoutes } from './account-creation-routes.js';
 import { assertExpectedMovementContext, MovementContextSchema, type MovementContext } from './movement-context.js';
 import type { BudgetContextManager } from './budget-context.js';
@@ -110,6 +111,7 @@ export async function registerAccountRoutes(
     repository, config, movementContext,
     ...(budgetContext ? { actualDefaultCurrency: async () => (await budgetContext.getSetupInfo()).actualDefaultCurrencyCode } : {}),
   });
+  await registerAccountRenameRoutes(app, repository, movementContext);
   await registerCategoryCatalogRoutes(app, repository, movementContext);
   app.get('/api/v1/categories', async (_request, reply) => {
     try { return { data: await repository.listCategories() }; }

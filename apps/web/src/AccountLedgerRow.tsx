@@ -45,9 +45,10 @@ function accountAccess(account: Account, inScope: boolean): string {
   return inScope ? 'Incluida en el análisis' : 'No está incluida en el análisis. Puedes elegirla para ver sus movimientos.';
 }
 
-export function AccountLedgerRow({ account, currency, assessment, inScope, includeOffBudget, onOpenMovements }: {
+export function AccountLedgerRow({ account, currency, assessment, inScope, includeOffBudget, onOpenMovements, onRename, renameDisabled }: {
   account: Account; currency: string; assessment: NetWorthAssessment; inScope: boolean; includeOffBudget: boolean;
   onOpenMovements: (accountId: string) => void;
+  onRename: (account: Account, opener: HTMLButtonElement) => void; renameDisabled: boolean;
 }) {
   const titleId = useId();
   const nativeCurrency = account.nativeCurrencyCode ?? account.currencyCode ?? null;
@@ -71,10 +72,12 @@ export function AccountLedgerRow({ account, currency, assessment, inScope, inclu
       </div></dl>
       <div className="account-ledger-actions">
         <p>{accountAccess(account, inScope)}</p>
-        {!account.closed && !inScope
+        <div className="account-row-buttons">{!account.closed && !inScope
           ? <a className="button secondary" href="#account-scope-heading" aria-label={'Cambiar cuentas del análisis para ' + account.name}>Cambiar cuentas del análisis</a>
           : <button className="button secondary" type="button" aria-label={'Ver movimientos de ' + account.name}
             disabled={account.closed} onClick={() => onOpenMovements(account.id)}>Ver movimientos</button>}
+        <button className="button secondary account-rename-trigger" type="button" aria-label={'Cambiar nombre de ' + account.name}
+          disabled={renameDisabled} onClick={event => onRename(account, event.currentTarget)}>Cambiar nombre</button></div>
       </div>
       <details className="account-ledger-detail">
         <summary>Procedencia y patrimonio<span className="sr-only"> de {account.name}</span></summary>

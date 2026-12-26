@@ -1,4 +1,5 @@
 import { AccountCreation } from './AccountCreation.js';
+import { AccountRename } from './AccountRename.js';
 import type { AccountsRefresh } from './account-creation.js';
 import type { MovementBudgetSnapshot } from './movement-budget-snapshot.js';
 import { SearchField } from './SearchField.js';
@@ -47,6 +48,10 @@ export function AccountsPanel({ accounts, currency, activeAccountIds, onOpenMove
   const [includeOffBudget, setIncludeOffBudget] = useState(true);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<ListFilter>('all');
+  const [renameTarget, setRenameTarget] = useState<{ account: Account; opener: HTMLButtonElement } | null>(null);
+  const [creationBusy, setCreationBusy] = useState(false);
+  const [renameBusy, setRenameBusy] = useState(false);
+  const [unverifiedRenames, setUnverifiedRenames] = useState<ReadonlySet<string>>(() => new Set());
   const search = useRef<HTMLInputElement>(null);
   const activeIds = useMemo(() => new Set(activeAccountIds), [activeAccountIds]);
   const openCount = accounts.filter((account) => !account.closed).length;
@@ -54,6 +59,25 @@ export function AccountsPanel({ accounts, currency, activeAccountIds, onOpenMove
   const shown = accounts.filter((account) => matchesFilter(account, query, filter))
     .sort((left, right) => Number(left.closed) - Number(right.closed));
   const clear = () => { setQuery(''); setFilter('all'); search.current?.focus(); };
+  function invalidateRename(id: string) {
+    setUnverifiedRenames(current => new Set([...current, id]));
+  }
+  function refreshAccounts(value: AccountsRefresh) {
+    onAccountsRefresh(value);
+    setUnverifiedRenames(new Set());
+  }
+  function openRename(account: Account, opener: HTMLButtonElement) {
+    if (!renameTarget && !creationBusy) setRenameTarget({ account, opener });
+  }
+  function closeRename(owner: HTMLElement) {
+    const opener = renameTarget?.opener;
+    setRenameTarget(null);
+    requestAnimationFrame(() => {
+      if (document.activeElement !== owner && document.activeElement !== document.body) return;
+      if (opener?.isConnected && !opener.disabled) opener.focus();
+      else document.getElementById('accounts-ledger-heading')?.focus();
+    });
+  }
 
   return (
     <section className="content-section accounts-page" aria-labelledby="accounts-heading">
@@ -62,9 +86,9 @@ export function AccountsPanel({ accounts, currency, activeAccountIds, onOpenMove
         <span className="date-badge">Divisa de análisis: {currency}</span>
       </div>
 
-      <AccountCreation empty={openCount === 0} budget={movementBudget} onRefresh={onAccountsRefresh} />
+      <AccountCreation empty={openCount === 0} budget={movementBudget} accounts={accounts} unverifiedRenames={unverifiedRenames} disabled={renameBusy} onBusy={setCreationBusy} onRefresh={refreshAccounts} />
       <section className="panel accounts-ledger" aria-labelledby="accounts-ledger-heading">
-        <div className="panel-heading"><h3 id="accounts-ledger-heading">Listado de cuentas</h3><span>{openCount} abiertas · {accounts.length - openCount} cerradas</span></div>
+        <div className="panel-heading"><h3 id="accounts-ledger-heading" tabIndex={-1}>Listado de cuentas</h3><span>{openCount} abiertas · {accounts.length - openCount} cerradas</span></div>
         <nav className="accounts-jump-links" aria-label="En esta página">
           <a href="#account-scope-heading">Cambiar cuentas del análisis</a>
           <a href="#net-worth-heading">Ir al patrimonio neto</a>
@@ -76,9 +100,11 @@ export function AccountsPanel({ accounts, currency, activeAccountIds, onOpenMove
           </select></label>
           <span role="status">{shown.length} de {accounts.length} cuentas</span>
         </div> : null}
+        {renameTarget && <AccountRename key={renameTarget.account.id} account={renameTarget.account} opener={renameTarget.opener} budget={movementBudget}
+          disabled={creationBusy} onBusy={setRenameBusy} onMutationStart={invalidateRename} onRefresh={refreshAccounts} onClose={closeRename} />}
         {shown.length > 0 ? <div className="accounts-list">
           {shown.map((account) => <AccountLedgerRow key={account.id} account={account} currency={currency} assessment={assessment}
-            inScope={activeIds.has(account.id)} includeOffBudget={includeOffBudget} onOpenMovements={onOpenMovements} />)}
+            inScope={activeIds.has(account.id)} includeOffBudget={includeOffBudget} onOpenMovements={onOpenMovements} onRename={openRename} renameDisabled={Boolean(renameTarget) || creationBusy} />)}
         </div> : <EmptyState title={accounts.length ? 'No hay cuentas con estos filtros' : 'No hay cuentas para mostrar'}
           body={accounts.length ? 'Prueba otro nombre o cambia el filtro de cuentas.' : 'No se encontraron cuentas en el presupuesto seleccionado.'}
           action={accounts.length ? <button className="button secondary" type="button" onClick={clear}>Limpiar filtros</button> : undefined} />}

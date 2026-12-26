@@ -31,6 +31,12 @@ function opaqueBudgetKey(cloudFileId: string): string {
   return createHash('sha256').update('personal-budget:actual:').update(cloudFileId, 'utf8').digest('hex');
 }
 
+const optionalRepositoryMethods = new Set<PropertyKey>([
+  'updateTransactionSafely', 'updateTransactionCategoriesBatch', 'updateTransactionCategory', 'updateTransaction',
+  'getBudgetMonth', 'getBudgetAllocations', 'setBudgetAmount', 'listTransferPayees', 'importTransactions', 'createAccount',
+  'reviewAccountRename', 'renameAccount', 'listCategoryCatalog', 'commitCategoryCatalog',
+]);
+
 export class BudgetContextManager {
   private adapter: ActualBudgetAdapter | null = null;
   private activeBudgetId: string | null = null;
@@ -48,11 +54,7 @@ export class BudgetContextManager {
         if (property === 'isConfigured') return Boolean(this.adapter && this.activeBudgetId && this.adapter.isConfigured);
         const adapter = this.adapter;
         if (!adapter || !this.activeBudgetId) {
-          if (property === 'updateTransactionSafely' || property === 'updateTransactionCategoriesBatch' ||
-              property === 'updateTransactionCategory' || property === 'updateTransaction' ||
-              property === 'getBudgetMonth' || property === 'getBudgetAllocations' ||
-              property === 'setBudgetAmount' || property === 'listTransferPayees' ||
-              property === 'importTransactions' || property === 'createAccount' || property === 'listCategoryCatalog' || property === 'commitCategoryCatalog') return undefined;
+          if (optionalRepositoryMethods.has(property)) return undefined;
           return () => Promise.reject(new BudgetRepositoryError('NOT_CONFIGURED', 'Select a local Actual Budget before requesting financial data.'));
         }
         const value = Reflect.get(adapter, property, adapter) as unknown;

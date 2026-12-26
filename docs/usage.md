@@ -51,6 +51,8 @@ El saldo inicial representa el dinero o la deuda que ya existía al abrir la cue
 
 Cuando la cuenta aparezca en el listado, puedes ir a **Importar un extracto**. Si utilizas una selección de cuentas, inclúyela expresamente antes de elegirla en la importación. La selección no se amplía sola. Si aparece un aviso de resultado incierto o de divisa pendiente, usa **Comprobar listado de cuentas** y revisa lo registrado; no vuelvas a crear la cuenta sin comprobarlo.
 
+Para cambiar el nombre de una cuenta, pulsa **Cambiar nombre**, escribe el nuevo nombre y elige **Revisar cambio**. Comprueba el nombre, estado, tipo y divisa nativa antes de pulsar **Confirmar cambio de nombre**. El nuevo nombre aparecerá también en el historial; la operación no modifica los movimientos, los saldos, la divisa ni las cuentas seleccionadas para el análisis. Una cuenta cerrada seguirá cerrada. Si no se puede comprobar el cambio, utiliza **Comprobar listado** y revisa el nombre registrado: la aplicación no repite automáticamente la operación.
+
 Una selección vacía representa cero cuentas. Si una cuenta seleccionada deja de existir o se cierra, la aplicación puede pedirte que revises la selección en lugar de ampliar el ámbito silenciosamente.
 
 ### 3. Movimientos: consulta y registra operaciones

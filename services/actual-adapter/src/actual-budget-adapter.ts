@@ -1,3 +1,5 @@
+import { readAccountRenameReview, writeAccountRename } from './account-rename.js';
+import type { AccountRenameInput, AccountRenameReceipt, AccountRenameReview } from '@personal-budget/finance-core';
 import { readCategoryCatalog, writeCategoryCatalog } from './category-catalog.js';
 import type { BudgetCatalogSnapshot, CategoryCatalogMutation } from '@personal-budget/finance-core';
 import { mkdir } from 'node:fs/promises';
@@ -203,6 +205,14 @@ export class ActualBudgetAdapter implements BudgetRepository {
     return this.enqueue(() => createVerifiedAccount(this.api, input, today, () => this.sync()));
   }
 
+
+  public reviewAccountRename(input: AccountRenameInput): Promise<AccountRenameReview> {
+    return this.enqueue(() => readAccountRenameReview(this.api, input));
+  }
+
+  public renameAccount(input: AccountRenameInput, reviewed: string): Promise<AccountRenameReceipt> {
+    return this.enqueue(() => writeAccountRename(this.api, input, reviewed, () => this.sync()));
+  }
 
   public listCategoryCatalog(): Promise<BudgetCatalogSnapshot> {
     return this.enqueue(() => readCategoryCatalog(this.api));
@@ -606,7 +616,7 @@ export class ActualBudgetAdapter implements BudgetRepository {
         await this.sync();
         return await operation();
       } catch (error) {
-        if (error instanceof BudgetRepositoryError && ['CATEGORY_NAME_EXISTS', 'CATEGORY_REVIEW_REQUIRED', 'CATEGORY_MUTATION_UNCERTAIN', 'TARGET_NOT_AVAILABLE', 'INVALID_INPUT', 'ACCOUNT_NAME_EXISTS', 'ACCOUNT_CREATION_UNCERTAIN', 'ACCOUNT_CURRENCY_CHANGED'].includes(error.code)) throw error;
+        if (error instanceof BudgetRepositoryError && ['CATEGORY_NAME_EXISTS', 'CATEGORY_REVIEW_REQUIRED', 'CATEGORY_MUTATION_UNCERTAIN', 'TARGET_NOT_AVAILABLE', 'INVALID_INPUT', 'ACCOUNT_NAME_EXISTS', 'ACCOUNT_REVIEW_REQUIRED', 'ACCOUNT_RENAME_UNCERTAIN', 'ACCOUNT_CREATION_UNCERTAIN', 'ACCOUNT_CURRENCY_CHANGED'].includes(error.code)) throw error;
         throw new ActualAdapterError('UPSTREAM_FAILURE', 'Actual Budget operation failed.');
       }
     });
