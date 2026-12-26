@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { reasoningLabels, type ReasoningChoice } from './ReasoningOptions.js';
 import { ExternalSendPreview } from './ExternalSendPreview.js';
 
@@ -12,13 +13,24 @@ export function ExternalGuidance({
   confirmed: boolean;
   onConfirm: (value: boolean) => void;
 }) {
+  const [limit, setLimit] = useState('512');
   return (
     <>
+      {model && <label className="field-label">Máximo de tokens de respuesta
+        <select name="publicTokenLimit" value={limit} onChange={event => {
+          setLimit(event.currentTarget.value);
+          onConfirm(false);
+        }}>
+          <option value="512">512</option>
+          <option value="256">256</option>
+          <option value="128">128</option>
+        </select>
+      </label>}
       <ExternalSendPreview
         destination={destination}
         purpose={'Responder una pregunta general con el modelo ' + (model || 'que selecciones') + '.'}
         text={question}
-        additionalData={`El modelo elegido y las instrucciones fijas del asistente.${effort ? ' Esfuerzo enviado: ' + reasoningLabels[effort] + ' (' + effort + ').' : ''} ${destination} es un servicio externo.`}
+        additionalData={`El modelo elegido y las instrucciones fijas del asistente. Máximo de salida: ${limit} tokens.${effort ? ' Esfuerzo enviado: ' + reasoningLabels[effort] + ' (' + effort + ').' : ''} ${destination} es un servicio externo.`}
         localOnly="Esta consulta no lee ni adjunta cuentas, movimientos, informes, documentos ni estado del proyecto."
         caution="Usa solo información pública o sintética. La detección automática puede pasar por alto datos sensibles; no pegues datos personales, financieros ni credenciales."
       >

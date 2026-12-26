@@ -18,7 +18,7 @@ export async function generateLocalProviderText(
   callerSignal?: AbortSignal,
 ): Promise<ProviderGenerationResult> {
   const settings = client.providerGenerationSettings;
-  if (!settings.enabled || !settings.model || request.model !== settings.model) throw new LocalAiUnavailableError();
+  if (request.options !== undefined || !settings.enabled || !settings.model || request.model !== settings.model) throw new LocalAiUnavailableError();
   if (callerSignal?.aborted) throw new LocalAiCancelledError();
   if (request.segments.length === 0 || request.segments.some((segment) => segment.content.length > settings.maxContextChars)) {
     throw new LocalAiContextBudgetError();
@@ -66,6 +66,6 @@ export async function generateLocalProviderText(
     'provider-generation-v1', settings.model, request.instructions, contextJSON,
     MODEL_CONTEXT_TOKENS, request.maxOutputTokens,
   ])).digest('hex');
-  const text = await client.inferProviderGeneration(prompt, key, callerSignal, request.instructions, request.maxOutputTokens);
+  const text = await client.inferProviderGeneration(prompt, key, callerSignal, request.instructions, request.maxOutputTokens, request.beforeLocalSend);
   return { provider: 'ollama', model: settings.model, text };
 }

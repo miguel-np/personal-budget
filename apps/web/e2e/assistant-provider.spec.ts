@@ -547,3 +547,33 @@ for (const { localStatus, configured, missing } of [
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   });
 }
+
+test('checks one declared capability on request and keeps the private draft out of the probe', async ({ page }) => {
+  const capability = 'streaming';
+  const provider = 'custom-test';
+  const model = 'demo';
+  const calls: unknown[] = [];
+  await page.route('**/api/v1/assistant/status', route => route.fulfill({ json: { providers: [{
+    id: provider, label: 'Test', configured: true, status: 'configured',
+    models: [{ id: model, status: 'configured', capabilities: {
+      textGeneration: true, streaming: true, structuredOutput: false, toolCalling: false,
+    }, capabilitySupport: { streaming: 'supported', structuredOutput: 'unverified', toolCalling: 'unverified' },
+    evidence: { schemaVersion: 1, observation: 'none', advanced: {
+      streaming: 'operator-declared', structuredOutput: 'unknown', toolCalling: 'unknown',
+    } } }],
+  }] } }));
+  await page.route('**/api/v1/assistant/check-capability', route => {
+    calls.push(route.request().postDataJSON());
+    const verifiedAt = Date.now() - 1000;
+    return route.fulfill({ json: { observation: { capability, verifiedAt, expiresAt: verifiedAt + 3_600_000 } } });
+  });
+  await page.goto('/assistant');
+  await page.getByLabel('Proveedor de IA').selectOption(provider);
+  await page.getByLabel('Modelo').selectOption(model);
+  await page.getByRole('textbox', { name: 'Pregunta', exact: true }).fill('Texto privado');
+  await page.getByText('Capacidades del modelo', { exact: true }).press('Enter');
+  expect(calls).toEqual([]);
+  await page.getByRole('button', { name: 'Enviar prueba de streaming' }).press('Enter');
+  await expect(page.getByText(/Streaming observado en una respuesta válida/)).toBeVisible();
+  expect(calls).toEqual([{ provider, model, capability, confirmed: true }]);
+});

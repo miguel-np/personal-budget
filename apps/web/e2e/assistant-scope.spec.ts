@@ -324,7 +324,7 @@ test('cancelling local analysis returns keyboard focus and clears the one-time c
   });
   await startChat(page, 'ollama');
   const question = page.getByRole('textbox', { name: 'Pregunta', exact: true });
-  const optIn = page.getByRole('checkbox', { name: 'Análisis libre en dos turnos' });
+  const optIn = page.getByRole('checkbox', { name: 'Análisis libre local' });
   await question.fill(query);
   await optIn.press('Space');
   const submit = page.getByRole('button', { name: 'Consultar en local' });
@@ -367,7 +367,7 @@ test('a missing monthly reference is not shown as zero or as a balance forecast'
   } } }));
   await startChat(page, 'ollama');
   await page.getByRole('textbox', { name: 'Pregunta', exact: true }).fill('¿Cuál es mi referencia mensual?');
-  await page.getByRole('checkbox', { name: 'Análisis libre en dos turnos' }).check();
+  await page.getByRole('checkbox', { name: 'Análisis libre local' }).check();
   await page.getByRole('button', { name: 'Consultar en local' }).press('Enter');
   const evidence = page.getByRole('region', { name: 'Evidencia financiera' });
   await expect(evidence).toContainText('La referencia mensual necesita meses naturales completos y cerrados.');
@@ -420,7 +420,7 @@ test('category evidence compares positive amounts without hiding zero or negativ
     },
   } } }));
   await page.getByRole('textbox', { name: 'Pregunta', exact: true }).fill('Ver el gasto por categoría');
-  await page.getByRole('checkbox', { name: 'Análisis libre en dos turnos' }).check();
+  await page.getByRole('checkbox', { name: 'Análisis libre local' }).check();
   await page.getByRole('button', { name: 'Consultar en local' }).press('Enter');
   const list = page.getByRole('list', { name: 'Importes por categoría' });
   await expect(list.getByRole('listitem')).toHaveCount(4);
@@ -472,4 +472,32 @@ test('shows an observed zero for one period without presenting a comparison or e
   await expect(page.getByRole('button', { name: 'Ver evidencia: Comparación de gasto' })).toHaveCount(0);
   await expect(page.getByText('Descargar o imprimir cifras citadas', { exact: true })).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+
+test('keyboard follow-up is opt-in and drops the previous context on provider change', async ({ page }) => {
+  await startChat(page, 'ollama');
+  const continuation = { id: '7d9cec91-e554-4de6-bf09-d1e5ab236eab', operations: ['spending'] };
+  const requests: Record<string, unknown>[] = [];
+  await page.route('**/api/v1/assistant/chat', async route => {
+    requests.push(route.request().postDataJSON());
+    await route.fulfill({ json: { data: { ...localResult('Gasto observado.', 'Todas').data, continuation } } });
+  });
+  const input = page.getByRole('textbox', { name: 'Pregunta', exact: true });
+  const submit = page.getByRole('button', { name: 'Consultar en local' });
+  await input.fill(query);
+  await page.getByRole('checkbox', { name: 'Análisis libre local' }).press('Space');
+  await submit.press('Enter');
+  const follow = page.getByRole('checkbox', { name: 'Continuar el análisis local anterior' });
+  await expect(follow).toBeVisible();
+  await input.fill('¿Y el mes anterior?');
+  await follow.press('Space');
+  await submit.press('Enter');
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[0]).not.toHaveProperty('followUp');
+  expect(requests[1]).toMatchObject({ analysis: true, followUp: { ...continuation, question: query } });
+  await page.getByLabel('Proveedor de IA').selectOption('openai');
+  await expect(follow).toHaveCount(0);
+  await expect(input).toHaveValue('');
+  await page.getByLabel('Proveedor de IA').selectOption('ollama');
+  await expect(follow).toHaveCount(0);
 });

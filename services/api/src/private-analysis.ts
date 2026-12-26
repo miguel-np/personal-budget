@@ -19,10 +19,11 @@ const snapshot = (scope: AnalysisScope) => ({
 });
 
 export function privateAnalysis(
-  current: () => AnalysisScope, tools: readonly string[], signal: AbortSignal,
+  current: () => AnalysisScope, tools: readonly string[], signal: AbortSignal, refresh?: () => Promise<void>,
 ) {
   const scope = snapshot(current());
   const grant = issueLocalAnalysisPermission({ scope, tools, lifetimeMs: 60_000, maxReads: 4 });
+  signal.addEventListener('abort', () => grant?.revoke(), { once: true });
   function deny(): never {
     grant?.revoke();
     throw new PrivacyPolicyViolationError(['invalid_context']);
@@ -48,6 +49,7 @@ export function privateAnalysis(
     }
   }
   let remaining = 4;
+  let inputBytes = 32_768;
   return {
     revoke: () => grant?.revoke(),
     async read<T>(tool: string, operation: () => Promise<T>) {
@@ -61,7 +63,8 @@ export function privateAnalysis(
     },
     async turn(provider: AiProviderAdapter, question: string, instructions: string, evidence?: string) {
       return guarded(async () => {
-        if (provider.id !== 'ollama' || --remaining < 0) deny();
+        inputBytes -= Buffer.byteLength(JSON.stringify([question, instructions, evidence]));
+        if (inputBytes < 0 || provider.id !== 'ollama' || --remaining < 0) deny();
         const segments = [
           { content: question, classification: 'personal', trust: 'untrusted', source: 'user-input' },
           ...(evidence ? [{
@@ -74,6 +77,11 @@ export function privateAnalysis(
           }],
         }, () => provider.generateText({
           model: scope.modelId, purpose, instructions, segments, maxOutputTokens: 256,
+          beforeLocalSend: async () => {
+            check();
+            await refresh?.();
+            check();
+          },
         }, signal));
         if (result.provider !== 'ollama' || result.model !== scope.modelId) deny();
         return result.text;

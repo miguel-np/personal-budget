@@ -562,3 +562,31 @@ test('requires a new local review after changing budget without requesting anoth
   expect(publicCalls).toEqual([false, true]);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test('compatible planner previews the configured destination without copying the draft', async ({ page }) => {
+  const provider = 'custom-demo';
+  const destination = 'https://demo.example/v1/chat/completions';
+  const requests: Record<string, unknown>[] = [];
+  await page.setViewportSize({ width: 320, height: 900 });
+  await page.route('**/api/v1/assistant/status', route => route.fulfill({ json: { providers: [{
+    id: provider, label: 'Demo', status: 'configured', configured: true,
+    models: [{ id: model, status: 'configured', capabilities: { textGeneration: true }, capabilitySupport: {} }],
+  }] } }));
+  await page.route('**/api/v1/assistant/plan', async route => {
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    await route.fulfill({ json: body.confirmed ? { plan: { version: 1, operations: ['spending'] } }
+      : { preview: { model, messages: [] }, destination, confirmationId } });
+  });
+  await page.goto('/assistant');
+  await page.getByLabel('Proveedor de IA').selectOption(provider);
+  await page.getByLabel('Modelo').selectOption(model);
+  await page.getByRole('textbox', { name: 'Pregunta', exact: true }).fill('Texto privado');
+  await page.getByText('Preparar un plan público con Demo o usar una plantilla local').click();
+  await page.getByRole('button', { name: 'Ver contenido antes de enviar' }).press('Enter');
+  await expect(page.getByText('Contenido para ' + destination)).toBeVisible();
+  expect(requests).toEqual([{ provider, model, goal: 'spending', confirmed: false }]);
+  await page.getByRole('button', { name: 'Confirmar y enviar a Demo' }).press('Enter');
+  await expect(page.getByText('Operaciones propuestas por Demo')).toBeVisible();
+  expect(requests[1]).toEqual({ provider, model, goal: 'spending', confirmed: true, confirmationId });
+});

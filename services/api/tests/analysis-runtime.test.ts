@@ -69,9 +69,9 @@ it('reports the effective scope of the calculation separately from the global pr
   const repository = createRepository({ listAccounts: async () => [...accounts, { ...accounts[0]!, id: 'account-2', name: 'Otra cuenta' }],
     listTransactions: async () => [] });
   const app = await createTestApp(repository, { ...config, aiEnabled: true }, undefined, new AiProviderRegistry([provider]));
-  const consult = (accountId?: string) => app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload: {
+  const consult = (accountId?: string, followUp?: object) => app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload: {
     provider: 'ollama', model: 'demo', analysis: true, question: 'Gastos', startDate: '2026-10-01', endDate: '2026-10-31',
-    ...(accountId ? { accountId } : {}),
+    ...(accountId ? { accountId } : {}), followUp,
   } });
   const all = await consult();
   const filtered = await consult('account-1');
@@ -79,6 +79,15 @@ it('reports the effective scope of the calculation separately from the global pr
   expect(filtered.statusCode).toBe(200);
   expect(all.json().data.accountScope).toMatchObject({ mode: 'all', effectiveMode: 'all', accountIds: ['account-1', 'account-2'] });
   expect(filtered.json().data.accountScope).toMatchObject({ mode: 'all', effectiveMode: 'selected', accountIds: ['account-1'] });
+  const previous = { ...all.json().data.continuation, question: 'Gastos' };
+  const count = generateText.mock.calls.length;
+  expect((await consult('account-1', previous)).statusCode).toBe(409);
+  expect((await consult(undefined, previous)).statusCode).toBe(409);
+  expect(generateText).toHaveBeenCalledTimes(count);
+  const same = { ...filtered.json().data.continuation, question: 'Gastos' };
+  expect((await consult('account-1', same)).statusCode).toBe(200);
+  expect(generateText.mock.calls[count]?.[0].segments[0]?.content).toContain('previousOperations');
+  expect((await consult('account-1', same)).statusCode).toBe(409);
   const choice = await app.inject({ method: 'PUT', url: '/api/v1/preferences/accounts', payload: { mode: 'selected', accountIds: ['account-2'] } });
   expect(choice.statusCode).toBe(200);
   const selected = await consult();

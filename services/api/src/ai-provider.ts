@@ -41,6 +41,7 @@ export function modelEvidence(observation: AiModelObservation, declared: readonl
 }
 
 export interface AiProviderModelStatus {
+  readonly observations?: readonly { capability: AiAdvancedCapability; verifiedAt: number; expiresAt: number }[];
   readonly evidence?: AiModelEvidenceV1;
   readonly reasoning?: readonly { effort: ReasoningEffort; verifiedAt: number; expiresAt: number }[];
   readonly id: string;
@@ -61,6 +62,8 @@ export interface AiProviderStatus {
 }
 
 export interface ProviderGenerationRequest {
+  /** Internal guard for queued local inference. Never serialized or supplied by the browser. */
+  readonly beforeLocalSend?: () => Promise<void>;
   readonly options?: GenerationOptions;
   /** Stable internal purpose identifier, not arbitrary instructions from the user. */
   readonly purpose: string;

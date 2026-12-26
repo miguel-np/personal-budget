@@ -1,10 +1,9 @@
 import { additionalMetric, type AnalysisSource } from './analysis-insights.js';
 import { z } from 'zod';
 import type { FinancialSummary } from '@personal-budget/finance-core';
-import { projectLocalFinancialToolResult } from './local-financial-tool-catalog.js';
+import { analysisOperations, validateMetric, projectLocalFinancialToolResult } from './local-financial-tool-catalog.js';
 
-export const analysisOperations = ['summary', 'spending', 'trend', 'reduce-spending-10', 'categories', 'recurring', 'alerts', 'cash-flow'] as const;
-export type AnalysisOperation = typeof analysisOperations[number];
+export { analysisOperations, type AnalysisOperation } from './local-financial-tool-catalog.js';
 export const planSchema = z.strictObject({
   operations: z.array(z.enum(analysisOperations)).min(1).max(4)
     .refine(items => new Set(items).size === items.length),
@@ -57,6 +56,7 @@ export function executeAnalysisPlan(
       }
     }
   });
+  metrics.forEach((metric, index) => validateMetric(operations[index]!, metric));
   const { period, coverage, currency, classification, lineage, unit } = current;
   return { period, coverage, currency, classification, lineage, unit, metrics,
     ...(prior ? { previousPeriod: prior.period, previousCoverage: prior.coverage } : {}) };

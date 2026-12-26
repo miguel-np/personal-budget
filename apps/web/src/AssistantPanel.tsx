@@ -7,7 +7,7 @@ import type { ProviderId, ProviderModel, ProviderStatus } from './assistant-prov
 import { ModelCapabilities } from './AssistantModelCapabilities.js';
 import { ReasoningOptions, type ReasoningChoice } from './ReasoningOptions.js';
 import { HybridAnalysis } from './HybridAnalysis.js';
-import { consumeLocalAnalysisOption, LocalAnalysisOption, OllamaGuidance } from './AssistantLocalChat.js';
+import { type Continuation, assistantRequestBody, applyAnalysisChoice, nextFollowUp, LocalAnalysisOption, OllamaGuidance } from './AssistantLocalChat.js';
 import { AnalysisEvidence, AnswerEvidenceLinks, type Evidence } from './AnalysisEvidence.js';
 import { assistantRequestError } from './assistant-request-error.js';
 import { hasLocalModelDetection } from './provider-model-evidence.js';
@@ -42,6 +42,7 @@ type Drafts = Partial<Record<ProviderId, string>>;
 interface AssistantResponse {
   data?: {
     provider: ProviderId;
+    continuation?: Continuation;
     destination?: string;
     model: string;
     answer: string;
@@ -91,24 +92,6 @@ function providerStatusLabel(status: ProviderStatus['status']): string {
   if (status === 'model_missing') return 'Modelo no instalado';
   if (status === 'disabled') return 'Desactivado';
   return 'No disponible';
-}
-
-function assistantRequestBody(
-  provider: ProviderId,
-  model: string,
-  question: string,
-  periods: ReturnType<typeof spendingPeriods>,
-): Record<string, unknown> | null {
-  if (provider !== 'ollama') return { provider, model, publicDataConfirmed: true, question };
-  if (!periods) return null;
-  const { current, previous } = periods;
-  return {
-    provider, model, question,
-    startDate: current.startDate,
-    endDate: current.endDate,
-    previousStartDate: previous.startDate,
-    previousEndDate: previous.endDate,
-  };
 }
 
 function ProviderSelector({
@@ -171,6 +154,11 @@ function canSend({ busy, provider, model, ready, question, periods, publicDataCo
   return provider !== 'ollama' ? publicDataConfirmed : periods !== null;
 }
 
+function applyPublicLimit(form: HTMLFormElement, body: Record<string, unknown>) {
+  const selector = form.elements.namedItem('publicTokenLimit');
+  if (selector instanceof HTMLSelectElement && selector.value !== '512') body.maxOutputTokens = Number(selector.value);
+}
+
 function submitLabel(props: { busy: boolean; provider: ProviderId | ''; selectedProvider: ProviderStatus | undefined }) {
   return props.busy ? 'Consultando…' : props.provider && props.provider !== 'ollama' ? 'Enviar consulta a ' + externalName(props.selectedProvider) : 'Consultar en local';
 }
@@ -199,6 +187,7 @@ function AssistantForm(props: {
   error: string;
   statusError: string;
   localScopeChanged: boolean;
+  previous: string | undefined;
   scopeRevision: number;
   scopeLabel: string | undefined;
   onCancel: () => void;
@@ -260,9 +249,9 @@ function AssistantForm(props: {
           </label>
           <p id="assistant-question-hint" className="assistant-question-hint">Hasta 2.000 caracteres. No incluyas contraseñas ni claves.</p>
           {external ? (
-            <ExternalGuidance destination={externalName(props.selectedProvider)} model={props.model} effort={props.reasoning?.effort} question={props.question} status={props.status} confirmed={props.publicDataConfirmed} onConfirm={props.onConfirm} />
+            <ExternalGuidance key={JSON.stringify([props.provider, props.model])} destination={externalName(props.selectedProvider)} model={props.model} effort={props.reasoning?.effort} question={props.question} status={props.status} confirmed={props.publicDataConfirmed} onConfirm={props.onConfirm} />
           ) : null}
-          {props.provider === 'ollama' && <LocalAnalysisOption key={JSON.stringify([props.scopeRevision, props.model, props.month])} />}
+          {props.provider === 'ollama' && <LocalAnalysisOption previous={props.previous} key={JSON.stringify([props.scopeRevision, props.model, props.month])} />}
           {props.status ? <AvailabilityNotice provider={props.provider} ready={props.ready} selectedProvider={props.selectedProvider} selectedModel={props.selectedModel} /> : null}
           <button
             className="button primary"
@@ -426,6 +415,13 @@ export function AssistantPanel({ accounts, currency, scopeRevision, scopeLabel, 
   const [statusError, setStatusError] = useState('');
   const [statusRevision, setStatusRevision] = useState(0);
   const [result, setResult] = useState<{ data: NonNullable<AssistantResponse['data']>; revision: number | null } | null>(null);
+  const [followUp, setFollowUp] = useState<(Continuation & { question: string }) | undefined>();
+  useLayoutEffect(() => setFollowUp(undefined), [scopeRevision, model, provider, month, statusRevision]);
+  useEffect(() => {
+    if (!followUp) return;
+    const timer = setTimeout(() => setFollowUp(undefined), 300_000);
+    return () => clearTimeout(timer);
+  }, [followUp]);
   const [localScopeChanged, setLocalScopeChanged] = useState(false);
   const staleResult = result?.revision != null && result.revision !== scopeRevision;
   const answer = staleResult ? null : result?.data ?? null;
@@ -516,7 +512,9 @@ export function AssistantPanel({ accounts, currency, scopeRevision, scopeLabel, 
       }
       body.effort = reasoning.effort;
     }
-    if (provider === 'ollama' && consumeLocalAnalysisOption(event.currentTarget)) body.analysis = true;
+    if (provider === 'ollama') applyAnalysisChoice(event.currentTarget, body, followUp);
+    else applyPublicLimit(event.currentTarget, body);
+    setFollowUp(undefined);
     const request = { revision: provider === 'ollama' ? scopeRevision : null, controller: new AbortController() };
     activeRequest.current = request;
     if (request.revision !== null) setLocalScopeChanged(false);
@@ -527,6 +525,7 @@ export function AssistantPanel({ accounts, currency, scopeRevision, scopeLabel, 
     try {
       const data = await requestAssistant(body, provider, request.controller.signal);
       if (request.controller.signal.aborted) return;
+      setFollowUp(nextFollowUp(body, data));
       shouldFocus.current = document.activeElement === document.body || Boolean(document.activeElement?.closest('.assistant-composer'));
       setResult({ data: { ...data, destination: externalName(selectedProvider) }, revision: request.revision });
     } catch (caught) {
@@ -566,7 +565,7 @@ export function AssistantPanel({ accounts, currency, scopeRevision, scopeLabel, 
       <h2 className="sr-only" id="assistant-heading">Tareas y consultas</h2>
       <AssistantTaskIndex />
       <AssistantLocalTasks key={scopeRevision} />
-      <AssistantForm
+      <AssistantForm previous={followUp?.question}
         status={status} provider={provider} selectedProvider={selectedProvider} selectedModel={selectedModel}
         model={model} month={month} today={today} periods={periods} question={question} publicDataConfirmed={publicDataConfirmed}
         reasoning={reasoning?.model === model ? reasoning : null} onReasoningChange={changeReasoning}
@@ -583,7 +582,8 @@ export function AssistantPanel({ accounts, currency, scopeRevision, scopeLabel, 
       {provider && provider !== 'ollama' && ready && <PersonalSharing
         key={JSON.stringify([scopeRevision, provider, model, accounts.map(item => item.id)])}
         accounts={accounts} provider={provider} model={model} destination={externalName(selectedProvider)} />}
-      {provider === "openai" && ready && <HybridAnalysis key={JSON.stringify([scopeRevision, model])} model={model} noSavedAccounts={noSavedAccounts} chatBusy={busy} />}
+      {provider && provider !== 'ollama' && ready && <HybridAnalysis provider={provider} label={externalName(selectedProvider)}
+        key={JSON.stringify([scopeRevision, provider, model])} model={model} noSavedAccounts={noSavedAccounts} chatBusy={busy} />}
       <AssistantResults answer={answer} currency={currency} headingRef={answerHeading} />
       <WebResearchPanel providers={status?.providers ?? []} />
       <SharingStatus />

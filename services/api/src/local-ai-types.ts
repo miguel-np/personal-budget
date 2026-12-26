@@ -126,3 +126,31 @@ export class LocalAiContextBudgetError extends Error {
     this.name = 'LocalAiContextBudgetError';
   }
 }
+
+export interface QueuedInference {
+  readonly signal: AbortSignal;
+  readonly start: () => void;
+  readonly reject: (error: Error) => void;
+  readonly onAbort: () => void;
+}
+export interface SharedInference {
+  readonly key: string;
+  readonly controller: AbortController;
+  readonly signal: AbortSignal;
+  readonly subscribers: Set<symbol>;
+  promise: Promise<string>;
+  settled: boolean;
+  queueWaitMs: number;
+  modelCallStarted: boolean;
+  readonly contextChars: number;
+  readonly estimatedInputTokens: number;
+  readonly submittedAt: number;
+}
+export interface OllamaChatPayload {
+  readonly message?: {
+    readonly content?: string;
+    readonly tool_calls?: readonly {
+      readonly function?: { readonly name?: string; readonly arguments?: unknown };
+    }[];
+  };
+}

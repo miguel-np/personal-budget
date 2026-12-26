@@ -1,10 +1,12 @@
+import { localFinancialToolCatalog } from './local-financial-tool-catalog.js';
 import { projectBrowserAnalysisEvidence } from './analysis-browser-evidence.js';
-import { answerInstructions, identifyAnalysisEvidence, validatedAnalysisAnswer } from './analysis-answer.js';
+import type { createPreviewConfirmations } from './preview-confirmations.js';
+import { collectEvidence } from './analysis-rounds.js';
 import { createHash } from 'node:crypto';
 import { calculateSummary, normalizeTransactions } from '@personal-budget/finance-core';
 import { resolveAccountScope } from './account-scope.js';
 import { AiProviderCancelledError, AiProviderUnavailableError } from './ai-provider.js';
-import { executeAnalysisPlan, planSchema } from './analysis-tools.js';
+import { planSchema } from './analysis-tools.js';
 import type { AssistantRoutesDependencies } from './assistant-routes.js';
 import { privateAnalysis } from './private-analysis.js';
 
@@ -12,12 +14,14 @@ interface Interval { startDate: string; endDate: string }
 export interface AnalysisQuery extends Interval {
   model: string;
   question: string;
+  followUp?: { id: string; question: string; operations: string[] } | undefined;
   previousStartDate?: string | undefined;
   previousEndDate?: string | undefined;
   accountId?: string | undefined;
 }
 
-export const planInstructions = 'Devuelve únicamente JSON {"operations":["summary"]}. Elige de una a cuatro operaciones sin repetir: categories (gastos por categoría), recurring (candidatos recurrentes), alerts (posibles duplicados y cargos menores repetidos), cash-flow (estimación mensual), summary (ingresos, gastos y ahorro), spending (gasto), trend (variación frente al periodo anterior), reduce-spending-10 (simular reducir el gasto un 10 %). No añadas argumentos.';
+export const planInstructions = 'Devuelve únicamente JSON {"operations":["summary"]}. Elige de una a cuatro operaciones sin repetir: ' +
+  localFinancialToolCatalog.map(tool => tool.key + ' (' + tool.label + ')').join(', ') + '. No añadas argumentos.';
 
 export function parsePlan(text: string) {
   try {
@@ -29,16 +33,23 @@ export function parsePlan(text: string) {
 }
 
 async function currentScope(query: AnalysisQuery, deps: AssistantRoutesDependencies) {
+  const { previousStartDate, previousEndDate, startDate, endDate } = query;
+  if (startDate > endDate || (previousStartDate === undefined) !== (previousEndDate === undefined) ||
+      (previousStartDate && previousEndDate && (previousStartDate > previousEndDate || previousEndDate >= startDate))) {
+    throw new AnalysisScopeChangedError();
+  }
+  const activation = deps.budgetActivationRevision();
   const [accounts, preference, preferences] = await Promise.all([
     deps.repository.listAccounts(), deps.accountScopePreference(), deps.currencyPreferences(),
   ]);
+  if (activation !== deps.budgetActivationRevision()) throw new AnalysisScopeChangedError();
   const scope = resolveAccountScope(accounts, preference, query.accountId);
   const grant = {
     startDate: query.previousStartDate ?? query.startDate, endDate: query.endDate,
     budgetKey: deps.config.actualBudgetId ?? 'local-instance',
     currency: preferences.displayCurrency, modelId: query.model,
     accountIds: scope.accounts.map(account => account.id),
-    scopeRevision: createHash('sha256').update(JSON.stringify([deps.budgetActivationRevision(), preference, preferences, scope.accounts])).digest('hex'),
+    scopeRevision: createHash('sha256').update(JSON.stringify([activation, startDate, endDate, previousStartDate, previousEndDate, preference, preferences, scope.accounts])).digest('hex'),
   };
   return { scope, preferences, grant };
 }
@@ -61,7 +72,9 @@ export async function previewAnalysis(query: AnalysisQuery, deps: AssistantRoute
 export async function runAnalysis(
   query: AnalysisQuery, deps: AssistantRoutesDependencies, caller: AbortSignal,
   confirmed?: { plan: AnalysisPlan; revision: string; reviewInstance: string },
+  followUps?: ReturnType<typeof createPreviewConfirmations>,
 ) {
+  query = Object.freeze({ ...query });
   const signal = AbortSignal.any([caller, AbortSignal.timeout(60_000)]);
   function assertActive() {
     if (signal.aborted) throw new AiProviderCancelledError();
@@ -72,8 +85,14 @@ export async function runAnalysis(
   if (confirmed && confirmed.revision !== previewRevision(query, grant, confirmed.plan, confirmed.reviewInstance)) {
     throw new AnalysisScopeChangedError();
   }
+  const prior = query.followUp;
+  if (prior && (confirmed || !followUps?.consume(prior.id, [grant, prior.question, prior.operations]))) {
+    throw new AnalysisScopeChangedError();
+  }
+  const question = prior ? JSON.stringify({
+    previousQuestion: prior.question, previousOperations: prior.operations, currentQuestion: query.question,
+  }) : query.question;
   let live = grant;
-  const run = privateAnalysis(() => live, ['summary'], signal);
   const refresh = async () => {
     assertActive();
     live = (await currentScope(query, deps)).grant;
@@ -83,18 +102,26 @@ export async function runAnalysis(
       throw new AiProviderUnavailableError();
     }
   };
-  async function read({ startDate, endDate }: Interval) {
+  const run = privateAnalysis(() => live, query.previousStartDate ? ['summary', 'comparison'] : ['summary'], signal, refresh);
+  let rowsLeft = 50_000;
+  let entriesLeft = 50_000;
+  async function read(tool: 'summary' | 'comparison') {
+    const startDate = tool === 'summary' ? query.startDate : query.previousStartDate;
+    const endDate = tool === 'summary' ? query.endDate : query.previousEndDate;
+    if (!startDate || !endDate) throw new AnalysisScopeChangedError();
     await refresh();
-    return run.read('summary', async () => {
+    return run.read(tool, async () => {
       const categories = await deps.repository.listCategories();
       await refresh();
       const rows = await deps.transactionsForAccounts(scope.accounts, startDate, endDate, preferences);
       await refresh();
-      if (rows.length > 50_000) throw new AiProviderUnavailableError();
+      rowsLeft -= rows.length;
+      if (rowsLeft < 0) throw new AiProviderUnavailableError();
       const transactions = rows.filter(row => row.date >= startDate && row.date <= endDate);
       const entries = normalizeTransactions(transactions, { includeOpeningBalances: true });
       const accounts = new Set(grant.accountIds);
-      if (entries.length > 50_000 || entries.some(entry =>
+      entriesLeft -= entries.length;
+      if (entriesLeft < 0 || entries.some(entry =>
         !accounts.has(entry.accountId) || entry.date < startDate || entry.date > endDate)) {
         throw new AiProviderUnavailableError();
       }
@@ -106,24 +133,26 @@ export async function runAnalysis(
   }
   try {
     const provider = confirmed ? undefined : deps.aiProviderRegistry.getForTask('financial-assistant', 'ollama');
-    const plan = confirmed?.plan ?? (provider && parsePlan(await run.turn(provider, query.question, planInstructions)));
+    const plan = confirmed?.plan ?? (provider && parsePlan(await run.turn(provider, question, planInstructions)));
     if (!plan) throw new AiProviderUnavailableError();
-    const { summary, source } = await read(query);
-    const previous = plan.operations.includes('trend') && query.previousStartDate && query.previousEndDate
-      ? await read({ startDate: query.previousStartDate, endDate: query.previousEndDate }) : undefined;
-    const calculatedAt = new Date().toISOString();
-    const evidence = identifyAnalysisEvidence(executeAnalysisPlan(plan, summary, previous?.summary,
-      calculatedAt.slice(0, 10), source));
+    const current = await read('summary');
+    const { summary, source } = current;
+    const { evidence, calculatedAt, previous, validation } = await collectEvidence(plan, current,
+      async () => query.previousStartDate ? (await read('comparison')).summary : undefined,
+      provider ? async (instructions, evidenceText) => {
+        await refresh();
+        return run.turn(provider, question, instructions, evidenceText);
+      } : undefined, deps.config.aiAnalysisMaxTurns ?? 4, localFinancialToolCatalog.map(tool => tool.key));
     await refresh();
     const browserResult = () => ({
-      evidence: { ...projectBrowserAnalysisEvidence(evidence, summary, source.categories, previous?.summary), calculatedAt },
+      evidence: { ...projectBrowserAnalysisEvidence(evidence, summary, source.categories, previous), calculatedAt },
       accountScope: { ...scope.metadata, effectiveMode: query.accountId === undefined ? scope.metadata.mode : 'selected' as const },
     });
     if (!provider) return { data: browserResult() };
-    const proposedAnswer = await run.turn(provider, query.question, answerInstructions, JSON.stringify(evidence));
-    const validated = validatedAnalysisAnswer(proposedAnswer, evidence);
-    await refresh();
-    return { data: { provider: provider.id, model: query.model, ...browserResult(), ...validated } };
+    const operations = evidence.metrics.map(metric => metric.operation);
+    const id = followUps?.issue([grant, query.question, operations]);
+    return { data: { provider: provider.id, model: query.model, ...browserResult(), ...validation,
+      ...(id ? { continuation: { id, operations } } : {}) } };
   } finally {
     run.revoke();
   }

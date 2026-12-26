@@ -23,6 +23,12 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ### Añadido
 - Primera inicialización explícita del servidor local endurecido desde la instalación de Personal Budget, con contraseña privada generada, verificación de inventario vacío y protección contra repetición. No se restablecen instalaciones existentes.
+- El análisis libre comprueba los periodos y revoca el permiso al cancelar. Cada inferencia en cola revalida el ámbito y el modelo local.
+- El Asistente permite probar capacidades declaradas y ajustar el límite de tokens de una consulta pública.
+- El catálogo valida la evidencia de las ocho operaciones de análisis financiero.
+- El análisis local puede solicitar hasta cuatro cálculos distintos en varias rondas.
+- Una consulta local se puede continuar durante cinco minutos.
+- Los planes públicos de conexiones compatibles requieren confirmar el destino y el cuerpo de cada envío. Los resultados permanecen en local.
 - Creación del primer presupuesto directamente desde Personal Budget, con nombre y moneda revisados, cuando el servidor local de Actual ya está configurado con contraseña para un único usuario y no existen presupuestos ni datos previos. Una creación incierta no se repite automáticamente.
 - Cambio de nombre de cuentas abiertas y cerradas desde Cuentas, con revisión y confirmación explícitas, sin modificar movimientos, saldo, divisa, tipo, estado ni ámbito de análisis.
 - Gestión de categorías desde Presupuestos: creación de grupos de gasto, creación de categorías de gastos o ingresos en grupos visibles y renombrado con revisión y confirmación, sin alterar importes ni vínculos del historial.
