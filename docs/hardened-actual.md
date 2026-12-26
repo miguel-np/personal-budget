@@ -2,18 +2,20 @@
 
 La compilación conserva el servidor Actual 26.12.0 de un digest oficial. Sustituye el entorno de ejecución Debian 12 por Alpine con Node.js 24 LTS y elimina npm, Yarn y BusyBox del entorno de ejecución. El código de Actual y sus módulos nativos proceden de la imagen oficial. Seis dependencias JavaScript se sustituyen por versiones fijas con correcciones de seguridad.
 
-| Paquete | Versión incluida en la imagen oficial | Versión de reemplazo |
+| Paquete | Versión incluida en la imagen oficial | Versión de reemplazo en la receta candidata |
 |---|---:|---:|
 | axios | 1.21.0 | 1.23.0 |
 | cross-spawn | 7.0.6 | 7.1.2 |
 | glob | 10.5.0 | 14.0.9 |
-| minimatch | 10.2.5 | 11.0.18 |
+| minimatch | 10.2.5 | 11.0.27 |
 | semver | 7.7.4 | 7.8.6 |
 | tar | 7.5.22 | 8.2.1 |
 
 El [Dockerfile](../infrastructure/actual/Dockerfile) fija ambas bases por digest. La instalación de cinco dependencias usa el [lockfile de los parches](../infrastructure/actual/package-lock.json), con integridad verificada y scripts de paquetes desactivados. Axios se obtiene como archivo de npm fijado por SHA-256, se extrae sin red ni scripts de instalación y reutiliza las dependencias compatibles de la imagen oficial. La imagen arranca con Node sin privilegios. El directorio de datos debe pertenecer al usuario de ejecución; un marcador local distingue un directorio ya inicializado con esta variante. No se convierte ni se corrige automáticamente un directorio anterior sin ese marcador. La configuración aprobada ejecuta Actual con el usuario local propietario del directorio privado, raíz de solo lectura y todas las capacidades retiradas. Separa los datos nuevos de los de instalaciones anteriores. El laboratorio de CI usa otro directorio desechable.
 
 El reemplazo de tar 8.2.1 incorpora la corrección del [aviso GHSA-q375-c72j-q2hj](https://github.com/isaacs/node-tar/security/advisories/GHSA-q375-c72j-q2hj), relativo a la creación de archivos en Windows. El candidato conserva la obligación de escanear y verificar cada compilación antes de publicarla.
+
+La receta del siguiente candidato fija minimatch 11.0.27 y su dependencia @isaacs/nonrecursive-glob-match 1.1.13 para incorporar las correcciones de [GHSA-p9q2-3w37-w9wr](https://github.com/isaacs/minimatch/security/advisories/GHSA-p9q2-3w37-w9wr) y [GHSA-69rp-mmxg-f33g](https://github.com/isaacs/minimatch/security/advisories/GHSA-69rp-mmxg-f33g). El digest publicado anteriormente conserva minimatch 11.0.18 y nonrecursive-glob-match 1.1.9, afectados por estos avisos: no se considera corregido por actualizar la receta. El [inventario de identidad publicado](../infrastructure/actual/approved-scan-packages.json) distingue sus versiones exactas de las del candidato. Ambos escaneos mantienen el rechazo de cualquier vulnerabilidad reportada. Cambiar el runtime requiere una nueva publicación y revisión de su digest, identidades y recuperación.
 
 ## Construcción y aceptación
 
