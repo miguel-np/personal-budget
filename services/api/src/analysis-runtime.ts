@@ -47,24 +47,24 @@ type AnalysisPlan = ReturnType<typeof parsePlan>;
 type ScopeGrant = Awaited<ReturnType<typeof currentScope>>['grant'];
 export class AnalysisScopeChangedError extends Error {}
 
-function previewRevision(query: AnalysisQuery, grant: ScopeGrant, plan: AnalysisPlan) {
+function previewRevision(query: AnalysisQuery, grant: ScopeGrant, plan: AnalysisPlan, reviewInstance: string) {
   return createHash('sha256').update(JSON.stringify([
-    grant, query.startDate, query.endDate, query.previousStartDate, query.previousEndDate, plan.operations,
+    reviewInstance, grant, query.startDate, query.endDate, query.previousStartDate, query.previousEndDate, plan.operations,
   ])).digest('hex');
 }
 
-export async function previewAnalysis(query: AnalysisQuery, deps: AssistantRoutesDependencies, plan: AnalysisPlan) {
+export async function previewAnalysis(query: AnalysisQuery, deps: AssistantRoutesDependencies, plan: AnalysisPlan, reviewInstance: string) {
   const { scope, grant } = await currentScope(query, deps);
-  return { accountScope: scope.metadata, currency: grant.currency, revision: previewRevision(query, grant, plan) };
+  return { accountScope: scope.metadata, currency: grant.currency, revision: previewRevision(query, grant, plan, reviewInstance) };
 }
 
 export async function runAnalysis(
   query: AnalysisQuery, deps: AssistantRoutesDependencies, caller: AbortSignal,
-  confirmed?: { plan: AnalysisPlan; revision: string },
+  confirmed?: { plan: AnalysisPlan; revision: string; reviewInstance: string },
 ) {
   const signal = AbortSignal.any([caller, AbortSignal.timeout(60_000)]);
   const { scope, preferences, grant } = await currentScope(query, deps);
-  if (confirmed && confirmed.revision !== previewRevision(query, grant, confirmed.plan)) {
+  if (confirmed && confirmed.revision !== previewRevision(query, grant, confirmed.plan, confirmed.reviewInstance)) {
     throw new AnalysisScopeChangedError();
   }
   let live = grant;

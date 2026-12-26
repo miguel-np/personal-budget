@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { isIsoDate } from '@personal-budget/finance-core';
 import type { FastifyInstance } from 'fastify';
@@ -54,6 +55,7 @@ function validRecipe(text: string, goal: keyof typeof goals) {
 
 export function registerHybrid(app: FastifyInstance, deps: AssistantRoutesDependencies) {
   const confirmations = createHybridPlanConfirmations();
+  const reviewInstance = randomUUID();
   app.post('/api/v1/assistant/plan', async (request, reply) => {
     const selection = publicExecution.parse(request.body);
     const provider = deps.aiProviderRegistry.getForTask('public-assistant', selection.provider);
@@ -95,11 +97,11 @@ export function registerHybrid(app: FastifyInstance, deps: AssistantRoutesDepend
     deps.assertPeriod(query.previousStartDate, query.previousEndDate);
     const analysis = { ...query, model: 'local-calculation', question: '' };
     const plan = { operations: query.plan.operations };
-    if (!query.confirmed) return { localPreview: await previewAnalysis(analysis, deps, plan) };
+    if (!query.confirmed) return { localPreview: await previewAnalysis(analysis, deps, plan, reviewInstance) };
     const controller = new AbortController();
     reply.raw.once('close', () => controller.abort());
     try {
-      return await runAnalysis(analysis, deps, controller.signal, { plan, revision: query.revision });
+      return await runAnalysis(analysis, deps, controller.signal, { plan, revision: query.revision, reviewInstance });
     } catch (error) {
       if (error instanceof AnalysisScopeChangedError) {
         return reply.code(409).send({ error: { code: 'ANALYSIS_SCOPE_CHANGED' } });
