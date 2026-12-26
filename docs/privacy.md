@@ -175,3 +175,5 @@ Puedes reducir el límite de salida de 512 a 256 o 128 tokens en OpenAI y conexi
 Las ocho operaciones de análisis usan un inventario interno versionado para validar los planes, describir las operaciones al modelo y comprobar cada resultado. La simulación del 10 % no guarda cambios. El inventario no amplía los permisos de MCP.
 
 El análisis privado admite de dos a cuatro turnos (AI_ANALYSIS_MAX_TURNS), hasta cuatro operaciones distintas y 256 tokens de salida por turno. El límite conjunto es de 50 000 filas, 50 000 apuntes normalizados, 32 KiB de contenido de entrada serializado y 60 segundos. Las peticiones repetidas o excesivas de operaciones dejan un resultado parcial.
+
+«Continuar el análisis local anterior» incluye la última pregunta y los nombres de las operaciones en una nueva consulta a Ollama. El servidor comprueba una huella de un solo uso durante cinco minutos. Cambiar de modelo, proveedor, periodo o ámbito descarta la opción. Los importes se calculan de nuevo.
