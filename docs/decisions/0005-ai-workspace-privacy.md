@@ -68,7 +68,7 @@ Los detectores aportan una defensa adicional. Una futura ampliación de la salid
 
 ## Comprobación por turno y evaluación sintética
 
-El módulo interno private-analysis une el permiso y la pasarela para Ollama. El módulo limita una ejecución a cuatro lecturas, cuatro turnos y 60 segundos; la ruta de Ollama utiliza solo dos turnos. Se comprueba el ámbito al iniciar y terminar cada operación. El llamante proporciona la instantánea vigente del servidor. No hay campos para estado opaco, historial del proveedor ni herramientas remotas.
+El módulo interno private-analysis une el permiso y la pasarela para Ollama. El módulo limita una ejecución a cuatro lecturas, cuatro turnos y 60 segundos; la ruta de Ollama utiliza entre dos y cuatro turnos. Se comprueba el ámbito al iniciar y terminar cada operación. El llamante proporciona la instantánea vigente del servidor. No hay campos para estado opaco, historial del proveedor ni herramientas remotas.
 
 En una evaluación sintética de ocho ejemplos en español e inglés, las reglas detectaron cuatro de seis casos sensibles y no marcaron ninguno de los dos controles públicos. No detectaron nombres de personas o empresas. Esta muestra no mide la cobertura en producción ni acredita anonimización.
 

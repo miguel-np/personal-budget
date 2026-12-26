@@ -32,7 +32,7 @@ export function LocalAnalysisOption() {
   return <div>
     <label className="checkbox-row">
       <input type="checkbox" name="analysis" aria-describedby="assistant-analysis-hint" />
-      Análisis libre en dos turnos
+      Análisis libre local
     </label>
     <p id="assistant-analysis-hint" className="assistant-privacy-note">Ollama elige cálculos como gasto por categoría, comparación de periodos, posibles recurrencias y simulación de un recorte del 10 %. Además de tu pregunta, recibe solo cifras agregadas, no la lista de movimientos. La comparación puede usar también el periodo anterior.</p>
   </div>;

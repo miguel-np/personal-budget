@@ -324,7 +324,7 @@ test('cancelling local analysis returns keyboard focus and clears the one-time c
   });
   await startChat(page, 'ollama');
   const question = page.getByRole('textbox', { name: 'Pregunta', exact: true });
-  const optIn = page.getByRole('checkbox', { name: 'Análisis libre en dos turnos' });
+  const optIn = page.getByRole('checkbox', { name: 'Análisis libre local' });
   await question.fill(query);
   await optIn.press('Space');
   const submit = page.getByRole('button', { name: 'Consultar en local' });
@@ -367,7 +367,7 @@ test('a missing monthly reference is not shown as zero or as a balance forecast'
   } } }));
   await startChat(page, 'ollama');
   await page.getByRole('textbox', { name: 'Pregunta', exact: true }).fill('¿Cuál es mi referencia mensual?');
-  await page.getByRole('checkbox', { name: 'Análisis libre en dos turnos' }).check();
+  await page.getByRole('checkbox', { name: 'Análisis libre local' }).check();
   await page.getByRole('button', { name: 'Consultar en local' }).press('Enter');
   const evidence = page.getByRole('region', { name: 'Evidencia financiera' });
   await expect(evidence).toContainText('La referencia mensual necesita meses naturales completos y cerrados.');
@@ -420,7 +420,7 @@ test('category evidence compares positive amounts without hiding zero or negativ
     },
   } } }));
   await page.getByRole('textbox', { name: 'Pregunta', exact: true }).fill('Ver el gasto por categoría');
-  await page.getByRole('checkbox', { name: 'Análisis libre en dos turnos' }).check();
+  await page.getByRole('checkbox', { name: 'Análisis libre local' }).check();
   await page.getByRole('button', { name: 'Consultar en local' }).press('Enter');
   const list = page.getByRole('list', { name: 'Importes por categoría' });
   await expect(list.getByRole('listitem')).toHaveCount(4);

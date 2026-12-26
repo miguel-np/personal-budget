@@ -130,6 +130,7 @@ const EnvironmentSchema = z.object({
   OPENAI_MODELS: z.string().max(2_048).default('').transform(parseModelNames),
   OPENAI_REQUEST_TIMEOUT_SECONDS: z.coerce.number().int().min(1).max(120).default(45),
   OPENAI_MAX_REQUESTS_PER_MINUTE: z.coerce.number().int().min(1).max(120).default(10),
+  AI_ANALYSIS_MAX_TURNS: z.coerce.number().int().min(2).max(4).default(4),
   AI_MAX_CONTEXT_CHARS: z.coerce.number().int().min(512).max(8_000).default(4_000),
   WEB_SEARCH_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   WEB_SEARCH_BASE_URL: z.string().url().default('http://127.0.0.1:8080').refine(isAllowedWebSearchURL, {
@@ -184,6 +185,7 @@ export interface AppConfig {
   readonly openAiModels?: readonly string[];
   readonly openAiTimeoutMs?: number;
   readonly openAiMaxRequestsPerMinute?: number;
+  readonly aiAnalysisMaxTurns?: number;
   readonly aiMaxContextChars: number;
   readonly webSearchEnabled: boolean;
   readonly webSearchBaseURL: string;
@@ -243,6 +245,7 @@ export function loadConfig(environment: NodeJS.ProcessEnv = process.env): AppCon
     openAiModels: [...new Set([...(parsed.OPENAI_MODELS ?? []), ...(normalizedOpenAiModel ? [normalizedOpenAiModel] : [])])],
     openAiTimeoutMs: parsed.OPENAI_REQUEST_TIMEOUT_SECONDS * 1_000,
     openAiMaxRequestsPerMinute: parsed.OPENAI_MAX_REQUESTS_PER_MINUTE,
+    aiAnalysisMaxTurns: parsed.AI_ANALYSIS_MAX_TURNS,
     aiMaxContextChars: parsed.AI_MAX_CONTEXT_CHARS,
     webSearchEnabled: parsed.WEB_SEARCH_ENABLED,
     webSearchBaseURL: parsed.WEB_SEARCH_BASE_URL,

@@ -49,6 +49,7 @@ export function privateAnalysis(
     }
   }
   let remaining = 4;
+  let inputBytes = 32_768;
   return {
     revoke: () => grant?.revoke(),
     async read<T>(tool: string, operation: () => Promise<T>) {
@@ -62,7 +63,8 @@ export function privateAnalysis(
     },
     async turn(provider: AiProviderAdapter, question: string, instructions: string, evidence?: string) {
       return guarded(async () => {
-        if (provider.id !== 'ollama' || --remaining < 0) deny();
+        inputBytes -= Buffer.byteLength(JSON.stringify([question, instructions, evidence]));
+        if (inputBytes < 0 || provider.id !== 'ollama' || --remaining < 0) deny();
         const segments = [
           { content: question, classification: 'personal', trust: 'untrusted', source: 'user-input' },
           ...(evidence ? [{
