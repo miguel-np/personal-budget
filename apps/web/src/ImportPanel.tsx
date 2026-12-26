@@ -5,7 +5,10 @@ import {
   ImportActionButtons, ImportCategoryGuidance, ImportOutcomeMessages, ImportPanelGuidance, ImportPanelHeading, ImportParsedSource,
   ImportRecoveryPanel, ImportSourceFields, previewMessage, type FileFormat,
 } from './ImportPanelParts.js';
-import { accountCurrency, accountNativeCurrency, ImportRequestError, sendImport, MovementContextChangedError, requireMovementContext } from './movement-api.js';
+import { ImportRequestError, sendImport, MovementContextChangedError, requireMovementContext } from './movement-api.js';
+import { deriveView } from './import-panel-view.js';
+import { recoveryReviewScope, type RecoveryReviewScope } from './import-recovery-review.js';
+import { ImportRecoveryMovements } from './ImportRecoveryMovements.js';
 import { StatementInbox } from './StatementInbox.js';
 import { getInboxFile, inboxNeedsReview, type InboxStatement } from './statement-inbox-api.js';
 import {
@@ -36,59 +39,6 @@ function readTable(text: string, delimiter: Delimiter, failure: string): { heade
   if (rows.length < 2) throw new Error(failure);
   return { headerRow: rows[0]!.map((cell) => cell.trim()), rows: rows.slice(1) };
 }
-interface ViewInput {
-  openAccounts: readonly MovementAccount[];
-  accountId: string;
-  fileFormat: FileFormat | null;
-  ofxParsed: OfxParseResult | null;
-  csvRows: readonly string[][];
-  busy: boolean;
-  ofxAcknowledged: boolean;
-  ofxRejectedAcknowledged: boolean;
-}
-function isPreviewBlocked(input: {
-  busy: boolean;
-  csvHasSource: boolean;
-  accountId: string;
-  openAccountCount: number;
-  currencyMismatch: boolean;
-  currencyNeedsAcknowledgement: boolean;
-  currencyAcknowledged: boolean;
-  rejectedOfxRows: number;
-  rejectedRowsAcknowledged: boolean;
-}): boolean {
-  return input.busy || !input.csvHasSource || !input.accountId || input.openAccountCount === 0 ||
-    input.currencyMismatch || (input.currencyNeedsAcknowledgement && !input.currencyAcknowledged) ||
-    Boolean(input.rejectedOfxRows && !input.rejectedRowsAcknowledged);
-}
-
-function deriveView(input: ViewInput) {
-  const { openAccounts, accountId, fileFormat, ofxParsed, csvRows, busy, ofxAcknowledged, ofxRejectedAcknowledged } = input;
-  const selectedAccount = openAccounts.find((account) => account.id === accountId);
-  const selectedNativeCurrency = accountNativeCurrency(selectedAccount);
-  const isOfx = fileFormat === 'ofx' && ofxParsed !== null;
-  const currencyState = isOfx ? ofxCurrencyState(ofxParsed, selectedNativeCurrency) : 'ok';
-  const ofxCurrencyMismatch = currencyState === 'mismatch';
-  const ofxNeedsAcknowledgement = currencyState === 'unverified';
-  const importCurrency = (fileFormat === 'ofx'
-    ? selectedNativeCurrency || ofxParsed?.currencyCode
-    : accountCurrency(selectedAccount)) || 'XXX';
-  const csvHasSource = (fileFormat === 'csv' && csvRows.length > 0) || (fileFormat === 'ofx' && (ofxParsed?.records.length ?? 0) > 0);
-  const previewBlocked = isPreviewBlocked({
-    busy,
-    csvHasSource,
-    accountId,
-    openAccountCount: openAccounts.length,
-    currencyMismatch: ofxCurrencyMismatch,
-    currencyNeedsAcknowledgement: ofxNeedsAcknowledgement,
-    currencyAcknowledged: ofxAcknowledged,
-    rejectedOfxRows: ofxParsed?.rejected.length ?? 0,
-    rejectedRowsAcknowledged: ofxRejectedAcknowledged,
-  });
-  return { selectedAccount, selectedNativeCurrency, isOfx, ofxCurrencyMismatch, ofxNeedsAcknowledgement, importCurrency, previewBlocked };
-}
-
-
 export function ImportPanel({ open, resetKey, openAccounts, categories, onImported, reviewRevision = 0, movementContext, onContextChanged }: ImportPanelProps) {
   const [accountId, setAccountId] = useState('');
   const [fileName, setFileName] = useState('');
@@ -107,6 +57,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
   const [csvValidOnlyAcknowledged, setCsvValidOnlyAcknowledged] = useState(false);
   const [ofxRejectedAcknowledged, setOfxRejectedAcknowledged] = useState(false);
   const [recoveryState, setRecoveryState] = useState<'none' | 'partial' | 'unknown' | 'review'>('none');
+  const [recoveryScope, setRecoveryScope] = useState<RecoveryReviewScope | null>(null);
   const [recoveryResult, setRecoveryResult] = useState<ImportResult | null>(null);
   const [reconciliationPreviewReady, setReconciliationPreviewReady] = useState(false);
   const [manualReviewAcknowledged, setManualReviewAcknowledged] = useState(false);
@@ -152,6 +103,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
   }, []);
 
   function resetFile(): void {
+    setRecoveryScope(null);
     setInboxId(null);
     setError('');
     setMessage('');
@@ -386,12 +338,13 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
       if (operationId === operationVersion.current) setBusy(false);
     }
   }
-  function handleCommitFailure(caught: unknown): void {
+  function handleCommitFailure(caught: unknown, scope: RecoveryReviewScope | null): void {
     if (caught instanceof ImportRequestError && (caught.outcome === 'partial' || caught.outcome === 'unknown')) {
       if (inboxId) {
         inboxRecovery.current.set(inboxId, caught.outcome);
         setInboxRefreshKey((key) => key + 1);
       }
+      setRecoveryScope(scope);
       setRecoveryState(caught.outcome);
       setReconciliationPreviewReady(false);
       setManualReviewAcknowledged(false);
@@ -421,6 +374,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     setBusy(true);
     setError('');
     setMessage('');
+    let scope: RecoveryReviewScope | null = null;
     try {
       requireOpenAccount('La cuenta destino ya no está abierta. Selecciona una cuenta y vuelve a previsualizar.');
       if (fileFormat === 'ofx') {
@@ -432,6 +386,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
       }
       const options = previewSourceOptions.current;
       if (options?.expectedMovementContext !== requireMovementContext(movementContext)) throw new MovementContextChangedError();
+      scope = recoveryReviewScope(previewAccountId, selectedAccount, records, requireMovementContext(movementContext));
       const response = await sendImport('/api/v1/import/commit', previewAccountId, records,
         options?.inboxId && recoveryState !== 'none' && manualReviewAcknowledged
           ? { ...options, reviewAcknowledged: true } : options);
@@ -439,6 +394,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
         inboxRecovery.current.delete(inboxId);
         setInboxRefreshKey((key) => key + 1);
       }
+      setRecoveryScope(null);
       setRecoveryState('none');
       setRecoveryResult(null);
       setReconciliationPreviewReady(false);
@@ -453,7 +409,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
       );
     } catch (caught) {
       if (caught instanceof MovementContextChangedError) { setRecords(null); setResult(null); onContextChanged(); return; }
-      handleCommitFailure(caught);
+      handleCommitFailure(caught, scope);
     } finally {
       if (operationId === operationVersion.current) setBusy(false);
     }
@@ -489,6 +445,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
         onFileChange={(event) => void handleFile(event)}
         onAccountChange={(value) => {
           version.current += 1;
+          setRecoveryScope(null);
           setAccountId(value);
           setRecords(null);
           setResult(null);
@@ -592,7 +549,11 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
         previewReady={reconciliationPreviewReady}
         acknowledged={manualReviewAcknowledged}
         onAcknowledge={setManualReviewAcknowledged}
-      />
+      >
+        {recoveryScope && recoveryScope.accountId === accountId && recoveryScope.expectedMovementContext === movementContext
+          ? !busy && <ImportRecoveryMovements key={JSON.stringify([recoveryScope, reviewRevision])} scope={recoveryScope} onContextChanged={onContextChanged} />
+          : <p className="tool-hint">No se dispone de la cuenta y las fechas verificadas del envío anterior. Revisa el historial de Movimientos antes de volver a previsualizar.</p>}
+      </ImportRecoveryPanel>
       <ImportActionButtons
         busy={busy}
         previewBlocked={previewBlocked}

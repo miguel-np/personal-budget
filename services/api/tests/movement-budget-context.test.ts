@@ -51,6 +51,7 @@ async function fixture() {
         return { activeBudgetName: active?.name ?? null, budgetNameAvailable: Boolean(active) && !(failB && active?.syncId === budgets[1].syncId) };
       },
       async listAccounts() { reads.push(budgetId + ':accounts'); await beforeRead?.(); return structuredClone(sameAccounts); },
+      async listTransactions() { reads.push(budgetId + ':transactions'); return [{id:'synthetic-row', account:'account-1', date:'2026-10-12', amount:-1250, notes:budgetId}]; },
       async listCategories() { reads.push(budgetId + ':categories'); return []; },
       async listTransferPayees() { reads.push(budgetId + ':payees'); return [{ name: 'Traspaso sintético', accountId: 'account-2' }]; },
       async importTransactions(_id: string, records: unknown[], options: { dryRun: boolean }) {
@@ -92,8 +93,9 @@ async function fixture() {
     expect((await switchTo(a!)).statusCode).toBe(200);
     const submit = (kind: Kind, phase: 'preview' | 'commit', context: Record<string, unknown> = {}) =>
       app.inject({ method: 'POST', url: '/api/v1/' + kind + '/' + phase, payload: { ...payloads[kind], ...context } });
+    const history = (context?: string) => app.inject({method:'GET', url:'/api/v1/transactions?accountId=account-1&startDate=2026-10-12&endDate=2026-10-12' + (context === undefined ? '' : '&expectedMovementContext=' + context)});
     const restart = async () => { await app.close(); app = await start(); };
-    return { a: a!, b: b!, inventory, list, switchTo, submit, restart, reads, previews, writes, closed, logs, cleanup,
+    return { a: a!, b: b!, inventory, list, switchTo, submit, history, restart, reads, previews, writes, closed, logs, cleanup,
       onRead: (hook: () => Promise<void>) => { beforeRead = hook; },
       failSwitchToB: () => { failB = true; } };
   } catch (error) { await cleanup(); throw error; }
@@ -112,6 +114,51 @@ describe('movement confirmation context across cloned synthetic budgets', () => 
       expect(oldUnbound.statusCode).toBe(200);
       expect(f.writes).toEqual(['synthetic-sync-b']);
     } finally { await f.cleanup(); }
+  });
+
+  it('binds history to the reviewed activation and rejects stale ABA before repository reads', async () => {
+    const f = await fixture();
+    try {
+      const token = (await f.list()).movementContext!;
+      const first = await f.history(token);
+      expect(first.statusCode).toBe(200);
+      expect(first.headers['cache-control']).toBe('no-store');
+      expect(first.json().data[0].notes).toBe('synthetic-sync-a');
+      for (const key of [f.b, f.a]) {
+        expect((await f.switchTo(key)).statusCode).toBe(200);
+        f.reads.length = 0;
+        const stale = await f.history(token);
+        expect(stale.statusCode).toBe(409);
+        expect(stale.json().error.code).toBe('MOVEMENT_CONTEXT_CHANGED');
+        expect(f.reads).toEqual([]);
+      }
+      expect((await f.history('malformed')).statusCode).toBe(400);
+      expect((await f.history()).statusCode).toBe(200);
+      expect(f.logs.join('')).not.toContain(token);
+      expect(f.writes).toEqual([]);
+    } finally { await f.cleanup(); }
+  });
+
+  it('holds the activation lease during a conditional history read', async () => {
+    const f = await fixture();
+    const entered = deferredVoid();
+    const release = deferredVoid();
+    let switching: ReturnType<typeof f.switchTo> | undefined;
+    try {
+      const token = (await f.list()).movementContext!;
+      f.onRead(() => { entered.resolve(); return release.promise; });
+      const history = f.history(token);
+      await entered.promise;
+      switching = f.switchTo(f.b);
+      await new Promise<void>(resolve => setImmediate(resolve));
+      expect(f.closed).not.toContain('synthetic-sync-a');
+      release.resolve();
+      const result = await history;
+      expect(result.statusCode).toBe(200);
+      expect(result.json().data[0].notes).toBe('synthetic-sync-a');
+      expect((await switching).statusCode).toBe(200);
+      expect(f.writes).toEqual([]);
+    } finally { release.resolve(); await switching; await f.cleanup(); }
   });
 
   it('existing expectedBudgetKey blocks direct B import but not a return to A', async () => {
