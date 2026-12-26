@@ -1,7 +1,7 @@
 name: personal-budget-hardened
 services:
   actual:
-    image: ghcr.io/miguel-np/personal-budget-actual@sha256:2959c149005a1fd1dcac3f795d92c4a05549b2eda366f4cd953224ef1bad12c0
+    image: ghcr.io/miguel-np/personal-budget-actual@sha256:334544b05ee956461857edd67c7cd015a77078146960b136d27d84575856f755
     platform: ${ACTUAL_RUNTIME_PLATFORM:?Configure the approved native Actual platform with setup-local}
     pull_policy: never
     container_name: personal-budget-actual

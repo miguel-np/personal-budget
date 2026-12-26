@@ -2,7 +2,7 @@
 
 La compilación conserva el servidor Actual 26.12.0 de un digest oficial. Sustituye el entorno de ejecución Debian 12 por Alpine con Node.js 24 LTS y elimina npm, Yarn y BusyBox del entorno de ejecución. El código de Actual y sus módulos nativos proceden de la imagen oficial. Seis dependencias JavaScript se sustituyen por versiones fijas con correcciones de seguridad.
 
-| Paquete | Versión incluida en la imagen oficial | Versión de reemplazo en la receta candidata |
+| Paquete | Versión incluida en la imagen oficial | Versión de reemplazo en la imagen aprobada |
 |---|---:|---:|
 | axios | 1.21.0 | 1.23.0 |
 | cross-spawn | 7.0.6 | 7.1.2 |
@@ -15,7 +15,7 @@ El [Dockerfile](../infrastructure/actual/Dockerfile) fija ambas bases por digest
 
 El reemplazo de tar 8.2.1 incorpora la corrección del [aviso GHSA-q375-c72j-q2hj](https://github.com/isaacs/node-tar/security/advisories/GHSA-q375-c72j-q2hj), relativo a la creación de archivos en Windows. El candidato conserva la obligación de escanear y verificar cada compilación antes de publicarla.
 
-La receta del siguiente candidato fija minimatch 11.0.27 y su dependencia @isaacs/nonrecursive-glob-match 1.1.13 para incorporar las correcciones de [GHSA-p9q2-3w37-w9wr](https://github.com/isaacs/minimatch/security/advisories/GHSA-p9q2-3w37-w9wr) y [GHSA-69rp-mmxg-f33g](https://github.com/isaacs/minimatch/security/advisories/GHSA-69rp-mmxg-f33g). El digest publicado anteriormente conserva minimatch 11.0.18 y nonrecursive-glob-match 1.1.9, afectados por estos avisos: no se considera corregido por actualizar la receta. El [inventario de identidad publicado](../infrastructure/actual/approved-scan-packages.json) distingue sus versiones exactas de las del candidato. Ambos escaneos mantienen el rechazo de cualquier vulnerabilidad reportada. Cambiar el runtime requiere una nueva publicación y revisión de su digest, identidades y recuperación.
+La imagen aprobada fija minimatch 11.0.27 y su dependencia @isaacs/nonrecursive-glob-match 1.1.13 para incorporar las correcciones de [GHSA-p9q2-3w37-w9wr](https://github.com/isaacs/minimatch/security/advisories/GHSA-p9q2-3w37-w9wr) y [GHSA-69rp-mmxg-f33g](https://github.com/isaacs/minimatch/security/advisories/GHSA-69rp-mmxg-f33g). El digest del 25 de diciembre permanece afectado y ya no se admite. El [inventario de identidad aprobado](../infrastructure/actual/approved-scan-packages.json) fija las versiones del nuevo artefacto publicado, por separado de la receta candidata. Ambos escaneos mantienen el rechazo de cualquier vulnerabilidad reportada. Cambiar el runtime requiere una nueva publicación y revisión de su digest, identidades y recuperación.
 
 ## Construcción y aceptación
 
@@ -27,7 +27,7 @@ El resultado local es `personal-budget-actual:26.12.0-hardened`, una etiqueta de
 
 La validación de la variante endurecida usa compilaciones nativas Linux amd64 y arm64. La aceptación recupera copias cifradas únicamente sobre la misma imagen identificada; no arranca un servidor anterior como origen ni como destino. La evidencia de la imagen incluye el identificador de configuración, la plataforma, el manifiesto OCI y las capas verificadas. La publicación aprobada conserva el contenido de los archivos OCI verificados; la [política de runtime](../infrastructure/actual/approved-runtime.json) vincula el digest publicado, el commit de origen, los manifiestos y los identificadores por plataforma. Un archivo OCI de CI por sí solo no equivale a una publicación para usuarios. Un resultado sin alertas describe la imagen y la base de avisos de ese momento.
 
-El [registro de publicación del 25 de diciembre de 2026](https://github.com/miguel-np/personal-budget/actions/runs/51776016821) acredita la distribución pública del digest aprobado y la lectura anónima del contenido publicado. En ambas plataformas se registraron cero vulnerabilidades en 13 paquetes Alpine y 296 paquetes Node.js, con la base de avisos del 25 de diciembre.
+El [registro de publicación del 26 de diciembre de 2026](https://github.com/miguel-np/personal-budget/actions/runs/51930616118) acredita la distribución pública del nuevo digest aprobado y la lectura anónima del contenido publicado. En ambas plataformas se registraron cero vulnerabilidades reportadas en 13 paquetes Alpine y 296 paquetes Node.js con la base de avisos de esa fecha. La [publicación del 25 de diciembre](https://github.com/miguel-np/personal-budget/actions/runs/51776016821) queda como evidencia histórica, no como alternativa de instalación o restauración.
 
 ## Experimento histórico con Debian 13
 
@@ -56,6 +56,6 @@ El parche de Axios 1.23.0 incorpora la corrección de [CVE-2026-144616](https://
 
 La etiqueta local `personal-budget-actual:26.12.0-hardened` se reserva para construir y validar imágenes nuevas en laboratorio. No la configures en `.env` ni montes un volumen real sobre ella. El runtime de instalación utiliza únicamente la referencia publicada fijada por digest y sus identidades aprobadas.
 
-La evidencia de recuperación sobre la misma imagen endurecida no acredita una migración de presupuestos anteriores ni una reversión a otra imagen. Conserva tus datos y copias originales; no arranques una versión antigua u oficial como alternativa de recuperación. Sigue [Instalación](installation.md) y [Copias y restauración](backup-restore.md).
+La evidencia de recuperación sobre la misma imagen endurecida no acredita una migración de presupuestos anteriores ni una recuperación cruzada entre digests, aunque ambos indiquen Actual 26.12.0. Conserva tus datos y copias originales; no arranques una versión antigua u oficial como alternativa de recuperación. Sigue [Instalación](installation.md) y [Copias y restauración](backup-restore.md).
 
 Para mantener la seguridad, revisa los avisos de Alpine y Node, fija los nuevos digest o versiones cuando proceda y valida el contenido exacto antes de publicarlo. Un resultado sin alertas refleja la base de avisos del momento; no es una garantía permanente.

@@ -32,7 +32,7 @@
 - Actual habilita Enable Banking y Akahu para todos los usuarios en esta release. Personal Budget no activa sincronización bancaria ni configura credenciales de proveedores; la actualización no habilita esas integraciones.
 - La release corrige el escalado de importes en divisas sin decimales (por ejemplo, JPY, KRW y rial). Según las notas oficiales, algunos importes de presupuestos, reglas y programaciones introducidos antes de la corrección pueden requerir volver a introducirse; no se automatiza ninguna modificación de valores existentes.
 - `compose.yaml` fija la referencia inmutable de Actual 26.12.0 endurecido. La [política de runtime](../infrastructure/actual/approved-runtime.json) identifica la compilación, su plataforma y el contenido publicado; `.env.example` no permite sustituir la imagen.
-- La [variante endurecida de Actual 26.12.0](hardened-actual.md) es el runtime aprobado. No se declara compatible una migración desde versiones anteriores ni una recuperación completa con otra imagen o plataforma.
+- La [variante endurecida de Actual 26.12.0](hardened-actual.md) es el runtime aprobado. No se declara compatible una migración desde versiones o digests anteriores ni una recuperación completa con otra imagen o plataforma, aunque el servidor indique la misma versión.
 
 ## Compatibilidad y avisos de seguridad
 
