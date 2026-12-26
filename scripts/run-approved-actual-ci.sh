@@ -122,8 +122,7 @@ if [[ "$mode" == smoke ]]; then
 fi
 
 npm run build:libs
-curl --silent --show-error --fail --retry 5 --retry-delay 1 -X POST http://127.0.0.1:5006/account/bootstrap \
-  -H 'content-type: application/json' --data "$(node -e 'process.stdout.write(JSON.stringify({password:process.env.ACTUAL_SERVER_PASSWORD}))')" -o /dev/null
+node --import tsx scripts/actual-bootstrap-acceptance.ts
 node --import tsx scripts/actual-update-acceptance.ts seed
 node --import tsx scripts/actual-update-acceptance.ts migration-seed-links
 node --import tsx scripts/actual-update-acceptance.ts migration-verify-links
