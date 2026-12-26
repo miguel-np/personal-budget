@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { hasModelObservation, settingsModelEvidence, type ModelEvidence } from './settings-model-evidence.js';
 import { advancedCapabilityLabels } from './provider-model-evidence.js';
 import './settings-editorial.css';
+import { BackupInventory } from './BackupInventory.js';
+import type { MovementBudgetSnapshot } from './movement-budget-snapshot.js';
 
 export interface AppPreferences {
   theme: 'system' | 'dark' | 'light';
@@ -10,6 +12,7 @@ export interface AppPreferences {
 }
 interface ServiceState { label: string; detail: string; models?: ModelEvidence[]; statusLabel?: string; state: 'checking' | 'configured' | 'ok' | 'warning' | 'error' | 'disabled' | 'unverified' }
 interface SettingsCenterProps {
+  movementBudget: MovementBudgetSnapshot | null;
   preferences: AppPreferences;
   onSave: (preferences: AppPreferences) => void;
   onReset: () => void;
@@ -430,12 +433,7 @@ export function SettingsCenter(props: SettingsCenterProps) {
         </ul>
         <div className="settings-link-row"><a className="button secondary" href="/assistant">Abrir Asistente</a></div>
       </article>
-      <article className="panel settings-panel">
-        <h3 id="settings-backup" tabIndex={-1}>Copias de seguridad y restauración</h3>
-        <p className="setting-hint">La copia unificada se cifra y la clave se guarda por separado. Una exportación de informes o un CSV no son copias restaurables.</p>
-        <p className="setting-hint">Restaurar reemplaza los datos actuales. Este paso se realiza fuera de esta pantalla y requiere confirmación. Comprueba que tienes tanto el archivo cifrado como su clave antes de restaurar.</p>
-        <div className="settings-link-row"><a className="button secondary" href="https://github.com/miguel-np/personal-budget/blob/main/docs/backup-restore.md" target="_blank" rel="noopener noreferrer">Abrir guía de copias de seguridad</a></div>
-      </article>
+      <BackupInventory key={props.movementBudget?.movementContext ?? "unavailable"} budget={props.movementBudget} />
       <article className="panel settings-panel settings-reset-panel">
         <h3>Restablecer preferencias de la aplicación</h3>
         <p className="setting-hint">Restablece el tema, el formato regional, la divisa de análisis y el ámbito global de cuentas. No borra movimientos, categorías, presupuestos, copias ni CSV descargados.</p>

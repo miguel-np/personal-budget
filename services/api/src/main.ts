@@ -6,7 +6,7 @@ import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 import { nodeRuntimeFailure } from './node-runtime.js';
 import { safeStartupFailure } from './startup-diagnostics.js';
-import { resolveRuntimeLaunchEnvironment } from './runtime-launch.js';
+import { resolveRuntimeLaunch } from './runtime-launch.js';
 
 const moduleDirectory = dirname(fileURLToPath(import.meta.url));
 const repositoryRoot = resolve(moduleDirectory, '../../..');
@@ -18,7 +18,8 @@ async function main(): Promise<void> {
     process.exitCode = 1;
     return;
   }
-  const parsedConfig = loadConfig(await resolveRuntimeLaunchEnvironment(process.env, repositoryRoot));
+  const launch = await resolveRuntimeLaunch(process.env, repositoryRoot);
+  const parsedConfig = loadConfig(launch.environment);
   const configPaths = {
     ...parsedConfig,
     actualDataDir: isAbsolute(parsedConfig.appStateDir ?? parsedConfig.actualDataDir) ? (parsedConfig.appStateDir ?? parsedConfig.actualDataDir) : resolve(repositoryRoot, parsedConfig.appStateDir ?? parsedConfig.actualDataDir),
@@ -48,6 +49,7 @@ async function main(): Promise<void> {
     repository,
     config,
     budgetContext,
+    ...(launch.backupInventory ? { backupInventory: launch.backupInventory } : {}),
     activeBudgetMetadata: async () => {
       await budgetContext.refreshBudgets();
       return budgetContext.getSetupInfo();

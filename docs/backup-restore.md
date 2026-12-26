@@ -4,6 +4,12 @@ Los datos financieros de Actual Budget y el estado propio de Personal Budget (pl
 
 Si la creación del primer presupuesto está pendiente de comprobación o su estado no se puede verificar, no se realiza ninguna copia ni restauración hasta resolverla. Conserva el marcador de creación y los datos de Actual. El marcador de una creación confirmada se conserva en esta instalación y no se incluye en el archivo de copia; las cuentas, movimientos y el estado del presupuesto siguen el procedimiento de recuperación descrito aquí.
 
+## Consultar el inventario desde Configuración
+
+Con un presupuesto activo y una instalación Linux aprobada, **Comprobar copias locales** muestra los archivos cifrados que reconoce la aplicación en el directorio privado de copias. La lista muestra tamaños y fechas de modificación; indica si se encuentra un comprobante y si el archivo de clave cumple las condiciones básicas de presencia y permisos. Una lista parcial o no disponible no demuestra que no existan copias.
+
+La consulta no abre los archivos cifrados, los comprobantes ni la clave. No valida su contenido, autenticidad o compatibilidad, ni demuestra que se puedan restaurar los datos. Mantén la clave original por separado y utiliza los procedimientos locales descritos a continuación para crear o recuperar una copia. La recuperación no se ejecuta desde la pantalla web.
+
 ## Qué se incluye
 
 El archivo cifrado contiene esta estructura lógica:

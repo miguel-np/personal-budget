@@ -194,6 +194,8 @@ En **Configuración → Apariencia y formato regional**, elige el tema y el form
 
 Para recuperar los valores iniciales, abre **Restablecer preferencias de la aplicación**, pulsa **Restablecer preferencias locales** y revisa el aviso antes de confirmar. Esto restablece tema, formato regional, divisa de análisis y alcance de cuentas, sin borrar movimientos, categorías, presupuestos, copias ni archivos CSV ya descargados. Cancela el diálogo si quieres conservar las preferencias guardadas.
 
+En **Configuración → Copias de seguridad y restauración**, pulsa **Comprobar copias locales**. En una instalación Linux aprobada (incluido WSL2), con un presupuesto activo, puedes consultar los archivos reconocidos, su tamaño, última modificación, presencia del comprobante y del archivo de clave. Un inventario parcial o no disponible no significa que no haya copias. La consulta no lee ni comprueba el contenido cifrado, el hash, la validez de la clave ni la compatibilidad; conserva la clave original por separado y no la compartas. Desde esta pantalla no se crean ni restauran copias. Para estas operaciones sigue la [guía de copias de seguridad](backup-restore.md).
+
 ## Usar la aplicación con el teclado
 
 - Usa **Tab** o **Mayús+Tab** para avanzar o retroceder entre controles. Al entrar, puedes usar **Saltar al contenido principal** para pasar del menú a la vista principal.

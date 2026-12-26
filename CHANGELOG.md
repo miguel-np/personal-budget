@@ -22,6 +22,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Fastify 5.12.10 incorpora el [parche preventivo de seguridad](https://github.com/fastify/fastify/security/advisories/GHSA-7qrp-hgc9-5878), sin habilitar HTTP/2.
 
 ### Añadido
+- Inventario de copias locales desde Configuración, con metadatos y presencia del comprobante y archivo de clave en instalaciones Linux aprobadas, sin leer o verificar contenido ni ejecutar copias o restauraciones.
 - Reapertura de cuentas cerradas existentes desde Cuentas, con revisión del efecto sobre el ámbito guardado y confirmación explícita, sin alterar historial, selección ni conexiones bancarias.
 - Importación directa de extractos QFX compatibles con OFX bancario o de tarjeta, con validación estricta, misma identidad de movimientos y revisión antes de confirmar. Las variantes propietarias o ambiguas se rechazan.
 - Primera inicialización explícita del servidor local endurecido desde la instalación de Personal Budget, con contraseña privada generada, verificación de inventario vacío y protección contra repetición. No se restablecen instalaciones existentes.
