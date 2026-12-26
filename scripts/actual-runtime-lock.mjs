@@ -365,6 +365,16 @@ async function withKernelOwnedLease(root,owner,parent,operation,synthetic) {
 export const withApprovedOwnedRuntimeLockLease=(root,owner,parent,operation)=>withKernelOwnedLease(root,owner,parent,operation,false);
 export const withSyntheticKernelOwnedRuntimeLockLease=(root,owner,parent,operation)=>withKernelOwnedLease(root,owner,parent,operation,true);
 
+/** Only a live production owner lease, never the dormant synthetic marker. */
+export async function assertApprovedRuntimeOwnerLease(root,lease,ownerBootId) {
+  await assertActualRuntimeLockHeld(root,lease);
+  const lock=liveLeases.get(lease);
+  const binding=lock?.owner&&ownedLeaseBinding(root,lease,lock.owner,lock.parent);
+  if(!binding||!binding.kernel||binding.synthetic||binding.failed||binding.record.ownerBootId!==ownerBootId||
+      lease===binding.creationLease)throw ownerUnavailable();
+  return binding.record;
+}
+
 /** Parent loss/uncertainty invalidates only local handles; never remove a marker or terminate children. */
 export async function abandonKernelRuntimeOwner(root,owner,parent) {
   const binding=ownerBinding(root,owner,parent);
@@ -397,16 +407,20 @@ async function boundedPrivateNames(path, allowMissing=false) {
     throw ownerUnavailable();
   }finally{await directory.close();}
 }
-async function assertRecoveryClear(root,record) {
+async function assertRecoveryClear(root,lease,record) {
   const hardened=join(root,'.local','hardened');
   const names=await boundedPrivateNames(hardened);
-  // A journal/history requires its own reconciliation; never infer completion
-  // merely from a filename or automatically retire its evidence.
-  if(names.some(name=>name.startsWith('.maintenance-journal')||name.startsWith('.maintenance-history')||
+  // Only fully verified retired history is compatible with ordinary abandoned
+  // owner reconciliation. Active or malformed evidence remains fenced.
+  if(names.some(name=>name.startsWith('.maintenance-journal')||(name.startsWith('.maintenance-history')&&name!=='.maintenance-history')||
      name.startsWith('.full-restore-review-')||name.startsWith('.personal-budget-restore-stage-')||
      name.startsWith('.backup-stage-')||name.startsWith('.backup-work-')))throw ownerUnavailable();
+  if(names.includes('.maintenance-history')){
+    const {inspectRetiredMaintenanceClear}=await import('./maintenance-journal-history.ts');
+    if((await inspectRetiredMaintenanceClear(root,lease)).kind!=='clear')throw ownerUnavailable();
+  }
   const backups=await boundedPrivateNames(join(hardened,'backups'),true);
-  if(backups.some(name=>name.startsWith('.backup-stage-')||name.startsWith('.backup-work-')||name.startsWith('.personal-budget-restore-stage-')))throw ownerUnavailable();
+  if(backups.some(name=>name.startsWith('.backup-stage-')||name.startsWith('.backup-work-')||name.startsWith('.personal-budget-restore-stage-')||name.startsWith('.full-restore-review-')))throw ownerUnavailable();
   if(!(await Promise.all(Object.values(record.ports).map(refusedOwnerPort))).every(Boolean))throw ownerUnavailable();
 }
 function parseRecoveryRequest(input) {
@@ -468,14 +482,14 @@ async function recoverKernelOwner(root,token,synthetic) {
       recovery.probe=await acquireKernelRecoveryProbe(root,snapshot.record.guard,synthetic);
       if(!recovery.probe)throw ownerUnavailable(); // at least one inherited OFD still alive.
       await assertActualRuntimeLockHeld(root,lease);
-      await assertRecoveryClear(root,snapshot.record);
+      await assertRecoveryClear(root,lease,snapshot.record);
       await verifyApprovedRuntimeIdentity(root,snapshot.record,synthetic);
       if(performance.now()>=reviewed.expires)throw ownerUnavailable();
       await assertActualRuntimeLockHeld(root,lease);
       lock.preserveLock=true; // uncertain intent or retirement remains fenced.
       recovery.intent=await createRecoveryIntent(directory,snapshot);
       await assertActualRuntimeLockHeld(root,lease);
-      await assertRecoveryClear(root,snapshot.record);
+      await assertRecoveryClear(root,lease,snapshot.record);
       await verifyApprovedRuntimeIdentity(root,snapshot.record,synthetic);
       if(performance.now()>=reviewed.expires)throw ownerUnavailable();
       await assertOwnerDirectory(directory,lock.hardened,directoryIdentity);

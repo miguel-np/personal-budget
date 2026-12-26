@@ -25,23 +25,39 @@ function observeUnexpectedExit(child) {
 
 /** Dormant, fixed approved parent. No user flag or production command calls it
  * until native owned lifecycle + explicit recovery are verified. No backup
- * intent or action exists in this entry yet.
+ * action remains confined to this dormant owned runtime and guarded native fixture.
  */
 export async function launchApprovedOwnedRuntime() {
   const {readApprovedLocalConfig,assertApprovedRuntime,assertRuntimeContainer}=await import('./actual-runtime-preflight.ts');
-  const {approvedOwnedChildEnvironment}=await import('./maintenance-approved-environment.ts');
   const {assertFreshInitializationComplete}=await import('./actual-fresh-initialization.ts');
   const {requireFreePort}=await import('./local-port-guard.ts');
   const {withActualRuntimeLockLease,claimApprovedRuntimeOwner,withApprovedOwnedRuntimeLockLease,retireApprovedRuntimeOwner}=await import('./actual-runtime-lock.mjs');
   const {assertOwnerKernelPrerequisite,acquireOwnerKernelGuard,ownerKernelDescriptor,releaseOwnerKernelGuard}=await import('./maintenance-owner-kernel-lease.mjs');
   const {loadConfig}=await import('../services/api/dist/config.js');
   const {parseMagicDnsOrigin}=await import('../packages/app-config/src/index.ts');
+  const {approvedOwnedChildEnvironment}=await import('./maintenance-approved-environment.ts');
   const {nodeRuntimeFailure}=await import('../services/api/dist/node-runtime.js');
+  const {inspectRetiredMaintenanceClear}=await import('./maintenance-journal-history.ts');
+  const {assertBackupWorkspaceClear}=await import('./actual-backup-work.ts');
+  const {createApprovedBackupController}=await import('./maintenance-approved-backup.ts');
   if(nodeRuntimeFailure(process.versions.node))throw unavailable();
   await assertOwnerKernelPrerequisite(); // no marker or child before positive prerequisite
   const ownerBootId=randomUUID(),parent=Object.freeze(Object.create(null));
-  let guard,owner,api,frontend,apiChild,frontendChild,ports;
+  let guard,owner,api,frontend,apiChild,frontendChild,ports,approvedAtLaunch,backupController;
+  const unexpected=Promise.withResolvers();
+  let shuttingDown=false;
   let phase='STARTUP_LEASE';
+  function observeApi(child) {
+    void observeUnexpectedExit(child).then(()=>{
+      if(child===apiChild&&!shuttingDown&&backupController?.status()?.phase!=='stopping')unexpected.resolve();
+    });
+  }
+  async function sameLaunchConfiguration() {
+    const current=await readApprovedLocalConfig(root);
+    const keys=Object.keys(approvedAtLaunch).sort();
+    if(Object.keys(current.values).length!==keys.length||keys.some(key=>current.values[key]!==approvedAtLaunch[key]))throw unavailable();
+    return current;
+  }
   async function fenceWithoutProof() {
     // Drop forwarding and inherited control channels only; no forced kill,
     // foreign process manipulation, marker deletion or positive closure claim.
@@ -54,12 +70,16 @@ export async function launchApprovedOwnedRuntime() {
     await withActualRuntimeLockLease(root,async lease=>{
       phase='APPROVED_CONFIG';
       const approved=await readApprovedLocalConfig(root);
+      approvedAtLaunch=Object.freeze({...approved.values});
       const environment=approvedOwnedChildEnvironment(approved.values);
       phase='FRESH_INITIALIZATION';
       await assertFreshInitializationComplete(root,approved);
       phase='APPROVED_RUNTIME';
       const runtime=await assertApprovedRuntime(root,approved.dataDirectory);
       await assertRuntimeContainer(root,runtime,approved.dataDirectory,'running');
+      phase='MAINTENANCE_FENCE';
+      if((await inspectRetiredMaintenanceClear(root,lease)).kind!=='clear')throw unavailable();
+      await assertBackupWorkspaceClear(root,lease,approved.backupDirectory);
       phase='CANONICAL_PORTS';
       await requireFreePort(canonicalPorts.api);await requireFreePort(canonicalPorts.frontend);
       phase='KERNEL_GUARD_ACQUIRE';
@@ -69,7 +89,7 @@ export async function launchApprovedOwnedRuntime() {
       // The exact API child stays inert: no SDK, direct listener or private
       // socket accepted until the parent writes the complete durable marker.
       phase='API_CHILD_PREPARE';
-      apiChild=spawnFixedChild('maintenance-approved-api-entry.mjs',environment,inherited.fd);
+      apiChild=spawnFixedChild('maintenance-approved-api-entry.mjs',environment,inherited.fd);observeApi(apiChild);
       api=await prepareOwnedApiChild(apiChild,ownerBootId,canonicalPorts.api);
       ports=Object.freeze({...canonicalPorts,private:api.capability.port});
       phase='OWNER_MARKER_CLAIM';
@@ -90,18 +110,43 @@ export async function launchApprovedOwnedRuntime() {
       phase='FRONTEND_CHILD_PREPARE';
       frontendChild=spawnFixedChild('maintenance-approved-frontend-entry.mjs',
         {PATH:process.env.PATH,PERSONAL_BUDGET_RUNTIME_MODE:'approved'},inherited.fd);
+      void observeUnexpectedExit(frontendChild).then(()=>{if(!shuttingDown)unexpected.resolve();});
       frontend=prepareOwnedFrontendChild(frontendChild,ownerBootId,canonicalPorts.frontend,configuration,api.capability);
       phase='FRONTEND_CHILD_READY';
       await frontend.start();
       phase='STARTUP_LEASE_RELEASE';
     });
   }catch{await fenceWithoutProof();throw unavailable(phase);}
-  // Both exact children ready and the startup lease released. Parent keeps its
-  // kernel FD; children retain the same inherited OFD throughout the session.
+  // The actual approved owner is ready and the startup lease released.
+  // Backup authority is not available until this exact inherited child opts in.
+  async function replaceApi(contextKey,operationId) {
+    const approved=await sameLaunchConfiguration();
+    const inherited=await ownerKernelDescriptor(root,guard);
+    apiChild=spawnFixedChild('maintenance-approved-api-entry.mjs',approvedOwnedChildEnvironment(approved.values),inherited.fd);
+    observeApi(apiChild);
+    api=await prepareOwnedApiChild(apiChild,ownerBootId,canonicalPorts.api,ports.private);
+    await api.start({kind:'require-exact-fenced',key:contextKey,operationId});
+    return api;
+  }
+  async function preserveFailedOperation(operationId) {
+    // Keep parent-owned authenticated status alive if its forwarding gate can
+    // be proved closed. Old or replacement API must never keep accepting work.
+    if(frontend.state==='open')await frontend.pause(operationId).catch(()=>undefined);
+    void api?.fence().catch(()=>undefined);void api?.abandon().catch(()=>undefined);
+    disconnected(apiChild);
+    if(frontend.state!=='paused')disconnected(frontendChild);
+  }
+  backupController=createApprovedBackupController({root,ownerBootId,owner,parent,ports,frontend,api:()=>api,replaceApi,
+    assertLaunchConfiguration:sameLaunchConfiguration,onFailure:preserveFailedOperation});
+  try{await backupController.attach(api);}catch{await fenceWithoutProof();throw unavailable();}
   let closure;
   async function stop() {
+    shuttingDown=true;backupController.sealForShutdown();
     try{
+      await backupController.settled();
+      if(backupController.status()?.phase==='failed')throw unavailable();
       await withApprovedOwnedRuntimeLockLease(root,owner,parent,async lease=>{
+        if((await inspectRetiredMaintenanceClear(root,lease)).kind!=='clear')throw unavailable();
         const operationId=randomUUID();
         await frontend.pause(operationId);
         await api.drain(operationId);
@@ -114,11 +159,10 @@ export async function launchApprovedOwnedRuntime() {
     }catch{await fenceWithoutProof();throw unavailable();}
   }
   // Internal, positive startup result. Shutdown uses the fixed protocol once.
-  // Normal launcher signal integration and backup-action supervisor come only
-  // after native acceptance of this exact lifecycle.
+  // Ordinary launcher activation is still withheld until native verification.
   return Object.freeze({
     ports,
-    childExit:Promise.race([observeUnexpectedExit(apiChild),observeUnexpectedExit(frontendChild)]),
+    childExit:unexpected.promise,
     shutdown(){closure??=stop();return closure;},
   });
 }
