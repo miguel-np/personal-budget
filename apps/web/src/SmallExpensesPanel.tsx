@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
-import { formatMinorAmount } from './export-utils.js';
-import { formatCivilDate, formatMoney as sharedFormatMoney, getFinanceLocale } from './finance-format.js';
+import { matchesSmallExpenses, smallExpenseMoney as money } from './small-expense-display.js';
+import { formatCivilDate } from './finance-format.js';
 import { focusLinkedSmallExpenses } from './summary-expenses-link.js';
 
 interface SmallExpenseTrendBucket {
@@ -63,6 +63,7 @@ export type SmallExpenseNavigationGroup = Pick<SmallExpenseGroup, 'accountId' | 
 
 interface ApiPayload<T> {
   readonly data?: T;
+  readonly accountScope?: { accountIds: readonly string[] };
   readonly error?: { readonly message?: string };
 }
 interface SmallExpensesPanelProps {
@@ -73,22 +74,12 @@ interface SmallExpensesPanelProps {
   readonly reloadKey: number;
   readonly onOpenGroup: (group: SmallExpenseNavigationGroup) => void;
 }
-function money(amountMinor: number, currency: string): string {
-  return sharedFormatMoney(amountMinor, currency);
+function appliedThreshold(amountMinor: number, currency: string): string {
+  const value = amountMinor > 0 ? money(amountMinor, currency, '') : '';
+  return value
+    ? 'Umbral aplicado por cargo: ' + value : 'Umbral por cargo no disponible';
 }
 
-function appliedThreshold(amountMinor: number, currency: string): string {
-  const unknown = 'Umbral por cargo no disponible';
-  const code = typeof currency === 'string' ? currency.trim().toUpperCase() : '';
-  if (!Number.isSafeInteger(amountMinor) || amountMinor <= 0 || !code || code === 'XXX') return unknown;
-  try {
-    const locale = getFinanceLocale();
-    if (!new Intl.DisplayNames(locale, { type: 'currency', fallback: 'none' }).of(code)) return unknown;
-    return 'Umbral aplicado por cargo: ' + formatMinorAmount(amountMinor, code, locale);
-  } catch {
-    return unknown;
-  }
-}
 export function SmallExpensesPanel({
   startDate, endDate, accountScopeKey, accountScopeLabel, reloadKey, onOpenGroup,
 }: SmallExpensesPanelProps) {
@@ -112,6 +103,9 @@ export function SmallExpensesPanel({
       const payload = await response.json().catch(() => ({})) as ApiPayload<SmallExpenseReport>;
       if (!response.ok || !payload.data) {
         throw new Error(payload.error?.message ?? 'No se ha podido analizar la acumulación de pequeños gastos.');
+      }
+      if (!matchesSmallExpenses({ startDate, endDate }, accountScopeKey, payload.accountScope, payload.data)) {
+        throw new Error('No se pudo verificar el periodo o las cuentas de los pequeños gastos. Actualiza el resumen para volver a consultar los datos.');
       }
       if (!controller.signal.aborted) setReport(payload.data);
     }).catch((cause: unknown) => {

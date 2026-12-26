@@ -82,6 +82,13 @@ function SummaryGuide({ summary, emptyScope, firstSummaryScope, offerNextAction,
   );
 }
 
+function CoverageLink({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return <div className="summary-lead-meta">
+    <a href="#summary-coverage-heading">Ver cobertura · {count} {count === 1 ? 'movimiento' : 'movimientos'} sin conversión</a>
+  </div>;
+}
+
 export function SummaryLead({ summary, currency, locale, mode, scopeLabel, emptyScope, firstSummaryScope, onDismissWelcome, onNavigate }: SummaryLeadProps) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const period = publicPeriod(summary.startDate, summary.endDate, locale, mode);
@@ -107,6 +114,7 @@ export function SummaryLead({ summary, currency, locale, mode, scopeLabel, empty
       <p className="summary-lead-outcome">{outcome}</p>
       <p className="summary-lead-period"><span lang={locale === 'en-GB' && mode !== 'year' ? locale : undefined}>{period}</span>{current && ' · Periodo en curso'}{rate === null || convertedCount <= 0 ? null :
         <> · {rateLabel}: <strong>{rate}</strong></>}</p>
+      <CoverageLink count={summary.unconvertedTransactionCount} />
       <SummaryGuide summary={summary} emptyScope={emptyScope} firstSummaryScope={firstSummaryScope}
         offerNextAction={offerNextAction} onNavigate={onNavigate} onDismissWelcome={() => {
           headingRef.current?.focus();

@@ -20,6 +20,7 @@ async function showSummary(page: Page, start: string, end: string, amounts: Part
   await page.route(/\/api\/v1\/reports\/summary\?/, async route => {
     const query = new URL(route.request().url()).searchParams;
     if (query.get('startDate') !== start || query.get('endDate') !== end) return route.continue();
+    expect(route.request().headers()['x-budget-utc-offset']).toBe('-300');
     reads.push(route.request().method());
     const response = await route.fetch();
     const payload = await response.json();
@@ -55,6 +56,10 @@ test('labels partial amounts before showing a negative difference and its unchan
   });
   await expect(lead.locator('.summary-lead-coverage + .summary-lead-outcome')).toHaveText(/Diferencia registrada: [-−]150,00\s*€/u);
   await expect(lead.locator('.summary-outcome-negative')).toHaveText(/[-−]150,00\s*€/u);
+  await page.setViewportSize({ width: 320, height: 640 });
+  const coverage = lead.getByRole('link', { name: 'Ver cobertura · 1 movimiento sin conversión' });
+  await coverage.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Cobertura de los importes' })).toBeFocused();
   await expect(lead.locator('.summary-lead-coverage')).toHaveText('Importes parciales: no incluyen movimientos sin convertir.');
   await expect(lead.locator('.summary-lead-period')).toContainText(/Tasa de ahorro sobre importes incluidos: [-−]30\s*%/u);
   await expect(lead).not.toContainText('Periodo en curso');

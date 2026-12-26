@@ -1,3 +1,4 @@
+import { summaryHeaders } from './app-api.js';
 import { DateField } from './DateField.js';
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent, type RefObject } from 'react';
 import { compareSpending, localToday, observedSpendingDates, rememberSpendingReturn, sameSpendingAccounts, spendingMovementsLink, spendingPeriods, spendingReturnHref, spendingReturnMonth, type SpendingPeriod, type SpendingSummary } from './assistant-spending.js';
@@ -15,7 +16,7 @@ interface SpendingResult { readonly current: SpendingSummary; readonly previous:
 
 async function fetchSummary(period: SpendingPeriod, signal: AbortSignal): Promise<SpendingSummary> {
   const params = new URLSearchParams({ startDate: period.startDate, endDate: period.endDate });
-  const response = await fetch('/api/v1/reports/summary?' + params.toString(), { headers: { Accept: 'application/json' }, signal });
+  const response = await fetch('/api/v1/reports/summary?' + params.toString(), { headers: summaryHeaders(), signal });
   if (!response.ok) throw new Error('No se pudo leer el resumen local.');
   const payload = await response.json() as { data?: SpendingSummary };
   if (!payload.data?.accountScope || payload.data.startDate !== period.startDate || payload.data.endDate !== period.endDate) {

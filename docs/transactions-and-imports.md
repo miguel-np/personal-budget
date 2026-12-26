@@ -73,6 +73,12 @@ La importación OFX propia está limitada a SGML 1.02/1.03 y XML OFX 2.x. El QFX
 - Si sigues revisando el envío en el mismo formulario, pulsa **Consultar movimientos** para ver las filas de la cuenta y el intervalo originales. La consulta puede incluir otros movimientos y desgloses; no certifica qué filas se guardaron ni descarta que existan otras fuera de la página o del periodo. Si no se conoce el intervalo original o supera cinco años, revisa manualmente el historial de Movimientos. Ejecuta una nueva previsualización de solo lectura y confirma manualmente que has revisado el resultado antes de autorizar otro envío. Este control reduce reintentos a ciegas; no convierte la importación en una transacción distribuida ni permite deshacer automáticamente las escrituras ya aceptadas.
 
 
+### Si cierras la pestaña durante una confirmación manual
+
+Vuelve a seleccionar el mismo extracto en el mismo navegador, cuenta y presupuesto, con las mismas opciones. Al previsualizar, una confirmación pendiente exige revisar los movimientos y autorizar expresamente otro envío. El navegador guarda en el almacenamiento local una huella de los registros normalizados, la cuenta y el contexto activo, junto con un identificador aleatorio del intento. El marcador no contiene el archivo, conceptos ni importes legibles. Se retira al verificar la confirmación.
+
+El aviso depende de que coincidan los registros y se mantenga el contexto de la API. Puede dejar de aparecer al reiniciar el servidor, cambiar de presupuesto, borrar los datos del sitio o usar otro dispositivo. Si el navegador impide leer el almacenamiento, se pide revisión manual. Si una confirmación queda en duda, comprueba siempre el historial antes de repetirla. La bandeja de extractos mantiene sus propios controles en el servidor.
+
 ## Exportación local de movimientos e informes
 
 En Movimientos, aplica el periodo y los filtros deseados y pulsa Preparar exportación. La previsualización muestra periodo, ámbito de cuentas guardado, cuenta/categoría, búsqueda, filtro de movimientos sin categoría y número exacto de registros. La descarga requiere una segunda acción explícita. Se consultan todas las páginas filtradas, no solo la página visible; por seguridad la interfaz limita cada exportación a 10.000 movimientos.

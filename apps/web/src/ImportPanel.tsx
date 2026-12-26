@@ -5,9 +5,10 @@ import {
   ImportActionButtons, ImportCategoryGuidance, ImportOutcomeMessages, ImportPanelGuidance, ImportPanelHeading, ImportParsedSource,
   ImportRecoveryPanel, ImportSourceFields, importConfirmationLabel, previewMessage, type FileFormat,
 } from './ImportPanelParts.js';
-import { ImportRequestError, sendImport, MovementContextChangedError, requireMovementContext } from './movement-api.js';
+import { ImportBudgetChangedError, ImportRequestError, sendImport, MovementContextChangedError, requireMovementContext } from './movement-api.js';
 import { deriveView } from './import-panel-view.js';
 import { recoveryReviewScope, type RecoveryReviewScope } from './import-recovery-review.js';
+import { commitStatement, previewManualReview, type ManualReview } from './manual-import-review.js';
 import { ImportRecoveryMovements } from './ImportRecoveryMovements.js';
 import { StatementInbox } from './StatementInbox.js';
 import { getInboxFile, inboxNeedsReview, type InboxStatement } from './statement-inbox-api.js';
@@ -65,6 +66,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
   const fileReadVersion = useRef(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const operationVersion = useRef(0);
+  const manualReview = useRef<ManualReview | null>(null);
   const previewSourceOptions = useRef<ImportSourceOptions | undefined>(undefined);
   const inboxRecovery = useRef(new Map<string, 'partial' | 'unknown' | 'review'>());
   const [result, setResult] = useState<ImportResult | null>(null);
@@ -299,6 +301,16 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     if (!accountId || !openAccounts.some((account) => account.id === accountId)) throw new Error(failure);
   }
 
+  function applyPreviewReview(review: ManualReview | null, account: string, resolved: ImportRecord[]) {
+    manualReview.current = review;
+    const needsReview = review !== null && review.previous !== null;
+    if (needsReview && recoveryState === 'none') {
+      setRecoveryScope(recoveryReviewScope(account, selectedAccount, resolved, requireMovementContext(movementContext)));
+      setRecoveryState('review');
+    }
+    setReconciliationPreviewReady(needsReview || recoveryState !== 'none');
+  }
+
   async function previewImport() {
     const operationId = ++operationVersion.current;
     setError('');
@@ -318,14 +330,18 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
       if (!resolved || startVersion !== version.current || previewAccount !== accountId) return;
       const options = sourceOptions();
       inboxPreviewSent = Boolean(options?.inboxId);
+      const review = options.inboxId ? null : await previewManualReview(requireMovementContext(movementContext), previewAccount, resolved);
+      if (startVersion !== version.current) return;
       const response = await sendImport('/api/v1/import/preview', previewAccount, resolved, options);
       if (startVersion !== version.current || previewAccount !== accountId) return;
+      applyPreviewReview(review, previewAccount, resolved);
       previewSourceOptions.current = options;
       setRecords(resolved);
-      if (recoveryState !== 'none') setReconciliationPreviewReady(true);
       setPreviewAccountId(previewAccount);
       setResult(response);
-      setMessage(previewMessage(fileFormat, ofxParsed, resolved.length, response));
+      const notice = review && review.previous === undefined
+        ? ' El navegador no permite consultar las revisiones locales. Comprueba el historial antes de cada envío.' : '';
+      setMessage(previewMessage(fileFormat, ofxParsed, resolved.length, response) + notice);
     } catch (caught) {
       if (caught instanceof MovementContextChangedError) { onContextChanged(); return; }
       if (inboxPreviewSent && inboxId) {
@@ -387,9 +403,8 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
       const options = previewSourceOptions.current;
       if (options?.expectedMovementContext !== requireMovementContext(movementContext)) throw new MovementContextChangedError();
       scope = recoveryReviewScope(previewAccountId, selectedAccount, records, requireMovementContext(movementContext));
-      const response = await sendImport('/api/v1/import/commit', previewAccountId, records,
-        options?.inboxId && recoveryState !== 'none' && manualReviewAcknowledged
-          ? { ...options, reviewAcknowledged: true } : options);
+      const response = await commitStatement(previewAccountId, records, options, manualReview.current,
+        recoveryState !== 'none' && manualReviewAcknowledged);
       if (inboxId) {
         inboxRecovery.current.delete(inboxId);
         setInboxRefreshKey((key) => key + 1);
@@ -408,7 +423,8 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
         ' error(es). Los movimientos se concilian mediante su identificador importado.',
       );
     } catch (caught) {
-      if (caught instanceof MovementContextChangedError) { setRecords(null); setResult(null); onContextChanged(); return; }
+      const budgetChanged = caught instanceof MovementContextChangedError || caught instanceof ImportBudgetChangedError;
+      if (budgetChanged) { setRecords(null); setResult(null); onContextChanged(); return; }
       handleCommitFailure(caught, scope);
     } finally {
       if (operationId === operationVersion.current) setBusy(false);

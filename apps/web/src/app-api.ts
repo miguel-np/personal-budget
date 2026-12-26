@@ -15,8 +15,13 @@ export class ApiError extends Error {
   }
 }
 
+// The offset affects only the coverage label, never the transactions or date range.
+export function summaryHeaders() {
+  return { Accept: 'application/json', 'X-Budget-UTC-Offset': String(-new Date().getTimezoneOffset()) };
+}
+
 export async function apiResponse<T>(url: string, signal?: AbortSignal): Promise<ApiPayload<T>> {
-  const response = await fetch(url, { ...(signal ? { signal } : {}), headers: { Accept: 'application/json' } });
+  const response = await fetch(url, { ...(signal ? { signal } : {}), headers: url.startsWith('/api/v1/reports/summary?') ? summaryHeaders() : { Accept: 'application/json' } });
   const payload = (await response.json().catch(() => ({}))) as ApiPayload<T> & { status?: string };
   if (!response.ok) {
     const code =

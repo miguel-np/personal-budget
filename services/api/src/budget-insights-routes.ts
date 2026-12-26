@@ -11,7 +11,7 @@ import { buildBudgetCategoryRows } from './budget-category-presentation.js';
 import { registerHicpRoute } from './hicp-route.js';
 import { registerCategoryCpiRoute } from './category-cpi-route.js';
 import { buildCategorySuggestions } from './category-suggestions.js';
-import { buildScopedSummaryReport, yearlyTotals } from './summary-report.js';
+import { buildScopedSummaryReport, summaryCivilDate, yearlyTotals } from './summary-report.js';
 
 const SummaryQuerySchema = z.object({
   startDate: z.string().refine(isIsoDate, 'startDate must be a valid YYYY-MM-DD date.'),
@@ -190,7 +190,7 @@ function monthsBefore(date: string, months: number): string {
       const transactions = await transactionsForAccounts(scope.accounts, query.startDate, query.endDate, preferences);
       return { data: buildScopedSummaryReport({
         period: query, accounts, categories, scope, transactions, preferences,
-        today: new Date().toISOString().slice(0, 10),
+        today: summaryCivilDate(new Date(), request.headers['x-budget-utc-offset']),
       }) };
     } catch (error) {
       const normalized = sanitizedErrorResponse(error);

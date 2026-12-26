@@ -1,6 +1,7 @@
+import { expenseScopeKey, matchesSmallExpenses, smallExpenseMoney } from './small-expense-display.js';
 import { useEffect, useRef, useState } from 'react';
 import { sameSpendingAccounts, type SpendingPeriod, type SpendingSummary } from './assistant-spending.js';
-import { formatCivilDate, formatMoney, isCivilDate } from './finance-format.js';
+import { formatCivilDate, isCivilDate } from './finance-format.js';
 import { smallExpensesLink } from './summary-expenses-link.js';
 
 type Scope = SpendingSummary['accountScope'];
@@ -29,10 +30,10 @@ async function smallCharges(summary: SpendingSummary, query: string, signal: Abo
   const response = await fetch('/api/v1/insights/small-expenses?' + query + '&thresholdMajor=5', { signal });
   if (!response.ok) throw Error();
   const { data, accountScope } = await response.json() as Small;
-  if (!matches(summary, data.period, accountScope) || data.thresholdMajor !== 5 || !Array.isArray(data.groups) ||
+  if (!matchesSmallExpenses(summary, expenseScopeKey(summary.accountScope.accountIds), accountScope, data) ||
+      !summary.accountScope.accountIds.length ||
       !Number.isSafeInteger(data.truncatedGroupCount) || data.truncatedGroupCount < 0 ||
-      data.groups.some(group => !accountScope.accountIds.includes(group.accountId) ||
-        !within(summary, group.firstDate, group.lastDate) || !Number.isSafeInteger(group.netObservedAmountMinor) ||
+      data.groups.some(group => !Number.isSafeInteger(group.netObservedAmountMinor) ||
         !Number.isSafeInteger(group.occurrenceCount) || group.occurrenceCount <= 0 ||
         typeof group.categoryName !== 'string' || !/^[A-Z]{3}$/u.test(group.currencyCode))) throw Error();
   return { groups: data.groups.slice(0, 3), more: data.groups.length > 3 || data.truncatedGroupCount > 0 };
@@ -99,7 +100,7 @@ export function AssistantSpendingSignals({ summary }: { summary: SpendingSummary
       {!results.small ? <p>No se pudo verificar el desglose de pequeños cargos.</p> : <>
         {results.small.groups.length === 0 && <p>Sin grupos de pequeños cargos detectados.</p>}
         <ul>{results.small.groups.map((group, i) => <li key={i}>
-          {group.categoryName} · {group.occurrenceCount} cargos · neto observado {formatMoney(group.netObservedAmountMinor, group.currencyCode)}
+          {group.categoryName} · {group.occurrenceCount} cargos · neto observado {smallExpenseMoney(group.netObservedAmountMinor, group.currencyCode)}
           {group.recurrence && ' · posible recurrencia'}
         </li>)}</ul>
         {results.small.more && <p>Se muestra una selección de los grupos.</p>}

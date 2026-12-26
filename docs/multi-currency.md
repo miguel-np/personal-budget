@@ -28,6 +28,12 @@ No cambies la divisa nativa dentro de Actual para simular una preferencia de pre
 - Los traspasos internos siguen excluidos del cálculo de ingresos y gastos consolidados, independientemente de la moneda; no se tratan como ingreso ni gasto en ninguna de sus dos patas. Si se investigan saldos de cuentas, cada saldo permanece asociado a la moneda nativa y su conversión se presenta separadamente.
 - Las tasas que falten, sean futuras respecto a la fecha del movimiento o no estén bien formadas no se inventan ni se sustituyen por la tasa actual.
 
+## Pequeños gastos
+
+El umbral, los cargos, las devoluciones, los importes netos, la evolución y la estimación anual de cada grupo utilizan la precisión de su divisa nativa. Por ejemplo, 3 unidades menores de JPY se muestran como 3 JPY y 3000 unidades menores de KWD como 3,000 KWD en formato español. El umbral se aplica a cada cargo individual. Un grupo puede acumular un importe superior.
+
+Si faltan conversiones en el balance, el enlace **Ver cobertura** lleva al detalle de los movimientos incluidos y excluidos sin cambiar de periodo.
+
 ## Presupuestos de Actual
 
 Los presupuestos por categoría, las asignaciones y el disponible de Actual siguen expresados en la divisa propia del presupuesto; cambiar displayCurrency no convierte ni reescribe las asignaciones en Actual. La interfaz de Presupuestos usa la divisa del presupuesto. La respuesta mensual de la API (`GET /api/v1/budgets/:month`) incluye `currency` junto a los importes nativos; las alertas de Resumen conservan esa divisa aunque los informes y otros totales de Resumen usen la de análisis. Si no se conoce, se muestran los porcentajes sin atribuir moneda a los importes. No se deben comparar importes de gasto convertidos contra un presupuesto nativo sin convertir explícitamente también el presupuesto y advertir sobre el tratamiento de arrastres/asignaciones.

@@ -78,6 +78,16 @@ Perder la clave impide descifrar todas las copias creadas con ella. No la reempl
 
 Los permisos locales restringen el acceso a la clave, al paquete y a los archivos temporales. SHA-256 detecta corrupción del archivo cifrado; AES-256-GCM autentica el contenido completo del paquete, incluido el volumen de Actual, y detecta una clave incorrecta o manipulación. El manifiesto registra hashes individuales de los ficheros de estado y documentos inventariados de Personal Budget, no de cada fichero ni movimiento de Actual.
 
+## Comprobar una copia antes de restaurar
+
+Cierra la API de Personal Budget y conserva la copia v4 y su fichero `.sha256` en la carpeta privada de copias. Con la clave original configurada y el entorno de Actual aprobado disponible, ejecuta el comando con el nombre de tu archivo.
+
+~~~bash
+npm run verify:backup -- .local/hardened/backups/personal-budget-FECHA-ID.tar.gz.enc
+~~~
+
+El comando verifica el archivo cifrado, el manifiesto, el inventario y la compatibilidad de imagen y plataforma para una restauración completa. Extrae los datos en un directorio temporal privado y lo elimina al terminar. No detiene Actual ni sustituye los datos de la instalación. Si falla, conserva el archivo, su comprobante y la clave. Para comprobar que los saldos y documentos se recuperan correctamente hace falta un ensayo de restauración en un entorno aislado.
+
 ## Restaurar
 
 La restauración completa sustituye datos y requiere confirmación explícita. Solo admite una copia v4 con identidad de la misma imagen endurecida y plataforma aprobadas. Una copia de un digest anterior, incluso de Actual 26.12.0 endurecido, no se puede restaurar como volumen completo sobre el nuevo digest. Conserva el archivo original, su comprobante y la clave; no alteres su procedencia. Coloca el archivo y su comprobante `.sha256` en la carpeta privada de copias, conserva la clave original y cierra Personal Budget antes de ejecutar (sustituye el nombre por el de tu copia):

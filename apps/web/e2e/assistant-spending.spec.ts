@@ -372,7 +372,7 @@ test('checks local spending signals on demand and isolates changed scopes and pa
   await page.route('**/api/v1/insights/small-expenses?*', route => {
     calls.push(route.request().url());
     return route.fulfill({ json: { accountScope: scope, data: { period, thresholdMajor: 5, truncatedGroupCount: 0,
-      groups: [{ accountId: 'synthetic', categoryName: 'Cafetería', currencyCode: 'USD', occurrenceCount: 3,
+      groups: [{ accountId: 'synthetic', categoryName: 'Cafetería', currencyCode: 'KWD', occurrenceCount: 3,
         firstDate: period.startDate, lastDate: period.endDate, netObservedAmountMinor: 725, recurrence: {} }] } } });
   });
   await page.route('**/api/v1/intelligence/findings?*', route => {
@@ -392,6 +392,7 @@ test('checks local spending signals on demand and isolates changed scopes and pa
   await review.click();
   const signals = guide.getByRole('region', { name: 'Señales del mes elegido' });
   await expect(signals).toContainText('posible recurrencia');
+  await expect(signals).toContainText(/neto observado 0,725\s*KWD/u);
   await signals.getByText('Posible duplicado sintético').click();
   await expect(signals.getByText('Señal provisional')).toBeVisible();
   expect(calls).toHaveLength(2);

@@ -67,12 +67,15 @@ test('dashboard uses an explicit empty state when budget numbers do not raise al
 });
 
 
+const accountScope = { accountIds: ['synthetic-account-1', 'synthetic-account-transfer-eur', 'synthetic-account-2'] };
+const october = '/?startDate=2026-10-01&endDate=2026-10-31';
+
 test('dashboard explains small expenses and opens the related source movement', async ({ page }) => {
   await page.route('**/api/v1/insights/small-expenses**', async (route) => {
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ data: {
+      body: JSON.stringify({ accountScope, data: {
         period: { startDate: '2026-10-01', endDate: '2026-10-31' }, thresholdMajor: 5,
         totalSmallExpenseGroups: 1, returnedGroups: 1, truncatedGroupCount: 0,
         groups: [{
@@ -87,7 +90,7 @@ test('dashboard explains small expenses and opens the related source movement', 
       } }),
     });
   });
-  await page.goto('/');
+  await page.goto(october);
   await expect(page.getByRole('heading', { name: 'Pequeños gastos que se acumulan' })).toBeVisible();
   await expect(page.getByText(/Bruto observado: 3,00/)).toBeVisible();
   await expect(page.getByText(/Movimientos fuente: 1/)).toBeVisible();
@@ -115,7 +118,7 @@ test('dashboard shows the applied small-expense threshold in each native currenc
   page.on('request', (request) => {
     if (new URL(request.url()).pathname.startsWith('/api/') && request.method() !== 'GET') writes.push(request.method());
   });
-  await page.route('**/api/v1/insights/small-expenses?*', (route) => route.fulfill({ json: {
+  await page.route('**/api/v1/insights/small-expenses?*', (route) => route.fulfill({ json: { accountScope,
     data: {
       period: { startDate: '2026-10-01', endDate: '2026-10-31' }, thresholdMajor: 5,
       totalSmallExpenseGroups: cases.length, returnedGroups: cases.length, truncatedGroupCount: 0, limitations: [],
@@ -126,10 +129,44 @@ test('dashboard shows the applied small-expense threshold in each native currenc
     },
   } }));
   await page.setViewportSize({ width: 320, height: 640 });
-  await page.goto('/');
+  await page.goto(october);
   const panel = page.getByRole('article', { name: 'Pequeños gastos que se acumulan' });
   for (const { name, displayed } of cases) {
     await expect(panel.locator('.comparison-row').filter({ hasText: name })).toContainText(displayed);
   }
+  const row = (name: string) => panel.locator('.comparison-row').filter({ hasText: name });
+  await expect(row('Umbral de yenes')).toContainText(/Bruto observado: 3\s*(?:JPY|¥).*Neto observado: 3\s*(?:JPY|¥)/u);
+  await expect(row('Umbral de dinares')).toContainText(/Bruto observado: 3,000\s*KWD.*Neto observado: 3,000\s*KWD/u);
+  await expect(row('Umbral de euros')).toContainText(/Bruto observado: 3,00\s*€/u);
   expect(writes).toEqual([]);
+});
+
+test('dashboard keeps native precision for refunds, estimates and trends and hides a changed account scope', async ({ page }) => {
+  const period = { startDate: '2026-10-01', endDate: '2026-10-31' };
+  const evolution = [{ period: '2026', grossAmountMinor: 7501 }];
+  let changed = false;
+  await page.route('**/api/v1/insights/small-expenses?*', route => route.fulfill({ json: {
+    accountScope: changed ? { accountIds: ['another-account'] } : accountScope,
+    data: {
+      period, thresholdMajor: 5, limitations: [], truncatedGroupCount: 0,
+      groups: [{
+        accountId: 'synthetic-account-1', accountName: 'Cuenta sintética', categoryName: 'Café',
+        payeeLabel: 'Ejemplo trimestral', payeeVariants: [], currencyCode: 'KWD', thresholdMinor: 5000,
+        occurrenceCount: 3, grossAmountMinor: 7501, refundAmountMinor: 501, netObservedAmountMinor: 7000,
+        firstDate: period.startDate, lastDate: period.endDate, warnings: [], sourceTransactionCount: 4,
+        weeklyEvolution: evolution, monthlyEvolution: evolution, annualEvolution: evolution,
+        recurrence: { occurrenceCount: 3, annualizedEstimateMinor: 91255 },
+      }],
+    },
+  } }));
+  await page.goto(october);
+  const panel = page.getByRole('article', { name: 'Pequeños gastos que se acumulan' });
+  await expect(panel).toContainText(/Posibles reembolsos: 0,501\s*KWD.*Neto observado: 7,000\s*KWD/u);
+  await expect(panel).toContainText(/Coste anual estimado \(no observado\): 91,255\s*KWD/u);
+  await panel.getByText('Ver evolución semanal, mensual y anual').click();
+  await expect(panel.getByText(/2026 7,501\s*KWD/u)).toHaveCount(3);
+  changed = true;
+  await page.reload();
+  await expect(panel).toContainText('No se pudo verificar el periodo o las cuentas');
+  await expect(panel.getByText('Ejemplo trimestral')).toHaveCount(0);
 });

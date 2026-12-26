@@ -8,6 +8,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encryptBackupFile } from '../../../scripts/backup-encryption.js';
 import { checksumSidecarContents } from '../../../scripts/backup-restore.js';
+import { HARDENED_IMAGE, HARDENED_MARKER, type HardenedRuntimeIdentity } from '../../../scripts/actual-runtime-provenance.js';
 import { runActualBackupCommand } from '../../../scripts/actual-backup.js';
 
 const preflight = vi.hoisted(() => ({
@@ -63,11 +64,12 @@ async function fixture() {
   return { root, hardened, target, config };
 }
 
-async function makeStaticArchive(root: string) {
+async function makeStaticArchive(root: string, runtime?: HardenedRuntimeIdentity) {
   const bundle = join(root, 'personal-budget-backup');
   const app = join(bundle, 'personal-budget-state');
   const partition = join(app, 'budgets', budgetKey);
   await mkdir(join(bundle, 'actual-server-data'), { recursive: true });
+  if (runtime) await writeFile(join(bundle, 'actual-server-data', HARDENED_MARKER), HARDENED_IMAGE + '\n');
   await mkdir(join(app, 'legacy', 'documents'), { recursive: true });
   await mkdir(join(partition, 'documents'), { recursive: true });
   await writeFile(join(partition, '.personal-budget-context.json'), marker());
@@ -75,8 +77,8 @@ async function makeStaticArchive(root: string) {
   await writeFile(join(partition, 'app-preferences.json'), state);
   const documents = { directory: 'documents', files: [] };
   const manifest = {
-    format: 'personal-budget-backup', schemaVersion: 3, createdAt: '2026-12-24T00:00:00Z',
-    actualServerData: { root: 'actual-server-data' },
+    format: 'personal-budget-backup', schemaVersion: runtime ? 4 : 3, createdAt: '2026-12-24T00:00:00Z',
+    actualServerData: { root: 'actual-server-data', runtime },
     personalBudgetState: {
       root: 'personal-budget-state', legacy: { directory: 'legacy', files: [], documents },
       budgets: [{ key: budgetKey, directory: 'budgets/' + budgetKey,
@@ -107,6 +109,23 @@ function expectNoDocker(): void {
 afterEach(async () => {
   vi.clearAllMocks();
   await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
+});
+
+it.skipIf(process.platform === 'win32')('verifies a full encrypted backup without replacing either store or restarting Actual', async () => {
+  const { root, config, target } = await fixture();
+  const identity = { variant: 'hardened', version: '26.12.0', imageId: 'sha256:' + 'd'.repeat(64), platform: 'linux/amd64' } as const;
+  const { archive, key } = await makeStaticArchive(root, identity);
+  await writeFile(config.keyFile, key, { mode: 0o600 });
+  await writeFile(join(config.dataDirectory, HARDENED_MARKER), HARDENED_IMAGE + '\n');
+  preflight.assertApprovedRuntime.mockResolvedValue({ identity });
+  preflight.assertApprovedArchivePath.mockResolvedValue(undefined);
+  preflight.assertRuntimeContainer.mockResolvedValue(undefined);
+  await expect(runActualBackupCommand(root, ['verify', archive])).resolves.toEqual({ kind: 'verify' });
+  preflight.assertApprovedRuntime.mockResolvedValue({ identity: { ...identity, platform: 'linux/arm64' } });
+  await expect(runActualBackupCommand(root, ['verify', archive])).rejects.toThrow(/platform differs/);
+  expect(preflight.runApprovedDocker).not.toHaveBeenCalled();
+  expect(await readFile(join(target, 'app-preferences.json'), 'utf8')).toBe(preference('light'));
+  expect(await readFile(join(config.dataDirectory, 'untouched'), 'utf8')).toBe('synthetic ledger sentinel');
 });
 
 describe.skipIf(process.platform === 'win32')('offline selected app-state recovery', () => {
