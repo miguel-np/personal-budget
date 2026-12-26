@@ -291,3 +291,30 @@ it('does not mark a level verified when the synthetic response reports a differe
     .rejects.toBeInstanceOf(AiProviderUnavailableError);
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
+
+it('reports per-model versioned evidence from accepted text without a status probe or activity detail', async () => {
+  const unknownAdvanced = { streaming: 'unknown', structuredOutput: 'unknown', toolCalling: 'unknown' };
+  const fetcher = vi.fn<typeof fetch>().mockImplementationOnce(async () => modelResponse())
+    .mockResolvedValueOnce(Response.json({ status: 'incomplete', output: [] }));
+  const provider = new OpenAiResponsesProvider({ ...config, models: [publicRequest.model, 'another-model'] }, fetcher);
+  await provider.status();
+  expect(fetcher).not.toHaveBeenCalled();
+  await provider.generateText(publicRequest);
+  const observed = await provider.status();
+  expect(observed.models).toMatchObject([
+    { id: publicRequest.model, status: 'available', evidence: { schemaVersion: 1,
+      observation: 'accepted-text-response', advanced: unknownAdvanced } },
+    { id: 'another-model', status: 'configured', evidence: { schemaVersion: 1,
+      observation: 'none', advanced: unknownAdvanced } },
+  ]);
+  const evidence = (observed.models[0] as unknown as { evidence?: unknown }).evidence;
+  expect(evidence).toEqual({ schemaVersion: 1, observation: 'accepted-text-response', advanced: unknownAdvanced });
+  expect(JSON.stringify(observed)).not.toContain(config.apiKey);
+  expect(JSON.stringify(observed)).not.toContain(publicRequest.segments[0]!.content);
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  await expect(provider.generateText(publicRequest)).rejects.toBeInstanceOf(AiProviderUnavailableError);
+  expect((await provider.status()).models[0]).toMatchObject({
+    status: 'configured', evidence: { schemaVersion: 1, observation: 'none', advanced: unknownAdvanced },
+  });
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});

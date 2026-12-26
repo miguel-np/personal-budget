@@ -219,3 +219,45 @@ describe('configured Chat Completions providers', () => {
     expect(fetcher.mock.calls[0]![1]?.redirect).toBe('error');
   });
 });
+
+it('keeps declared capabilities separate from an accepted tool-only response and from another connection', async () => {
+  const proposal = response('', [{ id: '1', type: 'function', function: { name: 'lookup', arguments: '{"topic":"public"}' } }]);
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(proposal).mockResolvedValueOnce(response('', [
+    { id: '2', type: 'function', function: { name: 'unknown', arguments: '{}' } },
+  ]));
+  const adapter = provider(fetcher);
+  const otherFetcher = vi.fn<typeof fetch>();
+  const other = new CompatibleProvider(settings[1]!, 4000, 1000, otherFetcher);
+  const unknownAdvanced = { streaming: 'unknown', structuredOutput: 'unknown', toolCalling: 'unknown' };
+  const declaredAdvanced = { streaming: 'operator-declared', structuredOutput: 'operator-declared', toolCalling: 'operator-declared' };
+  const before = await adapter.status();
+  expect(before.models[0]?.capabilitySupport.toolCalling).toBe('supported');
+  expect(fetcher).not.toHaveBeenCalled();
+  const input = {
+    ...request, tools: [{ name: 'lookup', description: 'Example',
+      parameters: { type: 'object', properties: { topic: { type: 'string' } }, required: ['topic'], additionalProperties: false } }],
+    toolChoice: 'required' as const,
+  };
+  await expect(adapter.requestToolCalls(input)).resolves.toMatchObject({ calls: [{ name: 'lookup', arguments: { topic: 'public' } }] });
+  const observed = await adapter.status();
+  expect(observed.models).toMatchObject([
+    { id: request.model, status: 'available', evidence: { schemaVersion: 1, observation: 'accepted-provider-response', advanced: declaredAdvanced } },
+    { id: 'basic', status: 'configured', evidence: { schemaVersion: 1, observation: 'none', advanced: unknownAdvanced } },
+  ]);
+  expect((observed.models[0] as unknown as { evidence?: unknown }).evidence).toEqual({
+    schemaVersion: 1, observation: 'accepted-provider-response', advanced: declaredAdvanced,
+  });
+  expect((await other.status()).models[0]).toMatchObject({
+    id: request.model, status: 'configured', evidence: { schemaVersion: 1, observation: 'none', advanced: declaredAdvanced },
+  });
+  expect(JSON.stringify(observed)).not.toContain(request.segments[0]!.content);
+  expect(JSON.stringify(observed)).not.toContain('synthetic-key-one');
+  expect(fetcher).toHaveBeenCalledTimes(1);
+  expect(otherFetcher).not.toHaveBeenCalled();
+  await expect(adapter.requestToolCalls(input)).rejects.toBeInstanceOf(AiProviderUnavailableError);
+  expect((await adapter.status()).models[0]).toMatchObject({ status: 'configured',
+    evidence: { schemaVersion: 1, observation: 'none', advanced: declaredAdvanced },
+    capabilitySupport: { streaming: 'supported', structuredOutput: 'supported', toolCalling: 'supported' },
+  });
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});

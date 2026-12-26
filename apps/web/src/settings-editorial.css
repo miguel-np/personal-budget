@@ -136,6 +136,7 @@
 }
 .settings-model-evidence dt, .settings-model-evidence dd { margin: 0; overflow-wrap: anywhere; font-size: .875rem; }
 .settings-model-evidence dd { color: var(--settings-muted); }
+.settings-model-evidence dd + dd { grid-column: 1 / -1; }
 @media (max-width: 560px) {
   .settings-model-evidence dl > div { grid-template-columns: minmax(0, 1fr); }
 }

@@ -5,12 +5,13 @@ export function providerSetupMissing(providers: readonly ProviderStatus[] | unde
     (provider.status === 'disabled' || provider.status === 'not_configured')) ?? false;
 }
 
-export function ProviderAvailability({ checked, setupMissing, localOnly, error, localSelected, ready, busy, onRetry }: {
+export function ProviderAvailability({ checked, setupMissing, localOnly, error, localSelected, localDetected, ready, busy, onRetry }: {
   checked: boolean;
   setupMissing: boolean;
   localOnly: boolean;
   error: string;
   localSelected: boolean;
+  localDetected: boolean;
   ready: boolean;
   busy: boolean;
   onRetry: () => void;
@@ -22,7 +23,7 @@ export function ProviderAvailability({ checked, setupMissing, localOnly, error, 
         <div><strong>No se pudo consultar la disponibilidad de los proveedores</strong><p>{error}</p></div>
       </div> : null}
       <button className="button secondary" type="button" aria-disabled={loading || busy} onClick={onRetry}>Volver a comprobar Ollama</button>
-      {loading || ready ? <p className="muted-copy" role="status">{loading ? 'Comprobando Ollama…' : 'Ollama detecta el modelo seleccionado.'}</p> : null}
+      {loading || ready ? <p className="muted-copy" role="status">{loading ? 'Comprobando Ollama…' : localDetected ? 'Ollama detecta el modelo seleccionado.' : 'Ollama indica disponibilidad; no hay evidencia de detección comprobable.'}</p> : null}
     </div>;
   }
   if (error) return <div className="notice notice-error" role="alert">
