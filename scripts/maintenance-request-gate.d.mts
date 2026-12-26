@@ -19,3 +19,5 @@ export type MaintenanceRequestDecision =
 export function createMaintenanceRequestGate(options: MaintenanceRequestGateOptions): {
   inspect(request: IncomingMessage): MaintenanceRequestDecision;
 };
+
+export function isMaintenanceStatus(value: unknown): boolean;

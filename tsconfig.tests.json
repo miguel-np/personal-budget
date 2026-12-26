@@ -16,6 +16,7 @@
     "apps/**/*.test.ts",
     "tests/**/*.ts",
     "scripts/actual-import-acceptance.ts",
+    "scripts/actual-owned-runtime-acceptance.ts",
     "vitest.config.ts",
     "vitest.web.config.ts",
     "scripts/**/*.test.ts"

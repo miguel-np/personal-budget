@@ -16,5 +16,5 @@ export interface OwnerTransportCapability {
 
 export function ownerServerTlsOptions(key: Buffer): TlsOptions;
 export function acceptOwnedSocket(server: TlsServer, message: unknown, socket: unknown): boolean;
-export function bindOwnedTransport(owner: ChildProcess): Promise<OwnedTransport>;
+export function bindOwnedTransport(owner: ChildProcess, requestedPort?: number): Promise<OwnedTransport>;
 export function connectVerifiedOwner(capability: OwnerTransportCapability, mayForward: () => boolean): Promise<TLSSocket>;

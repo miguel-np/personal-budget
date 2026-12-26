@@ -49,10 +49,12 @@ function validStatus(value) {
   return ['restarting', 'resuming'].includes(value.phase) && value.archive === 'verified';
 }
 
+export function isMaintenanceStatus(value) { return value === null || validStatus(value); }
+
 function statusResponse(readStatus) {
   const value = readStatus();
   if (value === null) return response(200, { data: null });
-  if (!validStatus(value)) return unavailable();
+  if (!isMaintenanceStatus(value)) return unavailable();
   return response(200, { data: {
     operationId: value.operationId, phase: value.phase, archive: value.archive, runtime: value.runtime,
   } });

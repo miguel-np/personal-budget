@@ -17,7 +17,7 @@ El archivo cifrado contiene esta estructura lógica:
 - actual-server-data/: volumen persistente completo del servidor Actual Budget (ACTUAL_SERVER_DATA_DIR).
 - personal-budget-state/legacy/: almacenes globales anteriores a la migración.
 - personal-budget-state/budgets/<clave-opaca>/: cada presupuesto local tiene sus almacenes JSON, documentos y marcador de identidad.
-- backup-manifest.json: formato v4, fecha, identidad de imagen endurecida y plataforma, propietario del estado global, inventario por presupuesto, tamaños y SHA-256 por fichero.
+- backup-manifest.json: formato v4, fecha, identidad de imagen endurecida y plataforma, propietario del estado global, inventario por presupuesto, tamaños y SHA-256 de los ficheros inventariados de Personal Budget.
 
 La whitelist de estado de Personal Budget es:
 
@@ -42,12 +42,14 @@ El contrato de la bandeja usa la raíz estricta `{version: 1, salt, entries}`. `
 
 ## Qué se excluye deliberadamente
 
-- .env, contraseñas, tokens, claves de cifrado y otros secretos.
+- El archivo privado `.env` y la configuración secreta externa al volumen de Actual.
 - La clave de backup, que se guarda separada del archivo cifrado.
 - El contenido no inventariado de ACTUAL_DATA_DIR que pertenece al espacio de trabajo/caché de @actual-app/api; no se copia indiscriminadamente ese directorio.
 - Importaciones temporales, extractos intermedios, logs, node_modules, cachés, imágenes Docker y modelos locales de Ollama.
 - Rutas de carpetas autorizadas y extractos originales de la bandeja: las autorizaciones y la vigilancia solo viven en memoria de la API. No guardar esos datos en el volumen completo de Actual ni en otros almacenes inventariados, que se respaldan por separado.
 - Datos externos a este checkout que no estén en el volumen persistente del servidor Actual.
+
+El volumen de Actual se incluye completo y puede contener sus datos internos de autenticación. La copia cifrada es información sensible: no la compartas ni la subas a servicios externos.
 
 La exclusión de los ficheros no inventariados evita incorporar accidentalmente credenciales, cachés o datos internos del cliente Actual. Si una nueva funcionalidad añade un almacén persistente de Personal Budget, debe añadirse a APP_STATE_FILE_NAMES, al validador del backup y a este inventario antes de considerarla recuperable.
 
@@ -74,7 +76,7 @@ La clave aleatoria de 32 bytes se crea en la primera copia y se guarda separada 
 
 Perder la clave impide descifrar todas las copias creadas con ella. No la reemplaces por una nueva esperando recuperar archivos antiguos. La rotación requiere conservar la clave antigua hasta que sus backups hayan caducado o se hayan migrado y verificado con la nueva clave.
 
-Los permisos locales restringen el acceso a la clave, al paquete y a los archivos temporales. SHA-256 detecta corrupción del archivo cifrado; AES-256-GCM autentica el contenido y detecta una clave incorrecta o manipulación.
+Los permisos locales restringen el acceso a la clave, al paquete y a los archivos temporales. SHA-256 detecta corrupción del archivo cifrado; AES-256-GCM autentica el contenido completo del paquete, incluido el volumen de Actual, y detecta una clave incorrecta o manipulación. El manifiesto registra hashes individuales de los ficheros de estado y documentos inventariados de Personal Budget, no de cada fichero ni movimiento de Actual.
 
 ## Restaurar
 
@@ -90,7 +92,7 @@ Antes de parar Actual o sustituir cualquier fichero, el script:
 2. Descifra en un directorio temporal privado.
 3. Rechaza miembros con rutas inseguras, enlaces o tipos especiales.
 4. Rechaza manifiestos ausentes, malformados, sin procedencia endurecida o cuya imagen y plataforma no coinciden.
-5. Comprueba que los archivos restaurables coinciden exactamente con el manifiesto (nombre, tamaño y SHA-256) y que contienen JSON válido.
+5. Comprueba que los ficheros y documentos inventariados de Personal Budget coinciden exactamente con el manifiesto (nombre, tamaño y SHA-256) y que los almacenes JSON correspondientes son válidos.
 
 Después detiene Actual, conserva el directorio de datos anterior y una copia separada de los almacenes JSON y la carpeta documental existentes, instala el volumen, los almacenes y los binarios documentales del backup y vuelve a iniciar Actual. Si el servicio no arranca, el procedimiento conserva la copia fallida, intenta recuperar el volumen y los almacenes anteriores en disco y deja Actual detenido. No inicia una imagen anterior ni intenta una recuperación automática en otro runtime. Las copias *.pre-restore-* se conservan para inspección; no las borres hasta comprobar la restauración.
 

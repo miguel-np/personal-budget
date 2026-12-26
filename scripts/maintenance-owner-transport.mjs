@@ -53,8 +53,8 @@ export function acceptOwnedSocket(server, message, socket) {
  * to its exact owned child. There is no plaintext HTTP proxy and no browser
  * input to this capability. One listener is retired with its owner.
  */
-export async function bindOwnedTransport(owner) {
-  if (!supported() || !validOwner(owner)) throw unavailable();
+export async function bindOwnedTransport(owner, requestedPort = 0) {
+  if (!supported() || !validOwner(owner) || !Number.isSafeInteger(requestedPort) || requestedPort < 0 || requestedPort > 65535) throw unavailable();
   let state = 'new';
   let closing = null;
   const pending = new Set();
@@ -83,7 +83,7 @@ export async function bindOwnedTransport(owner) {
   owner.once('disconnect', retire);
   owner.once('error', retire);
   try {
-    server.listen({ host: '127.0.0.1', port: 0, exclusive: true });
+    server.listen({ host: '127.0.0.1', port: requestedPort, exclusive: true });
     await once(server, 'listening');
   } catch {
     owner.off('exit', retire);
