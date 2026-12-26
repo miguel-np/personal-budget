@@ -3,6 +3,12 @@
 set -e
 fail() { printf '\nNo se pudo continuar: %s\n' "$1" >&2; exit 1; }
 step() { printf '\n%s\n' "$1"; }
+prepare_args=()
+if [[ "$#" == 1 && "$1" == --new-first-install ]]; then
+  prepare_args=(--prepare-fresh-initialization)
+elif [[ "$#" != 0 ]]; then
+  fail 'Opción no válida. Usa --new-first-install solo para una instalación completamente nueva.'
+fi
 
 cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 case "$PWD" in
@@ -17,6 +23,9 @@ node_target=$(<.nvmrc)
   fail 'Conserva .env: no es un archivo normal.'
 [[ ! -L .local && ( ! -e .local || -d .local ) ]] ||
   fail 'Conserva .local: no es una carpeta normal.'
+if [[ "${#prepare_args[@]}" != 0 && ( -e .env || -v ACTUAL_SERVER_PASSWORD ) ]]; then
+  fail 'La primera instalación requiere una configuración nueva sin contraseña exportada. Conserva .env y .local.'
+fi
 if [[ -f .env && ! -f .local/hardened/.prepared-runtime.json ]]; then
   fail 'Se ha encontrado una instalación anterior. Conserva .env, .local y tus copias; no se realizará una migración automática.'
 fi
@@ -71,7 +80,11 @@ npm ci || fail 'No se completó npm ci. Revisa el error anterior y repite el com
 printf 'Dependencias instaladas.\n'
 
 step '[4/4] Preparar Actual Budget endurecido'
-node --import tsx scripts/setup-hardened-actual.ts ||
+node --import tsx scripts/setup-hardened-actual.ts "${prepare_args[@]}" ||
   fail 'No se ha podido verificar y preparar Actual Budget. Conserva .env, .local y tus copias.'
 printf '\nPreparación completada. No se han iniciado servicios ni cambiado presupuestos.\n'
-printf 'Si usas nvm, ejecuta nvm use en tu terminal. Sigue con «Conectar Actual Budget» en docs/installation.md.\n'
+if [[ "${#prepare_args[@]}" != 0 ]]; then
+  printf 'Si usas nvm, ejecuta nvm use. Continúa con npm run actual:start -- --initialize-fresh.\n'
+else
+  printf 'Si usas nvm, ejecuta nvm use en tu terminal. Sigue con «Conectar Actual Budget» en docs/installation.md.\n'
+fi

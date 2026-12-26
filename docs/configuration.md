@@ -10,7 +10,7 @@ La aplicación valida la configuración de runtime mediante Zod. Los valores pri
 | `APP_PORT` | Puerto de la API | `3000` |
 | `APP_ALLOWED_ORIGINS` | Orígenes web autorizados | Origins localhost definidos en la plantilla |
 | `ACTUAL_SERVER_URL` | Dirección del servidor Actual | `http://127.0.0.1:5006` |
-| `ACTUAL_SERVER_PASSWORD` | Contraseña del servidor Actual, si configuraste una | Vacío por defecto |
+| `ACTUAL_SERVER_PASSWORD` | Contraseña privada del servidor local Actual; la primera instalación genera una aleatoria | Generada solo con la preparación nueva; configuración existente intacta |
 | `ACTUAL_BUDGET_ID` | Sync ID inicial opcional; normalmente se elige en Configuración | Vacío |
 | `ACTUAL_SERVER_DATA_DIR` | Volumen persistente de Actual en Compose | `./.local/hardened/actual-server-data` |
 | `ACTUAL_DATA_DIR` | Caché y directorio de trabajo del SDK oficial de Actual | `./.local/hardened/actual-api` |
@@ -18,7 +18,7 @@ La aplicación valida la configuración de runtime mediante Zod. Los valores pri
 | `STATEMENT_INBOX_FOLDERS` | Lista JSON de hasta diez rutas absolutas autorizadas para la bandeja Linux; exige activación en la interfaz | `[]` |
 | `BUDGET_CURRENCY` | Divisa base de configuración | `EUR` |
 
-No confundas `ACTUAL_SERVER_PASSWORD` con una contraseña bancaria. Personal Budget no necesita ni solicita tus credenciales bancarias.
+La primera instalación genera esta contraseña solo en un archivo `.env` nuevo y privado. Conserva el valor: no se muestra en el navegador, no se reescribe al actualizar y un resultado incierto de inicialización no autoriza cambiarlo. No confundas `ACTUAL_SERVER_PASSWORD` con una contraseña bancaria. Personal Budget no necesita ni solicita tus credenciales bancarias.
 
 ## Runtime y diagnóstico
 

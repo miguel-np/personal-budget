@@ -26,13 +26,13 @@ assert_fixture_root() {
 approved_container() {
   node --import tsx --input-type=module -e '
     import { assertPublishedAcceptanceRoot } from "./scripts/hardened-candidate-fixture.ts";
-    import { assertApprovedRuntime, assertRuntimeContainer, readApprovedLocalConfig, runApprovedDocker } from "./scripts/actual-runtime-preflight.ts";
+    import { assertApprovedRuntime, assertRuntimeContainer, inspectApprovedContainer, readApprovedLocalConfig, runApprovedDocker } from "./scripts/actual-runtime-preflight.ts";
     await assertPublishedAcceptanceRoot(process.cwd());
     const config = await readApprovedLocalConfig(process.cwd());
     const runtime = await assertApprovedRuntime(process.cwd(), config.dataDirectory);
     if (process.argv[1] === "stop") {
-      await assertRuntimeContainer(process.cwd(), runtime, config.dataDirectory, "optional");
-      await runApprovedDocker(process.cwd(), ["compose", "stop", "actual"]);
+      const status = await inspectApprovedContainer(process.cwd(), runtime, config.dataDirectory);
+      if (status === "running") await runApprovedDocker(process.cwd(), ["compose", "stop", "actual"]);
       await assertRuntimeContainer(process.cwd(), runtime, config.dataDirectory, "stopped-or-absent");
     } else if (process.argv[1] === "down") {
       await assertRuntimeContainer(process.cwd(), runtime, config.dataDirectory, "stopped-or-absent");
@@ -191,4 +191,8 @@ node --import tsx scripts/actual-update-acceptance.ts migration-verify-links
 node --import tsx scripts/backup-restore-acceptance.ts verify-restored
 node --import tsx scripts/category-batch-acceptance.ts
 PERSONAL_BUDGET_RUN_SYNTHETIC_ACTUAL_IMPORT_ACCEPTANCE=1 node --import tsx scripts/actual-import-acceptance.ts
+# Keep the original synthetic fixture intact. No overlapping container or ports.
+approved_container stop
+approved_container down
+bash scripts/run-approved-fresh-launcher-ci.sh
 printf 'PUBLISHED_HARDENED_ACCEPTANCE_OK\n'

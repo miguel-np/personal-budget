@@ -1,6 +1,8 @@
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { parseEnv } from 'node:util';
+import { assertFreshInitializationState, readPrivateFreshFile } from './fresh-initialization-state.js';
 
 async function approvedEnvironment(env: NodeJS.ProcessEnv, repositoryRoot: string): Promise<NodeJS.ProcessEnv> {
   const expected = {
@@ -17,7 +19,12 @@ async function approvedEnvironment(env: NodeJS.ProcessEnv, repositoryRoot: strin
       Object.keys(env).some((name) => env[name] !== undefined && /^(ACTUAL_IMAGE$|DOCKER_|COMPOSE_|ACTUAL_CANDIDATE_)/u.test(name))) {
     throw new Error('Use the approved local launcher and preserve existing configuration and data.');
   }
-  await assertApprovedEnrollment(repositoryRoot, env);
+  const enrolled = await assertApprovedEnrollment(repositoryRoot, env);
+  await assertFreshInitializationState(repositoryRoot, () => enrolled, async () => {
+    if (env.ACTUAL_SERVER_PASSWORD === undefined) return undefined;
+    const source = await readPrivateFreshFile(join(repositoryRoot, '.env'));
+    return source === null ? undefined : parseEnv(source).ACTUAL_SERVER_PASSWORD;
+  }, env.ACTUAL_SERVER_PASSWORD);
   return env;
 }
 
@@ -36,7 +43,7 @@ async function regularFile(path: string, privateFile: boolean): Promise<string> 
   return readFile(path, 'utf8');
 }
 
-async function assertApprovedEnrollment(root: string, env: NodeJS.ProcessEnv): Promise<void> {
+async function assertApprovedEnrollment(root: string, env: NodeJS.ProcessEnv): Promise<Record<string, unknown>> {
   const local = join(root, '.local');
   const hardened = join(local, 'hardened');
   const data = join(hardened, 'actual-server-data');
@@ -57,6 +64,7 @@ async function assertApprovedEnrollment(root: string, env: NodeJS.ProcessEnv): P
         await regularFile(join(data, '.personal-budget-hardened-runtime'), false) !== 'personal-budget-actual:26.12.0-hardened\n') {
       throw new Error('Runtime identity differs.');
     }
+    return enrolled;
   } catch {
     throw new Error('No matching approved hardened runtime enrollment was verified. Preserve existing configuration and data.');
   }

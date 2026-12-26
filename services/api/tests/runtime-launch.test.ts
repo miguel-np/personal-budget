@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -37,6 +37,30 @@ describe('API launcher admission', () => {
       const marker = join(data, '.personal-budget-hardened-runtime');
       await writeFile(marker, 'personal-budget-actual:26.12.0-hardened\n', { mode: 0o600 });
       await expect(resolveRuntimeLaunchEnvironment(approved, root)).resolves.toEqual(approved);
+      if (process.platform === 'linux') {
+        const id = '00000000-0000-4000-8000-000000000001';
+        const preparedPath = join(hardened, '.fresh-actual-prepared.json');
+        await writeFile(preparedPath, JSON.stringify({
+          version: 1, id, passwordHash: 'd'.repeat(64),
+          runtime: { schemaVersion: 1, reference, sourceCommit, imageId, platform: 'linux/amd64', user: '1000:1000' },
+        }), { mode: 0o600 });
+        await expect(resolveRuntimeLaunchEnvironment(approved, root)).rejects.toThrow(/primera instalación/);
+        await writeFile(join(hardened, '.fresh-actual-attempted.json'), JSON.stringify({ version: 1, id }), { mode: 0o600 });
+        await expect(resolveRuntimeLaunchEnvironment(approved, root)).rejects.toThrow(/primera instalación/);
+        await writeFile(join(hardened, '.fresh-actual-completed.json'), JSON.stringify({ version: 1, id }), { mode: 0o600 });
+        await writeFile(join(root, '.env'), 'ACTUAL_SERVER_PASSWORD=restored-synthetic\n', { mode: 0o600 });
+        await expect(resolveRuntimeLaunchEnvironment(approved, root)).rejects.toThrow(/credencial/);
+        await expect(resolveRuntimeLaunchEnvironment({ ...approved, ACTUAL_SERVER_PASSWORD: 'wrong-synthetic' }, root)).rejects.toThrow(/credencial/);
+        const restored = { ...approved, ACTUAL_SERVER_PASSWORD: 'restored-synthetic' };
+        await expect(resolveRuntimeLaunchEnvironment(restored, root)).resolves.toEqual(restored);
+        await chmod(join(root, '.env'), 0o644);
+        await expect(resolveRuntimeLaunchEnvironment(restored, root)).rejects.toThrow(/privado/);
+        await rm(join(root, '.env'));
+        await expect(resolveRuntimeLaunchEnvironment(restored, root)).rejects.toThrow(/credencial/);
+        await writeFile(join(root, '.env'), 'ACTUAL_SERVER_PASSWORD=restored-synthetic\n', { mode: 0o600 });
+        await writeFile(preparedPath, 'corrupt', { mode: 0o600 });
+        await expect(resolveRuntimeLaunchEnvironment(restored, root)).rejects.toThrow(/primera instalación/);
+      }
       await writeFile(marker, 'unknown-fixture\n');
       await expect(resolveRuntimeLaunchEnvironment(approved, root)).rejects.toThrow(/enrollment/);
     } finally { await rm(root, { force: true, recursive: true }); }

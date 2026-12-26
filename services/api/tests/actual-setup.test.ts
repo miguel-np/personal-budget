@@ -118,3 +118,39 @@ describe.skipIf(process.platform !== 'linux')('approved setup on a disposable di
     expect(deps.pull).not.toHaveBeenCalled();
   });
 });
+
+describe.skipIf(process.platform !== 'linux')('explicit preparation for first initialization', () => {
+  it('creates new unique private credentials and never re-enrolls existing .env', async () => {
+    vi.stubEnv('ACTUAL_SERVER_PASSWORD', undefined);
+    try {
+      const first = await fixture();
+      const second = await fixture();
+      await prepareHardenedSetup(first.root, first.deps, true);
+      await prepareHardenedSetup(second.root, second.deps, true);
+      const firstEnv = await readFile(join(first.root, '.env'), 'utf8');
+      const secondEnv = await readFile(join(second.root, '.env'), 'utf8');
+      const secret = /^ACTUAL_SERVER_PASSWORD=([a-f0-9]{64})$/mu.exec(firstEnv)?.[1];
+      expect(secret).toBeDefined();
+      expect(secondEnv).not.toContain(secret);
+      expect((await stat(join(first.root, '.env'))).mode & 0o777).toBe(0o600);
+      const marker = await readFile(join(first.paths.hardenedRoot, '.fresh-actual-prepared.json'), 'utf8');
+      expect(marker).not.toContain(secret);
+      await expect(prepareHardenedSetup(first.root, first.deps, true)).rejects.toThrow(/Ya existe/);
+      expect(await readFile(join(first.root, '.env'), 'utf8')).toBe(firstEnv);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it('rejects exported credentials, old prepared layout and malformed template without changing files', async () => {
+    const f = await fixture();
+    vi.stubEnv('ACTUAL_SERVER_PASSWORD', 'exported-synthetic');
+    try {
+      await expect(prepareHardenedSetup(f.root, f.deps, true)).rejects.toThrow(/contraseña exportada/);
+      expect(await readdir(f.root)).toEqual(['.env.example']);
+    } finally { vi.unstubAllEnvs(); }
+    const original = template.replace('ACTUAL_SERVER_PASSWORD=', 'ACTUAL_SERVER_PASSWORD=existing');
+    expect(() => renderHardenedEnvironment(original, f.root, runtime, 'a'.repeat(64))).toThrow(/password template/);
+    await prepareHardenedSetup(f.root, f.deps);
+    await rm(join(f.root, '.env'));
+    await expect(prepareHardenedSetup(f.root, f.deps, true)).rejects.toThrow(/instalación nueva/);
+  });
+});
