@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { AiProviderRegistry } from '../src/ai-provider-registry.js';
 import type { AiProviderAdapter } from '../src/ai-provider.js';
-import { cleanupTestApps, config, createRepository, createTestApp } from './app-test-fixtures.js';
+import { accounts, cleanupTestApps, config, createRepository, createTestApp } from './app-test-fixtures.js';
 import { identifyAnalysisEvidence, validatedAnalysisAnswer } from '../src/analysis-answer.js';
 import { parsePlan } from '../src/analysis-runtime.js';
 
@@ -55,6 +55,36 @@ it('plans locally, reads scoped summaries and explains only validated evidence',
   expect(a.answerEvidenceIds[0]).not.toBe(b.answerEvidenceIds[0]);
   expect(generateText).toHaveBeenCalledTimes(4);
   expect(generateText.mock.calls[1]?.[0].segments[1]?.classification).toBe('financial');
+});
+
+it('reports the effective scope of the calculation separately from the global preference', async () => {
+  const generateText = vi.fn<AiProviderAdapter['generateText']>(async request => ({ provider: 'ollama', model: request.model,
+    text: request.segments[1] ? '{"abstain":true}' : '{"operations":["spending"]}' }));
+  const provider: AiProviderAdapter = {
+    id: 'ollama', label: 'Ollama',
+    capabilities: { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false },
+    status: async () => ({ id: 'ollama', label: 'Ollama', status: 'available', model: 'demo', configured: true, models: [], capabilities: provider.capabilities }),
+    generateText,
+  };
+  const repository = createRepository({ listAccounts: async () => [...accounts, { ...accounts[0]!, id: 'account-2', name: 'Otra cuenta' }],
+    listTransactions: async () => [] });
+  const app = await createTestApp(repository, { ...config, aiEnabled: true }, undefined, new AiProviderRegistry([provider]));
+  const consult = (accountId?: string) => app.inject({ method: 'POST', url: '/api/v1/assistant/chat', payload: {
+    provider: 'ollama', model: 'demo', analysis: true, question: 'Gastos', startDate: '2026-10-01', endDate: '2026-10-31',
+    ...(accountId ? { accountId } : {}),
+  } });
+  const all = await consult();
+  const filtered = await consult('account-1');
+  expect(all.statusCode).toBe(200);
+  expect(filtered.statusCode).toBe(200);
+  expect(all.json().data.accountScope).toMatchObject({ mode: 'all', effectiveMode: 'all', accountIds: ['account-1', 'account-2'] });
+  expect(filtered.json().data.accountScope).toMatchObject({ mode: 'all', effectiveMode: 'selected', accountIds: ['account-1'] });
+  const choice = await app.inject({ method: 'PUT', url: '/api/v1/preferences/accounts', payload: { mode: 'selected', accountIds: ['account-2'] } });
+  expect(choice.statusCode).toBe(200);
+  const selected = await consult();
+  expect(selected.statusCode).toBe(200);
+  expect(selected.json().data.accountScope).toMatchObject({ mode: 'selected', effectiveMode: 'selected', accountIds: ['account-2'] });
+  expect(generateText.mock.calls.flatMap(([request]) => request.segments.map(segment => segment.content)).join(' ')).not.toContain('account-2');
 });
 
 it('rejects malformed or oversized plans without reflecting provider content', () => {

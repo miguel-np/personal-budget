@@ -128,6 +128,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- El CSV y la impresión de cifras citadas por el Asistente conservan el ámbito general de cuentas del cálculo, sin nombres ni identificadores de cuentas.
 - El chat local del Asistente identifica las entradas sin categoría y las conversiones pendientes como datos parciales; no muestra tasas de ahorro ni compara periodos incompletos.
 - Al cancelar un análisis financiero del Asistente, se descarta la operación sin iniciar nuevas lecturas cuando termine la que estaba en curso.
 - Los diálogos de confirmación mantienen la identidad común y distinguen las acciones destructivas con texto legible en ambos temas.

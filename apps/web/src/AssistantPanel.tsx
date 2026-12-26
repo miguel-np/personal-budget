@@ -50,7 +50,7 @@ interface AssistantResponse {
     answerEvidenceIds?: readonly string[];
     comparison?: Comparison;
     comparisonUnavailable?: ComparisonUnavailable;
-    accountScope?: { label: string };
+    accountScope?: { label: string; effectiveMode?: unknown };
     usage?: { inputTokens: number; outputTokens: number };
     context?: 'public-only';
   };
@@ -373,7 +373,7 @@ function AssistantAnswer({ answer, headingRef }: { answer: NonNullable<Assistant
       {answer.evidence && <>
         <AnswerEvidenceLinks evidence={answer.evidence} ids={answer.answerEvidenceIds} />
         <AnalysisEvidence evidence={answer.evidence} scope={answer.accountScope?.label} />
-        {answer.provider === 'ollama' && <AnalysisEvidenceDownload key={answer.answerEvidenceIds?.[0]} evidence={answer.evidence} ids={answer.answerEvidenceIds} />}
+        {answer.provider === 'ollama' && <AnalysisEvidenceDownload key={answer.answerEvidenceIds?.[0]} evidence={answer.evidence} ids={answer.answerEvidenceIds} effectiveMode={answer.accountScope?.effectiveMode} />}
       </>}
       {answer.summary ? <p className="assistant-result-link"><a href="#assistant-financial-heading"
         onClick={() => document.getElementById('assistant-financial-heading')?.focus()}>Ver importes calculados</a></p> : null}

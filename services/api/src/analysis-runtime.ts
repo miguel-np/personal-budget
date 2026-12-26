@@ -117,7 +117,7 @@ export async function runAnalysis(
     await refresh();
     const browserResult = () => ({
       evidence: { ...projectBrowserAnalysisEvidence(evidence, summary, source.categories, previous?.summary), calculatedAt },
-      accountScope: scope.metadata,
+      accountScope: { ...scope.metadata, effectiveMode: query.accountId === undefined ? scope.metadata.mode : 'selected' as const },
     });
     if (!provider) return { data: browserResult() };
     const proposedAnswer = await run.turn(provider, query.question, answerInstructions, JSON.stringify(evidence));

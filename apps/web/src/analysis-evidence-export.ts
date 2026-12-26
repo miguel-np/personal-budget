@@ -95,26 +95,33 @@ function buildEvidenceReport(evidence: Evidence, ids?: readonly string[]) {
 }
 
 type LocalScopeLabel = 'Cuentas seleccionadas' | 'Todas las cuentas abiertas';
+type CitedScopeLabel = LocalScopeLabel | 'Ámbito no indicado';
 
-function buildEvidenceCsv(evidence: Evidence, ids?: readonly string[], scope?: LocalScopeLabel) {
+function scopeLabel(scopeMode: unknown): LocalScopeLabel | null {
+  return scopeMode === 'selected' ? 'Cuentas seleccionadas' : scopeMode === 'all' ? 'Todas las cuentas abiertas' : null;
+}
+
+function buildEvidenceCsv(evidence: Evidence, ids: readonly string[] | undefined, scope: CitedScopeLabel) {
   const report = buildEvidenceReport(evidence, ids);
   if (!report) return null;
   const { current, rows } = report;
   const calculated = analysisCalculationTime(evidence.calculatedAt);
-  const csv = serializeCsv(scope ? [...headers, 'ámbito de cuentas'] : headers, rows.map(row => [
+  const csv = serializeCsv([...headers, 'ámbito de cuentas'], rows.map(row => [
     row.evidenceId, row.operation, row.label, row.category ?? '', row.value, row.unit, row.kind,
     ...current, ...(row.previous ?? noComparison), 'Sin verificar', row.note ?? '', calculated?.iso ?? '',
-    ...(scope ? [scope] : []),
+    scope,
   ]), [3]);
   return { filename: 'personal-budget-evidencia-' + current[0] + '_a_' + current[1] + '.csv', rowCount: rows.length, csv };
 }
 
-export function buildCitedEvidenceCsv(evidence: Evidence, ids?: readonly string[]) {
-  return buildEvidenceCsv(evidence, ids);
+export function buildCitedEvidenceCsv(evidence: Evidence, ids?: readonly string[], effectiveMode?: unknown) {
+  const scope = scopeLabel(effectiveMode) ?? 'Ámbito no indicado';
+  const report = buildEvidenceCsv(evidence, ids, scope);
+  return report ? { ...report, scope } : null;
 }
 
 export function buildLocalAnalysisCsv(evidence: Evidence, scopeMode: unknown) {
-  const scope = scopeMode === 'selected' ? 'Cuentas seleccionadas' : scopeMode === 'all' ? 'Todas las cuentas abiertas' : null;
+  const scope = scopeLabel(scopeMode);
   if (!scope) return null;
   const hasObservations = (coverage: EvidenceCoverage | undefined) =>
     coverage && count(coverage.nonTransferCount) && coverage.nonTransferCount > 0 && coverage.unconvertedCount === 0;
@@ -142,20 +149,21 @@ function printMeasure(row: EvidenceReportRow): string {
     '</td><td class="numeric">' + escapeHtml(row.value) + ' ' + escapeHtml(row.unit) + '</td></tr>';
 }
 
-export function buildCitedEvidencePrint(evidence: Evidence, ids?: readonly string[]) {
+export function buildCitedEvidencePrint(evidence: Evidence, ids?: readonly string[], effectiveMode?: unknown) {
   const report = buildEvidenceReport(evidence, ids);
   if (!report) return null;
   const title = 'Cifras citadas por el Asistente';
+  const scope = scopeLabel(effectiveMode) ?? 'Ámbito no indicado';
   const comparison = report.previous ? printPeriod('Periodo anterior', report.previous) : '';
   const calculated = analysisCalculationTime(evidence.calculatedAt);
   const calculation = calculated ? '<p>Cálculo local: <time datetime="' + escapeHtml(calculated.iso) + '">' +
     escapeHtml(calculated.label) + '</time>. ' + escapeHtml(calculationTimeHint) + '</p>' : '';
   const body = '<h1>' + title + '</h1><p class="muted">Personal Budget · Divisa de análisis: ' +
-    escapeHtml(evidence.currency) + '</p><div class="metadata">' + printPeriod('Periodo analizado', report.current) +
+    escapeHtml(evidence.currency) + '</p><p>Ámbito de cuentas: ' + escapeHtml(scope) + '</p><div class="metadata">' + printPeriod('Periodo analizado', report.current) +
     comparison + '</div>' + calculation + '<p class="notice">Cobertura sin verificar. La ausencia de una cifra no significa que sea cero.</p>' +
     '<table><caption>Cálculos citados en la respuesta</caption><thead><tr><th scope="col">Medida</th>' +
     '<th scope="col">Cálculo y referencia</th><th scope="col">Tipo de cifra</th><th scope="col">Valor</th>' +
     '</tr></thead><tbody>' + report.rows.map(printMeasure).join('') + '</tbody></table>' +
-    '<p class="footer">Contiene cifras privadas. No incluye cuentas, movimientos ni el texto de la consulta.</p>';
+    '<p class="footer">Contiene cifras privadas. No incluye nombres ni identificadores de cuentas, movimientos ni el texto de la consulta.</p>';
   return { title, body };
 }
