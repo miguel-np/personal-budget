@@ -7,6 +7,7 @@ on:
       - '.github/workflows/promote-hardened-actual.yml'
       - 'scripts/quality/prepare-hardened-promotion*.py'
       - 'scripts/actual-*-acceptance.ts'
+      - 'scripts/actual-bootstrap-proof.ts'
       - 'scripts/backup-restore-acceptance.ts'
       - 'scripts/category-batch-acceptance.ts'
       - 'scripts/verify-hardened-entrypoint.test.mjs'
@@ -37,6 +38,7 @@ on:
       - '.github/workflows/promote-hardened-actual.yml'
       - 'scripts/quality/prepare-hardened-promotion*.py'
       - 'scripts/actual-*-acceptance.ts'
+      - 'scripts/actual-bootstrap-proof.ts'
       - 'scripts/backup-restore-acceptance.ts'
       - 'scripts/category-batch-acceptance.ts'
       - 'scripts/verify-hardened-entrypoint.test.mjs'
@@ -136,10 +138,7 @@ jobs:
           bash scripts/verify-hardened-actual-runtime.sh fresh
           docker --context default compose up -d --wait --wait-timeout 120 actual
           bash scripts/verify-hardened-actual-runtime.sh running
-          curl --silent --show-error --fail -X POST http://127.0.0.1:5006/account/bootstrap \
-            -H 'content-type: application/json' \
-            --data "$(node -e 'process.stdout.write(JSON.stringify({password:process.env.ACTUAL_SERVER_PASSWORD}))')" \
-            -o /dev/null
+          node --import tsx scripts/actual-bootstrap-acceptance.ts
       - name: Verify isolated candidate runtime settings
         run: bash scripts/verify-hardened-actual-runtime.sh running
       - name: Verify the fixture from a fresh client before backup

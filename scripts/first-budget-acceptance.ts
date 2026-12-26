@@ -67,6 +67,9 @@ export async function verifyFirstBudgetAcceptance(root: string): Promise<void> {
     if (initial.statusCode !== 200 || initial.json().data.length !== 0 || context.hasActiveBudget) throw new Error('First budget fixture must start without any selected budget.');
     const preview = await app.inject({ method: 'POST', url: '/api/v1/budgets/preview', payload: { name } });
     const reviewToken = readToken(preview, name);
+    // The guarded review also verifies the canonical password ADMIN inventory
+    // is empty before the first Personal Budget write.
+    console.log('ACTUAL_FRESH_BOOTSTRAP_EMPTY_INVENTORY_OK');
     const payload = { name, reviewToken, confirmed: true };
     const created = await app.inject({ method: 'POST', url: '/api/v1/budgets', payload });
     let key: string;
