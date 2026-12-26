@@ -527,3 +527,54 @@ test('keeps the approved recipe and local review during a separate public chat',
   await expect(localMonth).toHaveValue('2026-10');
   expect(calls).toEqual({ plans: 2, calculations: 1, chat: 1 });
 });
+
+test('requires a new local review after changing budget without requesting another public plan', async ({ page }) => {
+  const publicCalls: boolean[] = [];
+  const localCalls: Record<string, unknown>[] = [];
+  const plan = { version: 1, operations: ['spending'] };
+  const accountScope = { mode: 'selected', label: 'Una cuenta', accountNames: ['Cuenta sintética'], accountIds: ['a'] };
+  await page.route('**/api/v1/assistant/plan', async route => {
+    const body = route.request().postDataJSON();
+    publicCalls.push(body.confirmed);
+    await route.fulfill({ json: body.confirmed ? { plan } : { preview: { model, input: 'Public example' }, confirmationId } });
+  });
+  await page.route('**/api/v1/assistant/apply-plan', async route => {
+    const body = route.request().postDataJSON();
+    localCalls.push(body);
+    if (!body.confirmed) {
+      await route.fulfill({ json: { localPreview: { accountScope, currency: 'EUR', revision: (localCalls.length === 1 ? 'a' : 'b').repeat(64) } } });
+    } else if (body.revision === 'a'.repeat(64)) {
+      await route.fulfill({ status: 409, json: { error: { code: 'ANALYSIS_SCOPE_CHANGED' } } });
+    } else {
+      await route.fulfill({ json: { data: { accountScope, evidence: {
+        currency: 'EUR', period: { startDate: body.startDate, endDate: body.endDate, temporalStatus: 'ended' },
+        coverage: { nonTransferCount: 1, excludedTransferCount: 0, unconvertedCount: 0 },
+        metrics: [{ operation: 'spending', expenseMinor: 12500 }],
+      } } } });
+    }
+  });
+  await openHybrid(page);
+  await page.getByRole('button', { name: 'Ver contenido antes de enviar' }).press('Enter');
+  await page.getByRole('button', { name: 'Confirmar y enviar a OpenAI' }).press('Enter');
+  const review = page.getByRole('button', { name: 'Revisar cuentas y fechas', exact: true });
+  await review.press('Enter');
+  const confirm = page.getByRole('button', { name: 'Confirmar y calcular en local' });
+  await expect(confirm).toBeFocused();
+  await confirm.press('Enter');
+  await expect(page.getByText('La revisión ya no es válida para el presupuesto actual. Vuelve a revisar las cuentas, las fechas y la divisa antes de calcular.')).toBeVisible();
+  await expect(confirm).toHaveCount(0);
+  await expect(review).toBeFocused();
+  await expect(page.getByRole('region', { name: 'Evidencia financiera' })).toHaveCount(0);
+  expect(localCalls).toHaveLength(2);
+  await review.press('Enter');
+  await expect(confirm).toBeFocused();
+  await expect(page.getByLabel('Alcance del cálculo local')).toContainText('Cuenta sintética');
+  await confirm.press('Enter');
+  await expect(page.getByRole('region', { name: 'Evidencia financiera' })).toContainText(/125,00\s*€/u);
+  expect(localCalls.map(call => ({ confirmed: call.confirmed, revision: call.revision }))).toEqual([
+    { confirmed: false, revision: undefined }, { confirmed: true, revision: 'a'.repeat(64) },
+    { confirmed: false, revision: undefined }, { confirmed: true, revision: 'b'.repeat(64) },
+  ]);
+  expect(publicCalls).toEqual([false, true]);
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});

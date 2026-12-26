@@ -38,7 +38,7 @@ async function currentScope(query: AnalysisQuery, deps: AssistantRoutesDependenc
     budgetKey: deps.config.actualBudgetId ?? 'local-instance',
     currency: preferences.displayCurrency, modelId: query.model,
     accountIds: scope.accounts.map(account => account.id),
-    scopeRevision: createHash('sha256').update(JSON.stringify([preference, preferences, scope.accounts])).digest('hex'),
+    scopeRevision: createHash('sha256').update(JSON.stringify([deps.budgetActivationRevision(), preference, preferences, scope.accounts])).digest('hex'),
   };
   return { scope, preferences, grant };
 }
