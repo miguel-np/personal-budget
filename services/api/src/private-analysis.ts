@@ -19,10 +19,11 @@ const snapshot = (scope: AnalysisScope) => ({
 });
 
 export function privateAnalysis(
-  current: () => AnalysisScope, tools: readonly string[], signal: AbortSignal,
+  current: () => AnalysisScope, tools: readonly string[], signal: AbortSignal, refresh?: () => Promise<void>,
 ) {
   const scope = snapshot(current());
   const grant = issueLocalAnalysisPermission({ scope, tools, lifetimeMs: 60_000, maxReads: 4 });
+  signal.addEventListener('abort', () => grant?.revoke(), { once: true });
   function deny(): never {
     grant?.revoke();
     throw new PrivacyPolicyViolationError(['invalid_context']);
@@ -74,6 +75,11 @@ export function privateAnalysis(
           }],
         }, () => provider.generateText({
           model: scope.modelId, purpose, instructions, segments, maxOutputTokens: 256,
+          beforeLocalSend: async () => {
+            check();
+            await refresh?.();
+            check();
+          },
         }, signal));
         if (result.provider !== 'ollama' || result.model !== scope.modelId) deny();
         return result.text;

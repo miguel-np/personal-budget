@@ -29,16 +29,23 @@ export function parsePlan(text: string) {
 }
 
 async function currentScope(query: AnalysisQuery, deps: AssistantRoutesDependencies) {
+  const { previousStartDate, previousEndDate, startDate, endDate } = query;
+  if (startDate > endDate || (previousStartDate === undefined) !== (previousEndDate === undefined) ||
+      (previousStartDate && previousEndDate && (previousStartDate > previousEndDate || previousEndDate >= startDate))) {
+    throw new AnalysisScopeChangedError();
+  }
+  const activation = deps.budgetActivationRevision();
   const [accounts, preference, preferences] = await Promise.all([
     deps.repository.listAccounts(), deps.accountScopePreference(), deps.currencyPreferences(),
   ]);
+  if (activation !== deps.budgetActivationRevision()) throw new AnalysisScopeChangedError();
   const scope = resolveAccountScope(accounts, preference, query.accountId);
   const grant = {
     startDate: query.previousStartDate ?? query.startDate, endDate: query.endDate,
     budgetKey: deps.config.actualBudgetId ?? 'local-instance',
     currency: preferences.displayCurrency, modelId: query.model,
     accountIds: scope.accounts.map(account => account.id),
-    scopeRevision: createHash('sha256').update(JSON.stringify([deps.budgetActivationRevision(), preference, preferences, scope.accounts])).digest('hex'),
+    scopeRevision: createHash('sha256').update(JSON.stringify([activation, startDate, endDate, previousStartDate, previousEndDate, preference, preferences, scope.accounts])).digest('hex'),
   };
   return { scope, preferences, grant };
 }
@@ -62,6 +69,7 @@ export async function runAnalysis(
   query: AnalysisQuery, deps: AssistantRoutesDependencies, caller: AbortSignal,
   confirmed?: { plan: AnalysisPlan; revision: string; reviewInstance: string },
 ) {
+  query = Object.freeze({ ...query });
   const signal = AbortSignal.any([caller, AbortSignal.timeout(60_000)]);
   function assertActive() {
     if (signal.aborted) throw new AiProviderCancelledError();
@@ -73,7 +81,6 @@ export async function runAnalysis(
     throw new AnalysisScopeChangedError();
   }
   let live = grant;
-  const run = privateAnalysis(() => live, ['summary'], signal);
   const refresh = async () => {
     assertActive();
     live = (await currentScope(query, deps)).grant;
@@ -83,9 +90,13 @@ export async function runAnalysis(
       throw new AiProviderUnavailableError();
     }
   };
-  async function read({ startDate, endDate }: Interval) {
+  const run = privateAnalysis(() => live, query.previousStartDate ? ['summary', 'comparison'] : ['summary'], signal, refresh);
+  async function read(tool: 'summary' | 'comparison') {
+    const startDate = tool === 'summary' ? query.startDate : query.previousStartDate;
+    const endDate = tool === 'summary' ? query.endDate : query.previousEndDate;
+    if (!startDate || !endDate) throw new AnalysisScopeChangedError();
     await refresh();
-    return run.read('summary', async () => {
+    return run.read(tool, async () => {
       const categories = await deps.repository.listCategories();
       await refresh();
       const rows = await deps.transactionsForAccounts(scope.accounts, startDate, endDate, preferences);
@@ -108,9 +119,9 @@ export async function runAnalysis(
     const provider = confirmed ? undefined : deps.aiProviderRegistry.getForTask('financial-assistant', 'ollama');
     const plan = confirmed?.plan ?? (provider && parsePlan(await run.turn(provider, query.question, planInstructions)));
     if (!plan) throw new AiProviderUnavailableError();
-    const { summary, source } = await read(query);
+    const { summary, source } = await read('summary');
     const previous = plan.operations.includes('trend') && query.previousStartDate && query.previousEndDate
-      ? await read({ startDate: query.previousStartDate, endDate: query.previousEndDate }) : undefined;
+      ? await read('comparison') : undefined;
     const calculatedAt = new Date().toISOString();
     const evidence = identifyAnalysisEvidence(executeAnalysisPlan(plan, summary, previous?.summary,
       calculatedAt.slice(0, 10), source));

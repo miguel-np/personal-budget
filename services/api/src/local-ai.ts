@@ -1,3 +1,4 @@
+import type { QueuedInference, SharedInference, OllamaChatPayload } from './local-ai-types.js';
 import type { AiWebResearchResult } from './ai-provider-tasks.js';
 export type {
   AssistantContext,
@@ -19,7 +20,7 @@ export {
   LocalAiUnavailableError,
 } from './local-ai-types.js';
 
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { privacyGateway } from './privacy-gateway.js';
 import { authorizeDerivedLocalContext } from './local-ai-privacy.js';
 import { checkLocalAiStatus } from './local-ai-status.js';
@@ -62,34 +63,6 @@ import { executeWebResearch } from './local-ai-research.js';
 const STATUS_CACHE_TTL_MS = 5_000;
 const MAX_CONCURRENT_INFERENCES = 2;
 const MAX_QUEUED_INFERENCES = 4;
-interface QueuedInference {
-  readonly signal: AbortSignal;
-  readonly start: () => void;
-  readonly reject: (error: Error) => void;
-  readonly onAbort: () => void;
-}
-interface SharedInference {
-  readonly key: string;
-  readonly controller: AbortController;
-  readonly signal: AbortSignal;
-  readonly subscribers: Set<symbol>;
-  promise: Promise<string>;
-  settled: boolean;
-  queueWaitMs: number;
-  modelCallStarted: boolean;
-  readonly contextChars: number;
-  readonly estimatedInputTokens: number;
-  readonly submittedAt: number;
-}
-interface OllamaChatPayload {
-  readonly message?: {
-    readonly content?: string;
-    readonly tool_calls?: readonly {
-      readonly function?: { readonly name?: string; readonly arguments?: unknown };
-    }[];
-  };
-}
-
 type ModelOutput = 'narrative' | 'json' | 'search-draft';
 
 export class LocalAiClient {
@@ -148,8 +121,10 @@ export class LocalAiClient {
 
   public inferProviderGeneration(
     prompt: BoundedPrompt, key: string, signal: AbortSignal | undefined, instructions: string, maxOutputTokens: number,
+    beforeSend?: () => Promise<void>,
   ): Promise<string> {
-    return this.infer(prompt, key, signal, instructions, maxOutputTokens, prompt.question === 'financial-explanation' && instructions.startsWith('Devuelve únicamente JSON') ? 'json' : prompt.question === 'public-search-draft' ? 'search-draft' : 'narrative');
+    // A grant belongs to one run. Identical prompts must still pass their own final authorization.
+    return this.infer(prompt, beforeSend ? randomUUID() : key, signal, instructions, maxOutputTokens, prompt.question === 'financial-explanation' && instructions.startsWith('Devuelve únicamente JSON') ? 'json' : prompt.question === 'public-search-draft' ? 'search-draft' : 'narrative', beforeSend);
   }
 
 
@@ -364,6 +339,7 @@ export class LocalAiClient {
     systemPrompt: string,
     maxOutputTokens: number,
     output: ModelOutput,
+    beforeSend?: () => Promise<void>,
   ): Promise<string> {
     const existing = this.inFlight.get(key);
     if (existing && !existing.settled && !existing.controller.signal.aborted) {
@@ -402,6 +378,12 @@ export class LocalAiClient {
     entry.promise = this.runLimited(
       async () => {
         entry.queueWaitMs = Math.max(0, Date.now() - entry.submittedAt);
+        if (beforeSend) {
+          const fresh = await checkLocalAiStatus(this.config, this.baseURL, this.fetcher, inferenceSignal);
+          if (fresh.status !== 'available') throw new LocalAiUnavailableError();
+          await beforeSend();
+          if (inferenceSignal.aborted) throw errorForAbort(inferenceSignal);
+        }
         entry.modelCallStarted = true;
         return this.callModel(prompt, inferenceSignal, systemPrompt, maxOutputTokens, output);
       },

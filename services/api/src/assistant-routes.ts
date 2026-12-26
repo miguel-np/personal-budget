@@ -69,6 +69,9 @@ const LocalAssistantRequestSchema = z.object({
   previousEndDate: z.string().refine(isIsoDate, 'previousEndDate must be a valid YYYY-MM-DD date.').optional(),
   accountId: z.string().trim().min(1).max(128).optional(),
 }).strict().superRefine((value, context) => {
+  if (value.analysis && value.previousEndDate && value.previousEndDate >= value.startDate) {
+    context.addIssue({ code: 'custom', message: 'Comparison must precede the current period.' });
+  }
   if ((value.previousStartDate === undefined) !== (value.previousEndDate === undefined)) {
     context.addIssue({ code: 'custom', message: 'Both previous period dates must be supplied together.' });
   }

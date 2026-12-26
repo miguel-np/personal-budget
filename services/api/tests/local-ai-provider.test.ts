@@ -51,3 +51,18 @@ describe('Ollama provider adapter contract', () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 });
+
+it.each(['scope', 'remote-alias'])('checks %s again after admission and before sending a private prompt', async change => {
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ models: [{ name: config.model }] }))
+    .mockResolvedValueOnce(Response.json({ models: [{ name: config.model, ...(change === 'remote-alias' ? { remote_host: 'other' } : {}) }] }));
+  const beforeLocalSend = vi.fn(async () => { throw new LocalAiUnavailableError(); });
+  const client = new LocalAiClient(config, fetcher);
+  await expect(generateLocalProviderText(client, {
+    purpose: 'financial-explanation', model: config.model, instructions: 'Devuelve únicamente JSON',
+    segments: [{ content: 'private-marker', classification: 'personal', trust: 'untrusted', source: 'user-input' }],
+    maxOutputTokens: 128, beforeLocalSend,
+  })).rejects.toThrow();
+  expect(beforeLocalSend).toHaveBeenCalledTimes(change === 'scope' ? 1 : 0);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(JSON.stringify(fetcher.mock.calls)).not.toContain('private-marker');
+});
