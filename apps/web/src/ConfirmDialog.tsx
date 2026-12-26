@@ -60,7 +60,7 @@ function ConfirmDialog({ title, description, confirmLabel, cancelLabel = 'Cancel
         <p id={descriptionId}>{description}</p>
         <div className="button-row confirm-dialog-actions">
           <button ref={cancelRef} type="button" className="button secondary" onClick={() => onSettle(false)}>{cancelLabel}</button>
-          <button type="button" className={tone === 'danger' ? 'button danger' : 'button'} onClick={() => onSettle(true)}>{confirmLabel}</button>
+          <button type="button" className={tone === 'danger' ? 'button danger' : 'button primary'} onClick={() => onSettle(true)}>{confirmLabel}</button>
         </div>
       </div>
     </dialog>

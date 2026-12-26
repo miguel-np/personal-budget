@@ -62,12 +62,12 @@
   :root .app-shell .sidebar .nav-group + .nav-group { padding-block-start: .4rem; }
   :root .app-shell .sidebar .nav-group-links { gap: 0; }
 }
-:root .app-shell .button.primary:not(.danger) {
+:root :is(.app-shell, .confirm-dialog) .button.primary:not(.danger) {
   background: var(--action-fill);
   border-color: var(--action-fill);
   color: var(--action-text);
 }
-:root .app-shell .button.primary:not(.danger):hover:not(:disabled) {
+:root :is(.app-shell, .confirm-dialog) .button.primary:not(.danger):hover:not(:disabled) {
   background: var(--action-hover);
   border-color: var(--action-hover);
   color: var(--action-text);
@@ -168,7 +168,7 @@
 
 /* Non-spatial interaction feedback also avoids transient active colors in reduced motion. */
 @media (prefers-reduced-motion: reduce) {
-  :root .app-shell .button.primary:not(.danger):is(:hover, :active):not(:disabled) {
+  :root :is(.app-shell, .confirm-dialog) .button.primary:not(.danger):is(:hover, :active):not(:disabled) {
     background: var(--action-fill);
     border-color: var(--action-fill);
     color: var(--action-text);
@@ -217,18 +217,30 @@
   .sidebar .nav-item:hover .section-icon { transform: translateX(2px); }
 }
 
-:root .app-shell .button.secondary:not(.danger) {
+/* ConfirmDialog is rendered beside, not inside, the application shell. */
+:root .confirm-dialog {
+  background: var(--control-panel);
+  color: var(--control-ink);
+  border-color: var(--control-divider);
+}
+:root .confirm-dialog p { color: var(--control-muted); }
+:root .confirm-dialog .button.danger {
+  background: var(--feedback-error-surface);
+  color: var(--negative);
+  border-color: var(--feedback-error-border);
+}
+:root :is(.app-shell, .confirm-dialog) .button.secondary:not(.danger) {
   background: var(--control-surface);
   color: var(--focus-ring);
   border-color: var(--control-line);
 }
-:root .app-shell .button.secondary:not(.danger):is(:hover:not(:disabled), [aria-expanded="true"]) {
+:root :is(.app-shell, .confirm-dialog) .button.secondary:not(.danger):is(:hover:not(:disabled), [aria-expanded="true"]) {
   background: var(--control-hover);
   border-color: var(--focus-ring);
 }
-.app-shell .button { line-height: 1.4; text-align: center; }
+:is(.app-shell, .confirm-dialog) .button { line-height: 1.4; text-align: center; }
 .app-shell .button:disabled { opacity: .6; }
-:root .app-shell .button.primary:not(.danger):disabled {
+:root :is(.app-shell, .confirm-dialog) .button.primary:not(.danger):disabled {
   color: var(--control-muted);
   background: var(--main-canvas);
   border-color: var(--control-divider);
