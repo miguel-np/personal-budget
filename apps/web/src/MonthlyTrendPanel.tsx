@@ -3,6 +3,23 @@ import { EmptyState, LoadingState } from './AsyncStates.js';
 import { formatMoney } from './finance-format.js';
 import type { Summary } from './summary-response.js';
 
+function revealFocusedTrend(button: HTMLButtonElement): void {
+  // Native focus scrolling does not account for the sticky month column.
+  requestAnimationFrame(() => {
+    if (document.activeElement !== button || !button.matches(':focus-visible')) return;
+    const region = button.closest<HTMLElement>('.trend-table-wrap');
+    const month = button.closest('tr')?.querySelector('th[scope="row"]');
+    if (!region || !month || region.scrollWidth <= region.clientWidth) return;
+    const bounds = region.getBoundingClientRect();
+    const control = button.getBoundingClientRect();
+    const left = Math.max(bounds.left, month.getBoundingClientRect().right) + 4;
+    const right = bounds.right - 4;
+    const delta = control.left < left ? control.left - left : control.right > right ? control.right - right : 0;
+    if (delta !== 0) region.scrollBy({ left: delta, behavior: 'instant' });
+  });
+}
+
+
 export function MonthlyTrendPanel({ points, currency, loading, error }: { points: readonly { month: string; summary: Summary }[]; currency: string; loading: boolean; error: string }) {
   const id = useId();
   const maxValue = Math.max(1, ...points.flatMap((point) => [
@@ -18,6 +35,7 @@ export function MonthlyTrendPanel({ points, currency, loading, error }: { points
       {loading && points.length === 0 ? <LoadingState /> : null}
       {error ? <p className="form-alert error" role="alert">{error}</p> : null}
       {!loading && !error && points.length === 0 ? <EmptyState title="Tendencia no disponible" body="No hay meses para comparar en este momento." /> : null}
+      {points.length ? <p className="setting-hint trend-interaction-hint">Pulsa una gráfica o desliza la tabla para ver los importes.</p> : null}
       {points.length ? (
         <div className="trend-table-wrap" role="region" aria-label="Tabla de tendencia mensual; desplázate horizontalmente para ver todas las columnas" tabIndex={0}>
           <table className="trend-table">
@@ -29,9 +47,9 @@ export function MonthlyTrendPanel({ points, currency, loading, error }: { points
               const expense = Math.max(0, point.summary.expenseMinor);
               return (
                 <tr key={point.month}>
-                  <td>{label}</td>
+                  <th scope="row">{label}</th>
                   <td>
-                    <button className="trend-trigger" type="button" aria-label={'Ver importes de ' + label} popoverTarget={id + point.month}>
+                    <button className="trend-trigger" type="button" aria-label={'Ver importes de ' + label} popoverTarget={id + point.month} onFocus={(event) => revealFocusedTrend(event.currentTarget)}>
                       <span className="trend-bars" role="img" aria-label={point.month + ': ingresos ' + formatMoney(income, currency) + ', gastos ' + formatMoney(expense, currency) + ', ahorro ' + formatMoney(point.summary.savingsMinor, currency)}>
                         <span className="trend-label">I</span><span className="trend-track"><span className="income" style={{ width: income / maxValue * 100 + '%' }} /></span>
                         <span className="trend-label">G</span><span className="trend-track"><span className="expense" style={{ width: expense / maxValue * 100 + '%' }} /></span>
@@ -54,7 +72,7 @@ export function MonthlyTrendPanel({ points, currency, loading, error }: { points
           </table>
         </div>
       ) : null}
-      <p className="section-footnote">Cada barra tiene su valor exacto en la tabla. Los traspasos internos se excluyen del resumen; no se mezclan importes de divisas distintas.</p>
+      <p className="section-footnote">Los traspasos internos se excluyen del resumen; no se mezclan importes de divisas distintas.</p>
     </article>
   );
 }
