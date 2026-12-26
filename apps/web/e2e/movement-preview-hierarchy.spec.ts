@@ -25,8 +25,8 @@ async function initialHierarchy(preview: Locator, confirm: Locator) {
   await expect(preview).toBeEnabled();
   await expect(preview).toHaveClass(/\bprimary\b/u);
   await expect(confirm).toHaveCount(0);
-  const style = await styleOf(preview);
-  expect(style.fill).toBe(style.primary);
+  const { primary } = await styleOf(preview);
+  await expect(preview).toHaveCSS('background-color', primary);
 }
 
 async function confirmedHierarchy(page: Page, preview: Locator, confirm: Locator, width: number) {
@@ -34,6 +34,9 @@ async function confirmedHierarchy(page: Page, preview: Locator, confirm: Locator
   await expect(preview).toBeEnabled();
   await expect.soft(preview).toHaveClass(/\bsecondary\b/u, { timeout: 500 });
   await expect(confirm).toHaveClass(/\bprimary\b/u);
+  const [reviewTokens, confirmTokens] = await Promise.all([styleOf(preview), styleOf(confirm)]);
+  await expect(preview).toHaveCSS('background-color', reviewTokens.secondary);
+  await expect(confirm).toHaveCSS('background-color', confirmTokens.primary);
   const [reviewStyle, confirmStyle] = await Promise.all([styleOf(preview), styleOf(confirm)]);
   expect.soft(reviewStyle.fill).toBe(reviewStyle.secondary);
   expect.soft(confirmStyle.fill).toBe(confirmStyle.primary);
@@ -143,4 +146,24 @@ for (const width of [320, 768, 1280]) {
       expect(state.commitCount + state.transactionWrites + state.transferCommitCount).toBe(0);
     });
   }
+}
+
+for (const theme of ['light', 'dark'] as const) {
+  test('transfer heading fits with a wider fallback font at 320 ' + theme, async ({ page, request }) => {
+    await request.post(fixture + '/__test__/reset');
+    await page.setViewportSize({ width: 320, height: 900 });
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+    await openMovements(page);
+    await page.evaluate(() => document.documentElement.style.setProperty('font-family', 'DejaVu Sans, sans-serif', 'important'));
+    await page.getByRole('button', { name: 'Registrar un traspaso' }).press('Enter');
+    const heading = page.locator('form.tool-panel .panel-heading').filter({ has: page.getByRole('heading', { name: 'Traspaso entre cuentas' }) });
+    await expect(heading.getByText('Importe en moneda de las cuentas')).toBeVisible();
+    const geometry = await heading.evaluate(element => ({
+      headingRight: element.getBoundingClientRect().right,
+      childRight: Math.max(...Array.from(element.children, child => child.getBoundingClientRect().right)),
+      pageWidth: document.documentElement.scrollWidth,
+    }));
+    expect(geometry.childRight).toBeLessThanOrEqual(geometry.headingRight + 1);
+    expect(geometry.pageWidth).toBeLessThanOrEqual(321);
+  });
 }
