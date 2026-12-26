@@ -2,7 +2,7 @@ import { chmod, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'n
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { withActualRuntimeLock } from '../../../scripts/actual-runtime-lock.mjs';
+import { assertActualRuntimeLockHeld, withActualRuntimeLock, withActualRuntimeLockLease } from '../../../scripts/actual-runtime-lock.mjs';
 
 const roots: string[] = [];
 async function fixture(): Promise<{ root: string; lock: string; hardened: string }> {
@@ -35,6 +35,71 @@ describe.skipIf(process.platform === 'win32')('exclusive hardened runtime operat
     } finally { releaseFirst(); }
     await expect(first).resolves.toBe('finished');
     await expect(lstat(lock)).rejects.toThrow(/ENOENT/);
+  });
+  it('preserves the original no-argument callback and excludes the lease variant too', async () => {
+    const { root } = await fixture();
+    await withActualRuntimeLock(root, async (...args: unknown[]) => {
+      expect(args).toEqual([]);
+      await expect(withActualRuntimeLockLease(root, async () => { throw new Error('must not execute'); }))
+        .rejects.toThrow(/runtime operation lock already exists/i);
+    });
+  });
+  it('does not mint a lease for a noncanonical root alias', async () => {
+    const { root, lock } = await fixture();
+    await expect(withActualRuntimeLockLease(root + '/.', async () => { throw new Error('must not execute'); }))
+      .rejects.toThrow(/canonical runtime root/i);
+    await expect(lstat(lock)).rejects.toThrow(/ENOENT/);
+  });
+  it('issues only an exact live same-root lease while excluding all competing operations', async () => {
+    const { root } = await fixture();
+    const other = await fixture();
+    let escaped: unknown;
+    await withActualRuntimeLockLease(root, async (lease) => {
+      escaped = lease;
+      await expect(assertActualRuntimeLockHeld(root, lease)).resolves.toBeUndefined();
+      await expect(assertActualRuntimeLockHeld(root, {})).rejects.toThrow(/live.*lease/i);
+      await expect(assertActualRuntimeLockHeld(root, { ...lease })).rejects.toThrow(/live.*lease/i);
+      await expect(assertActualRuntimeLockHeld(other.root, lease)).rejects.toThrow(/live.*lease/i);
+      await expect(assertActualRuntimeLockHeld(root + '/.', lease)).rejects.toThrow(/live.*lease/i);
+      await expect(withActualRuntimeLock(root, async () => { throw new Error('must not execute'); }))
+        .rejects.toThrow(/runtime operation lock already exists/i);
+      await withActualRuntimeLockLease(other.root, async (otherLease) => {
+        await expect(assertActualRuntimeLockHeld(other.root, otherLease)).resolves.toBeUndefined();
+        await expect(assertActualRuntimeLockHeld(root, otherLease)).rejects.toThrow(/live.*lease/i);
+      });
+    });
+    await expect(assertActualRuntimeLockHeld(root, escaped)).rejects.toThrow(/live.*lease/i);
+    await withActualRuntimeLockLease(root, async (freshLease) => {
+      await expect(assertActualRuntimeLockHeld(root, escaped)).rejects.toThrow(/live.*lease/i);
+      await expect(assertActualRuntimeLockHeld(root, freshLease)).resolves.toBeUndefined();
+    });
+  });
+  it('invalidates an escaped lease even when its operation throws', async () => {
+    const { root } = await fixture();
+    let escaped: unknown;
+    await expect(withActualRuntimeLockLease(root, async (lease) => {
+      escaped = lease;
+      await assertActualRuntimeLockHeld(root, lease);
+      throw new Error('synthetic operation failure');
+    })).rejects.toThrow(/synthetic operation failure/);
+    await expect(assertActualRuntimeLockHeld(root, escaped)).rejects.toThrow(/live.*lease/i);
+  });
+  it('rejects a changed owner-only marker before privileged work and preserves a replacement inode', async () => {
+    const { root, lock } = await fixture();
+    let escaped: unknown;
+    await expect(withActualRuntimeLockLease(root, async (lease) => {
+      escaped = lease;
+      await chmod(lock, 0o644);
+      await expect(assertActualRuntimeLockHeld(root, lease)).rejects.toThrow(/lock identity changed/i);
+      await chmod(lock, 0o600);
+      await assertActualRuntimeLockHeld(root, lease);
+      await rename(lock, lock + '.preserved');
+      await writeFile(lock, 'synthetic replacement', { mode: 0o600 });
+      await expect(assertActualRuntimeLockHeld(root, lease)).rejects.toThrow(/lock identity changed/i);
+    })).rejects.toThrow(/lock identity changed/i);
+    await expect(assertActualRuntimeLockHeld(root, escaped)).rejects.toThrow(/live.*lease/i);
+    expect(await readFile(lock, 'utf8')).toBe('synthetic replacement');
+    expect(await lstat(lock + '.preserved')).toBeDefined();
   });
   it('never removes a stale crash marker or starts its operation', async () => {
     const { root, lock } = await fixture();
