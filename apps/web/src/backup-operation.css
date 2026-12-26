@@ -1,0 +1,12 @@
+.backup-operation {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  padding-block: var(--space-3);
+  border-block-start: 1px solid var(--border-subtle);
+}
+.backup-operation p { margin-block: var(--space-2) 0; }
+.backup-operation .button-row { flex-wrap: wrap; }
+.backup-operation .button { max-width: 100%; white-space: normal; }
+
+.backup-create-action { margin-block: var(--space-3); }

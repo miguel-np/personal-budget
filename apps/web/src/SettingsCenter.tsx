@@ -183,7 +183,7 @@ function BudgetListStatus({ loading, listFailed, active }: {
   </>;
 }
 
-function BudgetSwitcher() {
+function BudgetSwitcher({onListSettled}: {onListSettled:(settled:boolean)=>void}) {
   const [budgets, setBudgets] = useState<LocalBudgetOption[]>([]);
   const [selectedKey, setSelectedKey] = useState('');
   const [loading, setLoading] = useState(true);
@@ -196,6 +196,7 @@ function BudgetSwitcher() {
     if (read.current) return;
     const controller = new AbortController();
     read.current = controller;
+    onListSettled(false);
     setLoading(true);
     setError('');
     setListFailed(false);
@@ -210,9 +211,9 @@ function BudgetSwitcher() {
       setListFailed(true);
       setError(caught instanceof Error ? caught.message : 'No se pudieron consultar los presupuestos locales.');
     } finally {
-      if (read.current === controller) { read.current = null; setLoading(false); }
+      if (read.current === controller) { read.current = null; setLoading(false); onListSettled(true); }
     }
-  }, []);
+  }, [onListSettled]);
 
   useEffect(() => {
     void refresh();
@@ -392,6 +393,7 @@ function SettingsNavigation() {
 }
 
 export function SettingsCenter(props: SettingsCenterProps) {
+  const [budgetListSettled,setBudgetListSettled]=useState(false);
   const {
     onReset, saving, resetting, resetError, resetNotice, currency, budgetCurrency, accountCount, categoryCount,
     scopePanel, currencyPanel, currencySaving, scopeSaving,
@@ -404,7 +406,7 @@ export function SettingsCenter(props: SettingsCenterProps) {
       <div className="settings-grid">
         <AppearanceSettings preferences={props.preferences} onSave={props.onSave} saving={saving} blocked={resetting}
           saveError={props.saveError} saveNotice={props.saveNotice} />
-        <BudgetSwitcher />
+        <BudgetSwitcher onListSettled={setBudgetListSettled} />
       </div>
       {scopePanel}
       {currencyPanel}
@@ -433,7 +435,7 @@ export function SettingsCenter(props: SettingsCenterProps) {
         </ul>
         <div className="settings-link-row"><a className="button secondary" href="/assistant">Abrir Asistente</a></div>
       </article>
-      <BackupInventory key={props.movementBudget?.movementContext ?? "unavailable"} budget={props.movementBudget} />
+      <BackupInventory key={props.movementBudget?.movementContext ?? "unavailable"} budget={props.movementBudget} autoRefreshReady={budgetListSettled} />
       <article className="panel settings-panel settings-reset-panel">
         <h3>Restablecer preferencias de la aplicación</h3>
         <p className="setting-hint">Restablece el tema, el formato regional, la divisa de análisis y el ámbito global de cuentas. No borra movimientos, categorías, presupuestos, copias ni CSV descargados.</p>
