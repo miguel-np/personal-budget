@@ -49,6 +49,22 @@ describe('financial anomaly detection', () => {
     expect(finding?.limitations.join(' ')).toMatch(/no demuestra error ni fraude/i);
   });
 
+  it('uses the last 24 comparable charges in stable order when historical dates tie', () => {
+    const charges = Array.from({ length: 30 }, (_, index) =>
+      entry({ id: 'charge-' + index, date: '2026-09-10', amountMinor: -(12_000 + index) }));
+    const result = run([
+      ...charges,
+      entry({ id: 'income', date: '2026-09-20', amountMinor: 50_000, categoryId: 'salary' }),
+      entry({ id: 'other-payee', date: '2026-09-20', payeeLabel: 'Otra empresa' }),
+      entry({ id: 'current', date: '2026-10-15', amountMinor: -30_000 }),
+    ], { enabledKinds: ['transaction-outlier'] });
+    const finding = anomalyKind(result, 'transaction-outlier');
+    expect(finding?.metrics).toMatchObject({ historicalObservationCount: 24, baselineMedianMinor: 12_018 });
+    expect(finding?.evidence.find(item => item.label === 'Serie histórica de importes')?.value).toBe(
+      JSON.stringify(charges.slice(-24).map(charge => ({ date: charge.date, amountMinor: Math.abs(charge.amountMinor) }))),
+    );
+  });
+
   it('does not flag normal amount variation or a short history as an outlier', () => {
     expect(anomalyKind(run(monthlyBill(13_000), { enabledKinds: ['transaction-outlier'] }), 'transaction-outlier')).toBeUndefined();
     expect(anomalyKind(run([
