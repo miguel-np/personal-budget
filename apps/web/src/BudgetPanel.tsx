@@ -1,3 +1,6 @@
+import { CategoryCatalog } from './CategoryCatalog.js';
+import type { CatalogCategory } from './category-catalog.js';
+import type { MovementBudgetSnapshot } from './movement-budget-snapshot.js';
 import { SearchField } from './SearchField.js';
 import { DateField } from './DateField.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -108,7 +111,7 @@ function BudgetMonthPicker({ month, saving, alertWritePending, onChange }: {
   </>;
 }
 
-export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; onBudgetUpdated: () => void }) {
+export function BudgetPanel({ currency, movementBudget, onCatalogRefresh, onBudgetUpdated }: { currency: string; movementBudget: MovementBudgetSnapshot | null; onCatalogRefresh: (categories: CatalogCategory[]) => void; onBudgetUpdated: () => void }) {
   const { confirm } = useConfirm();
   const [month, setMonth] = useState(() => monthInLocation(window.location.search) ?? localMonth());
   const [budgetRead, setBudgetRead] = useState<{ data: BudgetData; generation: number } | null>(null);
@@ -139,6 +142,8 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
   const [alertWritePending, setAlertWritePending] = useState(false);
   const [alertEvaluation, setAlertEvaluation] = useState<AlertsData | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [catalogBusy, setCatalogBusy] = useState(false);
+  const [catalogRevision, setCatalogRevision] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -165,9 +170,13 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
     return matchesText && (!overOnly || (category.availableMinor ?? 0) < 0);
   });
   const displayedBudget = budgetMatches(budget, month, currency) ? budget : null;
-  const showingLastRead = budgetRead?.generation !== reloadKey || Boolean(unconfirmed);
+  const budgetReadStale = budgetRead?.generation !== reloadKey;
+  const showingLastRead = budgetReadStale || Boolean(unconfirmed);
   const allocationLocked = saving || checkingAllocation || Boolean(unconfirmed);
-  const ledgerBusy = [allocationLocked, loading, Boolean(error), showingLastRead].some(Boolean);
+  const ledgerBusy = [allocationLocked, loading, Boolean(error), showingLastRead, catalogBusy].some(Boolean);
+  const editorBlocked = [catalogBusy, budgetReadStale, loading, Boolean(error)].some(Boolean);
+  const monthLocked = [allocationLocked, catalogBusy].some(Boolean);
+  const catalogBlocked = [allocationLocked, alertWritePending].some(Boolean);
 
   useEffect(() => {
     if (editingId) allocationInput.current?.focus();
@@ -205,7 +214,7 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
   }
 
   async function edit(category: BudgetCategory, trigger: HTMLButtonElement): Promise<void> {
-    if (pendingDiscard.current || allocationLocked) return;
+    if (pendingDiscard.current || ledgerBusy) return;
     if (editingId === category.categoryId) {
       editTrigger.current = trigger;
       allocationInput.current?.focus();
@@ -228,7 +237,7 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
   }
 
   async function changeBudgetMonth(value: string, trigger: HTMLInputElement): Promise<void> {
-    if (value === month || allocationLocked || alertWritePending || pendingDiscard.current) return;
+    if (value === month || monthLocked || alertWritePending || pendingDiscard.current) return;
     if (editingId && allocationChanged(allocation, originalAllocation.current) && !await confirmDiscard(trigger)) return;
     setEditingId('');
     setAllocationError('');
@@ -256,7 +265,7 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
   }
 
   async function saveAllocation(category: BudgetCategory) {
-    if (allocationLocked || writeInFlight.current || pendingDiscard.current) return;
+    if (ledgerBusy || writeInFlight.current || pendingDiscard.current) return;
     const amountMinor = parseBudgetAllocation(allocation);
     if (amountMinor === null) {
       setAllocationError('Introduce una asignación válida entre 0 y 1.000.000.000.000, con hasta dos decimales y sin símbolos de moneda. Para evitar confusiones, escribe los miles sin separar (por ejemplo, 1000 o 1234,56).');
@@ -353,7 +362,7 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
   return (
     <section className="content-section budget-page" aria-labelledby="budget-heading">
       <h2 className="sr-only" id="budget-heading">Presupuestos por categoría</h2>
-      <BudgetMonthPicker month={month} saving={allocationLocked} alertWritePending={alertWritePending}
+      <BudgetMonthPicker month={month} saving={monthLocked} alertWritePending={alertWritePending}
         onChange={(value, trigger) => { void changeBudgetMonth(value, trigger); }} />
       {loading ? <LoadingState message="Cargando el presupuesto…" compact /> : null}
       {error ? <FeedbackMessage tone="error" title="No se ha podido consultar el presupuesto"
@@ -375,7 +384,7 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
               <span role="status">{shown.length} de {expenseCategories.length} categorías</span>
             </div> : null}
             {editingCategory ? <BudgetAllocationEditor currency={currency} editingCategory={editingCategory} month={month} allocation={allocation} saving={saving}
-              unconfirmed={Boolean(unconfirmed)} checking={checkingAllocation} readbackNotice={readbackNotice} checkRef={checkAllocationButton}
+              blocked={editorBlocked} unconfirmed={Boolean(unconfirmed)} checking={checkingAllocation} readbackNotice={readbackNotice} checkRef={checkAllocationButton}
               allocationError={allocationError} inputRef={allocationInput} onChange={setAllocation} onSave={() => { void saveAllocation(editingCategory); }}
               onCheck={() => { void checkUnconfirmedAllocation(); }} onLeave={() => { void leaveUnconfirmedAllocation(); }} onCancel={closeEditor} /> : null}
             {shown.length > 0 ? <BudgetLedger categories={shown} currency={currency} busy={ledgerBusy} onEdit={(category, trigger) => { void edit(category, trigger); }} /> : (
@@ -394,7 +403,9 @@ export function BudgetPanel({ currency, onBudgetUpdated }: { currency: string; o
           </div>
         </>
       ) : null}
-      <BudgetAlertsPanel key={month} month={month} currency={currency} onCategoryLink={showCategory} onWritePending={setAlertWritePending} onEvaluation={setAlertEvaluation} />
+      <CategoryCatalog budget={movementBudget} disabled={catalogBlocked} onBusy={setCatalogBusy}
+        onRefresh={current => { onCatalogRefresh(current); setReloadKey(value => value + 1); setCatalogRevision(value => value + 1); }} />
+      <BudgetAlertsPanel key={month} month={month} currency={currency} catalogRevision={catalogRevision} catalogBusy={catalogBusy} onCategoryLink={showCategory} onWritePending={setAlertWritePending} onEvaluation={setAlertEvaluation} />
     </section>
   );
 }

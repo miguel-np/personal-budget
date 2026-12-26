@@ -1,3 +1,4 @@
+import type { BudgetCatalogSnapshot, CategoryCatalogMutation } from './category-catalog.js';
 import type { ExchangeRateUsage } from './currency.js';
 
 /**
@@ -5,7 +6,7 @@ import type { ExchangeRateUsage } from './currency.js';
  * failures through this class (or a subclass) so the API layer can map errors to
  * HTTP responses without knowing which provider is connected.
  */
-export type BudgetRepositoryErrorCode = 'NOT_CONFIGURED' | 'CLOSED' | 'UPSTREAM_FAILURE' | 'INVALID_INPUT' | 'ACCOUNT_NAME_EXISTS' | 'ACCOUNT_CREATION_UNCERTAIN' | 'ACCOUNT_CURRENCY_CHANGED';
+export type BudgetRepositoryErrorCode = 'NOT_CONFIGURED' | 'CLOSED' | 'UPSTREAM_FAILURE' | 'INVALID_INPUT' | 'ACCOUNT_NAME_EXISTS' | 'ACCOUNT_CREATION_UNCERTAIN' | 'ACCOUNT_CURRENCY_CHANGED' | 'CATEGORY_NAME_EXISTS' | 'CATEGORY_REVIEW_REQUIRED' | 'CATEGORY_MUTATION_UNCERTAIN' | 'TARGET_NOT_AVAILABLE';
 
 export class BudgetRepositoryError extends Error {
   public readonly code: BudgetRepositoryErrorCode;
@@ -281,6 +282,8 @@ export interface BudgetRepository {
   readonly isConfigured: boolean;
   listAccounts(): Promise<readonly BudgetAccount[]>;
   createAccount?(input: AccountCreationInput): Promise<AccountCreationResult>;
+  listCategoryCatalog?(): Promise<BudgetCatalogSnapshot>;
+  commitCategoryCatalog?(input: CategoryCatalogMutation, reviewed: string): Promise<string>;
   listCategories(): Promise<readonly BudgetCategory[]>;
   listTransactions(accountId: string, startDate: string, endDate: string): Promise<readonly BudgetTransaction[]>;
   /** Update only fields supported by the official adapter; structure/account/transfer linkage is not editable here. */

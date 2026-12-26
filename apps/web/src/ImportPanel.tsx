@@ -471,7 +471,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
   return (
     <div className="tool-panel import-panel">
       <ImportPanelHeading />
-      <ImportPanelGuidance />
+      <ImportPanelGuidance catalogLink={!busy && !recoveryLocked && !fileName} hasFile={!busy && !recoveryLocked && Boolean(fileName)} />
       <StatementInbox disabled={busy || (recoveryLocked && !inboxId)} refreshKey={inboxRefreshKey} onSelect={selectInboxStatement} />
       <ImportSourceFields
         openAccounts={openAccounts}

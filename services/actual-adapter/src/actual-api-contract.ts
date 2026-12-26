@@ -1,3 +1,4 @@
+import type { createCategoryGroup, updateCategoryGroup, createCategory, updateCategory, getCategoryGroups } from '@actual-app/api';
 import type {
   BudgetAccount, BudgetAllocation, BudgetCategory, BudgetMonthRecord,
   BudgetTransaction, ImportRecord, ImportResult, TransactionStructureUpdate,
@@ -35,6 +36,7 @@ export interface ActualCategoryRecord {
   readonly id: string;
   readonly name: string;
   readonly group_id: string;
+  readonly hidden?: boolean;
   readonly is_income?: boolean;
 }
 
@@ -67,6 +69,11 @@ export interface ActualApiContract {
   getAccountBalance?(id: string, cutoff?: Date): Promise<number>;
   createAccount?(account: { readonly name: string; readonly offbudget: boolean }, initialBalance: number): Promise<string>;
   getCategories(): Promise<readonly ActualCategoryRecord[]>;
+  getCategoryGroups?: typeof getCategoryGroups;
+  createCategoryGroup?: typeof createCategoryGroup;
+  updateCategoryGroup?: typeof updateCategoryGroup;
+  createCategory?: typeof createCategory;
+  updateCategory?: typeof updateCategory;
   getPayees?(): Promise<readonly ActualPayeeRecord[]>;
   getBudgetMonth?(month: string): Promise<BudgetMonthRecord>;
   getBudgetAllocations?(month: string): Promise<readonly BudgetAllocation[]>;

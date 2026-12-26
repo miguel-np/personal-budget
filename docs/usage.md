@@ -74,6 +74,10 @@ Revisa la asignación de cada categoría y el gasto del periodo. Si escribes un 
 
 En Presupuestos, si tus reglas activas de consumo han generado avisos para el mes consultado, verás hasta tres antes de las categorías. Abre la categoría para revisar sus importes; el porcentaje consumido no equivale a un saldo negativo. El resto de avisos y la configuración siguen en Alertas presupuestarias locales.
 
+En **Catálogo de categorías → Gestionar categorías** puedes crear un grupo de gasto, crear categorías dentro de grupos visibles de gastos o ingresos y renombrar grupos o categorías visibles. Elige la acción, comprueba el grupo y el nombre, pulsa **Revisar cambio** y después **Confirmar y guardar**. Al renombrar, el nuevo nombre aparecerá también en los movimientos y presupuestos anteriores; se conservan los vínculos y los importes. No se asigna dinero automáticamente ni se trasladan, ocultan o eliminan categorías. El catálogo completo incluye las categorías históricas ocultas para consultar sus nombres.
+
+Si el cambio no se puede comprobar, utiliza **Comprobar catálogo** y revisa el resultado antes de iniciar otro cambio. La aplicación no repite la operación automáticamente. Si no se conoce su resultado, revisa el catálogo antes de recargar la aplicación.
+
 Si una categoría no tiene presupuesto conocido, no interpretes ese dato como presupuesto cero.
 
 En **Alertas presupuestarias locales**, introduce los umbrales monetarios en la divisa del presupuesto con un máximo de dos decimales. Si quieres que el aviso de importe restante use cero, escribe 0; un campo vacío no se guarda como cero.

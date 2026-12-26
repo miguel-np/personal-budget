@@ -1,3 +1,4 @@
+import { registerCategoryCatalogRoutes } from './category-catalog-routes.js';
 import { convertAmountMinor, isIsoDate, normalizeCurrencyCode } from '@personal-budget/finance-core';
 import type { BudgetRepository, BudgetTransaction } from '@personal-budget/finance-core';
 import type { FastifyInstance } from 'fastify';
@@ -108,6 +109,7 @@ export async function registerAccountRoutes(
     repository, config, movementContext,
     ...(budgetContext ? { actualDefaultCurrency: async () => (await budgetContext.getSetupInfo()).actualDefaultCurrencyCode } : {}),
   });
+  await registerCategoryCatalogRoutes(app, repository, movementContext);
   app.get('/api/v1/categories', async (_request, reply) => {
     try { return { data: await repository.listCategories() }; }
     catch (error) { const normalized = sanitizedErrorResponse(error); return reply.code(normalized.statusCode).send(normalized.body); }

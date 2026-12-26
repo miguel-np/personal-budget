@@ -33,6 +33,9 @@ function parseThreshold(value: string, metric: Metric): number {
 function thresholdLabel(rule: Rule, currency: string): string {
   return isPercentageMetric(rule.metric) ? rule.threshold + ' %' : formatMoney(rule.threshold, currency);
 }
+function shouldPreserveRules(preserve: boolean, initialized: boolean, dirty: boolean): boolean {
+  return preserve && initialized && dirty;
+}
 function displayObserved(alert: Alert): string {
   return isPercentageMetric(alert.metric) ? alert.observedValue + ' %' : formatMoney(alert.observedValue, alert.currency);
 }
@@ -40,7 +43,7 @@ function dateAfter(days: number): string {
   const date = new Date(); date.setDate(date.getDate() + days);
   return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
 }
-export function BudgetAlertsPanel({ month, currency, onCategoryLink, onWritePending, onEvaluation }: { month: string; currency: string; onCategoryLink?: (id: string) => void; onWritePending: (pending: boolean) => void; onEvaluation: (data: AlertsData | null) => void }) {
+export function BudgetAlertsPanel({ month, currency, catalogRevision = 0, catalogBusy = false, onCategoryLink, onWritePending, onEvaluation }: { month: string; currency: string; catalogRevision?: number; catalogBusy?: boolean; onCategoryLink?: (id: string) => void; onWritePending: (pending: boolean) => void; onEvaluation: (data: AlertsData | null) => void }) {
   const [data, setData] = useState<AlertsData | null>(null);
   const [rules, setRules] = useState<readonly Rule[]>([]);
   const [categoryId, setCategoryId] = useState('');
@@ -49,10 +52,13 @@ export function BudgetAlertsPanel({ month, currency, onCategoryLink, onWritePend
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
   const [busy, setBusy] = useState(true);
   const lifetime = useRef<AbortController | null>(null);
+  const previousRevision = useRef(catalogRevision);
+  const rulesInitialized = useRef(false);
+  const rulesDirty = useRef(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  async function load(signal: AbortSignal): Promise<void> {
+  async function load(signal: AbortSignal, preserveRules = false): Promise<void> {
     if (signal.aborted) return;
     onEvaluation(null);
     setBusy(true); setError('');
@@ -68,8 +74,12 @@ export function BudgetAlertsPanel({ month, currency, onCategoryLink, onWritePend
       if (next.month !== month || next.alerts.some(alert => !alert || alert.month !== month)) {
         throw new Error('Las alertas recibidas no corresponden al mes seleccionado.');
       }
-      setData(next); setRules(next.rules);
-      onEvaluation(next);
+      setData(next); onEvaluation(next);
+      if (!shouldPreserveRules(preserveRules, rulesInitialized.current, rulesDirty.current)) {
+        setRules(next.rules);
+        rulesDirty.current = false;
+      }
+      rulesInitialized.current = true;
       setCategoryId(current => current || next.categories.find((item) => !item.hidden)?.categoryId || '');
     } catch (cause) { if (!signal.aborted) setError(cause instanceof Error ? cause.message : 'No se pudieron cargar las alertas.'); }
     finally { if (!signal.aborted) setBusy(false); }
@@ -77,11 +87,14 @@ export function BudgetAlertsPanel({ month, currency, onCategoryLink, onWritePend
   useEffect(() => {
     const controller = new AbortController();
     lifetime.current = controller;
-    void load(controller.signal);
+    const preserveRules = previousRevision.current !== catalogRevision;
+    previousRevision.current = catalogRevision;
+    void load(controller.signal, preserveRules);
     return () => { controller.abort(); onEvaluation(null); onWritePending(false); };
-  }, [month, currency, onWritePending, onEvaluation]);
+  }, [month, currency, catalogRevision, onWritePending, onEvaluation]);
 
   function addRule(): void {
+    if (catalogBusy) return;
     if (!categoryId) { setError('Selecciona una categoría de gasto.'); return; }
     let thresholdValue: number;
     try { thresholdValue = parseThreshold(threshold, metric); }
@@ -89,6 +102,7 @@ export function BudgetAlertsPanel({ month, currency, onCategoryLink, onWritePend
     if (rules.some((rule) => rule.id !== editingRuleId && rule.categoryId === categoryId && rule.metric === metric)) {
       setError('Ya existe una regla para esa categoría y métrica.'); return;
     }
+    rulesDirty.current = true;
     if (editingRuleId) {
       setRules((current) => current.map((rule) => rule.id === editingRuleId
         ? { ...rule, id: crypto.randomUUID(), categoryId, metric, threshold: thresholdValue }
@@ -102,7 +116,7 @@ export function BudgetAlertsPanel({ month, currency, onCategoryLink, onWritePend
 
   async function saveRules(): Promise<void> {
     const signal = lifetime.current?.signal;
-    if (busy || !signal || signal.aborted) return;
+    if (busy || catalogBusy || !signal || signal.aborted) return;
     onWritePending(true);
     onEvaluation(null);
     setBusy(true); setError(''); setNotice('');
@@ -122,7 +136,7 @@ export function BudgetAlertsPanel({ month, currency, onCategoryLink, onWritePend
 
   async function decide(alert: Alert, status: 'dismissed' | 'snoozed'): Promise<void> {
     const signal = lifetime.current?.signal;
-    if (busy || !signal || signal.aborted) return;
+    if (busy || catalogBusy || !signal || signal.aborted) return;
     onWritePending(true);
     onEvaluation(null);
     setBusy(true); setError(''); setNotice('');
@@ -160,13 +174,18 @@ export function BudgetAlertsPanel({ month, currency, onCategoryLink, onWritePend
                 <div className="comparison-row" key={rule.id}>
                   <div><strong>{category?.categoryName ?? rule.categoryId}</strong><span>{metricLabels[rule.metric]} · {thresholdLabel(rule, data.currency)}</span></div>
                   <div className="comparison-meta">
-                    <label className="field-label compact-label"><input type="checkbox" checked={rule.enabled} onChange={(event) => setRules((current) => current.map((item) => item.id === rule.id ? { ...item, enabled: event.currentTarget.checked } : item))} /> Regla activa</label>
-                    <button className="button small" type="button" disabled={busy} onClick={() => {
+                    <label className="field-label compact-label"><input type="checkbox" checked={rule.enabled} onChange={(event) => {
+                      rulesDirty.current = true;
+                      const enabled = event.currentTarget.checked;
+                      setRules((current) => current.map((item) => item.id === rule.id ? { ...item, enabled } : item));
+                    }} /> Regla activa</label>
+                    <button className="button small" type="button" disabled={busy || catalogBusy} onClick={() => {
                       setEditingRuleId(rule.id); setCategoryId(rule.categoryId); setMetric(rule.metric);
                       setThreshold(isPercentageMetric(rule.metric) ? String(rule.threshold) : ledgerAmountInput(rule.threshold));
                       setError('');
                     }}>Editar</button>
-                    <button className="button small" type="button" disabled={busy} onClick={() => {
+                    <button className="button small" type="button" disabled={busy || catalogBusy} onClick={() => {
+                      rulesDirty.current = true;
                       setRules((current) => current.filter((item) => item.id !== rule.id));
                       if (editingRuleId === rule.id) setEditingRuleId(null);
                     }}>Eliminar</button>
@@ -192,9 +211,9 @@ export function BudgetAlertsPanel({ month, currency, onCategoryLink, onWritePend
               </label>
             </div>
             <div className="button-row">
-              <button className="button secondary" type="button" disabled={busy} onClick={addRule}>{editingRuleId ? 'Actualizar regla' : 'Añadir regla'}</button>
-              {editingRuleId ? <button className="button small" type="button" disabled={busy} onClick={() => setEditingRuleId(null)}>Cancelar edición</button> : null}
-              <button className="button primary" type="button" disabled={busy} onClick={() => void saveRules()}>{busy ? 'Guardando…' : 'Guardar reglas'}</button>
+              <button className="button secondary" type="button" disabled={busy || catalogBusy} onClick={addRule}>{editingRuleId ? 'Actualizar regla' : 'Añadir regla'}</button>
+              {editingRuleId ? <button className="button small" type="button" disabled={busy || catalogBusy} onClick={() => setEditingRuleId(null)}>Cancelar edición</button> : null}
+              <button className="button primary" type="button" disabled={busy || catalogBusy} onClick={() => void saveRules()}>{busy ? 'Guardando…' : 'Guardar reglas'}</button>
             </div>
           </div>
           <div className="suggestion-block">
@@ -212,8 +231,8 @@ export function BudgetAlertsPanel({ month, currency, onCategoryLink, onWritePend
                 <div className="comparison-meta">
                   <span>Observado: {displayObserved(alert)} · Umbral: {thresholdLabel({ id: alert.ruleId, categoryId: alert.categoryId, metric: alert.metric, threshold: alert.threshold, enabled: true }, alert.currency)}</span>
                   <div className="button-row">
-                    <button className="button small" type="button" disabled={busy} onClick={() => void decide(alert, 'snoozed')}>Posponer 7 días</button>
-                    <button className="button small" type="button" disabled={busy} onClick={() => void decide(alert, 'dismissed')}>Silenciar periodo</button>
+                    <button className="button small" type="button" disabled={busy || catalogBusy} onClick={() => void decide(alert, 'snoozed')}>Posponer 7 días</button>
+                    <button className="button small" type="button" disabled={busy || catalogBusy} onClick={() => void decide(alert, 'dismissed')}>Silenciar periodo</button>
                   </div>
                 </div>
               </div>
