@@ -148,3 +148,16 @@ it('retains the single observed period for the browser without making a comparis
     expect(validatedAnalysisAnswer(JSON.stringify({ references: [evidence.metrics[0]!.evidenceId] }), evidence).answerEvidenceIds).toEqual([]);
   }
 });
+
+it.each(['EUR', 'JPY', 'KWD'])('keeps the exact ledger hundredths in the cited answer for %s', currency => {
+  const max = Number.MAX_SAFE_INTEGER;
+  const evidence = identifyAnalysisEvidence(executeAnalysisPlan({ operations: ['summary'] }, {
+    ...summary, currency, incomeMinor: 0, expenseMinor: max, savingsMinor: -max,
+  }, undefined, today));
+  const id = evidence.metrics[0]!.evidenceId;
+  const result = validatedAnalysisAnswer(JSON.stringify({ references: [id] }), evidence);
+  const money = new Intl.NumberFormat('es-ES', { style: 'currency', currency, maximumFractionDigits: 2 });
+  expect(result.answer).toBe('Ingresos registrados: ' + money.format('0') + '. Gasto neto registrado: ' +
+    money.format('90071992547409.91') + '. Ahorro neto: ' + money.format('-90071992547409.91') + '.');
+  expect(result.answerEvidenceIds).toEqual([id]);
+});
