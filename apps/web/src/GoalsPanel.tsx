@@ -19,7 +19,10 @@ export type { CalendarItem } from './goals-model.js';
 function showEditor(editor: HTMLDetailsElement | null): void {
   if (!editor) return;
   editor.open = true;
-  requestAnimationFrame(() => editor.querySelector('input')?.focus());
+  const owner = document.activeElement;
+  requestAnimationFrame(() => {
+    if (editor.open && editor.isConnected && document.activeElement === owner) editor.querySelector('input')?.focus();
+  });
 }
 
 function closeEditor(editor: HTMLDetailsElement | null, heading: string): void {
