@@ -24,7 +24,7 @@
 | Playwright Test | 1.66.1 | [Release oficial](https://github.com/microsoft/playwright/releases/tag/v1.66.1) |
 | SDK cliente MCP (desarrollo) | `@modelcontextprotocol/client` 2.6.0 | [SDK v2 docs](https://ts.sdk.modelcontextprotocol.io/v2/) · [Protocol versions](https://ts.sdk.modelcontextprotocol.io/v2/protocol-versions) |
 | ESLint | 10.17.0 | [Versiones ESLint](https://eslint.org/docs/latest/versions/) |
-| minimatch (override, desarrollo) | 11.0.23 | [NPM](https://www.npmjs.com/package/minimatch) · [auditoría de seguridad](security-audit.md) |
+| minimatch (override, desarrollo) | 11.0.27 | [NPM](https://www.npmjs.com/package/minimatch) · [auditoría de seguridad](security-audit.md) |
 
 ## Actual Budget 26.12.0
 
