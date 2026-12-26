@@ -1,3 +1,4 @@
+import { localFinancialToolCatalog } from './local-financial-tool-catalog.js';
 import { projectBrowserAnalysisEvidence } from './analysis-browser-evidence.js';
 import { answerInstructions, identifyAnalysisEvidence, validatedAnalysisAnswer } from './analysis-answer.js';
 import { createHash } from 'node:crypto';
@@ -17,7 +18,8 @@ export interface AnalysisQuery extends Interval {
   accountId?: string | undefined;
 }
 
-export const planInstructions = 'Devuelve únicamente JSON {"operations":["summary"]}. Elige de una a cuatro operaciones sin repetir: categories (gastos por categoría), recurring (candidatos recurrentes), alerts (posibles duplicados y cargos menores repetidos), cash-flow (estimación mensual), summary (ingresos, gastos y ahorro), spending (gasto), trend (variación frente al periodo anterior), reduce-spending-10 (simular reducir el gasto un 10 %). No añadas argumentos.';
+export const planInstructions = 'Devuelve únicamente JSON {"operations":["summary"]}. Elige de una a cuatro operaciones sin repetir: ' +
+  localFinancialToolCatalog.map(tool => tool.key + ' (' + tool.label + ')').join(', ') + '. No añadas argumentos.';
 
 export function parsePlan(text: string) {
   try {

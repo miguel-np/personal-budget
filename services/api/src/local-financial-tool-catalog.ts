@@ -12,7 +12,43 @@ const summaryTool = Object.freeze({
   maxEvidenceItems: 1,
 } as const);
 
-export const localFinancialToolCatalog = Object.freeze([summaryTool] as const);
+const count = z.int().nonnegative();
+const minor = z.int();
+const definitions = {
+  summary: ['ingresos, gastos y ahorro', { incomeMinor: minor, expenseMinor: minor, savingsMinor: minor }],
+  spending: ['gasto', { expenseMinor: minor }],
+  trend: ['variación frente al periodo anterior', { currentExpenseMinor: minor, priorExpenseMinor: minor, expenseChangeMinor: minor }],
+  'reduce-spending-10': ['simular reducir el gasto un 10 %', { reductionMinor: count, simulatedSavingsMinor: minor }],
+  categories: ['gastos por categoría', {
+    categories: z.array(z.strictObject({ label: z.string().max(80), amountMinor: minor })).max(10), omitted: count,
+  }],
+  recurring: ['candidatos recurrentes', { candidateCount: count }],
+  alerts: ['posibles duplicados y cargos menores repetidos', { possibleFindingCount: count }],
+  'cash-flow': ['estimación mensual', { monthlyNetMinor: minor, warnings: z.array(z.string().max(512)).max(32) }],
+} as const;
+
+export type AnalysisOperation = keyof typeof definitions;
+export const analysisOperations = Object.freeze(Object.keys(definitions) as AnalysisOperation[]);
+export const localFinancialToolCatalog = Object.freeze(analysisOperations.map(operation => {
+  const [description, fields] = definitions[operation];
+  return Object.freeze({
+    ...summaryTool, id: operation === 'summary' ? summaryTool.id : 'financial.' + operation,
+    label: description, key: operation, operation: operation === 'reduce-spending-10' ? 'simulation' : 'read-only',
+    input: operation === 'trend' ? 'two-periods' : 'current-period',
+    output: z.union([
+      z.strictObject({ operation: z.literal(operation), ...fields }),
+      z.strictObject({ operation: z.literal(operation), unavailable: z.array(z.enum([
+        'no-observations', 'incomplete-conversions', 'unclassified-inflow', 'missing-comparison', 'missing-source',
+        'native-currency-required', 'cash-flow-period', 'cash-flow-empty-months',
+      ])).min(1).max(3) }),
+    ]),
+  });
+}));
+
+export function validateMetric(operation: AnalysisOperation, metric: unknown) {
+  const tool = localFinancialToolCatalog.find(item => item.key === operation);
+  if (!tool?.output.safeParse(metric).success) throw new RangeError('Invalid financial metric');
+}
 
 const toolSelectionSchema = z.strictObject({
   id: z.literal(summaryTool.id),

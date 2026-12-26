@@ -171,3 +171,5 @@ En «Capacidades del modelo», cada botón de prueba envía una sola solicitud s
 ### Límite de respuesta para preguntas públicas
 
 Puedes reducir el límite de salida de 512 a 256 o 128 tokens en OpenAI y conexiones compatibles. El cambio exige volver a confirmar la consulta y se restablece al cambiar de proveedor o modelo. Un límite bajo puede impedir que se complete la respuesta, especialmente con razonamiento. El límite no determina el precio final.
+
+Las ocho operaciones de análisis usan un inventario interno versionado para validar los planes, describir las operaciones al modelo y comprobar cada resultado. La simulación del 10 % no guarda cambios. El inventario no amplía los permisos de MCP.
