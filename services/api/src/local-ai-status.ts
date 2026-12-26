@@ -9,15 +9,17 @@ export async function checkLocalAiStatus(
   config: Pick<LocalAiConfig, 'model' | 'timeoutMs'>,
   baseURL: string,
   fetcher: typeof fetch,
+  caller?: AbortSignal,
 ): Promise<LocalAiStatus> {
   const model = config.model;
   if (!model) return { enabled: true, status: 'not_configured' };
   if (/[:-]cloud($|:)/i.test(model)) return { enabled: true, status: 'unavailable', model };
   try {
+    const timeout = AbortSignal.timeout(config.timeoutMs);
     const response = await fetcher(urlWithPath(baseURL, 'api/tags'), {
       method: 'GET', redirect: 'error',
       headers: { Accept: 'application/json' },
-      signal: AbortSignal.timeout(config.timeoutMs),
+      signal: caller ? AbortSignal.any([caller, timeout]) : timeout,
     });
     if (!response.ok) return { enabled: true, status: 'unavailable', model };
     const payload = await response.json() as OllamaTagsPayload;

@@ -61,6 +61,8 @@ export interface AiProviderStatus {
 }
 
 export interface ProviderGenerationRequest {
+  /** Internal guard for queued local inference. Never serialized or supplied by the browser. */
+  readonly beforeLocalSend?: () => Promise<void>;
   readonly options?: GenerationOptions;
   /** Stable internal purpose identifier, not arbitrary instructions from the user. */
   readonly purpose: string;

@@ -66,6 +66,6 @@ export async function generateLocalProviderText(
     'provider-generation-v1', settings.model, request.instructions, contextJSON,
     MODEL_CONTEXT_TOKENS, request.maxOutputTokens,
   ])).digest('hex');
-  const text = await client.inferProviderGeneration(prompt, key, callerSignal, request.instructions, request.maxOutputTokens);
+  const text = await client.inferProviderGeneration(prompt, key, callerSignal, request.instructions, request.maxOutputTokens, request.beforeLocalSend);
   return { provider: 'ollama', model: settings.model, text };
 }

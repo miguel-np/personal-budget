@@ -107,3 +107,19 @@ it('continues a valid reviewed calculation without resolving any model', async (
   expect(f.transactionsForAccounts).toHaveBeenCalledOnce();
   expect(f.resolveProvider).not.toHaveBeenCalled();
 });
+
+it.each([
+  ['2026-09-01', '2026-10-01'], ['2026-10-15', '2026-11-15'], ['2026-09-30', '2026-09-01'],
+])('rejects invalid comparison %s to %s before acquiring any scope', async (previousStartDate, previousEndDate) => {
+  const f = fixture();
+  await expect(runAnalysis({ ...query, previousStartDate, previousEndDate }, f.deps, new AbortController().signal))
+    .rejects.toThrow();
+  for (const read of [...f.reads, f.resolveProvider, f.transactionsForAccounts]) expect(read).not.toHaveBeenCalled();
+});
+
+it('discards a mixed activation snapshot before resolving a provider', async () => {
+  const f = fixture();
+  const deps = { ...f.deps, budgetActivationRevision: vi.fn().mockReturnValueOnce(1).mockReturnValue(2) };
+  await expect(runAnalysis(query, deps, new AbortController().signal)).rejects.toThrow();
+  expect(f.resolveProvider).not.toHaveBeenCalled();
+});

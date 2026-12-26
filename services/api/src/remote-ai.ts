@@ -36,7 +36,7 @@ export async function readBoundedBody(response: Response, maxBytes: number): Pro
 }
 
 export function prepareRemoteInput(request: ProviderGenerationRequest, maxContextChars: number, extra?: string): string {
-  if (request.instructions.trim().length === 0 || request.instructions.length > 4_000 ||
+  if (request.beforeLocalSend || request.instructions.trim().length === 0 || request.instructions.length > 4_000 ||
       request.purpose.trim().length === 0 || request.purpose.length > 120 ||
       !Number.isSafeInteger(request.maxOutputTokens) || request.maxOutputTokens < 1 || request.maxOutputTokens > 1_024) {
     throw new AiProviderUnavailableError();

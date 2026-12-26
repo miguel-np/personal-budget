@@ -157,3 +157,7 @@ El catálogo también admite gasto por categorías (hasta diez), candidatos recu
 ### Comprobar el esfuerzo de razonamiento de OpenAI
 
 La comprobación envía únicamente un ejemplo sintético al modelo y nivel elegidos. La vista previa muestra el destino, el contenido y el máximo de salida; el envío puede tener coste. Antes de enviar una pregunta pública se muestra también el nivel elegido, si lo hay. Cada modelo conserva sus niveles comprobados durante una hora. Cambiar de nivel o perder su vigencia invalida la confirmación previa; no se reenvía ni se cambia de nivel automáticamente. Ninguno de estos pasos usa el presupuesto.
+
+El análisis libre comprueba que la comparación preceda al periodo actual antes de consultar datos. El permiso distingue ambas lecturas y se revoca al cancelar la ejecución.
+
+Antes de enviar cada turno de análisis a Ollama, incluso tras esperar en cola, se vuelven a comprobar la instalación local del modelo y el permiso vigente. Las ejecuciones privadas no comparten inferencias pendientes.
