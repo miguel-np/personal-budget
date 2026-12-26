@@ -143,3 +143,12 @@
 
 .settings-center .settings-grid { align-items: start; }
 .settings-center .settings-services .panel-heading .button { white-space: normal; }
+.settings-backup .button[aria-disabled="true"] { cursor: not-allowed; }
+.backup-inventory-summary { padding: .8rem; border-radius: .65rem; background: var(--settings-tint); }
+.backup-inventory-summary .setting-hint { margin: .25rem 0 0; }
+.backup-inventory-list { list-style: none; padding: 0; margin: .6rem 0; }
+.backup-inventory-list li { min-width: 0; padding: .65rem 0; border-block-end: 1px solid var(--settings-border); }
+.backup-file-label { display: block; font-size: .875rem; overflow-wrap: anywhere; }
+.backup-inventory-list dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .4rem .8rem; margin: .5rem 0 0; }
+.backup-inventory-list dt { color: var(--settings-muted); font-size: .8rem; }
+.backup-inventory-list dd { margin: 0; font-size: .875rem; }

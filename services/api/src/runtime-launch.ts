@@ -1,3 +1,4 @@
+import { readBackupInventory, type BackupInventoryReader } from './backup-inventory.js';
 import { lstat, readFile, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -101,4 +102,15 @@ export async function resolveRuntimeLaunchEnvironment(env: NodeJS.ProcessEnv, re
   if (env.PERSONAL_BUDGET_RUNTIME_MODE === 'approved') return approvedEnvironment(env, repositoryRoot);
   if (env.PERSONAL_BUDGET_RUNTIME_MODE === 'isolated') return isolatedEnvironment(env);
   throw new Error('Start the API through the approved local or development launcher.');
+}
+
+/** Only a successfully resolved approved launcher can inject the fixed-root capability. */
+export async function resolveRuntimeLaunch(env: NodeJS.ProcessEnv, repositoryRoot: string): Promise<{
+  environment: NodeJS.ProcessEnv; backupInventory?: BackupInventoryReader;
+}> {
+  const environment = await resolveRuntimeLaunchEnvironment(env, repositoryRoot);
+  return {
+    environment,
+    ...(environment.PERSONAL_BUDGET_RUNTIME_MODE === 'approved' ? { backupInventory: () => readBackupInventory(repositoryRoot) } : {}),
+  };
 }

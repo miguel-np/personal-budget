@@ -6,6 +6,7 @@ import { BudgetRepositoryError } from '@personal-budget/finance-core';
 import type { BudgetAccount, BudgetCategory, BudgetRepository, BudgetTransaction } from '@personal-budget/finance-core';
 import { buildApp } from '../src/app.js';
 import type { AppConfig } from '../src/config.js';
+import type { BudgetContextManager } from '../src/budget-context.js';
 
 const accounts: readonly BudgetAccount[] = [
   { id: 'account-1', name: 'Synthetic account', currencyCode: 'EUR', closed: false, offBudget: false, currentBalanceMinor: 200_000 },
@@ -170,4 +171,32 @@ describe('global API request admission', () => {
     expect((await setup).statusCode).toBe(200);
     expect((await read).statusCode).toBe(200);
   });
+});
+
+it('backup inventory retains the app budget/pending gate and no capability is never presented as empty', async () => {
+  const repository = createRepository();
+  const directory = await mkdtemp(join(tmpdir(), 'personal-budget-backup-admission-'));
+  temporaryDirectories.push(directory);
+  let selected = false;
+  let pending = true;
+  const budgetContext = {
+    get hasActiveBudget() { return selected; },
+    getActiveBudgetKey: () => selected ? 'a'.repeat(64) : null,
+    getActivationRevision: () => 1,
+    firstBudgetCreationPending: async () => pending,
+  } as unknown as BudgetContextManager;
+  const reader = vi.fn(async () => ({
+    availability: 'unavailable' as const, complete: false, totalRecognized: null, otherCandidateCount: null, entries: [],
+    key: 'unknown' as const, operation: 'not_available_from_web' as const,
+  }));
+  const app = await buildApp({ repository, config: { ...config, actualDataDir: directory }, logger: false, budgetContext, backupInventory: reader });
+  openApps.push(app);
+  const url = '/api/v1/backups/status';
+  expect((await app.inject({ url })).json().error.code).toBe('BUDGET_NOT_SELECTED');
+  selected = true;
+  expect((await app.inject({ url })).json().error.code).toBe('NOT_CONFIGURED');
+  expect(reader).not.toHaveBeenCalled();
+  pending = false;
+  expect((await app.inject({ url })).json().data).toMatchObject({ availability: 'unavailable', totalRecognized: null });
+  expect(reader).toHaveBeenCalledTimes(1);
 });

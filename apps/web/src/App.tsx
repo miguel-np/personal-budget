@@ -587,7 +587,7 @@ export function App({ confirm, firstSummary, movementBudget }: { confirm: Confir
             {route === '/settings' && (
               <Suspense fallback={<LoadingState />}>
                 <SettingsCenter
-                  preferences={appPreferences} onSave={(value) => { void saveAppPreferences(value); }}
+                  movementBudget={movementBudget} preferences={appPreferences} onSave={(value) => { void saveAppPreferences(value); }}
                   onReset={() => { void resetApplicationPreferences(); }} saving={appPreferencesSaving}
                   saveError={appPreferencesError} saveNotice={appPreferencesNotice} resetting={preferencesResetting}
                   resetError={preferencesResetError} resetNotice={preferencesResetNotice}

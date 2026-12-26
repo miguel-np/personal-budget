@@ -1,3 +1,5 @@
+import type { BackupInventoryReader } from './backup-inventory.js';
+import { registerBackupInventoryRoute } from './backup-inventory-route.js';
 import Fastify, { LogController, type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import helmet from '@fastify/helmet';
 import { isIsoDate, normalizeCurrencyCode, validatePeriod } from '@personal-budget/finance-core';
@@ -55,6 +57,7 @@ export interface AppDependencies {
   readonly aiProviderRegistry?: AiProviderRegistryType;
   readonly activeBudgetMetadata?: () => Promise<ActiveBudgetMetadata>;
   readonly budgetContext?: BudgetContextManager;
+  readonly backupInventory?: BackupInventoryReader;
 }
 
 function isWithinMaximumPeriod(startDate: string, endDate: string): boolean {
@@ -171,6 +174,9 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     budgetStateDirectory: () => config.actualDataDir,
     sanitizedErrorResponse,
   });
+
+  await registerBackupInventoryRoute(app, dependencies.backupInventory, async () =>
+    movementContext() !== null && Boolean(dependencies.budgetContext) && !await dependencies.budgetContext!.firstBudgetCreationPending());
 
   app.setErrorHandler((error, request, reply) => {
     const normalized = sanitizedErrorResponse(error);
