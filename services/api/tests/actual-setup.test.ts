@@ -70,6 +70,19 @@ describe.skipIf(process.platform !== 'linux')('approved setup on a disposable di
     expect(await readFile(join(root, '.env'), 'utf8')).toBe(previous);
   });
 
+  it('refuses setup of an existing approved installation while a runtime owner marker is unresolved', async () => {
+    const {root,paths,deps}=await fixture();
+    await prepareHardenedSetup(root,deps);
+    const previous=await readFile(join(root,'.env'),'utf8');
+    const marker=join(paths.hardenedRoot,'.runtime-owner.json');
+    await writeFile(marker,'synthetic unresolved owner',{mode:0o600});
+    deps.pull.mockClear();
+    await expect(prepareHardenedSetup(root,deps)).rejects.toThrow(/owner/i);
+    expect(deps.pull).not.toHaveBeenCalled();
+    expect(await readFile(marker,'utf8')).toBe('synthetic unresolved owner');
+    expect(await readFile(join(root,'.env'),'utf8')).toBe(previous);
+  });
+
   it('keeps old local files intact and does not pull an image', async () => {
     const { root, deps } = await fixture();
     await mkdir(join(root, '.local'), { mode: 0o700 });

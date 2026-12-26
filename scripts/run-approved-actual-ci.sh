@@ -191,6 +191,8 @@ node --import tsx scripts/actual-update-acceptance.ts migration-verify-links
 node --import tsx scripts/backup-restore-acceptance.ts verify-restored
 node --import tsx scripts/category-batch-acceptance.ts
 PERSONAL_BUDGET_RUN_SYNTHETIC_ACTUAL_IMPORT_ACCEPTANCE=1 node --import tsx scripts/actual-import-acceptance.ts
+npm run build:apps
+node --import tsx scripts/actual-owned-runtime-acceptance.ts
 # Keep the original synthetic fixture intact. No overlapping container or ports.
 approved_container stop
 approved_container down

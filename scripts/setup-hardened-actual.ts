@@ -10,6 +10,7 @@ import {
 import type { ValidatedActualRuntime } from './actual-runtime-preflight.js';
 import { createFreshPreparationRecord } from './actual-fresh-initialization.js';
 import { assertHardenedDataDirectory } from './actual-runtime-provenance.js';
+import { withActualRuntimeLock } from './actual-runtime-lock.mjs';
 
 const expectedPreparedEntries = ['.prepared-runtime.json', 'actual-api', 'actual-server-data', 'app-state', 'backups'];
 
@@ -135,7 +136,10 @@ export async function prepareHardenedSetup(root: string, deps: SetupDependencies
   const envFile = join(root, '.env');
   if (await exists(envFile)) {
     if (initializeFresh) throw new Error('Ya existe una configuración privada. No se creará otra ni se cambiará la contraseña.');
-    return preservePreparedInstallation(root, deps);
+    // Existing installation must share the runtime lock; the fresh-layout
+    // branch cannot acquire it before the private root exists.
+    await deps.readConfig(root);
+    return withActualRuntimeLock(root, () => preservePreparedInstallation(root, deps));
   }
   const initial = await inspectFreshPreparation(root, runtime, deps);
   if (initializeFresh && (initial !== 'new' || process.env.ACTUAL_SERVER_PASSWORD !== undefined)) {

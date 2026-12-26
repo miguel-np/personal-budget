@@ -1,0 +1,397 @@
+import { spawn, type ChildProcess } from 'node:child_process';
+import { randomBytes, randomUUID, createHash } from 'node:crypto';
+import { once } from 'node:events';
+import { createConnection, createServer } from 'node:net';
+import { chmod, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { prepareOwnedApiChild, prepareOwnedFrontendChild, proveOwnedChildrenClosed, assertOwnedChildrenClosed, type OwnedApiController } from '../../../scripts/maintenance-owned-children.mjs';
+import { assertApprovedOwnerMarker, readApprovedOwnerMarkerSnapshot } from '../../../scripts/maintenance-approved-owner-marker.mjs';
+import { assertApprovedOwnedApiMarker } from '../../../scripts/maintenance-approved-api-child.mjs';
+import { bindOwnedTransport, connectVerifiedOwner } from '../../../scripts/maintenance-owner-transport.mjs';
+
+const token = 'a'.repeat(64), origin = 'http://127.0.0.1:4173';
+const bearer = 'Bearer ' + token, basic = 'Basic ' + Buffer.from('budget:' + token).toString('base64');
+const uri = (path: string) => pathToFileURL(resolve(path)).href;
+const contextFor = (id: string) => createHash('sha256').update('personal-budget:actual:').update(id).digest('hex');
+const budgetAKey = contextFor('synthetic-child-a'), budgetBKey = contextFor('synthetic-child-b');
+
+type Message = Record<string, unknown>;
+function waitMessage(child: ChildProcess, kind: string): Promise<Message> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => finish(Error('Synthetic child acknowledgement timeout: ' + kind)), 10000);
+    const received = (message: Message) => {
+      if (message.kind === kind) finish(undefined, message);
+      else if (message.kind === 'owned-api-failed') finish(Error('Synthetic child returned failure'));
+    };
+    const exited = () => finish(Error('Synthetic child exited before ' + kind));
+    function finish(error?: Error, message?: Message) {
+      clearTimeout(timer); child.off('message', received); child.off('exit', exited);
+      if (error) reject(error); else resolve(message!);
+    }
+    child.on('message', received); child.once('exit', exited);
+  });
+}
+function refused(port: number): Promise<boolean> {
+  return new Promise(resolve => {
+    const socket = createConnection({ host: '127.0.0.1', port });
+    const finish = (result: boolean) => { socket.destroy(); resolve(result); };
+    socket.once('connect', () => finish(false));
+    socket.once('error', (error: NodeJS.ErrnoException) => finish(error.code === 'ECONNREFUSED'));
+    socket.setTimeout(1000, () => finish(false));
+  });
+}
+function childSource(root: string, delayedStart = false, allowedOrigin = origin, listenPort = 0, preselected = false) {
+  return `
+    import {buildApp} from ${JSON.stringify(uri('services/api/src/app.ts'))};
+    import {BudgetContextManager} from ${JSON.stringify(uri('services/api/src/budget-context.ts'))};
+    import {StatementDirectory} from ${JSON.stringify(uri('services/api/src/statement-files.ts'))};
+    import {serveOwnedApiChild} from ${JSON.stringify(uri('scripts/maintenance-owned-api-lifecycle.mjs'))};
+    const root=${JSON.stringify(root)};
+    const {join}=await import('node:path');
+    const budgets=[
+      {cloudFileId:'synthetic-child-a',syncId:'synthetic-syn-a',name:'Synthetic A'},
+      {cloudFileId:'synthetic-child-b',syncId:'synthetic-syn-b',name:'Synthetic B'}
+    ];
+    let hold=null;
+    process.on('message',message=>{
+      if(message.kind==='fixture-hold') hold=Promise.withResolvers();
+      if(message.kind==='fixture-release') hold?.resolve();
+    });
+    const originalClose=StatementDirectory.prototype.close;
+    StatementDirectory.prototype.close=async function(){await originalClose.call(this);if(process.connected)process.send({kind:'fixture-inbox-closed'});};
+    function createAdapter(id){
+      return {isConfigured:Boolean(id),
+        async listLocalBudgets(){return budgets;},
+        async getSetupInfo(){const budget=budgets.find(item=>item.syncId===id);return {activeBudgetName:budget?.name??null,budgetNameAvailable:Boolean(budget),actualDefaultCurrencyCode:'EUR',serverVersion:'26.12.0',lastSuccessfulSyncAt:null};},
+        async close(){if(process.connected)process.send({kind:'fixture-sdk-closed',id:id??null});},
+        async listAccounts(){if(hold){if(process.connected)process.send({kind:'fixture-held'});await hold.promise;hold=null;}return [{id:'synthetic-account',name:'Synthetic',currencyCode:'EUR',closed:false,offBudget:false,currentBalanceMinor:42}];}
+      };
+    }
+    serveOwnedApiChild(async trustedRuntime=>{
+      const context=new BudgetContextManager({serverURL:'http://127.0.0.1:9',cacheDirectory:join(root,'cache'),stateDirectory:join(root,'state'),legacyStateDirectory:join(root,'cache'),createAdapter});
+      await context.initialize();
+      if(${preselected}){await context.refreshBudgets();await context.switchBudget(context.listBudgets()[0].key);}
+      if(${delayedStart}) { if(process.connected)process.send({kind:'fixture-start-held'}); await new Promise(resolve=>setTimeout(resolve,150)); }
+      const paths={environment:'production',host:'127.0.0.1',port:3000,apiMaxInFlightRequests:96,logLevel:'silent',actualServerURL:'http://127.0.0.1:9',
+        appStateDir:join(root,'state'),actualCacheDir:join(root,'cache'),actualDataDir:join(root,'state'),localAccessToken:${JSON.stringify(token)},allowedOrigins:[${JSON.stringify(allowedOrigin)}],
+        statementInboxFolders:[join(root,'inbox')],budgetCurrency:'EUR',ollamaBaseURL:'http://127.0.0.1:9',aiEnabled:false,aiCategoryClassificationEnabled:false,aiCategoryClassificationIncludePayee:false,
+        ollamaTimeoutMs:1000,aiMaxContextChars:4096,openAiMaxRequestsPerMinute:10,webSearchEnabled:false,webSearchBaseURL:'http://127.0.0.1:9',
+        webSearchTimeoutMs:1000,webSearchMaxResults:3,webSearchMaxQueryChars:300,webSearchMaxResponseBytes:131072};
+      const config=Object.create(paths,{actualDataDir:{enumerable:true,get:()=>context.getStateDirectory()}});
+      const app=await buildApp({repository:context.repository,config,budgetContext:context,trustedRuntime,activeBudgetMetadata:async()=>{await context.refreshBudgets();return context.getSetupInfo();}});
+      let closing;
+      return {app,config,budgetContext:context,close(){closing??=app.close().then(()=>context.close());return closing;}};
+    },${listenPort});
+  `;
+}
+
+type Selection = { kind: 'observe-current' } | { kind: 'require-exact'; key: string | null };
+async function startFixture(selection: Selection, delayedStart = false, preselected = false) {
+  const root = await mkdtemp(join(tmpdir(), 'pb-owned-api-child-'));
+  await mkdir(join(root, 'cache'), { mode: 0o700 });
+  await mkdir(join(root, 'state'), { mode: 0o700 });
+  await mkdir(join(root, 'inbox'), { mode: 0o700 });
+  const child = spawn(process.execPath, ['--import', 'tsx', '--input-type=module', '-e', childSource(root, delayedStart, origin, 0, preselected)], {
+    cwd: resolve('.'), stdio: ['ignore', 'ignore', 'ignore', 'ipc'], env: { PATH: process.env.PATH },
+  });
+  const exited = once(child, 'exit');
+  const ownerBootId = randomUUID(), bootId = randomUUID(), key = randomBytes(32);
+  const transport = await bindOwnedTransport(child);
+  let privateClose: Promise<void> | undefined;
+  async function cleanup() {
+    privateClose ??= transport.close();
+    if (child.exitCode === null && child.signalCode === null) {
+      if (child.connected) child.disconnect();
+      const ended = await Promise.race([exited.then(() => true), new Promise<false>(resolve => setTimeout(() => resolve(false), 1200))]);
+      if (!ended) child.kill('SIGTERM'); // fixture cleanup only, never product success proof
+    }
+    await exited; await privateClose; await rm(root, { recursive: true, force: true });
+  }
+  const start = () => child.send({ version: 1, kind: 'owned-api-start', ownerBootId, bootId, key: key.toString('hex'), privatePort: transport.port, selection });
+  return { root, child, bootId, key, transport, exited, start, cleanup, closePrivate: () => privateClose ??= transport.close() };
+}
+type Fixture = Awaited<ReturnType<typeof startFixture>>;
+interface WireResponse { status: number; body: { data?: unknown; error?: {code: string}; status?: string } }
+async function direct(port: number, path: string, method = 'GET', body?: object): Promise<WireResponse> {
+  const response = await fetch('http://127.0.0.1:' + port + path, { method, headers: { authorization: bearer,
+    ...(body ? { 'content-type': 'application/json' } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
+  return { status: response.status, body: await response.json() as WireResponse['body'] };
+}
+async function privateHttp(f: Fixture, path: string, method = 'GET', body?: object): Promise<WireResponse> {
+  const socket = await connectVerifiedOwner({ port: f.transport.port, key: f.key }, () => true);
+  try {
+    const json = body ? JSON.stringify(body) : '';
+    return await new Promise<WireResponse>((resolve, reject) => {
+      let bytes = Buffer.alloc(0);
+      const timer = setTimeout(() => finish(Error('Private synthetic request timed out')), 8000);
+      const onData = (chunk: Buffer) => {
+        bytes = Buffer.concat([bytes, chunk]);
+        const end = bytes.indexOf('\r\n\r\n');
+        if (end < 0) return;
+        const header = bytes.subarray(0, end).toString();
+        const length = Number(/(?:^|\r\n)content-length: (\d+)/iu.exec(header)?.[1]);
+        if (!Number.isSafeInteger(length) || bytes.length < end + 4 + length) return;
+        finish(undefined, { status: Number(/^HTTP\/1\.1 (\d+)/u.exec(header)?.[1]), body: JSON.parse(bytes.subarray(end + 4, end + 4 + length).toString()) as WireResponse['body'] });
+      };
+      function finish(error?: Error, value?: WireResponse) {
+        clearTimeout(timer); socket.off('data', onData); socket.off('error', failed);
+        if (error) reject(error); else resolve(value!);
+      }
+      const failed = () => finish(Error('Private synthetic socket failed'));
+      socket.on('data', onData); socket.once('error', failed);
+      socket.write(method + ' ' + path + ' HTTP/1.1\r\nHost: ' + new URL(origin).host + '\r\nConnection: close\r\nOrigin: ' + origin + '\r\nAuthorization: ' + basic + '\r\n' +
+        (body ? 'Content-Type: application/json\r\nContent-Length: ' + Buffer.byteLength(json) + '\r\n' : '') + '\r\n' + json);
+    });
+  } finally { socket.destroy(); }
+}
+async function drainAndClose(f: Fixture, port: number, expectedKey: string | null) {
+  const operationId = randomUUID();
+  await f.transport.pause();
+  const context = waitMessage(f.child, 'owned-api-drained-context'), drained = waitMessage(f.child, 'backup-drained');
+  f.child.send({ version: 1, kind: 'owned-api-drain', bootId: f.bootId, operationId });
+  expect(await context).toMatchObject({ operationId, contextKey: expectedKey, creationPending: false });
+  expect(await drained).toEqual({ version: 1, kind: 'backup-drained', operationId });
+  const closing = f.closePrivate();
+  await expect.poll(() => refused(f.transport.port)).toBe(true);
+  const closed = waitMessage(f.child, 'backup-closed');
+  f.child.send({ version: 1, kind: 'owned-api-close', bootId: f.bootId, operationId });
+  expect(await closed).toEqual({ version: 1, kind: 'backup-closed', operationId });
+  expect(await f.exited).toEqual([0, null]);
+  await closing;
+  expect(await refused(port)).toBe(true);
+}
+
+describe.skipIf(process.platform !== 'linux')('actual owned API child and parent-transferred private TLS sockets', () => {
+  it('checks exact private owner marker identity and approved image/platform without starting an API', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'pb-owned-api-marker-read-'));
+    try {
+      const directory = join(root, '.local', 'hardened'); await mkdir(directory, { recursive: true, mode: 0o700 });
+      const marker = join(directory, '.runtime-owner.json'), ownerBootId = randomUUID();
+      const identity = {imageId:'sha256:'+'c'.repeat(64),platform:'linux/amd64'};
+      const bytes = JSON.stringify({version:1,bootId:ownerBootId,...identity})+'\n';
+      await expect(assertApprovedOwnedApiMarker(root,ownerBootId,identity)).rejects.toThrow(/owner/i);
+      await writeFile(marker,bytes,{mode:0o600});
+      // A v1 marker (even privately owned) is never an approved v2 marker
+      // plus inherited FD4. Positive v2 inherited proof has its own kernel suite.
+      await expect(assertApprovedOwnedApiMarker(root,ownerBootId,identity)).rejects.toThrow(/owner/i);
+      const v2={version:2,ownerBootId,...identity,guard:{dev:'1',ino:'2'},ports:{api:3000,frontend:4173,private:52001}};
+      const v2Bytes=JSON.stringify(v2)+'\n';
+      await writeFile(marker,v2Bytes);
+      expect((await readApprovedOwnerMarkerSnapshot(root)).record).toEqual(v2);
+      await expect(assertApprovedOwnerMarker(root,ownerBootId,identity,52001)).rejects.toThrow(/owner/i);
+      await expect(assertApprovedOwnedApiMarker(root,randomUUID(),identity)).rejects.toThrow(/owner/i);
+      await expect(assertApprovedOwnedApiMarker(root,ownerBootId,{...identity,platform:'linux/arm64'})).rejects.toThrow(/owner/i);
+      await chmod(marker,0o644);
+      await expect(readApprovedOwnerMarkerSnapshot(root)).rejects.toThrow();
+      await rm(marker); await writeFile(join(directory,'foreign'),v2Bytes,{mode:0o600});
+      await symlink(join(directory,'foreign'),marker);
+      await expect(readApprovedOwnerMarkerSnapshot(root)).rejects.toThrow();
+    } finally { await rm(root,{recursive:true,force:true}); }
+  });
+
+  it('binds exact new context, retains direct HTTP and transferred TLS, drains held work, closes real inbox before SDK and verifies both endpoints', async () => {
+    const f = await startFixture({kind:'require-exact',key:budgetBKey});
+    const events: string[] = [];
+    f.child.on('message', (message: Message) => {
+      if (message.kind === 'fixture-inbox-closed') events.push('inbox');
+      if (message.kind === 'fixture-sdk-closed' && message.id === 'synthetic-syn-b') events.push('sdk');
+    });
+    try {
+      const ready = waitMessage(f.child, 'owned-api-ready'); f.start();
+      const state = await ready;
+      expect(state).toMatchObject({ bootId: f.bootId, contextKey: budgetBKey });
+      const port = state.port as number;
+      expect(f.transport.open(f.child)).toBe(true);
+      expect((await direct(port, '/ready')).body.status).toBe('configured');
+      expect((await privateHttp(f, '/api/v1/accounts')).body).toEqual((await direct(port, '/api/v1/accounts')).body);
+      const inbox = await privateHttp(f, '/api/v1/statement-inbox');
+      const folders = (inbox.body.data as { folders: { id: string }[] }).folders;
+      expect((await privateHttp(f, '/api/v1/statement-inbox/folders/' + folders[0]!.id + '/enable', 'POST', {})).status).toBe(200);
+      f.child.send({ kind: 'fixture-hold' });
+      const entered = waitMessage(f.child, 'fixture-held');
+      const held = direct(port, '/api/v1/accounts'); await entered;
+      const operationId = randomUUID();
+      await f.transport.pause();
+      const context = waitMessage(f.child, 'owned-api-drained-context'), drained = waitMessage(f.child, 'backup-drained');
+      let completed = false; void drained.then(() => { completed = true; });
+      f.child.send({ version: 1, kind: 'owned-api-drain', bootId: f.bootId, operationId });
+      await expect.poll(async () => (await direct(port, '/health')).status).toBe(503);
+      expect(completed).toBe(false);
+      f.child.send({ kind: 'fixture-release' });
+      expect((await held).status).toBe(200);
+      expect(await context).toMatchObject({ operationId, contextKey: budgetBKey, creationPending: false });
+      expect(await drained).toEqual({ version: 1, kind: 'backup-drained', operationId });
+      const privateClosed = f.closePrivate();
+      await expect.poll(() => refused(f.transport.port)).toBe(true);
+      const closed = waitMessage(f.child, 'backup-closed');
+      f.child.send({ version: 1, kind: 'owned-api-close', bootId: f.bootId, operationId });
+      expect(await closed).toEqual({ version: 1, kind: 'backup-closed', operationId });
+      expect(await f.exited).toEqual([0, null]);
+      await privateClosed;
+      expect(events.slice(-2)).toEqual(['inbox', 'sdk']);
+      expect(await refused(port)).toBe(true);
+    } finally { await f.cleanup(); }
+  }, 30000);
+
+  it('starts fresh without implicit selection and can gracefully close with no active budget', async () => {
+    const f = await startFixture({kind:'observe-current'});
+    try {
+      const ready = waitMessage(f.child, 'owned-api-ready'); f.start(); const state = await ready;
+      const port = state.port as number;
+      expect(state.contextKey).toBeNull();
+      expect(f.transport.open(f.child)).toBe(true);
+      expect((await direct(port, '/ready')).body.status).toBe('budget_selection_required');
+      await drainAndClose(f, port, null);
+    } finally { await f.cleanup(); }
+  }, 30000);
+
+  it('observes an existing trusted initial context without forcing a null selection', async()=>{
+    const f=await startFixture({kind:'observe-current'},false,true);
+    try{
+      const ready=waitMessage(f.child,'owned-api-ready');f.start();
+      const state=await ready;expect(state.contextKey).toBe(budgetAKey);
+      expect(f.transport.open(f.child)).toBe(true);
+      await drainAndClose(f,state.port as number,budgetAKey);
+    }finally{await f.cleanup();}
+  },30000);
+
+  it('strict restart expecting explicit null rejects an already selected context instead of clearing it',async()=>{
+    const f=await startFixture({kind:'require-exact',key:null},false,true);
+    try{
+      const failed=waitMessage(f.child,'owned-api-failed');f.start();
+      expect(await failed).toMatchObject({bootId:f.bootId});
+      expect(await f.exited).toEqual([1,null]);
+    }finally{await f.cleanup();}
+  },30000);
+
+  it('rejects wrong expected original context before claiming readiness', async () => {
+    const f = await startFixture({kind:'require-exact',key:'f'.repeat(64)});
+    try {
+      const failed = waitMessage(f.child, 'owned-api-failed');
+      f.start();
+      expect(await failed).toMatchObject({ bootId: f.bootId });
+      expect(await f.exited).toEqual([1,null]);
+    } finally { await f.cleanup(); }
+  }, 30000);
+
+  it('parent loss during construction never publishes child readiness or starts a listener', async () => {
+    const f = await startFixture({kind:'observe-current'}, true);
+    let ready = false;
+    f.child.on('message', (message: Message) => { if (message.kind === 'owned-api-ready') ready = true; });
+    try {
+      const held = waitMessage(f.child, 'fixture-start-held'); f.start(); await held;
+      f.child.disconnect();
+      expect(await f.exited).toEqual([0,null]);
+      expect(ready).toBe(false);
+      await f.closePrivate();
+      expect(await refused(f.transport.port)).toBe(true);
+    } finally { await f.cleanup(); }
+  }, 30000);
+
+  it('disconnecting the parent after readiness closes both endpoints without a fabricated backup ack', async () => {
+    const f = await startFixture({kind:'require-exact',key:budgetAKey});
+    try {
+      const ready = waitMessage(f.child, 'owned-api-ready'); f.start(); const state = await ready;
+      const port = state.port as number;
+      expect(f.transport.open(f.child)).toBe(true);
+      const closed = f.closePrivate();
+      f.child.disconnect();
+      expect(await f.exited).toEqual([0, null]);
+      await closed; expect(await refused(port)).toBe(true);
+      expect(await refused(f.transport.port)).toBe(true);
+    } finally { await f.cleanup(); }
+  }, 30000);
+});
+
+async function reserveFixturePort(): Promise<number> {
+  const listener=createServer();
+  listener.listen({host:'127.0.0.1',port:0});await once(listener,'listening');
+  const port=(listener.address() as {port:number}).port;
+  await new Promise<void>(resolve=>listener.close(()=>resolve()));
+  return port;
+}
+
+describe.skipIf(process.platform!=='linux')('real parent orchestration of owned API and Vite frontend',()=>{
+  it('starts both exact children, keeps authenticated status while API is absent, rebinds stable private port to new boot, and proves both stopped',async()=>{
+    const root=await mkdtemp(join(tmpdir(),'pb-parent-owned-children-'));
+    const frontendPort=await reserveFixturePort(), apiPort=await reserveFixturePort();
+    const browserOrigin='http://127.0.0.1:'+frontendPort, ownerBootId=randomUUID();
+    await mkdir(join(root,'cache'),{mode:0o700});await mkdir(join(root,'state'),{mode:0o700});await mkdir(join(root,'inbox'),{mode:0o700});
+    const webRoot=join(root,'web');await mkdir(join(webRoot,'dist'),{recursive:true,mode:0o700});
+    await writeFile(join(webRoot,'dist','index.html'),'<!doctype html><title>Synthetic owned Vite</title>');
+    const childRefs:ChildProcess[]=[];
+    const controllers:OwnedApiController[]=[];
+    function spawnApi(){
+      const child=spawn(process.execPath,['--import','tsx','--input-type=module','-e',childSource(root,false,browserOrigin,apiPort)],{
+        cwd:resolve('.'),stdio:['ignore','ignore','ignore','ipc'],env:{PATH:process.env.PATH},
+      });childRefs.push(child);return child;
+    }
+    const frontendSource=`
+      import {serveOwnedFrontendChild} from ${JSON.stringify(uri('scripts/maintenance-frontend-ipc.mjs'))};
+      import {startOwnedFrontend} from ${JSON.stringify(uri('scripts/maintenance-owned-frontend.mjs'))};
+      serveOwnedFrontendChild(options=>startOwnedFrontend({...options,webRoot:${JSON.stringify(webRoot)}}),${frontendPort});
+    `;
+    const fetchBrowser=async(path:string,authorized=true)=>{
+      const response=await fetch(browserOrigin+path,{headers:{...(authorized?{authorization:basic}:{}),origin:browserOrigin}});
+      return {status:response.status,body:await response.json() as {data:unknown;error?:{code:string}}};
+    };
+    try{
+      const api=await prepareOwnedApiChild(spawnApi(),ownerBootId,apiPort);controllers.push(api);
+      expect(await api.start()).toBeNull();
+      const frontendChild=spawn(process.execPath,['--import','tsx','--input-type=module','-e',frontendSource],{
+        cwd:resolve('.'),stdio:['ignore','ignore','ignore','ipc'],env:{PATH:process.env.PATH},
+      });childRefs.push(frontendChild);
+      const frontend=prepareOwnedFrontendChild(frontendChild,ownerBootId,frontendPort,{frontendPort,magicDnsOrigin:null,localAccessToken:token,allowedOrigins:[browserOrigin]},api.capability);
+      await frontend.start();
+      const budgets=await fetchBrowser('/api/v1/budgets');
+      const available=budgets.body.data as {key:string}[];
+      expect(available.some(item=>item.key===budgetBKey)).toBe(true);
+      const selected=await fetch(browserOrigin+'/api/v1/budgets/active',{method:'POST',headers:{authorization:basic,origin:browserOrigin,'content-type':'application/json'},body:JSON.stringify({key:budgetBKey})});
+      expect(selected.status).toBe(200);
+      const before=await fetchBrowser('/api/v1/accounts');
+      expect(before.status).toBe(200);
+      expect((await fetchBrowser('/api/v1/accounts',false)).status).toBe(401);
+      const statusPath='/api/v1/backups/maintenance-status';
+      await expect.poll(async()=> (await fetchBrowser(statusPath)).body).toEqual({data:null});
+      const operationId=randomUUID();
+      await frontend.pause(operationId);
+      await frontend.status({operationId,phase:'draining',archive:'not-started',runtime:'unknown'});
+      const drained=await api.drain(operationId);expect(drained).toEqual({contextKey:budgetBKey,creationPending:false});
+      await api.close();
+      expect((await fetchBrowser('/api/v1/accounts')).status).toBe(503);
+      expect((await fetchBrowser(statusPath)).body).toEqual({data:{operationId,phase:'draining',archive:'not-started',runtime:'unknown'}});
+      const fresh=await prepareOwnedApiChild(spawnApi(),ownerBootId,apiPort,api.capability.port);controllers.push(fresh);
+      expect(fresh.capability.port).toBe(api.capability.port);
+      expect(fresh.capability.bootId).not.toBe(api.capability.bootId);
+      expect(fresh.capability.key).not.toBe(api.capability.key);
+      expect(await fresh.start({kind:'require-exact',key:budgetBKey})).toBe(budgetBKey);
+      await expect(connectVerifiedOwner({port:fresh.capability.port,key:Buffer.from(api.capability.key,'hex')},()=>true)).rejects.toThrow();
+      await frontend.resume(fresh.capability);
+      expect(await fetchBrowser('/api/v1/accounts')).toEqual(before);
+      const finalId=randomUUID();
+      await frontend.status(null);
+      await frontend.pause(finalId);
+      await fresh.drain(finalId);await fresh.close();await frontend.close();
+      const ports={api:apiPort,frontend:frontendPort,private:fresh.capability.port};
+      const proof=await proveOwnedChildrenClosed(fresh,frontend,ownerBootId,ports);
+      await assertOwnedChildrenClosed(proof,ownerBootId,ports);
+      await expect(assertOwnedChildrenClosed({...proof},ownerBootId,ports)).rejects.toThrow();
+      const foreign=createServer(socket=>socket.destroy());foreign.listen({host:'127.0.0.1',port:ports.private,exclusive:true});await once(foreign,'listening');
+      try{await expect(assertOwnedChildrenClosed(proof,ownerBootId,ports)).rejects.toThrow();}
+      finally{await new Promise<void>(resolve=>foreign.close(()=>resolve()));}
+    }finally{
+      const ending=controllers.filter(controller=>controller.state!=='closed').map(controller=>controller.abandon().catch(()=>undefined));
+      for(const child of childRefs){
+        if(child.exitCode!==null||child.signalCode!==null)continue;
+        const exited=once(child,'exit');
+        if(child.connected)child.disconnect();
+        const done=await Promise.race([exited.then(()=>true),new Promise<false>(resolve=>setTimeout(()=>resolve(false),1500))]);
+        if(!done){child.kill('SIGTERM');await exited;} // own disposable fixture cleanup only
+      }
+      await Promise.all(ending);await rm(root,{recursive:true,force:true});
+    }
+  },60000);
+});

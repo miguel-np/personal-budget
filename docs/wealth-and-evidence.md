@@ -68,6 +68,6 @@ La exportación portable es una instantánea humana, no importable ni restaurabl
 
 ## Backup y compatibilidad
 
-El backup actual (esquema v4) incluye `wealth-data.json`, `documents-index.json` y los binarios validados de cada partición. El manifiesto registra la identidad de la imagen endurecida aprobada, su plataforma y el tamaño y SHA-256 de los ficheros. La recuperación completa solo se admite para una copia v4 con la misma identidad y plataforma aprobadas.
+El backup actual (esquema v4) incluye `wealth-data.json`, `documents-index.json` y los binarios validados de cada partición. El manifiesto registra la identidad de la imagen endurecida aprobada, su plataforma y el tamaño y SHA-256 de los ficheros de estado y documentos inventariados de Personal Budget. La recuperación completa solo se admite para una copia v4 con la misma identidad y plataforma aprobadas.
 
 La recuperación selectiva del estado de un presupuesto admite copias v3 o v4 autenticadas, con la clave original y una partición de destino de identidad coincidente. No recupera los movimientos de Actual. Las copias anteriores deben conservarse; no se restauran ni migran mediante runtimes antiguos. Consulta [Copias y restauración](backup-restore.md) para el procedimiento y sus límites.

@@ -45,6 +45,12 @@ import { sanitizedErrorResponse } from './api-errors.js';
 import { createDocumentLinkContext } from './document-link-context.js';
 
 const MAX_REPORT_DAYS = 366 * 5;
+/** In-process only. Never parsed from API input, environment or user configuration. */
+export interface TrustedApiRuntime {
+  readonly serverFactory?: FastifyServerOptions['serverFactory'];
+  readonly installOuterAdmission: (app: FastifyInstance) => void;
+}
+
 export interface AppDependencies {
   readonly repository: BudgetRepository;
   readonly config: AppConfig;
@@ -58,6 +64,7 @@ export interface AppDependencies {
   readonly activeBudgetMetadata?: () => Promise<ActiveBudgetMetadata>;
   readonly budgetContext?: BudgetContextManager;
   readonly backupInventory?: BackupInventoryReader;
+  readonly trustedRuntime?: TrustedApiRuntime;
 }
 
 function isWithinMaximumPeriod(startDate: string, endDate: string): boolean {
@@ -120,6 +127,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     requestTimeout: 30_000,
     routerOptions: { maxParamLength: 128 },
     forceCloseConnections: true,
+    ...(dependencies.trustedRuntime?.serverFactory ? { serverFactory: dependencies.trustedRuntime.serverFactory } : {}),
   });
 
   const localAi = new LocalAiClient({
@@ -162,6 +170,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     allowedOrigins: config.allowedOrigins,
     port: config.port,
     environment: config.environment,
+    ...(dependencies.trustedRuntime ? { installOuterAdmission: dependencies.trustedRuntime.installOuterAdmission } : {}),
     ...(config.localAccessToken ? { localAccessToken: config.localAccessToken } : {}),
   });
   const inbox = new StatementInbox(config.statementInboxFolders ?? [], () => config.actualDataDir);
