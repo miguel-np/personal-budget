@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { BackupBudgetChanged, readBackupInventory, type BackupInventory as Inventory, type BackupEntry } from './backup-inventory.js';
+import { BackupBudgetChanged, assertBudget, canCreateBackup, readBackupInventory, type BackupInventory as Inventory, type BackupEntry } from './backup-inventory.js';
 import type { MovementBudgetSnapshot } from './movement-budget-snapshot.js';
 import { getFinanceLocale } from './finance-format.js';
+import { useConfirm } from './ConfirmDialog.js';
+import { trackReviewFocus } from './review-focus.js';
+import { previewBackup } from './backup-creation.js';
+import { BackupOperationStatus, takeBackupInventoryRefresh, useBackupOperation } from './BackupOperation.js';
 
 const checksumLabels = { present: 'Comprobante presente', missing: 'Comprobante no encontrado', unsafe: 'Comprobante no apto para comprobar' };
 const keyLabels = { present_structurally: 'Archivo de clave presente', missing: 'Archivo de clave no encontrado', unsafe: 'Archivo de clave no apto para comprobar', unknown: 'Presencia de la clave desconocida' };
@@ -30,14 +34,18 @@ function InventoryResult({ inventory }: { inventory: Inventory }) {
     {entries.length > 0 && <BackupRows entries={entries} />}
   </>;
 }
-export function BackupInventory({ budget }: { budget: MovementBudgetSnapshot | null }) {
+export function BackupInventory({ budget,autoRefreshReady }: { budget: MovementBudgetSnapshot | null;autoRefreshReady:boolean }) {
+  const { confirm } = useConfirm();
+  const operation = useBackupOperation();
+  const [reviewing,setReviewing] = useState(false);
   const [inventory, setInventory] = useState<Inventory | null>(null);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState('');
   const current = useRef<AbortController | null>(null);
   useEffect(() => () => { current.current?.abort(); current.current = null; }, []);
-  const check = async () => {
-    if (current.current || !budget) return;
+  const check = async (manual=false) => {
+    if (current.current || !budget || operation.id) return;
+    if (manual) takeBackupInventoryRefresh();
     const controller = new AbortController(); current.current = controller;
     setChecking(true); setInventory(null); setError('');
     try {
@@ -49,14 +57,56 @@ export function BackupInventory({ budget }: { budget: MovementBudgetSnapshot | n
       if (current.current === controller) { current.current = null; setChecking(false); }
     }
   };
+  const create = async (owner: HTMLButtonElement) => {
+    if (current.current || !budget || operation.id || !canCreateBackup(inventory)) return;
+    const controller = new AbortController(); current.current=controller;
+    setReviewing(true); setError('');
+    const started=performance.now();
+    owner.focus();
+    const focus=trackReviewFocus(owner);
+    try {
+      const review=await previewBackup(budget,controller.signal);
+      if (controller.signal.aborted || !focus.finish()) return;
+      if ((review.key==='will_create') !== (inventory?.key==='missing')) throw new Error();
+      const keyNotice = review.key==='will_create' ? ' Se creará una clave local y se conservará separada de la copia.' : '';
+      const confirmed=await confirm('Crear copia cifrada','Incluye todos los presupuestos de Actual y el estado de Personal Budget, incluidos los documentos inventariados. La aplicación se detendrá temporalmente. Guarda antes tus cambios pendientes. No incluye el archivo .env ni la clave de cifrado de las copias. Incluye los datos internos de Actual, también los de autenticación; conserva el archivo cifrado en un lugar seguro y la clave por separado.'+keyNotice,'Confirmar y crear copia');
+      if (!confirmed || controller.signal.aborted) return;
+      await assertBudget(budget,controller.signal);
+      if (controller.signal.aborted || performance.now()-started>=review.expiresInSeconds*1000) throw new Error();
+      if (!operation.begin(budget,review)) throw new Error();
+    } catch (caught) {
+      if (!controller.signal.aborted) {
+        setInventory(null);
+        setError(caught instanceof BackupBudgetChanged ? 'El presupuesto activo ha cambiado o no se puede comprobar. Recarga la aplicación.' : 'No se pudo confirmar la revisión. Comprueba las copias locales antes de intentarlo de nuevo.');
+      }
+    } finally {
+      focus.dispose();
+      if(current.current===controller){current.current=null;setReviewing(false);}
+    }
+  };
+  const checkRef=useRef(check);
+  checkRef.current=check;
+  useEffect(()=>{
+    // The Settings budget selector issues an exclusive budget-list read.
+    // Wait for that read to settle before the automatic recovery inventory
+    // check performs its own fresh context checks. Manual checks stay explicit.
+    if (!autoRefreshReady) return;
+    const timer=setTimeout(()=>{if(takeBackupInventoryRefresh())void checkRef.current();},0);
+    return ()=>clearTimeout(timer);
+  },[autoRefreshReady]);
+  const creationAvailable=Boolean(budget && canCreateBackup(inventory));
   return <article className="panel settings-panel settings-backup" aria-labelledby="settings-backup">
     <div className="panel-heading"><h3 id="settings-backup" tabIndex={-1}>Copias de seguridad y restauración</h3>
-      <button className="button secondary" type="button" aria-disabled={checking || !budget} onClick={() => { void check(); }}>Comprobar copias locales</button></div>
-    <p className="setting-hint">Consulta qué copias cifradas y archivos auxiliares reconoce esta instalación. Solo se comprueban su presencia y metadatos, no el contenido, la validez de la clave ni la compatibilidad. Desde aquí no se crean ni restauran copias.</p>
+      <button className="button secondary" type="button" aria-disabled={checking || reviewing || !budget || Boolean(operation.id)} onClick={() => { void check(true); }}>Comprobar copias locales</button></div>
+    <p className="setting-hint">Consulta las copias cifradas locales. El inventario comprueba su presencia y metadatos, no el contenido, la validez de la clave ni la compatibilidad. {creationAvailable ? 'Esta instalación permite crear una copia cifrada.' : inventory ? 'Desde aquí no se crean ni restauran copias.' : 'Comprueba si esta instalación permite crearlas desde aquí.'}</p>
     {!budget && <p role="status" className="setting-hint">Selecciona o comprueba el presupuesto activo y recarga para consultar las copias.</p>}
     {checking && <p role="status" className="setting-hint">Consultando copias locales…</p>}
     {error && <p role="alert" className="form-alert error">{error}</p>}
-    {inventory && <InventoryResult inventory={inventory} />}
+    {creationAvailable && <div className="button-row backup-create-action"><button className="button primary" type="button" aria-disabled={reviewing || Boolean(operation.id)}
+      onClick={event=>{void create(event.currentTarget);}}>Crear copia cifrada</button></div>}
+    {reviewing && !operation.id && <p role="status" className="setting-hint">Comprobando la revisión de la copia…</p>}
+    <BackupOperationStatus />
+    {inventory && !operation.id && <InventoryResult inventory={inventory} />}
     <details className="settings-disclosure"><summary>Qué necesitas para recuperar los datos</summary>
       <p className="setting-hint">Conserva la copia cifrada, su comprobante y la clave original por separado. Un informe o un CSV no son copias restaurables.</p>
       <p className="setting-hint">La recuperación completa solo admite copias v4 de la misma imagen y plataforma aprobadas. La recuperación de solo el estado de Personal Budget admite copias autenticadas v3/v4 que coincidan con un presupuesto existente; no recupera los movimientos de Actual.</p>

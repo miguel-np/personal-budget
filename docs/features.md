@@ -163,7 +163,7 @@ La marca de sincronización indica la última sincronización satisfactoria del 
 | IA opcional | Permite elegir un proveedor y modelo configurados para el asistente. Algunas tareas, como la clasificación híbrida, requieren una integración local compatible. | No es necesaria para los cálculos ni la gestión básica. Cada envío personal externo exige una revisión independiente. |
 | Investigación web | Envía una consulta exacta autorizada a SearXNG y recupera fuentes acotadas. | No envía el contexto financiero ni habilita navegación arbitraria. |
 | MCP | Expone herramientas financieras de lectura y simulación no persistente por stdio. | No ofrece shell, SQL libre, filesystem ni escrituras financieras. |
-| Copias de seguridad | Consulta desde Configuración el inventario de archivos locales reconocidos y sus metadatos en Linux aprobado. Los comandos locales permiten crear y recuperar copias cifradas. | La consulta web no verifica contenido, clave ni compatibilidad, ni crea o restaura copias. Conserva la clave original por separado. |
+| Copias de seguridad | Consulta el inventario local y crea una copia cifrada desde Configuración cuando la instalación Linux aprobada permite la creación supervisada. | El inventario no verifica contenido, clave ni compatibilidad. La copia requiere confirmación y una pausa temporal. La restauración y la alternativa de creación por comando siguen la guía local. Conserva la clave original por separado. |
 
 ## Conceptos que conviene recordar
 

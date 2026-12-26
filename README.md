@@ -79,7 +79,7 @@ La aplicación está diseñada para uso local:
 
 Lee [Privacidad](docs/privacy.md), [Seguridad](SECURITY.md) y [Búsqueda web](docs/web-search.md) antes de activar integraciones externas. No introduzcas credenciales bancarias ni compartas extractos, backups o archivos `.env` para pedir ayuda.
 
-En **Configuración** puedes cambiar el presupuesto local, editar la interfaz y la divisa o consultar el estado de los servicios. Las preferencias de interfaz y divisa se aplican al guardar. Puedes recuperar datos con la [guía de copias de seguridad](docs/backup-restore.md).
+En **Configuración** puedes cambiar el presupuesto local, editar la interfaz y la divisa o consultar el estado de los servicios. Las preferencias de interfaz y divisa se aplican al guardar. En **Copias de seguridad y restauración** puedes consultar las copias locales y, cuando la instalación permite la creación supervisada, crear una copia cifrada sin salir de la aplicación. Para recuperar datos, sigue la [guía de copias de seguridad](docs/backup-restore.md).
 
 ## Documentación por perfil
 

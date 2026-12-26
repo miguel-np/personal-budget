@@ -52,4 +52,4 @@ Las rutas validan el esquema de entrada, no devuelven contenido sensible de erro
 
 ## Backup y restauración
 
-periodic-reviews.json se escribe junto al resto del estado propio de la partición y está incluido en el manifiesto del backup unificado. Para crear/restaurar una copia, detén Personal Budget y sigue el procedimiento de [backup y restauración](backup-restore.md). No se incluyen secretos, claves, conversaciones ni transacciones duplicadas; no subas el archivo a Git.
+periodic-reviews.json se escribe junto al resto del estado propio de la partición y está incluido en el manifiesto del backup unificado. Puedes crear una copia desde Configuración cuando la creación supervisada esté disponible. Para crear una copia mediante comando o restaurar datos, detén Personal Budget y sigue la [guía de copias y restauración](backup-restore.md). Este almacén no contiene secretos, claves, conversaciones ni transacciones duplicadas; no subas el archivo ni la copia cifrada a Git.

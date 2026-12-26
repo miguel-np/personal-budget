@@ -10,7 +10,9 @@ const canonicalPorts=Object.freeze({api:3000,frontend:4173});
 function spawnFixedChild(entry,environment,fd) {
   return spawn(process.execPath,['--import','tsx',join(root,'scripts',entry)],{
     cwd:root,env:environment,stdio:['inherit','inherit','inherit','ipc',fd],
-    shell:false,windowsHide:true,
+    // The foreground launcher alone handles Ctrl+C; owned children retire via
+    // exact inherited IPC, never a foreground process-group broadcast.
+    shell:false,windowsHide:true,detached:true,
   });
 }
 function disconnected(child) {
@@ -23,10 +25,8 @@ function observeUnexpectedExit(child) {
   });
 }
 
-/** Dormant, fixed approved parent. No user flag or production command calls it
- * until native owned lifecycle + explicit recovery are verified. No backup
- * action remains confined to this dormant owned runtime and guarded native fixture.
- */
+/** Fixed approved parent; normal entry selects it only after positively verified
+ * Linux kernel prerequisites. Child shutdown is exclusively the owned IPC protocol. */
 export async function launchApprovedOwnedRuntime() {
   const {readApprovedLocalConfig,assertApprovedRuntime,assertRuntimeContainer}=await import('./actual-runtime-preflight.ts');
   const {assertFreshInitializationComplete}=await import('./actual-fresh-initialization.ts');
@@ -159,7 +159,7 @@ export async function launchApprovedOwnedRuntime() {
     }catch{await fenceWithoutProof();throw unavailable();}
   }
   // Internal, positive startup result. Shutdown uses the fixed protocol once.
-  // Ordinary launcher activation is still withheld until native verification.
+  // The foreground launcher keeps this parent alive until exact shutdown.
   return Object.freeze({
     ports,
     childExit:unexpected.promise,
