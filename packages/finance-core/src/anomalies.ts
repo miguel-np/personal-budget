@@ -252,6 +252,26 @@ function aggregateFinding(args: {
   });
 }
 
+function outlierHistoryKey({ payee, flow }: EntrySignal): string {
+  return flow + '\0' + payee;
+}
+
+function indexOutlierHistory(historical: readonly EntrySignal[]) {
+  const groups = new Map<string, EntrySignal[]>();
+  for (const signal of historical) {
+    if (signal.entry.isSplitLine || signal.flow === null || !signal.payee || signal.amountMinor <= 0) continue;
+    const key = outlierHistoryKey(signal);
+    const group = groups.get(key);
+    if (group) group.push(signal);
+    else groups.set(key, [signal]);
+  }
+  for (const [key, group] of groups) {
+    // Stable sort preserves input order among movements on the same day.
+    groups.set(key, group.sort((a, b) => a.entry.date.localeCompare(b.entry.date)).slice(-24));
+  }
+  return (signal: EntrySignal): readonly EntrySignal[] => groups.get(outlierHistoryKey(signal)) ?? [];
+}
+
 /** Detects statistical deviations and exact duplicate candidates; it never changes ledger data. */
 export function buildFinancialAnomalyFindings(
   rawEntries: readonly LedgerEntry[],
@@ -354,11 +374,10 @@ export function buildFinancialAnomalyFindings(
 
   addRepeatedSmallChargeFindings(enabled.has('repeated-small-charges'), current, findings, categoryById, context);
   if (enabled.has('transaction-outlier') && (context.allowTransactionOutliers ?? true)) {
+    const comparableHistory = indexOutlierHistory(historical);
     for (const signal of current) {
       if (signal.entry.isSplitLine || signal.flow === null || !signal.payee || signal.amountMinor <= 0) continue;
-      const prior = historical.filter((s) =>
-        !s.entry.isSplitLine && s.payee === signal.payee && s.flow === signal.flow && s.amountMinor > 0,
-      ).sort((a, b) => a.entry.date.localeCompare(b.entry.date)).slice(-24);
+      const prior = comparableHistory(signal);
       if (prior.length < minObservations) continue;
       const values = prior.map((s) => s.amountMinor);
       const center = median(values);

@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { suggestCategories, type BudgetCategory, type BudgetTransaction } from '@personal-budget/finance-core';
 import { LocalAiClient } from '../src/local-ai.js';
+import { cleanupTestApps, config, createTestApp } from './app-test-fixtures.js';
 import type { AssistantContext } from '../src/local-ai.js';
 
 const enabled = process.env.PERSONAL_BUDGET_RUN_OLLAMA_ACCEPTANCE === '1' &&
@@ -183,5 +184,40 @@ describe.skipIf(!enabled)('Ollama live acceptance (synthetic data only)', () => 
       expect(report.abstentionRate).toBeLessThanOrEqual(1);
     }
     expect(deterministicPredictions.size).toBe(fixture.length);
+  }, 150_000);
+});
+
+const evaluationModels = [...new Set((process.env.PERSONAL_BUDGET_EVALUATION_MODELS ?? model ?? '')
+  .split(',').map(name => name.trim()).filter(Boolean))];
+
+describe.skipIf(process.env.PERSONAL_BUDGET_RUN_OLLAMA_ACCEPTANCE !== '1' || evaluationModels.length === 0)('financial evidence by Ollama model', () => {
+  afterEach(cleanupTestApps);
+
+  it.each(evaluationModels)('validates amount, scope and abstention for %s', async (selectedModel) => {
+    const app = await createTestApp(undefined, {
+      ...config, aiEnabled: true, ollamaBaseURL: baseURL, ollamaModel: selectedModel,
+    });
+    const run = (question: string, startDate: string, endDate: string) => app.inject({
+      method: 'POST', url: '/api/v1/assistant/chat',
+      payload: { analysis: true, provider: 'ollama', model: selectedModel, accountId: 'account-1', question, startDate, endDate },
+    });
+    const observed = await run('¿Cuál fue mi gasto neto? Usa el análisis de gasto.', '2026-10-01', '2026-10-31');
+    expect(observed.statusCode).toBe(200);
+    const data = observed.json().data;
+    expect(data).toMatchObject({
+      model: selectedModel, accountScope: { accountIds: ['account-1'] },
+      evidence: { currency: 'EUR', period: { startDate: '2026-10-01', endDate: '2026-10-31' } },
+    });
+    const metric = data.evidence.metrics.find((item: { expenseMinor?: number }) => item.expenseMinor === 10_000);
+    expect(metric?.evidenceId).toBeTruthy();
+    expect(data.answerEvidenceIds).toContain(metric!.evidenceId);
+
+    const empty = await run('¿Cuál fue mi gasto neto? Usa el análisis de gasto.', '2025-01-01', '2025-01-31');
+    expect(empty.statusCode).toBe(200);
+    expect(empty.json().data).toMatchObject({
+      model: selectedModel, accountScope: { accountIds: ['account-1'] }, answerEvidenceIds: [],
+      evidence: { period: { startDate: '2025-01-01', endDate: '2025-01-31' },
+        metrics: expect.arrayContaining([expect.objectContaining({ unavailable: expect.arrayContaining(['no-observations']) })]) },
+    });
   }, 150_000);
 });

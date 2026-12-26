@@ -474,10 +474,9 @@ export function App({ confirm, firstSummary, movementBudget }: { confirm: Confir
                       startDate={summary.startDate}
                       endDate={summary.endDate}
                       currency={currency}
-                      asOfDate={currentDate()}
                       onOpenFinding={openFindingSource}
                       onOpenMovement={openPlannedMovement}
-                      onNavigate={navigateTo} onReviewLink={navigate}
+                      onNavigate={navigateTo}
                     />
                     <div className="two-column summary-breakdown">
                       <article className="panel"><div className="panel-heading"><div><h3>Gastos por categoría</h3></div><span className="muted-label">Categorías: {summary.expensesByCategory.length}</span></div>

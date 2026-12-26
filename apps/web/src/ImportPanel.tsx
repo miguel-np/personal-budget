@@ -8,7 +8,7 @@ import {
 import { ImportBudgetChangedError, ImportRequestError, sendImport, MovementContextChangedError, requireMovementContext } from './movement-api.js';
 import { deriveView } from './import-panel-view.js';
 import { recoveryReviewScope, type RecoveryReviewScope } from './import-recovery-review.js';
-import { commitStatement, previewManualReview, type ManualReview } from './manual-import-review.js';
+import { commitStatement, previewManualReview, withManualReviewToken, type ManualReview } from './manual-import-review.js';
 import { ImportRecoveryMovements } from './ImportRecoveryMovements.js';
 import { StatementInbox } from './StatementInbox.js';
 import { getInboxFile, inboxNeedsReview, type InboxStatement } from './statement-inbox-api.js';
@@ -286,7 +286,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     const context = { expectedMovementContext: requireMovementContext(movementContext) };
     const ofx = fileFormat === 'ofx' && ofxParsed
       ? ofxSourceOptions(ofxParsed, ofxCurrencyState(ofxParsed, selectedNativeCurrency), ofxAcknowledged) : undefined;
-    if (!inboxId) return { ...context, ...ofx };
+    if (!inboxId) return { ...context, ...ofx, manualStatement: true };
     if (fileFormat === 'ofx') return { ...context, ...ofx, inboxId, inboxOptions: { format: 'ofx', rejectedAcknowledged: ofxRejectedAcknowledged } };
     if (fileFormat === 'csv') return {
       ...context, inboxId,
@@ -301,9 +301,9 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     if (!accountId || !openAccounts.some((account) => account.id === accountId)) throw new Error(failure);
   }
 
-  function applyPreviewReview(review: ManualReview | null, account: string, resolved: ImportRecord[]) {
+  function applyPreviewReview(review: ManualReview | null, account: string, resolved: ImportRecord[], result: ImportResult) {
     manualReview.current = review;
-    const needsReview = review !== null && review.previous !== null;
+    const needsReview = Boolean(result.manualReviewToken) || (review !== null && review.previous !== null);
     if (needsReview && recoveryState === 'none') {
       setRecoveryScope(recoveryReviewScope(account, selectedAccount, resolved, requireMovementContext(movementContext)));
       setRecoveryState('review');
@@ -334,8 +334,8 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
       if (startVersion !== version.current) return;
       const response = await sendImport('/api/v1/import/preview', previewAccount, resolved, options);
       if (startVersion !== version.current || previewAccount !== accountId) return;
-      applyPreviewReview(review, previewAccount, resolved);
-      previewSourceOptions.current = options;
+      applyPreviewReview(review, previewAccount, resolved, response);
+      previewSourceOptions.current = withManualReviewToken(options, response);
       setRecords(resolved);
       setPreviewAccountId(previewAccount);
       setResult(response);

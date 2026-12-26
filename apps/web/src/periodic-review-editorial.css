@@ -6,14 +6,14 @@
 .periodic-review-page .periodic-review-controls { grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); }
 .periodic-review-controls .button-row { margin: 0; }
 .periodic-review-controls > p { grid-column: 1 / -1; margin: 0; color: var(--signal-muted); font-size: .82rem; }
-.periodic-review-page :is(.periodic-review-overview, .periodic-review-history, .periodic-review-secondary .panel, .periodic-review-stats .stat-card),
-:root[data-theme="light"] .periodic-review-page :is(.periodic-review-overview, .periodic-review-history, .periodic-review-secondary .panel, .periodic-review-stats .stat-card) {
+.periodic-review-page :is(.periodic-review-overview, .monthly-review-steps, .periodic-review-history, .periodic-review-secondary .panel, .periodic-review-stats .stat-card),
+:root[data-theme="light"] .periodic-review-page :is(.periodic-review-overview, .monthly-review-steps, .periodic-review-history, .periodic-review-secondary .panel, .periodic-review-stats .stat-card) {
   min-width: 0; background: var(--signal-paper); color: var(--signal-ink); border-color: var(--signal-border); box-shadow: none;
 }
 .periodic-review-page .panel-heading, .periodic-review-page .detail-line { flex-wrap: wrap; gap: .3rem .9rem; }
-.periodic-review-overview h3 { margin: 0; }
+.periodic-review-overview h3, .monthly-review-steps h3 { margin: 0; }
 .periodic-review-overview .review-range { margin: .25rem 0 0; color: var(--signal-muted); }
-.periodic-review-overview .setting-hint, .review-method p { margin: .5rem 0 0; color: var(--signal-muted); max-width: 67ch; }
+.periodic-review-overview .setting-hint, .monthly-review-steps .setting-hint, .review-method p { margin: .5rem 0 0; color: var(--signal-muted); max-width: 67ch; }
 .periodic-review-page .review-scope {
   display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
   gap: .65rem 1rem; padding: .8rem 1rem; margin: .8rem 0 .45rem;
@@ -48,3 +48,16 @@
 .review-progress-label { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .4rem .8rem; }
 .review-progress-label strong { font-variant-numeric: tabular-nums; }
 .review-progress-meter { display: block; width: 100%; height: .75rem; accent-color: var(--action-fill); margin-block: .65rem .15rem; }
+
+.monthly-review-steps ol {
+  margin-block: 0.75rem 0;
+  padding-inline-start: 1.5rem;
+  display: grid;
+  gap: 1rem;
+}
+.monthly-review-steps li p { margin-block: 0.25rem 0.5rem; }
+.monthly-review-steps a {
+  display: inline-flex;
+  min-height: var(--target-size);
+  align-items: center;
+}

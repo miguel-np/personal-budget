@@ -4,6 +4,7 @@ import { mkdir, open, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { ImportRecord } from '@personal-budget/finance-core';
+import { createPreviewConfirmations } from './preview-confirmations.js';
 import { StatementDirectory } from './statement-files.js';
 
 const EntrySchema = z.object({
@@ -15,8 +16,12 @@ const EntrySchema = z.object({
   needsReview: z.boolean(), previewHash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
   writeHashes: z.array(z.string().regex(/^[a-f0-9]{64}$/)).max(4_000).optional(),
 }).strict();
+const MAX_PENDING_MANUAL_IMPORTS = 256;
+const ManualPendingSchema = z.record(z.string().regex(/^[a-f0-9]{64}$/), z.string().uuid())
+  .refine((pending) => Object.keys(pending).length <= MAX_PENDING_MANUAL_IMPORTS);
 const StateSchema = z.object({
   version: z.literal(1), salt: z.string().regex(/^[a-f0-9]{64}$/), entries: z.array(EntrySchema).max(10_000),
+  manualPending: ManualPendingSchema.optional(),
 }).strict().refine((state) => new Set(state.entries.map((entry) => entry.id)).size === state.entries.length);
 type Entry = z.infer<typeof EntrySchema>;
 type State = z.infer<typeof StateSchema>;
@@ -30,6 +35,7 @@ interface Authorization { directory: StatementDirectory; timer: NodeJS.Timeout }
 /** All state mutations and imports are serialized within one budget partition. */
 export class StatementInbox {
   private readonly queues = new Map<string, Promise<void>>();
+  private readonly manualPreviews = createPreviewConfirmations();
   private readonly initialized = new Set<string>();
   private readonly authorizations = new Map<string, Authorization>();
   private readonly generations = new Map<string, number>();
@@ -67,8 +73,7 @@ export class StatementInbox {
       ...(record.payee_name ? [this.id(state, 'record\0' + JSON.stringify([record.date, record.amount, record.payee_name.trim()]))] : []),
     ]))];
   }
-  async assertManualImportSafe(budget: string, records: readonly ImportRecord[]): Promise<void> {
-    const state = await this.load(budget);
+  private assertNoInboxOverlap(state: State, records: readonly ImportRecord[]): void {
     const hashes = new Set(this.recordHashes(state, records));
     if (state.entries.some((entry) =>
       (entry.needsReview || ['review', 'partial', 'unknown', 'confirmed'].includes(entry.status)) &&
@@ -76,6 +81,52 @@ export class StatementInbox {
       throw new InboxError('INBOX_REVIEW_REQUIRED',
         'Hay un extracto pendiente de revisión que puede contener estos movimientos. Revísalo y vuelve a importarlo desde la bandeja.');
     }
+  }
+  /** Called inside serialize so the journal is saved before the adapter can write. */
+  async executeManual<T>(
+    budget: string, request: { accountId: string; expectedMovementContext?: string | undefined; manualStatement: boolean;
+      manualReviewToken?: string | undefined; reviewAcknowledged: boolean },
+    records: readonly ImportRecord[], dryRun: boolean, run: () => Promise<T>, hasErrors: (result: T) => boolean,
+  ): Promise<{ result: T; manualReviewToken?: string }> {
+    const state = await this.load(budget);
+    const pending = state.manualPending ??= {};
+    // IDs identify the imported rows even if display fields or ordering changed.
+    const ids = [...new Set(records.map(record => record.imported_id))].sort();
+    const fingerprint = this.id(state, 'manual-import\0' + JSON.stringify([request.accountId, ids]));
+    const attempt = pending[fingerprint];
+    const binding = [budget, request.expectedMovementContext, fingerprint, attempt, records];
+    if (dryRun) {
+      const result = await run();
+      if (!attempt || hasErrors(result)) return { result };
+      const token = this.manualPreviews.issue(binding);
+      if (!token) throw new InboxError('IMPORT_REVIEW_BUSY', 'Hay demasiadas revisiones abiertas. Vuelve a previsualizar en unos minutos.', 503);
+      return { result, manualReviewToken: token };
+    }
+
+    if (this.persistenceErrors.has(budget)) throw new InboxError('INBOX_PERSISTENCE_FAILED', 'Revisa el almacenamiento y reinicia el servidor antes de importar.', 503);
+    this.assertNoInboxOverlap(state, records);
+    this.requireManualReview(request, attempt, binding);
+    if (!request.manualStatement && !attempt) return { result: await run() };
+    if (!attempt && Object.keys(pending).length >= MAX_PENDING_MANUAL_IMPORTS) {
+      throw new InboxError('IMPORT_REVIEW_LIMIT', 'Hay demasiadas importaciones pendientes. Resuelve una revisión existente antes de importar otro extracto.', 503);
+    }
+    pending[fingerprint] = randomUUID();
+    await this.save(budget, state);
+    const result = await run();
+    if (!hasErrors(result)) {
+      delete pending[fingerprint];
+      await this.save(budget, state);
+    }
+    return { result };
+  }
+
+  private requireManualReview(
+    request: { manualReviewToken?: string | undefined; reviewAcknowledged: boolean },
+    attempt: string | undefined, binding: readonly unknown[],
+  ): void {
+    if (!attempt && !request.manualReviewToken) return;
+    if (attempt && request.reviewAcknowledged && this.manualPreviews.consume(request.manualReviewToken, binding)) return;
+    throw new InboxError('IMPORT_MANUAL_REVIEW_REQUIRED', 'Vuelve a previsualizar el extracto y confirma la revisión de los movimientos antes de reenviarlo.');
   }
   private async save(budget: string, state: State): Promise<void> {
     const target = join(budget, 'statement-inbox.json');

@@ -445,3 +445,30 @@ for (const status of [200, 503] as const) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   });
 }
+
+test('opens the monthly review from the mobile balance and follows its dated steps by keyboard', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto('/?startDate=2025-03-01&endDate=2025-03-31');
+  const lead = page.getByRole('article', { name: 'Balance del periodo' });
+  await lead.getByRole('link', { name: 'Revisar el mes' }).press('Enter');
+  await expect(page).toHaveURL('/review?month=2025-03');
+  await page.route('**/api/v1/reviews/periodic', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const response = await route.fetch();
+    const payload = await response.json();
+    payload.data.summary.unconvertedTransactionCount = 1;
+    await route.fulfill({ response, json: payload });
+  });
+  await page.getByRole('button', { name: 'Iniciar revisión' }).press('Enter');
+  const steps = page.getByRole('region', { name: 'Pasos para revisar el mes' });
+  await expect(steps).toContainText('Mes finalizado');
+  await steps.getByRole('link', { name: 'Ver cobertura del mes' }).press('Enter');
+  await expect(page.locator('#review-financial-summary')).toBeFocused();
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  const transactionRead = page.waitForRequest(request => request.url().includes('/api/v1/transactions?') &&
+    new URL(request.url()).searchParams.get('uncategorized') === 'true');
+  await steps.getByRole('button', { name: 'Ver movimientos sin categoría' }).press('Enter');
+  const params = new URL((await transactionRead).url()).searchParams;
+  expect(params.get('startDate')).toBe('2025-03-01');
+  expect(params.get('endDate')).toBe('2025-03-31');
+});

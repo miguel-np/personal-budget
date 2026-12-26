@@ -76,6 +76,7 @@ function importResultFrom(value: unknown): ImportResult | undefined {
     submitted: typeof candidate.submitted === 'number' && Number.isSafeInteger(candidate.submitted)
       ? candidate.submitted : added + updated + errors,
     dryRun: candidate.dryRun === true,
+    ...(typeof candidate.manualReviewToken === 'string' ? { manualReviewToken: candidate.manualReviewToken } : {}),
   };
 }
 

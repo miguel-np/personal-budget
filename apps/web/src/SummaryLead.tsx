@@ -1,6 +1,7 @@
 import { formatMoney, isCivilDate, localIsoDate } from './finance-format.js';
 import { useRef, type MouseEvent } from 'react';
 import type { Summary, SummaryEmptyScope } from './summary-response.js';
+import { reviewDestination } from './review-navigation.js';
 import type { PeriodMode } from './PeriodPanel.js';
 
 interface SummaryLeadProps {
@@ -106,6 +107,7 @@ export function SummaryLead({ summary, currency, locale, mode, scopeLabel, empty
     summary.incomeMinor > 0 && summary.expenseMinor >= 0 && summary.savingsMinor >= 0 &&
     summary.expenseMinor + summary.savingsMinor === summary.incomeMinor
     ? summary.expenseMinor / summary.incomeMinor * 100 : null;
+  const review = reviewDestination(summary.startDate, summary.endDate, localIsoDate());
   const displayedMoney = (value: number) => convertedCount > 0 ? formatMoney(value, currency) : 'Sin datos';
   return (
     <article className="summary-lead" aria-labelledby="overview-heading">
@@ -114,6 +116,9 @@ export function SummaryLead({ summary, currency, locale, mode, scopeLabel, empty
       <p className="summary-lead-outcome">{outcome}</p>
       <p className="summary-lead-period"><span lang={locale === 'en-GB' && mode !== 'year' ? locale : undefined}>{period}</span>{current && ' · Periodo en curso'}{rate === null || convertedCount <= 0 ? null :
         <> · {rateLabel}: <strong>{rate}</strong></>}</p>
+      <div className="summary-lead-meta">
+        <a href={review.href} onClick={(event) => onNavigate(event, review.href)}>{review.text}</a>
+      </div>
       <CoverageLink count={summary.unconvertedTransactionCount} />
       <SummaryGuide summary={summary} emptyScope={emptyScope} firstSummaryScope={firstSummaryScope}
         offerNextAction={offerNextAction} onNavigate={onNavigate} onDismissWelcome={() => {

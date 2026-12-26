@@ -6,6 +6,7 @@ import { hasReportedAmounts, reportComparison } from './report-comparison.js';
 import { currentReviewProgress, historyProgressLabel, reviewProgressLabel } from './review-progress.js';
 import './intelligence-editorial.css';
 import './periodic-review-editorial.css';
+import { MonthlyReviewSteps } from './MonthlyReviewSteps.js';
 import { ReviewProgressDetails } from './ReviewProgressDetails.js';
 import { FindingEvidence } from './FindingEvidence.js';
 import { trackReviewFocus, type ReviewFocus } from './review-focus.js';
@@ -589,6 +590,10 @@ export function PeriodicReviewPanel({ onNavigate }: { onNavigate: OpenFinding })
             </details>
             {!payload.period.complete ? <p className="setting-hint">Periodo abierto. Los resultados son provisionales hasta {formatCivilDate(payload.period.scheduledEndDate)}.</p> : null}
           </article>
+
+          <MonthlyReviewSteps period={payload.period} summary={payload.summary} disabled={controlsBusy || needsRegeneration}
+            onOpenUncategorized={() => onNavigate('/movements', payload.period, [], true)}
+            onCompare={() => onNavigate('/reports', payload.period)} />
 
           {payload.warnings.length > 0 ? <details className="intelligence-warnings" open><summary>Limitaciones y calidad de datos ({payload.warnings.length})</summary><ul>{payload.warnings.map((warning, index) => <li key={index}>{warning}</li>)}</ul></details> : null}
 
