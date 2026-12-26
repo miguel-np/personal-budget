@@ -1,5 +1,8 @@
 import type { BackupInventoryReader } from './backup-inventory.js';
 import { registerBackupInventoryRoute } from './backup-inventory-route.js';
+import { BackupCreation, type BackupCreationRuntime } from './backup-creation.js';
+import { registerBackupCreationRoutes } from './backup-creation-routes.js';
+import type { MovementContext } from './movement-context.js';
 import Fastify, { LogController, type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import helmet from '@fastify/helmet';
 import { isIsoDate, normalizeCurrencyCode, validatePeriod } from '@personal-budget/finance-core';
@@ -49,6 +52,8 @@ const MAX_REPORT_DAYS = 366 * 5;
 export interface TrustedApiRuntime {
   readonly serverFactory?: FastifyServerOptions['serverFactory'];
   readonly installOuterAdmission: (app: FastifyInstance) => void;
+  readonly backupCreation?: BackupCreationRuntime;
+  readonly onMovementContext?: (read: MovementContext) => void;
 }
 
 export interface AppDependencies {
@@ -184,8 +189,14 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     sanitizedErrorResponse,
   });
 
-  await registerBackupInventoryRoute(app, dependencies.backupInventory, async () =>
-    movementContext() !== null && Boolean(dependencies.budgetContext) && !await dependencies.budgetContext!.firstBudgetCreationPending());
+  dependencies.trustedRuntime?.onMovementContext?.(movementContext);
+  const activeBudgetReady = async () => movementContext() !== null && Boolean(dependencies.budgetContext) && !await dependencies.budgetContext!.firstBudgetCreationPending();
+  const creation = dependencies.trustedRuntime?.backupCreation && dependencies.backupInventory ? new BackupCreation(
+    dependencies.trustedRuntime.backupCreation, async () => await activeBudgetReady() ?
+      { key: dependencies.budgetContext!.getActiveBudgetKey(), movementContext: movementContext() } : null,
+  ) : undefined;
+  await registerBackupInventoryRoute(app, dependencies.backupInventory, activeBudgetReady, creation);
+  if (creation) await registerBackupCreationRoutes(app, creation);
 
   app.setErrorHandler((error, request, reply) => {
     const normalized = sanitizedErrorResponse(error);

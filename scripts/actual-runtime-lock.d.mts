@@ -36,3 +36,5 @@ export function prepareSyntheticKernelRuntimeOwnerRecovery(root:string,input:unk
 export function recoverApprovedRuntimeOwner(root:string,input:unknown):Promise<{readonly kind:'owner-reconciled'}>;
 export function recoverSyntheticKernelRuntimeOwner(root:string,input:unknown):Promise<{readonly kind:'owner-reconciled'}>;
 export function retireApprovedRuntimeOwner(root:string,lease:ActualRuntimeLockLease,owner:ApprovedRuntimeOwner,parent:object,proof:unknown):Promise<void>;
+
+export function assertApprovedRuntimeOwnerLease(root:string,lease:unknown,ownerBootId:string):Promise<ApprovedOwnerMarkerV2>;
