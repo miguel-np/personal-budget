@@ -162,7 +162,17 @@
 .assistant-provider-recheck { margin-block-end: .75rem; }
 .assistant-provider-recheck [aria-disabled="true"] { opacity: .68; cursor: progress; }
 
-.assistant-hybrid fieldset { min-inline-size: 0; }
+.assistant-hybrid fieldset {
+  display: grid; align-items: start; gap: .75rem; min-inline-size: 0;
+  margin: .75rem 0 0; padding: 0; border: 0;
+}
+.assistant-hybrid fieldset legend { font-weight: 650; margin-block-end: .4rem; }
+.assistant-hybrid fieldset > .field-label { width: min(100%, 24rem); }
+.assistant-hybrid fieldset > .button { justify-self: start; max-inline-size: 100%; }
+.assistant-hybrid .assistant-local-template {
+  display: grid; justify-items: start; gap: .3rem;
+}
+.assistant-hybrid .assistant-local-template p { margin: 0; }
 .assistant-hybrid :is(legend, dd, li, pre) { overflow-wrap: anywhere; }
 .assistant-hybrid .assistant-scope-preview {
   display: grid;

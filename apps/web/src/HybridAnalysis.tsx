@@ -44,7 +44,7 @@ function CalculationMonthField({ month, max, invalid, needsClosedMonth, onChange
   const guidance = invalid ? 'Elige el mes actual o uno anterior.' : needsClosedMonth
     ? 'La referencia mensual necesita un mes natural completo y cerrado. Puedes mantener el mes elegido para las demás operaciones.' : '';
   return <>
-    <label>Mes de cálculo local
+    <label className="field-label">Mes de cálculo local
       <DateField type="month" value={month} max={max} required aria-invalid={invalid} aria-describedby={hint}
         onValueChange={next => onChange(next)} />
     </label>
@@ -112,7 +112,6 @@ export function HybridAnalysis({ model, noSavedAccounts, chatBusy }: { model: st
   const [month, setMonth] = useState(localToday().slice(0, 7));
   const [preview, setPreview] = useState<PublicPreview>();
   const [chosenPlan, setChosenPlan] = useState<ChosenPlan>();
-  const [localOffer, setLocalOffer] = useState(false);
   const plan = chosenPlan?.recipe;
   const [localPreview, setLocalPreview] = useState<LocalReview>();
   const [result, setResult] = useState<Result>();
@@ -120,6 +119,7 @@ export function HybridAnalysis({ model, noSavedAccounts, chatBusy }: { model: st
   const [error, setError] = useState('');
   const costNoticeId = useId();
   const scopeNoticeId = useId();
+  const templateHintId = useId();
   const submitButton = useRef<HTMLButtonElement>(null);
   const cancelButton = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
@@ -182,7 +182,7 @@ export function HybridAnalysis({ model, noSavedAccounts, chatBusy }: { model: st
 
   function useLocalTemplate() {
     setChosenPlan({ recipe: { version: 1, operations: [goal] }, origin: 'local' });
-    setLocalOffer(false);
+    setPreview(undefined);
     setError('');
     restoreFocus.current = true;
   }
@@ -191,14 +191,13 @@ export function HybridAnalysis({ model, noSavedAccounts, chatBusy }: { model: st
     const next = publicGoals.find(option => option.id === value);
     if (!next) return;
     setGoal(next.id); setPreview(undefined); setChosenPlan(undefined); setResult(undefined);
-    setLocalPreview(undefined); setLocalOffer(false); setNotice(''); setError('');
+    setLocalPreview(undefined); setNotice(''); setError('');
   }
 
   function handleResponseStatus(status: number, publicSend: boolean): boolean {
     if (status === 409) return handleConflict(publicSend);
     if (status !== 422 || !publicSend) return false;
     setError('OpenAI no devolvió un plan que se pueda aplicar. Puedes usar una plantilla local o revisar el contenido antes de volver a enviarlo.');
-    setLocalOffer(true);
     return true;
   }
 
@@ -211,7 +210,6 @@ export function HybridAnalysis({ model, noSavedAccounts, chatBusy }: { model: st
     setBusy(true);
     setError('');
     setNotice('');
-    setLocalOffer(false);
     try {
       const response = await fetch('/api/v1/assistant/' + (plan ? 'apply-plan' : 'plan'), {
         method: 'POST', headers: { 'content-type': 'application/json' },
@@ -250,12 +248,12 @@ export function HybridAnalysis({ model, noSavedAccounts, chatBusy }: { model: st
   }
 
   return <details className="panel assistant-hybrid">
-    <summary>Preparar un plan público con OpenAI y calcular en local</summary>
-    <p>OpenAI propone operaciones genéricas. La pregunta del asistente, tus cuentas y las cifras no se envían. Antes de calcular podrás revisar las cuentas, las fechas y la divisa.</p>
+    <summary>Preparar un plan público con OpenAI o usar una plantilla local</summary>
+    <p>OpenAI propone operaciones genéricas sin recibir tu pregunta, tus cuentas ni tus cifras. Pedirle un plan puede tener coste.</p>
     {chatBusy && <p className="section-footnote" role="status">La consulta del asistente está en curso. Espera a que termine para iniciar otra operación desde aquí.</p>}
     <fieldset disabled={busy || chatBusy}>
-      <legend>Objetivo público para {model}</legend>
-      <label>Operación de interés
+      <legend>Objetivo del análisis</legend>
+      <label className="field-label">Operación de interés
         <select value={goal} onChange={event => changeGoal(event.target.value)}>
           {publicGoals.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
         </select>
@@ -274,16 +272,16 @@ export function HybridAnalysis({ model, noSavedAccounts, chatBusy }: { model: st
       {showPublicPreview && <p id={costNoticeId} className="section-footnote">
         Pedir el plan puede generar un coste de uso de la API de OpenAI. El cálculo con tus datos se realiza después, en local y por separado.
       </p>}
-      <button ref={submitButton} type="button" className="button" aria-describedby={actionDescription || undefined}
+      <button ref={submitButton} type="button" className="button primary" aria-describedby={actionDescription || undefined}
         disabled={Boolean(plan && !periods)} onClick={() => void submit()}>
         {actionLabel(Boolean(plan), Boolean(review), emptyScope, showPublicPreview)}
       </button>
-      {localOffer && <div>
-        <p className="section-footnote">La plantilla no vuelve a enviar nada. Antes de calcular, podrás revisar las cuentas, las fechas y la divisa.</p>
-        <button type="button" className="button secondary" onClick={useLocalTemplate}>Usar una plantilla local</button>
+      {!plan && <div className="assistant-local-template">
+        <button type="button" className="button secondary" aria-describedby={templateHintId} onClick={useLocalTemplate}>Usar una plantilla local</button>
+        <p id={templateHintId} className="section-footnote">No envía nada a OpenAI. Revisarás las cuentas, las fechas y la divisa antes de calcular.</p>
       </div>}
     </fieldset>
-    {busy && <button ref={cancelButton} type="button" className="button" onClick={cancel}>Cancelar operación</button>}
+    {busy && <button ref={cancelButton} type="button" className="button secondary" onClick={cancel}>Cancelar operación</button>}
     <p role="status">{busy ? 'Operación en curso.' : notice}</p>
     {error && <p role="alert">{error}</p>}
     {result && <HybridResult result={result} busy={busy} />}
