@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { constants, type BigIntStats } from 'node:fs';
-import { link, lstat, open, realpath, unlink, type FileHandle } from 'node:fs/promises';
+import { link, lstat, open, readdir, realpath, rmdir, unlink, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import { assertActualRuntimeLockHeld } from './actual-runtime-lock.mjs';
 import { checksumSidecarContents } from './backup-restore.js';
@@ -295,4 +295,52 @@ export async function assertDurableBackupPair(root: string, lease: unknown, pair
   } catch {
     throw unconfirmed();
   } finally { await closePublicationHandles(handles); }
+}
+
+/** Retire only the two exact staged links after a positively verified pair.
+ * Any failure is conservative; published archive/checksum are never removed.
+ */
+export async function retireDurableBackupStage(root: string, lease: unknown, pair: unknown): Promise<void> {
+  const verified = await assertDurableBackupPair(root, lease, pair);
+  const proof = durableEvidence.get(verified);
+  if (!proof) throw unconfirmed();
+  durableEvidence.delete(verified); // no second cleanup attempt
+  const handles: FileHandle[] = [];
+  try {
+    const files = await openPublicationFiles(root, proof.candidate, handles, 2n);
+    if (directoryIdentities(files).some((info, index) => !sameIdentity(info, proof.directories[index]!))) throw unconfirmed();
+    const names = [proof.candidate.archiveName, proof.candidate.archiveName + '.sha256'].sort();
+    if ((await readdir(fdPath(files.stage.handle))).sort().join('|') !== names.join('|')) throw unconfirmed();
+    await verifyFile(files.archive, proof.archive, files.target);
+    await verifyFile(files.sidecar, proof.sidecar, files.targetSidecar);
+    await assertPublicationScope(root, lease, files);
+    await unlink(files.archive.path);
+    await verifyRetiredLink(files.archive, proof.archive, files.target);
+    await assertPublicationScope(root, lease, files);
+    await verifyFile(files.sidecar, proof.sidecar, files.targetSidecar);
+    await unlink(files.sidecar.path);
+    await verifyRetiredLink(files.sidecar, proof.sidecar, files.targetSidecar);
+    await assertPublicationScope(root, lease, files);
+    if ((await readdir(fdPath(files.stage.handle))).length !== 0) throw unconfirmed();
+    await files.stage.handle.sync();
+    await rmdir(join(fdPath(files.directory.handle), proof.candidate.stageName));
+    await files.directory.handle.sync();
+    await assertActualRuntimeLockHeld(root, lease);
+    for (const directory of [...files.ancestors, files.directory]) await verifyDirectory(directory);
+    if (await metadata(join(fdPath(files.directory.handle), proof.candidate.stageName))) throw unconfirmed();
+    await verifyRetiredLink(files.archive, proof.archive, files.target);
+    await verifyRetiredLink(files.sidecar, proof.sidecar, files.targetSidecar);
+  } catch {
+    throw unconfirmed();
+  } finally { await closePublicationHandles(handles); }
+}
+
+async function verifyRetiredLink(anchor: FileAnchor, previous: BigIntStats, target: string): Promise<void> {
+  const info = await anchor.handle.stat({ bigint: true });
+  const published = await metadata(target);
+  if (!privateFile(info) || !sameFileData(previous, info) || info.nlink !== 1n ||
+      !published || !sameFile(info, published)) throw unconfirmed();
+  await anchor.handle.sync();
+  const after = await metadata(target);
+  if (!after || !sameFile(info, after) || !sameFile(info, await anchor.handle.stat({ bigint: true }))) throw unconfirmed();
 }

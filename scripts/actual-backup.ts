@@ -15,7 +15,7 @@ import {
 import type { BackupManifest } from './backup-restore.js';
 import { buildBudgetStateSnapshot, validateBudgetStateSnapshot } from './actual-backup-state-bundle.js';
 import { createAppStateRestoreService } from './actual-backup-state-restore.js';
-import { decryptBackupFile, encryptBackupFile, loadOrCreateBackupKey, readBackupKey } from './backup-encryption.js';
+import { decryptBackupFile, encryptBackupFile, readBackupKey } from './backup-encryption.js';
 import { assertHardenedDataDirectory, assertMatchingBackupRuntime } from './actual-runtime-provenance.js';
 import type { HardenedRuntimeIdentity } from './actual-runtime-provenance.js';
 import { assertApprovedRuntime, assertRuntimeContainer, assertApprovedArchivePath, assertApprovedBackupPaths, inspectApprovedContainer, readApprovedLocalConfig, runApprovedDocker } from './actual-runtime-preflight.js';
@@ -23,9 +23,11 @@ import type { ValidatedActualRuntime } from './actual-runtime-preflight.js';
 import { assertExistingBudgetPartition, selectRestoreStagingParent } from './actual-backup-paths.js';
 import { assertFreshInitializationComplete } from './actual-fresh-initialization.js';
 import { parseActualBackupIntent } from './actual-backup-intent.js';
-import { withActualRuntimeLock } from './actual-runtime-lock.mjs';
+import { assertActualRuntimeLockHeld, withActualRuntimeLock, withActualRuntimeLockLease } from './actual-runtime-lock.mjs';
+import type { ActualRuntimeLockLease } from './actual-runtime-lock.mjs';
 import { assertFirstBudgetSettledForBackup } from '../services/api/src/first-budget-intent.js';
-import { publishVerifiedBackup } from './backup-file-publication.js';
+import { publishDurableBackupPair, retireDurableBackupStage } from './backup-durable-publication.js';
+import { assertStandaloneBackupClear, assertStandaloneKeyUnchanged, prepareCanonicalBackupStage, readOrInitializeStandaloneKey } from './actual-backup-work.js';
 import { waitForApprovedActual } from './actual-runtime-ready.js';
 
 type ApprovedBackupConfig = Awaited<ReturnType<typeof readApprovedLocalConfig>>;
@@ -190,13 +192,27 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
     }
   }
 
-  async function verifyArchive(archive: string, key: Buffer): Promise<void> {
-    const extracted = await extractAndValidate(archive, key, dirname(archive));
-    await rm(extracted.stage, { recursive: true, force: true });
+  async function verifyPreparedArchive(archive: string, key: Buffer, work: string, bundle: string, runtime: HardenedRuntimeIdentity): Promise<string> {
+    const extracted = await extractAndValidate(archive, key, work);
+    if (extracted.manifest.schemaVersion !== 4) throw new Error('Prepared backup must use authenticated v4 provenance.');
+    assertMatchingBackupRuntime(extracted.manifest.actualServerData.runtime, runtime);
+    await assertHardenedDataDirectory(join(extracted.bundle, actualRoot), false);
+    const manifestHash = await checksumFile(join(extracted.bundle, 'backup-manifest.json'));
+    if (manifestHash !== await checksumFile(join(bundle, 'backup-manifest.json'))) throw new Error('Authenticated backup manifest changed.');
+    // Both plaintext trees are confined to the positively owned work directory.
+    return manifestHash;
   }
 
-  async function backup(): Promise<string> {
+  interface VerifiedArchive {
+    readonly archive: string;
+    readonly manifestHash: string;
+    readonly runtime: ValidatedActualRuntime;
+  }
+
+  async function publishArchive(lease: ActualRuntimeLockLease): Promise<VerifiedArchive> {
+    await assertActualRuntimeLockHeld(root, lease);
     const dataDir = configuredDataDir;
+    await assertStandaloneBackupClear(root, lease, backupDir);
     const runtime = await assertApprovedRuntime(root, dataDir);
     await assertRuntimeContainer(root, runtime, dataDir, 'running');
     await assertHardenedDataDirectory(dataDir, false);
@@ -204,45 +220,61 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
     await assertFirstBudgetSettledForBackup(appDataDir);
     await mkdir(appDataDir, { recursive: true, mode: 0o700 });
     await assertDirectory(appDataDir, 'Personal Budget application data directory is unsafe.');
-    await mkdir(backupDir, { recursive: true, mode: 0o700 });
-    if (!(await pathExists(keyFile)) && (await readdir(backupDir)).some((name) => name.endsWith('.tar.gz.enc'))) {
-      throw new Error('Existing encrypted backups require their original key. Preserve the archives and restore their key before making another backup.');
-    }
-    const key = await loadOrCreateBackupKey(keyFile);
-    const archive = join(backupDir, makeBackupFilename().replace(/\.tar\.gz$/, '-' + randomUUID() + '.tar.gz.enc'));
-    const stage = await mkdtemp(join(backupDir, '.backup-stage-'));
-    const plaintext = join(stage, 'backup.tar.gz');
-    const stagedArchive = join(stage, basename(archive));
-    try {
+    const key = await readOrInitializeStandaloneKey(root, lease, backupDir, keyFile);
+    const archiveName = makeBackupFilename().replace(/\.tar\.gz$/, '-' + randomUUID() + '.tar.gz.enc');
+    const archive = join(backupDir, archiveName);
+    const prepared = await prepareCanonicalBackupStage(root, lease, backupDir, async (work, stage) => {
+      const plaintext = join(work, 'backup.tar.gz');
+      const stagedArchive = join(stage, archiveName);
+      await assertActualRuntimeLockHeld(root, lease);
+      await assertApiStopped();
       await command('docker', ['compose', 'stop', 'actual']);
       await assertRuntimeContainer(root, runtime, dataDir, 'stopped');
-      await buildBundle(stage, runtime.identity, dataDir);
-      await command('tar', ['-czf', plaintext, '-C', stage, archiveRoot]);
+      const bundle = await buildBundle(work, runtime.identity, dataDir);
+      await command('tar', ['-czf', plaintext, '-C', work, archiveRoot]);
       await archiveMembers(plaintext);
-      await encryptBackupFile(plaintext, stagedArchive, key);
+      await encryptBackupFile(plaintext, stagedArchive, key.bytes);
       const digest = await checksumFile(stagedArchive);
       await writeFile(stagedArchive + '.sha256', checksumSidecarContents(archive, digest), { flag: 'wx', mode: 0o600 });
-      await verifyArchive(stagedArchive, key);
-      await publishVerifiedBackup(stagedArchive, archive);
-    } finally {
-      await rm(stage, { recursive: true, force: true }).catch(() => undefined);
-    }
+      const manifestHash = await verifyPreparedArchive(stagedArchive, key.bytes, work, bundle, runtime.identity);
+      return { digest, manifestHash };
+    });
+    await assertStandaloneKeyUnchanged(root, lease, key);
+    const pair = await publishDurableBackupPair(root, lease, { stageName: prepared.stageName, archiveName, expectedDigest: prepared.value.digest });
+    await assertStandaloneKeyUnchanged(root, lease, key);
+    await retireDurableBackupStage(root, lease, pair);
+    await assertStandaloneKeyUnchanged(root, lease, key);
+    return { archive, runtime, manifestHash: prepared.value.manifestHash };
+  }
+
+  async function restartVerifiedArchive(lease: ActualRuntimeLockLease, verified: VerifiedArchive): Promise<string> {
+    const { archive, runtime } = verified;
+    const dataDir = configuredDataDir;
+    await assertActualRuntimeLockHeld(root, lease);
     let restartAttempted = false;
     try {
       await assertRuntimeContainer(root, runtime, dataDir, 'stopped');
+      await assertActualRuntimeLockHeld(root, lease);
       restartAttempted = true;
       await command('docker', ['compose', 'start', 'actual']);
       await assertRuntimeContainer(root, runtime, dataDir, 'running');
       await waitForApprovedActual(root, runtime, dataDir);
       await assertRuntimeContainer(root, runtime, dataDir, 'running');
+      await assertActualRuntimeLockHeld(root, lease);
     } catch (error) {
-      if (restartAttempted && await inspectApprovedContainer(root, runtime, dataDir).catch(() => null) === 'running') {
+      const leaseValid = await assertActualRuntimeLockHeld(root, lease).then(() => true, () => false);
+      if (leaseValid && restartAttempted && await inspectApprovedContainer(root, runtime, dataDir).catch(() => null) === 'running') {
         await command('docker', ['compose', 'stop', 'actual']).catch(() => undefined);
       }
       const reason = error instanceof Error ? error.message : 'Unknown restart failure';
       throw new Error('Verified archive retained at ' + archive + '; the approved Actual container could not be verified after restarting: ' + reason);
     }
     return archive;
+  }
+
+  async function backup(lease: ActualRuntimeLockLease): Promise<string> {
+    const verified = await publishArchive(lease);
+    return restartVerifiedArchive(lease, verified);
   }
 
   async function validateRestoreDestination(archive: string, dataDir: string | undefined): Promise<ValidatedActualRuntime | undefined> {
@@ -380,12 +412,20 @@ export async function runActualBackupCommand(root: string, args: readonly string
   const intent = parseActualBackupIntent(args);
   const initial = await validateBackupConfiguration(root);
   if (intent.kind === 'selected-restore') await assertExistingBudgetPartition(initial.appState, intent.budgetKey);
+  if (intent.kind === 'backup') {
+    return withActualRuntimeLockLease<ActualBackupResult>(root, async lease => {
+      const config = await validateBackupConfiguration(root);
+      await assertFreshInitializationComplete(root, config);
+      await assertFirstBudgetSettledForBackup(config.appState);
+      const operations = createBackupOperations(root, config);
+      return { kind: 'backup', archive: await operations.backup(lease) };
+    });
+  }
   return withActualRuntimeLock<ActualBackupResult>(root, async () => {
     const config = await validateBackupConfiguration(root);
     await assertFreshInitializationComplete(root, config);
     await assertFirstBudgetSettledForBackup(config.appState);
     const operations = createBackupOperations(root, config);
-    if (intent.kind === 'backup') return { kind: 'backup', archive: await operations.backup() };
     if (intent.kind === 'selected-restore') {
       const result = await operations.restore(intent.archive, intent.budgetKey, intent.keyFile);
       return { kind: intent.kind, ...result };
