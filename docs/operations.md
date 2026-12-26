@@ -86,7 +86,7 @@ También puedes iniciar cada parte por separado con `npm run dev:api` y `npm run
 
 ## Parada y persistencia
 
-Detén Personal Budget con Ctrl+C antes de backup o restauración. No mates procesos hijos de forma aislada y no borres los directorios persistentes para solucionar errores.
+Para crear una copia desde Configuración, utiliza la operación supervisada si está disponible; no detengas los servicios manualmente durante la copia. Para una copia mediante comando local o una restauración, detén Personal Budget con Ctrl+C antes de iniciar el procedimiento. No mates procesos hijos de forma aislada y no borres los directorios persistentes para solucionar errores.
 
 Actual puede seguir funcionando después de detener Personal Budget. Cierra la API antes de detener exclusivamente el contenedor endurecido aprobado:
 
@@ -104,7 +104,7 @@ No utilices `docker compose down -v` como solución rutinaria: puede eliminar vo
 
 ## Backup y restauración
 
-El backup unificado requiere que la API esté parada y cubre el volumen de Actual, los diez almacenes JSON propios inventariados por presupuesto y documentos binarios incluidos en el manifiesto. Lee [Backup y restauración](backup-restore.md) antes de ejecutar los comandos. Conserva la clave fuera del equipo y prueba restauraciones en un entorno aislado.
+El backup unificado cubre el volumen de Actual, los diez almacenes JSON propios inventariados por presupuesto y documentos binarios incluidos en el manifiesto. En la creación supervisada desde Configuración, la aplicación comprueba el acceso exclusivo, detiene temporalmente los servicios locales y verifica su recuperación; no repitas una solicitud de resultado incierto. La creación por comando y la restauración requieren detener previamente la API. Lee [Backup y restauración](backup-restore.md), conserva la clave separada de las copias y verifica la recuperación en un entorno aislado.
 
 ## Actualizaciones
 

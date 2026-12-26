@@ -7,7 +7,21 @@ export interface BackupEntry {
 export interface BackupInventory {
   availability: 'available' | 'unavailable'; complete: boolean;
   totalRecognized: number | null; otherCandidateCount: number | null; entries: BackupEntry[];
-  key: 'present_structurally' | 'missing' | 'unsafe' | 'unknown'; operation: 'not_available_from_web';
+  key: 'present_structurally' | 'missing' | 'unsafe' | 'unknown'; operation: 'not_available_from_web' | 'create_available';
+  creation?: { available: boolean; reason: CreationReason };
+}
+type CreationReason = 'ready' | 'owner_unverified' | 'budget_unavailable' | 'key_unavailable' | 'space_unavailable' | 'maintenance_pending' | 'unsupported';
+const creationReasons = new Set<unknown>(['ready','owner_unverified','budget_unavailable','key_unavailable','space_unavailable','maintenance_pending','unsupported']);
+function validCreation(value: unknown): boolean {
+  const item = record(value);
+  return Boolean(item && exactKeys(item,['available','reason']) && typeof item.available === 'boolean' &&
+    creationReasons.has(item.reason) && item.available === (item.reason === 'ready'));
+}
+export function canCreateBackup(value: BackupInventory | null): boolean {
+  return value?.availability === 'available' && value.operation === 'create_available' &&
+    value.creation?.available === true && value.creation.reason === 'ready' &&
+    (value.key === 'present_structurally' || (value.key === 'missing' && value.complete &&
+      value.totalRecognized === 0 && value.otherCandidateCount === 0));
 }
 function record(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -32,10 +46,12 @@ function validEntry(value: unknown): value is BackupEntry {
   return Boolean(item && exactKeys(item, ['label', 'sizeBytes', 'modifiedAt', 'checksum', 'verification']) && canonicalLabel(item.label) && typeof item.sizeBytes === 'number' && Number.isSafeInteger(item.sizeBytes) && item.sizeBytes > 0 && isoUtc(item.modifiedAt) && (item.checksum === 'present' || item.checksum === 'missing' || item.checksum === 'unsafe') && item.verification === 'not_verified');
 }
 function validInventoryFields(value: Record<string, unknown>): value is Record<string, unknown> & BackupInventory {
-  return exactKeys(value, ['availability', 'complete', 'totalRecognized', 'otherCandidateCount', 'entries', 'key', 'operation']) &&
+  return exactKeys(value, ['availability', 'complete', 'totalRecognized', 'otherCandidateCount', 'entries', 'key', 'operation', ...(Object.hasOwn(value,'creation') ? ['creation'] : [])]) &&
     (value.availability === 'available' || value.availability === 'unavailable') && typeof value.complete === 'boolean' &&
     isCount(value.totalRecognized) && isCount(value.otherCandidateCount) && Array.isArray(value.entries) && value.entries.length <= 100 && value.entries.every(validEntry) &&
-    (value.key === 'present_structurally' || value.key === 'missing' || value.key === 'unsafe' || value.key === 'unknown') && value.operation === 'not_available_from_web';
+    (value.key === 'present_structurally' || value.key === 'missing' || value.key === 'unsafe' || value.key === 'unknown') && (value.operation === 'not_available_from_web' || value.operation === 'create_available') &&
+    (!Object.hasOwn(value,'creation') || validCreation(value.creation)) &&
+    (value.operation === 'create_available') === (record(value.creation)?.available === true);
 }
 function consistentInventory(value: BackupInventory): boolean {
   const { availability, complete, totalRecognized, otherCandidateCount, entries, key } = value;
@@ -53,7 +69,7 @@ export function parseBackupInventory(payload: unknown): BackupInventory | null {
   return value;
 }
 export class BackupBudgetChanged extends Error {}
-async function assertBudget(expected: MovementBudgetSnapshot | null, signal: AbortSignal): Promise<void> {
+export async function assertBudget(expected: MovementBudgetSnapshot | null, signal: AbortSignal): Promise<void> {
   if (!expected || !sameMovementBudgetSnapshot(expected, await readMovementBudgetSnapshot(signal))) throw new BackupBudgetChanged();
 }
 export async function readBackupInventory(budget: MovementBudgetSnapshot | null, signal: AbortSignal): Promise<BackupInventory> {

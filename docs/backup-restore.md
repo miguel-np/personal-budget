@@ -1,6 +1,6 @@
 # Copias de seguridad unificadas y restauración
 
-Los datos financieros de Actual Budget y el estado propio de Personal Budget (planificación, decisiones, patrimonio manual y justificantes) son persistencia crítica. En una instalación endurecida aprobada, el comando npm run backup:actual crea una única copia cifrada que contiene ambos conjuntos y un manifiesto versionado. No realiza una sincronización en la nube.
+Los datos financieros de Actual Budget y el estado propio de Personal Budget (planificación, decisiones, patrimonio manual y justificantes) son persistencia crítica. En una instalación endurecida aprobada, puedes crear una copia cifrada desde Configuración cuando esté disponible la creación supervisada, o mediante el comando `npm run backup:actual`. Ambas opciones contienen los dos conjuntos de datos y un manifiesto versionado. No realiza una sincronización en la nube.
 
 Si la creación del primer presupuesto está pendiente de comprobación o su estado no se puede verificar, no se realiza ninguna copia ni restauración hasta resolverla. Conserva el marcador de creación y los datos de Actual. El marcador de una creación confirmada se conserva en esta instalación y no se incluye en el archivo de copia; las cuentas, movimientos y el estado del presupuesto siguen el procedimiento de recuperación descrito aquí.
 
@@ -8,7 +8,20 @@ Si la creación del primer presupuesto está pendiente de comprobación o su est
 
 Con un presupuesto activo y una instalación Linux aprobada, **Comprobar copias locales** muestra los archivos cifrados que reconoce la aplicación en el directorio privado de copias. La lista muestra tamaños y fechas de modificación; indica si se encuentra un comprobante y si el archivo de clave cumple las condiciones básicas de presencia y permisos. Una lista parcial o no disponible no demuestra que no existan copias.
 
-La consulta no abre los archivos cifrados, los comprobantes ni la clave. No valida su contenido, autenticidad o compatibilidad, ni demuestra que se puedan restaurar los datos. Mantén la clave original por separado y utiliza los procedimientos locales descritos a continuación para crear o recuperar una copia. La recuperación no se ejecuta desde la pantalla web.
+La consulta no abre los archivos cifrados, los comprobantes ni la clave. No valida su contenido, autenticidad o compatibilidad, ni demuestra que se puedan restaurar los datos. Mantén la clave original por separado. La restauración no se ejecuta desde la pantalla web.
+
+## Crear una copia desde Configuración
+
+Con un presupuesto activo, inicia Personal Budget para uso diario mediante `npm run start:local`. En **Configuración → Copias de seguridad y restauración**:
+
+1. Guarda tus cambios pendientes y pulsa **Comprobar copias locales**. Si la instalación puede crear una copia supervisada, aparece **Crear copia cifrada**.
+2. Pulsa **Crear copia cifrada** y revisa el aviso: se incluyen todos los presupuestos de Actual y el estado local de Personal Budget, incluidos los documentos inventariados. La aplicación y Actual se detienen temporalmente. Si no existe clave de copia y se puede crear de forma segura, el aviso lo indica.
+3. Pulsa **Confirmar y crear copia**. La aplicación muestra el progreso; no es necesario detener servicios manualmente. Cerrar la pantalla no cancela una operación ya iniciada.
+4. Cuando se indique **Copia cifrada creada. La aplicación vuelve a estar disponible.**, pulsa **Volver a la aplicación** para consultar el inventario actualizado. El archivo cifrado, su comprobante y la clave separada se guardan en las ubicaciones descritas abajo.
+
+Si el resultado no se puede confirmar, pulsa **Comprobar estado**. No vuelvas a enviar la solicitud. Una copia puede estar verificada aunque la aplicación todavía no esté disponible. Si aparece **Comprobar si se puede iniciar una nueva copia**, esta acción solo consulta la disponibilidad; no inicia otra copia. Conserva los archivos y consulta [Diagnóstico](troubleshooting.md) si no se puede comprobar que sea seguro continuar.
+
+La creación supervisada exige la instalación Linux endurecida aprobada, un presupuesto activo y un runtime diario que pueda verificar el acceso exclusivo. Si **Crear copia cifrada** no aparece, no fuerces el procedimiento: comprueba el motivo y utiliza el comando local únicamente cuando no exista una operación pendiente y se cumplan sus requisitos.
 
 ## Qué se incluye
 
@@ -53,7 +66,7 @@ El volumen de Actual se incluye completo y puede contener sus datos internos de 
 
 La exclusión de los ficheros no inventariados evita incorporar accidentalmente credenciales, cachés o datos internos del cliente Actual. Si una nueva funcionalidad añade un almacén persistente de Personal Budget, debe añadirse a APP_STATE_FILE_NAMES, al validador del backup y a este inventario antes de considerarla recuperable.
 
-## Crear una copia consistente
+## Crear una copia consistente mediante el comando local
 
 1. Cierra Personal Budget con Ctrl+C (npm run start:local, npm run dev:api o el proceso que esté utilizando el puerto local de la API). El comando de backup comprueba que APP_HOST:APP_PORT no acepta conexiones y falla antes de modificar nada si la API sigue activa.
 2. Comprueba que la instalación endurecida aprobada está en ejecución y hay espacio. El comando verifica la imagen exacta y la configuración antes de detenerla.
@@ -80,7 +93,7 @@ Los permisos locales restringen el acceso a la clave, al paquete y a los archivo
 
 ## Restaurar
 
-La restauración completa sustituye datos y requiere confirmación explícita. Solo admite una copia v4 con identidad de la misma imagen endurecida y plataforma aprobadas. Una copia de un digest anterior, incluso de Actual 26.12.0 endurecido, no se puede restaurar como volumen completo sobre el nuevo digest. Conserva el archivo original, su comprobante y la clave; no alteres su procedencia. Coloca el archivo y su comprobante `.sha256` en la carpeta privada de copias, conserva la clave original y cierra Personal Budget antes de ejecutar (sustituye el nombre por el de tu copia):
+La restauración completa se realiza mediante el comando local, sustituye datos y requiere confirmación explícita. Antes de restaurar, conserva una copia cifrada reciente y verificada de los datos actuales junto con su clave; este comando no crea automáticamente esa copia cifrada previa. Solo admite una copia v4 con identidad de la misma imagen endurecida y plataforma aprobadas. Una copia de un digest anterior, incluso de Actual 26.12.0 endurecido, no se puede restaurar como volumen completo sobre el nuevo digest. Conserva el archivo original, su comprobante y la clave; no alteres su procedencia. Coloca el archivo y su comprobante `.sha256` en la carpeta privada de copias, conserva la clave original y cierra Personal Budget antes de ejecutar (sustituye el nombre por el de tu copia):
 
 ~~~bash
 npm run restore:actual -- .local/hardened/backups/personal-budget-FECHA-ID.tar.gz.enc --confirm-data-restore

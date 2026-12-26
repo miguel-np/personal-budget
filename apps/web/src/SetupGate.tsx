@@ -15,6 +15,7 @@ import type {
 } from './setup-contracts.js';
 import type { SetupPeriod } from './setup-contracts.js';
 import type { SummaryEmptyScope } from './summary-response.js';
+import { isMaintenancePending, readBackupStatus, type BackupStatus } from './backup-creation.js';
 import { parseMovementBudgetSnapshot, type MovementBudgetSnapshot } from './movement-budget-snapshot.js';
 
 interface LocalBudgetOption {
@@ -80,7 +81,7 @@ function mustBlockCreation(marker: unknown, blocked: boolean, expected: Movement
     (expected !== null && (snapshot?.key !== expected.key || snapshot.movementContext !== expected.movementContext));
 }
 
-export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
+export function SetupGate({ confirm, onMaintenance }: { readonly confirm: ConfirmFunction; readonly onMaintenance: (status: BackupStatus | null | undefined) => void }) {
   const [boot, setBoot] = useState<BootData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -123,6 +124,11 @@ export function SetupGate({ confirm }: { readonly confirm: ConfirmFunction }) {
         if (controller.signal.aborted) return;
         const ready = await fetch('/ready', { headers: { Accept: 'application/json' }, signal: controller.signal });
         if (!ready.ok) {
+          if (await isMaintenancePending(ready)) {
+            const status=await readBackupStatus(AbortSignal.any([controller.signal,AbortSignal.timeout(8_000)])).catch(()=>undefined);
+            if (!controller.signal.aborted) onMaintenance(status);
+            return;
+          }
           if (await mustRecoverSetup(ready, requestedPath, blockedCreation.current, createdBudget.current)) {
             throw new Error('No se pudo comprobar la conexión local para abrir la configuración.');
           }
