@@ -225,7 +225,7 @@ test('keyboard opts into local analysis and reads deterministic evidence', async
     await route.fulfill({ json: { data: {
       provider: 'ollama', model: 'local-synthetic', answer: 'Gasto observado.',
       answerEvidenceIds: [spendingEvidence, unavailableEvidence],
-      accountScope: { label: 'Cuentas seleccionadas: Cuenta sintética secundaria' },
+      accountScope: { mode: 'all', effectiveMode: 'selected', label: 'Cuentas seleccionadas: Cuenta sintética secundaria', accountIds: ['private-account-id'], accountNames: ['Cuenta sintética secundaria'] },
       evidence: {
         calculatedAt, currency: 'EUR', period: { startDate: '2026-12-01', endDate: '2026-12-14', temporalStatus: 'open' },
         coverage: { nonTransferCount: 2, excludedTransferCount: 1, unconvertedCount: 0 },
@@ -256,6 +256,7 @@ test('keyboard opts into local analysis and reads deterministic evidence', async
   await page.clock.setFixedTime(new Date('2026-12-18T09:30:00Z'));
   await page.getByText('Descargar o imprimir cifras citadas', { exact: true }).click();
   await expect(page.getByText(/Contiene cifras privadas/)).toBeVisible();
+  await expect(page.getByText('Ámbito de cuentas: Cuentas seleccionadas', { exact: true })).toBeVisible();
   expect(downloads).toBe(0);
   const started = page.waitForEvent('download');
   const downloadButton = page.getByRole('button', { name: 'Descargar CSV de evidencia' });
@@ -269,6 +270,10 @@ test('keyboard opts into local analysis and reads deterministic evidence', async
   expect(csv).not.toContain('2026-12-18');
   expect(csv).not.toContain(unavailableEvidence);
   expect(csv).not.toContain('Cuenta sintética secundaria');
+  expect(csv).not.toContain('private-account-id');
+  expect(csv).toContain('"ámbito de cuentas"');
+  expect(csv).toContain('"Cuentas seleccionadas"');
+  expect(csv).not.toContain('"Todas las cuentas abiertas"');
   expect(csv).not.toContain(query);
   expect(requests).toBe(1);
   await expect(downloadButton).toBeFocused();
@@ -278,6 +283,8 @@ test('keyboard opts into local analysis and reads deterministic evidence', async
   await expect(printView.getByRole('cell', { name: '125,00 EUR' })).toBeVisible();
   await expect(printView.locator('time')).toHaveAttribute('datetime', calculatedAt);
   await expect(printView.getByText('Cuenta sintética secundaria', { exact: false })).toHaveCount(0);
+  await expect(printView.getByText('Ámbito de cuentas: Cuentas seleccionadas', { exact: true })).toBeVisible();
+  await expect(printView.getByText('private-account-id', { exact: false })).toHaveCount(0);
   await expect(printView.getByText(query, { exact: true })).toHaveCount(0);
   expect(printView.url()).toBe('about:blank');
   expect(requests).toBe(1);

@@ -166,6 +166,8 @@ El **Asistente** es opcional. Selecciona un proveedor y un modelo disponibles pa
 
 En **Consultar en local**, los importes son parciales si faltan conversiones o hay entradas positivas sin categoría. El Asistente no muestra una tasa de ahorro con esos datos ni compara periodos cuando alguno tiene esas limitaciones. Clasifica las entradas o revisa las divisas antes de volver a consultar.
 
+En el análisis libre local, puedes abrir **Descargar o imprimir cifras citadas** para guardar los cálculos de la respuesta en CSV o PDF desde el navegador. El archivo conserva el periodo y el ámbito general de cuentas que se usó al calcular, sin nombres ni identificadores de cuentas. Si el ámbito no está indicado, no se presupone que el cálculo incluya todas las cuentas.
+
 Si la pregunta está vacía y ya puedes consultar con el modelo elegido, abre **Ideas para empezar** para completar un ejemplo editable. En local verás preguntas sobre el presupuesto; con un proveedor externo, solo preguntas generales. Elegir un ejemplo no envía la consulta.
 
 La investigación web es independiente y requiere consentimiento por consulta. MCP requiere un cliente compatible y expone herramientas de lectura/simulación. Lee [privacidad](privacy.md), [IA local](local-ai.md), [búsqueda web](web-search.md) y [MCP](mcp.md) antes de activarlos.

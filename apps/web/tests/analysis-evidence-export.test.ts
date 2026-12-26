@@ -36,6 +36,20 @@ describe('local assistant evidence CSV', () => {
     expect(report?.csv).not.toContain(unavailable);
   });
 
+  it.each([
+    ['all', 'Todas las cuentas abiertas'], ['selected', 'Cuentas seleccionadas'],
+    [undefined, 'Ámbito no indicado'], ['=malicious-scope', 'Ámbito no indicado'],
+  ] as const)('adds only the confirmed general scope to cited artifacts: %s', (mode, label) => {
+    const report = buildCitedEvidenceCsv(sample, [spending], mode);
+    expect(report?.csv).toContain('"ámbito de cuentas"');
+    expect(report?.csv).toContain('"' + label + '"');
+    expect(report?.scope).toBe(label);
+    expect(report?.csv).not.toContain('=malicious-scope');
+    const printable = buildCitedEvidencePrint(sample, [spending], mode);
+    expect(printable?.body).toContain('Ámbito de cuentas: ' + label);
+    expect(printable?.body).not.toContain('=malicious-scope');
+  });
+
   it('keeps observed zero and serializes category labels as text', () => {
     const report = buildCitedEvidenceCsv(sample, [categories]);
     expect(report?.rowCount).toBe(1);
@@ -131,7 +145,7 @@ describe('confirmed hybrid analysis CSV', () => {
     const all = buildLocalAnalysisCsv(sample, 'all');
     expect(all?.scope).toBe('Todas las cuentas abiertas');
     expect(all?.csv).toContain('"Todas las cuentas abiertas"');
-    expect(buildCitedEvidenceCsv(sample, [spending])?.csv).not.toContain('"ámbito de cuentas"');
+    expect(buildCitedEvidenceCsv(sample, [spending])?.csv).toContain('"Ámbito no indicado"');
     expect(report?.csv).toContain(spending);
     expect(report?.csv).toContain(trend);
     expect(report?.csv).toContain('"0,00";"EUR";"registrado"');
