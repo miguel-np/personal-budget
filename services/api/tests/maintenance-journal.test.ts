@@ -255,7 +255,9 @@ describe.skipIf(process.platform !== 'linux')('bounded private maintenance journ
     }],
     ['duplicate JSON key',async(f:Fixture)=>{
       const initial=await readFile(join(f.journal,'00-intent.json'),'utf8');
-      await writeFile(join(f.journal,'00-intent.json'),initial.replace('{','{"version":1,'));
+      expect(initial.startsWith('{')).toBe(true);
+      expect(JSON.parse(initial).version).toBe(1);
+      await writeFile(join(f.journal,'00-intent.json'),`{"version":1,${initial.slice(1)}`);
     }],
   ] as const)('blocks read-only inspection and creation on %s without cleanup',async(_label,arrange)=>{
     const f=await fixture();

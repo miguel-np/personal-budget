@@ -117,7 +117,7 @@ export async function bindOwnedTransport(owner) {
 
 function isVerified(socket) {
   return socket.getProtocol() === 'TLSv1.2' &&
-    socket.getCipher().standardName === standardCipher && !socket.isSessionReused();
+    socket.getCipher()?.standardName === standardCipher && !socket.isSessionReused();
 }
 
 function validCapability(capability) {
@@ -130,9 +130,9 @@ function forwardingAllowed(mayForward) {
 }
 
 /**
- * PSK authentication has no certificate. The exact suite and fresh PSK
- * handshake, not certificate authorization or a previous health check,
- * prove the peer before the caller can send HTTP bytes.
+ * PSK authentication has no certificate. Keep TLS authorization required,
+ * accepting a certificate-free identity only for the fresh exact PSK suite.
+ * The handshake proves the peer before the caller can send HTTP bytes.
  */
 export async function connectVerifiedOwner(capability, mayForward) {
   if (!supported() || !validCapability(capability) || !forwardingAllowed(mayForward)) throw unavailable();
@@ -142,7 +142,10 @@ export async function connectVerifiedOwner(capability, mayForward) {
     try {
       socket = connect({
         ...tlsOptions, host: '127.0.0.1', port,
-        rejectUnauthorized: false,
+        rejectUnauthorized: true,
+        checkServerIdentity: (host, certificate) => host === '127.0.0.1' &&
+          certificate !== null && typeof certificate === 'object' && Reflect.ownKeys(certificate).length === 0 &&
+          socket && isVerified(socket) ? undefined : unavailable(),
         pskCallback: () => ({ identity, psk: key }),
       });
     } catch { reject(unavailable()); return; }
@@ -157,7 +160,7 @@ export async function connectVerifiedOwner(capability, mayForward) {
     socket.once('close', fail);
     socket.setTimeout(5_000, fail);
     socket.once('secureConnect', () => {
-      if (!isVerified(socket) || !forwardingAllowed(mayForward)) { fail(); return; }
+      if (socket.authorized !== true || !isVerified(socket) || !forwardingAllowed(mayForward)) { fail(); return; }
       settled = true;
       socket.setTimeout(0);
       socket.disableRenegotiation();

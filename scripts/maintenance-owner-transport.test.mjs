@@ -76,6 +76,8 @@ test('parent-bound inherited owner receives the real authenticated HTTP request 
     assert.equal(transport.open({}), false);
     assert.equal(transport.open(fixture.child), true);
     const socket = await connectVerifiedOwner({ port: transport.port, key }, () => true);
+    const authorized = socket.authorized;
+    const peerCertificate = socket.getPeerCertificate();
     assert.equal(socket.getProtocol(), 'TLSv1.2');
     assert.equal(socket.getCipher().standardName, 'TLS_DHE_PSK_WITH_AES_256_GCM_SHA384');
     const observed = once(fixture.child, 'message', { signal: bounded() });
@@ -93,6 +95,8 @@ test('parent-bound inherited owner receives the real authenticated HTTP request 
     fixture.child.send({ kind: 'fixture-close' });
     assert.deepEqual((await closed)[0], { kind: 'closed' });
     assert.deepEqual(await fixture.exited, [0, null]);
+    assert.equal(authorized, true);
+    assert.deepEqual(peerCertificate, {});
   } finally { await transport?.close(); await fixture.dispose(); }
 });
 
