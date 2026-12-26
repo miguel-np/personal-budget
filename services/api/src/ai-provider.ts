@@ -23,11 +23,29 @@ export interface AiCapabilityVerification {
 export type ReasoningEffort = 'low' | 'medium' | 'high';
 export interface GenerationOptions { readonly effort: ReasoningEffort }
 
+export type AiModelObservation = 'none' | 'local-model-detected' | 'accepted-text-response' | 'accepted-provider-response';
+export type AiModelCapabilityEvidence = 'unknown' | 'operator-declared';
+
+/** Provenance only: neither an availability guarantee nor a capability grant. */
+export interface AiModelEvidenceV1 {
+  readonly schemaVersion: 1;
+  readonly observation: AiModelObservation;
+  readonly advanced: Readonly<Record<AiAdvancedCapability, AiModelCapabilityEvidence>>;
+}
+
+export function modelEvidence(observation: AiModelObservation, declared: readonly AiAdvancedCapability[] = []): AiModelEvidenceV1 {
+  const source = (capability: AiAdvancedCapability): AiModelCapabilityEvidence => declared.includes(capability) ? 'operator-declared' : 'unknown';
+  return { schemaVersion: 1, observation, advanced: {
+    streaming: source('streaming'), structuredOutput: source('structuredOutput'), toolCalling: source('toolCalling'),
+  } };
+}
+
 export interface AiProviderModelStatus {
+  readonly evidence?: AiModelEvidenceV1;
   readonly reasoning?: readonly { effort: ReasoningEffort; verifiedAt: number; expiresAt: number }[];
   readonly id: string;
   readonly status: 'available' | 'configured' | 'model_missing' | 'unavailable';
-  /** True only after a capability has been verified for this model. */
+  /** Operational capability flags; compatible providers may be enabled by operator declaration, not a local verification. */
   readonly capabilities: AiProviderCapabilities;
   readonly capabilitySupport: AiCapabilityVerification;
 }

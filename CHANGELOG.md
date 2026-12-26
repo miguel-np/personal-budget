@@ -126,6 +126,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - Los diálogos de confirmación mantienen la identidad común y distinguen las acciones destructivas con texto legible en ambos temas.
 - La proyección de flujo de caja conserva el desplazamiento horizontal dentro de sus tablas también al simular en tabletas.
 - Ajustes distingue las respuestas recibidas de los proveedores remotos sin atribuirles un tipo de consulta ni acreditar capacidades avanzadas.
+- El estado de cada modelo distingue su detección local, una respuesta aceptada por el adaptador y las capacidades declaradas por el operador; no presenta una procedencia desconocida como verificada.
 - Patrimonio diferencia un fallo de consulta del cálculo de una cobertura incompleta y permite reintentar solo el consolidado, conservando el resto de la sección.
 - La tendencia mensual tiene una tabla con nombre accesible, cifras más legibles y barras con contraste en ambos temas.
 - Objetivos distingue la fecha de cálculo de la fecha objetivo y no inventa la referencia temporal cuando falta.

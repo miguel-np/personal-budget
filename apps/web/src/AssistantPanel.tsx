@@ -10,6 +10,7 @@ import { HybridAnalysis } from './HybridAnalysis.js';
 import { consumeLocalAnalysisOption, LocalAnalysisOption, OllamaGuidance } from './AssistantLocalChat.js';
 import { AnalysisEvidence, AnswerEvidenceLinks, type Evidence } from './AnalysisEvidence.js';
 import { assistantRequestError } from './assistant-request-error.js';
+import { hasLocalModelDetection } from './provider-model-evidence.js';
 import { AvailabilityNotice, ProviderAvailability, providerIsReady, providerSetupMissing } from './AssistantProviderAvailability.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { formatCivilDate, formatMoney as sharedFormatMoney } from './finance-format.js';
@@ -82,8 +83,8 @@ async function requestAssistant(body: Record<string, unknown>, provider: Provide
   return payload.data;
 }
 
-function providerStatusLabel(status: ProviderStatus['status'], provider?: ProviderId): string {
-  if (status === 'available') return provider !== 'ollama' ? 'Verificado en esta instancia' : 'Disponible';
+function providerStatusLabel(status: ProviderStatus['status']): string {
+  if (status === 'available') return 'Disponible';
   if (status === 'configured') return 'Configurado';
   if (status === 'not_configured') return 'Sin configurar';
   if (status === 'model_missing') return 'Modelo no instalado';
@@ -122,7 +123,7 @@ function ProviderSelector({
       <select value={provider} onChange={(event) => onChange(event.currentTarget.value)} disabled={disabled} required>
         <option value="">Selecciona un proveedor</option>
         {(status?.providers ?? []).map((item) => (
-          <option key={item.id} value={item.id}>{item.label} · {providerStatusLabel(item.status, item.id)}</option>
+          <option key={item.id} value={item.id}>{item.label} · {providerStatusLabel(item.status)}</option>
         ))}
       </select>
     </label>
@@ -149,7 +150,7 @@ function ModelSelector({
       >
         <option value="">Selecciona un modelo</option>
         {(selectedProvider?.models ?? []).map((item) => (
-          <option key={item.id} value={item.id}>{item.id} · {providerStatusLabel(item.status, selectedProvider?.id)}</option>
+          <option key={item.id} value={item.id}>{item.id} · {providerStatusLabel(item.status)}</option>
         ))}
       </select>
     </label>
@@ -227,7 +228,8 @@ function AssistantForm(props: {
       <p>Elige el proveedor y el modelo. Si uno falla, la app no envía la consulta a otro.</p>
       <ProviderAvailability checked={props.status !== null} setupMissing={!props.provider && providerSetupMissing(choices?.providers)}
         localOnly={localOnly} error={props.statusError}
-        localSelected={props.provider === 'ollama'} ready={props.ready} busy={props.busy} onRetry={props.onRetry} />
+        localSelected={props.provider === 'ollama'}
+        localDetected={hasLocalModelDetection(props.selectedProvider, props.selectedModel)} ready={props.ready} busy={props.busy} onRetry={props.onRetry} />
       <form onChange={() => setCancelled(false)} onSubmit={(event) => {
         setCancelled(false);
         props.onSubmit(event);

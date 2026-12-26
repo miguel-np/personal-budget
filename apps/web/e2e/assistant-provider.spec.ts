@@ -54,6 +54,7 @@ test('text capabilities distinguish configuration, successful generation and loc
   await page.setViewportSize({ width: 320, height: 900 });
   const capabilities = { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false };
   const capabilitySupport = { streaming: 'unverified', structuredOutput: 'unverified', toolCalling: 'unverified' };
+  const advanced = { streaming: 'unknown', structuredOutput: 'unknown', toolCalling: 'unknown' };
   let remoteCalls = 0;
   await page.route('**/api/v1/assistant/chat', async (route) => {
     remoteCalls += 1;
@@ -62,10 +63,13 @@ test('text capabilities distinguish configuration, successful generation and loc
   await page.route('**/api/v1/assistant/status', (route) => route.fulfill({ json: { providers: [
     { id: 'openai', label: 'OpenAI API', status: 'configured', configured: true, capabilities, models: [
       { id: 'synthetic-pending', status: 'configured', capabilities, capabilitySupport },
-      { id: 'synthetic-verified', status: 'available', capabilities, capabilitySupport },
+      { id: 'synthetic-verified', status: 'available', capabilities, capabilitySupport,
+        evidence: { schemaVersion: 1, observation: 'accepted-text-response', advanced } },
     ] },
     { id: 'ollama', label: 'Ollama local', status: 'available', configured: true, capabilities, models: [
-      { id: 'synthetic-local', status: 'available', capabilities, capabilitySupport },
+      { id: 'synthetic-local', status: 'available', capabilities, capabilitySupport,
+        evidence: { schemaVersion: 1, observation: 'local-model-detected', advanced } },
+      { id: 'synthetic-local-legacy', status: 'available', capabilities, capabilitySupport },
     ] },
   ] } }));
   await page.goto('/assistant');
@@ -86,7 +90,7 @@ test('text capabilities distinguish configuration, successful generation and loc
   await details.getByText('Capacidades del modelo', { exact: true }).press('Enter');
   await expect(details.getByText(/La generación se comprueba al consultar/)).toBeVisible();
   await model.selectOption('synthetic-verified');
-  await expect(details.getByText(/ya respondió desde esta instancia de Personal Budget/)).toBeVisible();
+  await expect(details.getByText(/Se recibió una respuesta con texto para el modelo solicitado en esta instancia/)).toBeVisible();
   await provider.selectOption('ollama');
   await expect(model).toHaveValue('');
   await expect(modelHint).toBeVisible();
@@ -99,7 +103,10 @@ test('text capabilities distinguish configuration, successful generation and loc
   await expect(modelHint).toHaveCount(0);
   await details.getByText('Capacidades del modelo', { exact: true }).press('Enter');
   await expect(details.getByText(/detectarlo no verifica que pueda responder/)).toBeVisible();
-  await expect(details.getByText(/ya respondió desde esta instancia de Personal Budget/)).toHaveCount(0);
+  await expect(page.getByText('Ollama detecta el modelo seleccionado.', { exact: true })).toBeVisible();
+  await model.selectOption('synthetic-local-legacy');
+  await expect(page.getByText('Ollama indica disponibilidad; no hay evidencia de detección comprobable.', { exact: true })).toBeVisible();
+  await expect(details.getByText(/Se recibió una respuesta con texto para el modelo solicitado en esta instancia/)).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   expect(remoteCalls).toBe(0);
 });
@@ -108,6 +115,7 @@ test('compatible model capabilities distinguish operator declarations from respo
   await page.setViewportSize({ width: 320, height: 900 });
   const capabilities = { textGeneration: true, streaming: true, structuredOutput: false, toolCalling: true };
   const capabilitySupport = { streaming: 'supported', structuredOutput: 'unverified', toolCalling: 'supported' };
+  const declaredAdvanced = { streaming: 'operator-declared', structuredOutput: 'unknown', toolCalling: 'operator-declared' };
   const submissions: string[] = [];
   await page.route('**/api/v1/assistant/**', async route => {
     if (route.request().method() === 'POST') {
@@ -118,8 +126,15 @@ test('compatible model capabilities distinguish operator declarations from respo
   await page.route('**/api/v1/assistant/status', route => route.fulfill({ json: { providers: [{
     id: 'custom-demo', label: 'Demo (demo.example)', status: 'configured', configured: true, capabilities,
     models: [
-      { id: 'declared', status: 'configured', capabilities, capabilitySupport },
-      { id: 'responded', status: 'available', capabilities, capabilitySupport },
+      { id: 'declared', status: 'configured', capabilities, capabilitySupport,
+        evidence: { schemaVersion: 1, observation: 'none', advanced: declaredAdvanced } },
+      { id: 'responded', status: 'available', capabilities, capabilitySupport,
+        evidence: { schemaVersion: 1, observation: 'accepted-provider-response', advanced: declaredAdvanced } },
+      { id: 'legacy', status: 'available', capabilities, capabilitySupport },
+      { id: 'future', status: 'available', capabilities, capabilitySupport,
+        evidence: { schemaVersion: 2, observation: 'accepted-provider-response', advanced: declaredAdvanced } },
+      { id: 'malformed', status: 'available', capabilities, capabilitySupport: null,
+        evidence: { schemaVersion: 1, observation: 'accepted-provider-response', advanced: declaredAdvanced } },
     ],
   }] } }));
   await page.goto('/assistant');
@@ -128,13 +143,19 @@ test('compatible model capabilities distinguish operator declarations from respo
   await composer.getByLabel('Modelo').selectOption('declared');
   const details = composer.locator('.assistant-model-details');
   await details.getByText('Capacidades del modelo', { exact: true }).press('Enter');
-  const advanced = 'Streaming con soporte declarado, sin comprobar aquí; salida estructurada no disponible en el adaptador; herramientas con soporte declarado, sin comprobar aquí.';
+  const advanced = 'Streaming con soporte declarado, sin comprobar aquí; salida estructurada sin habilitar para este modelo; herramientas con soporte declarado, sin comprobar aquí.';
   await expect(details.getByText(advanced, { exact: true })).toBeVisible();
   await expect(details.getByText(/La generación se comprueba al consultar/u)).toBeVisible();
   await composer.getByLabel('Modelo').selectOption('responded');
   await expect(details.getByText(advanced, { exact: true })).toBeVisible();
-  await expect(details.getByText(/ya respondió desde esta instancia de Personal Budget/u)).toBeVisible();
+  await expect(details.getByText(/Se recibió una respuesta del proveedor para el modelo solicitado en esta instancia/u)).toBeVisible();
   await expect(details.getByText(/disponible y verificada/u)).toHaveCount(0);
+  for (const id of ['legacy', 'future', 'malformed']) {
+    await composer.getByLabel('Modelo').selectOption(id);
+    await expect(details.getByText(/Streaming sin verificar para este modelo/u)).toBeVisible();
+    await expect(details.getByText(/con soporte declarado|disponible y verificada|Se recibió una respuesta del proveedor/u)).toHaveCount(0);
+    await expect(composer.getByLabel('Modelo').locator('option[value="' + id + '"]')).not.toContainText('Verificado en esta instancia');
+  }
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   expect(submissions).toEqual([]);
 });
@@ -253,7 +274,8 @@ test('rechecks Ollama without resending or losing the draft, with keyboard focus
     if (fail) return route.fulfill({ status: 503, json: { error: { message: 'Estado local no disponible.' } } });
     return route.fulfill({ json: { providers: [{
       id: 'ollama', label: 'Ollama local', status, configured: true, capabilities,
-      models: [{ id: modelId, status, capabilities, capabilitySupport }],
+      models: [{ id: modelId, status, capabilities, capabilitySupport,
+        evidence: { schemaVersion: 1, observation: status === 'available' ? 'local-model-detected' : 'none', advanced: { streaming: 'unknown', structuredOutput: 'unknown', toolCalling: 'unknown' } } }],
     }] } });
   });
 

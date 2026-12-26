@@ -157,6 +157,27 @@ test('diagnostics distinguish configuration from availability without a provider
   expect(outbound).toEqual([]);
 });
 
+test('contradictory provider availability is not presented as confirmed readiness', async ({ page }) => {
+  const calls: string[] = [];
+  page.on('request', request => {
+    if (new URL(request.url()).pathname.includes('/assistant/') && request.method() !== 'GET') calls.push(request.method());
+  });
+  const providerIds = [['ollama', 'Asistente local'], ['openai', 'OpenAI API'], ['custom-contradiction', 'Compatible incoherente']];
+  await page.route('**/api/v1/assistant/status', route => route.fulfill({ json: {
+    enabled: true, providers: providerIds.map(([id, label]) => ({ id, label, status: 'available', configured: false,
+      models: [{ id: 'modelo', status: 'available' }],
+    })),
+  } }));
+  await page.goto('/settings');
+  const diagnostics = page.getByRole('article', { name: 'Estado de los servicios' });
+  for (const [, label] of providerIds) {
+    const row = diagnostics.getByRole('listitem').filter({ hasText: label! });
+    await expect.soft(row.locator('.settings-service-state')).toHaveText('Sin comprobar');
+    await expect.soft(row.getByText('La respuesta de estado es incoherente. Actualiza el diagnóstico.', { exact: true })).toBeVisible();
+  }
+  expect(calls).toEqual([]);
+});
+
 test('a failed budget switch leaves the current budget and the chosen alternative visible', async ({ page }) => {
   await page.route('**/api/v1/budgets', (route) => route.fulfill({ json: { data: [
     { key: 'a'.repeat(64), name: 'Original sintético', active: true },
@@ -181,19 +202,31 @@ test('model evidence in Settings distinguishes local detection from past respons
   await page.emulateMedia({ reducedMotion: 'reduce' });
   let localModelStatus = 'available';
   let openAiAllObserved = false;
+  const advanced = { streaming: 'unknown', structuredOutput: 'unknown', toolCalling: 'unknown' };
+  const declared = { streaming: 'operator-declared', structuredOutput: 'unknown', toolCalling: 'operator-declared' };
+  const capabilities = { textGeneration: true, streaming: false, structuredOutput: false, toolCalling: false };
+  const capabilitySupport = { streaming: 'unverified', structuredOutput: 'unverified', toolCalling: 'unverified' };
   const configOnly = { id: 'modelo-configurado', status: 'configured', capabilitySupport: { toolCalling: 'supported' } };
   const longName = 'modelo-local-sintetico-'.repeat(4);
   const traffic: { url: string; method: string }[] = [];
   page.on('request', (request) => { if (/^https?:/u.test(request.url())) traffic.push({ url: request.url(), method: request.method() }); });
   await page.route('**/api/v1/assistant/status', (route) => route.fulfill({ json: {
     enabled: true, providers: [
-      { id: 'ollama', status: localModelStatus, configured: true, models: [{ id: longName, status: localModelStatus }] },
+      { id: 'ollama', status: localModelStatus, configured: true, models: [{ id: longName, status: localModelStatus, capabilities, capabilitySupport, evidence: { schemaVersion: 1, observation: localModelStatus === 'available' ? 'local-model-detected' : 'none', advanced } }] },
       { id: 'openai', status: openAiAllObserved ? 'available' : 'configured', configured: true,
-        models: [{ id: 'modelo-con-texto', status: 'available' }, ...(openAiAllObserved ? [] : [configOnly])] },
+        models: [{ id: 'modelo-con-texto', status: 'available', capabilities, capabilitySupport, evidence: { schemaVersion: 1, observation: 'accepted-text-response', advanced } }, ...(openAiAllObserved ? [] : [configOnly])] },
       { id: 'custom-demo', label: 'Proveedor compatible de ejemplo', status: 'configured', configured: true,
-        models: [{ id: 'respuesta-comprobada', status: 'available' }, configOnly] },
+        models: [{ id: 'respuesta-comprobada', status: 'available', capabilities, capabilitySupport, evidence: { schemaVersion: 1, observation: 'accepted-provider-response', advanced } }, configOnly] },
       { id: 'custom-observed', label: 'Proveedor con respuesta previa', status: 'available', configured: true,
-        models: [{ id: 'modelo-observado', status: 'available' }] },
+        models: [{ id: 'modelo-observado', status: 'available',
+          capabilities: { textGeneration: true, streaming: true, structuredOutput: false, toolCalling: true },
+          capabilitySupport: { streaming: 'supported', structuredOutput: 'unverified', toolCalling: 'supported' },
+          evidence: { schemaVersion: 1, observation: 'accepted-provider-response', advanced: declared } }] },
+      { id: 'custom-malformed', label: 'Proveedor con contrato incompleto', status: 'available',
+        models: [{ id: 'sin-configuracion', status: 'available', capabilities, capabilitySupport, evidence: { schemaVersion: 1, observation: 'accepted-provider-response', advanced } }] },
+      { id: 'custom-legacy', label: 'Proveedor sin contrato conocido', status: 'available', configured: true,
+        models: [{ id: 'contrato-antiguo', status: 'available' }, { id: 'version-futura', status: 'available',
+          evidence: { schemaVersion: 2, observation: 'accepted-provider-response', advanced: declared } }] },
     ],
   } }));
   await page.goto('/settings');
@@ -204,6 +237,16 @@ test('model evidence in Settings distinguishes local detection from past respons
   const observed = diagnostics.locator('.settings-service-row').filter({ hasText: 'Proveedor con respuesta previa' });
   await expect(observed.getByText('Se han recibido respuestas del proveedor en esta instancia. El diagnóstico no envía preguntas.', { exact: true })).toBeVisible();
   await expect(observed.getByText(/respuesta[s]? pública[s]?/iu)).toHaveCount(0);
+  await observed.getByText('Estado de los modelos (1)', { exact: true }).press('Enter');
+  await expect(observed.getByText(/Funciones declaradas.*streaming.*herramientas/iu)).toBeVisible();
+  const malformed = diagnostics.locator('.settings-service-row').filter({ hasText: 'Proveedor con contrato incompleto' });
+  await malformed.getByText('Estado de los modelos (1)', { exact: true }).press('Enter');
+  await expect(malformed.getByText('Sin verificar', { exact: true })).toBeVisible();
+  await expect(malformed.getByText(/Se han recibido respuestas|Se recibió una respuesta|Funciones declaradas/iu)).toHaveCount(0);
+  const legacy = diagnostics.locator('.settings-service-row').filter({ hasText: 'Proveedor sin contrato conocido' });
+  await legacy.getByText('Estado de los modelos (2)', { exact: true }).press('Enter');
+  await expect(legacy.getByText('Sin verificar', { exact: true })).toHaveCount(2);
+  await expect(legacy.getByText(/Se han recibido respuestas|Se recibió una respuesta|Funciones declaradas/iu)).toHaveCount(0);
 
   const localDisclosure = local.getByText('Estado de los modelos (1)', { exact: true });
   await localDisclosure.press('Enter');
@@ -228,6 +271,18 @@ test('model evidence in Settings distinguishes local detection from past respons
       await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     }
   }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const declaration = observed.getByText(/Funciones declaradas.*streaming.*herramientas/iu);
+  const observedName = observed.getByText('modelo-observado', { exact: true });
+  const observedEvidence = observed.getByText('Se recibió una respuesta del proveedor en esta instancia', { exact: true });
+  const declarationBox = await declaration.boundingBox();
+  const nameBox = await observedName.boundingBox();
+  const evidenceBox = await observedEvidence.boundingBox();
+  expect(declarationBox).not.toBeNull();
+  expect(nameBox).not.toBeNull();
+  expect(evidenceBox).not.toBeNull();
+  expect(declarationBox!.x).toBeLessThanOrEqual(nameBox!.x + 1);
+  expect(declarationBox!.x + declarationBox!.width).toBeGreaterThanOrEqual(evidenceBox!.x + evidenceBox!.width - 1);
   await page.setViewportSize({ width: 320, height: 800 });
   localModelStatus = 'model_missing';
   openAiAllObserved = true;

@@ -1,6 +1,6 @@
 import { readBoundedBody, prepareRemoteInput } from './remote-ai.js';
 import type { ReasoningEffort, AiProviderAdapter, AiProviderCapabilities, AiProviderModelStatus, AiProviderStatus, ProviderGenerationRequest, ProviderGenerationResult } from './ai-provider.js';
-import { AiProviderBusyError, AiProviderCancelledError, AiProviderUnavailableError } from './ai-provider.js';
+import { AiProviderBusyError, AiProviderCancelledError, AiProviderUnavailableError, modelEvidence } from './ai-provider.js';
 
 interface OpenAiResponsesPayload {
   readonly reasoning?: { effort?: string };
@@ -110,7 +110,8 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
     if (!this.config.apiKey || models.length === 0) {
       return {
         id: this.id, label: this.label, status: 'not_configured', configured: false,
-        models: models.map((id) => ({ id, status: 'configured' as const, capabilities: this.capabilities, capabilitySupport: UNVERIFIED_CAPABILITY_SUPPORT })),
+        models: models.map((id) => ({ id, status: 'configured' as const, capabilities: this.capabilities,
+          capabilitySupport: UNVERIFIED_CAPABILITY_SUPPORT, evidence: modelEvidence('none') })),
         capabilities: this.capabilities,
       };
     }
@@ -120,6 +121,7 @@ export class OpenAiResponsesProvider implements AiProviderAdapter {
       id,
       ...(this.verifiedEfforts(id).length ? { reasoning: this.verifiedEfforts(id) } : {}),
       status: this.validatedModels.has(id) ? 'available' : 'configured',
+      evidence: modelEvidence(this.validatedModels.has(id) ? 'accepted-text-response' : 'none'),
       capabilities: this.capabilities,
       capabilitySupport: UNVERIFIED_CAPABILITY_SUPPORT,
     }));

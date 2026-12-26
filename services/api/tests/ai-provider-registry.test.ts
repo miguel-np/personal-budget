@@ -142,7 +142,12 @@ it('lists additional local models independently and rejects unknown selections',
   const provider = new OllamaProviderAdapter(client('one') as ConstructorParameters<typeof OllamaProviderAdapter>[0],
     {}, ['one', 'two', 'two']);
   expect(await provider.status()).toMatchObject({
-    status: 'available', models: [{ id: 'one', status: 'model_missing' }, { id: 'two', status: 'available' }],
+    status: 'available', models: [
+      { id: 'one', status: 'model_missing', evidence: { schemaVersion: 1, observation: 'none',
+        advanced: { streaming: 'unknown', structuredOutput: 'unknown', toolCalling: 'unknown' } } },
+      { id: 'two', status: 'available', evidence: { schemaVersion: 1, observation: 'local-model-detected',
+        advanced: { streaming: 'unknown', structuredOutput: 'unknown', toolCalling: 'unknown' } } },
+    ],
   });
   expect(() => provider.generateText({
     model: 'unknown', purpose: 'public-general-assistant', instructions: 'test', segments: [], maxOutputTokens: 10,

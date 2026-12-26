@@ -1,6 +1,7 @@
 import { InterfaceIcon } from './InterfaceIcon.js';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { settingsModelEvidence, type ModelEvidence } from './settings-model-evidence.js';
+import { hasModelObservation, settingsModelEvidence, type ModelEvidence } from './settings-model-evidence.js';
+import { advancedCapabilityLabels } from './provider-model-evidence.js';
 import './settings-editorial.css';
 
 export interface AppPreferences {
@@ -69,6 +70,11 @@ function taskModelSummary(assistant: Record<string, unknown>): string {
   return assignments.length ? ' Configuración por tarea: ' + assignments.join('; ') + '.' : '';
 }
 
+function withConsistentProviderState(state: ServiceState, provider?: Record<string, unknown>): ServiceState {
+  if (provider?.configured !== false || (provider.status !== 'available' && provider.status !== 'configured')) return state;
+  return { ...state, state: 'unverified', detail: 'La respuesta de estado es incoherente. Actualiza el diagnóstico.' };
+}
+
 function localAssistantState(assistant: Record<string, unknown>, ollama?: Record<string, unknown>): ServiceState {
   const localStatus = String(ollama?.status ?? assistant.status ?? 'unknown');
   const models = settingsModelEvidence('ollama', ollama);
@@ -79,25 +85,28 @@ function localAssistantState(assistant: Record<string, unknown>, ollama?: Record
   }
   const available = localStatus === 'available';
   const unavailable = localStatus === 'model_missing' ? 'Ollama no detecta el modelo local configurado.' : 'No se pudo consultar la disponibilidad del modelo local.';
-  return {
+  const detection = hasModelObservation('ollama', ollama, false)
+    ? 'Ollama detecta el modelo local. Esta comprobación no genera una respuesta.'
+    : 'Ollama indica disponibilidad; no hay evidencia de detección comprobable.';
+  return withConsistentProviderState({
     label, models,
-    detail: (available ? 'Ollama detecta el modelo local. Esta comprobación no genera una respuesta.' : unavailable) + taskModelSummary(assistant),
+    detail: (available ? detection : unavailable) + taskModelSummary(assistant),
     state: available ? 'ok' : 'error',
-  };
+  }, ollama);
 }
 
 function openAiAssistantState(assistant: Record<string, unknown>, openai?: Record<string, unknown>): ServiceState {
   const status = String(openai?.status ?? 'not_configured');
   const limit = String(assistant.openAiRequestLimitPerMinute ?? 10);
   const models = settingsModelEvidence('openai', openai);
-  const detail = status === 'available'
+  const detail = status === 'available' && hasModelObservation('openai', openai)
     ? 'Se han recibido respuestas del proveedor en esta instancia. El diagnóstico no envía preguntas. Límite local: ' + limit + ' por minuto y 2 simultáneas.'
-    : status === 'configured'
+    : status === 'configured' || status === 'available'
       ? 'Consulta el estado de cada modelo; el diagnóstico no envía preguntas. Límite local: ' + limit + ' por minuto y 2 simultáneas.'
       : status === 'not_configured'
         ? 'Sin configurar. Añade OPENAI_API_KEY y al menos un modelo en OPENAI_MODEL u OPENAI_MODELS a .env; la clave permanece en backend.'
         : 'Configurado, pero no se pudo validar la conexión o el modelo.';
-  return { label: 'OpenAI API', detail, models, state: status === 'available' ? 'ok' : status === 'configured' ? 'configured' : status === 'not_configured' ? 'warning' : 'error' };
+  return withConsistentProviderState({ label: 'OpenAI API', detail, models, state: status === 'available' ? 'ok' : status === 'configured' ? 'configured' : status === 'not_configured' ? 'warning' : 'error' }, openai);
 }
 
 async function assistantServiceStates(): Promise<ServiceState[]> {
@@ -106,14 +115,14 @@ async function assistantServiceStates(): Promise<ServiceState[]> {
     const providers = Array.isArray(assistant.providers) ? assistant.providers as Array<Record<string, unknown>> : [];
     const ollama = providers.find((item) => item.id === 'ollama');
     const openai = providers.find((item) => item.id === 'openai');
-    const compatible = providers.filter(item => String(item.id).startsWith('custom-')).map((item): ServiceState => ({
+    const compatible = providers.filter(item => String(item.id).startsWith('custom-')).map(item => withConsistentProviderState({
       label: String(item.label),
       models: settingsModelEvidence('compatible', item),
       state: item.status === 'available' ? 'ok' : item.status === 'configured' ? 'configured' : item.status === 'not_configured' ? 'warning' : 'error',
-      detail: item.status === 'available' ? 'Se han recibido respuestas del proveedor en esta instancia. El diagnóstico no envía preguntas.'
-        : item.status === 'configured' ? 'Consulta el estado de cada modelo; el diagnóstico no envía preguntas.'
+      detail: item.status === 'available' && hasModelObservation('compatible', item) ? 'Se han recibido respuestas del proveedor en esta instancia. El diagnóstico no envía preguntas.'
+        : item.status === 'configured' || item.status === 'available' ? 'Consulta el estado de cada modelo; el diagnóstico no envía preguntas.'
           : 'Revisa la clave y la configuración del proveedor en el servidor.',
-    }));
+    }, item));
     return [localAssistantState(assistant, ollama), openAiAssistantState(assistant, openai), ...compatible];
   } catch {
     return [
@@ -307,8 +316,9 @@ function ServiceModelEvidence({ models }: { models: readonly ModelEvidence[] }) 
   if (!models.length) return null;
   return <details className="settings-model-evidence">
     <summary>Estado de los modelos ({models.length})</summary>
-    <dl>{models.map(({ name, evidence }) => <div key={name}>
+    <dl>{models.map(({ name, evidence, declaredCapabilities }) => <div key={name}>
       <dt><bdi>{name}</bdi></dt><dd>{evidence}</dd>
+      {declaredCapabilities?.length ? <dd>Funciones declaradas (no comprobadas): {declaredCapabilities.map(key => advancedCapabilityLabels[key]).join(', ')}.</dd> : null}
     </div>)}</dl>
   </details>;
 }

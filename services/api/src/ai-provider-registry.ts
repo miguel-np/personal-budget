@@ -1,5 +1,5 @@
 import type { AiProviderAdapter, AiProviderCapabilities, AiProviderId, AiProviderStatus, ProviderGenerationRequest, ProviderGenerationResult } from './ai-provider.js';
-import { AiProviderCancelledError, AiProviderCapabilityUnavailableError, AiProviderTaskUnavailableError, AiProviderUnavailableError } from './ai-provider.js';
+import { AiProviderCancelledError, AiProviderCapabilityUnavailableError, AiProviderTaskUnavailableError, AiProviderUnavailableError, modelEvidence } from './ai-provider.js';
 import type { AiProviderTaskRequest, AiProviderTaskResult, AiTaskId } from './ai-provider-tasks.js';
 import type { LocalAiClient } from './local-ai.js';
 import { generateLocalProviderText } from './local-ai-provider.js';
@@ -61,6 +61,7 @@ export class OllamaProviderAdapter implements AiProviderAdapter {
           : status.status === 'available' ? 'available' : 'configured',
         capabilities: this.capabilities,
         capabilitySupport: LOCAL_CAPABILITY_SUPPORT,
+        evidence: modelEvidence(status.status === 'available' ? 'local-model-detected' : 'none'),
       }] : []),
       capabilities: this.capabilities,
     };

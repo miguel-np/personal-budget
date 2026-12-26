@@ -5,7 +5,7 @@ import type {
   ProviderStructuredGenerationRequest, ProviderToolRequest,
 } from './ai-provider.js';
 import {
-  AiProviderBusyError, AiProviderCancelledError, AiProviderCapabilityUnavailableError, AiProviderUnavailableError,
+  AiProviderBusyError, AiProviderCancelledError, AiProviderCapabilityUnavailableError, AiProviderUnavailableError, modelEvidence,
 } from './ai-provider.js';
 import type { CompatibleProviderConfig } from './compatible-config.js';
 import { prepareRemoteInput, readBoundedBody } from './remote-ai.js';
@@ -36,6 +36,7 @@ function modelStatus(model: CompatibleProviderConfig['models'][number], availabl
   const support = (name: AiAdvancedCapability) => model.verified.includes(name) ? 'supported' : 'unverified';
   return {
     id: model.id, status: available ? 'available' : 'configured',
+    evidence: modelEvidence(available ? 'accepted-provider-response' : 'none', model.verified),
     capabilities: {
       textGeneration: true, streaming: model.verified.includes('streaming'),
       structuredOutput: model.verified.includes('structuredOutput'), toolCalling: model.verified.includes('toolCalling'),
