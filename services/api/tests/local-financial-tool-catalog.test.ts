@@ -1,6 +1,6 @@
 import { calculateSummary } from '@personal-budget/finance-core';
 import { describe, expect, it } from 'vitest';
-import { localFinancialToolCatalog, projectLocalFinancialToolResult } from '../src/local-financial-tool-catalog.js';
+import { validateMetric, localFinancialToolCatalog, projectLocalFinancialToolResult } from '../src/local-financial-tool-catalog.js';
 
 const summaryTool = { id: 'financial.summary.observed', version: 1 } as const;
 const period = {
@@ -14,8 +14,16 @@ const summary = {
 };
 
 describe('internal financial tool catalog', () => {
-  it('only declares one immutable, internal, read-only operation', () => {
-    expect(localFinancialToolCatalog).toHaveLength(1);
+  it('declares eight immutable internal operations and validates output by operation', () => {
+    expect(localFinancialToolCatalog).toHaveLength(8);
+    expect(new Set(localFinancialToolCatalog.map(tool => tool.id)).size).toBe(8);
+    for (const tool of localFinancialToolCatalog) {
+      expect(tool.distribution).toBe('internal-only');
+      expect(tool.operation).toBe('reduce-spending-10' === tool.key ? 'simulation' : 'read-only');
+      expect(() => validateMetric(tool.key, { operation: tool.key, unavailable: ['no-observations'], sql: '' })).toThrow();
+    }
+    expect(() => validateMetric('spending', { operation: 'spending', expenseMinor: 1.5 })).toThrow();
+    expect(() => validateMetric('spending', { operation: 'summary', expenseMinor: 1 })).toThrow();
     expect(Object.isFrozen(localFinancialToolCatalog)).toBe(true);
     expect(Object.isFrozen(localFinancialToolCatalog[0])).toBe(true);
     expect(localFinancialToolCatalog[0]).toMatchObject({
