@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { syntheticOfx } from './fixtures/synthetic-ofx.js';
+import { linkedTransferDateRange } from './fixtures/linked-transfer-dates.js';
 const fixtureApi = 'http://127.0.0.1:3000';
 const auditedSections = [
   { route: '/', heading: 'Resumen financiero' },
@@ -962,7 +963,9 @@ test('movement editor previews validated changes before writing to Actual', asyn
 
 test('editing a linked transfer verifies both legs and rejects reversing its direction', async ({ page, request }) => {
   await request.post(fixtureApi + '/__test__/reset');
-  await page.goto('/movements');
+  const original = await (await request.get(fixtureApi + '/__test__/state')).json();
+  const { dateValue, url } = linkedTransferDateRange(original.transferState.source.date);
+  await page.goto(url);
   const sourceRow = page.locator('.transactions-table tbody tr')
     .filter({ hasText: 'Transferencia sintética' })
     .filter({ has: page.locator('.amount-cell.expense') })
@@ -971,9 +974,6 @@ test('editing a linked transfer verifies both legs and rejects reversing its dir
   await sourceRow.getByRole('button', { name: 'Editar' }).click();
   const dialog = page.getByRole('dialog', { name: 'Revisar cambios' });
   await dialog.getByLabel('Importe del registro').fill('-60,00');
-  const yesterday = new Date();
-  yesterday.setDate(yesterday.getDate() - 1);
-  const dateValue = yesterday.getFullYear() + '-' + String(yesterday.getMonth() + 1).padStart(2, '0') + '-' + String(yesterday.getDate()).padStart(2, '0');
   await dialog.getByRole('textbox', { name: 'Fecha' }).fill(dateValue);
   await dialog.getByRole('checkbox', { name: /Sincronizar también la fecha con la otra cuenta/ }).check();
   await dialog.getByRole('button', { name: 'Previsualizar cambios' }).click();
@@ -1001,8 +1001,9 @@ test('editing a linked transfer verifies both legs and rejects reversing its dir
 
 test('editing a linked transfer date keeps the other date unless explicitly synchronized', async ({ page, request }) => {
   await request.post(fixtureApi + '/__test__/reset');
-  await page.goto('/movements');
   const initialState = await (await request.get(fixtureApi + '/__test__/state')).json();
+  const { dateValue, url } = linkedTransferDateRange(initialState.transferState.source.date);
+  await page.goto(url);
   const counterpartDate = initialState.transferState.counterpart.date;
   const sourceRow = page.locator('.transactions-table tbody tr')
     .filter({ hasText: 'Transferencia sintética' })
@@ -1010,9 +1011,6 @@ test('editing a linked transfer date keeps the other date unless explicitly sync
     .first();
   await sourceRow.getByRole('button', { name: 'Editar' }).click();
   const dialog = page.getByRole('dialog', { name: 'Revisar cambios' });
-  const yesterday = new Date();
-  yesterday.setDate(yesterday.getDate() - 1);
-  const dateValue = yesterday.getFullYear() + '-' + String(yesterday.getMonth() + 1).padStart(2, '0') + '-' + String(yesterday.getDate()).padStart(2, '0');
   const syncDate = dialog.getByRole('checkbox', { name: /Sincronizar también la fecha con la otra cuenta/ });
   await expect(syncDate).not.toBeChecked();
   await dialog.getByRole('textbox', { name: 'Fecha' }).fill(dateValue);
