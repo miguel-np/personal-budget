@@ -5,10 +5,10 @@ import candidateLock from '../infrastructure/actual/package-lock.json' with { ty
 
 const imageId = 'sha256:' + 'a'.repeat(64);
 const sourceCommit = 'b'.repeat(40);
-const approvedSource = '21b056e987f8f68cc239f0562f853e3f6498b1d2';
+const approvedSource = '668a1ba142c1bec2541c96cc9f785841296a3ef2';
 const approvedImages = {
-  amd64: 'sha256:758c786d9e0881e0599f6c8f3f26990d4779643915c6065654401a7821517fc4',
-  arm64: 'sha256:8140b810b43054159f1f6c078309cb13f787f27b107b86f3b2a6eed9bb8c4a4f',
+  amd64: 'sha256:b6c026991ff1b3a2ff203588a679b0267ef461ef76cef5cc94f601db9b658367',
+  arm64: 'sha256:5d4b13a767bd130ce84a272f0c90248807d7952f772f7a3c96ad46c2131ab3f2',
 };
 const matcherPath = 'app/node_modules/minimatch/node_modules/@isaacs/nonrecursive-glob-match/package.json';
 
@@ -25,9 +25,9 @@ function report(architecture = 'amd64', profile = 'candidate') {
       { Class: 'os-pkgs', Type: 'alpine', Packages: [{ Name: 'musl', Version: '1.2.6-r0' }] },
       { Class: 'lang-pkgs', Type: 'node-pkg', Packages: [
         ['axios', '1.23.0'], ['cross-spawn', '7.1.2'], ['glob', '14.0.9'],
-        ['minimatch', approved ? '11.0.18' : '11.0.27'], ['semver', '7.8.6'], ['tar', '8.2.1'],
+        ['minimatch', '11.0.27'], ['semver', '7.8.6'], ['tar', '8.2.1'],
       ].map(([Name, Version]) => ({ Name, Version, FilePath: 'app/node_modules/' + Name + '/package.json' })).concat({
-        Name: '@isaacs/nonrecursive-glob-match', Version: approved ? '1.1.9' : '1.1.13', FilePath: matcherPath,
+        Name: '@isaacs/nonrecursive-glob-match', Version: '1.1.13', FilePath: matcherPath,
       }) },
     ],
   };
@@ -113,10 +113,9 @@ test('approved scans retain only the package identities of the exact published i
       imageId: id, platform: 'linux/' + architecture,
       osPackages: 1, nodePackages: 7, reportedVulnerabilities: 0,
     });
-    assert.throws(() => verifyHardenedActualReport(item, id, architecture, approvedSource), /Unverified hardened Actual patch/u);
-    for (const [name, futureVersion] of [['minimatch', '11.0.27'], ['@isaacs/nonrecursive-glob-match', '1.1.13']]) {
+    for (const [name, vulnerableVersion] of [['minimatch', '11.0.18'], ['@isaacs/nonrecursive-glob-match', '1.1.9']]) {
       const wrong = report(architecture, 'approved');
-      wrong.Results[1].Packages.find((pkg) => pkg.Name === name).Version = futureVersion;
+      wrong.Results[1].Packages.find((pkg) => pkg.Name === name).Version = vulnerableVersion;
       assert.throws(() => verifyHardenedActualReport(wrong, id, architecture, approvedSource, 'approved'), /Unverified hardened Actual patch/u);
     }
   }
@@ -130,6 +129,20 @@ test('approved identity cannot be reused for a different source or image', () =>
   wrongImage.Metadata.ImageID = imageId;
   assert.throws(() => verifyHardenedActualReport(wrongImage, imageId, 'amd64', approvedSource, 'approved'), /approved Actual package identity/u);
   assert.throws(() => verifyHardenedActualReport(report(), imageId, 'amd64', sourceCommit, 'unknown'), /Unknown hardened Actual scan profile/u);
+});
+
+test('rejects the superseded hardened image identity despite the unchanged server version', () => {
+  const previousSource = '21b056e987f8f68cc239f0562f853e3f6498b1d2';
+  const previousImages = {
+    amd64: 'sha256:758c786d9e0881e0599f6c8f3f26990d4779643915c6065654401a7821517fc4',
+    arm64: 'sha256:8140b810b43054159f1f6c078309cb13f787f27b107b86f3b2a6eed9bb8c4a4f',
+  };
+  for (const architecture of ['amd64', 'arm64']) {
+    const previous = report(architecture, 'approved');
+    previous.Metadata.ImageID = previousImages[architecture];
+    previous.Metadata.ImageConfig.config.Labels['org.opencontainers.image.revision'] = previousSource;
+    assert.throws(() => verifyHardenedActualReport(previous, previousImages[architecture], architecture, previousSource, 'approved'), /approved Actual package identity/u);
+  }
 });
 
 test('approved scans still reject every reported vulnerability regardless of severity', () => {

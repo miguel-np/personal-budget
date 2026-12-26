@@ -70,7 +70,7 @@ Los permisos locales restringen el acceso a la clave, al paquete y a los archivo
 
 ## Restaurar
 
-La restauración completa sustituye datos y requiere confirmación explícita. Solo admite una copia v4 con identidad de la misma imagen endurecida y plataforma aprobadas. Coloca el archivo y su comprobante `.sha256` en la carpeta privada de copias, conserva la clave original y cierra Personal Budget antes de ejecutar (sustituye el nombre por el de tu copia):
+La restauración completa sustituye datos y requiere confirmación explícita. Solo admite una copia v4 con identidad de la misma imagen endurecida y plataforma aprobadas. Una copia de un digest anterior, incluso de Actual 26.12.0 endurecido, no se puede restaurar como volumen completo sobre el nuevo digest. Conserva el archivo original, su comprobante y la clave; no alteres su procedencia. Coloca el archivo y su comprobante `.sha256` en la carpeta privada de copias, conserva la clave original y cierra Personal Budget antes de ejecutar (sustituye el nombre por el de tu copia):
 
 ~~~bash
 npm run restore:actual -- .local/hardened/backups/personal-budget-FECHA-ID.tar.gz.enc --confirm-data-restore

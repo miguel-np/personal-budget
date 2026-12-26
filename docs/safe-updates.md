@@ -4,7 +4,7 @@ Actual Budget 26.12.0 endurecido es el único runtime aprobado para nuevas insta
 
 ## Política de actualización
 
-No se admite una transición por el número de versión. Una actualización futura requiere validar la imagen exacta, su plataforma y la compatibilidad acreditada con los datos del origen y el destino. No hay un arco de migración aprobado desde instalaciones anteriores ni una reversión a otra imagen.
+No se admite una transición por el número de versión. Una actualización futura requiere validar la imagen exacta, su plataforma y la compatibilidad acreditada con los datos del origen y el destino. No hay una transición aprobada desde instalaciones con un digest anterior, tampoco entre dos compilaciones endurecidas de Actual 26.12.0; no se admite volver a otra imagen.
 
 ## Preflight
 
@@ -12,7 +12,7 @@ Los comandos de preparación, arranque y copia comprueban la referencia inmutabl
 
 ## Aplicar una actualización
 
-No existe actualmente una transición de versión de Actual aprobada. El actualizador rechaza las solicitudes de actualización o rollback sin sustituir el contenedor ni los datos.
+No existe actualmente una transición de versión o digest de Actual aprobada. El actualizador rechaza las solicitudes de actualización o rollback sin sustituir el contenedor ni los datos.
 
 ## Recuperación explícita tras una actualización fallida
 
@@ -30,7 +30,7 @@ El número 26.12.0 por sí solo no identifica una compilación. El digest de dis
 
 ## Instalaciones existentes y permisos del volumen
 
-Las nuevas instalaciones mantienen datos privados en `.local/hardened`. Los datos, configuración y copias de instalaciones anteriores se conservan; no se trasladan ni sobrescriben automáticamente. No cambies propietarios, permisos ni volúmenes para forzar su acceso.
+Las nuevas instalaciones mantienen datos privados en `.local/hardened`. Los datos, configuración y copias de instalaciones anteriores, incluidas las del digest endurecido publicado el 25 de diciembre de 2026, se conservan; no se trasladan ni sobrescriben automáticamente. El sistema rechaza una instalación vinculada a otra imagen, aunque indique 26.12.0. No cambies la identidad guardada ni los manifiestos de copia para eludir este control. No cambies propietarios, permisos ni volúmenes para forzar su acceso.
 
 ### Parches locales del servidor
 

@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
-  "sourceCommit": "21b056e987f8f68cc239f0562f853e3f6498b1d2",
-  "reference": "ghcr.io/miguel-np/personal-budget-actual@sha256:2959c149005a1fd1dcac3f795d92c4a05549b2eda366f4cd953224ef1bad12c0",
+  "sourceCommit": "668a1ba142c1bec2541c96cc9f785841296a3ef2",
+  "reference": "ghcr.io/miguel-np/personal-budget-actual@sha256:334544b05ee956461857edd67c7cd015a77078146960b136d27d84575856f755",
   "packages": {
     "axios": "1.23.0",
     "cross-spawn": "7.1.2",
     "glob": "14.0.9",
-    "minimatch": "11.0.18",
-    "@isaacs/nonrecursive-glob-match": "1.1.9",
+    "minimatch": "11.0.27",
+    "@isaacs/nonrecursive-glob-match": "1.1.13",
     "semver": "7.8.6",
     "tar": "8.2.1"
   }

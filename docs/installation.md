@@ -1,6 +1,6 @@
 # Instalar Personal Budget en Windows
 
-**La instalación utiliza Actual Budget 26.12.0 endurecido, fijado por un digest inmutable y verificado para tu plataforma.** Si ya tienes una instalación anterior, conserva sus datos, configuración y copias. No se realizará una migración automática.
+**La instalación utiliza Actual Budget 26.12.0 endurecido, fijado por un digest inmutable y verificado para tu plataforma.** Si ya tienes una instalación con otro digest, incluso de Actual 26.12.0 endurecido, conserva sus datos, configuración, copias y claves. No se realizará una migración automática ni se iniciará esa imagen anterior.
 
 Personal Budget y Actual funcionan en tu equipo: Actual guarda el presupuesto y Personal Budget te ayuda a entenderlo.
 
@@ -10,7 +10,7 @@ Personal Budget y Actual funcionan en tu equipo: Actual guarda el presupuesto y 
 - La preparación usa Node.js **26.15.1** y npm **12.2.3**, fijados en el proyecto.
 - No necesitas conectar el banco, usar IA ni instalar Ollama, SearXNG o un cliente MCP.
 
-Si ya preparaste la instalación endurecida, ve a [Volver a abrir la aplicación](#volver-a-abrir-la-aplicación).
+Si ya preparaste la instalación con el digest actualmente aprobado, ve a [Volver a abrir la aplicación](#volver-a-abrir-la-aplicación). Si procede de un digest anterior, consulta [Actualización segura y recuperación](safe-updates.md) y conserva la instalación original.
 
 ## 1. Preparar Windows y Ubuntu
 
