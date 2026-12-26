@@ -18,16 +18,24 @@ export async function serveApprovedOwnedFrontendChild() {
   if (nodeRuntimeFailure(process.versions.node)) throw unavailable();
   serveOwnedFrontendChild(async (options,ownership)=>{
     async function assertOwner(privatePort) {
-      if (privatePort!==options.owner.port) throw unavailable();
-      const approved=await readApprovedLocalConfig(root);
-      await assertEnrollment(root,approved.runtime);
-      await assertApprovedOwnerMarker(root,ownership.ownerBootId,approved.runtime.identity,privatePort);
-      const config=loadConfig(approved.values);
-      if (options.frontendPort!==4173||options.magicDnsOrigin!==parseMagicDnsOrigin(approved.values.APP_MAGICDNS_ORIGIN)||
-        options.localAccessToken!==config.localAccessToken||options.allowedOrigins.length!==config.allowedOrigins.length||
-        options.allowedOrigins.some((value,index)=>value!==config.allowedOrigins[index])) throw unavailable();
+      let phase='PRIVATE_PORT';
+      try{
+        if (privatePort!==options.owner.port) throw unavailable();
+        phase='APPROVED_CONFIG';
+        const approved=await readApprovedLocalConfig(root);
+        phase='ENROLLMENT';
+        await assertEnrollment(root,approved.runtime);
+        phase='OWNER_FD';
+        await assertApprovedOwnerMarker(root,ownership.ownerBootId,approved.runtime.identity,privatePort);
+        phase='FRONTEND_CONFIG';
+        const config=loadConfig(approved.values);
+        if (options.frontendPort!==4173||options.magicDnsOrigin!==parseMagicDnsOrigin(approved.values.APP_MAGICDNS_ORIGIN)||
+          options.localAccessToken!==config.localAccessToken||options.allowedOrigins.length!==config.allowedOrigins.length||
+          options.allowedOrigins.some((value,index)=>value!==config.allowedOrigins[index])) throw unavailable();
+      }catch{process.stderr.write('No se pudo verificar el frontend supervisado. [OWNED_FRONTEND:'+phase+']\n');throw unavailable();}
     }
     await assertOwner(options.owner.port);
-    return startOwnedFrontend({...options,assertOwner});
+    try{return await startOwnedFrontend({...options,assertOwner});}
+    catch{process.stderr.write('No se pudo verificar el frontend supervisado. [OWNED_FRONTEND:PREVIEW_PEER]\n');throw unavailable();}
   },4173);
 }

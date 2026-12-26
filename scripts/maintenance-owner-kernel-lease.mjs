@@ -15,7 +15,7 @@ const guardBytes = Buffer.from('personal-budget-runtime-owner-kernel-v2\n');
 const inheritedFd = 4;
 const guards = new WeakMap();
 const unavailable = () => new Error('Runtime owner kernel guard is unconfirmed. Preserve existing files.');
-const prerequisite = () => new Error('The approved Linux util-linux flock prerequisite could not be verified. No owner operation was attempted.');
+const prerequisite = (check) => new Error('The approved Linux util-linux flock prerequisite could not be verified. No owner operation was attempted.' + (check ? ' Check: ' + check + '.' : ''));
 
 async function trustedProgram(path, synthetic) {
   for (const ancestor of ['/', '/usr', '/usr/bin', path]) {
@@ -39,19 +39,27 @@ async function readonlyUsr() {
 }
 
 async function verifyFlock(synthetic) {
+  let check = 'flock-path';
   try {
     await trustedProgram(flock, synthetic);
     if (!synthetic) {
+      check = 'package-query-path';
       await trustedProgram(dpkg, false);
       const opts = { env: childEnv, timeout: 3_000, maxBuffer: 4096, encoding: 'utf8' };
-      const owner = await exec(dpkg, ['-S', flock], opts);
+      // A cold ownership lookup traverses the installed package database.
+      // Keep that lookup separately bounded without changing proof criteria.
+      check = 'package-ownership';
+      const owner = await exec(dpkg, ['-S', flock], { ...opts, timeout: 20_000 });
+      check = 'package-status';
       const status = await exec(dpkg, ['-W', '-f=\${db:Status-Abbrev} \${Package}\\n', 'util-linux'], opts);
+      check = 'package-identity';
       if (!/^util-linux(?::[a-z0-9-]+)?: \/usr\/bin\/flock\n$/u.test(owner.stdout) ||
           status.stdout !== 'ii  util-linux\n') throw prerequisite();
     }
+    check = 'flock-version';
     const version = await exec(flock, ['--version'], { env: childEnv, timeout: 3_000, maxBuffer: 4096, encoding: 'utf8' });
     if (!/^flock from util-linux \d+\.\d+(?:\.\d+)?\n$/u.test(version.stdout)) throw prerequisite();
-  } catch { throw prerequisite(); }
+  } catch { throw prerequisite(check); }
 }
 
 /** Read-only production prerequisite; not a claim that any owner or guard is active. */

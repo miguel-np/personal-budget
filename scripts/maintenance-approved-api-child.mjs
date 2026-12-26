@@ -19,16 +19,22 @@ export async function serveApprovedOwnedApiChild() {
   const {readApprovedLocalConfig, assertEnrollment} = await import('./actual-runtime-preflight.ts');
   if (nodeRuntimeFailure(process.versions.node)) throw unavailable();
   serveOwnedApiChild(async (trustedRuntime, ownership) => {
-    const config = await readApprovedLocalConfig(root);
-    await assertEnrollment(root, config.runtime);
-    await assertApprovedOwnerMarker(root, ownership.ownerBootId, config.runtime.identity, ownership.privatePort);
-    const runtime = await createLocalApiRuntime(root, process.env, trustedRuntime);
-    try {
+    let phase='APPROVED_CONFIG',runtime;
+    try{
+      const config = await readApprovedLocalConfig(root);
+      phase='ENROLLMENT';
+      await assertEnrollment(root, config.runtime);
+      phase='OWNER_FD_BEFORE_RUNTIME';
+      await assertApprovedOwnerMarker(root, ownership.ownerBootId, config.runtime.identity, ownership.privatePort);
+      phase='LOCAL_API_RUNTIME';
+      runtime=await createLocalApiRuntime(root,process.env,trustedRuntime);
+      phase='OWNER_FD_AFTER_RUNTIME';
       await assertApprovedOwnerMarker(root, ownership.ownerBootId, config.runtime.identity, ownership.privatePort);
       return runtime;
-    } catch (error) {
-      await runtime.close().catch(() => undefined);
-      throw error;
+    } catch {
+      process.stderr.write('No se pudo verificar la API supervisada. [OWNED_API:'+phase+']\n');
+      await runtime?.close().catch(()=>undefined);
+      throw unavailable();
     }
   }, 3000);
 }

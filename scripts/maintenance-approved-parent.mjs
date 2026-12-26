@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { prepareOwnedApiChild, prepareOwnedFrontendChild, proveOwnedChildrenClosed } from './maintenance-owned-children.mjs';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
-const unavailable=()=>Error('No se pudo verificar el arranque supervisado de Personal Budget. Conserva los archivos existentes.');
+const unavailable=phase=>Error('No se pudo verificar el arranque supervisado de Personal Budget. Conserva los archivos existentes.'+(phase?' [OWNED_PARENT:'+phase+']':''));
 const canonicalPorts=Object.freeze({api:3000,frontend:4173});
 const criticalEnvironment=['APP_ACCESS_TOKEN','APP_MAGICDNS_ORIGIN','APP_ALLOWED_ORIGINS'];
 
@@ -49,6 +49,7 @@ export async function launchApprovedOwnedRuntime() {
   await assertOwnerKernelPrerequisite(); // no marker or child before positive prerequisite
   const ownerBootId=randomUUID(),parent=Object.freeze(Object.create(null));
   let guard,owner,api,frontend,apiChild,frontendChild,ports;
+  let phase='STARTUP_LEASE';
   async function fenceWithoutProof() {
     // Drop forwarding and inherited control channels only; no forced kill,
     // foreign process manipulation, marker deletion or positive closure claim.
@@ -59,23 +60,33 @@ export async function launchApprovedOwnedRuntime() {
   }
   try{
     await withActualRuntimeLockLease(root,async lease=>{
+      phase='APPROVED_CONFIG';
       const approved=await readApprovedLocalConfig(root);
       const environment=approvedEnvironment(approved.values);
+      phase='FRESH_INITIALIZATION';
       await assertFreshInitializationComplete(root,approved);
+      phase='APPROVED_RUNTIME';
       const runtime=await assertApprovedRuntime(root,approved.dataDirectory);
       await assertRuntimeContainer(root,runtime,approved.dataDirectory,'running');
+      phase='CANONICAL_PORTS';
       await requireFreePort(canonicalPorts.api);await requireFreePort(canonicalPorts.frontend);
+      phase='KERNEL_GUARD_ACQUIRE';
       guard=await acquireOwnerKernelGuard(root,lease);
+      phase='KERNEL_GUARD_DESCRIPTOR';
       const inherited=await ownerKernelDescriptor(root,guard);
       // The exact API child stays inert: no SDK, direct listener or private
       // socket accepted until the parent writes the complete durable marker.
+      phase='API_CHILD_PREPARE';
       apiChild=spawnFixedChild('maintenance-approved-api-entry.mjs',environment,inherited.fd);
       api=await prepareOwnedApiChild(apiChild,ownerBootId,canonicalPorts.api);
       ports=Object.freeze({...canonicalPorts,private:api.capability.port});
+      phase='OWNER_MARKER_CLAIM';
       owner=await claimApprovedRuntimeOwner(root,lease,parent,guard,{
         ownerBootId,imageId:runtime.identity.imageId,platform:runtime.identity.platform,ports,
       });
+      phase='API_CHILD_READY';
       await api.start({kind:'observe-current'});
+      phase='FRONTEND_CONFIG';
       const config=loadConfig(approved.values);
       // Existing local configuration; the child independently revalidates it
       // and the marker/guard before binding its Vite listener.
@@ -84,12 +95,15 @@ export async function launchApprovedOwnedRuntime() {
         magicDnsOrigin:parseMagicDnsOrigin(approved.values.APP_MAGICDNS_ORIGIN)??null,
         localAccessToken:config.localAccessToken??null,allowedOrigins:[...config.allowedOrigins],
       };
+      phase='FRONTEND_CHILD_PREPARE';
       frontendChild=spawnFixedChild('maintenance-approved-frontend-entry.mjs',
         {PATH:process.env.PATH,PERSONAL_BUDGET_RUNTIME_MODE:'approved'},inherited.fd);
       frontend=prepareOwnedFrontendChild(frontendChild,ownerBootId,canonicalPorts.frontend,configuration,api.capability);
+      phase='FRONTEND_CHILD_READY';
       await frontend.start();
+      phase='STARTUP_LEASE_RELEASE';
     });
-  }catch{await fenceWithoutProof();throw unavailable();}
+  }catch{await fenceWithoutProof();throw unavailable(phase);}
   // Both exact children ready and the startup lease released. Parent keeps its
   // kernel FD; children retain the same inherited OFD throughout the session.
   let closure;
