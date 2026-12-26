@@ -92,6 +92,39 @@ test('CSV duplicate and invalid rows require explicit choices before read-only p
   expect(state.commitCount).toBe(0);
 });
 
+test('ambiguous category names require an explicit mapping decision before preview', async ({ page, request }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.route('**/api/v1/categories', route => route.fulfill({ json: { data: [
+    { id: 'synthetic-group-a-cafe', name: 'Café', groupId: 'group-a', isIncome: false },
+    { id: 'synthetic-group-b-cafe', name: 'CAFE\u0301', groupId: 'group-b', isIncome: false },
+  ] } }));
+  await page.goto('/movements');
+  await page.getByRole('button', { name: 'Importar un extracto' }).click();
+  await page.getByLabel('Archivo CSV u OFX').setInputFiles({
+    name: 'categorias-sinteticas.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('date;description;amount;category\n2026-10-12;Compra sintética;-12,50;Café\n2026-10-13;Cargo sintético;-3,00;\n'),
+  });
+  const controls = page.locator('.csv-controls-top');
+  await controls.getByLabel('Cuenta destino').selectOption('synthetic-account-1');
+  await controls.getByLabel('Formato de fecha').selectOption('iso');
+  await controls.getByLabel('Separador decimal').selectOption(',');
+  const category = page.getByRole('combobox', { name: 'Categoría (opcional)', exact: true });
+  await expect(category).toHaveValue('3');
+  await page.getByRole('button', { name: 'Validar y previsualizar' }).click();
+  await expect(page.getByRole('region', { name: 'Diagnóstico de filas CSV' })).toContainText('varias categorías tienen ese nombre');
+  let state = await (await request.get(fixtureApi + '/__test__/state')).json();
+  expect(state.importPreviewCount).toBe(0);
+  expect(state.commitCount).toBe(0);
+  await category.selectOption('');
+  await page.getByRole('button', { name: 'Validar y previsualizar' }).click();
+  await expect(page.locator('.import-panel').getByRole('cell', { name: 'Compra sintética', exact: true })).toBeVisible();
+  state = await (await request.get(fixtureApi + '/__test__/state')).json();
+  expect(state.importPreviewCount).toBe(1);
+  expect(state.commitCount).toBe(0);
+  expect(state.lastImportPreview.records).toHaveLength(2);
+  expect(state.lastImportPreview.records.every((record: { category?: string }) => record.category === undefined)).toBe(true);
+});
+
 test('partial Actual import result is retained and a second commit needs preview and manual review', async ({ page, request }) => {
   await loadSingleCsv(page);
   await page.getByRole('button', { name: 'Validar y previsualizar' }).click();

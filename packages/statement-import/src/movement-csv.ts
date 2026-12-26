@@ -90,7 +90,7 @@ function rowAmount(row: readonly string[], options: CsvOptions): number | null {
   return options.invertSign ? -parsedAmount : parsedAmount;
 }
 function rowCandidate(
-  row: readonly string[], rowNumber: number, options: CsvOptions, categoryMap: ReadonlyMap<string, string>,
+  row: readonly string[], rowNumber: number, options: CsvOptions, categoryMap: ReadonlyMap<string, string | null>,
 ): { candidate?: Candidate; rejected: readonly string[] } {
   const { columns } = options;
   const rejected: string[] = [];
@@ -108,7 +108,8 @@ function rowCandidate(
   if (!description) rejected.push('falta el concepto');
   if (description.length > 500) rejected.push('el concepto supera los 500 caracteres');
   if (sourceId.length > 500) rejected.push('el identificador de origen supera los 500 caracteres');
-  if (rawCategory && !matchedCategory) rejected.push('categoría no reconocida');
+  if (matchedCategory === null) rejected.push('varias categorías tienen ese nombre; corrige la categoría en el CSV o deja su columna sin asignar');
+  else if (rawCategory && !matchedCategory) rejected.push('categoría no reconocida');
   if (rejected.length || !parsedDate || amountMinor === null || amountMinor === 0) return { rejected };
 
   const normalizedDescription = normalizeText(description);
@@ -156,7 +157,12 @@ function collectCsvCandidates(
   categories: readonly MovementCategory[],
   options: CsvOptions,
 ): { candidates: Candidate[]; rejected: CsvRejectedRow[] } {
-  const categoryMap = new Map(categories.map((category) => [normalizeText(category.name), category.id]));
+  const categoryMap = new Map<string, string | null>();
+  for (const { id, name } of categories) {
+    const key = normalizeText(name);
+    const previous = categoryMap.get(key);
+    categoryMap.set(key, previous === undefined || previous === id ? id : null);
+  }
   const candidates: Candidate[] = [];
   const rejected: CsvRejectedRow[] = [];
   for (const [index, row] of csvRows.entries()) {

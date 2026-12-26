@@ -25,6 +25,26 @@ describe('detectColumns', () => {
 });
 
 describe('buildCsvRecords', () => {
+  it('rejects ambiguous normalized names regardless of category order and allows explicit unmapping', async () => {
+    const row = ['2026-10-01', 'Compra', '-1,15', '  CAFÉ  '];
+    const matching = [
+      { id: 'group-a-cafe', name: 'Café' },
+      { id: 'group-b-cafe', name: 'cafe\u0301' },
+      { id: 'group-a-cafe', name: 'CAFÉ' },
+    ] as unknown as Parameters<typeof buildCsvRecords>[1];
+    const mapped = options({ columns: { ...options().columns, category: '3' } });
+    for (const list of [matching, [...matching].reverse()]) {
+      const result = await buildCsvRecords([row], list, mapped);
+      expect(result.records).toEqual([]);
+      expect(result.rejected).toEqual([{ rowNumber: 2, reason: 'varias categorías tienen ese nombre; corrige la categoría en el CSV o deja su columna sin asignar' }]);
+    }
+    const unambiguous = await buildCsvRecords([row], [matching[0]!, matching[2]!], mapped);
+    const unmapped = await buildCsvRecords([row], matching, options());
+    expect(unambiguous.records[0]?.category).toBe('group-a-cafe');
+    expect(unmapped.records[0]).not.toHaveProperty('category');
+    expect(unmapped.records[0]?.imported_id).toBe(unambiguous.records[0]?.imported_id);
+  });
+
   it('uses deterministic account-scoped identities that survive row reordering and category changes', async () => {
     const rows = [
       ['2026-10-01', 'Café', '-1,15'],
