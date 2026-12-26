@@ -473,3 +473,31 @@ test('shows an observed zero for one period without presenting a comparison or e
   await expect(page.getByText('Descargar o imprimir cifras citadas', { exact: true })).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
+
+test('keyboard follow-up is opt-in and drops the previous context on provider change', async ({ page }) => {
+  await startChat(page, 'ollama');
+  const continuation = { id: '7d9cec91-e554-4de6-bf09-d1e5ab236eab', operations: ['spending'] };
+  const requests: Record<string, unknown>[] = [];
+  await page.route('**/api/v1/assistant/chat', async route => {
+    requests.push(route.request().postDataJSON());
+    await route.fulfill({ json: { data: { ...localResult('Gasto observado.', 'Todas').data, continuation } } });
+  });
+  const input = page.getByRole('textbox', { name: 'Pregunta', exact: true });
+  const submit = page.getByRole('button', { name: 'Consultar en local' });
+  await input.fill(query);
+  await page.getByRole('checkbox', { name: 'Análisis libre local' }).press('Space');
+  await submit.press('Enter');
+  const follow = page.getByRole('checkbox', { name: 'Continuar el análisis local anterior' });
+  await expect(follow).toBeVisible();
+  await input.fill('¿Y el mes anterior?');
+  await follow.press('Space');
+  await submit.press('Enter');
+  await expect.poll(() => requests.length).toBe(2);
+  expect(requests[0]).not.toHaveProperty('followUp');
+  expect(requests[1]).toMatchObject({ analysis: true, followUp: { ...continuation, question: query } });
+  await page.getByLabel('Proveedor de IA').selectOption('openai');
+  await expect(follow).toHaveCount(0);
+  await expect(input).toHaveValue('');
+  await page.getByLabel('Proveedor de IA').selectOption('ollama');
+  await expect(follow).toHaveCount(0);
+});

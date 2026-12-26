@@ -1,5 +1,6 @@
 import { localFinancialToolCatalog } from './local-financial-tool-catalog.js';
 import { projectBrowserAnalysisEvidence } from './analysis-browser-evidence.js';
+import type { createPreviewConfirmations } from './preview-confirmations.js';
 import { collectEvidence } from './analysis-rounds.js';
 import { createHash } from 'node:crypto';
 import { calculateSummary, normalizeTransactions } from '@personal-budget/finance-core';
@@ -13,6 +14,7 @@ interface Interval { startDate: string; endDate: string }
 export interface AnalysisQuery extends Interval {
   model: string;
   question: string;
+  followUp?: { id: string; question: string; operations: string[] } | undefined;
   previousStartDate?: string | undefined;
   previousEndDate?: string | undefined;
   accountId?: string | undefined;
@@ -70,6 +72,7 @@ export async function previewAnalysis(query: AnalysisQuery, deps: AssistantRoute
 export async function runAnalysis(
   query: AnalysisQuery, deps: AssistantRoutesDependencies, caller: AbortSignal,
   confirmed?: { plan: AnalysisPlan; revision: string; reviewInstance: string },
+  followUps?: ReturnType<typeof createPreviewConfirmations>,
 ) {
   query = Object.freeze({ ...query });
   const signal = AbortSignal.any([caller, AbortSignal.timeout(60_000)]);
@@ -82,6 +85,13 @@ export async function runAnalysis(
   if (confirmed && confirmed.revision !== previewRevision(query, grant, confirmed.plan, confirmed.reviewInstance)) {
     throw new AnalysisScopeChangedError();
   }
+  const prior = query.followUp;
+  if (prior && (confirmed || !followUps?.consume(prior.id, [grant, prior.question, prior.operations]))) {
+    throw new AnalysisScopeChangedError();
+  }
+  const question = prior ? JSON.stringify({
+    previousQuestion: prior.question, previousOperations: prior.operations, currentQuestion: query.question,
+  }) : query.question;
   let live = grant;
   const refresh = async () => {
     assertActive();
@@ -123,7 +133,7 @@ export async function runAnalysis(
   }
   try {
     const provider = confirmed ? undefined : deps.aiProviderRegistry.getForTask('financial-assistant', 'ollama');
-    const plan = confirmed?.plan ?? (provider && parsePlan(await run.turn(provider, query.question, planInstructions)));
+    const plan = confirmed?.plan ?? (provider && parsePlan(await run.turn(provider, question, planInstructions)));
     if (!plan) throw new AiProviderUnavailableError();
     const current = await read('summary');
     const { summary, source } = current;
@@ -131,7 +141,7 @@ export async function runAnalysis(
       async () => query.previousStartDate ? (await read('comparison')).summary : undefined,
       provider ? async (instructions, evidenceText) => {
         await refresh();
-        return run.turn(provider, query.question, instructions, evidenceText);
+        return run.turn(provider, question, instructions, evidenceText);
       } : undefined, deps.config.aiAnalysisMaxTurns ?? 4, localFinancialToolCatalog.map(tool => tool.key));
     await refresh();
     const browserResult = () => ({
@@ -139,7 +149,10 @@ export async function runAnalysis(
       accountScope: { ...scope.metadata, effectiveMode: query.accountId === undefined ? scope.metadata.mode : 'selected' as const },
     });
     if (!provider) return { data: browserResult() };
-    return { data: { provider: provider.id, model: query.model, ...browserResult(), ...validation } };
+    const operations = evidence.metrics.map(metric => metric.operation);
+    const id = followUps?.issue([grant, query.question, operations]);
+    return { data: { provider: provider.id, model: query.model, ...browserResult(), ...validation,
+      ...(id ? { continuation: { id, operations } } : {}) } };
   } finally {
     run.revoke();
   }

@@ -3,7 +3,9 @@ import { registerSharingStatus } from './sharing-status.js';
 import { effortSchema, registerEffortProbe } from './reasoning-probe.js';
 import { registerSharing } from './assistant-sharing.js';
 import { registerHybrid } from './hybrid-analysis.js';
-import { runAnalysis } from './analysis-runtime.js';
+import { createPreviewConfirmations } from './preview-confirmations.js';
+import { planSchema } from './analysis-tools.js';
+import { AnalysisScopeChangedError, runAnalysis } from './analysis-runtime.js';
 import { draftSearchQuery } from './search-query-draft.js';
 import { compatibleProviderId } from './compatible-config.js';
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest } from 'fastify';
@@ -61,6 +63,7 @@ export interface AssistantRoutesDependencies {
 
 const LocalAssistantRequestSchema = z.object({
   analysis: z.literal(true).optional(),
+  followUp: planSchema.extend({ id: z.uuid(), question: z.string().min(1).max(2000) }).optional(),
   provider: z.literal('ollama'),
   model: z.string().trim().min(1).max(128),
   question: z.string().trim().min(1).max(2_000),
@@ -70,6 +73,7 @@ const LocalAssistantRequestSchema = z.object({
   previousEndDate: z.string().refine(isIsoDate, 'previousEndDate must be a valid YYYY-MM-DD date.').optional(),
   accountId: z.string().trim().min(1).max(128).optional(),
 }).strict().superRefine((value, context) => {
+  if (value.followUp && !value.analysis) context.addIssue({ code: 'custom', message: 'Local analysis required.' });
   if (value.analysis && value.previousEndDate && value.previousEndDate >= value.startDate) {
     context.addIssue({ code: 'custom', message: 'Comparison must precede the current period.' });
   }
@@ -278,6 +282,7 @@ async function buildLocalAssistantContext(
 
 async function handleLocalAssistant(
   query: LocalAssistantRequest,
+  followUps: ReturnType<typeof createPreviewConfirmations>,
   dependencies: AssistantRoutesDependencies,
   signal: AbortSignal,
   reply: FastifyReply,
@@ -297,7 +302,10 @@ async function handleLocalAssistant(
   if (status.models.length ? !status.models.some(item => item.id === query.model && item.status === 'available') : query.model !== status.model) {
     return reply.code(400).send({ error: { code: 'AI_MODEL_NOT_ALLOWED', message: 'El modelo local seleccionado no coincide con el modelo configurado.' } });
   }
-  if (query.analysis) return runAnalysis(query, dependencies, signal);
+  if (query.analysis) {
+    reply.header('cache-control', 'no-store');
+    return runAnalysis(query, dependencies, signal, undefined, followUps);
+  }
   const { context, summary, comparison, comparisonUnavailable, accountScope } = await buildLocalAssistantContext(query, dependencies);
   const execution = await dependencies.aiProviderRegistry.runTask('ollama', { task: 'financial-assistant', model: query.model, context }, signal);
   const answer = execution.text;
@@ -321,6 +329,9 @@ function handleAssistantError(
   reply: FastifyReply,
   sanitize: AssistantRoutesDependencies['sanitizedErrorResponse'],
 ) {
+  if (error instanceof AnalysisScopeChangedError) {
+    return reply.code(409).send({ error: { code: 'ANALYSIS_SCOPE_CHANGED', message: 'El seguimiento caducó o cambió el ámbito. Inicia otro análisis local.' } });
+  }
   if (error instanceof LocalAiCancelledError || error instanceof AiProviderCancelledError) {
     if (request.raw.aborted || reply.raw.destroyed) return;
     return reply.code(499).send({ error: { code: 'AI_CANCELLED', message: 'La consulta de IA se ha cancelado.' } });
@@ -347,6 +358,7 @@ function handleAssistantError(
 }
 
 export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependencies> = async (app, dependencies) => {
+  const followUps = createPreviewConfirmations();
   registerSharingStatus(app);
   registerHybrid(app, dependencies);
   registerSharing(app, dependencies);
@@ -391,7 +403,7 @@ export const assistantRoutesPlugin: FastifyPluginAsync<AssistantRoutesDependenci
       const query = AssistantRequestSchema.parse(request.body);
       return 'intent' in query || query.provider !== 'ollama'
         ? await handlePublicAssistant(query, dependencies, requestAbort.signal, reply)
-        : await handleLocalAssistant(query, dependencies, requestAbort.signal, reply);
+        : await handleLocalAssistant(query, followUps, dependencies, requestAbort.signal, reply);
     } catch (error) {
       return handleAssistantError(error, request, reply, sanitizedErrorResponse);
     } finally {
