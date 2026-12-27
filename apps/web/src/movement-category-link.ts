@@ -1,3 +1,6 @@
+export const statementImportHeadingId = 'import-statement';
+export const statementImportHref = '/movements#' + statementImportHeadingId;
+
 export function movementCategoryFromLocation(): string {
   if (window.location.pathname !== '/movements') return 'all';
   const params = new URLSearchParams(window.location.search);

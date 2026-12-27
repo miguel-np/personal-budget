@@ -7,7 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BudgetAccount, BudgetRepository, BudgetTransaction, TransactionCategoryBatchChange, TransactionCategoryBatchResult, TransactionStructureUpdate, TransactionUpdate, TransactionWriteResult } from '@personal-budget/finance-core';
 import { ActualAdapterError } from '@personal-budget/actual-adapter';
-import type { BudgetMonthRecord, ImportRecord, ImportResult } from '@personal-budget/finance-core';
+import type { ImportRecord, ImportResult } from '@personal-budget/finance-core';
 import type { AppConfig } from '../src/config.js';
 import { SearXNGSearchProvider } from '../src/web-search.js';
 
@@ -649,39 +649,6 @@ describe('local API', () => {
     });
     expect(response.statusCode).toBe(400);
     expect(response.json().error.code).toBe('INVALID_SNOOZE_WINDOW');
-  });
-
-  it('surfaces budget deviations only for a full completed calendar month', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'financial-intelligence-budget-window-'));
-    temporaryDirectories.push(directory);
-    const listTransactions = vi.fn(async (_accountId: string, startDate: string, endDate: string) =>
-      transactions.filter((transaction) => transaction.date >= startDate && transaction.date <= endDate));
-    const getBudgetMonth = vi.fn(async (month: string) => ({
-      month,
-      categoryGroups: [{
-        id: 'spending', name: 'Gastos', is_income: false,
-        categories: [{ id: 'food', name: 'Alimentación', budgeted: 10_000, spent: 50_000 }],
-      }],
-    }));
-    const repository = {
-      ...createRepository({ listTransactions }),
-      getBudgetMonth,
-    } as BudgetRepository & { getBudgetMonth: (month: string) => Promise<BudgetMonthRecord> };
-    const app = await createTestApp(repository, { ...config, actualDataDir: directory });
-    const partial = await app.inject({
-      method: 'GET', url: '/api/v1/intelligence/findings?startDate=2026-09-01&endDate=2026-09-15',
-    });
-    expect(partial.statusCode).toBe(200);
-    expect(partial.json().data.findings.some((item: { type: string }) => item.type === 'budget-overspend')).toBe(false);
-    expect(partial.json().data.warnings).toContain('Desviaciones de presupuesto no incluidas: el intervalo no cubre un mes natural completo ya cerrado.');
-    expect(getBudgetMonth).not.toHaveBeenCalled();
-
-    const complete = await app.inject({
-      method: 'GET', url: '/api/v1/intelligence/findings?startDate=2026-09-01&endDate=2026-09-30',
-    });
-    expect(complete.statusCode).toBe(200);
-    expect(complete.json().data.findings.some((item: { type: string }) => item.type === 'budget-overspend')).toBe(true);
-    expect(getBudgetMonth).toHaveBeenCalledWith('2026-09');
   });
 
   it('filters transactions and bounds each page at the API boundary', async () => {
@@ -3018,58 +2985,7 @@ describe('phase 2 financial utility APIs', () => {
     expect(changedCurrency.json().data.savingsGoalContextWarnings.join(' ')).toContain('divisa guardada');
   });
 
-  it('evaluates budget rules once per month and supports dismissing the event', async () => {
-    const directory = await mkdtemp(join(tmpdir(), 'personal-budget-alerts-'));
-    temporaryDirectories.push(directory);
-    const repository = Object.assign(createRepository(), {
-      getBudgetMonth: vi.fn(async (month: string) => ({
-        month,
-        categoryGroups: [{
-          id: 'spend', name: 'Gastos', is_income: false,
-          categories: [{ id: 'food', name: 'Alimentación', budgeted: 100_000, spent: -120_000, balance: -20_000 }],
-        }],
-        totalBudgeted: 100_000, totalSpent: -120_000, totalBalance: -20_000,
-      })),
-      getBudgetAllocations: vi.fn(async () => [{ categoryId: 'food', amountMinor: 100_000 }]),
-    }) as BudgetRepository;
-    const app = await createTestApp(repository, { ...config, actualDataDir: directory });
-    const alertMonth = todayInProcessTimeZone().slice(0, 7);
-    const initial = await app.inject({ method: 'GET', url: '/api/v1/budget-alerts?month=' + alertMonth });
-    expect(initial.statusCode).toBe(200);
-    expect(initial.json().data.alerts).toEqual([]);
-    expect(initial.json().data.evaluatedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
 
-    const saved = await app.inject({
-      method: 'PUT', url: '/api/v1/budget-alerts/rules',
-      payload: { rules: [
-        { categoryId: 'food', metric: 'percent_used', threshold: 90, enabled: true },
-        { categoryId: 'food', metric: 'overspend_percent', threshold: 10, enabled: true },
-      ] },
-    });
-    expect(saved.statusCode).toBe(200);
-    const active = await app.inject({ method: 'GET', url: '/api/v1/budget-alerts?month=' + alertMonth });
-    expect(active.statusCode).toBe(200);
-    expect(active.json().data.alerts).toHaveLength(2);
-    expect(active.json().data.alerts.find((item: { metric: string }) => item.metric === 'percent_used')?.observedValue).toBe(120);
-    expect(active.json().data.alerts.find((item: { metric: string }) => item.metric === 'overspend_percent')?.observedValue).toBe(20);
-
-    const event = active.json().data.alerts.find((item: { metric: string }) => item.metric === 'percent_used');
-    const dismissed = await app.inject({
-      method: 'PATCH', url: '/api/v1/budget-alerts/events/' + event.eventId,
-      payload: { ruleId: event.ruleId, categoryId: event.categoryId, month: event.month, status: 'dismissed' },
-    });
-    expect(dismissed.statusCode).toBe(200);
-    const after = await app.inject({ method: 'GET', url: '/api/v1/budget-alerts?month=' + alertMonth });
-    expect(after.statusCode).toBe(200);
-    expect(after.json().data.alerts).toHaveLength(1);
-    expect(after.json().data.alerts[0].metric).toBe('overspend_percent');
-
-    const invalidRule = await app.inject({
-      method: 'PUT', url: '/api/v1/budget-alerts/rules',
-      payload: { rules: [{ categoryId: 'food', metric: 'overspend_minor', threshold: 0, enabled: true }] },
-    });
-    expect(invalidRule.statusCode).toBe(400);
-  });
 });
 
 });

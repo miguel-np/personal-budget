@@ -64,7 +64,7 @@ for (const [width, theme, mode] of [[320, 'dark', 'envelope'], [320, 'light', 't
       expect(Math.abs(assigned!.y - spent!.y)).toBeLessThanOrEqual(1);
     }
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    expect(reads).toEqual(['']); expect(writes).toEqual([]);
+    expect(reads).toEqual(['?includeHidden=true']); expect(writes).toEqual([]);
   });
 }
 

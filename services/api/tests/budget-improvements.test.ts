@@ -278,7 +278,7 @@ describe('budget improvements integration', () => {
     });
   })
 
-  it('nets refunds into monthly proposal evidence and avoids suggesting cuts from gross charges alone', async () => {
+  it('keeps net refunds signed and withholds proposals for an uncovered month', async () => {
     freezeBudgetImprovementClock();
     const directory = await mkdtemp(join(tmpdir(), 'personal-budget-improvement-refunds-'));
     temporaryDirectories.push(directory);
@@ -287,19 +287,21 @@ describe('budget improvements integration', () => {
       { id: 'refunds-aug-expense', account: 'account-1', currencyCode: 'EUR', date: '2026-08-10', amount: -10_000, category: 'refunds' },
       { id: 'refunds-sep-expense', account: 'account-1', currencyCode: 'EUR', date: '2026-09-10', amount: -10_000, category: 'refunds' },
       { id: 'refunds-oct-expense', account: 'account-1', currencyCode: 'EUR', date: '2026-10-10', amount: -15_000, category: 'refunds' },
-      { id: 'refunds-oct-refund', account: 'account-1', currencyCode: 'EUR', date: '2026-10-20', amount: 10_000, category: 'refunds' },
+      { id: 'refunds-oct-refund', account: 'account-1', currencyCode: 'EUR', date: '2026-10-20', amount: 30_000, category: 'refunds' },
     ];
+    let rows = [...transactions, ...historical];
+    let spent = 15_000;
     const repository = Object.assign(createRepository({
       listCategories: vi.fn(async () => [...categories, refundCategory]),
-      listTransactions: vi.fn(async (accountId: string) => accountId === 'account-1' ? [...transactions, ...historical] : []),
+      listTransactions: vi.fn(async (accountId: string) => accountId === 'account-1' ? rows : []),
     }), {
       getBudgetMonth: vi.fn(async (month: string) => ({
         month,
         categoryGroups: [{
           id: 'spend', name: 'Gastos', is_income: false,
-          categories: [{ id: 'refunds', name: 'Compras reembolsadas', budgeted: 10_000, spent: -5_000, balance: 5_000 }],
+          categories: [{ id: 'refunds', name: 'Compras reembolsadas', budgeted: 10_000, spent, balance: 10_000 + spent }],
         }],
-        totalBudgeted: 10_000, totalSpent: -5_000, totalBalance: 5_000,
+        totalBudgeted: 10_000, totalSpent: spent, totalBalance: 10_000 + spent,
       })),
       getBudgetAllocations: vi.fn(async () => [{ categoryId: 'refunds', amountMinor: 10_000 }]),
     }) as BudgetRepository;
@@ -312,9 +314,16 @@ describe('budget improvements integration', () => {
     const response = await app.inject({ method: 'GET', url: '/api/v1/budget-improvements?periodMonths=3' });
     expect(response.statusCode).toBe(200);
     expect(response.json().data.categoryBreakdown.find((item: { categoryId: string }) => item.categoryId === 'refunds')).toMatchObject({
-      observedExpenseMinor: 25_000, latestMonthExpenseMinor: 5_000, priorMonthsAverageExpenseMinor: 10_000,
-      budgetedMinor: 10_000, budgetSpentMinor: 5_000,
+      observedExpenseMinor: 5_000, latestMonthExpenseMinor: -15_000, priorMonthsAverageExpenseMinor: 10_000,
+      budgetedMinor: 10_000, budgetSpentMinor: -15_000,
     });
     expect(response.json().data.proposals).toEqual([]);
+    rows = historical.filter(row => row.date.startsWith('2026-10') && !row.id.endsWith('-refund'));
+    spent = -15_000;
+    const incomplete = await app.inject({ method: 'GET', url: '/api/v1/budget-improvements?periodMonths=3' });
+    expect(incomplete.json().data.categoryBreakdown[0]).toMatchObject({
+      latestMonthExpenseMinor: 15_000, priorMonthsAverageExpenseMinor: null, budgetSpentMinor: 15_000,
+    });
+    expect(incomplete.json().data.proposals).toEqual([]);
   })
 });

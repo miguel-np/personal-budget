@@ -130,7 +130,7 @@ test('puts money to assign first and keeps category balances and delayed months 
   const amounts: Record<string, number | null> = {
     '2026-01': 10000, '2026-02': null, '2026-03': 0, '2026-04': -10000,
   };
-  await page.route(/\/api\/v1\/budgets\/2026-0[1-4]$/u, async route => {
+  await page.route(url => /^\/api\/v1\/budgets\/2026-0[1-4]$/u.test(url.pathname), async route => {
     const month = new URL(route.request().url()).pathname.split('/').at(-1)!;
     if (month === '2026-02') await wait;
     const response = await route.fetch();
@@ -188,7 +188,7 @@ test('only an explicit discard replaces an unsaved allocation when switching cat
     if (path.startsWith('/api/') && entry.method() !== 'GET') writes.push(entry.method());
     if (/^\/api\/v1\/budgets\/\d{4}-\d{2}$/u.test(path)) monthlyReads.push(path);
   });
-  await page.route(/\/api\/v1\/budgets\/\d{4}-\d{2}$/u, async (route) => {
+  await page.route(url => /^\/api\/v1\/budgets\/\d{4}-\d{2}$/u.test(url.pathname), async (route) => {
     if (new URL(route.request().url()).pathname.endsWith('/2026-11')) await otherMonth;
     const response = await route.fetch();
     const payload = await response.json();

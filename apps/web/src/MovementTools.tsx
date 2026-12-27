@@ -4,6 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { sameMovementBudgetSnapshot, type BeginMovementBudgetObservation, type MovementBudgetSnapshot } from './movement-budget-snapshot.js';
 import { useMovementBudgetObservation } from './movement-budget-observation.js';
 import { useMovementToolBudget } from './movement-tool-budget.js';
+import { statementImportHeadingId } from './movement-category-link.js';
 import { ImportPanel } from './ImportPanel.js';
 import { ManualMovementForm, type ManualKind } from './ManualMovementForm.js';
 import { TransferForm } from './TransferForm.js';
@@ -131,7 +132,8 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
   const [manualOpen, setManualOpen] = useState(() => manualDraft.current !== null);
   const [manualKind, setManualKind] = useState<ManualKind>(() => manualDraft.current?.fields.kind ?? 'any');
   const [transferOpen, setTransferOpen] = useState(false);
-  const [csvOpen, setCsvOpen] = useState(false);
+  const [csvOpen, setCsvOpen] = useState(() => window.location.hash === '#' + statementImportHeadingId);
+  const importLinkFocus = useRef(csvOpen);
   const [manualCommand, setManualCommand] = useState<MovementCommand | null>(null);
   const [transferCommand, setTransferCommand] = useState<MovementCommand | null>(null);
   const [importResetKey, setImportResetKey] = useState(0);
@@ -155,6 +157,21 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
   const trackRecoveryFocus = useCallback(() => { restoreFocus.current = ownsRecoveryFocus(); }, [ownsRecoveryFocus]);
   const budget = useMovementToolBudget(transferOpen, csvOpen, historyPending, searchRevision, movementBudget, observedBudget, trackRecoveryFocus, beginObservation);
   const movementContext = movementBudget?.movementContext ?? null;
+
+  useLayoutEffect(() => {
+    if (importLinkFocus.current && window.location.hash === '#' + statementImportHeadingId) {
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!importLinkFocus.current || !budget.ready || !csvOpen) return;
+    importLinkFocus.current = false;
+    const active = document.activeElement;
+    if (active === document.body || active === document.querySelector('.page-header h1')) {
+      document.getElementById(statementImportHeadingId)?.focus();
+    }
+  }, [budget.ready, csvOpen]);
 
   useLayoutEffect(() => {
     if (!budget.reloadRequired || !restoreFocus.current) return;
@@ -208,6 +225,7 @@ export function MovementTools({ accounts, categories, currency, onImported, quic
     issueTransfer('open');
   }
   function toggleImport(): void {
+    importLinkFocus.current = false;
     setCsvOpen(!csvOpen);
     setImportResetKey((key) => key + 1);
   }
