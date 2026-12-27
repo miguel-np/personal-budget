@@ -27,9 +27,11 @@ assert.equal(process.env.ACTUAL_SERVER_URL, undefined);
 assert.equal(process.env.ACTUAL_SERVER_PASSWORD, undefined);
 assert.equal(process.env.ACTUAL_SERVER_SESSION_TOKEN, undefined);
 assert.deepEqual(await readdir(root), []);
+console.log('PB_BUDGET_MONTH_STAGE: fixture-preflight');
 const dir = await mkdtemp(join(root, 'sdk-'));
 const api = await import(sdk);
 await api.init({ dataDir: dir });
+console.log('PB_BUDGET_MONTH_STAGE: sdk-initialized');
 try {
   assert.deepEqual(await api.getBudgets(), []);
   let visibleCat, account;
@@ -73,6 +75,7 @@ try {
       allocations: await Promise.all(signedMonths.map(value => contract.getBudgetAllocations(value))),
       movements: await api.getTransactions(account, '2026-09-01', '2027-02-28'),
     });
+    console.log('PB_BUDGET_MONTH_STAGE: synthetic-seeded');
     const signedBefore = await signedSnapshot();
     const stateBefore = await readdir(stateDir);
     const [refund, , carryover, zero] = signedBefore.months;
@@ -95,6 +98,7 @@ try {
       assert.deepEqual(data.totals, { totalBudgetedMinor: asJsonMinor(row.totalBudgeted), totalSpentMinor: Math.abs(row.totalSpent), totalBalanceMinor: asJsonMinor(row.totalBalance),
         totalIncomeMinor: asJsonMinor(row.totalIncome), incomeAvailableMinor: asJsonMinor(row.incomeAvailable), toBudgetMinor: asJsonMinor(row.toBudget) });
     }
+    console.log('PB_BUDGET_MONTH_STAGE: monthly-readback');
     assert.deepEqual(await signedSnapshot(), signedBefore);
     assert.deepEqual(await readdir(stateDir), stateBefore);
     console.log('PB_BUDGET_SIGN_OFFLINE_ENGINE_OK: ' + mode);

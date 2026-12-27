@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { OfflineBudgetMonthChildError, runOfflineBudgetMonthChild } from './budget-month-acceptance-child.js';
 import { lstat, mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,17 +18,8 @@ async function verifyMode(mode: 'envelope' | 'tracking'): Promise<void> {
     throw new Error('Offline synthetic budget directory is not safely isolated.');
   }
   try {
-    const output = execFileSync('/usr/bin/python3', [
-      join(root, 'scripts', 'deny-network-budget-month-synthetic.py'), process.execPath,
-      join(root, 'scripts', 'budget-month-offline-fixture.mjs'), disposable, mode, sdkUrl,
-    ], {
-      env: { HOME: disposable, TMPDIR: disposable, PATH: '/usr/bin:/bin', NODE_ENV: 'production', PB_OFFLINE_SYNTHETIC_ACCEPTANCE: '1' },
-      stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8', timeout: 120_000, maxBuffer: 1024 * 1024,
-    });
-    if (!output.split('\n').includes('OFFLINE_SECCOMP_SOCKET_DENIAL_OK') ||
-        !output.split('\n').includes('PB_BUDGET_SIGN_OFFLINE_ENGINE_OK: ' + mode)) {
-      throw new Error('Offline synthetic budget evidence is incomplete.');
-    }
+    await runOfflineBudgetMonthChild(root, disposable, mode, sdkUrl);
+    process.stdout.write('OFFLINE_SECCOMP_SOCKET_DENIAL_OK: ' + mode + '\n');
     process.stdout.write('PB_BUDGET_SIGN_OFFLINE_ENGINE_OK: ' + mode + '\n');
   } finally {
     await rm(disposable, { recursive: true, force: true });
@@ -38,7 +29,8 @@ async function verifyMode(mode: 'envelope' | 'tracking'): Promise<void> {
 try {
   await verifyMode('envelope');
   await verifyMode('tracking');
-} catch {
-  process.stderr.write('Synthetic offline monthly budget acceptance failed. No financial payload was logged.\n');
+} catch (error) {
+  const stage = error instanceof OfflineBudgetMonthChildError ? error.stage : 'fixture-setup';
+  process.stderr.write('Synthetic offline monthly budget acceptance failed at ' + stage + '. No financial payload was logged.\n');
   process.exitCode = 1;
 }
