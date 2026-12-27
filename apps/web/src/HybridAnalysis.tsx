@@ -1,5 +1,5 @@
 import { DateField } from './DateField.js';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { AnalysisEvidence, type Evidence } from './AnalysisEvidence.js';
 import { LocalAnalysisDownload } from './LocalAnalysisDownload.js';
 import { formatCivilDate } from './finance-format.js';
@@ -108,6 +108,14 @@ function publicActionHints(hasPlan: boolean, hasPreview: boolean, noSavedAccount
     actionDescription: [showScopeNotice && scopeId, showPublicPreview && costId].filter(Boolean).join(' ') };
 }
 
+function currentLocalValue<T>(current: boolean, value: T | undefined): T | undefined {
+  return current ? value : undefined;
+}
+
+function requestIsReady(plan: Recipe | undefined, periods: CalculationPeriods | null, localCurrent: boolean) {
+  return !plan || Boolean(periods && localCurrent);
+}
+
 function HybridResult({ result, busy }: { result: Result; busy: boolean }) {
   return <>
     <AnalysisEvidence evidence={result.evidence} scope={result.accountScope.label} />
@@ -115,13 +123,15 @@ function HybridResult({ result, busy }: { result: Result; busy: boolean }) {
   </>;
 }
 
-export function HybridAnalysis({ provider, label, model, noSavedAccounts, chatBusy }: {
-  provider: string; label: string; model: string; noSavedAccounts: boolean; chatBusy: boolean }) {
+export function HybridAnalysis({ provider, label, model, scopeRevision, noSavedAccounts, chatBusy }: {
+  provider: string; label: string; model: string; scopeRevision: number; noSavedAccounts: boolean; chatBusy: boolean }) {
   const [goal, setGoal] = useState<PublicGoal>('spending');
   const [month, setMonth] = useState(localToday().slice(0, 7));
   const [preview, setPreview] = useState<PublicPreview>();
   const [chosenPlan, setChosenPlan] = useState<ChosenPlan>();
   const plan = chosenPlan?.recipe;
+  const [localRevision, setLocalRevision] = useState(scopeRevision);
+  const localCurrent = localRevision === scopeRevision;
   const [localPreview, setLocalPreview] = useState<LocalReview>();
   const [result, setResult] = useState<Result>();
   const [notice, setNotice] = useState('');
@@ -133,16 +143,39 @@ export function HybridAnalysis({ provider, label, model, noSavedAccounts, chatBu
   const cancelButton = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(false);
   const [busy, setBusy] = useState(false);
-  const active = useRef<{ controller: AbortController; publicSend: boolean } | null>(null);
+  const active = useRef<{ controller: AbortController; publicSend: boolean; scopeRevision: number | null } | null>(null);
   useEffect(() => () => active.current?.controller.abort(), []);
   const today = localToday();
-  const review = localPreview?.accountScope.accountIds.length ? localPreview : undefined;
-  const emptyScope = Boolean(localPreview && !review);
+  const currentPreview = currentLocalValue(localCurrent, localPreview);
+  const currentResult = currentLocalValue(localCurrent, result);
+  const review = currentPreview?.accountScope.accountIds.length ? currentPreview : undefined;
+  const emptyScope = Boolean(currentPreview && !review);
   const periods = calculationPeriods(month, today, plan, review);
   const maxMonth = today.slice(0, 7);
   const needsClosedMonth = referenceNeedsClosedMonth(plan, periods, month, today);
   const { showPublicPreview, showScopeNotice, actionDescription } =
     publicActionHints(Boolean(plan), Boolean(preview), noSavedAccounts, scopeNoticeId, costNoticeId);
+  useLayoutEffect(() => {
+    if (localCurrent) return;
+    const request = active.current;
+    const staleRequest = request && request.scopeRevision !== null && request.scopeRevision !== scopeRevision;
+    if (staleRequest) {
+      active.current = null;
+      request.controller.abort();
+      setBusy(false);
+    }
+    // A public recipe and its one-shot preview do not depend on the local ledger scope.
+    // Discard only local evidence and authorization; a new local review is always explicit.
+    if (staleRequest || localPreview || result || (plan && error)) {
+      restoreFocus.current = false;
+      setError('');
+      setNotice('Cambió el ámbito del cálculo. Vuelve a revisar las cuentas, las fechas y la divisa antes de calcular.');
+    }
+    setLocalPreview(undefined);
+    setResult(undefined);
+    setLocalRevision(scopeRevision);
+  }, [scopeRevision, localCurrent, localPreview, result, plan, error]);
+
   useEffect(() => {
     if (!busy && restoreFocus.current) {
       restoreFocus.current = false;
@@ -213,10 +246,10 @@ export function HybridAnalysis({ provider, label, model, noSavedAccounts, chatBu
   }
 
   async function submit() {
-    if (chatBusy || active.current || (plan && !periods)) return;
+    if (chatBusy || active.current || !requestIsReady(plan, periods, localCurrent)) return;
     const controller = new AbortController();
     const publicSend = showPublicPreview;
-    active.current = { controller, publicSend };
+    active.current = { controller, publicSend, scopeRevision: plan ? scopeRevision : null };
     if (publicSend) setPreview(undefined);
     setBusy(true);
     setError('');
@@ -276,7 +309,7 @@ export function HybridAnalysis({ provider, label, model, noSavedAccounts, chatBu
         <CalculationMonthField month={month} max={maxMonth} invalid={!periods} needsClosedMonth={needsClosedMonth} onChange={value => {
           setMonth(value); setLocalPreview(undefined); setResult(undefined); setError(''); setNotice('');
         }} />
-        <LocalScopeReview preview={localPreview} showPrevious={plan.operations.includes('trend')} />
+        <LocalScopeReview preview={currentPreview} showPrevious={plan.operations.includes('trend')} />
       </>}
       {showScopeNotice && <BeforePublicScopeNotice id={scopeNoticeId} />}
       {showPublicPreview && <p id={costNoticeId} className="section-footnote">
@@ -294,6 +327,6 @@ export function HybridAnalysis({ provider, label, model, noSavedAccounts, chatBu
     {busy && <button ref={cancelButton} type="button" className="button secondary" onClick={cancel}>Cancelar operación</button>}
     <p role="status">{busy ? 'Operación en curso.' : notice}</p>
     {error && <p role="alert">{error}</p>}
-    {result && <HybridResult result={result} busy={busy} />}
+    {currentResult && <HybridResult result={currentResult} busy={busy} />}
   </details>;
 }
