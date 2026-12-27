@@ -1,6 +1,6 @@
 import * as ActualApiNamespace from '@actual-app/api';
 import { z } from 'zod';
-import type { BudgetAllocation } from '@personal-budget/finance-core';
+import type { BudgetAllocation, BudgetMode } from '@personal-budget/finance-core';
 import { assertPasswordAdministrator, assertPasswordMode, fetchLocalBootstrapStatus, FirstBudgetServerURL, type BootstrapStatusFetcher } from './first-budget-server-status.js';
 import type { ActualApiContract, ActualRemoteBudgetRecord } from './actual-api-contract.js';
 
@@ -21,6 +21,22 @@ const RemoteInventorySchema = z.array(z.object({
     context.addIssue({ code: 'custom', message: 'Ambiguous remote budget inventory.' });
   }
 });
+
+const BudgetModeQueryResult = z.strictObject({
+  data: z.array(z.strictObject({ id: z.literal('budgetType'), value: z.enum(['envelope', 'tracking']) })).max(1),
+  dependencies: z.unknown().optional(),
+});
+
+async function readBudgetMode(namespace: typeof ActualApiNamespace): Promise<BudgetMode> {
+  try {
+    const result = await namespace.aqlQuery(namespace.q('preferences').filter({ id: 'budgetType' }).select(['id', 'value']).limit(2));
+    const parsed = BudgetModeQueryResult.safeParse(result);
+    // Actual 26.12 uses envelope if the preference row does not exist.
+    return parsed.success ? (parsed.data.data[0]?.value ?? 'envelope') : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
 
 type BudgetAllocationRow = { readonly category: string; readonly amount: number };
 type BudgetQueryResult = { readonly data?: readonly BudgetAllocationRow[] };
@@ -73,6 +89,16 @@ export function createActualApiContract(
     if (!session) throw new Error('Actual session is not initialized.');
     return normalizeRemoteInventory(await session.send('get-remote-files', undefined));
   };
+  const readMonth = api.getBudgetMonth;
+  if (typeof readMonth === 'function') {
+    // The adapter runs this entire read in its operation queue, after syncing.
+    api.getBudgetMonth = async month => {
+      const before = await readBudgetMode(namespace);
+      const budget = await readMonth(month);
+      const after = await readBudgetMode(namespace);
+      return { ...budget, budgetMode: before === after ? before : 'unknown' };
+    };
+  }
   api.getBudgetAllocations = async (month: string): Promise<readonly BudgetAllocation[]> => {
     const monthId = Number(month.replace('-', ''));
     const [zeroBudgetRaw, trackingBudgetRaw] = await Promise.all([

@@ -14,6 +14,17 @@ export interface BudgetTotals {
   toBudgetMinor: number | null;
 }
 
+function safeMinor(value: unknown): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) ? value : null;
+}
+
+function knownPresentation(value: unknown): { assigned: number | null; spent: number | null } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return { assigned: null, spent: null };
+  const { budgetMode, assignedMinor, netSpentMinor } = value as Record<string, unknown>;
+  if (budgetMode !== 'envelope' && budgetMode !== 'tracking' && budgetMode !== 'unknown') return { assigned: null, spent: null };
+  return { assigned: budgetMode === 'unknown' ? null : safeMinor(assignedMinor), spent: safeMinor(netSpentMinor) };
+}
+
 function BudgetConsumption({ assigned, spent }: { assigned: number | null; spent: number | null }) {
   if (assigned === null || spent === null || assigned <= 0 || spent < 0) return null;
   const used = spent / assigned * 100;
@@ -21,18 +32,19 @@ function BudgetConsumption({ assigned, spent }: { assigned: number | null; spent
   const label = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(used) + ' %';
   return (
     <div className="budget-month-consumption">
-      <div><span>Consumo de lo asignado</span><strong>{label}</strong></div>
+      <div><span>Consumo de la asignación del mes</span><strong>{label}</strong></div>
       <progress className={'budget-consumption-progress' + (over ? ' over' : '')} max={100}
         value={Math.min(100, used)} aria-hidden={over || undefined}
-        aria-label={over ? undefined : 'Consumo de lo asignado: ' + label} />
+        aria-label={over ? undefined : 'Consumo de la asignación del mes: ' + label} />
     </div>
   );
 }
 
-export function BudgetMonthSummary({ totals, currency }: { totals: BudgetTotals; currency: string }) {
-  const { totalBudgetedMinor, totalSpentMinor, toBudgetMinor } = totals;
-  const variance = totalBudgetedMinor !== null && totalSpentMinor !== null ? totalBudgetedMinor - totalSpentMinor : null;
-  const isOver = variance !== null && variance < 0;
+export function BudgetMonthSummary({ totals, presentation, currency }: { totals: BudgetTotals; presentation?: unknown; currency: string }) {
+  // Actual owns the balance and the backend confirms which convention normalizes the monthly assignment.
+  const balance = safeMinor(totals?.totalBalanceMinor);
+  const toBudgetMinor = safeMinor(totals?.toBudgetMinor);
+  const { assigned, spent } = knownPresentation(presentation);
   return (
           <div className="panel budget-month-summary">
             <h3>Balance del mes</h3>
@@ -48,11 +60,16 @@ export function BudgetMonthSummary({ totals, currency }: { totals: BudgetTotals;
                     : toBudgetMinor === 0 ? 'No queda dinero por repartir entre categorías.'
                       : 'Dinero que todavía puedes repartir entre categorías.'}</dd>
               </div>
-              <div><dt>{isOver ? 'Gasto por encima de lo asignado' : 'Asignado menos gastado'}</dt><dd className={isOver ? 'budget-negative' : undefined}>{formatNullableMoney(variance, currency)}</dd></div>
-              <div><dt>Asignado</dt><dd>{formatNullableMoney(totals.totalBudgetedMinor, currency)}</dd></div>
-              <div><dt>Gastado</dt><dd>{formatNullableMoney(totals.totalSpentMinor, currency)}</dd></div>
+              <div>
+                <dt>Saldo del presupuesto</dt>
+                <dd className={balance !== null && balance < 0 ? 'budget-negative' : undefined}>{formatNullableMoney(balance, currency)}</dd>
+                <dd className="budget-total-hint">Puede incluir importes de meses anteriores; no es el saldo de tus cuentas.</dd>
+              </div>
+              <div><dt>Asignado</dt><dd>{formatNullableMoney(assigned, currency)}</dd></div>
+              <div><dt>Gasto neto</dt><dd>{formatNullableMoney(spent, currency)}</dd>
+                {spent !== null && spent < 0 && <dd className="budget-total-hint">Reembolsos superiores al gasto.</dd>}</div>
             </dl>
-            <BudgetConsumption assigned={totalBudgetedMinor} spent={totalSpentMinor} />
+            <BudgetConsumption assigned={assigned} spent={spent} />
           </div>
   );
 }

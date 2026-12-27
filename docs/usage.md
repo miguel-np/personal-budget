@@ -76,6 +76,8 @@ Consulta [Movimientos e importaciones](transactions-and-imports.md) y [perfiles 
 
 ### 4. Presupuestos: compara lo previsto con lo observado
 
+En **Balance del mes**, el **Saldo del presupuesto** procede de Actual, puede incluir importes de meses anteriores y no es el saldo de tus cuentas. El **Gasto neto** descuenta los reembolsos y puede ser negativo; el importe **Asignado** conserva su signo real. Si no se conoce un importe, no se interpreta como cero.
+
 Revisa la asignación de cada categoría y el gasto del periodo. Si escribes un nuevo importe y cambias de categoría o de mes, puedes conservar el borrador o descartarlo sin guardar. Para editar una asignación, escribe el importe sin símbolo de moneda y con hasta dos decimales, por ejemplo `1234,56` o `1234.56`. Las alertas locales señalan umbrales configurados; no cambian asignaciones ni envían notificaciones fuera de la aplicación. Si no se puede confirmar un guardado, conserva el importe escrito y pulsa **Comprobar asignación**. Se consulta el mes y la divisa sin guardar de nuevo; revisa el resultado antes de repetir una asignación. Si no puedes comprobarla, puedes cerrar el borrador de forma explícita; esto no revierte un posible cambio y exige una nueva consulta antes de editar.
 
 En Presupuestos, si tus reglas activas de consumo han generado avisos para el mes consultado, verás hasta tres antes de las categorías. Abre la categoría para revisar sus importes; el porcentaje consumido no equivale a un saldo negativo. El resto de avisos y la configuración siguen en Alertas presupuestarias locales.

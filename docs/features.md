@@ -71,6 +71,7 @@ Incluye informes por periodo y comparación, categorías, ingresos y gastos. La 
 **Para qué sirve:** comparar las asignaciones del presupuesto con el gasto observado y revisar alertas locales.
 
 Incluye:
+- **Balance del mes:** saldo del presupuesto calculado por Actual, que puede incluir arrastres; asignación con su signo real y gasto neto de reembolsos. No representa el saldo de las cuentas.
 - **Catálogo de categorías:** creación de grupos de gasto y categorías de gastos o ingresos dentro de grupos visibles, y cambio de nombre de grupos o categorías visibles con revisión y confirmación. Los nombres actualizados se muestran también en el historial sin modificar importes ni vínculos.
 - **Alertas de presupuesto:** reglas y eventos calculados bajo demanda y mostrados dentro de la aplicación. No hay notificaciones push, correo, daemon ni alertas del sistema operativo.
 - **Propuestas de mejora:** sugerencias basadas en evidencia, con escenarios, simulación no persistente y registro de decisiones.

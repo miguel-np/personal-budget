@@ -18,6 +18,7 @@ interface BudgetData {
   month: string;
   currency: string;
   totals: BudgetTotals;
+  presentation?: unknown;
   categories: BudgetCategory[];
   notes: string[];
 }
@@ -373,7 +374,7 @@ export function BudgetPanel({ currency, movementBudget, onCatalogRefresh, onBudg
           {showingLastRead ? <p className="form-alert warning">
             <strong>Importes de la última consulta.</strong> Todavía no se han confirmado los importes actualizados de este mes.
           </p> : null}
-          <BudgetMonthSummary totals={displayedBudget.totals} currency={currency} />
+          <BudgetMonthSummary totals={displayedBudget.totals} presentation={displayedBudget.presentation} currency={currency} />
           {!ledgerBusy ? <BudgetEarlyWarnings data={alertEvaluation} categories={expenseCategories} month={month}
             currency={currency} onCategory={showCategory} /> : null}
           <div className="panel budget-panel">
@@ -396,7 +397,7 @@ export function BudgetPanel({ currency, movementBudget, onCatalogRefresh, onBudg
           <div className="panel budget-explainer">
             <p>Los cambios confirmados se guardan en el presupuesto.</p>
             <details><summary>Cómo interpretar los importes</summary>
-              <p>«Disponible» es el saldo de la categoría y puede incluir arrastres. «Asignado menos gastado» compara los dos importes de este mes; no es el saldo de tus cuentas.</p>
+              <p>«Disponible» es el saldo de la categoría y puede incluir arrastres. El saldo del presupuesto procede de Actual y el gasto neto descuenta los reembolsos.</p>
               <p>Si los datos no permiten distinguir entre un cero y una asignación omitida, verás «Desconocido».</p>
               {displayedBudget.notes.map((note) => <p key={note}>{note}</p>)}
             </details>

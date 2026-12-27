@@ -20,6 +20,35 @@ interface CategoryRow {
   readonly carryover?: boolean | null;
 }
 
+function knownMinor(value: unknown): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) ? (value === 0 ? 0 : value) : null;
+}
+
+function negateMinor(value: number | null): number | null {
+  return value === null || value === 0 ? value : -value;
+}
+
+export function presentBudgetMonthTotals(budget: BudgetMonth) {
+  const totalBudgetedMinor = knownMinor(budget.totalBudgeted);
+  const signedSpend = knownMinor(budget.totalSpent);
+  const budgetMode = budget.budgetMode === 'envelope' || budget.budgetMode === 'tracking' ? budget.budgetMode : 'unknown';
+  return {
+    totals: {
+      totalBudgetedMinor,
+      totalSpentMinor: signedSpend === null ? null : Math.abs(signedSpend),
+      totalBalanceMinor: knownMinor(budget.totalBalance),
+      totalIncomeMinor: knownMinor(budget.totalIncome),
+      incomeAvailableMinor: knownMinor(budget.incomeAvailable),
+      toBudgetMinor: knownMinor(budget.toBudget),
+    },
+    presentation: {
+      budgetMode,
+      assignedMinor: budgetMode === 'envelope' ? negateMinor(totalBudgetedMinor) : budgetMode === 'tracking' ? totalBudgetedMinor : null,
+      netSpentMinor: negateMinor(signedSpend),
+    },
+  };
+}
+
 function budgetState(
   category: CategoryRow,
   explicitAllocation: number | undefined,
