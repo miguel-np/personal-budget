@@ -10,7 +10,7 @@ import { projectRestoreArchiveReferences } from './backup-retention-restore-refe
 import { isCanonicalBackupArchiveName } from './backup-durable-publication.js';
 import { authenticate } from './canonical-restore-authentication.js';
 import { assertCompletedWorkspacesClear,verifyCompletedWorkspacesAfterCleanup } from './canonical-archive-workspace.js';
-import { digestSource,exactSidecar,fileEvidence,openFixedArchivePair,openHeldArchivePair,verifyHeldArchivePair,verifyHeldArchivePairFiles } from './canonical-archive-source.js';
+import { digestSource,exactSidecar,fileEvidence,openFixedArchivePair,openHeldArchivePair,verifyHeldArchivePair,verifyHeldArchivePairFiles,matchesHeldArchiveInventoryMetadata } from './canonical-archive-source.js';
 import { resolveApprovedRuntimeForHost } from './actual-runtime-preflight.js';
 import { closeRotationHandles,fdPath,listBoundedNames,openMaintenanceParents,privateDirectory,readPrivateBytes,sameFile,verifyPrivateFile,verifyRotationScope,type PrivateFile } from './maintenance-rotation-files.js';
 import { readBackupInventory } from '../services/api/src/backup-inventory.js';
@@ -82,7 +82,7 @@ async function holdInventory(root:string,lease:ActualRuntimeLockLease,handles:Fi
   const entries:HeldInventoryEntry[]=[];
   for(const name of names){
     const entry=await readEntry(parents,backups,name,handles),metadata=inventory.entries.find(item=>item.label===name);
-    if(!metadata||metadata.sizeBytes!==Number(entry.archive.info.size)||metadata.modifiedAt!==new Date(Number(entry.archive.info.mtimeMs)).toISOString())throw unavailable();
+    if(!metadata||!await matchesHeldArchiveInventoryMetadata(entry.archive,metadata))throw unavailable();
     entries.push(entry);
   }
   verifyInventoryIdentities(parents,backups,entries);

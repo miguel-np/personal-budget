@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { readBackupInventory } from '../services/api/src/backup-inventory.js';
 import { assertApprovedRuntimeOwnerLease,type ActualRuntimeLockLease } from './actual-runtime-lock.mjs';
 import { assertCompletedWorkspacesClear } from './canonical-archive-workspace.js';
-import { openHeldArchivePair,verifyHeldArchivePair,verifyHeldArchivePairFiles,type Readback } from './canonical-archive-source.js';
+import { openHeldArchivePair,verifyHeldArchivePair,verifyHeldArchivePairFiles,matchesHeldArchiveInventoryMetadata,type Readback } from './canonical-archive-source.js';
 import { resolveApprovedRuntimeForHost,type ValidatedActualRuntime } from './actual-runtime-preflight.js';
 import { closeRotationHandles,fdPath,openMaintenanceParents,privateDirectory,sameIdentity,verifyPrivateFile,verifyRotationScope,type PrivateFile,type PrivateDirectory } from './maintenance-rotation-files.js';
 import type { ApprovedRestoreMovementScope } from './approved-restore-stage-scope.js';
@@ -73,8 +73,7 @@ export async function assertApprovedInventoryMember(root: string, lease: unknown
   const inventory = await readBackupInventory(root);
   const entry = inventory.entries.find(item => item.label === archiveName);
   if (inventory.availability !== 'available' || !inventory.complete || inventory.key !== 'present_structurally' ||
-      !entry || entry.checksum !== 'present' || entry.sizeBytes !== Number(archive.info.size) ||
-      entry.modifiedAt !== new Date(Number(archive.info.mtimeMs)).toISOString()) throw unavailable();
+      !entry || entry.checksum !== 'present' || !await matchesHeldArchiveInventoryMetadata(archive,entry)) throw unavailable();
   await verifyPrivateFile(archive);
 }
 

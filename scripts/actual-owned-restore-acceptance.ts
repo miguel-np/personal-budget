@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import {restoreAcceptanceEvent,restoreProofErrorKind} from './restore-proof-diagnostics.mjs';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { lstat, readFile, readdir, writeFile } from 'node:fs/promises';
+import { lstat, readFile, readdir } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -15,6 +15,8 @@ import { checksumSidecarContents } from './backup-restore.js';
 import { decodeApprovedRestoreHistoryRecord } from './approved-restore-history-record.js';
 import { decodeApprovedRestoreStartupRecord } from './approved-restore-startup-record.js';
 import { seedSelectionRequiredFixture } from './owned-restore-selection-fixture.js';
+import { restoreAcceptanceEnvironment } from './owned-restore-fixture-environment.js';
+import { finishRestoreFixtureEnvironment, holdRestoreFixtureEnvironment, type HeldRestoreFixtureEnvironment } from './owned-restore-fixture-file.js';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 let phase='fixture',subphase='outer';
@@ -40,8 +42,10 @@ const expected=JSON.parse(await readFile(join(fixture.directory,'expected-invent
 if(!expected.accountId||!Array.isArray(expected.transactionIds)||!expected.transactionIds.length)throw failure();
 const accountId=expected.accountId,transactionIds=new Set(expected.transactionIds);
 const envPath=join(root,'.env'),originalEnv=await readFile(envPath,'utf8');
-if((originalEnv.match(/^APP_ACCESS_TOKEN=$/gmu)??[]).length!==1)throw failure();
-const configuredEnv=originalEnv.replace(/^APP_ACCESS_TOKEN=$/mu,'APP_ACCESS_TOKEN='+token);
+// The published fixture authenticates the synthetic env credential. Bind it
+// explicitly to the private file because the isolated restore probe reads only
+// the approved configuration, not the ambient inherited credential.
+const configuredEnv=restoreAcceptanceEnvironment(originalEnv,token,process.env.ACTUAL_SERVER_PASSWORD);
 
 type JsonBody={data?:unknown;movementContext?:string|null;pagination?:{total:number};error?:{code:string}};
 async function request(path:string,method='GET',body?:unknown,timeout=15_000,authorized=true){
@@ -221,9 +225,17 @@ async function observeRetainedArchiveFixture(runtime:Awaited<ReturnType<typeof l
 async function nativeAcceptance(){
   await assertPublishedAcceptanceRoot(root);
   const key=await readFile(approved.keyFile);if(key.length!==32){key.fill(0);throw failure();}
-  await writeFile(envPath,configuredEnv,{mode:0o600});
-  let runtime:Awaited<ReturnType<typeof launchApprovedRestoreAcceptanceRuntime>>|undefined;
+  let runtime:Awaited<ReturnType<typeof launchApprovedRestoreAcceptanceRuntime>>|undefined,configuration:HeldRestoreFixtureEnvironment|undefined,successful=false;
   try{
+    if(await inspectRuntimeOwnerPresence(root)!=='absent')throw failure();
+    await readApprovedLocalConfig(root);
+    configuration=await holdRestoreFixtureEnvironment(root,originalEnv,configuredEnv);
+    if(await inspectRuntimeOwnerPresence(root)!=='absent')throw failure();
+    await configuration.install();
+    const bound=await readApprovedLocalConfig(root);
+    await configuration.verifyInstalled();
+    if(bound.values.ACTUAL_SERVER_PASSWORD!==process.env.ACTUAL_SERVER_PASSWORD||
+      bound.values.APP_ACCESS_TOKEN!==token)throw failure();
     phase='initial-owned-start';runtime=await launchApprovedRestoreAcceptanceRuntime();const budgetKey=await selectExpected(false);
     phase='retention-candidate-copy';const before=await snapshot(),expiry=await makeBackup(await archives(),key);
     phase='source-copy';const source=await makeBackup(expiry.after,key);
@@ -263,7 +275,7 @@ async function nativeAcceptance(){
     phase='selection-required-fresh-owner';runtime=await launchApprovedRestoreAcceptanceRuntime();
     if(await selectExpected(true)!==budgetKey)throw failure();assert.deepEqual(await snapshot(before.transaction.id),before);
     phase='retire-fourth-owner';await runtime.shutdown();runtime=undefined;await verifyStoppedOwner();
-    assert.deepEqual(await archives(),secondAfter);
+    assert.deepEqual(await archives(),secondAfter);successful=true;
   }catch(error){
     // Emit only the fixed proof subphase and whitelisted response semantics
     // before waiting for a potentially still-active, unsafe-to-interrupt owner.
@@ -275,7 +287,7 @@ async function nativeAcceptance(){
       const pending=setTimeout(()=>diagnostic({stage:'shutdown',edge:'still-pending'}),30_000);pending.unref();
       try{await runtime.shutdown();diagnostic({stage:'shutdown',edge:'done'});}catch{diagnostic({stage:'shutdown',edge:'unresolved'});/* preserve all synthetic files */}finally{clearTimeout(pending);}
     }
-    if(await inspectRuntimeOwnerPresence(root)==='absent')await writeFile(envPath,originalEnv,{mode:0o600});
+    await finishRestoreFixtureEnvironment(configuration,async()=>await inspectRuntimeOwnerPresence(root)==='absent',successful);
   }
 }
 try{await nativeAcceptance();process.stdout.write('PB_APPROVED_OWNED_RESTORE_SELECTION_REQUIRED_OK\n');}catch{throw failure();}

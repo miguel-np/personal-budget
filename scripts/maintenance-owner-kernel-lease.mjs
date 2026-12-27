@@ -6,11 +6,14 @@ import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
 import { assertActualRuntimeLockHeld } from './actual-runtime-lock.mjs';
 import {recordRestoreProofMetric} from './restore-proof-diagnostics.mjs';
+import {openOwnerPackageProvenance} from './maintenance-owner-provenance.mjs';
 
 const flock = '/usr/bin/flock';
 const dpkg = '/usr/bin/dpkg-query';
 const exec = promisify(execFile);
 const childEnv = Object.freeze({ PATH: '/usr/bin:/bin', LC_ALL: 'C' });
+const adminDirectory='--admindir=/var/lib/dpkg';
+const versionPattern=/^flock from util-linux \d+\.\d+(?:\.\d+)?\n$/u;
 const guardName = '.runtime-owner-guard';
 const guardBytes = Buffer.from('personal-budget-runtime-owner-kernel-v2\n');
 const inheritedFd = 4;
@@ -39,6 +42,12 @@ async function readonlyUsr() {
   });
 }
 
+async function flockVersion(){
+  try{const version=await exec(flock,['--version'],{env:childEnv,timeout:3_000,maxBuffer:4096,encoding:'utf8'});
+    if(!versionPattern.test(version.stdout))throw prerequisite('flock-version');return version.stdout;
+  }catch{throw prerequisite('flock-version');}
+}
+
 async function verifyFlock(synthetic) {
   const started=performance.now();
   let check = 'flock-path';
@@ -51,18 +60,28 @@ async function verifyFlock(synthetic) {
       // A cold ownership lookup traverses the installed package database.
       // Keep that lookup separately bounded without changing proof criteria.
       check = 'package-ownership';
-      const owner = await exec(dpkg, ['-S', flock], { ...opts, timeout: 20_000 });
-      check = 'package-status';
-      const status = await exec(dpkg, ['-W', '-f=\${db:Status-Abbrev} \${Package}\\n', 'util-linux'], opts);
-      check = 'package-identity';
-      if (!/^util-linux(?::[a-z0-9-]+)?: \/usr\/bin\/flock\n$/u.test(owner.stdout) ||
-          status.stdout !== 'ii  util-linux\n') throw prerequisite();
+      const packageStarted=performance.now();
+      try{
+        const owner=await exec(dpkg,[adminDirectory,'-S',flock],{...opts,timeout:20_000});
+        check='package-status';
+        const status=await exec(dpkg,[adminDirectory,'-W','-f=\${db:Status-Abbrev} \${Package}\\n','util-linux'],opts);
+        check='package-identity';
+        if(!/^util-linux(?::[a-z0-9-]+)?: \/usr\/bin\/flock\n$/u.test(owner.stdout)||status.stdout!=='ii  util-linux\n')throw prerequisite();
+      }finally{recordRestoreProofMetric('package-query',performance.now()-packageStarted);}
     }
     check = 'flock-version';
-    const version = await exec(flock, ['--version'], { env: childEnv, timeout: 3_000, maxBuffer: 4096, encoding: 'utf8' });
-    if (!/^flock from util-linux \d+\.\d+(?:\.\d+)?\n$/u.test(version.stdout)) throw prerequisite();
+    return await flockVersion();
   } catch { throw prerequisite(check); }
   finally{recordRestoreProofMetric('kernel-prerequisite',performance.now()-started);}
+}
+
+// The baseline is created only for this actual guard acquisition and is never
+// renewed while that guard lives. The genuine installed package queries are
+// bracketed by exact file bytes/metadata and all ownership-index observations.
+async function prepareGuardProvenance(){
+  const snapshot=openOwnerPackageProvenance('/',0);
+  try{const version=await verifyFlock(false);snapshot.verify();return Object.freeze({snapshot,version});}
+  catch(error){snapshot.close();throw error;}
 }
 
 /** Read-only production prerequisite; not a claim that any owner or guard is active. */
@@ -71,7 +90,7 @@ export async function assertOwnerKernelPrerequisite() {
   await verifyFlock(false);
 }
 
-function tryFlock(fd) {
+function tryFlockCommand(fd) {
   return new Promise((resolvePromise, reject) => {
     const abort = new AbortController();
     const child = spawn(flock, ['-n', '-x', '-E', '42', '3'], {
@@ -85,6 +104,15 @@ function tryFlock(fd) {
       else resolvePromise(code === 0);
     });
   });
+}
+function verifyProvenancePrograms(provenance){
+  if(!provenance)return;const started=performance.now();
+  try{provenance.snapshot.verifyPrograms();}finally{recordRestoreProofMetric('kernel-program',performance.now()-started);}
+}
+async function tryFlock(fd,provenance){
+  verifyProvenancePrograms(provenance);
+  const result=await tryFlockCommand(fd);
+  verifyProvenancePrograms(provenance);return result;
 }
 async function metadata(path) {
   try { return await lstat(path, { bigint: true }); }
@@ -145,18 +173,20 @@ async function verifyFd(root, fd, identity, synthetic) {
   if (readSync(fd,bytes,0,bytes.length,0)!==bytes.length || !bytes.equals(guardBytes) ||
       !privateFile(fstatSync(fd,{bigint:true}),identity) || !privateFile(await metadata(path),identity)) throw unavailable();
 }
-async function probe(root, identity, synthetic) {
-  await roots(root, synthetic);
-  await verifyFlock(synthetic);
+async function probeVerifiedProgram(root, identity, synthetic,provenance) {
+  await roots(root,synthetic);
   const handle = await open(guardPath(root),constants.O_RDWR|constants.O_NOFOLLOW|constants.O_NONBLOCK);
   let retained = false;
   try {
     await verifyFd(root,handle.fd,identity,synthetic);
-    if (!await tryFlock(handle.fd)) return null;
+    if (!await tryFlock(handle.fd,provenance)) return null;
     await verifyFd(root,handle.fd,identity,synthetic);
     retained = true;
     return handle;
   } finally { if (!retained) await handle.close(); }
+}
+async function probe(root,identity,synthetic){
+  await roots(root,synthetic);await verifyFlock(synthetic);return probeVerifiedProgram(root,identity,synthetic);
 }
 async function assertFlockOnFd(fd, identity) {
   // Linux reports locks attached to this particular open-file-description in
@@ -173,43 +203,64 @@ async function assertFlockOnFd(fd, identity) {
   const minor=(dev&0xffn)|((dev&0x00000ffffff00000n)>>12n);
   if(BigInt('0x'+match[1])!==major||BigInt('0x'+match[2])!==minor||match[3]!==identity.ino)throw unavailable();
 }
-async function verifyHeld(root, fd, identity, synthetic) {
-  await verifyFd(root,fd,identity,synthetic);
+async function finishHeld(root,fd,identity,synthetic,independent,provenance){
+  if(independent){await independent.close();throw unavailable();}
   await assertFlockOnFd(fd,identity);
-  const independent = await probe(root,identity,synthetic);
-  if (independent) { await independent.close(); throw unavailable(); }
-  await assertFlockOnFd(fd,identity);
-  if (!await tryFlock(fd)) throw unavailable(); // exact inherited OFD must already own the kernel lock.
+  if(!await tryFlock(fd,provenance))throw unavailable(); // exact inherited OFD must already own the kernel lock.
   await assertFlockOnFd(fd,identity);
   await verifyFd(root,fd,identity,synthetic);
 }
-function mint(root, handle, identity, synthetic, lease) {
+async function verifyProvenanceHeld(root,fd,identity,provenance){
+  // Retain every independent OFD and same-descriptor check. Only repeated
+  // package-query subprocesses are replaced by the exact per-guard baseline.
+  // A fresh version command and named/held bytes still bracket the real proof.
+  let started=performance.now(),elapsed=0;
+  try{
+    provenance.snapshot.verify();
+    if(await flockVersion()!==provenance.version)throw prerequisite('flock-version');
+    verifyProvenancePrograms(provenance);
+    elapsed=performance.now()-started;started=undefined;
+    await finishHeld(root,fd,identity,false,await probeVerifiedProgram(root,identity,false,provenance),provenance);
+    started=performance.now();provenance.snapshot.verify();
+  }finally{recordRestoreProofMetric('kernel-prerequisite',elapsed+(started===undefined?0:performance.now()-started));}
+}
+async function verifyHeld(root,fd,identity,synthetic,provenance){
+  try{
+    await verifyFd(root,fd,identity,synthetic);
+    await assertFlockOnFd(fd,identity);
+    if(provenance){if(synthetic)throw unavailable();await verifyProvenanceHeld(root,fd,identity,provenance);}
+    else await finishHeld(root,fd,identity,synthetic,await probe(root,identity,synthetic));
+  }catch(error){provenance?.snapshot.poison();throw error;}
+}
+function mint(root,handle,identity,synthetic,lease,provenance=undefined){
   const token=Object.freeze(Object.create(null));
-  guards.set(token,{root,handle,identity,synthetic,lease});
+  guards.set(token,{root,handle,identity,synthetic,lease,provenance,state:'open',tail:Promise.resolve()});
   return token;
 }
 async function create(root, lease, synthetic) {
   await assertActualRuntimeLockHeld(root,lease);
   await roots(root,synthetic);
-  await verifyFlock(synthetic); // prerequisite before any guard file creation.
-  const path=guardPath(root);
-  const before=await metadata(path);
-  const handle=await open(path,constants.O_RDWR|constants.O_NOFOLLOW|constants.O_NONBLOCK|
-    (before===null?constants.O_CREAT|constants.O_EXCL:0),0o600);
-  let keep=false;
-  try {
-    if (before===null) {
+  // Production observes exact installed package ownership before any guard
+  // file creation. Synthetic and recovery paths never receive this receipt.
+  const provenance=synthetic?undefined:await prepareGuardProvenance();
+  if(synthetic)await verifyFlock(true);
+  let keep=false,handle;
+  try{
+    const path=guardPath(root),before=await metadata(path);
+    handle=await open(path,constants.O_RDWR|constants.O_NOFOLLOW|constants.O_NONBLOCK|
+      (before===null?constants.O_CREAT|constants.O_EXCL:0),0o600);
+    if(before===null){
       await handle.writeFile(guardBytes);await handle.sync();
       const directory=await open(dirname(path),constants.O_RDONLY|constants.O_DIRECTORY|constants.O_NOFOLLOW);
       try { await directory.sync(); } finally { await directory.close(); }
     }
     const identity=kernelGuardIdentity(await handle.stat({bigint:true}));
-    await verifyFd(root,handle.fd,identity,synthetic);
-    if (!await tryFlock(handle.fd)) throw unavailable();
-    await verifyHeld(root,handle.fd,identity,synthetic);
-    await assertActualRuntimeLockHeld(root,lease);
-    keep=true;return mint(root,handle,identity,synthetic,lease);
-  } finally {if(!keep) await handle.close();}
+    await verifyFd(root,handle.fd,identity,synthetic);provenance?.snapshot.verify();
+    if (!await tryFlock(handle.fd,provenance)) throw unavailable();
+    await verifyHeld(root,handle.fd,identity,synthetic,provenance);
+    await assertActualRuntimeLockHeld(root,lease);provenance?.snapshot.verify();
+    keep=true;return mint(root,handle,identity,synthetic,lease,provenance);
+  }finally{if(!keep){try{await handle?.close();}finally{provenance?.snapshot.close();}}}
 }
 export const acquireOwnerKernelGuard = (root,lease) => create(root,lease,false);
 export const acquireSyntheticOwnerKernelGuard = (root,lease) => create(root,lease,true);
@@ -218,23 +269,40 @@ function binding(root,token) {
   if (!value || value.root!==root) throw unavailable();
   return value;
 }
+function liveGuard(token,value){
+  if(guards.get(token)!==value||value.state!=='open')throw unavailable();
+  value.provenance?.snapshot.assertUsable();
+}
+/** Serialize actual proofs only within one private guard. A release marks the
+ * binding closing before waiting; a failed check permanently fences it. */
+async function proveGuard(root,token,value){
+  liveGuard(token,value);
+  const proof=value.tail.then(async()=>{
+    liveGuard(token,value);
+    try{await verifyHeld(root,value.handle.fd,value.identity,value.synthetic,value.provenance);liveGuard(token,value);}
+    catch(error){if(value.state==='open')value.state='failed';value.provenance?.snapshot.poison();throw error;}
+  });
+  value.tail=proof.catch(()=>undefined);await proof;liveGuard(token,value);
+}
 export async function assertOwnerKernelGuard(root,token,synthetic,lease) {
   const value=binding(root,token);
-  if (value.synthetic!==synthetic || (lease!==undefined&&value.lease!==lease)) throw unavailable();
-  await verifyHeld(root,value.handle.fd,value.identity,value.synthetic);
-  return value.identity;
+  if(value.synthetic!==synthetic||(lease!==undefined&&value.lease!==lease))throw unavailable();
+  await proveGuard(root,token,value);liveGuard(token,value);return value.identity;
 }
 export async function ownerKernelDescriptor(root,guard) {
   const value=binding(root,guard);
-  await verifyHeld(root,value.handle.fd,value.identity,value.synthetic);
+  await proveGuard(root,guard,value);liveGuard(guard,value);
   return Object.freeze({fd:value.handle.fd,identity:value.identity});
 }
 export async function releaseOwnerKernelGuard(root,guard) {
   const value=binding(root,guard);
+  if(value.state==='closing')throw unavailable();
+  value.state='closing';value.provenance?.snapshot.poison();await value.tail;
+  if(guards.get(guard)!==value)throw unavailable();
   await verifyFd(root,value.handle.fd,value.identity,value.synthetic);
-  guards.delete(guard);
+  if(guards.get(guard)!==value)throw unavailable();guards.delete(guard);
   // Never LOCK_UN: closing only this exact local FD preserves every child's inherited OFD lock.
-  await value.handle.close();
+  try{await value.handle.close();}finally{value.provenance?.snapshot.close();}
 }
 export const verifyInheritedOwnerKernelGuard = (root,identity) => verifyHeld(root,inheritedFd,identity,false);
 export const verifyInheritedSyntheticOwnerKernelGuard = (root,identity) => verifyHeld(root,inheritedFd,identity,true);

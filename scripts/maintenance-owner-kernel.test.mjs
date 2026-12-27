@@ -8,6 +8,7 @@ import { constants } from 'node:fs';
 import fsPromises from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { randomUUID } from 'node:crypto';
+import {withRestoreProofDiagnostics,observeRestoreProofStep} from './restore-proof-diagnostics.mjs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import {
@@ -85,15 +86,62 @@ test('strict production prerequisite does not silently use mapped executable own
     // On native Linux CI the production prerequisite itself must pass. A
     // mapped cloud fixture only establishes OFD behavior, not package trust.
     await assertOwnerKernelPrerequisite();
-    await withActualRuntimeLockLease(f.root,async lease=>{
-      const guard=await acquireOwnerKernelGuard(f.root,lease);
-      try{
-        const descriptor=await ownerKernelDescriptor(f.root,guard);
-        assert.match(await readFile('/proc/self/fdinfo/'+descriptor.fd,'utf8'),/^lock:\s+\d+: FLOCK\s+ADVISORY\s+WRITE/mu);
-      }finally{await releaseOwnerKernelGuard(f.root,guard);}
-    });
+    const observations=[];
+    await withRestoreProofDiagnostics(()=>observeRestoreProofStep('review-ready-owner',()=>withActualRuntimeLockLease(f.root,async lease=>{
+      for(let generation=0;generation<2;generation++){
+        const guard=await acquireOwnerKernelGuard(f.root,lease);
+        try{
+          for(let i=0;i<5;i++){
+            const descriptor=await ownerKernelDescriptor(f.root,guard);
+            assert.match(await readFile('/proc/self/fdinfo/'+descriptor.fd,'utf8'),/^lock:\s+\d+: FLOCK\s+ADVISORY\s+WRITE/mu);
+          }
+        }finally{await releaseOwnerKernelGuard(f.root,guard);}
+      }
+    })),event=>observations.push(event));
+    const metrics=observations.find(event=>event.edge==='done')?.metrics;
+    assert.equal(metrics?.['package-query']?.count,2); // one real installed package lookup per distinct guard
+    assert.equal(metrics?.['kernel-prerequisite']?.count,14); // each initial + held acquisition + five dynamic proofs
   }
   await withActualRuntimeLock(f.root,async()=>{}); // healthy standalone path does not require flock.
+});
+test('release waits for the exact in-flight kernel proof and denies new or pending success',{skip:!linux,timeout:15000},async t=>{
+  const f=await fixture(t);
+  await withActualRuntimeLockLease(f.root,async lease=>{
+    const guard=await acquireSyntheticOwnerKernelGuard(f.root,lease),realpath=fsPromises.realpath;
+    let entered,unblock,rootReads=0;
+    const held=new Promise(resolve=>{unblock=resolve;}),started=new Promise(resolve=>{entered=resolve;});
+    fsPromises.realpath=async path=>{if(path===f.root&&++rootReads===1){entered();await held;}return realpath(path);};syncBuiltinESMExports();
+    const pending=ownerKernelDescriptor(f.root,guard);await started;
+    const queued=ownerKernelDescriptor(f.root,guard),closing=releaseOwnerKernelGuard(f.root,guard),outcomes=Promise.allSettled([pending,queued,closing]);
+    try{
+      assert.equal(rootReads,1); // no release-side path/FD operation before in-flight proof settles
+      await assert.rejects(ownerKernelDescriptor(f.root,guard));
+    }finally{unblock();await outcomes;fsPromises.realpath=realpath;syncBuiltinESMExports();}
+    const [proofResult,queuedResult,closeResult]=await outcomes;assert.equal(proofResult.status,'rejected');assert.equal(queuedResult.status,'rejected');assert.equal(closeResult.status,'fulfilled');
+    await assert.rejects(ownerKernelDescriptor(f.root,guard));
+  });
+});
+test('failed exact dynamic kernel proof permanently poisons only that guard, not a fresh distinct acquisition',{skip:!linux,timeout:15000},async t=>{
+  const f=await fixture(t);
+  await withActualRuntimeLockLease(f.root,async lease=>{
+    const guard=await acquireSyntheticOwnerKernelGuard(f.root,lease),realpath=fsPromises.realpath;
+    let injected=false;fsPromises.realpath=async path=>{if(path===f.root&&!injected){injected=true;throw Error('synthetic proof read failure');}return realpath(path);};syncBuiltinESMExports();
+    try{await assert.rejects(ownerKernelDescriptor(f.root,guard));}finally{fsPromises.realpath=realpath;syncBuiltinESMExports();}
+    assert.equal(injected,true);try{await assert.rejects(ownerKernelDescriptor(f.root,guard));}finally{await releaseOwnerKernelGuard(f.root,guard);}
+    const fresh=await acquireSyntheticOwnerKernelGuard(f.root,lease);try{await ownerKernelDescriptor(f.root,fresh);}finally{await releaseOwnerKernelGuard(f.root,fresh);}
+  });
+});
+test('a queued exact kernel proof cannot enter after the preceding proof fails',{skip:!linux,timeout:15000},async t=>{
+  const f=await fixture(t);
+  await withActualRuntimeLockLease(f.root,async lease=>{
+    const guard=await acquireSyntheticOwnerKernelGuard(f.root,lease),realpath=fsPromises.realpath;
+    let entered,unblock,rootReads=0;
+    const held=new Promise(resolve=>{unblock=resolve;}),started=new Promise(resolve=>{entered=resolve;});
+    fsPromises.realpath=async path=>{if(path===f.root&&++rootReads===1){entered();await held;throw Error('synthetic proof failure');}return realpath(path);};syncBuiltinESMExports();
+    const pending=ownerKernelDescriptor(f.root,guard);await started;const queued=ownerKernelDescriptor(f.root,guard),outcomes=Promise.allSettled([pending,queued]);
+    try{unblock();assert.deepEqual((await outcomes).map(result=>result.status),['rejected','rejected']);assert.equal(rootReads,1);}
+    finally{unblock();await outcomes;fsPromises.realpath=realpath;syncBuiltinESMExports();await releaseOwnerKernelGuard(f.root,guard);}
+  });
 });
 test('an inherited guard alone cannot authorize a child before durable v2 owner marker', {skip:!linux,timeout:15000},async t=>{
   const f=await fixture(t);
