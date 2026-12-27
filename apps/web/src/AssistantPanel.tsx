@@ -599,7 +599,7 @@ export function AssistantPanel({ accounts, currency, scopeRevision, scopeLabel, 
         key={JSON.stringify([scopeRevision, provider, model, accounts.map(item => item.id)])}
         accounts={accounts} provider={provider} model={model} destination={externalName(selectedProvider)} />}
       {provider && provider !== 'ollama' && ready && <HybridAnalysis provider={provider} label={externalName(selectedProvider)}
-        key={JSON.stringify([scopeRevision, provider, model])} model={model} noSavedAccounts={noSavedAccounts} chatBusy={busy} />}
+        key={JSON.stringify([provider, model])} model={model} scopeRevision={scopeRevision} noSavedAccounts={noSavedAccounts} chatBusy={busy} />}
       <AssistantResults answer={answer} currency={currency} headingRef={answerHeading} />
       <WebResearchPanel providers={status?.providers ?? []} />
       <SharingStatus />

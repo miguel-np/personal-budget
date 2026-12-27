@@ -4,6 +4,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ## [Unreleased]
 
+- El plan público o la plantilla local se conservan al ajustar las cuentas; la aplicación descarta la revisión y las cifras anteriores hasta confirmar de nuevo el cálculo (#338).
 - El análisis local comprueba las preferencias vigentes tras consultar las cuentas y descarta la evidencia si cambia el ámbito o la divisa durante la ejecución (#336).
 - Ajustes distingue las funciones declaradas de las observadas recientemente para cada conexión y modelo de IA, sin iniciar consultas externas.
 - El registro manual permite elegir categorías frecuentes por navegador y presupuesto, mostrar todas y restablecer la lista sin alterar los movimientos ni el catálogo (#653).
