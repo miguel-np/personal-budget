@@ -32,24 +32,41 @@ export function parsePlan(text: string) {
   throw new AiProviderUnavailableError();
 }
 
-async function currentScope(query: AnalysisQuery, deps: AssistantRoutesDependencies) {
+function assertAnalysisActive(signal?: AbortSignal) {
+  if (signal?.aborted) throw new AiProviderCancelledError();
+}
+
+function orderedAccounts<T extends { id: string }>(accounts: readonly T[]): T[] {
+  return accounts.toSorted((left, right) => left.id === right.id ? 0 : left.id < right.id ? -1 : 1);
+}
+
+async function currentScope(query: AnalysisQuery, deps: AssistantRoutesDependencies, signal?: AbortSignal) {
   const { previousStartDate, previousEndDate, startDate, endDate } = query;
   if (startDate > endDate || (previousStartDate === undefined) !== (previousEndDate === undefined) ||
       (previousStartDate && previousEndDate && (previousStartDate > previousEndDate || previousEndDate >= startDate))) {
     throw new AnalysisScopeChangedError();
   }
+  assertAnalysisActive(signal);
   const activation = deps.budgetActivationRevision();
-  const [accounts, preference, preferences] = await Promise.all([
-    deps.repository.listAccounts(), deps.accountScopePreference(), deps.currencyPreferences(),
-  ]);
+  const accounts = await deps.repository.listAccounts();
+  assertAnalysisActive(signal);
+  // Observe the active preferences after the potentially slower ledger read.
+  // Read the account scope last; these are observations, not an atomic revision.
+  const preferences = await deps.currencyPreferences();
+  assertAnalysisActive(signal);
+  const preference = await deps.accountScopePreference();
+  assertAnalysisActive(signal);
   if (activation !== deps.budgetActivationRevision()) throw new AnalysisScopeChangedError();
   const scope = resolveAccountScope(accounts, preference, query.accountId);
+  const scopedAccounts = orderedAccounts(scope.accounts);
+  const canonicalPreference = { ...preference, accountIds: preference.accountIds.toSorted() };
   const grant = {
     startDate: query.previousStartDate ?? query.startDate, endDate: query.endDate,
     budgetKey: deps.config.actualBudgetId ?? 'local-instance',
     currency: preferences.displayCurrency, modelId: query.model,
-    accountIds: scope.accounts.map(account => account.id),
-    scopeRevision: createHash('sha256').update(JSON.stringify([activation, startDate, endDate, previousStartDate, previousEndDate, preference, preferences, scope.accounts])).digest('hex'),
+    accountIds: scopedAccounts.map(account => account.id),
+    scopeRevision: createHash('sha256').update(JSON.stringify([activation, startDate, endDate, previousStartDate, previousEndDate,
+      canonicalPreference, preferences, scopedAccounts])).digest('hex'),
   };
   return { scope, preferences, grant };
 }
@@ -76,11 +93,9 @@ export async function runAnalysis(
 ) {
   query = Object.freeze({ ...query });
   const signal = AbortSignal.any([caller, AbortSignal.timeout(60_000)]);
-  function assertActive() {
-    if (signal.aborted) throw new AiProviderCancelledError();
-  }
+  const assertActive = () => assertAnalysisActive(signal);
   assertActive();
-  const { scope, preferences, grant } = await currentScope(query, deps);
+  const { scope, preferences, grant } = await currentScope(query, deps, signal);
   assertActive();
   if (confirmed && confirmed.revision !== previewRevision(query, grant, confirmed.plan, confirmed.reviewInstance)) {
     throw new AnalysisScopeChangedError();
@@ -95,7 +110,7 @@ export async function runAnalysis(
   let live = grant;
   const refresh = async () => {
     assertActive();
-    live = (await currentScope(query, deps)).grant;
+    live = (await currentScope(query, deps, signal)).grant;
     assertActive();
     if (JSON.stringify(live) !== JSON.stringify(grant)) {
       if (confirmed) throw new AnalysisScopeChangedError();
