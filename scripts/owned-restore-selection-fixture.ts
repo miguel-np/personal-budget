@@ -1,6 +1,14 @@
 import {normalizeRestoreInventory,type ActualBudgetFileRecord} from '../services/actual-adapter/src/index.js';
 import {z} from 'zod';
 const unavailable=()=>Error('Synthetic selection fixture does not have an exact added budget receipt. Preserve fixture and do not retry.');
+function verifyLocalId(id:unknown,name:string,mode:'import'|'download'){
+  // SDK 26.12 uses a name plus seven hex digits on import, a UUID on download.
+
+  if(mode==='import'){
+    if(!name.startsWith('Synthetic restore selection ')||!z.uuid().safeParse(name.slice('Synthetic restore selection '.length)).success||
+      typeof id!=='string'||id.slice(0,-8)!==name.replaceAll(' ','-')||!/^-[a-f0-9]{7}$/u.test(id.slice(-8)))throw unavailable();
+  }else if(!z.uuid().safeParse(id).success)throw unavailable();
+}
 /** Test fixture only. No product creation or selection authority. */
 export function verifiedAddedSelectionFixture(before:unknown,after:unknown,localEchoes:readonly ActualBudgetFileRecord[],name:string,mode:'import'|'download'='download'){
   const previous=normalizeRestoreInventory(before),current=normalizeRestoreInventory(after);
@@ -9,12 +17,7 @@ export function verifiedAddedSelectionFixture(before:unknown,after:unknown,local
   const added=current.find(row=>!previous.some(old=>old.fileId===row.fileId));
   if(!added||added.name!==name||added.encryptKeyId!==null||previous.some(row=>row.name===name))throw unavailable();
   const local=localEchoes.filter(row=>row.state!=='remote'),echoes=localEchoes.filter(row=>row.state==='remote');
-  // SDK 26.12 uses a name plus seven hex digits on import, a UUID on download.
-  const id=local[0]?.id;
-  if(mode==='import'){
-    if(!name.startsWith('Synthetic restore selection ')||!z.uuid().safeParse(name.slice('Synthetic restore selection '.length)).success||
-      !id||id.slice(0,-8)!==name.replaceAll(' ','-')||!/^-[a-f0-9]{7}$/u.test(id.slice(-8)))throw unavailable();
-  }else if(!z.uuid().safeParse(id).success)throw unavailable();
+  verifyLocalId(local[0]?.id,name,mode);
   if(local.length!==1||!local[0]||local[0].state!==undefined||local[0].encryptKeyId!=null||local[0].cloudFileId!==added.fileId||local[0].groupId!==added.groupId||local[0].name!==added.name||echoes.length!==current.length||current.some(row=>echoes.filter(echo=>echo.id===undefined&&echo.encryptKeyId===row.encryptKeyId&&echo.cloudFileId===row.fileId&&echo.groupId===row.groupId&&echo.name===row.name).length!==1))throw unavailable();
   return added;
 }
