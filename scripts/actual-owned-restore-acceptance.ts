@@ -97,6 +97,11 @@ function exactlyOneNew(before:Map<string,string>,after:Map<string,string>){
   return [...after.keys()].find(name=>!before.has(name))!;
 }
 interface Status{operationId?:string;kind?:string;phase?:string;archive?:string;safetyArchive?:string;restoredData?:string;runtime?:string}
+function verifyCompletion(status:Status,kind:'create'|'restore-full',restoreRuntime:'available'|'selection_required'){
+  if(kind==='create'&&status.archive==='verified'&&status.runtime==='available')return;
+  if(kind==='restore-full'&&status.kind===kind&&status.safetyArchive==='verified'&&status.restoredData==='installed_verified'&&status.runtime===restoreRuntime)return;
+  throw failure();
+}
 async function waitForOperation(id:string,kind:'create'|'restore-full',restoreRuntime:'available'|'selection_required'='available'){
   const start=performance.now(),deadline=start+(kind==='restore-full'?40:10)*60_000;
   let lastProgress=start,completed=0;
@@ -109,11 +114,7 @@ async function waitForOperation(id:string,kind:'create'|'restore-full',restoreRu
         if(steps>completed){completed=steps;lastProgress=performance.now();}
       }
       if(status.phase==='failed')throw failure();
-      if(status.phase==='complete'){
-        if(kind==='create'&&status.archive==='verified'&&status.runtime==='available')return;
-        if(kind==='restore-full'&&status.kind===kind&&status.safetyArchive==='verified'&&status.restoredData==='installed_verified'&&status.runtime===restoreRuntime)return;
-        throw failure();
-      }
+      if(status.phase==='complete')return verifyCompletion(status,kind,restoreRuntime);
     }
     await wait(400);
   }
