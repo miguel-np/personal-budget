@@ -124,11 +124,19 @@ test('storage read and write failures keep all categories available and never cl
   const dialog = await configure(page);
   await dialog.getByRole('checkbox', { name: 'Restaurantes sintéticos' }).check();
   await dialog.getByRole('button', { name: 'Guardar categorías frecuentes' }).click();
-  await expect(dialog.getByRole('alert')).toContainText('No se pudo guardar la preferencia');
+  const error = 'No se pudo guardar la preferencia. Se muestran todas las categorías.';
+  await expect(dialog.getByRole('alert')).toHaveText(error);
   await expect(dialog).toBeVisible();
   await dialog.press('Escape');
+  await expect(dialog).not.toBeVisible();
+  // Native Escape closes immediately, but the close event unmounts the dialog asynchronously.
+  await expect(page.locator('dialog.manual-category-dialog')).toHaveCount(0);
+  await expect(m.configure).toBeFocused();
   expect(await values(page)).toEqual(all);
-  await expect(m.form.getByText('No se pudo guardar la preferencia. Se muestran todas las categorías.')).toBeVisible();
+  const status = m.form.getByRole('status').filter({ hasText: error });
+  await expect(status).toHaveText(error);
+  await expect(status).toBeVisible();
+  await expect(m.form.getByText(error, { exact: true })).toHaveCount(1);
   expect(f.writes).toEqual([]);
 });
 
