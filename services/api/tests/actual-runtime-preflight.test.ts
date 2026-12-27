@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { assertInspectedRuntimeContainer, assertLoadedApprovedImage, assertRuntimeComposeDocument, readInspectedRuntimeHealth } from '../../../scripts/actual-runtime-preflight.js';
+import type * as ChildProcesses from 'node:child_process';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {createHash} from 'node:crypto';
+import {mkdir,mkdtemp,realpath,rm,writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import { assertInspectedRuntimeContainer, assertLoadedApprovedImage, assertRuntimeComposeDocument, readInspectedRuntimeHealth, assertExactStoppedRuntimeContainer } from '../../../scripts/actual-runtime-preflight.js';
 import type { ValidatedActualRuntime } from '../../../scripts/actual-runtime-preflight.js';
 
 const runtime: ValidatedActualRuntime = {
@@ -173,5 +178,78 @@ describe('approved Actual effective Compose configuration', () => {
   ('rejects modified service %j even with source verification', (override) => {
     const actual = { ...composeFixture(), ...override };
     expect(() => assertRuntimeComposeDocument({ services: { actual } }, runtime, dataDirectory, true)).toThrow(/approved hardened service/);
+  });
+});
+
+const commandCalls=vi.hoisted(()=>vi.fn<(args:string[])=>string>());
+vi.mock('node:child_process',async original=>{
+  const actual=await original<typeof ChildProcesses>();
+  return {...actual,execFile:(_command:string,args:string[],_options:unknown,callback:(error:Error|null,result?:{stdout:string;stderr:string})=>void)=>{
+    try{callback(null,{stdout:commandCalls(args),stderr:''});}catch(error){callback(error as Error);}
+  }};
+});
+const originalId='f'.repeat(64),otherId='e'.repeat(64);
+const commandRoots:string[]=[];
+afterEach(async()=>{commandCalls.mockReset();vi.unstubAllEnvs();await Promise.all(commandRoots.splice(0).map(path=>rm(path,{recursive:true,force:true})));});
+async function stoppedFixture(){
+  vi.stubEnv('DOCKER_HTTP_PROXY',undefined);vi.stubEnv('DOCKER_HTTPS_PROXY',undefined);
+  const root=await realpath(await mkdtemp(join(tmpdir(),'pb-stopped-command-')));commandRoots.push(root);
+  const compose='services:\n  actual:\n    volumes:\n      - bind:\n          create_host_path: false\n';
+  await mkdir(join(root,'infrastructure','actual'),{recursive:true});
+  await writeFile(join(root,'compose.yaml'),compose);
+  await writeFile(join(root,'infrastructure','actual','approved-runtime.json'),JSON.stringify({
+    schemaVersion:1,actualVersion:'26.12.0',sourceCommit:runtime.sourceCommit,reference:runtime.image,
+    composeSha256:createHash('sha256').update(compose).digest('hex'),
+    platforms:{[runtime.identity.platform]:{imageId:runtime.identity.imageId,manifestDigest:runtime.manifestDigest}}
+  }));
+  const path=join(root,'.local','hardened','actual-server-data'),base=containerFixture();
+  const stopped={...base,Id:originalId,Config:{...base.Config,Labels:{'com.docker.compose.project':'personal-budget-hardened','com.docker.compose.service':'actual'}},
+    Mounts:[{...base.Mounts[0],Source:path}]};
+  const calls:string[][]=[];
+  let composeId=originalId,finalId=originalId,inspected:unknown=[stopped],image:unknown=imageFixture();
+  commandCalls.mockImplementation(args=>{
+    if(args[0]==='context'&&args[1]==='show')return 'default\n';
+    if(args[0]==='--context'&&args[2]==='context')return 'unix:///var/run/docker.sock\n';
+    expect(args.slice(0,2)).toEqual(['--context','default']);
+    const command=args.slice(2);calls.push(command);
+    if(command[0]==='compose'){
+      expect(command.slice(1,7)).toEqual(['--file',join(root,'compose.yaml'),'--project-name','personal-budget-hardened','--env-file',join(root,'.env')]);
+      expect(command.slice(7)).toEqual(['ps','--all','--quiet','--no-trunc','actual']);
+      return composeId+'\n';
+    }
+    if(command[0]==='image'){expect(command).toEqual(['image','inspect',runtime.image]);return JSON.stringify(image);}
+    if(command[1]==='inspect'){expect(command).toEqual(['container','inspect',originalId]);return typeof inspected==='string'?inspected:JSON.stringify(inspected);}
+    expect(command).toEqual(['container','ls','-a','--filter','name=^/personal-budget-actual$','--format','{{.ID}}','--no-trunc']);return finalId+'\n';
+  });
+  return {root,path,calls,stopped,check:(id=originalId)=>assertExactStoppedRuntimeContainer(root,runtime,path,id),
+    setCompose:(id:string)=>{composeId=id;},setFinal:(id:string)=>{finalId=id;},setInspected:(value:unknown)=>{inspected=value;},setImage:(value:unknown)=>{image=value;}};
+}
+describe('repeated exact stopped container read-only proof (command double)',()=>{
+  it('uses compose membership, exact pinned image, exact inspected stopped original and final named container without two duplicate initial name listings',async()=>{
+    const f=await stoppedFixture();await expect(f.check()).resolves.toBeUndefined();
+    expect(f.calls.map(command=>command.slice(0,2))).toEqual([['compose','--file'],['image','inspect'],['container','inspect'],['container','ls']]);
+    // All four selected operations still individually verify local Docker context and endpoint.
+    expect(commandCalls).toHaveBeenCalledTimes(12);
+  });
+  it.each(['compose-different','compose-multiple','wrong-inspected-id','wrong-name','wrong-project','wrong-service','running','mount-drift','host-drift','malformed-inspect','multiple-inspect','image-drift','final-replacement','final-absent','final-malformed','compose-source','invalid-id'] as const)('rejects %s without avoiding exact proof',async failure=>{
+    const f=await stoppedFixture(),item=f.stopped;
+    if(failure==='compose-different')f.setCompose(otherId);
+    if(failure==='compose-multiple')f.setCompose(originalId+'\n'+otherId);
+    if(failure==='wrong-inspected-id')f.setInspected([{...item,Id:otherId}]);
+    if(failure==='wrong-name')f.setInspected([{...item,Name:'/other'}]);
+    if(failure==='wrong-project')f.setInspected([{...item,Config:{...item.Config,Labels:{...item.Config.Labels,'com.docker.compose.project':'other'}}}]);
+    if(failure==='wrong-service')f.setInspected([{...item,Config:{...item.Config,Labels:{...item.Config.Labels,'com.docker.compose.service':'other'}}}]);
+    if(failure==='running')f.setInspected([{...item,State:{Running:true}}]);
+    if(failure==='mount-drift')f.setInspected([{...item,Mounts:[{...item.Mounts[0],Source:'/different'}]}]);
+    if(failure==='host-drift')f.setInspected([{...item,HostConfig:{...item.HostConfig,Privileged:true}}]);
+    if(failure==='malformed-inspect')f.setInspected('{');
+    if(failure==='multiple-inspect')f.setInspected([item,item]);
+    if(failure==='image-drift')f.setImage([{...imageFixture()[0],Id:'sha256:'+otherId}]);
+    if(failure==='final-replacement')f.setFinal(otherId);
+    if(failure==='final-absent')f.setFinal('');
+    if(failure==='final-malformed')f.setFinal(originalId+'\n'+otherId);
+    if(failure==='compose-source')await writeFile(join(f.root,'compose.yaml'),'changed\n');
+    await expect(f.check(failure==='invalid-id'?'../../other':originalId)).rejects.toThrow();
+    if(failure==='invalid-id')expect(commandCalls).not.toHaveBeenCalled();
   });
 });

@@ -12,16 +12,17 @@ import { recheckApprovedSelectedSourceBytes,recheckApprovedSelectedSourceDuringS
 import { assertBackupWorkspaceClear,assertPreparedCanonicalBackupStage,assertStandaloneKeyUnchanged,type StandaloneBackupKey } from './actual-backup-work.js';
 import { assertDurableBackupPair } from './backup-durable-publication.js';
 import { inspectRetiredMaintenanceClear } from './maintenance-journal-history.js';
-import { closeRotationHandles,fdPath,listBoundedNames,metadata,openMaintenanceParents,openPrivateFile,privateDirectory,
-  readPrivateBytes,sameFile,sameIdentity,verifyRotationScope,writeExclusivePrivateFile,type MaintenanceParents,type PrivateDirectory } from './maintenance-rotation-files.js';
+import { closeRotationHandles,fdPath,metadata,openMaintenanceParents,privateDirectory,
+  sameIdentity,verifyRotationScope,writeExclusivePrivateFile } from './maintenance-rotation-files.js';
 import { approvedRestoreRecordName,canonicalApprovedRestoreInstallPlan,encodeApprovedRestoreRecord,initialApprovedRestoreRecord,nextApprovedRestoreRecord,
   type ApprovedRestoreRecord,type RestoreInstallPlan,type RestoreSwitchProgress,type RestoreMoveIntentEvidence } from './approved-restore-journal-record.js';
 
-const journalName='.full-restore-journal',maxRecords=23,maxBytes=16_384n;
+import {checkChain,verifyJournalMetadata,type RestoreJournalFileScope,type RestoreJournalRecordIdentity} from './approved-restore-journal-readback.js';
+
+const journalName='.full-restore-journal',maxBytes=16_384n;
 const unavailable=()=>Error('Unconfirmed approved full-restore journal. Preserve all existing files; no retry is authorized.');
 type Authority=Awaited<ReturnType<typeof assertApprovedRestoreOperationAuthority>>;
-interface Scope {readonly parents:MaintenanceParents;readonly journal:PrivateDirectory}
-interface RecordIdentity {readonly record:ApprovedRestoreRecord;readonly info:BigIntStats}
+type Scope=RestoreJournalFileScope;type RecordIdentity=RestoreJournalRecordIdentity;
 interface Binding {
   readonly root:string;readonly lease:unknown;readonly permit:unknown;readonly reservationHash:string;readonly directories:readonly BigIntStats[];
   chain:RecordIdentity[];busy:boolean;poisoned:boolean;
@@ -53,20 +54,6 @@ async function scope(root:string,lease:unknown,handles:FileHandle[],create=false
   }
   const journal=await privateDirectory(path,join(parents.hardened.canonical,journalName),handles);
   return {parents,journal};
-}
-async function checkChain(root:string,lease:unknown,fixed:Scope,prior:readonly RecordIdentity[]):Promise<void>{
-  await verifyRotationScope(root,lease,fixed.parents,[fixed.journal]);
-  const names=await listBoundedNames(fixed.journal,maxRecords);
-  if(names.length!==prior.length||names.some((name,index)=>name!==approvedRestoreRecordName(prior[index]!.record)))throw unavailable();
-  for(const entry of prior){
-    const files:FileHandle[]=[];
-    try{
-      const path=join(fdPath(fixed.journal.handle),approvedRestoreRecordName(entry.record));
-      const file=await openPrivateFile(path,maxBytes,files);
-      if(!sameFile(entry.info,file.info)||!(await readPrivateBytes(file)).equals(Buffer.from(encodeApprovedRestoreRecord(entry.record))))throw unavailable();
-    }finally{await closeRotationHandles(files);}
-  }
-  await verifyRotationScope(root,lease,fixed.parents,[fixed.journal]);
 }
 async function append(root:string,lease:unknown,fixed:Scope,prior:readonly RecordIdentity[],record:ApprovedRestoreRecord,finalEvidence?:()=>Promise<void>):Promise<RecordIdentity[]>{
   const bytes=Buffer.from(encodeApprovedRestoreRecord(record));
@@ -157,15 +144,21 @@ export async function planApprovedRestoreSafety(root:string,lease:unknown,handle
     try{await closeRotationHandles(handles);}catch(error){binding.poisoned=true;throw error;}
   }
 }
-/** Structural historical status under the same opaque writer, not a fresh
- * permission or evidence that a runtime/restore installation succeeded. */
+/** Structural status under the original opaque writer, not fresh authority. */
 export async function inspectApprovedRestoreJournal(root:string,lease:unknown,handle:unknown):Promise<ApprovedRestoreRecord>{
-  const binding=readBinding(root,lease,handle),files:FileHandle[]=[];
+  return inspectJournal(root,lease,handle,false);
+}
+async function inspectJournal(root:string,lease:unknown,handle:unknown,finalMetadata:boolean):Promise<ApprovedRestoreRecord>{
+  const binding=readBinding(root,lease,handle),chain=binding.chain,files:FileHandle[]=[];
   try{
     const fixed=await scope(root,lease,files);
     await verifyBinding(root,lease,fixed,binding);
     const authority=await assertApprovedRestoreOperationAuthority(root,lease,binding.permit);
     if(projectIntent(authority).reservationHash!==binding.reservationHash)throw unavailable();
+    if(finalMetadata){
+      await verifyJournalMetadata(fixed,chain);
+      if(readBinding(root,lease,handle)!==binding||binding.chain!==chain)throw unavailable();
+    }
     return structuredClone(binding.chain.at(-1)!.record);
   }finally{await closeRotationHandles(files);}
 }
@@ -279,8 +272,7 @@ export async function assertVerifiedApprovedRestoreSafety(root:string,lease:unkn
   return record;
 }
 
-/** Future installer must present the exact original opaque parent permit,
- * not another valid operation or a structurally identical reservation. */
+/** Requires the exact original opaque parent permit, not structural equality. */
 export async function assertApprovedRestoreJournalAuthority(root:string,lease:unknown,handle:unknown,expectedPermit:unknown):Promise<void>{
   const binding=readBinding(root,lease,handle);
   if(!expectedPermit||binding.permit!==expectedPermit)throw unavailable();
@@ -468,20 +460,28 @@ export async function recordApprovedRestorePreservationOpen(...writer:MoveWriter
     return {kind:'open-preservation',...evidence};
   },current=>{current.moveState={preservationProof};});
 }
-/** Exact read-only journal scope for the separate future mover. No permission
- * to move a directory, retry a pending intent, install, or start Actual. */
+/** Read-only journal scope, not movement or restart authority. */
 export async function assertApprovedRestoreSwitchProgress(...writer:MoveWriterScope):Promise<{
  readonly phase:ApprovedRestoreRecord['phase'];readonly install:RestoreInstallPlan;readonly progress:RestoreSwitchProgress|null
 }>{
-  const [root,lease,handle,permit]=writer,binding=exactMoveBinding(writer,false);
+  const [root,lease,handle,permit]=writer,binding=exactMoveBinding(writer,false),chain=binding.chain;
   await assertApprovedRestoreJournalAuthority(root,lease,handle,permit);
-  const record=await inspectApprovedRestoreJournal(root,lease,handle);
+  const record=await inspectJournal(root,lease,handle,true);
+  if(exactMoveBinding(writer,false)!==binding||binding.chain!==chain)throw unavailable();
   if(!record.install||!['install-switching','preservation-open','install-moving','install-verified'].includes(record.phase)||
      Boolean(record.switchProgress)!==Boolean(binding.moveState)||(!binding.moveState&&writer[6]!==undefined))throw unavailable();
   return Object.freeze({phase:record.phase,install:record.install,progress:record.switchProgress});
 }
-/** Durable per-root intent, fixed preserve-all then install-all order. The
- * opaque actual prepared move proof remains bound to this exact intent. */
+/** Resolve the pre-open phase from the private binding, never caller state.
+ * A recorded preservation requires the original exact proof. */
+export async function assertApprovedRestoreMovementJournal(...writer:MoveWriterScope){
+  const binding=exactMoveBinding(writer,false),chain=binding.chain,preOpen=binding.moveState===undefined;
+  const scoped:MoveWriterScope=preOpen?[writer[0],writer[1],writer[2],writer[3],writer[4],writer[5],undefined]:writer;
+  const result=await assertApprovedRestoreSwitchProgress(...scoped);
+  if(exactMoveBinding(writer,false)!==binding||binding.chain!==chain||preOpen!==(result.phase==='install-switching')||preOpen!==(result.progress===null))throw unavailable();
+  return result;
+}
+/** Durable per-root intent from the exact prepared proof. */
 export async function beginApprovedRestoreRootMove(...args:[...MoveWriterScope,moveProof:unknown]):Promise<void>{
   const [root,lease,handle,permit,safetyProof,stageProof,preservationProof,moveProof]=args,writer=commonMoveScope(args);
   const binding=exactMoveBinding(writer,true),before=binding.chain.at(-1)!.record;
@@ -493,19 +493,21 @@ export async function beginApprovedRestoreRootMove(...args:[...MoveWriterScope,m
     ...await assertApprovedRestoreRootMoveIntent(root,lease,permit,handle,safetyProof,stageProof,preservationProof,moveProof)}),
     current=>{current.moveState!.pendingMoveProof=moveProof;});
 }
-/** Same pending durable intent only. This is structural journal evidence,
- * not a physical move or no-replace authorization. */
+/** Structural journal evidence, not physical movement authority. */
 export async function assertApprovedRestoreRootMoveIntentJournal(...args:[...MoveWriterScope,moveProof:unknown]):Promise<RestoreMoveIntentEvidence>{
+  return (await assertApprovedRestorePendingMoveJournal(...args)).intent;
+}
+/** Intent, immutable install plan and progress from one complete journal read. */
+export async function assertApprovedRestorePendingMoveJournal(...args:[...MoveWriterScope,moveProof:unknown]){
   const moveProof=args[7],writer=commonMoveScope(args);
-  const binding=exactMoveBinding(writer,false),read=await assertApprovedRestoreSwitchProgress(...writer);
+  const binding=exactMoveBinding(writer,false),chain=binding.chain,read=await assertApprovedRestoreSwitchProgress(...writer);
+  if(exactMoveBinding(writer,false)!==binding||binding.chain!==chain)throw unavailable();
   const last=read.progress?.moves.at(-1);
   if(!moveProof||!binding.moveState||binding.moveState.pendingMoveProof!==moveProof||read.phase!=='install-moving'||!last||last.result!==null||!read.progress)throw unavailable();
-  return {hardenedRootIdentity:read.progress.hardenedRootIdentity,preservedRootIdentity:read.progress.preservedRootIdentity,
-    action:last.action,root:last.root,source:last.source};
+  return Object.freeze({install:read.install,progress:read.progress,intent:{hardenedRootIdentity:read.progress.hardenedRootIdentity,preservedRootIdentity:read.progress.preservedRootIdentity,
+    action:last.action,root:last.root,source:last.source}});
 }
-/** Record exact post-move evidence only from the actual same pending move and
- * its one-use result proof (source absent, destination identity/content and
- * both parents synced). No rename or rollback is performed by the journal. */
+/** Record only exact pending movement evidence from its one-use result proof. */
 export async function recordApprovedRestoreRootMove(...args:[...MoveWriterScope,moveProof:unknown,resultProof:unknown]):Promise<void>{
   const [root,lease,handle,permit,safetyProof,stageProof,preservationProof,moveProof,resultProof]=args,writer=commonMoveScope(args);
   const binding=exactMoveBinding(writer,true),before=binding.chain.at(-1)!.record;

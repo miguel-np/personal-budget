@@ -7,8 +7,8 @@ import type {ActualRuntimeLockLease} from './actual-runtime-lock.mjs';
 import {assertApprovedRuntimeOwnerLease} from './actual-runtime-lock.mjs';
 import {assertApprovedRestoreOperationAuthority} from './approved-restore-review.js';
 import {assertApprovedRestoreStagedPlan,assertApprovedRestoreMovementArchiveScope} from './approved-restore-retained-stage.js';
-import {assertApprovedRestoreSwitchProgress,assertApprovedRestoreRootMoveIntentJournal} from './approved-restore-journal.js';
-import {assertApprovedRuntime,assertEnrollment,assertRuntimeContainer,existingActualContainer,readApprovedLocalConfig} from './actual-runtime-preflight.js';
+import {assertApprovedRestoreSwitchProgress,assertApprovedRestorePendingMoveJournal} from './approved-restore-journal.js';
+import {assertApprovedRuntime,assertEnrollment,assertRuntimeContainer,assertExactStoppedRuntimeContainer,existingActualContainer,readApprovedLocalConfig} from './actual-runtime-preflight.js';
 import {verifyApprovedRestoreRenameHelper} from './restore-rename-helper.mjs';
 import {closeRotationHandles,fdPath,listBoundedNames,metadata,openMaintenanceParents,privateDirectory,verifyRotationScope} from './maintenance-rotation-files.js';
 import {directoryIdentity,restoreOperationNames} from './restore-physical-roots.js';
@@ -57,10 +57,17 @@ async function stopped(scope:InitialRestoreMoveScope,original?:Stopped):Promise<
   if(!original){const runtime=await assertApprovedRuntime(root,config.dataDirectory);
     if(!equal(runtime.identity,config.runtime.identity))throw unavailable();}
   else await assertEnrollment(root,config.runtime);
-  const containerId=await existingActualContainer(root);
-  if(!containerId||!/^[a-f0-9]{64}$/u.test(containerId)||original&&containerId!==original.containerId)throw unavailable();
-  await assertRuntimeContainer(root,config.runtime,config.dataDirectory,'stopped');
-  if(await existingActualContainer(root)!==containerId||await assertApprovedRuntimeOwnerLease(root,lease,operation.reservation.ownerBootId)!==owner||
+  let containerId:string;
+  if(original){
+    containerId=original.containerId;
+    await assertExactStoppedRuntimeContainer(root,config.runtime,config.dataDirectory,containerId);
+  }else{
+    const observed=await existingActualContainer(root);
+    if(!observed||!/^[a-f0-9]{64}$/u.test(observed))throw unavailable();
+    containerId=observed;await assertRuntimeContainer(root,config.runtime,config.dataDirectory,'stopped');
+    if(await existingActualContainer(root)!==containerId)throw unavailable();
+  }
+  if(await assertApprovedRuntimeOwnerLease(root,lease,operation.reservation.ownerBootId)!==owner||
     !sameOperation(operation,await assertApprovedRestoreOperationAuthority(root,lease,permit)))throw unavailable();
   return {containerId,owner,operation};
 }
@@ -130,10 +137,10 @@ function pendingMatches(b:MoveBinding,progress:RestoreSwitchProgress):boolean{
 }
 async function exactPending(scope:RestoreMoveScope,b:MoveBinding){
   const [root,lease,permit,journal,safety,stage,preserved]=scope;
-  const current=await readProgress(scope,b.preservation);
-  if(current.phase!=='install-moving'||!pendingMatches(b,current.progress!))throw unavailable();
-  const durable=await assertApprovedRestoreRootMoveIntentJournal(root,lease,journal,permit,safety,stage,preserved,b.proof);
-  if(!equal(durable,b.intent))throw unavailable();return current.progress!;
+  await stopped(b.preservation.scope,b.preservation.stopped);
+  const current=await assertApprovedRestorePendingMoveJournal(root,lease,journal,permit,safety,stage,preserved,b.proof);
+  if(!equal(current.install,b.preservation.plan)||!pendingMatches(b,current.progress)||!equal(current.intent,b.intent))throw unavailable();
+  return current.progress;
 }
 /** Prepare one actual source observation from exact durable prior topology. */
 export async function prepareApprovedRestoreRootMove(...args:[...RestoreMoveScope,nativeHelper:unknown]):Promise<ApprovedRestoreRootMoveProof>{

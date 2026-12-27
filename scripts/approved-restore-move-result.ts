@@ -1,6 +1,6 @@
 import type {ActualRuntimeLockLease} from './actual-runtime-lock.mjs';
 import type {ApprovedRestoreRootMoveResultProof} from './approved-restore-root-move.js';
-import {assertApprovedRestoreRootMoveIntentJournal,assertApprovedRestoreSwitchProgress} from './approved-restore-journal.js';
+import {assertApprovedRestoreRootMoveIntentJournal} from './approved-restore-journal.js';
 import {executeApprovedRestoreRenameHelper,assertApprovedRestoreRenameResult,type ApprovedRestoreRenameResult} from './restore-rename-helper.mjs';
 import {observeRestoreMoveAfter,type RestoreMoveObservation} from './restore-root-move-observation.js';
 import {assertApprovedRestoreMovementResultArchiveScope} from './approved-restore-retained-stage.js';
@@ -16,9 +16,9 @@ const results=new WeakMap<object,Binding>(),attempted=new WeakSet<object>();
 function writer(scope:ResultSwitchScope){const [root,lease,permit,journal,safety,stage,preservation]=scope;return [root,lease,journal,permit,safety,stage,preservation] as const;}
 async function pending(scope:ResultSwitchScope,move:unknown,nativeHelper:unknown){
   const {assertApprovedRestorePendingMove}=await import('./approved-restore-root-move.js');
-  const actual=await assertApprovedRestorePendingMove(...scope,move),intent=await assertApprovedRestoreRootMoveIntentJournal(...writer(scope),move),progress=await assertApprovedRestoreSwitchProgress(...writer(scope));
-  if(actual.nativeHelper!==nativeHelper||!equal(actual.intent,intent)||progress.phase!=='install-moving'||!progress.progress||progress.progress.moves.at(-1)?.result!==null)throw unavailable();
-  return {...actual,progress:progress.progress};
+  const actual=await assertApprovedRestorePendingMove(...scope,move);
+  if(actual.nativeHelper!==nativeHelper||actual.progress.moves.at(-1)?.result!==null)throw unavailable();
+  return actual;
 }
 async function poison(scope:ResultSwitchScope,move:unknown):Promise<void>{
   const {poisonApprovedRestorePendingMove}=await import('./approved-restore-root-move.js');

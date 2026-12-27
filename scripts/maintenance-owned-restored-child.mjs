@@ -67,7 +67,7 @@ async function verifyRestoredPeer(binding,kind='owned-api-restored-fenced-ready'
 async function launchApprovedRestoredApiChild(inputScope,prebindProof,guard){
   if(!Array.isArray(inputScope)||inputScope.length!==15||!prebindProof||typeof prebindProof!=='object'||restoredAttempts.has(prebindProof))throw unavailable();
   const scope=Object.freeze([...inputScope]);
-  const {assertApprovedRestoreApiPrebind,consumeApprovedRestoreApiPrebind}=await import('./approved-restore-api-prebind.ts');
+  const {assertApprovedRestoreApiPrebind,consumeApprovedRestoreApiPrebind,assertApprovedRestoreApiPrebindConsumed}=await import('./approved-restore-api-prebind.ts');
   const {assertApprovedRestoreOperationAuthority,prepareApprovedRestoreOperationPostbind,activateApprovedRestoreOperationPostbind,completeApprovedRestoreOperationPostbind}=await import('./approved-restore-review.ts');
   const view=await assertApprovedRestoreApiPrebind(...scope,prebindProof);
   const operation=await assertApprovedRestoreOperationAuthority(scope[0],scope[1],scope[2]);
@@ -89,6 +89,7 @@ async function launchApprovedRestoredApiChild(inputScope,prebindProof,guard){
     binding.transport=await bindOwnedTransport(binding.child,view.ports.private);
     binding.capability=Object.freeze({bootId:view.freshApiBootId,port:binding.transport.port,key:key.toString('hex')});
     if(binding.transport.port!==view.ports.private)throw unavailable();
+    await restoreLaunchOwner(binding);assertApprovedRestoreApiPrebindConsumed(scope,prebindProof,binding.child);
     const ack=await exchange(binding.child,{version:1,kind:'owned-api-start-restored',ownerBootId:view.ownerBootId,bootId:view.freshApiBootId,key:binding.capability.key,privatePort:view.ports.private,grant:consumed.grant},
       {'owned-api-restored-ready':message=>restoredReady(message,view,'owned-api-restored-ready')});
     binding.ready=restoredReadiness(ack['owned-api-restored-ready']);

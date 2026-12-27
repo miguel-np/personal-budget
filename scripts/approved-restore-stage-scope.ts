@@ -5,7 +5,7 @@ import { mkdir,rm,type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { ActualRuntimeLockLease } from './actual-runtime-lock.mjs';
 import { assertApprovedRestoreOperationAuthority } from './approved-restore-review.js';
-import { assertApprovedRestoreInstallJournal,assertApprovedRestoreInstallPlan,assertApprovedRestoreSwitchProgress,inspectApprovedRestoreJournal } from './approved-restore-journal.js';
+import { assertApprovedRestoreInstallJournal,assertApprovedRestoreInstallPlan,assertApprovedRestoreMovementJournal } from './approved-restore-journal.js';
 import { assertCompletedWorkspacesClear } from './canonical-archive-workspace.js';
 import { closeRotationHandles,fdPath,metadata,openMaintenanceParents,privateDirectory,sameIdentity,verifyDirectory,verifyRotationScope,type PrivateDirectory } from './maintenance-rotation-files.js';
 import { canonicalApprovedRestoreInstallPlan,canonicalApprovedRestoreSwitchProgress,type RestoreInstallPlan,type RestoreSwitchProgress,type RestorePreservationOpenEvidence } from './approved-restore-journal-record.js';
@@ -102,11 +102,7 @@ export interface ApprovedRestoreMovementScope{
 const equal=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 async function movementJournal(root:string,lease:ActualRuntimeLockLease,permit:unknown,journal:unknown,safetyProof:unknown,stageProof:unknown,preservationProof:unknown,
   preservation:RestorePreservationOpenEvidence){
-  const before=await inspectApprovedRestoreJournal(root,lease,journal);
-  const preOpen=before.phase==='install-switching';
-  const checked=await assertApprovedRestoreSwitchProgress(root,lease,journal,permit,safetyProof,stageProof,preOpen?undefined:preservationProof);
-  if(checked.phase!==before.phase||!equal(checked.install,before.install)||!equal(checked.progress,before.switchProgress)||
-    preOpen!==(checked.progress===null))throw unavailable();
+  const checked=await assertApprovedRestoreMovementJournal(root,lease,journal,permit,safetyProof,stageProof,preservationProof);
   const phase=checked.phase;
   if(phase!=='install-switching'&&phase!=='preservation-open'&&phase!=='install-moving'&&phase!=='install-verified')throw unavailable();
   const install=canonicalApprovedRestoreInstallPlan(checked.install);

@@ -76,8 +76,8 @@ export async function assertApprovedRestoreRunningTransition(...args:[...Running
 async function exactInventory(scope:RunningExecutionScope,runningProof:unknown,b:Binding):Promise<StartupMarkerTopology>{
   if(!b.inventory)throw unavailable();const {probeProof,markerProof}=b.inventory;
   const {readApprovedRestoreInventoryMarkerScope}=await import('./approved-restore-inventory-marker.js');
-  const {readApprovedRestoreInventoryProbeGrantForMarker}=await import('./approved-restore-inventory-probe.js');
-  const grant=await readApprovedRestoreInventoryProbeGrantForMarker(...scope,runningProof,probeProof);
+  const {readApprovedRestoreInventorySummaryForMarker}=await import('./approved-restore-inventory-probe.js');
+  const grant=await readApprovedRestoreInventorySummaryForMarker(...scope,runningProof,probeProof,markerProof);
   const current=await readApprovedRestoreInventoryMarkerScope(...scope,runningProof,probeProof,markerProof);
   const expected=nextApprovedRestoreStartupRecord(b.record,{kind:'inventory-observed',inventoryHash:grant.inventoryHash,previousBudget:grant.previousBudget});
   if(!equal(current.record,expected))throw unavailable();return current;
