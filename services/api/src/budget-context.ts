@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import { mkdir, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { BudgetRepository } from '@personal-budget/finance-core';
@@ -8,6 +7,7 @@ import { assertAttachedBudgetStatePartition, ensureBudgetStatePartition } from '
 import { assertFirstBudgetDirectoriesEmpty, firstBudgetIntentState, completedExistingBudgetIdentity, type AttachedBudgetIdentity } from './first-budget-intent.js';
 import { createVerifiedFirstBudget } from './first-budget-service.js';
 import { connectVerifiedExistingBudget } from './existing-budget-service.js';
+import { opaqueBudgetKey } from './budget-identity.js';
 
 export interface LocalBudgetOption {
   readonly key: string;
@@ -27,9 +27,6 @@ export interface BudgetContextOptions {
   readonly legacyStateDirectory: string;
   readonly initialBudgetId?: string;
   readonly createAdapter?: (budgetId?: string, cacheDirectory?: string) => ActualBudgetAdapter;
-}
-function opaqueBudgetKey(cloudFileId: string): string {
-  return createHash('sha256').update('personal-budget:actual:').update(cloudFileId, 'utf8').digest('hex');
 }
 
 const optionalRepositoryMethods = new Set<PropertyKey>([
@@ -195,18 +192,18 @@ export class BudgetContextManager {
         throw new BudgetRepositoryError('INVALID_INPUT', 'The reviewed budget identity changed.');
       }
       this.adapter = null;
-      const selected = await connectVerifiedExistingBudget(probe, identity, key, {
+      const connected = await connectVerifiedExistingBudget(probe, identity, {
         ...this.options, createAdapter: (id, directory) => this.createAdapter(id, directory),
       }).catch((error: unknown) => {
         this.firstBudgetCreationPoisoned = true;
         throw error;
       });
-      this.adapter = selected;
+      this.adapter = connected.adapter;
       this.activeBudgetId = identity.cloudFileId;
-      this.activeBudgetKey = key;
+      this.activeBudgetKey = connected.key;
       this.activationRevision += 1;
       this.localBudgets = [identity];
-      return { key, name: identity.name, active: true };
+      return { key: connected.key, name: identity.name, active: true };
     });
   }
 

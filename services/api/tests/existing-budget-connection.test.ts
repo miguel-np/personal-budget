@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -5,13 +6,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ActualBudgetAdapter, ExistingBudgetCandidate, ExistingBudgetIdentity, ExistingBudgetDownload } from '@personal-budget/actual-adapter';
 import { BudgetContextManager } from '../src/budget-context.js';
 import { buildApp } from '../src/app.js';
+import { connectVerifiedExistingBudget } from '../src/existing-budget-service.js';
 import { config } from './app-test-fixtures.js';
 const a = {cloudFileId:'11111111-1111-4111-8111-111111111111',syncId:'22222222-2222-4222-8222-222222222222',name:'Existing A'};
 const b = {cloudFileId:'33333333-3333-4333-8333-333333333333',syncId:'44444444-4444-4444-8444-444444444444',name:'Existing B'};
 const localId='55555555-5555-4555-8555-555555555555';
 const cleanup: Array<()=>Promise<void>>=[];
 afterEach(async()=>{for(const close of cleanup.splice(0)) await close()});
-async function fixture(legacyAlias=false) {
+async function fixture(legacyAlias=false, name=a.name) {
+  const activeIdentity={...a,name};
   const root=await realpath(await mkdtemp(join(tmpdir(),'pb-existing-connection-')));
   const cacheDirectory=join(root,'cache'),stateDirectory=join(root,'state'),legacyStateDirectory=legacyAlias?cacheDirectory:join(root,'legacy');
   await mkdir(legacyStateDirectory,{mode:0o700});
@@ -19,11 +22,11 @@ async function fixture(legacyAlias=false) {
   let overrideLocal:readonly ExistingBudgetIdentity[]|undefined;
   let overrideLocalId=localId;
   let stageCurrency:string|null='EUR',canonicalCurrency:string|null='EUR',reopenCurrency:string|null='EUR';
-  let candidates:readonly ExistingBudgetCandidate[]=[{...a,encrypted:false},{...b,encrypted:true}];
+  let candidates:readonly ExistingBudgetCandidate[]=[{...activeIdentity,encrypted:false},{...b,encrypted:true}];
   const events:string[]=[];
   let failAt:''|'stage'|'canonical'|'readback'|'close'='';
   const download=vi.fn(async (identity:ExistingBudgetIdentity,directory:string)=>{
-    expect(identity).toEqual(a);
+    expect(identity).toEqual(activeIdentity);
     const stage=directory!==cacheDirectory;
     events.push(stage?'stage-download':'canonical-download');
     if(!stage) {
@@ -33,7 +36,7 @@ async function fixture(legacyAlias=false) {
       await writeFile(join(directory,localId,'db.sqlite'),'synthetic ledger');
     }
     if(failAt===(stage?'stage':'canonical')) throw new Error('SDK uncertain failure');
-    return {...a,localId,currency:stage?stageCurrency:canonicalCurrency};
+    return {...activeIdentity,localId,currency:stage?stageCurrency:canonicalCurrency};
   });
   const createAdapter=(budgetId?:string,directory=cacheDirectory):ActualBudgetAdapter=>{
     if(opened) throw new Error('Singleton overlap');
@@ -43,13 +46,13 @@ async function fixture(legacyAlias=false) {
       isConfigured:!!budgetId, inspectExistingBudgetCandidates:async()=>candidates,
       downloadExistingBudget:(identity:ExistingBudgetIdentity)=>download(identity,directory),
       verifyExistingBudgetReadback:async(identity:ExistingBudgetDownload)=>{
-        expect(identity).toMatchObject(a);expect(identity.localId).toBe(localId);events.push('selected-readback');
+        expect(identity).toMatchObject(activeIdentity);expect(identity.localId).toBe(localId);events.push('selected-readback');
         if(failAt==='readback') throw new Error('wrong loaded budget');
-        return {...a,localId:overrideLocalId,currency:reopenCurrency};
+        return {...activeIdentity,localId:overrideLocalId,currency:reopenCurrency};
       },
-      verifyExistingLocalCandidate:async()=>({...a,localId:overrideLocalId}),
-      listLocalBudgets:async()=>overrideLocal??(canonical?[a]:[]),
-      getSetupInfo:async()=>({activeBudgetName:a.name,budgetNameAvailable:true,actualDefaultCurrencyCode:'EUR'}),
+      verifyExistingLocalCandidate:async()=>({...activeIdentity,localId:overrideLocalId}),
+      listLocalBudgets:async()=>overrideLocal??(canonical?[activeIdentity]:[]),
+      getSetupInfo:async()=>({activeBudgetName:activeIdentity.name,budgetNameAvailable:true,actualDefaultCurrencyCode:'EUR'}),
       inspectFirstBudgetInventory:async()=>{throw new Error('not empty')},
       closeWithoutBudgetSync:async()=>{events.push('close'); if(failAt==='close'&&directory!==cacheDirectory) throw new Error('unload failed');opened=false},
       close:async()=>{events.push('close');opened=false},
@@ -69,6 +72,36 @@ async function fixture(legacyAlias=false) {
     }};
 }
 describe('existing budget initial connection',()=>{
+  it('derives filesystem authority inside the verified attachment service, not from any caller-selected key',async()=>{
+    const f=await fixture(false,'../../not-a-state-path');
+    await f.manager.close();
+    const identity={...a,name:'../../not-a-state-path'};
+    const expectedKey=createHash('sha256').update('personal-budget:actual:').update(identity.cloudFileId,'utf8').digest('hex');
+    // No browser key or other path segment is part of the service contract.
+    const connected=await connectVerifiedExistingBudget(f.options.createAdapter(),identity,{
+      cacheDirectory:f.options.cacheDirectory,stateDirectory:f.options.stateDirectory,
+      legacyStateDirectory:f.options.legacyStateDirectory,createAdapter:f.options.createAdapter,
+    });
+    try {
+      expect(connected.key).toBe(expectedKey);
+      expect(await readdir(join(f.options.stateDirectory,'budgets'))).toEqual([expectedKey]);
+      const marker=JSON.parse(await readFile(join(f.options.stateDirectory,'.first-budget-creation.json'),'utf8'));
+      expect(marker).toMatchObject({budgetKey:expectedKey,identity});
+      expect(await readFile(join(f.options.stateDirectory,'budgets',expectedKey,'.personal-budget-context.json'),'utf8')).toContain(expectedKey);
+      expect(await readdir(f.options.stateDirectory)).not.toContain('not-a-state-path');
+    } finally {await connected.adapter.closeWithoutBudgetSync()}
+  });
+  it('treats a forged opaque selector as a selection error rather than path authority',async()=>{
+    const f=await fixture();
+    const expectedKey=createHash('sha256').update('personal-budget:actual:').update(a.cloudFileId,'utf8').digest('hex');
+    expect((await f.inventory()).json().data[0].key).toBe(expectedKey);
+    const token=(await f.preview(expectedKey)).json().data.reviewToken;
+    expect((await f.commit('f'.repeat(64),token)).statusCode).toBe(409);
+    expect((await f.commit(expectedKey,token)).statusCode).toBe(409);
+    expect(f.download).not.toHaveBeenCalled();
+    expect(await readdir(f.options.stateDirectory)).toEqual([]);
+    expect(f.manager.getStateDirectory()).toBe(join(f.options.stateDirectory,'.unselected'));
+  });
   it('only exposes opaque names, requires explicit current review, verifies stage and canonical selection and never replays',async()=>{
     const f=await fixture();
     const before=await f.app.inject({method:'GET',url:'/api/v1/budgets'});
@@ -91,7 +124,10 @@ describe('existing budget initial connection',()=>{
     expect(f.manager.hasActiveBudget).toBe(true);
     expect(f.download).toHaveBeenCalledTimes(2);
     expect(await readdir(f.options.cacheDirectory)).toEqual([localId]);
-    expect(await readFile(join(f.manager.getStateDirectory(),'.personal-budget-context.json'),'utf8')).toContain(available.key);
+    const canonicalKey=createHash('sha256').update('personal-budget:actual:').update(a.cloudFileId,'utf8').digest('hex');
+    expect(available.key).toBe(canonicalKey);
+    expect(f.manager.getStateDirectory()).toBe(join(f.options.stateDirectory,'budgets',canonicalKey));
+    expect(await readFile(join(f.manager.getStateDirectory(),'.personal-budget-context.json'),'utf8')).toContain(canonicalKey);
     expect(JSON.parse(await readFile(join(f.options.stateDirectory,'.first-budget-creation.json'),'utf8'))).toMatchObject({status:'completed',localId,currency:'EUR'});
     await f.manager.close();
     const restarted=new BudgetContextManager(f.options);

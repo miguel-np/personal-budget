@@ -4,6 +4,7 @@ import type { ActualBudgetAdapter, ExistingBudgetDownload, ExistingBudgetIdentit
 import { BudgetRepositoryError } from '@personal-budget/finance-core';
 import { assertFirstBudgetDirectoriesEmpty, beginExistingBudgetIntent, completeExistingBudgetIntent } from './first-budget-intent.js';
 import { ensureFreshBudgetStatePartition } from './budget-state-migration.js';
+import { opaqueBudgetKey } from './budget-identity.js';
 
 type Dependencies = {
   readonly cacheDirectory: string;
@@ -23,10 +24,15 @@ async function downloadAndClose(identity: ExistingBudgetIdentity, adapter: Actua
 
 /** First connection only, never replace or adopt a previous local ledger.
  * Use the SDK twice in independent caches instead of copying internal files. */
-export async function connectVerifiedExistingBudget(probe: ActualBudgetAdapter, identity: ExistingBudgetIdentity, key: string, deps: Dependencies): Promise<ActualBudgetAdapter> {
+export async function connectVerifiedExistingBudget(probe: ActualBudgetAdapter, identity: ExistingBudgetIdentity, deps: Dependencies): Promise<{
+  readonly adapter: ActualBudgetAdapter; readonly key: string;
+}> {
   let selected: ActualBudgetAdapter | undefined;
   try {
-    const pending = await beginExistingBudgetIntent(deps.stateDirectory, identity, key);
+    // The reviewed server-native file identity, not any request selector,
+    // determines the durable initialization and eventual storage partition.
+    const reviewedKey = opaqueBudgetKey(identity.cloudFileId);
+    const pending = await beginExistingBudgetIntent(deps.stateDirectory, identity, reviewedKey);
     await probe.closeWithoutBudgetSync();
     const stage = await mkdtemp(join(deps.cacheDirectory, '.existing-budget-verify-'));
     const staged = await downloadAndClose(identity, deps.createAdapter(undefined, stage));
@@ -40,9 +46,11 @@ export async function connectVerifiedExistingBudget(probe: ActualBudgetAdapter, 
     const final = await selected.verifyExistingBudgetReadback(canonical);
     if (final.localId !== canonical.localId || final.currency !== canonical.currency || final.cloudFileId !== identity.cloudFileId ||
         final.syncId !== identity.syncId || final.name !== identity.name) throw new Error('Different local ledger was selected.');
-    await ensureFreshBudgetStatePartition(deps.stateDirectory, deps.legacyStateDirectory, key);
+    const verifiedKey = opaqueBudgetKey(final.cloudFileId);
+    if (verifiedKey !== reviewedKey) throw new Error('Different verified budget identity.');
+    await ensureFreshBudgetStatePartition(deps.stateDirectory, deps.legacyStateDirectory, verifiedKey);
     await completeExistingBudgetIntent(deps.stateDirectory, pending, canonical.localId, canonical.currency);
-    return selected;
+    return { adapter: selected, key: verifiedKey };
   } catch {
     // A close failure must not initialize another SDK in this process.
     await selected?.closeWithoutBudgetSync().catch(() => undefined);

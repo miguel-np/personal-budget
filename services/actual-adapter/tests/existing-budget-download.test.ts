@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { link, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { link, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ActualApiContract, ActualBudgetFileRecord, ActualRemoteBudgetRecord } from '../src/actual-api-contract.js';
 import { ActualBudgetAdapter } from '../src/actual-budget-adapter.js';
+import { assertPristineDownloadCache } from '../src/existing-budget-download.js';
 
 const a = { fileId:'11111111-1111-4111-8111-111111111111', groupId:'22222222-2222-4222-8222-222222222222', name:'Existing A', deleted:false, encryptKeyId:null };
 const b = { fileId:'33333333-3333-4333-8333-333333333333', groupId:'44444444-4444-4444-8444-444444444444', name:'Existing B', deleted:false, encryptKeyId:null };
@@ -18,7 +19,9 @@ async function fixture(operation: (adapter:ActualBudgetAdapter, api:ActualApiCon
   getPreferences:ReturnType<typeof vi.fn<()=>Promise<{defaultCurrencyCode?:string}>>>,
   loadBudget:ReturnType<typeof vi.fn<(id:string)=>Promise<void>>>
 }, setLocal:(rows:readonly ActualBudgetFileRecord[])=>void, dir:string) => Promise<void>) {
-  const dir=await mkdtemp(join(tmpdir(),'pb-existing-budget-test-'));
+  // Windows may expose its temporary directory using a short or aliased
+  // path. The adapter requires a positively canonical cache directory.
+  const dir=await realpath(await mkdtemp(join(tmpdir(),'pb-existing-budget-test-')));
   let local:readonly ActualBudgetFileRecord[]=[];
   const api={
     init:vi.fn(async()=>{}), shutdown:vi.fn(async()=>{}), shutdownWithoutBudgetSync:vi.fn(async()=>{}),
@@ -43,6 +46,22 @@ async function fixture(operation: (adapter:ActualBudgetAdapter, api:ActualApiCon
 }
 
 describe('isolated existing-budget download',()=>{
+  it('accepts a canonical fixture but refuses the same cache through an aliased parent',async()=>{
+    const root=await realpath(await mkdtemp(join(tmpdir(),'pb-existing-budget-alias-')));
+    try {
+      const target=join(root,'actual'),alias=join(root,'alias');
+      await mkdir(target,{mode:0o700});
+      await mkdir(join(target,'cache'),{mode:0o700});
+      // A Windows junction needs no symlink privilege; POSIX uses a directory symlink.
+      await symlink(target,alias,'junction');
+      const throughAlias=join(alias,'cache');
+      const canonical=await realpath(throughAlias);
+      expect(canonical).toBe(join(target,'cache'));
+      expect(canonical).not.toBe(throughAlias);
+      await expect(assertPristineDownloadCache(throughAlias)).rejects.toBeDefined();
+      await expect(assertPristineDownloadCache(canonical)).resolves.toBeUndefined();
+    } finally {await rm(root,{recursive:true,force:true});}
+  });
   it('lists only verified remote candidates, then downloads the explicitly selected identity and reads it back',()=>fixture(async(adapter,api)=>{
     await expect(adapter.inspectExistingBudgetCandidates()).resolves.toEqual([
       {...selected, encrypted:false},{cloudFileId:b.fileId,syncId:b.groupId,name:b.name,encrypted:false},
