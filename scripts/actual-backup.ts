@@ -14,7 +14,7 @@ import {
 import type { BackupManifest } from './backup-restore.js';
 import { buildBudgetStateSnapshot } from './actual-backup-state-bundle.js';
 import { archiveMembers as validateArchiveMembers, extractAndValidateBackup, type ExtractedBackupBundle as ExtractedBundle } from './backup-bundle-validation.js';
-import { createAppStateRestoreService } from './actual-backup-state-restore.js';
+import { createAppStateRestoreService, RestoreCacheUnsafeError } from './actual-backup-state-restore.js';
 import { encryptBackupFile, readBackupKey } from './backup-encryption.js';
 import { assertHardenedDataDirectory, assertMatchingBackupRuntime } from './actual-runtime-provenance.js';
 import type { HardenedRuntimeIdentity } from './actual-runtime-provenance.js';
@@ -290,6 +290,7 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
   }
 
   async function restore(archive: string, selectedBudgetKey?: string, explicitKeyFile?: string) {
+    if (selectedBudgetKey === undefined) await stateRestore.assertRestoreCacheClear();
     const prepared = await prepareRecovery(archive, selectedBudgetKey, explicitKeyFile);
     if (prepared.kind === 'full') return restoreFullBundle(prepared.extracted, prepared.runtime, prepared.dataDir);
     try {
@@ -316,19 +317,24 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
     let newActualMoved = false;
     let appStateInstallAttempted = false;
     try {
+      await assertApiStopped();
+      await stateRestore.assertRestoreCacheClear();
       previouslyPresent = await stateRestore.snapshotAppState(appStateSafetyCopy);
       currentActualExists = await pathExists(dataDir);
       if (currentActualExists) await assertDirectory(dataDir, 'Current Actual data directory is unsafe.');
+      await stateRestore.assertRestoreCacheClear();
       stopAttempted = true;
       await command('docker', ['compose', 'stop', 'actual']);
       await assertRuntimeContainer(root, runtime, dataDir, 'stopped-or-absent');
       stoppedVerified = true;
+      await stateRestore.assertRestoreCacheClear();
       if (currentActualExists) {
         await rename(dataDir, actualSafetyCopy);
         oldActualMoved = true;
       }
       await rename(join(extracted.bundle, actualRoot), dataDir);
       newActualMoved = true;
+      await stateRestore.assertRestoreCacheClear();
       appStateInstallAttempted = true;
       await stateRestore.installAppState(extracted.bundle, extracted.manifest);
       await assertApprovedRuntime(root, dataDir);
@@ -336,6 +342,8 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
       await assertRuntimeContainer(root, runtime, dataDir, 'stopped-or-absent');
       await command('docker', ['compose', 'create', '--no-build', '--pull', 'never', '--force-recreate', 'actual']);
       await assertRuntimeContainer(root, runtime, dataDir, 'stopped');
+      await assertApiStopped();
+      await stateRestore.assertRestoreCacheClear();
       stoppedVerified = false;
       await command('docker', ['compose', 'start', 'actual']);
       await assertRuntimeContainer(root, runtime, dataDir, 'running');
@@ -353,13 +361,23 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
         }
         if (newActualMoved) await rename(dataDir, failedActualCopy);
         if (oldActualMoved) await rename(actualSafetyCopy, dataDir);
-        if (appStateInstallAttempted && previouslyPresent) await stateRestore.restoreAppStateFromSafety(appStateSafetyCopy, previouslyPresent);
+        if (appStateInstallAttempted && previouslyPresent) {
+          // A late unmanaged file could be inside known documents. Rolling
+          // those back recursively would delete it. Preserve both states
+          // instead of attempting an unsafe automatic app-state rollback.
+          await stateRestore.assertRestoreCacheClear();
+          await stateRestore.restoreAppStateFromSafety(appStateSafetyCopy, previouslyPresent);
+        }
       } catch (restoreFailure) {
         rollbackError = restoreFailure;
       }
       const reason = error instanceof Error ? error.message : 'Unknown restore failure';
+      if (rollbackError instanceof RestoreCacheUnsafeError) {
+        throw new Error('La restauración completa no terminó y la recuperación del estado de Personal Budget quedó incompleta. Actual permanece detenido. Conserva los archivos actuales, las copias de seguridad y la clave; no borres la caché local de Actual.');
+      }
       if (rollbackError) throw new Error(reason + '; disk recovery also failed. Preserve the archive and safety copies; inspect Actual before retrying.');
       if (!stopAttempted) throw new Error(reason + '; no Actual runtime change was attempted.');
+      if (!oldActualMoved && !newActualMoved && !appStateInstallAttempted) throw new Error(reason + '; Actual permanece detenido y no se reemplazaron los datos.');
       throw new Error(reason + '; previous Actual and application state were restored to disk; Actual remains stopped.');
     } finally {
       await rm(extracted.stage, { recursive: true, force: true }).catch(() => undefined);

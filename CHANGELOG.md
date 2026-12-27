@@ -150,6 +150,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- La restauración completa se bloquea cuando la caché local de Actual contiene datos no inventariados o no verificables, para evitar que una copia anterior del cliente vuelva a sincronizar cambios sobre el volumen restaurado. Se conservan los datos existentes.
 - Resumen y Asistente respetan la precisión nativa de cada divisa en pequeños gastos y descartan desgloses de otras cuentas o periodos.
 - El estado del periodo en el resumen de la API tiene en cuenta el desfase horario del navegador.
 - La selección manual de un mismo extracto vuelve a pedir revisión tras una confirmación incierta al reabrir la pestaña en el mismo contexto. Consulta los [límites de recuperación](docs/transactions-and-imports.md).

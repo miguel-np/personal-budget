@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { chmod, copyFile, cp, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { constants, type BigIntStats } from 'node:fs';
+import { chmod, copyFile, cp, lstat, mkdir, open, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { DocumentIndexSchema } from '../services/api/src/documents-store.js';
 import { assertExistingBudgetPartition } from './actual-backup-paths.js';
-import { migrateStatementInboxForRestore, type BackupManifest, type BackupManifestDocumentFile, type BackupManifestFile } from './backup-restore.js';
+import { APP_STATE_FILE_NAMES, migrateStatementInboxForRestore, type BackupManifest, type BackupManifestDocumentFile, type BackupManifestFile } from './backup-restore.js';
 
 export interface StateRestoreDependencies {
   readonly appDataDir: string;
@@ -26,19 +28,94 @@ interface AppStateSnapshot {
   readonly legacyOwnerPresent: boolean;
 }
 
+export class RestoreCacheUnsafeError extends Error {
+  constructor() {
+    super('No se puede restaurar con seguridad: la caché local de Actual contiene datos no inventariados o no verificables. Conserva el directorio, la copia cifrada y su clave; no borres la caché. Usa una instalación aislada con caché vacía para restaurar el volumen completo.');
+  }
+}
+
+function sameRestoreEntry(before: BigIntStats, after: BigIntStats): boolean {
+  return before.ino !== 0n && before.ino === after.ino && before.dev === after.dev &&
+    before.size === after.size && before.mtimeNs === after.mtimeNs && before.ctimeNs === after.ctimeNs;
+}
+
+async function privateRestoreCacheRoot(path: string): Promise<BigIntStats> {
+  const info = await lstat(path, { bigint: true });
+  const uid = process.getuid?.();
+  const gid = process.getgid?.();
+  if (uid === undefined || gid === undefined || !info.isDirectory() || info.isSymbolicLink() || info.ino === 0n ||
+      info.uid !== BigInt(uid) || info.gid !== BigInt(gid) || (info.mode & 0o077n) !== 0n ||
+      await realpath(path) !== path) throw new RestoreCacheUnsafeError();
+  return info;
+}
+
+// Read only the bounded existing index. The ordinary document-store helpers
+// make directories/chmod as part of normal operation, inappropriate here.
+async function indexedDocumentSizes(path: string): Promise<ReadonlyMap<string, number>> {
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+  try {
+    const before = await file.stat({ bigint: true });
+    if (!before.isFile() || before.size <= 0n || before.size > 8n * 1024n * 1024n) throw new RestoreCacheUnsafeError();
+    const bytes = Buffer.alloc(Number(before.size) + 1);
+    let offset = 0;
+    while (offset < bytes.length) {
+      const result = await file.read(bytes, offset, bytes.length - offset, offset);
+      if (!result.bytesRead) break;
+      offset += result.bytesRead;
+    }
+    const after = await file.stat({ bigint: true });
+    const onDisk = await lstat(path, { bigint: true });
+    if (offset !== Number(before.size) || !sameRestoreEntry(before, after) || !onDisk.isFile() ||
+        !sameRestoreEntry(before, onDisk)) throw new RestoreCacheUnsafeError();
+    const index = DocumentIndexSchema.parse(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, offset))) as unknown);
+    return new Map(index.documents.map(item => [item.fileName, item.sizeBytes]));
+  } finally { await file.close(); }
+}
+
+async function assertRestoreDocumentsControlled(directory: string, indexPath: string): Promise<void> {
+  const before = await lstat(directory, { bigint: true });
+  if (!before.isDirectory() || before.isSymbolicLink() || before.ino === 0n) throw new RestoreCacheUnsafeError();
+  const names = await readdir(directory);
+  if (names.length > 2_000 || names.some(name => !/^[0-9a-f-]{36}\.(?:pdf|jpg|png)$/u.test(name))) throw new RestoreCacheUnsafeError();
+  if (names.length > 0) {
+    const sizes = await indexedDocumentSizes(indexPath);
+    for (const name of names) {
+      const info = await lstat(join(directory, name));
+      if (!info.isFile() || info.isSymbolicLink() || sizes.get(name) !== info.size) throw new RestoreCacheUnsafeError();
+    }
+  }
+  const after = await lstat(directory, { bigint: true });
+  if (!after.isDirectory() || !sameRestoreEntry(before, after)) throw new RestoreCacheUnsafeError();
+}
+
 export function createAppStateRestoreService(dependencies: StateRestoreDependencies) {
   const { appDataDir, legacyDataDir, appStateRoot, assertDirectory, isMissing } = dependencies;
-  const files = [
-    'account-scope-preferences.json',
-    'app-preferences.json',
-    'currency-preferences.json',
-    'financial-intelligence-state.json',
-    'financial-actions.json',
-    'periodic-reviews.json',
-    'planning-data.json',
-    'wealth-data.json',
-    'documents-index.json',
-  ] as const;
+  const files = APP_STATE_FILE_NAMES.filter(name => name !== 'statement-inbox.json');
+  let restoreCacheDirectory: Pick<BigIntStats, 'dev' | 'ino'> | undefined;
+
+  // A full restore replaces the server ledger but never reuses or removes
+  // unmanaged SDK cache entries. A previous local copy could otherwise sync
+  // stale CRDT operations into the newly restored server.
+  async function assertRestoreCacheClear(): Promise<void> {
+    try {
+      const before = await privateRestoreCacheRoot(legacyDataDir);
+      if (restoreCacheDirectory && (restoreCacheDirectory.dev !== before.dev || restoreCacheDirectory.ino !== before.ino)) throw new RestoreCacheUnsafeError();
+      const names = await readdir(legacyDataDir);
+      const allowed = new Set<string>([...files, 'documents']);
+      if (names.some(name => !allowed.has(name))) throw new RestoreCacheUnsafeError();
+      for (const name of names) {
+        const path = join(legacyDataDir, name);
+        if (name === 'documents') await assertRestoreDocumentsControlled(path, join(legacyDataDir, 'documents-index.json'));
+        else {
+          const info = await lstat(path);
+          if (!info.isFile() || info.isSymbolicLink()) throw new RestoreCacheUnsafeError();
+        }
+      }
+      const after = await privateRestoreCacheRoot(legacyDataDir);
+      if (!sameRestoreEntry(before, after)) throw new RestoreCacheUnsafeError();
+      restoreCacheDirectory ??= { dev: before.dev, ino: before.ino };
+    } catch { throw new RestoreCacheUnsafeError(); }
+  }
 
   async function snapshotFlatState(sourceDirectory: string, safetyDirectory: string): Promise<FlatStateSnapshot> {
     await mkdir(safetyDirectory, { recursive: true, mode: 0o700 });
@@ -342,5 +419,5 @@ export function createAppStateRestoreService(dependencies: StateRestoreDependenc
     return { appStateSafetyCopy: safetyCopy };
   }
 
-  return { snapshotAppState, installAppState, restoreAppStateFromSafety, restoreSelectedBudgetPartition };
+  return { assertRestoreCacheClear, snapshotAppState, installAppState, restoreAppStateFromSafety, restoreSelectedBudgetPartition };
 }

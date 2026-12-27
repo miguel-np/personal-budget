@@ -103,7 +103,11 @@ El comando verifica el archivo cifrado, el manifiesto, el inventario y la compat
 
 ## Restaurar
 
-La restauración completa se realiza mediante el comando local, sustituye datos y requiere confirmación explícita. Antes de restaurar, conserva una copia cifrada reciente y verificada de los datos actuales junto con su clave; este comando no crea automáticamente esa copia cifrada previa. Solo admite una copia v4 con identidad de la misma imagen endurecida y plataforma aprobadas. Una copia de un digest anterior, incluso de Actual 26.12.0 endurecido, no se puede restaurar como volumen completo sobre el nuevo digest. Conserva el archivo original, su comprobante y la clave; no alteres su procedencia. Coloca el archivo y su comprobante `.sha256` en la carpeta privada de copias, conserva la clave original y cierra Personal Budget antes de ejecutar (sustituye el nombre por el de tu copia):
+La restauración completa se realiza mediante el comando local, sustituye datos y requiere confirmación explícita. Antes de restaurar, conserva una copia cifrada reciente y verificada de los datos actuales junto con su clave; este comando no crea automáticamente esa copia cifrada previa. Solo admite una copia v4 con identidad de la misma imagen endurecida y plataforma aprobadas.
+
+**La restauración completa no está disponible sobre una instalación cuya caché local de Actual contiene archivos no inventariados o no verificables.** Una copia antigua de la base de datos del cliente podría sincronizar cambios posteriores a la copia restaurada. El comando comprueba esta condición antes de detener Actual o sustituir los datos. Si la detecta, conserva la instalación, la copia cifrada y la clave: no borres la caché ni fuerces el arranque. Utiliza una instalación aislada con caché vacía para restaurar el volumen completo. La verificación del archivo y la recuperación selectiva del estado de Personal Budget no sustituyen los movimientos de Actual.
+
+Una copia de un digest anterior, incluso de Actual 26.12.0 endurecido, no se puede restaurar como volumen completo sobre el nuevo digest. Conserva el archivo original, su comprobante y la clave; no alteres su procedencia. Coloca el archivo y su comprobante `.sha256` en la carpeta privada de copias, conserva la clave original y cierra Personal Budget antes de ejecutar (sustituye el nombre por el de tu copia):
 
 ~~~bash
 npm run restore:actual -- .local/hardened/backups/personal-budget-FECHA-ID.tar.gz.enc --confirm-data-restore
@@ -121,7 +125,7 @@ Después detiene Actual, conserva el directorio de datos anterior y una copia se
 
 Tras validar el manifiesto y sus hashes, la restauración migra la copia temporal de cada `statement-inbox.json`: las entradas cuyo `status` no sea `imported` pasan a `status: "review"`, `needsReview: true` y pierden `previewHash`. El salt, las identidades y los demás metadatos se conservan; las entradas `imported` se conservan sin cambios. La copia cifrada original no cambia y el rollback recupera el estado previo sin aplicar esta migración. Tras restaurar o reiniciar la API, la vigilancia queda pausada y hay que volver a autorizar las carpetas; no se reanudan reintentos automáticamente.
 
-La API de Personal Budget debe permanecer detenida hasta que termine la restauración. No se sobrescribe el directorio de caché completo de @actual-app/api: solo se reemplazan los almacenes explícitos del estado legado y las particiones de APP_STATE_DIR, mientras que los datos del servidor Actual se restauran desde su propio volumen.
+La API de Personal Budget debe permanecer detenida hasta que termine la restauración. El directorio local de @actual-app/api debe contener únicamente los almacenes explícitos del estado legado y los documentos que figuran en su índice. No se reutiliza, mueve ni elimina una caché no inventariada. Antes de iniciar Actual se vuelve a comprobar esta condición. Si aparece contenido no verificable durante la operación, el procedimiento no inicia Actual. Intenta recuperar el volumen anterior en disco; si tampoco se puede verificar la caché antes de recuperar los almacenes de Personal Budget, deja esa recuperación incompleta y conserva tanto el estado instalado como la copia de seguridad previa, sin eliminar los archivos no inventariados.
 
 ### Recuperar solo el estado de Personal Budget, sin movimientos de Actual (v3 y v4)
 
