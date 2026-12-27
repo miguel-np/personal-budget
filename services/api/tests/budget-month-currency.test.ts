@@ -100,7 +100,7 @@ describe('monthly budget findings and alerts', () => {
         totalBudgeted: 100_000, totalSpent: -120_000, totalBalance: -20_000,
       })),
       getBudgetAllocations: vi.fn(async () => [{ categoryId: 'food', amountMinor: 100_000 }]),
-    }) as BudgetRepository;
+    });
     const app = await createTestApp(repository, { ...config, actualDataDir: directory });
     const alertMonth = '2026-10';
     const initial = await app.inject({ method: 'GET', url: '/api/v1/budget-alerts?month=' + alertMonth });
