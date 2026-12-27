@@ -1,7 +1,7 @@
 import type {ChildProcess} from 'node:child_process';
 import {assertApprovedRuntimeOwnerLease,withApprovedOwnedRuntimeLockLease,type ActualRuntimeLockLease,type ApprovedRuntimeOwner} from './actual-runtime-lock.mjs';
 import type {OwnerKernelGuard} from './maintenance-owner-kernel-lease.mjs';
-import {attachOwnedApiRestoreIpc,readAdmittedRestoredApiChild,prepareOwnedRestoredPolicyStartup,fenceAdmittedRestoredApi,type OwnedApiController,type OwnedRestoredApiController,type OwnedFrontendController} from './maintenance-owned-children.mjs';
+import {attachOwnedApiRestoreIpc,readAdmittedRestoredApiChild,prepareOwnedRestoredPolicyStartup,fenceAdmittedRestoredApi,assertOwnedApiRestoreReviewIdentity,type OwnedApiController,type OwnedRestoredApiController,type OwnedFrontendController} from './maintenance-owned-children.mjs';
 import {createApprovedRestoreReviewLedger} from './approved-restore-review.js';
 import {finishApprovedRestoreUnderOriginalLease,admitFinishedApprovedRestore,discardFinishedApprovedRestore,type ApprovedRestoreRetirementHandoff} from './approved-restore-retirement-dispatch.js';
 import {assertHardenedAcceptanceFixture,assertPublishedAcceptanceRoot} from './hardened-candidate-fixture.js';
@@ -134,6 +134,18 @@ export function createApprovedRestoreSupervisor(options:Options,authority:unknow
       current(api,false);bridge=next;
     }catch(error){pending.bridge?.close();throw error;}
   }
+  async function observeRetentionForAcceptance(candidate:string,survivor:string){
+    const api=options.api();current(api,true);
+    if(frontend.state!=='open')throw unavailable();
+    const apiBootId=assertOwnedApiRestoreReviewIdentity(api,ownerBootId);
+    const {observeApprovedRetentionForAcceptance}=await import('./approved-retention-acceptance.js');
+    const result=await readUnderLease(api,async lease=>{
+      if(frontend.state!=='open'||assertOwnedApiRestoreReviewIdentity(api,ownerBootId)!==apiBootId)throw unavailable();
+      const verified=await observeApprovedRetentionForAcceptance(root,lease,ownerBootId,apiBootId,candidate,survivor);
+      if(frontend.state!=='open'||assertOwnedApiRestoreReviewIdentity(api,ownerBootId)!==apiBootId)throw unavailable();return verified;
+    });
+    current(api,true);if(frontend.state!=='open'||assertOwnedApiRestoreReviewIdentity(api,ownerBootId)!==apiBootId)throw unavailable();return result;
+  }
   function sealForShutdown(){sealed=true;gate.sealForShutdown();if(!operation)bridge?.close();}
-  return Object.freeze({attach,sealForShutdown,settled:async()=>{await operation;},status:()=>status});
+  return Object.freeze({attach,sealForShutdown,settled:async()=>{await operation;},status:()=>status,observeRetentionForAcceptance});
 }

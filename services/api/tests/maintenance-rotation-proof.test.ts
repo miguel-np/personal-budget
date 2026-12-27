@@ -9,7 +9,7 @@ import { withActualRuntimeLockLease } from '../../../scripts/actual-runtime-lock
 import { publishDurableBackupPair } from '../../../scripts/backup-durable-publication.js';
 import { checksumSidecarContents } from '../../../scripts/backup-restore.js';
 import { advanceMaintenanceJournal, createMaintenanceJournal, createApprovedMaintenanceJournal, inspectMaintenanceJournal, type MaintenanceJournalHandle } from '../../../scripts/maintenance-journal.js';
-import { readCompletedSnapshotForProof,archiveCompletedForProof,retireCompletedForProof,verifyRetiredHistory,inspectRetiredMaintenanceClear,readApprovedCompletedSnapshot } from '../../../scripts/maintenance-journal-history.js';
+import { readCompletedSnapshotForProof,archiveCompletedForProof,retireCompletedForProof,verifyRetiredHistory,inspectRetiredMaintenanceClear,readApprovedCompletedSnapshot,observeRetiredMaintenanceArchiveReferences } from '../../../scripts/maintenance-journal-history.js';
 import { authorizeSyntheticRotation, executeSyntheticRotation } from '../../../scripts/maintenance-rotation-proof.js';
 
 vi.mock('node:fs/promises', async importOriginal => {
@@ -102,6 +102,36 @@ describe.skipIf(process.platform!=='linux')('explicit synthetic completed journa
       await writeFile(join(f.history,intent.operationId,'retired.json'),'tampered',{mode:0o600});
       await expect(verifyRetiredHistory(f.root,lease,retired,snapshot)).rejects.toThrow();
       expect(await inspectRetiredMaintenanceClear(f.root,lease)).toEqual({kind:'blocked'});
+    });
+  });
+  it('observes only fully retired canonical archive references, never pending active journals',async()=>{
+    const f=await completedFixture();
+    await withActualRuntimeLockLease(f.root,async lease=>{
+      expect(await observeRetiredMaintenanceArchiveReferences(f.root,lease)).toEqual({kind:'blocked'});
+      const snapshot=await readCompletedSnapshotForProof(f.root,lease);
+      const archived=await archiveCompletedForProof(f.root,lease,snapshot,[]);
+      await retireCompletedForProof(f.root,lease,archived);
+      const expected={kind:'observed',references:[{operationId:intent.operationId,chainDigest:snapshot.chainDigest,
+        archiveName,digest,manifestHash,imageId:intent.imageId,platform:intent.platform}]};
+      expect(await observeRetiredMaintenanceArchiveReferences(f.root,lease)).toEqual(expected);
+      // A reference remains protected even if its ciphertext is absent; the
+      // journal witness is not a usable-archive authentication or deletion permit.
+      await actual.unlink(join(f.backups,archiveName));
+      expect(await observeRetiredMaintenanceArchiveReferences(f.root,lease)).toEqual(expected);
+      await writeFile(join(f.history,intent.operationId,'retired.json'),'tampered',{mode:0o600});
+      expect(await observeRetiredMaintenanceArchiveReferences(f.root,lease)).toEqual({kind:'blocked'});
+    });
+    expect(await observeRetiredMaintenanceArchiveReferences(f.root,{})).toEqual({kind:'blocked'});
+  });
+  it('distinguishes positively absent C1 history from unknown or staged names',async()=>{
+    const f=await fixture();
+    await withActualRuntimeLockLease(f.root,async lease=>{
+      expect(await observeRetiredMaintenanceArchiveReferences(f.root,lease)).toEqual({kind:'observed',references:[]});
+      for (const name of ['.maintenance-history-unknown','.full-restore-journal','.full-restore-preserved-unresolved','.backup-work-unresolved']) {
+        const path=join(f.hardened,name);await mkdir(path,{mode:0o700});
+        expect(await observeRetiredMaintenanceArchiveReferences(f.root,lease)).toEqual({kind:'blocked'});
+        await actual.rmdir(path);
+      }
     });
   });
   it('archives every immutable prior record, retires only own active marker and creates a new intent within the same fresh lock',async()=>{

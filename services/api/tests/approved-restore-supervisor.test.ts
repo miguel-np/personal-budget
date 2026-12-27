@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir,mkdtemp,readFile,rename,rm,writeFile } from 'node:fs/promises';
+import { mkdir,mkdtemp,readFile,readdir,realpath,rename,rm,writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type * as RuntimeLock from '../../../scripts/actual-runtime-lock.mjs';
@@ -46,6 +46,15 @@ vi.mock('../../../scripts/actual-runtime-lock.mjs',async original=>{
       expect(owner).toBe(h.owner);expect(parent).toBe(h.parent);
       const generation=h.leases.length+1,fault=h.lockFault();
       if(!fault){const lease=Object.freeze({generation});h.leases.push(lease);return fn(lease);}
+      if(!supportsLiveLease()){
+        // Contract-double fault matrix on hosts that cannot acquire the real
+        // POSIX lease. The actual unsupported-platform gate is asserted below.
+        if(fault.generation===generation&&fault.mode==='acquire')throw Error('injected unsupported-host acquire failure');
+        const lease=Object.freeze({generation});h.leases.push(lease);
+        const result=await fn(lease);
+        if(fault.generation===generation&&fault.mode==='release')throw Error('injected unsupported-host release failure');
+        return result;
+      }
       // Actual exclusive lock/finalizer in an isolated disposable root; the
       // owner/child authority remains an intentional boundary double.
       const path=join(fault.root,'.local','hardened','.runtime-operation.lock');
@@ -66,6 +75,7 @@ vi.mock('../../../scripts/maintenance-owned-children.mjs',()=>({
 }));
 vi.mock('../../../scripts/approved-restore-review.js',()=>({createApprovedRestoreReviewLedger:()=>h.ledger}));
 vi.mock('../../../scripts/approved-restore-retirement-dispatch.js',()=>({finishApprovedRestoreUnderOriginalLease:h.finish,admitFinishedApprovedRestore:h.admit,discardFinishedApprovedRestore:h.discard}));
+const supportsLiveLease=()=>typeof process.getuid==='function'&&typeof process.getgid==='function';
 const root='synthetic-private-fixture',ownerBootId='32345678-1234-4234-8234-123456789abc';
 beforeEach(()=>{vi.clearAllMocks();h.reset();});
 async function fixture(){
@@ -100,17 +110,25 @@ describe('guarded dormant restore supervisor',()=>{
   it.each(['finish','admit'])('fences failure at %s permanently without resume or replay',async name=>{
     const {controller,gate}=await fixture();h.failAt(name);accept();await controller.settled();expect(controller.status()?.phase).toBe('failed');expect(controller.status()?.runtime).toBe('unknown');expect(gate.available()).toBe(false);expect(h.trace).toContain('failure');expect(h.trace).not.toContain('resume');accept();await controller.settled();expect(h.finish).toHaveBeenCalledOnce();
   });
-  it.each([{generation:2,mode:'release'},{generation:3,mode:'acquire'},{generation:3,mode:'release'}] as const)('retains the exact child across real lock $mode failure on generation $generation',async fault=>{
-    const lockRoot=await mkdtemp(join(tmpdir(),'pb-supervisor-lock-finalizer-'));
+  it.each([{generation:2,mode:'release'},{generation:3,mode:'acquire'},{generation:3,mode:'release'}] as const)('retains the exact child across lock $mode failure on generation $generation',async fault=>{
+    const lockRoot=await realpath(await mkdtemp(join(tmpdir(),'pb-supervisor-lock-finalizer-')));
     try{
       await mkdir(join(lockRoot,'.local','hardened'),{recursive:true,mode:0o700});
+      if(!supportsLiveLease()){
+        const real=await vi.importActual<typeof RuntimeLock>('../../../scripts/actual-runtime-lock.mjs');
+        const enter=vi.fn(async()=>undefined);
+        await expect(real.withActualRuntimeLockLease(lockRoot,enter)).rejects.toThrow('A real canonical runtime root is required for a live lease.');
+        expect(enter).not.toHaveBeenCalled();
+        expect(await readdir(join(lockRoot,'.local','hardened'))).toEqual([]);
+      }
       h.setLockFault({...fault,root:lockRoot});const {controller,gate}=await fixture();
       accept();await controller.settled();expect(controller.status()?.phase).toBe('failed');expect(gate.available()).toBe(false);
       expect(h.trace).not.toContain('resume');expect(h.trace).not.toContain('adopt');
       if(fault.generation===3&&fault.mode==='release'){
         expect(h.trace).toContain('fresh-fence');expect(h.trace).toContain('fresh-abandon');expect(h.trace).toContain('fresh-disconnect');expect(h.discard).not.toHaveBeenCalled();
       }else{expect(h.discard).toHaveBeenCalledExactlyOnceWith(root,h.handoff);expect(h.admit).not.toHaveBeenCalled();}
-      expect(await readFile(join(lockRoot,'.local','hardened','.runtime-operation.lock'),'utf8')).toMatch(/synthetic lock/u);
+      if(supportsLiveLease())expect(await readFile(join(lockRoot,'.local','hardened','.runtime-operation.lock'),'utf8')).toMatch(/synthetic lock/u);
+      else expect(await readdir(join(lockRoot,'.local','hardened'))).toEqual([]);
       accept();await controller.settled();expect(h.finish).toHaveBeenCalledOnce();
     }finally{await rm(lockRoot,{recursive:true,force:true});}
   });

@@ -188,6 +188,7 @@ async function launchOwnedRuntime(restoreAuthority) {
   return Object.freeze({
     ports,
     childExit:unexpected.promise,
+    ...(restoreController?{observeRetentionForAcceptance:(candidate,survivor)=>restoreController.observeRetentionForAcceptance(candidate,survivor)}:{}),
     shutdown(){closure??=stop();return closure;},
   });
 }
