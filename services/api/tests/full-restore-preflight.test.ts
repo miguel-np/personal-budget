@@ -1,116 +1,30 @@
-import { createHash, randomBytes } from 'node:crypto';
-import { execFile } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readFile, readdir, rename, rm, symlink, writeFile, truncate } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { mkdir, mkdtemp, open, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import type * as FsPromises from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { basename, join, resolve } from 'node:path';
-import { promisify } from 'node:util';
+import { basename, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withActualRuntimeLockLease } from '../../../scripts/actual-runtime-lock.mjs';
-import { resolveApprovedRuntimeForHost } from '../../../scripts/actual-runtime-preflight.js';
-import { HARDENED_IMAGE, HARDENED_MARKER, type HardenedRuntimeIdentity } from '../../../scripts/actual-runtime-provenance.js';
-import { checksumSidecarContents, type BackupManifest } from '../../../scripts/backup-restore.js';
-import { encryptBackupFile } from '../../../scripts/backup-encryption.js';
-import { prepareSyntheticFullRestorePreview, consumeSyntheticFullRestorePreview, authenticateCompletedArchive, reauthenticateCompletedArchive, reauthenticateRetiredCompletedArchive, recheckCompletedArchiveSources } from '../../../scripts/full-restore-preflight.js';
+import { checksumSidecarContents } from '../../../scripts/backup-restore.js';
+import { prepareSyntheticFullRestorePreview, consumeSyntheticFullRestorePreview, rehearseSyntheticFullRestoreInstallation, authenticateCompletedArchive, reauthenticateCompletedArchive, reauthenticateRetiredCompletedArchive, recheckCompletedArchiveSources, prepareApprovedSelectedArchiveReadback, consumeApprovedSelectedArchiveReadback, prepareApprovedSelectedSourceReceipt, redeemApprovedSelectedSourceReceipt, recheckApprovedSelectedSourceBytes, describeApprovedSelectedSourceReceipt, recheckApprovedSelectedSourceDuringSafety } from '../../../scripts/full-restore-preflight.js';
 
 import { advanceMaintenanceJournal, createMaintenanceJournal } from '../../../scripts/maintenance-journal.js';
 import { readCompletedSnapshotForProof, archiveCompletedForProof, retireCompletedForProof, verifyRetiredHistory } from '../../../scripts/maintenance-journal-history.js';
+import { openFixedArchivePair, observeFixedArchiveReadback, sameReadback } from '../../../scripts/canonical-archive-source.js';
+import { openMaintenanceParents, privateDirectory, fdPath, closeRotationHandles, verifyRotationScope } from '../../../scripts/maintenance-rotation-files.js';
+import { resolveApprovedRuntimeForHost } from '../../../scripts/actual-runtime-preflight.js';
+import type { FileHandle } from 'node:fs/promises';
+import { prepareCanonicalBackupStage, assertCanonicalBackupStage } from '../../../scripts/actual-backup-work.js';
 import { publishDurableBackupPair } from '../../../scripts/backup-durable-publication.js';
+import { archiveName, context, date, hash, partition, roots, fixture, evidence, noScratch } from './full-restore-fixture.js';
+
 
 vi.mock('node:fs/promises', async importOriginal => {
   const actual = await importOriginal<typeof FsPromises>();
-  return { ...actual, rm: vi.fn(actual.rm) };
+  return { ...actual, rm: vi.fn(actual.rm), rename: vi.fn(actual.rename), open:vi.fn(actual.open) };
 });
 const actual = await vi.importActual<typeof FsPromises>('node:fs/promises');
-const execute = promisify(execFile);
-const roots: string[] = [];
-const archiveName = 'personal-budget-20261226T120000Z-c0d3d5c1-c734-41aa-b098-0f76e3888c03.tar.gz.enc';
-const context = { bootId:'bc5a01d0-77ec-49d5-8223-a35624e19b3b', contextHash:'a'.repeat(64) };
-const date = '2026-12-26T12:00:00.000Z';
-const hash = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
-const partition = 'a'.repeat(64);
-async function fixtureRoot(rotation: boolean) {
-  const root=await mkdtemp(join(tmpdir(),rotation?'pb-maintenance-rotation-':'pb-full-restore-preflight-'));roots.push(root);
-  return root;
-}
-async function rotationMarker(hardened:string,rotation:boolean) {
-  if(rotation) await writeFile(join(hardened,'.maintenance-rotation-fixture'),'personal-budget-synthetic-rotation-v1\n',{mode:0o600});
-}
-function fixtureManifest(manifest:BackupManifest,kind:string) {
-  return kind==='legacy'?{...manifest,schemaVersion:3,actualServerData:{root:'actual-server-data'}}:manifest;
-}
-async function fixture(kind = 'good', rotation = false) {
-  const root=await fixtureRoot(rotation);
-  const hardened=join(root,'.local','hardened'),backups=join(hardened,'backups');
-  await mkdir(backups,{recursive:true,mode:0o700});
-  await mkdir(join(root,'infrastructure','actual'),{recursive:true,mode:0o700});
-  for(const name of ['compose.yaml','infrastructure/actual/approved-runtime.json']) {
-    await writeFile(join(root,name),await readFile(resolve(name)),{mode:0o600});
-  }
-  await writeFile(join(hardened,'.full-restore-preflight-fixture'),'personal-budget-synthetic-full-restore-preflight-v1\n',{mode:0o600});
-  await rotationMarker(hardened,rotation);
-  const contextFile=join(hardened,'.full-restore-preflight-context.json');
-  await writeFile(contextFile,JSON.stringify(context),{mode:0o600});
-  const runtime=(await resolveApprovedRuntimeForHost(root)).identity;
-  const source=join(root,'fixture-source'),bundle=join(source,'personal-budget-backup');
-  const actual=join(bundle,'actual-server-data'),state=join(bundle,'personal-budget-state');
-  const budget=join(state,'budgets',partition),legacy=join(state,'legacy');
-  await mkdir(actual,{recursive:true,mode:0o700});
-  await mkdir(join(budget,'documents'),{recursive:true,mode:0o700});
-  await mkdir(join(legacy,'documents'),{recursive:true,mode:0o700});
-  await writeFile(join(actual,HARDENED_MARKER),HARDENED_IMAGE+'\n',{mode:0o600});
-  await writeFile(join(actual,'synthetic-volume'),'private synthetic fixture only',{mode:0o600});
-  await writeFile(join(budget,'.personal-budget-context.json'),JSON.stringify({version:1,budgetKey:partition}),{mode:0o600});
-  const preferences=Buffer.from(JSON.stringify({theme:'dark'}));
-  await writeFile(join(budget,'app-preferences.json'),preferences,{mode:0o600});
-  const documentId='c0d3d5c1-c734-41aa-b098-0f76e3888c09',fileName=documentId+'.pdf';
-  const document=Buffer.from('%PDF-1.4\nSynthetic fixture only\n');
-  const index=Buffer.from(JSON.stringify({version:1,documents:[{id:documentId,fileName,displayName:'Synthetic document',
-    mediaType:'application/pdf',sizeBytes:document.length,sha256:hash(document),addedAt:date,links:[]}]}));
-  await writeFile(join(budget,'documents-index.json'),index,{mode:0o600});
-  await writeFile(join(budget,'documents',fileName),kind==='document-hash'?Buffer.concat([document.subarray(0,-1),Buffer.from('x')]):document,{mode:0o600});
-  const sourceIdentity:HardenedRuntimeIdentity={...runtime,
-    ...(kind==='image'?{imageId:'sha256:'+'f'.repeat(64)}:{}),
-    ...(kind==='platform'?{platform:runtime.platform==='linux/amd64'?'linux/arm64':'linux/amd64'}:{})};
-  const manifest:BackupManifest={format:'personal-budget-backup',schemaVersion:4,createdAt:date,
-    actualServerData:{root:'actual-server-data',runtime:sourceIdentity},personalBudgetState:{root:'personal-budget-state',
-      legacy:{directory:'legacy',files:[],documents:{directory:'documents',files:[]}},budgets:[{key:partition,directory:'budgets/'+partition,
-        files:[{name:'app-preferences.json',sizeBytes:preferences.length,sha256:kind==='manifest-hash'?'f'.repeat(64):hash(preferences)},{name:'documents-index.json',sizeBytes:index.length,sha256:hash(index)}],documents:{directory:'documents',files:[{fileName,sizeBytes:document.length,sha256:hash(document)}]}}],
-      legacyOwnerBudgetKey:null},exclusions:[]};
-  const actualManifest=fixtureManifest(manifest,kind);
-  await writeFile(join(bundle,'backup-manifest.json'),JSON.stringify(actualManifest,null,2)+'\n',{mode:0o600});
-  if(kind==='symlink')await symlink('/tmp',join(actual,'unsafe-link'));
-  if(kind==='readonly-dir'){
-    const blocked=join(actual,'blocked');await mkdir(blocked,{mode:0o700});
-    await writeFile(join(blocked,'file'),'synthetic',{mode:0o600});await chmod(blocked,0o500);
-  }
-  if(kind==='expanded'||kind==='raw-expanded'){await writeFile(join(actual,'oversized-sparse'),'',{mode:0o600});await truncate(join(actual,'oversized-sparse'),129*1024*1024);}
-  const tar=join(source,'fixture.tar.gz');
-  await execute('tar',[...(kind==='raw-expanded'?[]:['--sparse']),'-czf',tar,'-C',source,'personal-budget-backup']);
-  if(kind==='readonly-dir')await chmod(join(actual,'blocked'),0o700);
-  const archive=join(backups,archiveName),keyFile=join(hardened,'backup-key.bin');
-  const key=randomBytes(32);
-  await encryptBackupFile(tar,archive,key);
-  const ciphertext=await readFile(archive),digest=hash(ciphertext);
-  await writeFile(archive+'.sha256',checksumSidecarContents(archiveName,digest),{mode:0o600});
-  await writeFile(keyFile,kind==='wrong-key'?randomBytes(32):key,{mode:0o600});key.fill(0);
-  if(kind==='bad-sidecar')await writeFile(archive+'.sha256',checksumSidecarContents(archiveName,digest).trim()+' extra\n');
-  if(kind==='tamper'||kind==='tamper-rehash'){
-    const bad=Buffer.from(ciphertext);bad[30]=bad[30]!^1;await writeFile(archive,bad);
-    if(kind==='tamper-rehash')await writeFile(archive+'.sha256',checksumSidecarContents(archiveName,hash(bad)));
-  }
-  return {root,hardened,backups,archive,keyFile,contextFile, runtime, manifestHash:hash(Buffer.from(JSON.stringify(actualManifest,null,2)+'\n'))};
-}
-async function evidence(f:Awaited<ReturnType<typeof fixture>>){
-  return Promise.all([f.archive,f.archive+'.sha256',f.keyFile,f.contextFile].map(path=>readFile(path)));
-}
-async function noScratch(f:Awaited<ReturnType<typeof fixture>>){
-  const names=await readdir(f.hardened);
-  expect(names.filter(name=>name.startsWith('.full-restore-review-'))).toEqual([]);
-  expect(names).not.toContain('actual-server-data');expect(names).not.toContain('app-state');
-}
-beforeEach(()=>{vi.mocked(rm).mockImplementation(actual.rm);vi.stubEnv('DOCKER_HTTP_PROXY',undefined);vi.stubEnv('DOCKER_HTTPS_PROXY',undefined);});
-afterEach(async()=>{vi.mocked(rm).mockReset();vi.mocked(rm).mockImplementation(actual.rm);vi.unstubAllEnvs();vi.useRealTimers();await Promise.all(roots.splice(0).map(root=>actual.rm(root,{recursive:true,force:true})));});
+beforeEach(()=>{vi.mocked(rm).mockImplementation(actual.rm);vi.mocked(rename).mockImplementation(actual.rename);vi.mocked(open).mockImplementation(actual.open);vi.stubEnv('DOCKER_HTTP_PROXY',undefined);vi.stubEnv('DOCKER_HTTPS_PROXY',undefined);});
+afterEach(async()=>{vi.mocked(rm).mockReset();vi.mocked(rm).mockImplementation(actual.rm);vi.mocked(rename).mockReset();vi.mocked(rename).mockImplementation(actual.rename);vi.mocked(open).mockReset();vi.mocked(open).mockImplementation(actual.open);vi.unstubAllEnvs();vi.useRealTimers();await Promise.all(roots.splice(0).map(root=>actual.rm(root,{recursive:true,force:true})));});
 describe.skipIf(process.platform!=='linux')('read-only encrypted v4 full restore synthetic preflight',()=>{
   it('authenticates canonical encrypted bytes, exposes only bounded metadata and consumes one opaque proof',async()=>{
     const f=await fixture(),before=await evidence(f);
@@ -123,6 +37,47 @@ describe.skipIf(process.platform!=='linux')('read-only encrypted v4 full restore
       expect(await consumeSyntheticFullRestorePreview(f.root,lease,confirmation)).toEqual(preview);
       await expect(consumeSyntheticFullRestorePreview(f.root,lease,confirmation)).rejects.toThrow();
       expect(await evidence(f)).toEqual(before);await noScratch(f);
+    });
+  });
+  it('rehearses only authenticated selected bytes and app state in private scratch',async()=>{
+    const f=await fixture('installation'),before=await evidence(f);
+    await withActualRuntimeLockLease(f.root,async lease=>{
+      const {confirmation}=await prepareSyntheticFullRestorePreview(f.root,lease,archiveName);
+      const result=await rehearseSyntheticFullRestoreInstallation(f.root,lease,confirmation);
+      expect(result).toEqual({scope:'synthetic_private_staging_only',actualBytes:'verified',applicationState:'verified',previousSyntheticState:'preserved',safetyArchive:'not_created',runtime:'not_started'});
+      await expect(rehearseSyntheticFullRestoreInstallation(f.root,lease,confirmation)).rejects.toThrow();
+      expect(await evidence(f)).toEqual(before);await noScratch(f);
+    });
+  });
+  it.each(['actual','application'] as const)('rejects altered %s bytes during synthetic staging, preserving originals',async kind=>{
+    const f=await fixture('installation'),before=await evidence(f);
+    await withActualRuntimeLockLease(f.root,async lease=>{
+      const {confirmation}=await prepareSyntheticFullRestorePreview(f.root,lease,archiveName);
+      let tampered=false;
+      vi.mocked(rename).mockImplementation(async(source,target)=>{
+        await actual.rename(source,target);
+        const destination=String(target);
+        if(kind==='actual'&&destination.endsWith('/installed-actual')){tampered=true;await writeFile(join(destination,'nested','binary'),Buffer.from([0,1,2,254]));}
+        if(kind==='application'&&destination.endsWith('/installed-app/budgets')){tampered=true;await writeFile(join(destination,partition,'app-preferences.json'),'tampered');}
+      });
+      await expect(rehearseSyntheticFullRestoreInstallation(f.root,lease,confirmation)).rejects.toThrow();
+      expect(tampered).toBe(true);expect(await evidence(f)).toEqual(before);await noScratch(f);
+      expect((await readdir(f.hardened)).some(name=>name.startsWith('.pre-restore-'))).toBe(false);
+    });
+  });
+  it('rechecks the original selected archive identity after private staging',async()=>{
+    const f=await fixture('installation'),before=await evidence(f);
+    await withActualRuntimeLockLease(f.root,async lease=>{
+      const {confirmation}=await prepareSyntheticFullRestorePreview(f.root,lease,archiveName);
+      let changed=false;
+      vi.mocked(rename).mockImplementation(async(source,target)=>{
+        await actual.rename(source,target);
+        if(String(target).endsWith('/installed-app/budgets')){
+          changed=true;await writeFile(f.archive,before[0]!);
+        }
+      });
+      await expect(rehearseSyntheticFullRestoreInstallation(f.root,lease,confirmation)).rejects.toThrow();
+      expect(changed).toBe(true);expect(await evidence(f)).toEqual(before);await noScratch(f);
     });
   });
   it.each(['wrong-key','tamper','tamper-rehash','bad-sidecar','image','platform','manifest-hash','document-hash','legacy','symlink','readonly-dir','expanded','raw-expanded'])('rejects %s without changing source',async kind=>{
@@ -229,20 +184,20 @@ describe.skipIf(process.platform!=='linux')('completed journal canonical archive
       if(kind==='stage') expect(await readdir(unknown)).toEqual([]);
     });
   });
-  it.each(['backups','hardened'].flatMap(directory=>['.backup-stage-','.backup-work-','.personal-budget-restore-stage-','.full-restore-review-'].map(prefix=>({directory,prefix}))))('rejects and preserves $prefix in $directory before authentication',async({directory,prefix})=>{
+  it.each(['backups','hardened'].flatMap(directory=>['.backup-stage-','.backup-work-','.personal-budget-restore-stage-','.full-restore-review-','.full-restore-preserved-'].map(prefix=>({directory,prefix}))))('rejects and preserves $prefix in $directory before authentication',async({directory,prefix})=>{
     const f=await complete();
     const retained=join(directory==='backups'?f.backups:f.hardened,prefix+'unresolved');
-    await mkdir(retained,{mode:0o700});
-    await writeFile(join(retained,'untouched'),'synthetic recovery evidence',{mode:0o600});
     const before=await evidence(f);
     await withActualRuntimeLockLease(f.root,async lease=>{
       const snapshot=await readCompletedSnapshotForProof(f.root,lease);
+      await mkdir(retained,{mode:0o700});
+      await writeFile(join(retained,'untouched'),'synthetic recovery evidence',{mode:0o600});
       await expect(authenticateCompletedArchive(f.root,lease,snapshot)).rejects.toThrow();
       expect(await readFile(join(retained,'untouched'),'utf8')).toBe('synthetic recovery evidence');
       expect(await evidence(f)).toEqual(before);
     });
   });
-  it.each(['backups','hardened'].flatMap(directory=>['.backup-stage-','.backup-work-','.personal-budget-restore-stage-','.full-restore-review-'].map(prefix=>({directory,prefix}))))('rejects and preserves $prefix in $directory after authentication',async({directory,prefix})=>{
+  it.each(['backups','hardened'].flatMap(directory=>['.backup-stage-','.backup-work-','.personal-budget-restore-stage-','.full-restore-review-','.full-restore-preserved-'].map(prefix=>({directory,prefix}))))('rejects and preserves $prefix in $directory after authentication',async({directory,prefix})=>{
     const f=await complete();
     const retained=join(directory==='backups'?f.backups:f.hardened,prefix+'unresolved');
     const before=await evidence(f);
@@ -332,5 +287,109 @@ describe.skipIf(process.platform!=='linux')('completed journal canonical archive
     await withActualRuntimeLockLease(f.root,async lease=>{
       await expect(authenticateCompletedArchive(f.root,lease,snapshot)).rejects.toThrow();
     }); await noScratch(f);
+  });
+});
+describe.skipIf(process.platform!=='linux')('approved selected source readback has no synthetic or ordinary lease issuer',()=>{
+  it('rejects a valid canonical encrypted fixture under an ordinary lock, without scratch, writes or a permit',async()=>{
+    const f=await fixture('good');
+    const before=await evidence(f);
+    await withActualRuntimeLockLease(f.root,async lease=>{
+      await expect(prepareApprovedSelectedArchiveReadback(f.root,lease,context.bootId,archiveName)).rejects.toThrow();
+      await expect(prepareApprovedSelectedArchiveReadback(f.root,lease,context.bootId,'../'+archiveName)).rejects.toThrow();
+      const synthetic=await prepareSyntheticFullRestorePreview(f.root,lease,archiveName);
+      await expect(consumeApprovedSelectedArchiveReadback(f.root,lease,context.bootId,synthetic.confirmation)).rejects.toThrow();
+      await expect(consumeApprovedSelectedArchiveReadback(f.root,lease,context.bootId,{})).rejects.toThrow();
+      expect(await consumeSyntheticFullRestorePreview(f.root,lease,synthetic.confirmation)).toEqual(synthetic.preview);
+      expect(await evidence(f)).toEqual(before);await noScratch(f);
+    });
+  });
+  it('rejects a stale ordinary lease before touching the selected source',async()=>{
+    const f=await fixture('good'),before=await evidence(f);
+    const stale=await withActualRuntimeLockLease(f.root,async lease=>lease);
+    await expect(prepareApprovedSelectedArchiveReadback(f.root,stale,context.bootId,archiveName)).rejects.toThrow();
+    expect(await evidence(f)).toEqual(before);await noScratch(f);
+  });
+});
+
+describe.skipIf(process.platform!=='linux')('cross-lease selected source continuity cannot issue from ordinary or synthetic authority',()=>{
+  it('rejects ordinary same and fresh leases, even with a genuine encrypted source and genuine synthetic proof',async()=>{
+    const f=await fixture('good');
+    const before=await evidence(f);
+    const previous=await withActualRuntimeLockLease(f.root,async lease=>{
+      await expect(prepareApprovedSelectedSourceReceipt(f.root,lease,context.bootId,archiveName)).rejects.toThrow();
+      const synthetic=await prepareSyntheticFullRestorePreview(f.root,lease,archiveName);
+      await expect(redeemApprovedSelectedSourceReceipt(f.root,lease,context.bootId,synthetic.confirmation)).rejects.toThrow();
+      await expect(recheckApprovedSelectedSourceBytes(f.root,lease,context.bootId,synthetic.confirmation)).rejects.toThrow();
+      expect(await consumeSyntheticFullRestorePreview(f.root,lease,synthetic.confirmation)).toEqual(synthetic.preview);
+      return synthetic.confirmation;
+    });
+    await withActualRuntimeLockLease(f.root,async lease=>{
+      await expect(prepareApprovedSelectedSourceReceipt(f.root,lease,context.bootId,archiveName)).rejects.toThrow();
+      await expect(redeemApprovedSelectedSourceReceipt(f.root,lease,context.bootId,previous)).rejects.toThrow();
+      await expect(redeemApprovedSelectedSourceReceipt(f.root,lease,context.bootId,{})).rejects.toThrow();
+      await expect(recheckApprovedSelectedSourceBytes(f.root,lease,context.bootId,previous)).rejects.toThrow();
+      expect(await evidence(f)).toEqual(before);await noScratch(f);
+    });
+  });
+  it('rejects projection of a synthetic or forged source receipt without exposing archive evidence',async()=>{
+    const f=await fixture('good');
+    const before=await evidence(f);
+    await withActualRuntimeLockLease(f.root,async lease=>{
+      const synthetic=await prepareSyntheticFullRestorePreview(f.root,lease,archiveName);
+      await expect(describeApprovedSelectedSourceReceipt(f.root,lease,context.bootId,synthetic.confirmation)).rejects.toThrow();
+      await expect(describeApprovedSelectedSourceReceipt(f.root,lease,context.bootId,{})).rejects.toThrow();
+      expect(await consumeSyntheticFullRestorePreview(f.root,lease,synthetic.confirmation)).toEqual(synthetic.preview);
+      expect(await evidence(f)).toEqual(before);await noScratch(f);
+    });
+  });
+  it('reads the same real encrypted synthetic source during an exact owned stage and detects key ABA',async()=>{
+    const f=await fixture('good');
+    await withActualRuntimeLockLease(f.root,async lease=>{
+      async function readback(){
+        const handles:FileHandle[]=[];
+        try{
+          const parents=await openMaintenanceParents(f.root,lease,handles);
+          const backups=await privateDirectory(join(fdPath(parents.hardened.handle),'backups'),f.backups,handles);
+          const {archive,sidecar,key}=await openFixedArchivePair(parents,backups,archiveName,64n*1024n*1024n,handles);
+          const value=await observeFixedArchiveReadback(parents,backups,[archive,sidecar,key],archiveName,await resolveApprovedRuntimeForHost(f.root),f.manifestHash);
+          await verifyRotationScope(f.root,lease,parents,[backups]);return value;
+        }finally{await closeRotationHandles(handles);}
+      }
+      const before=await readback(),original=await evidence(f);
+      const stage=await prepareCanonicalBackupStage(f.root,lease,f.backups,async(_work,_stage,proof)=>{
+        await assertCanonicalBackupStage(f.root,lease,proof);
+        expect(sameReadback(before,await readback())).toBe(true);
+        const key=await readFile(f.keyFile);await writeFile(f.keyFile,randomBytes(32));await writeFile(f.keyFile,key);key.fill(0);
+        expect(sameReadback(before,await readback())).toBe(false);
+        await assertCanonicalBackupStage(f.root,lease,proof);
+      });
+      await assertCanonicalBackupStage(f.root,lease,stage.stageProof);
+      expect(await evidence(f)).toEqual(original);await noScratch(f);
+    });
+  });
+  it('cannot use a genuine owned stage or synthetic archive proof as a production restore source permit',async()=>{
+    const f=await fixture('good'),before=await evidence(f);
+    await withActualRuntimeLockLease(f.root,async lease=>{
+      const synthetic=await prepareSyntheticFullRestorePreview(f.root,lease,archiveName);
+      const stage=await prepareCanonicalBackupStage(f.root,lease,f.backups,async(work,path,proof)=>{
+        await writeFile(join(path,'preserve'),'synthetic stage marker',{mode:0o600});
+        await assertCanonicalBackupStage(f.root,lease,proof);
+        await expect(recheckApprovedSelectedSourceDuringSafety(f.root,lease,synthetic.confirmation,proof)).rejects.toThrow();
+        await expect(recheckApprovedSelectedSourceDuringSafety(f.root,lease,{},proof)).rejects.toThrow();
+        expect(await readFile(join(path,'preserve'),'utf8')).toBe('synthetic stage marker');
+        void work;
+      });
+      await assertCanonicalBackupStage(f.root,lease,stage.stageProof);
+      await expect(recheckApprovedSelectedSourceDuringSafety(f.root,lease,synthetic.confirmation,stage.stageProof)).rejects.toThrow();
+      expect(await readFile(join(f.backups,stage.stageName,'preserve'),'utf8')).toBe('synthetic stage marker');
+      expect(await evidence(f)).toEqual(before);await noScratch(f);
+    });
+  });
+  it('rejects a stale lock and arbitrary selected pathname',async()=>{
+    const f=await fixture('good'),before=await evidence(f);
+    const stale=await withActualRuntimeLockLease(f.root,async lease=>lease);
+    await expect(prepareApprovedSelectedSourceReceipt(f.root,stale,context.bootId,archiveName)).rejects.toThrow();
+    await expect(prepareApprovedSelectedSourceReceipt(f.root,stale,context.bootId,'../'+archiveName)).rejects.toThrow();
+    expect(await evidence(f)).toEqual(before);await noScratch(f);
   });
 });

@@ -44,11 +44,30 @@ async function releaseOwnedLock(path, identity) {
   await unlink(path);
 }
 
+/** A new ordinary lease cannot reinterpret unfinished full-restore evidence.
+ * The only future exception must be a separately branded restore recovery
+ * authority; there is deliberately no flag or generic owner bypass. */
+async function assertNoUnconfirmedFullRestore(hardened) {
+  const unresolved=()=>new Error('Unconfirmed full restore journal, retained stage or preserved roots. Preserve all existing data and copies; no new runtime operation is authorized.');
+  if(await metadata(join(hardened,'.full-restore-journal')))throw unresolved();
+  const directory=await opendir(hardened,{bufferSize:1});
+  try {
+    for(let count=0;count<=10_000;count++){
+      const entry=await directory.read();
+      if(!entry)return;
+      if(entry.name==='.full-restore-journal'||entry.name.startsWith('.full-restore-preserved-')||
+         /^\.full-restore-review-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u.test(entry.name))throw unresolved();
+    }
+    throw unresolved();
+  }finally{await directory.close();}
+}
+
 async function runActualRuntimeLock(root, operation, owner, parent, recovery) {
   const local = join(root, '.local');
   const hardened = join(local, 'hardened');
   await assertLockDirectory(local);
   await assertLockDirectory(hardened);
+  await assertNoUnconfirmedFullRestore(hardened);
   const path = join(hardened, '.runtime-operation.lock');
   const handle = await acquireLock(path);
   let identity;
@@ -62,6 +81,7 @@ async function runActualRuntimeLock(root, operation, owner, parent, recovery) {
     await handle.sync();
     lease = Object.freeze(Object.create(null));
     await assertOwnerAdmission(root, owner, parent, recovery);
+    await assertNoUnconfirmedFullRestore(hardened);
     liveLeases.set(lease, { root, local, hardened, path, handle, identity, owner, parent, recovery, preserveLock: false });
     return await operation(lease);
   } catch (error) {
@@ -413,14 +433,14 @@ async function assertRecoveryClear(root,lease,record) {
   // Only fully verified retired history is compatible with ordinary abandoned
   // owner reconciliation. Active or malformed evidence remains fenced.
   if(names.some(name=>name.startsWith('.maintenance-journal')||(name.startsWith('.maintenance-history')&&name!=='.maintenance-history')||
-     name.startsWith('.full-restore-review-')||name.startsWith('.personal-budget-restore-stage-')||
+     name.startsWith('.full-restore-journal')||name.startsWith('.full-restore-preserved-')||name.startsWith('.full-restore-review-')||name.startsWith('.personal-budget-restore-stage-')||
      name.startsWith('.backup-stage-')||name.startsWith('.backup-work-')))throw ownerUnavailable();
   if(names.includes('.maintenance-history')){
     const {inspectRetiredMaintenanceClear}=await import('./maintenance-journal-history.ts');
     if((await inspectRetiredMaintenanceClear(root,lease)).kind!=='clear')throw ownerUnavailable();
   }
   const backups=await boundedPrivateNames(join(hardened,'backups'),true);
-  if(backups.some(name=>name.startsWith('.backup-stage-')||name.startsWith('.backup-work-')||name.startsWith('.personal-budget-restore-stage-')||name.startsWith('.full-restore-review-')))throw ownerUnavailable();
+  if(backups.some(name=>name.startsWith('.backup-stage-')||name.startsWith('.backup-work-')||name.startsWith('.personal-budget-restore-stage-')||name.startsWith('.full-restore-review-')||name.startsWith('.full-restore-journal')||name.startsWith('.full-restore-preserved-')))throw ownerUnavailable();
   if(!(await Promise.all(Object.values(record.ports).map(refusedOwnerPort))).every(Boolean))throw ownerUnavailable();
 }
 function parseRecoveryRequest(input) {
