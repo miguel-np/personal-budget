@@ -1,7 +1,8 @@
 import { assertApprovedRuntimeOwnerLease, type ActualRuntimeLockLease } from './actual-runtime-lock.mjs';
 import { assertOwnedApiPausedForBackup } from './maintenance-owned-children.mjs';
 import { advanceMaintenanceJournal, inspectMaintenanceJournal, type MaintenanceJournalHandle } from './maintenance-journal.js';
-import { assertStandaloneKeyUnchanged, type ReviewedBackupKey, type StandaloneBackupKey } from './actual-backup-work.js';
+import { join } from 'node:path';
+import { assertBackupWorkspaceClear,assertStandaloneKeyUnchanged, type ReviewedBackupKey, type StandaloneBackupKey } from './actual-backup-work.js';
 import type { DurableBackupPair } from './backup-durable-publication.js';
 import type { HardenedRuntimeIdentity } from './actual-runtime-provenance.js';
 
@@ -18,11 +19,14 @@ export interface SupervisedBackupRequest {
  * restart transition. No public engine entry point accepts arbitrary guards. */
 export interface CanonicalArchivePublicationGuard {
   readonly keyExpectation:ReviewedBackupKey;
+  readonly assertWorkspace:()=>Promise<void>;
   readonly assertIntent:(runtime:HardenedRuntimeIdentity)=>Promise<void>;
-  readonly assertPaused:(runtime:HardenedRuntimeIdentity)=>Promise<void>;
+  readonly assertPaused:(runtime:HardenedRuntimeIdentity,stageProof?:unknown)=>Promise<void>;
   readonly planArchive:(runtime:HardenedRuntimeIdentity,archiveName:string)=>Promise<void>;
-  readonly recordPrepared:(runtime:HardenedRuntimeIdentity,prepared:{readonly digest:string;readonly manifestHash:string},key:StandaloneBackupKey)=>Promise<void>;
-  readonly recordDurablePair:(runtime:HardenedRuntimeIdentity,pair:DurableBackupPair,key:StandaloneBackupKey)=>Promise<void>;
+  readonly recordPrepared:(runtime:HardenedRuntimeIdentity,prepared:{readonly digest:string;readonly manifestHash:string},key:StandaloneBackupKey,stageProof?:unknown)=>Promise<void>;
+  readonly assertSourceContinuity?:(runtime:HardenedRuntimeIdentity,stageProof:unknown)=>Promise<void>;
+  readonly afterRetirement?:(runtime:HardenedRuntimeIdentity,key:StandaloneBackupKey)=>Promise<void>;
+  readonly recordDurablePair:(runtime:HardenedRuntimeIdentity,pair:DurableBackupPair,key:StandaloneBackupKey,stageProof?:unknown)=>Promise<void>;
 }
 export interface BackupRestartGuard {readonly begin:(runtime:HardenedRuntimeIdentity)=>Promise<void>}
 const unavailable=()=>Error('Supervised backup prerequisites not verified; preserve all existing files.');
@@ -70,6 +74,6 @@ export function supervisedBackupGuard(root:string,lease:ActualRuntimeLockLease,r
     await assertPaused(runtime);
     await advanceMaintenanceJournal(root,lease,journal,{kind:'begin-restart'});
   }
-  return Object.freeze({publication:Object.freeze({keyExpectation,assertIntent,assertPaused,planArchive,recordPrepared,recordDurablePair}),
+  return Object.freeze({publication:Object.freeze({keyExpectation,assertWorkspace:()=>assertBackupWorkspaceClear(root,lease,join(root,'.local','hardened','backups')),assertIntent,assertPaused,planArchive,recordPrepared,recordDurablePair}),
     restart:Object.freeze({begin})});
 }

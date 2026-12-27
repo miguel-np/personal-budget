@@ -3,6 +3,7 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { createConnection } from 'node:net';
 import { bindOwnedTransport, connectVerifiedOwner } from './maintenance-owner-transport.mjs';
 import { attachOwnedBackupParentIpc } from './maintenance-backup-ipc.mjs';
+import { assertApprovedRuntimeOwnerLease } from './actual-runtime-lock.mjs';
 import { isMaintenanceStatus } from './maintenance-request-gate.mjs';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
@@ -12,6 +13,8 @@ const timeout = 70_000;
 const unavailable = () => Error('Owned local processes could not be verified.');
 const completed = new WeakMap();
 const pausedForBackup = new WeakMap();
+const pausedForRestore = new WeakMap();
+const restoreEnrollment = new WeakMap();
 const readyForRotation = new WeakMap();
 const children = new WeakMap();
 const portValid = port => Number.isSafeInteger(port) && port > 0 && port <= 65535;
@@ -305,7 +308,7 @@ export async function assertOwnedChildrenClosed(proof,ownerBootId,ports) {
 
 /** The original API has fully retired; the exact frontend remains alive but
  * fenced for the same operation. This proof never permits a restore. */
-function checkBackupPause(api,frontend,ownerBootId,operationId,ports) {
+function checkRetiredApiPause(api,frontend,ownerBootId,operationId,ports) {
   const a=children.get(api),f=children.get(frontend);
   if(!a||!f||a.kind!=='api'||f.kind!=='frontend'||!idValid(operationId)||
       a.ownerBootId!==ownerBootId||f.ownerBootId!==ownerBootId||
@@ -314,10 +317,18 @@ function checkBackupPause(api,frontend,ownerBootId,operationId,ports) {
       !a.closed()||!f.paused()||!active(f.child)||a.child.exitCode!==0||a.child.signalCode!==null)throw unavailable();
 }
 
-async function verifyBackupPause(api,frontend,ownerBootId,operationId,ports) {
-  checkBackupPause(api,frontend,ownerBootId,operationId,ports);
+async function verifyRetiredApiPause(api,frontend,ownerBootId,operationId,ports) {
+  checkRetiredApiPause(api,frontend,ownerBootId,operationId,ports);
   if(!(await Promise.all([ports.api,ports.private].map(refused))).every(Boolean))throw unavailable();
-  checkBackupPause(api,frontend,ownerBootId,operationId,ports);
+  checkRetiredApiPause(api,frontend,ownerBootId,operationId,ports);
+}
+function rejectRestorePurpose(api,frontend,operationId) {
+  if(restoreEnrollment.has(api)||restoreEnrollment.get(frontend)?.review.operationId===operationId)throw unavailable();
+}
+async function verifyBackupPause(api,frontend,ownerBootId,operationId,ports) {
+  rejectRestorePurpose(api,frontend,operationId);
+  await verifyRetiredApiPause(api,frontend,ownerBootId,operationId,ports);
+  rejectRestorePurpose(api,frontend,operationId);
 }
 export async function proveOwnedApiPausedForBackup(api,frontend,ownerBootId,operationId,ports) {
   await verifyBackupPause(api,frontend,ownerBootId,operationId,ports);
@@ -331,6 +342,88 @@ export async function assertOwnedApiPausedForBackup(proof,ownerBootId,operationI
   await verifyBackupPause(binding.api,binding.frontend,ownerBootId,operationId,ports);
 }
 
+const restoreReviewFields=['ownerBootId','apiBootId','operationId','contextKey','expectedMovementContext'];
+function restorePauseReview(input) {
+  if(!input||Object.getPrototypeOf(input)!==Object.prototype||Reflect.ownKeys(input).length!==restoreReviewFields.length)throw unavailable();
+  const fields=Object.getOwnPropertyDescriptors(input);
+  if(!restoreReviewFields.every(key=>Object.hasOwn(fields[key]??{},'value')))throw unavailable();
+  const review=Object.freeze(Object.fromEntries(restoreReviewFields.map(key=>[key,fields[key].value])));
+  if(![review.ownerBootId,review.apiBootId,review.operationId].every(idValid)||
+    new Set([review.ownerBootId,review.apiBootId,review.operationId]).size!==3||
+    ![review.contextKey,review.expectedMovementContext].every(key=>typeof key==='string'&&context.test(key))||
+    review.contextKey===review.expectedMovementContext)throw unavailable();
+  return review;
+}
+async function approvedRestoreOwner(root,lease,review,previous) {
+  const marker=await assertApprovedRuntimeOwnerLease(root,lease,review.ownerBootId);
+  if(marker.ownerBootId!==review.ownerBootId||
+    (previous&&(marker!==previous.marker||!exact(marker.ports,previous.ports))))throw unavailable();
+  return marker;
+}
+function restoreChildren(api,frontend,review,ports) {
+  const a=children.get(api),f=children.get(frontend);
+  if(!a||!f||a.kind!=='api'||f.kind!=='frontend'||a.ownerBootId!==review.ownerBootId||f.ownerBootId!==review.ownerBootId||
+    a.port!==ports.api||f.port!==ports.frontend||a.privatePort!==ports.private||
+    api.capability.bootId!==review.apiBootId||f.apiBoot()!==review.apiBootId)throw unavailable();
+  return {a,f};
+}
+function readyForRestorePause(api,frontend,review,ports) {
+  const {a,f}=restoreChildren(api,frontend,review,ports);
+  if(restoreEnrollment.has(api)||api.state!=='ready'||frontend.state!=='open'||!active(a.child)||!active(f.child))throw unavailable();
+}
+function verifyRestoreEnrollment(binding) {
+  const {api,frontend,review,ports}=binding;
+  const {f}=restoreChildren(api,frontend,review,ports);
+  if(restoreEnrollment.get(api)!==binding||restoreEnrollment.get(frontend)!==binding||
+    !f.paused()||f.operation()!==review.operationId||!active(f.child))throw unavailable();
+}
+function checkDrainedRestoreContext(binding) {
+  if(!exact(binding.drained,{contextKey:binding.review.contextKey,creationPending:false,movementContext:binding.review.expectedMovementContext}))throw unavailable();
+}
+async function verifyRestorePause(binding) {
+  const {root,lease,api,frontend,review,ports}=binding;
+  await approvedRestoreOwner(root,lease,review,binding);
+  verifyRestoreEnrollment(binding);checkDrainedRestoreContext(binding);
+  await verifyRetiredApiPause(api,frontend,review.ownerBootId,review.operationId,ports);
+  await approvedRestoreOwner(root,lease,review,binding);
+  await verifyRetiredApiPause(api,frontend,review.ownerBootId,review.operationId,ports);
+  verifyRestoreEnrollment(binding);checkDrainedRestoreContext(binding);
+}
+
+/** Dedicated parent-only pause evidence. The common child closure protocol
+ * conveys lifecycle acknowledgements, not authority to replace any data.
+ * Enrollment precedes the first fenced action and cannot convert an already
+ * backup-paused API. This is intentionally not a restore admission, selected
+ * archive proof, safety-copy authorization or HTTP action. */
+export async function pauseOwnedApiForRestore(root,lease,api,frontend,input) {
+  const review=restorePauseReview(input);
+  const marker=await approvedRestoreOwner(root,lease,review);
+  const ports=Object.freeze({...marker.ports});
+  readyForRestorePause(api,frontend,review,ports);
+  const binding={root,lease,api,frontend,review,marker,ports,drained:undefined};
+  // Keep the purpose fence on failure; never resume, replay or convert to a
+  // backup proof after an uncertain pause.
+  restoreEnrollment.set(api,binding);restoreEnrollment.set(frontend,binding);
+  await frontend.pause(review.operationId);
+  await approvedRestoreOwner(root,lease,review,binding);
+  verifyRestoreEnrollment(binding);
+  binding.drained=await api.drain(review.operationId);
+  checkDrainedRestoreContext(binding);
+  await approvedRestoreOwner(root,lease,review,binding);
+  verifyRestoreEnrollment(binding);
+  await api.close();
+  await verifyRestorePause(binding);
+  const proof=Object.freeze(Object.create(null));
+  pausedForRestore.set(proof,binding);
+  return proof;
+}
+export async function assertOwnedApiPausedForRestore(root,lease,proof,input) {
+  const review=restorePauseReview(input);
+  const binding=proof&&typeof proof==='object'?pausedForRestore.get(proof):undefined;
+  if(!binding||binding.root!==root||binding.lease!==lease||!exact(review,binding.review))throw unavailable();
+  await verifyRestorePause(binding);
+}
+
 function rotationChildren(api,frontend,ownerBootId,operationId,ports,key) {
   const a=children.get(api),f=children.get(frontend);
   if(!a||!f||a.kind!=='api'||f.kind!=='frontend'||a.ownerBootId!==ownerBootId||f.ownerBootId!==ownerBootId||
@@ -339,8 +432,10 @@ function rotationChildren(api,frontend,ownerBootId,operationId,ports,key) {
   return {a,f};
 }
 async function checkReadyForRotation(api,frontend,ownerBootId,operationId,ports,key) {
+  rejectRestorePurpose(api,frontend,operationId);
   const {a,f}=rotationChildren(api,frontend,ownerBootId,operationId,ports,key);
   await api.verifyFenced(operationId,key);
+  rejectRestorePurpose(api,frontend,operationId);
   if(!f.paused()||!active(f.child)||!active(a.child)||api.state!=='fenced-ready')throw unavailable();
 }
 export async function proveOwnedApiReadyForRotation(api,frontend,ownerBootId,operationId,ports,key) {
@@ -354,4 +449,29 @@ export async function assertOwnedApiReadyForRotation(proof,ownerBootId,operation
   if(!binding||binding.ownerBootId!==ownerBootId||binding.operationId!==operationId||binding.key!==key||
     binding.api.capability.bootId!==apiBootId||!exact(ports,binding.ports))throw unavailable();
   await checkReadyForRotation(binding.api,binding.frontend,ownerBootId,operationId,ports,key);
+}
+
+/** Dormant proof adapter: resolve the exact private child reference from an
+ * owned API controller, not an object supplied by a browser or callback. */
+function ownedRestoreReviewChild(api,ownerBootId) {
+  const binding=children.get(api);
+  if(!binding||binding.kind!=='api'||binding.ownerBootId!==ownerBootId||
+    api.state!=='ready'||!active(binding.child)||!idValid(api.capability.bootId))throw unavailable();
+  return binding.child;
+}
+export function assertOwnedApiRestoreReviewIdentity(api,ownerBootId) {
+  ownedRestoreReviewChild(api,ownerBootId);
+  return api.capability.bootId;
+}
+export async function consumeOwnedApiRestoreReviewRequest(api,ownerBootId,review,proof) {
+  const child=ownedRestoreReviewChild(api,ownerBootId);
+  const {consumeOwnedRestoreReviewRequest}=await import('./maintenance-restore-ipc.ts');
+  if(ownedRestoreReviewChild(api,ownerBootId)!==child)throw unavailable();
+  consumeOwnedRestoreReviewRequest(child,{ownerBootId,apiBootId:api.capability.bootId},review,proof);
+}
+export async function consumeOwnedApiRestoreReservationDelivery(api,ownerBootId,reservation,review,proof) {
+  const child=ownedRestoreReviewChild(api,ownerBootId);
+  const {consumeOwnedRestoreReservationDelivery}=await import('./maintenance-restore-ipc.ts');
+  if(ownedRestoreReviewChild(api,ownerBootId)!==child)throw unavailable();
+  consumeOwnedRestoreReservationDelivery(child,{ownerBootId,apiBootId:api.capability.bootId},reservation,review,proof);
 }

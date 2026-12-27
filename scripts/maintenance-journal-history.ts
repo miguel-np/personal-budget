@@ -388,7 +388,7 @@ export async function inspectRetiredMaintenanceClear(root:string,lease:unknown):
   try{
     const parents=await openMaintenanceParents(root,lease,handles);
     const names=await listBoundedNames(parents.hardened,2_000);
-    if(names.some(name=>name.startsWith(activeName)||(name.startsWith(historyName)&&name!==historyName)))return {kind:'blocked'};
+    if(names.some(name=>name.startsWith(activeName)||name.startsWith('.full-restore-journal')||name.startsWith('.full-restore-preserved-')||(name.startsWith(historyName)&&name!==historyName)))return {kind:'blocked'};
     const inspected=await inspectMaintenanceHistory(root,lease);
     if(inspected.kind==='blocked')return {kind:'blocked'};
     await verifyRotationScope(root,lease,parents);

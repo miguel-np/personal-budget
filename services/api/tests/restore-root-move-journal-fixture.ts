@@ -1,0 +1,123 @@
+import { lstat,mkdir,open,readFile,realpath,readdir,rename,type FileHandle } from 'node:fs/promises';
+import { basename,dirname,join } from 'node:path';
+import type * as FsPromises from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { expect,vi } from 'vitest';
+import type { ActualRuntimeLockLease } from '../../../scripts/actual-runtime-lock.mjs';
+import { recordApprovedRestorePreservationOpen,beginApprovedRestoreRootMove,assertApprovedRestoreRootMoveIntentJournal,
+  recordApprovedRestoreRootMove,recordApprovedRestoreInstalled,assertApprovedRestoreSwitchProgress,inspectApprovedRestoreJournal } from '../../../scripts/approved-restore-journal.js';
+import { restoreMoveOrder,type RestorePreservedRoots,type RestoreStagedRoots } from '../../../scripts/approved-restore-journal-record.js';
+import { inspectRestoreMoveProgress } from '../../../scripts/restore-root-move-readback.js';
+import { directoryIdentity,physicalTreeWitness,restoreRootNames,restoreOperationNames } from '../../../scripts/restore-physical-roots.js';
+import { assertPristineRestoreSdkCache } from '../../../scripts/restore-sdk-cache-policy.js';
+import { assertRestoreTree,captureRestoreRoot } from '../../../scripts/restore-tree-witness.js';
+import { privateDirectory,closeRotationHandles } from '../../../scripts/maintenance-rotation-files.js';
+
+type Mock=ReturnType<typeof vi.fn>;
+interface FixtureOptions {
+  root:string;lease:ActualRuntimeLockLease;operationId:string;permit:unknown;journal:unknown;safetyProof:unknown;stageProof:unknown;
+  preserved:RestorePreservedRoots;staged:RestoreStagedRoots;partialResult:boolean;
+  mocks:{preservationOpen:Mock;moveIntent:Mock;moveResult:Mock;completed:Mock};
+}
+const stagedNames={actual:'staged-actual',appState:'staged-app',legacy:'staged-legacy'} as const;
+async function syncDirectory(path:string):Promise<void>{const handle=await open(path,'r');try{await handle.sync();}finally{await handle.close();}}
+async function capture(path:string){
+  const handles:FileHandle[]=[];
+  try{return await captureRestoreRoot(await privateDirectory(path,path,handles));}
+  finally{await closeRotationHandles(handles);}
+}
+async function witness(path:string){return physicalTreeWitness(await capture(path));}
+/** Cooperating-owner synthetic fixture only, NOT a production mover or
+ * atomic no-replace implementation. Every physical operation is constrained
+ * to this newly created isolated backup-engine fixture root. */
+export async function rehearseRootMoveJournal(options:FixtureOptions):Promise<void>{
+  const {root,lease,operationId,permit,journal,safetyProof,stageProof,preserved,staged,mocks}=options;
+  if(dirname(root)!==await realpath(tmpdir())||!/^pb-canonical-backup-engine-[A-Za-z0-9]+$/u.test(basename(root)))throw Error('Not a synthetic move fixture');
+  const hardened=join(root,'.local','hardened'),names=restoreOperationNames(operationId);
+  const old=join(hardened,names.preserved),stage=join(hardened,names.stage);
+  await mkdir(old,{mode:0o700});await syncDirectory(hardened);
+  const anchors={hardenedRootIdentity:directoryIdentity(await lstat(hardened,{bigint:true})),preservedRootIdentity:directoryIdentity(await lstat(old,{bigint:true}))};
+  const preservationProof=Object.freeze(Object.create(null)),scope=[root,lease,permit,journal,safetyProof,stageProof,preservationProof] as const;
+  const writer=[root,lease,journal,permit,safetyProof,stageProof,preservationProof] as const;
+  function exactScope(args:readonly unknown[]):void{
+    if(!scope.every((value,index)=>value===args[index]))throw Error('Wrong synthetic move scope');
+  }
+  mocks.preservationOpen.mockImplementation(async(...args)=>{exactScope(args);expect(await readdir(old)).toEqual([]);return anchors;});
+  await recordApprovedRestorePreservationOpen(...writer);
+  const plan={preserved,stage:staged};
+  async function progress(){
+    const read=await assertApprovedRestoreSwitchProgress(...writer);
+    if(!read.progress)throw Error('Missing durable synthetic move progress');
+    return read.progress;
+  }
+  for(const [index,step] of restoreMoveOrder.entries()){
+    const source=step.action==='preserve'?preserved[step.root]:staged[step.root],moveProof=Object.freeze(Object.create(null));
+    const intent={...anchors,...step,source};
+    mocks.moveIntent.mockImplementation(async(...args)=>{
+      exactScope(args);if(args[7]!==moveProof)throw Error('Wrong synthetic move proof');
+      const observed=await inspectRestoreMoveProgress(root,lease,operationId,plan,await progress());
+      expect(observed).toEqual({state:'exact_recorded',next:step});
+      return intent;
+    });
+    await beginApprovedRestoreRootMove(...writer,moveProof);
+    expect(await assertApprovedRestoreRootMoveIntentJournal(...writer,moveProof)).toEqual(intent);
+    await expect(assertApprovedRestoreRootMoveIntentJournal(...writer,{})).rejects.toThrow();
+    expect((await inspectRestoreMoveProgress(root,lease,operationId,plan,await progress())).state).toBe('pending_before');
+    const fromParent=step.action==='preserve'?hardened:stage,toParent=step.action==='preserve'?old:hardened;
+    const from=join(fromParent,step.action==='preserve'?restoreRootNames[step.root]:stagedNames[step.root]);
+    const to=join(toParent,restoreRootNames[step.root]);
+    const beforeTree=await capture(from);expect(physicalTreeWitness(beforeTree)).toEqual(source);
+    await expect(lstat(to)).rejects.toMatchObject({code:'ENOENT'});
+    await rename(from,to);await syncDirectory(fromParent);await syncDirectory(toParent);
+    const afterTree=await capture(to);assertRestoreTree(beforeTree,afterTree,true);
+    const destination=physicalTreeWitness(afterTree),result={destination,sourceAbsent:true,parentsSynced:true} as const;
+    expect(destination.identity).toEqual(source.identity);expect(destination.contentHash).toBe(source.contentHash);
+    expect((await inspectRestoreMoveProgress(root,lease,operationId,plan,await progress())).state).toBe('pending_after_unverified');
+    const resultProof=Object.freeze(Object.create(null));
+    mocks.moveResult.mockImplementation(async(...args)=>{
+      exactScope(args);if(args[7]!==moveProof||args[8]!==resultProof)throw Error('Wrong synthetic result proof');
+      expect((await inspectRestoreMoveProgress(root,lease,operationId,plan,await progress())).state).toBe('pending_after_unverified');
+      expect(await witness(to)).toEqual(destination);await expect(lstat(from)).rejects.toMatchObject({code:'ENOENT'});
+      return result;
+    });
+    if(options.partialResult&&index===0){
+      const fs=await vi.importActual<typeof FsPromises>('node:fs/promises');
+      let interrupted=false;
+      vi.mocked(open).mockImplementation(async(path,flags,mode)=>{
+        const file=await fs.open(path,flags,mode);
+        if(String(path).endsWith('/10-install-moving.json')&&!interrupted){
+          interrupted=true;await file.writeFile('partial synthetic move result');await file.sync();await file.close();throw Error('interrupted result');
+        }
+        return file;
+      });
+      await expect(recordApprovedRestoreRootMove(...writer,moveProof,resultProof)).rejects.toThrow();
+      await expect(recordApprovedRestoreRootMove(...writer,moveProof,resultProof)).rejects.toThrow();
+      expect(await witness(to)).toEqual(destination);
+      expect(await readdir(old)).toEqual(['actual-server-data']);
+      expect(await readdir(stage)).toHaveLength(3);
+      expect(interrupted).toBe(true);
+      expect(await readFile(join(hardened,'.full-restore-journal','10-install-moving.json'),'utf8')).toBe('partial synthetic move result');
+      expect(await readFile(join(old,'actual-server-data','synthetic-data'),'utf8')).toBe('current synthetic ledger sentinel');
+      await expect(lstat(join(hardened,'actual-server-data'))).rejects.toMatchObject({code:'ENOENT'});
+      return;
+    }
+    await recordApprovedRestoreRootMove(...writer,moveProof,resultProof);
+    expect((await progress()).moves.at(-1)?.result).toEqual(result);
+    expect((await inspectRestoreMoveProgress(root,lease,operationId,plan,await progress())).state).toBe('exact_recorded');
+  }
+  const completionProof=Object.freeze(Object.create(null));
+  mocks.completed.mockImplementation(async(...args)=>{
+    exactScope(args);if(args[7]!==completionProof)throw Error('Wrong synthetic completion proof');
+    expect(await inspectRestoreMoveProgress(root,lease,operationId,plan,await progress())).toEqual({state:'exact_recorded',next:null});
+    expect(await readdir(stage)).toEqual([]);
+    const cachePath=join(hardened,'actual-api'),cacheHandles:FileHandle[]=[];
+    try{assertPristineRestoreSdkCache(await captureRestoreRoot(await privateDirectory(cachePath,cachePath,cacheHandles)));}
+    finally{await closeRotationHandles(cacheHandles);}
+    return {live:{actual:await witness(join(hardened,'actual-server-data')),appState:await witness(join(hardened,'app-state')),legacy:await witness(join(hardened,'actual-api'))},
+      preserved:{actual:await witness(join(old,'actual-server-data')),appState:await witness(join(old,'app-state')),legacy:await witness(join(old,'actual-api'))},
+      stageEmpty:true,parentsSynced:true,sdkCache:'pristine-confirmed'};
+  });
+  await recordApprovedRestoreInstalled(...writer,completionProof);
+  expect((await progress()).completion?.sdkCache).toBe('pristine-confirmed');
+  expect(await inspectApprovedRestoreJournal(root,lease,journal)).toMatchObject({phase:'install-verified',installedData:'verified-under-lock',runtime:'not-started'});
+}

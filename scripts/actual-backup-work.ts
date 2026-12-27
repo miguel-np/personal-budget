@@ -1,16 +1,18 @@
-import { randomBytes } from 'node:crypto';
+import { createHash,randomBytes } from 'node:crypto';
 import type { BigIntStats } from 'node:fs';
 import { mkdtemp, readdir, rm, type FileHandle } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import {
   closeRotationHandles, fdPath, listBoundedNames, metadata, openMaintenanceParents, openPrivateFile, privateDirectory,
-  readPrivateBytes, sameFile, verifyRotationScope, writeExclusivePrivateFile,
+  readPrivateBytes, sameFile, sameIdentity, verifyPrivateFile, verifyRotationScope, writeExclusivePrivateFile, type PrivateDirectory, type MaintenanceParents,
 } from './maintenance-rotation-files.js';
 import { inspectRetiredMaintenanceClear } from './maintenance-journal-history.js';
+import { isCanonicalBackupArchiveName } from './backup-durable-publication.js';
+import { checksumSidecarContents } from './backup-restore.js';
 import { assertActualRuntimeLockHeld } from './actual-runtime-lock.mjs';
 
 const unresolvedStage=(name:string)=>name.startsWith('.backup-stage-')||name.startsWith('.backup-work-')||
-  name.startsWith('.personal-budget-restore-stage-')||name.startsWith('.full-restore-review-');
+  name.startsWith('.personal-budget-restore-stage-')||name.startsWith('.full-restore-review-')||name.startsWith('.full-restore-journal')||name.startsWith('.full-restore-preserved-');
 const unresolved = () => new Error('Unconfirmed prior maintenance or backup stage. Preserve existing files; inspect them before another backup.');
 
 /** Standalone CLI only until a real owned-API stop capability exists. */
@@ -93,7 +95,74 @@ export async function assertStandaloneKeyUnchanged(root: string, lease: unknown,
   } finally { await closeRotationHandles(handles); }
 }
 
-interface BackupStage<T> { readonly stageName: string; readonly value: T }
+declare const canonicalStageBrand:unique symbol;
+export interface CanonicalBackupStageProof {readonly [canonicalStageBrand]:true}
+interface StageBinding {
+  readonly root:string;readonly lease:unknown;readonly directory:PrivateDirectory;
+  readonly parents:MaintenanceParents;readonly stage:PrivateDirectory;readonly work:PrivateDirectory;workPresent:boolean;
+}
+const stages=new WeakMap<object,StageBinding>();
+interface BackupStage<T> { readonly stageName:string;readonly value:T;readonly stageProof:CanonicalBackupStageProof }
+
+/** A proof identifies only the exact privately created work/stage directory
+ * identities under this live lease; it grants no archive or restore authority.
+ * The restore caller must independently verify its own durable journal. */
+export async function assertCanonicalBackupStage(root:string,lease:unknown,proof:unknown):Promise<void>{
+  const binding=proof&&typeof proof==='object'?stages.get(proof):undefined;
+  if(!binding||binding.root!==root||binding.lease!==lease)throw unresolved();
+  const handles:FileHandle[]=[];
+  try{
+    const parents=await openMaintenanceParents(root,lease,handles);
+    const directory=await privateDirectory(join(fdPath(parents.hardened.handle),'backups'),binding.directory.canonical,handles);
+    const stageName=basename(binding.stage.canonical),workName=basename(binding.work.canonical);
+    const stage=await privateDirectory(join(fdPath(directory.handle),stageName),binding.stage.canonical,handles);
+    const work=binding.workPresent?await privateDirectory(join(fdPath(directory.handle),workName),binding.work.canonical,handles):null;
+    const anchors=[parents.local,parents.hardened,directory,stage];
+    const expected=[binding.parents.local,binding.parents.hardened,binding.directory,binding.stage];
+    if(work){anchors.push(work);expected.push(binding.work);}
+    else if(await metadata(join(fdPath(directory.handle),workName)))throw unresolved();
+    if(anchors.some((anchor,index)=>!sameIdentity(anchor.info,expected[index]!.info)))throw unresolved();
+    await verifyKnownStageNames(parents,directory,stageName,work?workName:null);
+    await verifyRotationScope(root,lease,parents,work?[directory,stage,work]:[directory,stage]);
+    await verifyKnownStageNames(parents,directory,stageName,work?workName:null);
+  }catch(error){stages.delete(proof as object);throw error;}
+  finally{try{await closeRotationHandles(handles);}catch(error){stages.delete(proof as object);throw error;}}
+}
+/** Recheck the exact two singly linked, privately staged files before
+ * recording the canonical engine's authenticated prepared milestone. */
+export async function assertPreparedCanonicalBackupStage(root:string,lease:unknown,proof:unknown,name:string,digest:string):Promise<void>{
+  if(!isCanonicalBackupArchiveName(name)||!/^[a-f0-9]{64}$/u.test(digest))throw unresolved();
+  await assertCanonicalBackupStage(root,lease,proof);
+  const binding=stages.get(proof as object);
+  if(!binding||binding.workPresent)throw unresolved();
+  const handles:FileHandle[]=[];
+  try{
+    const parents=await openMaintenanceParents(root,lease,handles);
+    const directory=await privateDirectory(join(fdPath(parents.hardened.handle),'backups'),binding.directory.canonical,handles);
+    const stage=await privateDirectory(join(fdPath(directory.handle),basename(binding.stage.canonical)),binding.stage.canonical,handles);
+    if(!sameIdentity(binding.stage.info,stage.info))throw unresolved();
+    const names=await listBoundedNames(stage,2);
+    if(names.length!==2||names[0]!==name||names[1]!==name+'.sha256')throw unresolved();
+    const archive=await openPrivateFile(join(fdPath(stage.handle),name),BigInt(Number.MAX_SAFE_INTEGER),handles);
+    const sidecar=await openPrivateFile(join(fdPath(stage.handle),name+'.sha256'),4096n,handles);
+    const hash=createHash('sha256');
+    for await(const chunk of archive.handle.createReadStream({autoClose:false}))hash.update(chunk as Buffer);
+    if(hash.digest('hex')!==digest||!(await readPrivateBytes(sidecar)).equals(Buffer.from(checksumSidecarContents(name,digest))))throw unresolved();
+    await verifyPrivateFile(archive);await verifyPrivateFile(sidecar);
+    await verifyRotationScope(root,lease,parents,[directory,stage]);
+    await assertCanonicalBackupStage(root,lease,proof);
+    await verifyPrivateFile(archive);await verifyPrivateFile(sidecar);
+  }catch(error){stages.delete(proof as object);throw error;}
+  finally{try{await closeRotationHandles(handles);}catch(error){stages.delete(proof as object);throw error;}}
+}
+async function verifyKnownStageNames(parents:MaintenanceParents,directory:PrivateDirectory,stageName:string,workName:string|null):Promise<void>{
+  const [backupNames,hardenedNames]=await Promise.all([listBoundedNames(directory,2_000),listBoundedNames(parents.hardened,2_000)]);
+  // The full-restore journal itself is checked by the distinct restore authority,
+  // not treated as an ordinary workspace or selected via a caller-provided name.
+  if(hardenedNames.some(name=>unresolvedStage(name)&&name!=='.full-restore-journal')||
+     backupNames.some(name=>unresolvedStage(name)&&name!==stageName&&name!==workName))throw unresolved();
+}
+
 
 /**
  * Both directories are generated beneath the approved private backup path.
@@ -102,9 +171,10 @@ interface BackupStage<T> { readonly stageName: string; readonly value: T }
  */
 export async function prepareCanonicalBackupStage<T>(
   root: string, lease: unknown, backupDir: string,
-  prepare: (work: string, stage: string) => Promise<T>,
+  prepare: (work:string,stage:string,stageProof:CanonicalBackupStageProof) => Promise<T>,
 ): Promise<BackupStage<T>> {
   const handles: FileHandle[] = [];
+  let stageProof:CanonicalBackupStageProof|undefined;
   try {
     const parents = await openMaintenanceParents(root, lease, handles);
     const directory = await privateDirectory(join(fdPath(parents.hardened.handle), 'backups'), backupDir, handles);
@@ -119,17 +189,22 @@ export async function prepareCanonicalBackupStage<T>(
     const work = await privateDirectory(workPath, join(backupDir, workName), handles);
     await directory.handle.sync();
     await verifyRotationScope(root, lease, parents, [directory, stage, work]);
-    let value: T;
+    stageProof=Object.freeze(Object.create(null)) as CanonicalBackupStageProof;
+    const binding={root,lease,parents,directory,stage,work,workPresent:true};
+    stages.set(stageProof,binding);
+    let value:T;
     try {
-      value = await prepare(work.canonical, stage.canonical);
+      value = await prepare(work.canonical, stage.canonical,stageProof);
     } finally {
       // No recursive deletion of unknown, replaced, or foreign staging paths.
       await verifyRotationScope(root, lease, parents, [directory, stage, work]);
       await rm(join(fdPath(directory.handle), workName), { recursive: true, force: false });
       await directory.handle.sync();
       if (await metadata(join(fdPath(directory.handle), workName))) throw unresolved();
+      binding.workPresent=false;
     }
     await verifyRotationScope(root, lease, parents, [directory, stage]);
-    return { stageName, value };
-  } finally { await closeRotationHandles(handles); }
+    return { stageName, value,stageProof };
+  }catch(error){if(stageProof)stages.delete(stageProof);throw error;}
+  finally{try{await closeRotationHandles(handles);}catch(error){if(stageProof)stages.delete(stageProof);throw error;}}
 }

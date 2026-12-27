@@ -96,6 +96,9 @@ describe.skipIf(process.platform!=='linux')('explicit synthetic completed journa
       await expect(createApprovedMaintenanceJournal(f.root,lease,intent.bootId,intent2)).rejects.toThrow();
       await expect(verifyRetiredHistory(f.root,lease,{...retired},snapshot)).rejects.toThrow();
       expect(await inspectRetiredMaintenanceClear(f.root,lease)).toEqual({kind:'clear',history:[{operationId:intent.operationId,chainDigest:snapshot.chainDigest}]});
+      await mkdir(join(f.root,'.local','hardened','.full-restore-journal'),{mode:0o700});
+      expect(await inspectRetiredMaintenanceClear(f.root,lease)).toEqual({kind:'blocked'});
+      await rm(join(f.root,'.local','hardened','.full-restore-journal'),{recursive:true});
       await writeFile(join(f.history,intent.operationId,'retired.json'),'tampered',{mode:0o600});
       await expect(verifyRetiredHistory(f.root,lease,retired,snapshot)).rejects.toThrow();
       expect(await inspectRetiredMaintenanceClear(f.root,lease)).toEqual({kind:'blocked'});
