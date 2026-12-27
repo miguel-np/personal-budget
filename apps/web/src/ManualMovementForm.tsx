@@ -1,4 +1,4 @@
-import { ChoiceSelect } from './ChoiceSelect.js';
+import { ManualCategoryChoice } from './ManualCategoryChoice.js';
 import { MoneyInput } from './MoneyInput.js';
 import { DateField } from './DateField.js';
 import type { ManualDraftMemory } from './manual-draft-memory.js';
@@ -228,8 +228,8 @@ export function ManualMovementForm({ open, kind, openAccounts, categories, comma
         <label className="field-label">Importe ({currencyLabel})<MoneyInput currency={currency} minor={amountError(kind, previewAmount) ? null : previewAmount} type="text" autoComplete="off" placeholder={placeholderFor(kind)} value={amount} disabled={saving} aria-invalid={invalidAmount || undefined}
           aria-describedby={invalidAmount ? amountHintId + ' ' + amountErrorId : amountHintId} onChange={(event) => { setAmount(event.currentTarget.value); invalidate(); }} required /></label>
         <label className="field-label">Concepto<input type="text" maxLength={200} value={payee} disabled={saving} onChange={(event) => { setPayee(event.currentTarget.value); invalidate(); }} placeholder="Supermercado, nómina…" required /></label>
-        <ChoiceSelect label="Categoría" icon="/budgets" value={categoryId} disabled={saving}
-          options={[{ id: '', name: 'Sin categoría' }, ...categories]} onChange={value => { dirty.current ||= value !== categoryId; setCategoryId(value); invalidate(); }} />
+        <ManualCategoryChoice key={budgetKey} budgetKey={budgetKey} categories={categories} value={categoryId} disabled={saving}
+          onChange={value => { dirty.current ||= value !== categoryId; setCategoryId(value); invalidate(); }} />
         <label className="field-label">Notas (opcional)<input type="text" maxLength={2000} value={notes} disabled={saving} onChange={(event) => { setNotes(event.currentTarget.value); invalidate(); }} /></label>
       </div>
       <p id={amountHintId} className="tool-hint">Los gastos usan importes negativos y los ingresos positivos{hintSuffix(kind)} Antes de guardar, podrás revisar cómo se registrará el movimiento.</p>
