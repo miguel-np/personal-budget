@@ -42,6 +42,22 @@ export interface BudgetImprovementSimulation {
 function safeMinor(value: number, label: string): void {
   if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(label + ' must be a non-negative safe integer in minor units.');
 }
+
+function spendingIncrease(observation: BudgetImprovementObservation): {
+  signal: BudgetImprovementProposal['evidence']['signal']; actual: number; reference: number;
+} | null {
+  const { latestMonthExpenseMinor: latest, priorMonthsAverageExpenseMinor: prior,
+    budgetedMinor: allocation, budgetSpentMinor: spent } = observation;
+  if ((latest != null && latest <= 0) || (spent != null && spent < 0)) return null;
+  if (allocation != null && allocation > 0 && spent != null && spent > allocation) {
+    return { signal: 'budget_overrun', actual: spent, reference: allocation };
+  }
+  if (latest != null && prior != null && prior > 0 && latest > prior) {
+    return { signal: 'recent_increase', actual: latest, reference: prior };
+  }
+  return null;
+}
+
 export function buildBudgetImprovementProposals(
   baseline: BudgetImprovementBaseline,
   preferences: readonly BudgetImprovementCategoryPreference[],
@@ -63,23 +79,15 @@ export function buildBudgetImprovementProposals(
     if (!Number.isSafeInteger(observation.transactionCount) || observation.transactionCount < 0 ||
         !Number.isSafeInteger(observation.monthsWithActivity) || observation.monthsWithActivity < 0) throw new RangeError('Observation counts must be non-negative integers.');
     if (observation.expenseMinor <= 0 || observation.transactionCount < 3 || observation.monthsWithActivity < 2) continue;
+    const increase = spendingIncrease(observation);
+    if (!increase) continue;
+    const hasBudgetOverrun = increase.signal === 'budget_overrun';
+    const suggestedReductionPercent = Math.min(100, Math.ceil((increase.actual - increase.reference) / increase.actual * 100));
     const monthlyExpense = Math.round(observation.expenseMinor / baseline.periodMonths);
     const budgetedMinor = observation.budgetedMinor ?? null;
     const budgetSpentMinor = observation.budgetSpentMinor ?? null;
     const latestMonthExpenseMinor = observation.latestMonthExpenseMinor ?? null;
     const priorMonthsAverageExpenseMinor = observation.priorMonthsAverageExpenseMinor ?? null;
-    if ((latestMonthExpenseMinor !== null && latestMonthExpenseMinor <= 0) ||
-        (budgetSpentMinor !== null && budgetSpentMinor < 0)) continue;
-    const hasBudgetOverrun = budgetedMinor !== null && budgetedMinor > 0 &&
-      budgetSpentMinor !== null && budgetSpentMinor > budgetedMinor;
-    const hasRecentIncrease = latestMonthExpenseMinor !== null && priorMonthsAverageExpenseMinor !== null &&
-      priorMonthsAverageExpenseMinor > 0 && latestMonthExpenseMinor > priorMonthsAverageExpenseMinor;
-    if (!hasBudgetOverrun && !hasRecentIncrease) continue;
-    const suggestedReductionPercent = hasBudgetOverrun && budgetedMinor !== null && budgetSpentMinor !== null
-      ? Math.min(100, Math.ceil(((budgetSpentMinor - budgetedMinor) / budgetSpentMinor) * 100))
-      : latestMonthExpenseMinor !== null && priorMonthsAverageExpenseMinor !== null
-        ? Math.min(100, Math.ceil(((latestMonthExpenseMinor - priorMonthsAverageExpenseMinor) / latestMonthExpenseMinor) * 100))
-        : 0;
     if (suggestedReductionPercent <= 0) continue;
     const monthlySavings = Math.round(monthlyExpense * suggestedReductionPercent / 100);
     const annualSavings = monthlySavings * 12;
@@ -100,7 +108,7 @@ export function buildBudgetImprovementProposals(
             : goal === 'reduce_variable_spending' ? 'Permite evaluar la tendencia del gasto variable.'
               : 'Evalúa si el ajuste mejora tu margen mensual.'),
       evidence: {
-        signal: hasBudgetOverrun ? 'budget_overrun' : 'recent_increase',
+        signal: increase.signal,
         periodMonths: baseline.periodMonths, transactionCount: observation.transactionCount,
         observedExpenseMinor: observation.expenseMinor,
         budgetedMinor, budgetSpentMinor, latestMonthExpenseMinor, priorMonthsAverageExpenseMinor,

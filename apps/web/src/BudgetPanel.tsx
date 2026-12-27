@@ -8,7 +8,7 @@ import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
 import { useConfirm } from './ConfirmDialog.js';
 import { BudgetAlertsPanel, type AlertsData } from './BudgetAlertsPanel.js';
 import { BudgetEarlyWarnings } from './BudgetEarlyWarnings.js';
-import { BudgetLedger, type BudgetCategory } from './BudgetLedger.js';
+import { BudgetLedger, HistoricalBudgetCategories, type BudgetCategory } from './BudgetLedger.js';
 import { BudgetAllocationEditor, BudgetMonthSummary, type BudgetTotals } from './BudgetDetails.js';
 import { parseBudgetAllocation } from './budget-allocation-amount.js';
 import { monthInLocation } from './review-navigation.js';
@@ -394,11 +394,7 @@ export function BudgetPanel({ currency, movementBudget, onCatalogRefresh, onBudg
                 body={activeCategories.length ? 'Prueba otro nombre o desactiva el filtro de saldo negativo.' : 'Las categorías ocultas se pueden consultar en el historial.'}
                 action={activeCategories.length ? <button className="button secondary" type="button" onClick={() => { setSearch(''); setOverOnly(false); searchInput.current?.focus(); }}>Limpiar filtros</button> : undefined} />
             )}
-            {historicalCategories.length ? <details className="budget-alert-help">
-              <summary>Categorías históricas ({historicalCategories.length})</summary>
-              <p>Estas categorías o sus grupos están ocultos. Puedes consultar sus asignaciones, gasto y saldo. Los totales proceden del motor y pueden incluir u omitir estas filas según el modo de presupuesto.</p>
-              <BudgetLedger categories={historicalCategories} currency={currency} busy={ledgerBusy} label="Presupuestos de categorías históricas" />
-            </details> : null}
+            <HistoricalBudgetCategories categories={historicalCategories} currency={currency} />
           </div>
           <div className="panel budget-explainer">
             <p>Los cambios confirmados se guardan en el presupuesto.</p>

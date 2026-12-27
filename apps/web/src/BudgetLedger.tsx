@@ -19,6 +19,15 @@ const labels = {
   budgeted: 'Asignado', zero: 'Asignación cero', unbudgeted: 'Sin asignación explícita', unknown: 'Desconocido',
 };
 
+export function HistoricalBudgetCategories({ categories, currency }: { categories: BudgetCategory[]; currency: string }) {
+  if (categories.length === 0) return null;
+  return <details className="budget-alert-help">
+    <summary>Categorías históricas ({categories.length})</summary>
+    <p>Estas categorías o sus grupos están ocultos. Puedes consultar sus asignaciones, gasto y saldo. Los totales proceden del motor y pueden incluir u omitir estas filas según el modo de presupuesto.</p>
+    <BudgetLedger categories={categories} currency={currency} busy={false} label="Presupuestos de categorías históricas" />
+  </details>;
+}
+
 export function BudgetLedger({ categories, currency, busy, onEdit, label = 'Presupuestos por categoría' }: {
   categories: BudgetCategory[]; currency: string; busy: boolean;
   onEdit?: (category: BudgetCategory, trigger: HTMLButtonElement) => void;
