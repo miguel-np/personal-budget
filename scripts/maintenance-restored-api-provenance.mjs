@@ -28,7 +28,8 @@ function markerNames(op){return ['intent','actual-started','inventory-observed']
 const journalNames=['00-intent.json','01-safety-planned.json','02-safety-prepared.json','03-safety-published.json','04-safety-verified.json','05-install-planned.json','06-install-staged.json','07-install-switching.json','08-preservation-open.json',...Array.from({length:12},(_,i)=>String(i+9).padStart(2,'0')+'-install-moving.json'),'21-install-verified.json'];
 export const restoredJournalNames=Object.freeze(journalNames);
 export function parseRestoredOwnedChildGrant(input){
-  const g=fields(input,['version','kind','ownerBootId','operationId','previousApiBootId','freshApiBootId','previousContextKey','previousMovementContext','childPid','parentPid','installedRecordHash','enrollmentRecordHash','imageId','platform','cacheIdentity','inventoryDigest','inventory','probeDirectory','markers','journalRecords','lock']);
+  const g=fields(input,['version','kind','ownerBootId','operationId','previousApiBootId','freshApiBootId','previousContextKey','previousMovementContext','childPid','parentPid','installedRecordHash','enrollmentRecordHash','imageId','platform','cacheIdentity','inventoryDigest','inventory','probeDirectory','markers','journalRecords','lock','historyDigest']);
+  if(g.historyDigest!==null&&(typeof g.historyDigest!=='string'||!hash.test(g.historyDigest)))throw unavailable();
   const ids=[g.ownerBootId,g.operationId,g.previousApiBootId,g.freshApiBootId];
   if(g.version!==1||g.kind!=='restored-sdk-startup'||ids.some(x=>typeof x!=='string'||!uuid.test(x))||new Set(ids).size!==4||[g.previousContextKey,g.previousMovementContext,g.installedRecordHash,g.enrollmentRecordHash,g.inventoryDigest].some(x=>typeof x!=='string'||!hash.test(x))||g.previousContextKey===g.previousMovementContext||g.installedRecordHash===g.enrollmentRecordHash)throw unavailable();
   if(![g.childPid,g.parentPid].every(x=>Number.isSafeInteger(x)&&x>0)||g.childPid===g.parentPid||typeof g.imageId!=='string'||!/^sha256:[a-f0-9]{64}$/u.test(g.imageId)||!['linux/amd64','linux/arm64'].includes(g.platform)||typeof g.probeDirectory!=='string'||!/^\/.+\/pb-restored-inventory-probe-[A-Za-z0-9]{6}$/u.test(g.probeDirectory))throw unavailable();
@@ -69,7 +70,15 @@ async function requireChild(root,ownership,g){
   if(process.platform!=='linux'||typeof process.getuid!=='function'||typeof process.getgid!=='function'||root!==fixedRoot||await realpath(root)!==root||!process.connected||typeof process.send!=='function'||process.pid!==g.childPid||process.ppid!==g.parentPid||ownership.ownerBootId!==g.ownerBootId||ownership.bootId!==g.freshApiBootId)throw unavailable();
 }
 function fixedPaths(root){const local=join(root,'.local'),hardened=join(local,'hardened'),legacy=join(hardened,'actual-api'),state=join(hardened,'app-state'),actual=join(hardened,'actual-server-data'),cache=join(legacy,'sdk-cache-v1'),journal=join(hardened,'.full-restore-journal');return {hardened,legacy,state,cache,journal,roots:[local,hardened,legacy,state,actual,journal]};}
-async function checkFixedNames(hardened,g){const expected=['.full-restore-journal','.full-restore-review-'+g.operationId,'.full-restore-preserved-'+g.operationId,...markerNames(g.operationId)].sort();if(!equal((await readdir(hardened)).filter(n=>n.startsWith('.full-restore-')).sort(),expected))throw unavailable();}
+async function checkFixedNames(hardened,g){
+  const expected=['.full-restore-journal','.full-restore-review-'+g.operationId,'.full-restore-preserved-'+g.operationId,...markerNames(g.operationId)];
+  if(g.historyDigest!==null){
+    const {priorRestoreHistoryDigest}=await import('./approved-restore-history-readback.ts');
+    if(await priorRestoreHistoryDigest(hardened,g.operationId)!==g.historyDigest)throw unavailable();
+    expected.push('.full-restore-history');
+  }
+  if(!equal((await readdir(hardened)).filter(n=>n.startsWith('.full-restore-')).sort(),expected.sort()))throw unavailable();
+}
 async function checkEmpty(path,identity){await dir(path,identity);if((await readdir(path)).length)throw unavailable();}
 async function verifyProbe(paths,g){if(dirname(g.probeDirectory)!==await realpath(tmpdir())||[paths.cache,paths.legacy,paths.state].includes(g.probeDirectory))throw unavailable();await checkEmpty(g.probeDirectory);}
 async function checkHeld(handles){for(const h of handles)if(!equal(fullIdentity(await h.handle.stat({bigint:true})),h.e.identity)||!equal(fullIdentity(await lstat(h.path,{bigint:true})),h.e.identity))throw unavailable();}

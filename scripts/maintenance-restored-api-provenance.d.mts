@@ -4,7 +4,7 @@ interface PrivateCacheMarkerEvidence{readonly name:string;readonly identity:Rest
 export interface RestoredOwnedChildGrant{
  readonly version:1;readonly kind:'restored-sdk-startup';readonly ownerBootId:string;readonly operationId:string;readonly previousApiBootId:string;readonly freshApiBootId:string;readonly previousContextKey:string;readonly previousMovementContext:string;
  readonly childPid:number;readonly parentPid:number;readonly installedRecordHash:string;readonly enrollmentRecordHash:string;readonly imageId:string;readonly platform:'linux/amd64'|'linux/arm64';readonly cacheIdentity:RestoreRootIdentity;readonly inventoryDigest:string;readonly inventory:readonly ActualRemoteBudgetRecord[];readonly probeDirectory:string;
- readonly markers:readonly PrivateCacheMarkerEvidence[];readonly journalRecords:readonly PrivateCacheMarkerEvidence[];readonly lock:PrivateCacheMarkerEvidence;
+ readonly historyDigest:string|null;readonly markers:readonly PrivateCacheMarkerEvidence[];readonly journalRecords:readonly PrivateCacheMarkerEvidence[];readonly lock:PrivateCacheMarkerEvidence;
 }
 export const restoredJournalNames:readonly string[];
 export function parseRestoredOwnedChildGrant(input:unknown):RestoredOwnedChildGrant;

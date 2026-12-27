@@ -5,7 +5,7 @@ import {decodeApprovedRestoreRecord} from './approved-restore-journal-record.js'
 import {decodeApprovedRestoreStartupRecord,nextApprovedRestoreStartupRecord} from './approved-restore-startup-record.js';
 import {cacheMarkerEvidence} from './restore-cache-enrollment-topology.js';
 import {captureFixedRestoreRoots,directoryIdentity,openFixedRestoreRoots} from './restore-physical-roots.js';
-import {closeRotationHandles,fdPath,listBoundedNames,metadata,openMaintenanceParents,openPrivateFile,privateDirectory,readPrivateBytes,verifyRotationScope,type PrivateDirectory} from './maintenance-rotation-files.js';
+import {closeRotationHandles,fdPath,listBoundedNames,metadata,openMaintenanceParents,openPrivateFile,privateDirectory,readPrivateBytes,verifyDirectory,verifyRotationScope,type PrivateDirectory} from './maintenance-rotation-files.js';
 const unavailable=()=>Error('Unconfirmed restore history readback. Preserve all copies and old roots.');
 const equal=(a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
 const phases=['copy-sealed','relocation-intent','preservation-retained','active-retirement-intent','active-retired','retirement-sealed'] as const;
@@ -68,4 +68,34 @@ export async function inspectApprovedRestoreHistory(root:string,lease:unknown,op
 export async function inspectRelocatedPendingRestoreHistory(root:string,lease:unknown,operationId:string){return inspect(root,lease,operationId,true);}
 export async function readRetiredRestoreHistory(root:string,lease:unknown,operationId:string){
   const result=await inspectApprovedRestoreHistory(root,lease,operationId);if(result.record.phase!=='retirement-sealed')throw unavailable();return result;
+}
+
+/** Parent validates all prior sealed histories under its real lease. The child
+ * independently binds the exact same names, directory identities and seals
+ * before and after checking the active journal. No lease crosses the IPC. */
+export async function priorRestoreHistoryDigest(hardened:string,current:string,parent?:{root:string;lease:unknown}){
+  const path=join(hardened,'.full-restore-history'),handles:FileHandle[]=[];
+  if(!await metadata(path))return null;
+  try{
+    const history=await privateDirectory(path,path,handles),names=await listBoundedNames(history,255);
+    if(!names.length||names.includes(current))throw unavailable();
+    const seals=[];
+    for(const id of names){
+      if(!/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u.test(id))throw unavailable();
+      const files:FileHandle[]=[];
+      try{
+        const op=await privateDirectory(join(fdPath(history.handle),id),join(path,id),files);
+        const seal=await readFile(op,'05-retirement-sealed.json',files);
+        const record=decodeApprovedRestoreHistoryRecord(seal.bytes.toString('utf8'));
+        if(record.operationId!==id||record.phase!=='retirement-sealed'||!equal(record.historyRootIdentity,directoryIdentity(history.info))||
+          !equal(record.historyOperationIdentity,directoryIdentity(op.info)))throw unavailable();
+        if(parent&&(await readRetiredRestoreHistory(parent.root,parent.lease,id)).retiredHistoryHash!==seal.evidence.digest)throw unavailable();
+        await verifyDirectory(op);
+        seals.push([id,seal.evidence.digest]);
+      }finally{await closeRotationHandles(files);}
+    }
+    if(!equal(names,await listBoundedNames(history,255)))throw unavailable();
+    await verifyDirectory(history);
+    return historyRecordHash(JSON.stringify(seals));
+  }finally{await closeRotationHandles(handles);}
 }

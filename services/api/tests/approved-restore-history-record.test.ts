@@ -16,3 +16,30 @@ describe('canonical full restore history grammar',()=>{
   const r=initialApprovedRestoreHistoryRecord(input());expect(()=>nextApprovedRestoreHistoryRecord(r,'retirement-sealed')).toThrow();
  });
 });
+
+import {lstat,mkdir,mkdtemp,realpath,rm,writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {directoryIdentity} from '../../../scripts/restore-physical-roots.js';
+import {priorRestoreHistoryDigest} from '../../../scripts/approved-restore-history-readback.js';
+
+it.runIf(process.platform==='linux'&&process.getuid?.()!==0)('binds only sealed prior operations to the restored child',async()=>{
+ const root=await realpath(await mkdtemp(join(tmpdir(),'pb-history-')));
+ const history=join(root,'.full-restore-history'),entry=join(history,op),seal=join(entry,'05-retirement-sealed.json');
+ try{
+  expect(await priorRestoreHistoryDigest(root,fresh)).toBeNull();
+  await mkdir(entry,{recursive:true,mode:0o700});
+  const identity=directoryIdentity(await lstat(history,{bigint:true}));
+  const data=JSON.parse(JSON.stringify(input(),(k,v)=>['dev','uid','gid'].includes(k)?identity[k as 'dev'|'uid'|'gid']:v));
+  data.historyRootIdentity=identity;data.historyOperationIdentity=directoryIdentity(await lstat(entry,{bigint:true}));
+  let r=initialApprovedRestoreHistoryRecord(data);
+  await writeFile(seal,encodeApprovedRestoreHistoryRecord(r),{mode:0o600});
+  await expect(priorRestoreHistoryDigest(root,fresh)).rejects.toThrow();
+  for(const phase of ['relocation-intent','preservation-retained','active-retirement-intent','active-retired','retirement-sealed'] as const)r=nextApprovedRestoreHistoryRecord(r,phase);
+  const bytes=encodeApprovedRestoreHistoryRecord(r);await writeFile(seal,bytes);
+  expect(await priorRestoreHistoryDigest(root,fresh)).toBe(historyRecordHash(JSON.stringify([[op,historyRecordHash(bytes)]])));
+  await expect(priorRestoreHistoryDigest(root,op)).rejects.toThrow();
+  await mkdir(join(history,'unexpected'));
+  await expect(priorRestoreHistoryDigest(root,fresh)).rejects.toThrow();
+ }finally{await rm(root,{recursive:true,force:true});}
+});

@@ -1,3 +1,4 @@
+import {priorRestoreHistoryDigest} from './approved-restore-history-readback.js';
 import {createHash,randomUUID} from 'node:crypto';
 import {ChildProcess} from 'node:child_process';
 import type {FileHandle} from 'node:fs/promises';
@@ -49,7 +50,8 @@ async function readGrantFiles(scope:RestoreApiPrebindScope,b:Binding,handles:Fil
   const journalRecords=[];for(const name of restoredJournalNames)journalRecords.push(await fileEvidence(journalDir,name,handles));
   const op=b.view.operationId,markerNames=['intent','actual-started','inventory-observed'].map(p=>'.full-restore-preserved-startup-'+op+'.'+p+'.json').concat(['intent','created'].map(p=>'.full-restore-preserved-cache-'+op+'.'+p+'.json'));
   const markers=[];for(const name of markerNames)markers.push(await fileEvidence(parents.hardened,name,handles));
-  const lock=await fileEvidence(parents.hardened,'.runtime-operation.lock',handles);await verifyRotationScope(root,lease,parents,[journalDir]);return {journalRecords,markers,lock};
+  const historyDigest=await priorRestoreHistoryDigest(parents.hardened.canonical,op,{root,lease});
+  const lock=await fileEvidence(parents.hardened,'.runtime-operation.lock',handles);await verifyRotationScope(root,lease,parents,[journalDir]);return {journalRecords,markers,lock,historyDigest};
 }
 function activeChild(child:unknown):child is ChildProcess{
   return child instanceof ChildProcess&&Number.isSafeInteger(child.pid)&&(child.pid??0)>0&&child.connected&&child.exitCode===null&&child.signalCode===null;
