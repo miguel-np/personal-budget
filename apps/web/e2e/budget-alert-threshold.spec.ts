@@ -1,5 +1,8 @@
 import { expect, test } from '@playwright/test';
 
+const timingRule = { id: 'test', categoryId: 'test', metric: 'remaining_minor', threshold: 1, enabled: true };
+const timingCategory = { categoryId: 'test', categoryName: 'Prueba', budgetedMinor: 50_000, spentMinor: 50_000, netSpentMinor: 50_000, netPercentUsed: 100, availableMinor: 0, state: 'budgeted', hidden: false };
+
 test('adds and edits a monetary rule in the same scale as the budget amounts', async ({ page, request }) => {
   await request.post('http://127.0.0.1:3000/__test__/reset');
   await page.setViewportSize({ width: 320, height: 800 });
@@ -15,9 +18,19 @@ test('adds and edits a monetary rule in the same scale as the budget amounts', a
     }
     await route.fulfill({ json: { data: {
       month: '2026-12', evaluatedAt: '2026-12-01T10:00:00Z', currency: 'JPY', rules: saved, alerts: [],
-      categories: [{ categoryId: 'synthetic-food', categoryName: 'Alimentación sintética', budgetedMinor: 50000, spentMinor: 20000, state: 'budgeted' }],
+      categories: [{ categoryId: 'synthetic-food', categoryName: 'Alimentación sintética', budgetedMinor: 50000, spentMinor: 20000, netSpentMinor: 20000, netPercentUsed: 40, availableMinor: 30000, state: 'budgeted' }],
       warnings: [],
     } } });
+  });
+  await page.route('**/api/v1/preferences/currency', async route => {
+    const response = await route.fetch();
+    const payload = await response.json(); payload.data.budgetCurrency = 'JPY';
+    await route.fulfill({ response, json: payload });
+  });
+  await page.route(url => /^\/api\/v1\/budgets\/\d{4}-\d{2}$/u.test(url.pathname), async route => {
+    const response = await route.fetch();
+    const payload = await response.json(); payload.data.currency = 'JPY';
+    await route.fulfill({ response, json: payload });
   });
   await page.goto('/budgets');
   const panel = page.locator('article.planning-panel').filter({ has: page.getByRole('heading', { name: 'Alertas presupuestarias locales' }) });
@@ -86,7 +99,7 @@ test('budget alerts never expose a different month during loading, failure or a 
       return;
     }
     await route.fulfill({ json: { data: {
-      month, evaluatedAt: '2026-01-01', currency: 'EUR', rules: [], categories: [], warnings: ['Aviso sintético ' + month],
+      month, evaluatedAt: '2026-01-01', currency: 'EUR', rules: [timingRule], categories: [timingCategory], warnings: ['Aviso sintético ' + month],
       alerts: [{ eventId: 'alert-' + month, ruleId: 'test', categoryId: 'test', categoryName: 'Prueba',
         metric: 'remaining_minor', threshold: 1, observedValue: 0, month, message: 'Detalle del aviso',
         status: 'active', currency: 'EUR' }],
@@ -139,7 +152,7 @@ for (const method of ['PUT', 'PATCH'] as const) {
       reads.push(month);
       if (reads.length === 2) await reload;
       return route.fulfill({ json: { data: {
-        month, evaluatedAt: '2026-01-01', currency: 'EUR', rules: [], categories: [], warnings: [],
+        month, evaluatedAt: '2026-01-01', currency: 'EUR', rules: [timingRule], categories: [timingCategory], warnings: [],
         alerts: [{ eventId: 'alert-' + month, ruleId: 'test', categoryId: 'test', categoryName: 'Prueba',
           metric: 'remaining_minor', threshold: 1, observedValue: 0, month, message: 'Detalle del aviso',
           status: 'active', currency: 'EUR' }],
@@ -178,8 +191,8 @@ test('preserves local rule drafts and the threshold being edited when deciding a
     }
     return route.fulfill({ json: { data: {
       month, evaluatedAt: '2026-10-30', currency: 'EUR', warnings: [], rules: [rule],
-      categories: [{ categoryId: 'active', categoryName: 'Activa', state: 'budgeted' },
-        { categoryId: 'other', categoryName: 'Otra', state: 'budgeted' }],
+      categories: [{ categoryId: 'active', categoryName: 'Activa', hidden: false, state: 'budgeted', budgetedMinor: 10000, spentMinor: 9000, netSpentMinor: 9000, netPercentUsed: 90, availableMinor: 1000 },
+        { categoryId: 'other', categoryName: 'Otra', hidden: false, state: 'budgeted', budgetedMinor: 10000, spentMinor: 0, netSpentMinor: 0, netPercentUsed: 0, availableMinor: 10000 }],
       alerts: decisions.length < 2 ? [{ ...rule, eventId: 'synthetic', ruleId: rule.id, categoryName: 'Activa',
         observedValue: 90, month, message: 'Detalle del aviso', status: 'active', currency: 'EUR' }] : [],
     } } });

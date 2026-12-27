@@ -5,7 +5,7 @@ import type { BudgetAlertCategory, BudgetAlertRule, BudgetRepository } from '@pe
 import { z } from 'zod';
 import type { AppConfig } from './config.js';
 import { readFinancialActionState, updateFinancialActionState } from './financial-actions-store.js';
-import { buildBudgetCategoryRows } from './budget-category-presentation.js';
+import { effectiveBudgetCategoryHidden, presentBudgetCategoryAmounts } from './budget-category-presentation.js';
 
 export const PlanningMonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'month must use YYYY-MM.');
 export const SafeMinorAmountSchema = z.number().int().refine(Number.isSafeInteger, 'Amounts must be safe integers in minor currency units.');
@@ -69,11 +69,24 @@ export async function registerBudgetAlertRoutes(app: FastifyInstance, dependenci
         allocationSourceAvailable ? repository.getBudgetAllocations!(month) : Promise.resolve(null),
         readFinancialActionState(config.actualDataDir),
       ]);
-      const budgetCategories: BudgetAlertCategory[] =
-        buildBudgetCategoryRows(budget, categories, allocations, allocationSourceAvailable, true)
-          .filter(category => !category.isIncome)
-          .map(({ categoryId, categoryName, budgetedMinor, spentMinor, availableMinor, state, hidden }) =>
-            ({ categoryId, categoryName, budgetedMinor, spentMinor, availableMinor, state, hidden }));
+      const categoriesById = new Map(categories.map((category) => [category.id, category]));
+      const allocationsByCategory = new Map((allocations ?? []).map((allocation) => [allocation.categoryId, allocation.amountMinor]));
+      const budgetCategories: BudgetAlertCategory[] = budget.categoryGroups.flatMap((group) =>
+        (group.categories ?? []).flatMap((category): BudgetAlertCategory[] => {
+          const metadata = categoriesById.get(category.id);
+          const explicitAllocation = allocationsByCategory.get(category.id);
+          const { isExpense, ...amounts } = presentBudgetCategoryAmounts(group, category, metadata, explicitAllocation, allocationSourceAvailable);
+          const hidden = effectiveBudgetCategoryHidden(category, group);
+          if (!isExpense || (!hidden && metadata?.isIncome !== false)) return [];
+          return [{
+            categoryId: category.id,
+            categoryName: metadata?.name ?? category.name,
+            ...amounts,
+            state: !allocationSourceAvailable && amounts.state === 'zero' ? 'unknown' as const : amounts.state,
+            hidden,
+          }];
+        }),
+      );
       const rules = actionState.budgetAlerts.rules;
       const crossingAlerts = evaluateBudgetAlertRules(rules, budgetCategories, month);
       const alerts = crossingAlerts.flatMap((alert) => {
@@ -89,6 +102,7 @@ export async function registerBudgetAlertRoutes(app: FastifyInstance, dependenci
           categories: budgetCategories,
           warnings: [
             'El presupuesto mensual se organiza por categorías. Las alertas abarcan el presupuesto completo y no se reparten entre cuentas.',
+            'Los avisos usan el gasto neto del mes. El importe restante de la asignación no incluye los arrastres de otros meses ni equivale al saldo de la categoría.',
             ...(allocationSourceAvailable ? [] : ['El adaptador no distingue de forma fiable una asignación explícita de cero de una asignación ausente; las reglas omiten esos estados desconocidos.']),
             ...(budgetCategories.some((item) => item.state === 'unbudgeted' || item.state === 'unknown') ? ['Las categorías sin presupuesto explícito o con importe desconocido no generan alertas de consumo.'] : []),
           ],

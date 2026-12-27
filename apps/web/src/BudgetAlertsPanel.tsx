@@ -1,16 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatMoney } from './finance-format.js';
 import { ledgerAmountInput, parseLedgerAmount } from './ledger-amount.js';
+import { budgetKnownMinor, knownBudgetObservation } from './budget-net-evidence.js';
+import { currentAlertCategories, verifiedCurrentAlerts } from './budget-current-alerts.js';
 
 type Metric = 'percent_used' | 'remaining_minor' | 'overspend_minor' | 'overspend_percent';
 interface Rule { id: string; categoryId: string; metric: Metric; threshold: number; enabled: boolean; }
-interface Category { categoryId: string; categoryName: string; budgetedMinor: number | null; spentMinor: number | null; availableMinor: number | null; state: 'budgeted' | 'zero' | 'unbudgeted' | 'unknown'; hidden?: boolean; }
+interface Category { categoryId: string; categoryName: string; budgetedMinor: number | null; spentMinor: number | null; netSpentMinor?: number | null; netPercentUsed?: number | null; availableMinor: number | null; state: 'budgeted' | 'zero' | 'unbudgeted' | 'unknown'; hidden?: boolean; isIncome?: boolean; }
 interface Alert { eventId: string; ruleId: string; categoryId: string; categoryName: string; metric: Metric; threshold: number; observedValue: number; month: string; message: string; status: 'active'; currency: string; }
 export interface AlertsData { month: string; evaluatedAt: string; currency: string; rules: readonly Rule[]; alerts: readonly Alert[]; categories: readonly Category[]; warnings: readonly string[]; }
 interface ApiPayload<T> { data?: T; error?: { message?: string } }
 const metricLabels: Record<Metric, string> = {
   percent_used: 'Porcentaje consumido',
-  remaining_minor: 'Importe restante (por debajo del umbral)',
+  remaining_minor: 'Importe restante de la asignación del mes (por debajo del umbral)',
   overspend_minor: 'Exceso absoluto sobre presupuesto',
   overspend_percent: 'Exceso relativo sobre presupuesto',
 };
@@ -43,7 +45,52 @@ function dateAfter(days: number): string {
   const date = new Date(); date.setDate(date.getDate() + days);
   return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
 }
+function noEvaluatedAlerts(data: AlertsData, categories: readonly Category[]): string {
+  if (!data.rules.some(rule => categories.some(category => category.categoryId === rule.categoryId && knownBudgetObservation(rule, category) !== null))) {
+    return 'No hay reglas evaluables en este periodo. Deben estar habilitadas y disponer de importes comprobados.';
+  }
+  return 'No hay avisos activos de las reglas que se han podido evaluar. Los avisos revisados o pospuestos no se muestran.';
+}
+function evaluationMatches(confirmed: boolean, data: AlertsData, month: string): boolean {
+  return confirmed && data.month === month;
+}
+function BudgetCurrentAlerts({ data, currency, confirmed, blocked, onCategoryLink, onDecision }: {
+  data: AlertsData; currency: string; confirmed: boolean; blocked: boolean; onCategoryLink: ((id: string) => void) | undefined;
+  onDecision: (alert: Alert, status: 'dismissed' | 'snoozed') => void;
+}) {
+  const alerts = confirmed ? verifiedCurrentAlerts(data, currency) : [];
+  const withheld = alerts.length !== data.alerts.length;
+  const unavailable = !confirmed || data.currency !== currency;
+  return <div className="suggestion-block">
+    <h4>Avisos del periodo ({alerts.length})</h4>
+    {withheld && <p className="form-alert warning" role="note">Hay avisos que no se han podido comprobar con los importes de este periodo. No se muestran como activos.</p>}
+    {unavailable && !withheld && <p className="form-alert warning" role="note">No se ha podido confirmar la evaluación de avisos de este periodo.</p>}
+    {alerts.length === 0 && !withheld && !unavailable && <p className="muted-copy">{noEvaluatedAlerts(data, currentAlertCategories(data))}</p>}
+    {alerts.map(alert => {
+      const category = data.categories.find(item => item.categoryId === alert.categoryId);
+      const displayBudgetValue = (value: number | null | undefined) => {
+        const confirmed = budgetKnownMinor(value);
+        return confirmed === null ? 'Desconocido' : formatMoney(confirmed, data.currency);
+      };
+      return <div className="comparison-row budget-alert-event" key={alert.eventId}>
+        <div><strong>{alert.categoryName}</strong><span>{alert.message}</span>
+          <span>Asignado: {displayBudgetValue(category?.budgetedMinor)} · Gasto neto: {displayBudgetValue(category?.netSpentMinor)} · Disponible: {displayBudgetValue(category?.availableMinor)}</span>
+          <a href={'#budget-category-' + encodeURIComponent(alert.categoryId)} onClick={() => onCategoryLink?.(alert.categoryId)}>Ver detalle en Presupuestos</a>
+        </div>
+        <div className="comparison-meta">
+          <span>Observado: {displayObserved(alert)} · Umbral: {thresholdLabel({ id: alert.ruleId, categoryId: alert.categoryId, metric: alert.metric, threshold: alert.threshold, enabled: true }, alert.currency)}</span>
+          <div className="button-row">
+            <button className="button small" type="button" disabled={blocked} onClick={() => onDecision(alert, 'snoozed')}>Posponer 7 días</button>
+            <button className="button small" type="button" disabled={blocked} onClick={() => onDecision(alert, 'dismissed')}>Silenciar periodo</button>
+          </div>
+        </div>
+      </div>;
+    })}
+  </div>;
+}
+
 export function BudgetAlertsPanel({ month, currency, catalogRevision = 0, catalogBusy = false, onCategoryLink, onWritePending, onEvaluation }: { month: string; currency: string; catalogRevision?: number; catalogBusy?: boolean; onCategoryLink?: (id: string) => void; onWritePending: (pending: boolean) => void; onEvaluation: (data: AlertsData | null) => void }) {
+  const [metadataCurrent, setMetadataCurrent] = useState(false);
   const [data, setData] = useState<AlertsData | null>(null);
   const [rules, setRules] = useState<readonly Rule[]>([]);
   const [categoryId, setCategoryId] = useState('');
@@ -60,7 +107,7 @@ export function BudgetAlertsPanel({ month, currency, catalogRevision = 0, catalo
 
   async function load(signal: AbortSignal, preserveRules = false): Promise<void> {
     if (signal.aborted) return;
-    onEvaluation(null);
+    onEvaluation(null); setMetadataCurrent(false);
     setBusy(true); setError('');
     try {
       const response = await fetch('/api/v1/budget-alerts?month=' + encodeURIComponent(month), { headers: { Accept: 'application/json' }, signal });
@@ -74,13 +121,13 @@ export function BudgetAlertsPanel({ month, currency, catalogRevision = 0, catalo
       if (next.month !== month || next.alerts.some(alert => !alert || alert.month !== month)) {
         throw new Error('Las alertas recibidas no corresponden al mes seleccionado.');
       }
-      setData(next); onEvaluation(next);
+      setData(next); setMetadataCurrent(next.currency === currency); onEvaluation({ ...next, alerts: verifiedCurrentAlerts(next, currency) });
       if (!shouldPreserveRules(preserveRules, rulesInitialized.current, rulesDirty.current)) {
         setRules(next.rules);
         rulesDirty.current = false;
       }
       rulesInitialized.current = true;
-      setCategoryId(current => current || next.categories.find((item) => !item.hidden)?.categoryId || '');
+      setCategoryId(current => current || currentAlertCategories(next).find((item) => !item.hidden)?.categoryId || '');
     } catch (cause) { if (!signal.aborted) setError(cause instanceof Error ? cause.message : 'No se pudieron cargar las alertas.'); }
     finally { if (!signal.aborted) setBusy(false); }
   }
@@ -95,7 +142,7 @@ export function BudgetAlertsPanel({ month, currency, catalogRevision = 0, catalo
 
   function addRule(): void {
     if (catalogBusy) return;
-    if (!data?.categories.some(category => category.categoryId === categoryId && !category.hidden)) {
+    if (!data || !currentAlertCategories(data).some(category => category.categoryId === categoryId)) {
       setError('Selecciona una categoría de gasto visible.');
       return;
     }
@@ -121,7 +168,7 @@ export function BudgetAlertsPanel({ month, currency, catalogRevision = 0, catalo
     const signal = lifetime.current?.signal;
     if (busy || catalogBusy || !signal || signal.aborted) return;
     onWritePending(true);
-    onEvaluation(null);
+    onEvaluation(null); setMetadataCurrent(false);
     setBusy(true); setError(''); setNotice('');
     try {
       const response = await fetch('/api/v1/budget-alerts/rules', {
@@ -141,7 +188,7 @@ export function BudgetAlertsPanel({ month, currency, catalogRevision = 0, catalo
     const signal = lifetime.current?.signal;
     if (busy || catalogBusy || !signal || signal.aborted) return;
     onWritePending(true);
-    onEvaluation(null);
+    onEvaluation(null); setMetadataCurrent(false);
     setBusy(true); setError(''); setNotice('');
     try {
       const response = await fetch('/api/v1/budget-alerts/events/' + encodeURIComponent(alert.eventId), {
@@ -164,7 +211,7 @@ export function BudgetAlertsPanel({ month, currency, catalogRevision = 0, catalo
     <article className="panel planning-panel">
       <div className="panel-heading"><div><h3>Alertas presupuestarias locales</h3></div><span className="date-badge">{month}</span></div>
       <p className="section-footnote">Los avisos aparecen aquí al consultar el mes. No modifican asignaciones ni envían notificaciones externas.</p>
-      <details className="budget-alert-help"><summary>¿Cómo se guarda una regla?</summary><p>Elige una categoría, la medida y el umbral. Para importes, usa como máximo dos decimales. Si quieres un umbral restante de cero, escribe 0. Añade la regla y después pulsa «Guardar reglas» para aplicarla. Las reglas se guardan como preferencias locales y se aplican al consultar el presupuesto.</p></details>
+      <details className="budget-alert-help"><summary>¿Cómo se guarda una regla?</summary><p>Elige una categoría, la medida y el umbral. El importe restante compara lo asignado en este mes con el gasto neto; no incluye arrastres. Para importes, usa como máximo dos decimales. Si quieres un umbral restante de cero, escribe 0. Añade la regla y después pulsa «Guardar reglas» para aplicarla. Las reglas se guardan como preferencias locales y se aplican al consultar el presupuesto.</p></details>
       {busy && !data ? <p role="status">Consultando los avisos del mes…</p> : null}
       {data ? <p className="section-footnote">Última evaluación: {new Date(data.evaluatedAt).toLocaleString('es-ES')} · periodo {data.month} · divisa {data.currency}.</p> : null}
       {data ? (
@@ -202,7 +249,7 @@ export function BudgetAlertsPanel({ month, currency, catalogRevision = 0, catalo
               <label className="field-label">Categoría
                 <select value={categoryId} onChange={(event) => setCategoryId(event.currentTarget.value)}>
                   <option value="">Seleccionar…</option>
-                  {data.categories.filter(category => !category.hidden).map((category) => <option value={category.categoryId} key={category.categoryId}>{category.categoryName}</option>)}
+                  {currentAlertCategories(data).map((category) => <option value={category.categoryId} key={category.categoryId}>{category.categoryName}</option>)}
                 </select>
               </label>
               <label className="field-label">Qué medir
@@ -221,29 +268,8 @@ export function BudgetAlertsPanel({ month, currency, catalogRevision = 0, catalo
               <button className="button primary" type="button" disabled={busy || catalogBusy} onClick={() => void saveRules()}>{busy ? 'Guardando…' : 'Guardar reglas'}</button>
             </div>
           </div>
-          <div className="suggestion-block">
-            <h4>Avisos del periodo ({data.alerts.length})</h4>
-            {data.alerts.length === 0 ? <p className="muted-copy">No hay umbrales cruzados en este periodo o todos los avisos ya están revisados/pospuestos.</p> : null}
-            {data.alerts.map((alert) => {
-              const category = data.categories.find((item) => item.categoryId === alert.categoryId);
-              const displayBudgetValue = (value: number | null | undefined) => value === null || value === undefined ? 'Desconocido' : formatMoney(value, data.currency);
-              return (
-              <div className="comparison-row" key={alert.eventId}>
-                <div><strong>{alert.categoryName}</strong><span>{alert.message}</span>
-                  <span>Asignado: {displayBudgetValue(category?.budgetedMinor)} · Gastado: {displayBudgetValue(category?.spentMinor)} · Disponible: {displayBudgetValue(category?.availableMinor)}</span>
-                  <a href={'#budget-category-' + encodeURIComponent(alert.categoryId)} onClick={() => onCategoryLink?.(alert.categoryId)}>Ver detalle en Presupuestos</a>
-                </div>
-                <div className="comparison-meta">
-                  <span>Observado: {displayObserved(alert)} · Umbral: {thresholdLabel({ id: alert.ruleId, categoryId: alert.categoryId, metric: alert.metric, threshold: alert.threshold, enabled: true }, alert.currency)}</span>
-                  <div className="button-row">
-                    <button className="button small" type="button" disabled={busy || catalogBusy} onClick={() => void decide(alert, 'snoozed')}>Posponer 7 días</button>
-                    <button className="button small" type="button" disabled={busy || catalogBusy} onClick={() => void decide(alert, 'dismissed')}>Silenciar periodo</button>
-                  </div>
-                </div>
-              </div>
-              );
-            })}
-          </div>
+          <BudgetCurrentAlerts data={data} currency={currency} confirmed={evaluationMatches(metadataCurrent, data, month)} blocked={busy || catalogBusy}
+            onCategoryLink={onCategoryLink} onDecision={(alert, status) => void decide(alert, status)} />
           {data.warnings.map((warning) => <p className="form-alert warning" role="note" key={warning}>{warning}</p>)}
         </>
       ) : null}

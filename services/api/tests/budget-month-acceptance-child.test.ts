@@ -38,14 +38,25 @@ describe.skipIf(process.platform !== 'linux')('offline budget acceptance process
         server.listen(0, '127.0.0.1');
       });
       console.log('PB_BUDGET_SIGN_OFFLINE_ENGINE_OK: ' + process.argv[3]);
+      console.log('PB_BUDGET_CATEGORY_NET_OFFLINE_ENGINE_OK: ' + process.argv[3]);
     `);
     await expect(run()).resolves.toBeUndefined();
+    await assertClean();
+  });
+  it.each(['', 'PB_BUDGET_CATEGORY_NET_OFFLINE_ENGINE_OK: tracking'])('requires the exact category proof marker: %s', async categoryMarker => {
+    const { run, assertClean } = await fixture(`
+      console.log('PB_BUDGET_MONTH_STAGE: monthly-readback');
+      console.log('PB_BUDGET_SIGN_OFFLINE_ENGINE_OK: envelope');
+      console.log(${JSON.stringify(categoryMarker)});
+    `);
+    await expect(run()).rejects.toMatchObject({ stage: 'monthly-readback' });
     await assertClean();
   });
   it('reports only fixed stages after an unsuccessful child even when it printed a success marker', async () => {
     const { run, assertClean } = await fixture(`
       console.log('PB_BUDGET_MONTH_STAGE: sdk-initialized');
       console.log('PB_BUDGET_SIGN_OFFLINE_ENGINE_OK: envelope');
+      console.log('PB_BUDGET_CATEGORY_NET_OFFLINE_ENGINE_OK: envelope');
       console.error('private synthetic diagnostic');
       process.exitCode = 1;
     `);
@@ -55,6 +66,7 @@ describe.skipIf(process.platform !== 'linux')('offline budget acceptance process
   it('refuses oversized output rather than reading or returning its text', async () => {
     const { run, assertClean } = await fixture(`
       console.log('PB_BUDGET_SIGN_OFFLINE_ENGINE_OK: envelope');
+      console.log('PB_BUDGET_CATEGORY_NET_OFFLINE_ENGINE_OK: envelope');
       console.error('x'.repeat(1024 * 1024));
     `);
     await expect(run()).rejects.toMatchObject({ stage: 'capture' });

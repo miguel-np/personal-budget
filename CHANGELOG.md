@@ -4,6 +4,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ## [Unreleased]
 
+- Presupuestos y avisos distinguen el gasto neto, los reembolsos, el saldo con arrastres y los importes desconocidos (#659).
 - El Resumen ofrece la revisión mensual junto al balance. Los pasos de la revisión enlazan con los movimientos sin categoría, la cobertura de divisas y el informe del periodo.
 - Las importaciones manuales con resultado pendiente requieren una nueva revisión aunque se reinicie la API o se abra el extracto desde otro navegador conectado a la misma instalación.
 

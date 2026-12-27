@@ -63,7 +63,7 @@ test('dashboard uses an explicit empty state when budget numbers do not raise al
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Límites que requieren atención' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Sin alertas de límite' })).toBeVisible();
-  await expect(page.locator('.signal-note').filter({ hasText: 'Las alertas se ordenan primero por exceso' })).toBeVisible();
+  await expect(page.locator('.signal-note').filter({ hasText: 'Las alertas se ordenan primero por saldo negativo' })).toBeVisible();
 });
 
 

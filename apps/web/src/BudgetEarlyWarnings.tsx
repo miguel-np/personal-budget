@@ -1,13 +1,17 @@
 import type { AlertsData } from './BudgetAlertsPanel.js';
 import type { BudgetCategory } from './BudgetLedger.js';
+import { budgetKnownMinor, verifiedBudgetRatio } from './budget-net-evidence.js';
 
 function sameRead(current: BudgetCategory | undefined, evaluated: AlertsData['categories'][number] | undefined): boolean {
-  if (!current || !evaluated || current.hidden || current.isIncome || evaluated.hidden) return false;
+  if (!current || !evaluated || current.hidden !== false || current.isIncome !== false || evaluated.hidden !== false || evaluated.isIncome === true) return false;
   if (current.state !== 'budgeted' || evaluated.state !== current.state) return false;
   if (current.budgetedMinor === null || current.budgetedMinor <= 0 || !Number.isSafeInteger(current.budgetedMinor)) return false;
-  if (!Number.isSafeInteger(current.spentMinor) || !Number.isSafeInteger(current.availableMinor)) return false;
+  const currentRatio = verifiedBudgetRatio(current);
+  const evaluatedRatio = verifiedBudgetRatio(evaluated);
+  if (!currentRatio || !evaluatedRatio || currentRatio.percent !== evaluatedRatio.percent) return false;
+  if (budgetKnownMinor(current.netSpentMinor) === null || budgetKnownMinor(current.availableMinor) === null) return false;
   return current.budgetedMinor === evaluated.budgetedMinor &&
-    current.spentMinor === evaluated.spentMinor &&
+    current.netSpentMinor === evaluated.netSpentMinor &&
     current.availableMinor === evaluated.availableMinor;
 }
 
@@ -28,7 +32,7 @@ function currentWarnings(data: AlertsData, categories: readonly BudgetCategory[]
     const current = currentById.get(alert.categoryId);
     if (!current || seen.has(alert.categoryId) || !activePercentageWarning(alert, data)) return [];
     if (!sameRead(current, evaluatedById.get(alert.categoryId))) return [];
-    if (current.percentUsed === null || !Number.isFinite(current.percentUsed) || Math.round(current.percentUsed) !== alert.observedValue) return [];
+    if (verifiedBudgetRatio(current)?.rounded !== alert.observedValue) return [];
     seen.add(alert.categoryId);
     return [{ ...alert, categoryName: current.categoryName }];
   });
@@ -45,7 +49,7 @@ export function BudgetEarlyWarnings({ data, categories, month, currency, onCateg
   return (
     <section className="panel budget-early-warnings" aria-labelledby="budget-early-warnings-heading">
       <h3 id="budget-early-warnings-heading">Avisos tempranos</h3>
-      <p>Consumo de lo asignado según tus reglas activas. No indica por sí solo un saldo negativo: puede haber arrastres.</p>
+      <p>Consumo de la asignación del mes según tus reglas activas. No indica por sí solo un saldo negativo: puede haber arrastres.</p>
       <ul>
         {warnings.slice(0, 3).map((warning) => (
           <li key={warning.eventId}>

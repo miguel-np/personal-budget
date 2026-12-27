@@ -3,6 +3,47 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { strict as assert } from 'node:assert';
 import { createServer } from 'node:net';
+async function assertCategoryNet(app, data, rawMonth, categoryId) {
+  const category = data.categories.find(item => item.categoryId === categoryId);
+  const rawCategory = rawMonth.categoryGroups.flatMap(group => group.categories).find(item => item.id === categoryId);
+  assert.equal(category.isExpenseConfirmed, true);
+  assert.equal(category.spentMinor, Math.abs(rawCategory.spent));
+  assert.equal(category.netSpentMinor, rawCategory.spent === 0 ? 0 : -rawCategory.spent);
+  assert.equal(category.availableMinor, rawCategory.balance);
+  if (data.month === '2026-11') assert.equal(category.netPercentUsed, null);
+  if (data.month === '2027-01') assert.equal(category.netPercentUsed, 125);
+  const freshAlerts = await app.inject({ method: 'GET', url: '/api/v1/budget-alerts?month=' + data.month });
+  assert.equal(freshAlerts.statusCode, 200);
+  const evaluated = freshAlerts.json().data.categories.find(item => item.categoryId === categoryId);
+  assert.equal(evaluated.netSpentMinor, category.netSpentMinor);
+  assert.equal(evaluated.netPercentUsed, category.netPercentUsed);
+  assert.equal(evaluated.availableMinor, category.availableMinor);
+}
+
+async function assertSignedAlerts(app, stateDir, categoryId, refundMonth, carryoverMonth) {
+  const saved = await app.inject({ method: 'PUT', url: '/api/v1/budget-alerts/rules', payload: { rules: [
+    { categoryId, metric: 'percent_used', threshold: 80, enabled: true },
+    { categoryId, metric: 'overspend_minor', threshold: 1, enabled: true },
+    { categoryId, metric: 'remaining_minor', threshold: 15000, enabled: true },
+  ] } });
+  assert.equal(saved.statusCode, 200);
+  const file = join(stateDir, 'financial-actions.json');
+  const before = await readFile(file);
+  const stateFiles = await readdir(stateDir);
+  const readAlerts = async month => {
+    const response = await app.inject({ method: 'GET', url: '/api/v1/budget-alerts?month=' + month });
+    assert.equal(response.statusCode, 200);
+    return response.json().data.alerts;
+  };
+  const refund = await readAlerts(refundMonth);
+  assert.equal(refund.some(item => item.metric === 'percent_used' || item.metric === 'overspend_minor'), false);
+  const genuine = await readAlerts(carryoverMonth);
+  assert.equal(genuine.find(item => item.metric === 'percent_used').observedValue, 125);
+  assert.equal(genuine.find(item => item.metric === 'overspend_minor').observedValue, 2000);
+  assert.deepEqual(await readdir(stateDir), stateFiles);
+  assert.deepEqual(await readFile(file), before);
+}
+
 const root = process.argv[2];
 const mode = process.argv[3];
 const sdk = process.argv[4];
@@ -95,12 +136,16 @@ try {
       assert.deepEqual(data.presentation, { budgetMode: mode,
         assignedMinor: row.totalBudgeted === 0 ? 0 : mode === 'envelope' ? -row.totalBudgeted : row.totalBudgeted,
         netSpentMinor: row.totalSpent === 0 ? 0 : -row.totalSpent });
+      await assertCategoryNet(app, data, row, visibleCat);
       assert.deepEqual(data.totals, { totalBudgetedMinor: asJsonMinor(row.totalBudgeted), totalSpentMinor: Math.abs(row.totalSpent), totalBalanceMinor: asJsonMinor(row.totalBalance),
         totalIncomeMinor: asJsonMinor(row.totalIncome), incomeAvailableMinor: asJsonMinor(row.incomeAvailable), toBudgetMinor: asJsonMinor(row.toBudget) });
     }
     console.log('PB_BUDGET_MONTH_STAGE: monthly-readback');
     assert.deepEqual(await signedSnapshot(), signedBefore);
     assert.deepEqual(await readdir(stateDir), stateBefore);
+    await assertSignedAlerts(app, stateDir, visibleCat, refundMonth, carryoverMonth);
+    assert.deepEqual(await signedSnapshot(), signedBefore);
+    console.log('PB_BUDGET_CATEGORY_NET_OFFLINE_ENGINE_OK: ' + mode);
     console.log('PB_BUDGET_SIGN_OFFLINE_ENGINE_OK: ' + mode);
 
   } finally { await app.close(); }

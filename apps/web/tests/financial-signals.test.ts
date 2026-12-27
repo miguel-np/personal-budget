@@ -1,14 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { assessNetWorth, comparePeriodValues, getBudgetAlerts, type BudgetSignalCategory } from '../src/financial-signals.js';
+import { assessNetWorth, comparePeriodValues, getBudgetAlerts, budgetSignalEvaluable, type BudgetSignalCategory } from '../src/financial-signals.js';
 
 function budgetCategory(overrides: Partial<BudgetSignalCategory> = {}): BudgetSignalCategory {
   return {
     categoryId: 'food',
     categoryName: 'Alimentación',
     isIncome: false,
+    isExpenseConfirmed: true,
     hidden: false,
     budgetedMinor: 10_000,
     spentMinor: 8_500,
+    netSpentMinor: 8_500, netPercentUsed: 85, state: 'budgeted',
     availableMinor: 1_500,
     percentUsed: 85,
     ...overrides,
@@ -26,24 +28,59 @@ describe('financial dashboard signals', () => {
   it('ranks overspent categories above near-limit categories and uses known budget values only', () => {
     const alerts = getBudgetAlerts([
       budgetCategory({ categoryId: 'near', categoryName: 'Cerca del límite', percentUsed: 85 }),
-      budgetCategory({ categoryId: 'over-small', categoryName: 'Exceso pequeño', availableMinor: -500, percentUsed: 105 }),
-      budgetCategory({ categoryId: 'over-large', categoryName: 'Exceso grande', availableMinor: -2_000, percentUsed: 120 }),
-      budgetCategory({ categoryId: 'unknown', budgetedMinor: null, percentUsed: null }),
-      budgetCategory({ categoryId: 'unknown-spend', spentMinor: null, availableMinor: null }),
-      budgetCategory({ categoryId: 'unbudgeted', budgetedMinor: 0, percentUsed: null }),
+      budgetCategory({ categoryId: 'over-small', categoryName: 'Exceso pequeño', availableMinor: -500, percentUsed: 105, netSpentMinor: 10_500, netPercentUsed: 105 }),
+      budgetCategory({ categoryId: 'over-large', categoryName: 'Exceso grande', availableMinor: -2_000, percentUsed: 120, netSpentMinor: 12_000, netPercentUsed: 120 }),
+      budgetCategory({ categoryId: 'unknown', budgetedMinor: null, percentUsed: null, netPercentUsed: null, state: 'unknown' }),
+      budgetCategory({ categoryId: 'unknown-spend', spentMinor: null, netSpentMinor: null, netPercentUsed: null, availableMinor: null }),
+      budgetCategory({ categoryId: 'unbudgeted', budgetedMinor: 0, percentUsed: null, netPercentUsed: null, state: 'unbudgeted' }),
       budgetCategory({ categoryId: 'income', isIncome: true }),
       budgetCategory({ categoryId: 'hidden', hidden: true }),
-      budgetCategory({ categoryId: 'under-limit', percentUsed: 50 }),
+      budgetCategory({ categoryId: 'under-limit', percentUsed: 50, netSpentMinor: 5_000, netPercentUsed: 50 }),
     ]);
     expect(alerts.map((alert) => alert.categoryId)).toEqual(['over-large', 'over-small', 'near']);
     expect(alerts[0]?.kind).toBe('over-budget');
     expect(alerts[0]?.overByMinor).toBe(2_000);
   });
 
+  it('never promotes refunds or legacy ratios into a spending signal, but keeps negative category balances', () => {
+    const refund = budgetCategory({ spentMinor: 12_500, percentUsed: 125, netSpentMinor: -12_500, netPercentUsed: null, availableMinor: 22_500 });
+    expect(getBudgetAlerts([refund])).toEqual([]);
+    expect(budgetSignalEvaluable(refund)).toBe(true);
+    const negative = { ...refund, availableMinor: -500 };
+    expect(getBudgetAlerts([negative])[0]).toMatchObject({ kind: 'over-budget', availableMinor: -500, overByMinor: 500, netSpentMinor: -12_500, percentUsed: null });
+    const legacy = budgetCategory({ netSpentMinor: null, netPercentUsed: null });
+    expect(getBudgetAlerts([legacy])).toEqual([]);
+    expect(budgetSignalEvaluable(legacy)).toBe(false);
+    expect(getBudgetAlerts([{ ...legacy, availableMinor: -200 }])[0]).toMatchObject({ availableMinor: -200, netSpentMinor: null, percentUsed: null });
+    expect(getBudgetAlerts([budgetCategory({ netSpentMinor: 1_000, netPercentUsed: 125 })])).toEqual([]);
+  });
+
+  it('requires explicit expense classification before showing a negative category balance', () => {
+    const untyped = { ...budgetCategory({ netSpentMinor: null, netPercentUsed: null, availableMinor: -500 }), isExpenseConfirmed: false };
+    const { isExpenseConfirmed, ...legacy } = untyped;
+    expect(isExpenseConfirmed).toBe(false);
+    const confirmed = { ...untyped, isExpenseConfirmed: true };
+    expect(getBudgetAlerts([untyped, legacy])).toEqual([]);
+    expect(budgetSignalEvaluable(untyped)).toBe(false);
+    expect(budgetSignalEvaluable(legacy)).toBe(false);
+    expect(getBudgetAlerts([confirmed])[0]).toMatchObject({ kind: 'over-budget', availableMinor: -500, netSpentMinor: null, percentUsed: null });
+    expect(budgetSignalEvaluable(confirmed)).toBe(true);
+  });
+
+  it('does not claim a default limit was evaluable with absent, zero or negative assignment', () => {
+    for (const [budgetedMinor, state] of [[0, 'unbudgeted'], [0, 'zero'], [-500, 'budgeted'], [null, 'unknown']] as const) {
+      const row = budgetCategory({ budgetedMinor, state, netSpentMinor: 100, netPercentUsed: null, availableMinor: 1_000 });
+      expect(getBudgetAlerts([row])).toEqual([]);
+      expect(budgetSignalEvaluable(row)).toBe(false);
+      expect(budgetSignalEvaluable({ ...row, netSpentMinor: -100 })).toBe(false);
+      expect(getBudgetAlerts([{ ...row, availableMinor: -200 }])[0]).toMatchObject({ availableMinor: -200, percentUsed: null });
+    }
+  });
+
   it('does not turn unknown spend into zero and supports a configurable threshold', () => {
-    expect(getBudgetAlerts([budgetCategory({ spentMinor: null, availableMinor: null })])).toEqual([]);
-    expect(getBudgetAlerts([budgetCategory({ percentUsed: 79 })])).toEqual([]);
-    expect(getBudgetAlerts([budgetCategory({ percentUsed: 80 })])[0]?.kind).toBe('near-limit');
+    expect(getBudgetAlerts([budgetCategory({ spentMinor: null, netSpentMinor: null, netPercentUsed: null, availableMinor: null })])).toEqual([]);
+    expect(getBudgetAlerts([budgetCategory({ percentUsed: 79, netSpentMinor: 7_900, netPercentUsed: 79 })])).toEqual([]);
+    expect(getBudgetAlerts([budgetCategory({ percentUsed: 80, netSpentMinor: 8_000, netPercentUsed: 80 })])[0]?.kind).toBe('near-limit');
     expect(() => getBudgetAlerts([], 0)).toThrow(RangeError);
   });
 });
