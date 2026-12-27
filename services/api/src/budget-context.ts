@@ -160,7 +160,8 @@ export class BudgetContextManager {
   }> {
     return this.enqueueContextAction(async()=>{
       const unavailable=()=>new BudgetRepositoryError('UPSTREAM_FAILURE','Restored budget selection could not be verified.');
-      if(this.initializationStarted||this.initialized||this.restoreInspectionOnly||this.adapter||this.activationRevision!==0||
+      if(process.platform!=='linux'||typeof process.getuid!=='function'||typeof process.getgid!=='function'||
+        this.initializationStarted||this.initialized||this.restoreInspectionOnly||this.adapter||this.activationRevision!==0||
         !/^[a-f0-9]{64}$/u.test(previousKey))throw unavailable();
       this.restoreInspectionOnly=true;
       const cache=resolve(this.options.cacheDirectory),state=resolve(this.options.stateDirectory),legacy=resolve(this.options.legacyStateDirectory);

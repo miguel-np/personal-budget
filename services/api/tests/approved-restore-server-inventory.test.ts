@@ -3,16 +3,16 @@ import { mkdtemp,mkdir,writeFile,rm,symlink,rename } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach,describe,expect,it,vi } from 'vitest';
-import { ActualBudgetAdapter,type ActualApiContract,type ActualRemoteBudgetRecord } from '@personal-budget/actual-adapter';
+import { ActualBudgetAdapter,inspectRestoreServerFileIds,type ActualApiContract,type ActualRemoteBudgetRecord } from '@personal-budget/actual-adapter';
 import type * as ActualAdapterNamespace from '@personal-budget/actual-adapter';
 import { BudgetContextManager } from '../src/budget-context.js';
 
-const mockContract=vi.hoisted(()=>({current:undefined as ActualApiContract|undefined}));
+const mockContract=vi.hoisted(()=>({current:undefined as ActualApiContract|undefined,constructed:0}));
 vi.mock('@personal-budget/actual-adapter',async(importOriginal)=>{
   const actual=await importOriginal<typeof ActualAdapterNamespace>();
   return {...actual,createActualApiContract:()=>{
     if(!mockContract.current)throw Error('Missing synthetic SDK fixture');
-    return mockContract.current;
+    mockContract.constructed++;return mockContract.current;
   }};
 });
 
@@ -33,7 +33,7 @@ async function fixture(rows:readonly ActualRemoteBudgetRecord[],second=rows){
     getRemoteBudgets:vi.fn(async()=>second).mockResolvedValueOnce(rows),
     getBudgets:vi.fn(async()=>[{id:'old-cache',cloudFileId:first.fileId,groupId:first.groupId,name:'Stale local metadata'}]),
   };
-  mockContract.current=api as unknown as ActualApiContract;
+  mockContract.current=api as unknown as ActualApiContract;mockContract.constructed=0;
   const make=(budgetId?:string,dir=cache)=>new ActualBudgetAdapter({
     serverURL:'http://127.0.0.1:5006',password:'synthetic-fixture-only',dataDir:dir,...(budgetId?{budgetId}:{}),
   },api as unknown as ActualApiContract);
@@ -44,7 +44,32 @@ async function fixture(rows:readonly ActualRemoteBudgetRecord[],second=rows){
   return {root,cache,state,legacy,api,manager,make};
 }
 
-describe('dormant verified restored server inventory',()=>{
+describe('restore inventory platform boundary',()=>{
+  it.each(['win32','darwin'] as const)('rejects unsupported %s before constructing or opening the SDK',async(platform)=>{
+    const {manager,api,cache}=await fixture([first]);
+    const descriptor=Object.getOwnPropertyDescriptor(process,'platform')!;
+    try{
+      Object.defineProperty(process,'platform',{...descriptor,value:platform});
+      await expect(manager.inspectRestoredBudgetSelection(key(first.fileId))).rejects.toThrow();
+      expect(mockContract.constructed).toBe(0);
+      await expect(inspectRestoreServerFileIds({serverURL:'http://127.0.0.1:5006',password:'synthetic-fixture-only',dataDir:cache},api as unknown as ActualApiContract)).rejects.toThrow();
+      for(const call of Object.values(api))expect(call).not.toHaveBeenCalled();
+      expect(manager.hasActiveBudget).toBe(false);
+    }finally{Object.defineProperty(process,'platform',descriptor);}
+  });
+  it('does not repurpose an initializing ordinary manager on any platform',async()=>{
+    const ordinary=await fixture([first]);
+    const initializing=ordinary.manager.initialize();
+    await expect(ordinary.manager.inspectRestoredBudgetSelection(key(first.fileId))).rejects.toThrow();
+    await initializing;
+    expect(ordinary.api.getRemoteBudgets).not.toHaveBeenCalled();
+    await ordinary.manager.close();
+  });
+});
+
+// Positive proof requires real Linux UID/GID, private mode, inode and rename
+// semantics. Unsupported platforms have a separate explicit negative contract.
+describe.skipIf(process.platform!=='linux')('dormant verified restored server inventory (Linux)',()=>{
   it('only proposes exact former key from two positive server reads, without loading or syncing',async()=>{
     const {manager,api}=await fixture([first,other],[other,first]);
     expect(await manager.inspectRestoredBudgetSelection(key(first.fileId))).toEqual({
@@ -86,13 +111,7 @@ describe('dormant verified restored server inventory',()=>{
     expect(api.init).not.toHaveBeenCalled();
     expect(api.getRemoteBudgets).not.toHaveBeenCalled();
   });
-  it('does not repurpose an initializing ordinary manager or return a replaced cache as evidence',async()=>{
-    const ordinary=await fixture([first]);
-    const initializing=ordinary.manager.initialize();
-    await expect(ordinary.manager.inspectRestoredBudgetSelection(key(first.fileId))).rejects.toThrow();
-    await initializing;
-    expect(ordinary.api.getRemoteBudgets).not.toHaveBeenCalled();
-    await ordinary.manager.close();
+  it('does not return a replaced cache as evidence',async()=>{
     const {manager,api,cache,root}=await fixture([first]);
     api.getRemoteBudgets.mockImplementationOnce(async()=>{
       await rename(cache,join(root,'retained-cache'));

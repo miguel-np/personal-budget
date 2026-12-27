@@ -13,10 +13,14 @@ const row=z.object({
 // omission of the previous budget cannot be treated as proof of absence.
 const listing=z.array(row).max(999);
 
+function supportedRestoreInventoryPlatform():boolean{
+  return process.platform==='linux'&&typeof process.getuid==='function'&&typeof process.getgid==='function';
+}
 async function observedIdentity(path:string){
+  if(!supportedRestoreInventoryPlatform())throw restoreInventoryUnavailable();
   const info=await lstat(path,{bigint:true});
   if(!info.isDirectory()||info.isSymbolicLink()||await realpath(path)!==path||
-    process.getuid===undefined||info.uid!==BigInt(process.getuid())||(info.mode&0o777n)!==0o700n)throw restoreInventoryUnavailable();
+    info.uid!==BigInt(process.getuid!())||info.gid!==BigInt(process.getgid!())||(info.mode&0o777n)!==0o700n)throw restoreInventoryUnavailable();
   return {dev:info.dev,ino:info.ino};
 }
 export async function inspectEmptyRestoreCache(path:string):Promise<()=>Promise<void>>{
@@ -57,7 +61,7 @@ export async function readRestoreServerFileIds(api:ActualApiContract):Promise<re
 /** One isolated, unselected SDK session. The caller must be a dedicated fresh
  * child; this function confers no installed proof or authority to activate. */
 export async function inspectRestoreServerFileIds(config:{readonly serverURL:string;readonly dataDir:string;readonly password:string},api:ActualApiContract):Promise<readonly string[]>{
-  if(config.serverURL!=='http://127.0.0.1:5006'||!config.password||!api.shutdownWithoutBudgetSync)throw restoreInventoryUnavailable();
+  if(!supportedRestoreInventoryPlatform()||config.serverURL!=='http://127.0.0.1:5006'||!config.password||!api.shutdownWithoutBudgetSync)throw restoreInventoryUnavailable();
   const recheck=await inspectEmptyRestoreCache(config.dataDir);
   let ids:readonly string[];
   try{
