@@ -16,7 +16,7 @@ async function catalogFixture(page: Page, options: { uncertain?: boolean; wrongR
     if (route.request().method() !== 'GET') return route.fallback();
     const month = new URL(route.request().url()).pathname.split('/').at(-1);
     const rows = categories.filter(item => !item.isIncome && !item.hidden && !item.groupHidden).map(category => ({ categoryId: category.id, categoryName: category.name, groupId: category.groupId, groupName: groups.find(group => group.id === category.groupId)?.name, isIncome: false, hidden: false, budgetedMinor: category.id === 'synthetic-food' ? 50000 : 0, spentMinor: 0, availableMinor: category.id === 'synthetic-food' ? 50000 : 0, percentUsed: null, carryover: false, state: category.id === 'synthetic-food' ? 'budgeted' : 'zero' }));
-    return route.fulfill({ json: { data: { month, currency: 'EUR', totals: { totalBudgetedMinor: 50000, totalSpentMinor: 0, totalBalanceMinor: 50000, totalIncomeMinor: 0, incomeAvailableMinor: 0, toBudgetMinor: 0 }, categories: rows, notes: [] } } });
+    return route.fulfill({ json: { data: { month, currency: 'EUR', totals: { totalBudgetedMinor: 50000, totalSpentMinor: 0, totalBalanceMinor: 50000, totalIncomeMinor: 0, incomeAvailableMinor: 0, toBudgetMinor: 0 }, presentation: { budgetMode: 'tracking', assignedMinor: 50000, netSpentMinor: 0 }, categories: rows, notes: [] } } });
   });
   await page.route(/\/api\/v1\/budget-alerts\?month=/, route => route.fulfill({ json: { data: {
     month: new URL(route.request().url()).searchParams.get('month'), currency: 'EUR', evaluatedAt: '2026-01-01T12:00:00Z', rules: [], alerts: [], warnings: [],
