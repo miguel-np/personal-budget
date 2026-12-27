@@ -47,7 +47,7 @@ describe.skipIf(process.platform!=='linux')('read-only backup creation filesyste
     });
     expect(await readBackupCreationFilesystemUnderOwnerLease(f.root,{},randomUUID())).toEqual({available:false,reason:'owner_unverified'});
   });
-  it.each(['mode','length','symlink','stage','lock','recovery','space','directory'])('fails closed on %s and leaves contents untouched',async kind=>{
+  it.each(['mode','length','symlink','stage','lock','recovery','restore-journal','preserved-root','space','directory'])('fails closed on %s and leaves contents untouched',async kind=>{
     const f=await fixture();
     if(kind==='mode'){await writeFile(f.key,Buffer.alloc(32),{mode:0o600});await chmod(f.key,0o644);}
     if(kind==='length')await writeFile(f.key,Buffer.alloc(31),{mode:0o600});
@@ -55,9 +55,11 @@ describe.skipIf(process.platform!=='linux')('read-only backup creation filesyste
     if(kind==='stage')await mkdir(join(f.backups,'.backup-stage-abcdef'),{mode:0o700});
     if(kind==='lock')await writeFile(join(f.hardened,'.runtime-operation.lock'),'synthetic',{mode:0o600});
     if(kind==='recovery')await writeFile(join(f.hardened,'.runtime-owner-recovery.json'),'synthetic',{mode:0o600});
+    if(kind==='restore-journal')await mkdir(join(f.hardened,'.full-restore-journal'),{mode:0o700});
+    if(kind==='preserved-root')await mkdir(join(f.hardened,'.full-restore-preserved-synthetic'),{mode:0o700});
     if(kind==='space')await truncate(join(f.actual,'synthetic-volume'),1024*1024*1024*1024);
     if(kind==='directory')await chmod(f.backups,0o755);
-    const reason=['mode','length','symlink'].includes(kind)?'key_unavailable':['stage','lock','recovery'].includes(kind)?'maintenance_pending':kind==='space'?'space_unavailable':'unsupported';
+    const reason=['mode','length','symlink'].includes(kind)?'key_unavailable':['stage','lock','recovery','restore-journal','preserved-root'].includes(kind)?'maintenance_pending':kind==='space'?'space_unavailable':'unsupported';
     expect(await readBackupCreationFilesystem(f.root)).toEqual({available:false,reason});
   });
 });

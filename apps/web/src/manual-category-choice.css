@@ -1,0 +1,16 @@
+.manual-category-choice { min-width: 0; display: grid; align-content: start; gap: .35rem; }
+.manual-category-choice > p,
+.manual-category-dialog p { margin: 0; color: var(--control-muted); font-size: var(--text-xs); line-height: 1.5; }
+.manual-category-actions { display: flex; flex-wrap: wrap; gap: .35rem; }
+.manual-category-actions .button { white-space: normal; text-align: left; min-height: var(--target-size); }
+.manual-category-dialog { max-block-size: calc(100dvh - 1rem); overflow: auto; }
+.manual-category-dialog header { align-items: start; }
+.manual-category-dialog h3 { margin: 0 0 .4rem; color: var(--control-ink); }
+.manual-category-search { display: grid; gap: .5rem; padding: .8rem 1rem .25rem; }
+.manual-category-options { max-height: min(45dvh, 20rem); }
+.manual-category-option { white-space: normal; min-height: var(--target-size); padding: .5rem .65rem; border-radius: .65rem; overflow-wrap: anywhere; cursor: pointer; }
+.manual-category-option input { flex: 0 0 auto; }
+.manual-category-option:has(input:checked) { background: var(--field-highlight); }
+.manual-category-option:focus-within { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.manual-category-dialog-actions { display: grid; gap: .5rem; padding: .8rem 1rem 1rem; border-top: 1px solid var(--control-divider); }
+.manual-category-dialog-actions .button { white-space: normal; min-height: var(--target-size); }

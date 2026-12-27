@@ -7,7 +7,7 @@ import type { AccountScopeMetadata, AccountScopePreference } from './account-sco
 import type { AppConfig } from './config.js';
 import type { CurrencyPreferences } from './currency-preferences.js';
 import type { AiProviderRegistry } from './ai-provider-registry.js';
-import { buildBudgetCategoryRows } from './budget-category-presentation.js';
+import { buildBudgetCategoryRows, presentBudgetMonthTotals } from './budget-category-presentation.js';
 import { registerHicpRoute } from './hicp-route.js';
 import { registerCategoryCpiRoute } from './category-cpi-route.js';
 import { buildCategorySuggestions } from './category-suggestions.js';
@@ -117,14 +117,7 @@ function monthsBefore(date: string, months: number): string {
         data: {
           month: budget.month,
           currency: config.budgetCurrency,
-          totals: {
-            totalBudgetedMinor: budget.totalBudgeted ?? null,
-            totalSpentMinor: budget.totalSpent === undefined ? null : Math.abs(budget.totalSpent),
-            totalBalanceMinor: budget.totalBalance ?? null,
-            totalIncomeMinor: budget.totalIncome ?? null,
-            incomeAvailableMinor: budget.incomeAvailable ?? null,
-            toBudgetMinor: budget.toBudget ?? null,
-          },
+          ...presentBudgetMonthTotals(budget),
           categories: categoryRows,
           notes: [
             'Importes consultados en el presupuesto mensual.',

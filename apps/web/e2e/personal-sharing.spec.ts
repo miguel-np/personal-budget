@@ -119,3 +119,61 @@ test('changing fields discards approval and only selected fields are requested f
     accountIds: ['synthetic-account-1'],
   });
 });
+
+
+for (const moveFocus of [false, true]) {
+  test('a rejected financial review retains the draft and only restores owned focus: ' + moveFocus, async ({ page }) => {
+    let release!: () => void;
+    let began!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    const sending = new Promise<void>(resolve => { began = resolve; });
+    const requests: Record<string, unknown>[] = [];
+    let approved = 0;
+    await page.route('**/api/v1/assistant/sharing/discard', route => route.fulfill({ status: 204 }));
+    await page.route('**/api/v1/assistant/sharing', async route => {
+      const body = route.request().postDataJSON(); requests.push(body);
+      if (body.confirmed) {
+        approved++;
+        if (approved === 1) {
+          began(); await pending;
+          return route.fulfill({ status: 409, json: { error: 'La autorización caducó, ya se usó o cambiaron los datos. Vuelve a revisar.' } });
+        }
+        return route.fulfill({ json: { answer: 'Respuesta sintética tras la revisión nueva.' } });
+      }
+      return route.fulfill({ json: { confirmationId: 'draft-' + requests.length, destination: 'example.test',
+        total: 1, delivered: 1, input: 'Selección sintética', instructions: 'Instrucciones fijas' } });
+    });
+    try {
+      await page.goto('/assistant');
+      await page.getByLabel('Proveedor de IA').selectOption('openai');
+      await page.getByRole('combobox', { name: 'Modelo', exact: true }).selectOption('demo');
+      await page.getByText('Compartir mis datos con OpenAI', { exact: true }).click();
+      const panel = page.locator('details.personal-sharing');
+      const question = panel.getByLabel('Texto de la consulta personal');
+      await panel.getByLabel('Datos que quieres compartir').selectOption('totals');
+      const account = panel.getByRole('checkbox', { name: 'Cuenta sintética', exact: true });
+      await account.check();
+      await question.fill('Pregunta sintética para mis totales');
+      const review = panel.getByRole('button', { name: 'Revisar en local' });
+      await review.press('Enter');
+      const send = panel.getByRole('button', { name: 'Autorizar y enviar una vez' });
+      await send.press('Enter'); await sending;
+      const outside = page.getByRole('textbox', { name: 'Pregunta', exact: true });
+      if (moveFocus) await outside.focus();
+      release();
+      await expect(panel.getByRole('alert')).toContainText('Vuelve a revisar.');
+      await expect(question).toHaveValue('Pregunta sintética para mis totales');
+      await expect(account).toBeChecked();
+      await expect(send).toHaveCount(0);
+      if (moveFocus) await expect(outside).toBeFocused();
+      else await expect(review).toBeFocused();
+      expect(approved).toBe(1);
+      expect(requests).toHaveLength(2);
+      await review.press('Enter');
+      await send.press('Enter');
+      await expect(panel.getByText('Respuesta sintética tras la revisión nueva.')).toBeVisible();
+      expect(requests[3]).toMatchObject({ confirmed: true, confirmationId: 'draft-3', accountIds: ['synthetic-account-1'] });
+      expect(approved).toBe(2);
+    } finally { release(); }
+  });
+}

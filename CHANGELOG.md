@@ -4,6 +4,11 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ## [Unreleased]
 
+- El análisis local comprueba las preferencias vigentes tras consultar las cuentas y descarta la evidencia si cambia el ámbito o la divisa durante la ejecución (#336).
+- Ajustes distingue las funciones declaradas de las observadas recientemente para cada conexión y modelo de IA, sin iniciar consultas externas.
+- El registro manual permite elegir categorías frecuentes por navegador y presupuesto, mostrar todas y restablecer la lista sin alterar los movimientos ni el catálogo (#653).
+- Compartir mis datos exige revisar de nuevo una selección presupuestaria si cambia el ámbito efectivo de cuentas, sin perder el borrador cuando se rechaza la autorización (#337).
+- Presupuestos y avisos distinguen el gasto neto, los reembolsos, el saldo con arrastres y los importes desconocidos (#659).
 - El Resumen ofrece la revisión mensual junto al balance. Los pasos de la revisión enlazan con los movimientos sin categoría, la cobertura de divisas y el informe del periodo.
 - Las importaciones manuales con resultado pendiente requieren una nueva revisión aunque se reinicie la API o se abra el extracto desde otro navegador conectado a la misma instalación.
 
@@ -150,6 +155,8 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 - La vista previa de consultas a OpenAI explica antes del envío que la facturación de la API es independiente de la suscripción de ChatGPT.
 
 ### Corregido
+- El Asistente conserva el resultado de la comprobación de cada modelo al cambiar de selección, sin repetir envíos; las observaciones válidas caducan al cabo de una hora.
+- Presupuestos muestra el saldo mensual que calcula Actual, incluidos posibles arrastres, la asignación con su signo real y el gasto neto de reembolsos, sin convertir datos desconocidos en cero.
 - La restauración completa se bloquea cuando la caché local de Actual contiene datos no inventariados o no verificables, para evitar que una copia anterior del cliente vuelva a sincronizar cambios sobre el volumen restaurado. Se conservan los datos existentes.
 - Resumen y Asistente respetan la precisión nativa de cada divisa en pequeños gastos y descartan desgloses de otras cuentas o periodos.
 - El estado del periodo en el resumen de la API tiene en cuenta el desfase horario del navegador.

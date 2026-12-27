@@ -1,8 +1,9 @@
-import { useId, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import type { Account } from './AccountLedgerRow.js';
 import { DateField } from './DateField.js';
 import { currentDate } from './app-period.js';
 import { formatCivilDate, formatMoney } from './finance-format.js';
+import { statementImportHref } from './movement-category-link.js';
 import type { MovementBudgetSnapshot } from './movement-budget-snapshot.js';
 import {
   assertCurrentBudget, confirmCreatedAccount, creationInput, openingBalance, parseReceipt, parseReview, readBudgetCurrency, refreshCreatedAccounts, sendAccountCreation,
@@ -11,6 +12,7 @@ import {
 
 interface Props {
   empty: boolean; budget: MovementBudgetSnapshot | null; accounts: readonly Account[]; activeAccountIds: readonly string[]; unverifiedAccounts: ReadonlySet<string>; disabled: boolean; onBusy: (busy: boolean) => void; onRefresh: (value: AccountsRefresh) => void;
+  onOpenImport: (event: MouseEvent<HTMLAnchorElement>) => void;
 }
 const emptyDraft: CreationDraft = { name: '', offBudget: false, balance: '', date: '' };
 type Outcome = { kind: 'created' | 'partial'; receipt: CreationReceipt } | { kind: 'uncertain' };
@@ -39,8 +41,9 @@ function ReviewDetails({ review }: { review: CreationReview }) {
   </dl>;
 }
 
-function AccountCreationOutcome({ outcome, readback, currentName, currentIncluded, importReady, busy, onRefresh, onAnother }: {
+function AccountCreationOutcome({ outcome, readback, currentName, currentIncluded, importReady, busy, onRefresh, onAnother, onOpenImport }: {
   outcome: Outcome; readback: CreationReadback; currentName: string | null; currentIncluded: boolean; importReady: boolean; busy: boolean; onRefresh: () => void; onAnother: () => void;
+  onOpenImport: Props['onOpenImport'];
 }) {
   return <div className="account-create-outcome">
       {outcome.kind === 'uncertain' ? <p className="form-alert warning" role="alert">No se pudo verificar si se creó la cuenta. Comprueba el listado antes de volver a intentarlo. No se volverá a enviar esta creación automáticamente.</p> : <>
@@ -50,8 +53,8 @@ function AccountCreationOutcome({ outcome, readback, currentName, currentInclude
         {currentName && currentName !== outcome.receipt.name && <p>La cuenta figura ahora como {currentName}. Consulta el listado actualizado antes de importar.</p>}
         {readback === 'ready' && !importReady && (currentName === outcome.receipt.name || !currentName) && <p>Comprueba el listado actualizado antes de importar.</p>}
         {readback === 'ready' && importReady && <>
-          <p>En Registro (Movimientos en el ordenador), pulsa Importar un extracto y elige {outcome.receipt.name} como cuenta destino.</p>
-          <a className="button primary" href="/movements">Importar un extracto</a>
+          <p>Elige {outcome.receipt.name} como cuenta destino en el formulario de importación.</p>
+          <a className="button primary" href={statementImportHref} onClick={onOpenImport}>Importar un extracto</a>
         </>}
         {readback !== 'unverified' && <button type="button" className="button secondary" disabled={busy} onClick={onAnother}>Crear otra cuenta</button>}
       </>}
@@ -59,7 +62,7 @@ function AccountCreationOutcome({ outcome, readback, currentName, currentInclude
     </div>;
 }
 
-export function AccountCreation({ empty, budget, accounts, activeAccountIds, unverifiedAccounts, disabled, onBusy, onRefresh }: Props) {
+export function AccountCreation({ empty, budget, accounts, activeAccountIds, unverifiedAccounts, disabled, onBusy, onRefresh, onOpenImport }: Props) {
   const [open, setOpen] = useState(false);
   const [currency, setCurrency] = useState<string>();
   const [draft, setDraft] = useState(emptyDraft);
@@ -195,7 +198,7 @@ export function AccountCreation({ empty, budget, accounts, activeAccountIds, unv
         <button type="button" className="button secondary" disabled={locked} onClick={event => { const owner = event.currentTarget; setOpen(false); setReview(null); setError(''); requestAnimationFrame(() => { if (document.activeElement === owner || document.activeElement === document.body) toggle.current?.focus(); }); }}>Cerrar formulario</button>
       </div>
     </form>}
-    {outcome && <AccountCreationOutcome outcome={outcome} readback={readback} currentName={currentName} currentIncluded={currentCreationIncluded(outcome, activeAccountIds)} importReady={currentCreationImportReady(outcome, accounts, activeAccountIds, unverifiedAccounts)} busy={locked}
+    {outcome && <AccountCreationOutcome outcome={outcome} readback={readback} currentName={currentName} currentIncluded={currentCreationIncluded(outcome, activeAccountIds)} importReady={currentCreationImportReady(outcome, accounts, activeAccountIds, unverifiedAccounts)} busy={locked} onOpenImport={onOpenImport}
       onRefresh={() => void during(() => refresh(outcome.kind === 'uncertain' ? undefined : outcome.receipt))}
       onAnother={() => { if (locked) return; setOutcome(null); setDraft(emptyDraft); setReadback('unverified'); setNotice(''); void start(); }} />}
     {notice && <p role="status">{notice}</p>}

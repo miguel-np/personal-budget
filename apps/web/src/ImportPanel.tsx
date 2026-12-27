@@ -17,6 +17,7 @@ import {
   type CsvColumns, type CsvDuplicatePolicy, type CsvBuildResult,
 } from './movement-csv.js';
 import type { ImportRecord, ImportResult, ImportSourceOptions, MovementAccount, MovementCategory } from './movement-types.js';
+import { statementImportHeadingId } from './movement-category-link.js';
 
 interface ImportPanelProps {
   open: boolean;
@@ -442,7 +443,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
   if (!open) return null;
   return (
     <div className="tool-panel import-panel">
-      <ImportPanelHeading />
+      <ImportPanelHeading id={statementImportHeadingId} />
       <ImportPanelGuidance />
       <StatementInbox disabled={busy || (recoveryLocked && !inboxId)} refreshKey={inboxRefreshKey} onSelect={selectInboxStatement} />
       <ImportCategoryGuidance catalogLink={!busy && !recoveryLocked && !fileName} hasFile={!busy && !recoveryLocked && Boolean(fileName)} />

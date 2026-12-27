@@ -26,7 +26,7 @@ interface DashboardNavigationActions {
 
 export function createDashboardNavigation(actions: DashboardNavigationActions): {
   readonly openAccountMovements: (target: string | SmallExpenseNavigationGroup) => void;
-  readonly openLedger: (accountId: string) => void;
+  readonly openLedger: (accountId: string, href?: string) => void;
   readonly clearFinding: () => void;
   readonly quickRegister: (kind: QuickRegisterKind) => void;
 } {
@@ -47,14 +47,14 @@ export function createDashboardNavigation(actions: DashboardNavigationActions): 
       actions.setPage(1);
       actions.navigateTo('/movements');
     },
-    openLedger: (accountId) => {
+    openLedger: (accountId, href = '/movements') => {
       actions.setAccountFilter(accountId);
       actions.setCategoryFilter('all');
       actions.setSearchText('');
       actions.setUncategorizedOnly(false);
       actions.setFindingTransactionIds([]);
       actions.setPage(1);
-      actions.navigateTo('/movements');
+      actions.navigateTo(href);
     },
     clearFinding: () => {
       actions.setFindingTransactionIds([]);

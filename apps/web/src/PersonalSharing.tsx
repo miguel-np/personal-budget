@@ -1,5 +1,5 @@
 import { DateField } from './DateField.js';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { localToday } from './assistant-spending.js';
 import './personal-sharing.css';
 
@@ -92,6 +92,15 @@ function SharingDates({ today, clear }: { today: string; clear: () => void }) {
   </>;
 }
 
+function ownsSharingFocus(panel: HTMLDetailsElement | null): boolean {
+  const active = document.activeElement;
+  return active === document.body || Boolean(panel?.contains(active));
+}
+
+function shouldRestoreReviewFocus(sending: boolean, status: number, panel: HTMLDetailsElement | null): boolean {
+  return sending && status === 409 && ownsSharingFocus(panel);
+}
+
 export function PersonalSharing({ provider, destination, model, accounts }: Props) {
   const today = localToday();
   const [mode, setMode] = useState('manual');
@@ -100,8 +109,16 @@ export function PersonalSharing({ provider, destination, model, accounts }: Prop
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const form = useRef<HTMLFormElement>(null);
+  const panel = useRef<HTMLDetailsElement>(null);
+  const reviewButton = useRef<HTMLButtonElement>(null);
+  const restoreReviewFocus = useRef(false);
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
+  useLayoutEffect(() => {
+    if (busy || review || !restoreReviewFocus.current) return;
+    restoreReviewFocus.current = false;
+    if (ownsSharingFocus(panel.current)) reviewButton.current?.focus();
+  }, [busy, review]);
   // A local edit, explicit discard, provider change or unmount releases the pending preview.
   useEffect(() => {
     if (!review) return;
@@ -151,7 +168,10 @@ export function PersonalSharing({ provider, destination, model, accounts }: Prop
       });
       const result = (await response.json()) as Review & { answer: string; error?: string };
       if (controller.signal.aborted) return;
-      if (!response.ok) throw new Error(typeof result.error === 'string' ? result.error : '');
+      if (!response.ok) {
+        restoreReviewFocus.current = shouldRestoreReviewFocus(sending, response.status, panel.current);
+        throw new Error(typeof result.error === 'string' ? result.error : '');
+      }
       if (sending) {
         setReview(null);
         setAnswer(result.answer);
@@ -177,6 +197,7 @@ export function PersonalSharing({ provider, destination, model, accounts }: Prop
   return (
     <details
       className="panel personal-sharing"
+      ref={panel}
       onToggle={(event) => {
         if (!event.currentTarget.open) cancel();
       }}
@@ -245,7 +266,7 @@ export function PersonalSharing({ provider, destination, model, accounts }: Prop
             <textarea name="question" required maxLength={4000} rows={3} />
           </label>
           {!review && (
-            <button className="button secondary" type="submit">
+            <button className="button secondary" type="submit" ref={reviewButton}>
               Revisar en local
             </button>
           )}

@@ -5,6 +5,7 @@ import type { BudgetAlertCategory, BudgetAlertRule, BudgetRepository } from '@pe
 import { z } from 'zod';
 import type { AppConfig } from './config.js';
 import { readFinancialActionState, updateFinancialActionState } from './financial-actions-store.js';
+import { effectiveBudgetCategoryHidden, presentBudgetCategoryAmounts } from './budget-category-presentation.js';
 
 export const PlanningMonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'month must use YYYY-MM.');
 export const SafeMinorAmountSchema = z.number().int().refine(Number.isSafeInteger, 'Amounts must be safe integers in minor currency units.');
@@ -71,26 +72,21 @@ export async function registerBudgetAlertRoutes(app: FastifyInstance, dependenci
       const categoriesById = new Map(categories.map((category) => [category.id, category]));
       const allocationsByCategory = new Map((allocations ?? []).map((allocation) => [allocation.categoryId, allocation.amountMinor]));
       const budgetCategories: BudgetAlertCategory[] = budget.categoryGroups.flatMap((group) =>
-        (group.categories ?? []).map((category) => {
+        (group.categories ?? []).flatMap((category): BudgetAlertCategory[] => {
           const metadata = categoriesById.get(category.id);
           const explicitAllocation = allocationsByCategory.get(category.id);
-          const budgetedMinor = allocationSourceAvailable
-            ? (explicitAllocation ?? 0)
-            : category.budgeted === undefined || category.budgeted === null ? null : category.budgeted;
-          const state: BudgetAlertCategory['state'] = allocationSourceAvailable
-            ? explicitAllocation === undefined ? 'unbudgeted' : explicitAllocation === 0 ? 'zero' : 'budgeted'
-            : category.budgeted === undefined ? 'unbudgeted' : category.budgeted === null ? 'unknown' : category.budgeted === 0 ? 'zero' : 'budgeted';
-          return {
+          const { isExpense, ...amounts } = presentBudgetCategoryAmounts(group, category, metadata, explicitAllocation, allocationSourceAvailable);
+          const hidden = effectiveBudgetCategoryHidden(category, group);
+          if (!isExpense || (!hidden && metadata?.isIncome !== false)) return [];
+          return [{
             categoryId: category.id,
             categoryName: metadata?.name ?? category.name,
-            budgetedMinor,
-            spentMinor: category.spent === undefined || category.spent === null ? null : Math.abs(category.spent),
-            availableMinor: category.balance ?? null,
-            state,
-            hidden: category.hidden ?? group.hidden ?? false,
-          };
+            ...amounts,
+            state: !allocationSourceAvailable && amounts.state === 'zero' ? 'unknown' as const : amounts.state,
+            hidden,
+          }];
         }),
-      ).filter((item) => !item.hidden);
+      );
       const rules = actionState.budgetAlerts.rules;
       const crossingAlerts = evaluateBudgetAlertRules(rules, budgetCategories, month);
       const alerts = crossingAlerts.flatMap((alert) => {
@@ -103,9 +99,10 @@ export async function registerBudgetAlertRoutes(app: FastifyInstance, dependenci
       return {
         data: {
           month, evaluatedAt: new Date().toISOString(), currency: config.budgetCurrency, rules, alerts,
-          categories: budgetCategories.filter((item) => !item.hidden),
+          categories: budgetCategories,
           warnings: [
             'El presupuesto mensual se organiza por categorías. Las alertas abarcan el presupuesto completo y no se reparten entre cuentas.',
+            'Los avisos usan el gasto neto del mes. El importe restante de la asignación no incluye los arrastres de otros meses ni equivale al saldo de la categoría.',
             ...(allocationSourceAvailable ? [] : ['El adaptador no distingue de forma fiable una asignación explícita de cero de una asignación ausente; las reglas omiten esos estados desconocidos.']),
             ...(budgetCategories.some((item) => item.state === 'unbudgeted' || item.state === 'unknown') ? ['Las categorías sin presupuesto explícito o con importe desconocido no generan alertas de consumo.'] : []),
           ],

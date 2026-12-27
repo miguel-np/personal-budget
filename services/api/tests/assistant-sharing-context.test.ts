@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ActualBudgetAdapter } from '@personal-budget/actual-adapter';
@@ -26,7 +26,7 @@ const payload = {
   limit: 1,
 };
 
-async function fixture(options: { root?: string; active?: 'a' | 'b' } = {}) {
+async function fixture(options: { root?: string; active?: 'a' | 'b'; extraAccount?: boolean } = {}) {
   const root = options.root ?? await mkdtemp(join(tmpdir(), 'pb-sharing-context-'));
   let failBudgetB = false;
   const listCategories = vi.fn(async () => structuredClone(categories));
@@ -55,7 +55,7 @@ async function fixture(options: { root?: string; active?: 'a' | 'b' } = {}) {
           lastSuccessfulSyncAt: null,
         };
       },
-      async listAccounts() { return structuredClone(accounts); },
+      async listAccounts() { return structuredClone(options.extraAccount ? [...accounts, { ...accounts[0]!, id: 'account-2', name: 'Synthetic account B' }] : accounts); },
       listCategories,
       listTransactions: () => listTransactions(budgetId),
       async close() {},
@@ -96,7 +96,8 @@ async function fixture(options: { root?: string; active?: 'a' | 'b' } = {}) {
     expect((await switchTo(options.active === 'b' ? b : a)).statusCode).toBe(200);
     const post = (body: object) => app.inject({ method: 'POST', url: '/api/v1/assistant/sharing', payload: body });
     const postLocal = (body: object) => app.inject({ method: 'POST', url: '/api/v1/assistant/apply-plan', payload: body });
-    return { root, a, b, post, postLocal, switchTo, wire, resolveProvider, listCategories, listTransactions, cleanup,
+    const selectScope = (accountIds: string[]) => app.inject({ method: 'PUT', url: '/api/v1/preferences/accounts', payload: { mode: 'selected', accountIds } });
+    return { root, a, b, post, postLocal, switchTo, selectScope, invalidateScope: () => writeFile(join(manager.getStateDirectory(), 'account-scope-preferences.json'), '{'), wire, resolveProvider, listCategories, listTransactions, cleanup,
       revision: () => manager.getActivationRevision(), failSwitchToB: () => { failBudgetB = true; } };
   } catch (error) {
     await cleanup();
@@ -139,6 +140,92 @@ it.each(['totals', 'reduced', 'custom'])('rejects a reviewed %s disclosure after
     });
     expect(JSON.stringify(returned)).not.toContain(f.a);
     expect(JSON.stringify(returned)).not.toContain(f.b);
+  } finally { await f.cleanup(); }
+});
+
+it.each(['totals', 'reduced', 'custom'])('requires a new %s disclosure review after an effective scope change even with identical selected content', async mode => {
+  const f = await fixture({ extraAccount: true });
+  try {
+    const query = { ...payload, mode };
+    const preview = async () => {
+      const response = await f.post(query);
+      expect(response.statusCode).toBe(200);
+      return response.json();
+    };
+    const approve = (confirmationId: string) => f.post({ ...query, confirmationId, confirmed: true });
+    const first = await preview();
+    // The chosen account remains allowed; the effective global scope changed.
+    expect((await f.selectScope(['account-1', 'account-2'])).statusCode).toBe(200);
+    const selectedMode = await preview();
+    expect(selectedMode.input).toBe(first.input);
+    expect((await approve(first.confirmationId)).statusCode).toBe(409);
+    expect(f.wire).not.toHaveBeenCalled();
+    expect((await f.selectScope(['account-1'])).statusCode).toBe(200);
+    const narrower = await preview();
+    expect(narrower.input).toBe(selectedMode.input);
+    expect((await approve(selectedMode.confirmationId)).statusCode).toBe(409);
+    expect(f.wire).not.toHaveBeenCalled();
+    expect((await approve(narrower.confirmationId)).statusCode).toBe(200);
+    expect(f.wire).toHaveBeenCalledOnce();
+    const [url, options] = f.wire.mock.calls[0]!;
+    expect(url).toBe(narrower.destination);
+    expect(JSON.parse(String(options?.body))).toEqual({
+      input: narrower.input, model: payload.model, instructions: narrower.instructions,
+      max_output_tokens: 512, stream: false, store: false,
+    });
+  } finally { await f.cleanup(); }
+});
+
+it('treats a reordered but identical effective account scope as the same disclosure context', async () => {
+  const f = await fixture({ extraAccount: true });
+  try {
+    const query = { ...payload, mode: 'totals' };
+    expect((await f.selectScope(['account-1', 'account-2'])).statusCode).toBe(200);
+    const reviewed = await f.post(query);
+    expect(reviewed.statusCode).toBe(200);
+    expect((await f.selectScope(['account-2', 'account-1'])).statusCode).toBe(200);
+    expect((await f.post({ ...query, confirmationId: reviewed.json().confirmationId, confirmed: true })).statusCode).toBe(200);
+    expect(f.wire).toHaveBeenCalledOnce();
+  } finally { await f.cleanup(); }
+});
+
+it('never sends a reviewed selection when the chosen account is no longer in scope', async () => {
+  const f = await fixture({ extraAccount: true });
+  try {
+    const query = { ...payload, mode: 'custom' };
+    const reviewed = await f.post(query);
+    expect(reviewed.statusCode).toBe(200);
+    expect((await f.selectScope(['account-2'])).statusCode).toBe(200);
+    expect((await f.post({ ...query, confirmationId: reviewed.json().confirmationId, confirmed: true })).statusCode).toBe(400);
+    expect(f.wire).not.toHaveBeenCalled();
+  } finally { await f.cleanup(); }
+});
+
+it('never sends a reviewed financial selection when its current scope cannot be read', async () => {
+  const f = await fixture();
+  try {
+    const query = { ...payload, mode: 'totals' };
+    const reviewed = await f.post(query);
+    expect(reviewed.statusCode).toBe(200);
+    await f.invalidateScope();
+    const response = await f.post({ ...query, confirmationId: reviewed.json().confirmationId, confirmed: true });
+    expect(response.statusCode).toBe(503);
+    expect(f.wire).not.toHaveBeenCalled();
+  } finally { await f.cleanup(); }
+});
+
+it('keeps manual-text review independent of the financial account scope', async () => {
+  const f = await fixture({ extraAccount: true });
+  try {
+    const query = { ...payload, mode: 'manual', question: 'Texto personal sintético' };
+    const reviewed = await f.post(query);
+    expect(reviewed.statusCode).toBe(200);
+    expect((await f.selectScope(['account-2'])).statusCode).toBe(200);
+    f.listCategories.mockClear(); f.listTransactions.mockClear();
+    expect((await f.post({ ...query, confirmationId: reviewed.json().confirmationId, confirmed: true })).statusCode).toBe(200);
+    expect(f.wire).toHaveBeenCalledOnce();
+    expect(f.listCategories).not.toHaveBeenCalled();
+    expect(f.listTransactions).not.toHaveBeenCalled();
   } finally { await f.cleanup(); }
 });
 

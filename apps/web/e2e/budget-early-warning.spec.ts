@@ -9,6 +9,7 @@ function category(categoryId: string, categoryName: string, percentUsed: number 
     categoryId, categoryName, groupId: 'early-warning-group', groupName: 'Gastos previstos',
     isIncome: false, hidden: false, budgetedMinor: 10_000,
     spentMinor: percentUsed === null ? null : percentUsed * 100,
+    netSpentMinor: percentUsed === null ? null : percentUsed * 100, netPercentUsed: percentUsed,
     availableMinor, percentUsed, carryover, state: 'budgeted',
   };
 }
@@ -51,7 +52,7 @@ test('active configured percentage warnings appear before the category ledger wi
     if (url.pathname === '/api/v1/budget-alerts') alertReads.push(url.search);
   });
   const { promise: waitForNextMonth, resolve: releaseNextMonth } = Promise.withResolvers<void>();
-  await page.route(/\/api\/v1\/budgets\/2026-(10|11)$/u, async (route) => {
+  await page.route(url => /^\/api\/v1\/budgets\/2026-(10|11)$/u.test(url.pathname), async (route) => {
     const month = new URL(route.request().url()).pathname.split('/').at(-1);
     if (month === nextMonth) await waitForNextMonth;
     const response = await route.fetch();
@@ -130,7 +131,7 @@ for (const mismatch of ['currency', 'observed'] as const) {
     page.on('request', request => {
       if (new URL(request.url()).pathname.startsWith('/api/') && request.method() !== 'GET') writes.push(request.method());
     });
-    await page.route('**/api/v1/budgets/' + activeMonth, async route => {
+    await page.route(url => url.pathname === '/api/v1/budgets/' + activeMonth, async route => {
       const response = await route.fetch();
       const payload = await response.json();
       payload.data.categories = [transport];
@@ -143,7 +144,8 @@ for (const mismatch of ['currency', 'observed'] as const) {
       rules: [rule(transport, 65)], alerts: [warning], warnings: [],
     } } }));
     await page.goto('/budgets?month=' + activeMonth);
-    await expect(page.getByRole('heading', { name: 'Avisos del periodo (1)' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Avisos del periodo (0)' })).toBeVisible();
+    await expect(page.getByText(/Hay avisos que no se han podido comprobar/u)).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Categorías de gasto' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Avisos tempranos' })).toHaveCount(0);
     expect(writes).toEqual([]);

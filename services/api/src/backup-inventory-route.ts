@@ -1,15 +1,21 @@
 import type { FastifyInstance } from 'fastify';
+import type { BackupRestoration } from './backup-restoration.js';
 import type { BackupCreation } from './backup-creation.js';
 import { BackupArchiveSelectionSchema, type BackupArchiveSelection } from './backup-archive-selection.js';
 import { MovementContextSchema } from './movement-context.js';
 import { z } from 'zod';
-import { unavailableBackupInventory, type BackupInventoryReader } from './backup-inventory.js';
+import { unavailableBackupInventory, type BackupInventoryReader, type BackupInventory } from './backup-inventory.js';
 
 const DeleteRequest = BackupArchiveSelectionSchema.extend({ confirmed: z.literal(true), expectedMovementContext: MovementContextSchema });
 
+function creationKey(data:BackupInventory):'existing'|'will_create'|null{
+  if(data.key==='present_structurally')return 'existing';
+  return data.key==='missing'&&data.complete&&data.totalRecognized===0&&data.otherCandidateCount===0?'will_create':null;
+}
+
 export async function registerBackupInventoryRoute(app: FastifyInstance, reader: BackupInventoryReader | undefined, active: () => Promise<boolean>,
   creation?: BackupCreation, remove?: (selection: BackupArchiveSelection) => Promise<boolean>, movementContext?: () => string | null,
-  restoreEnabled = false): Promise<void> {
+  restoreEnabled = false, restoration?: BackupRestoration): Promise<void> {
   app.get('/api/v1/backups/status', {
     onRequest: async (_request, reply) => { reply.header('cache-control', 'no-store'); },
   }, async (request, reply) => {
@@ -20,12 +26,16 @@ export async function registerBackupInventoryRoute(app: FastifyInstance, reader:
     if (!await active().catch(() => false)) return reply.code(503).send({ error: { code: 'NOT_CONFIGURED', message: 'Selecciona un presupuesto local antes de consultar las copias.' } });
     const data=await reader().catch(() => unavailableBackupInventory());
     if(!creation)return {data};
-    const key=data.key==='present_structurally'?'existing':data.key==='missing'&&data.complete&&data.totalRecognized===0&&data.otherCandidateCount===0?'will_create':null;
+    const key=creationKey(data);
     const capability=data.availability!=='available'?{available:false,reason:'unsupported' as const}:
       key===null?{available:false,reason:'key_unavailable' as const}:await creation.capability(key);
+    const restoreCapability=restoration?await restoration.capability(data):undefined;
+    if(creation.pending())return {data:{...data,creation:{available:false,reason:'maintenance_pending'},
+      ...(restoration?{restoration:{available:false,reason:'maintenance_pending',selections:[]}}:{})}};
     const ready=capability.available&&capability.reason==='ready';
     return {data:{...data,operation:ready?'create_available':data.operation,
       ...(remove && data.availability === 'available' ? { management: true } : {}),
+      ...(restoreCapability ? { restoration: restoreCapability } : {}),
       ...(restoreEnabled && ready && key === 'existing' ? { restoration: true } : {}),
       creation:ready?capability:{available:false,reason:capability.available?'key_unavailable':capability.reason}}};
   });

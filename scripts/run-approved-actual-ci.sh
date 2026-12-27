@@ -66,6 +66,9 @@ npm ci --include=dev
 assert_fixture_root
 bash scripts/scan-approved-actual.sh
 node --import tsx scripts/setup-hardened-actual.ts
+if [[ "$mode" == acceptance ]]; then
+  node --import tsx scripts/actual-restore-native-helper-acceptance.mjs
+fi
 mkdir -m 700 .acceptance
 npm run actual:start
 approved_container running
@@ -232,6 +235,7 @@ node --import tsx scripts/backup-restore-acceptance.ts verify-restored
 node --import tsx scripts/category-batch-acceptance.ts
 PERSONAL_BUDGET_RUN_SYNTHETIC_ACTUAL_IMPORT_ACCEPTANCE=1 node --import tsx scripts/actual-import-acceptance.ts
 npm run build:apps
+PERSONAL_BUDGET_RUN_SYNTHETIC_ACTUAL_BUDGET_MONTH=1 node --import tsx scripts/actual-budget-month-acceptance.ts
 node --import tsx scripts/actual-owned-runtime-acceptance.ts
 # Keep the original synthetic fixture intact. No overlapping container or ports.
 approved_container stop

@@ -1,9 +1,11 @@
-import { advancedCapabilityKeys, evidenceProviderConfigured, readModelEvidence, type AdvancedModelCapability, type ModelEvidenceKind } from './provider-model-evidence.js';
+import { advancedCapabilityKeys, currentCapabilityObservation, evidenceProviderConfigured, readModelEvidence, type AdvancedModelCapability, type ModelEvidenceKind } from './provider-model-evidence.js';
+import type { CapabilityObservation } from './assistant-provider-types.js';
 
 export interface ModelEvidence {
   readonly name: string;
   readonly evidence: string;
   readonly declaredCapabilities?: readonly AdvancedModelCapability[];
+  readonly capabilityObservations?: readonly CapabilityObservation[];
 }
 
 function record(value: unknown): Record<string, unknown> | undefined {
@@ -43,7 +45,16 @@ export function hasModelObservation(kind: ModelEvidenceKind, rawProvider: unknow
   return all ? models.every(model => observed(kind, provider, model)) : models.some(model => observed(kind, provider, model));
 }
 
-export function settingsModelEvidence(kind: ModelEvidenceKind, rawProvider: unknown): ModelEvidence[] {
+function capabilityObservations(model: Record<string, unknown>, declared: readonly AdvancedModelCapability[], now: number): CapabilityObservation[] {
+  if (!Array.isArray(model.observations)) return [];
+  return declared.flatMap(capability => {
+    const matching = (model.observations as unknown[]).filter(item => record(item)?.capability === capability);
+    const item = matching[0];
+    return matching.length === 1 && currentCapabilityObservation(item, now) ? [item] : [];
+  });
+}
+
+export function settingsModelEvidence(kind: ModelEvidenceKind, rawProvider: unknown, now = Date.now()): ModelEvidence[] {
   const provider = record(rawProvider);
   if (!provider || !Array.isArray(provider.models)) return [];
   const models = new Map<string, ModelEvidence>();
@@ -54,8 +65,22 @@ export function settingsModelEvidence(kind: ModelEvidenceKind, rawProvider: unkn
     if (models.has(name)) { models.set(name, { name, evidence: 'Sin verificar' }); continue; }
     const proof = evidenceProviderConfigured(provider) ? readModelEvidence(kind, model) : null;
     const declaredCapabilities = advancedCapabilityKeys.filter(key => proof?.advanced[key] === 'operator-declared');
+    const observations = capabilityObservations(model, declaredCapabilities, now);
     models.set(name, { name, evidence: evidenceLabel(kind, provider, model),
-      ...(declaredCapabilities.length ? { declaredCapabilities } : {}) });
+      ...(declaredCapabilities.length ? { declaredCapabilities } : {}),
+      ...(observations.length ? { capabilityObservations: observations } : {}) });
   }
   return [...models.values()];
+}
+
+/** Partition the declared capabilities using only observations that remain current at render time. */
+export function settingsCapabilityRows(model: ModelEvidence, now = Date.now()) {
+  const observations = (model.capabilityObservations ?? []).filter(item => currentCapabilityObservation(item, now));
+  const declared = model.declaredCapabilities ?? [];
+  const observed = declared.filter(key => observations.some(item => item.capability === key));
+  return {
+    observed,
+    declaredOnly: declared.filter(key => !observed.includes(key)),
+    nextExpiry: observations.length ? Math.min(...observations.map(item => item.expiresAt)) : null,
+  };
 }

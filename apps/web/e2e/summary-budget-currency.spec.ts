@@ -7,7 +7,7 @@ const nearName = 'Límite sintético próximo';
 test.beforeEach(async ({ request }) => { await request.post(fixture + '/__test__/reset'); });
 
 async function routeBudgetLimits(page: Page, nativeCurrency?: unknown) {
-  await page.route(/\/api\/v1\/budgets\/\d{4}-\d{2}$/u, async (route) => {
+  await page.route(url => /^\/api\/v1\/budgets\/\d{4}-\d{2}$/u.test(url.pathname), async (route) => {
     if (route.request().method() !== 'GET') return route.continue();
     const response = await route.fetch();
     const payload = await response.json();
@@ -16,9 +16,9 @@ async function routeBudgetLimits(page: Page, nativeCurrency?: unknown) {
     const base = payload.data.categories[0];
     payload.data.categories = [
       { ...base, categoryId: 'native-over', categoryName: overName, budgetedMinor: 20_000, spentMinor: 25_000,
-        availableMinor: -5_000, percentUsed: 125 },
+        availableMinor: -5_000, percentUsed: 125, netSpentMinor: 25_000, netPercentUsed: 125 },
       { ...base, categoryId: 'native-near', categoryName: nearName, budgetedMinor: 50_000, spentMinor: 45_000,
-        availableMinor: 5_000, percentUsed: 90 },
+        availableMinor: 5_000, percentUsed: 90, netSpentMinor: 45_000, netPercentUsed: 90 },
     ];
     await route.fulfill({ response, json: payload });
   });
@@ -44,9 +44,9 @@ test('summary budget alerts keep the confirmed budget currency when the analysis
   await expect(over).toContainText('125 % usado');
   await expect(near).toContainText('90 % usado');
   await expect(over.locator('.signal-alert-values strong')).toHaveText(/250,00\s*€/u);
-  await expect(over).toContainText(/Exceso registrado: 50,00\s*€/u);
+  await expect(over).toContainText(/Saldo de categoría: [-−]50,00\s*€/u);
   await expect(near.locator('.signal-alert-values strong')).toHaveText(/450,00\s*€/u);
-  await expect(near).toContainText(/Importe restante: 50,00\s*€/u);
+  await expect(near).toContainText(/Disponible: 50,00\s*€/u);
   await expect(card).not.toContainText(/GBP|£/u);
   await expect(card).toContainText('Divisa del presupuesto: EUR');
   expect(writes).toEqual([]);
@@ -78,8 +78,8 @@ for (const [label, nativeCurrency] of [['missing', undefined], ['malformed', 'no
 }
 
 for (const [nativeCurrency, spent, excess] of [
-  ['KWD', /250,00\s*KWD/u, /50,00\s*KWD/u],
-  ['JPY', /250(?:,00)?\s*(?:JPY|¥)/u, /50(?:,00)?\s*(?:JPY|¥)/u],
+  ['KWD', /250,00\s*KWD/u, /[-−]50,00\s*KWD/u],
+  ['JPY', /250(?:,00)?\s*(?:JPY|¥)/u, /[-−]50(?:,00)?\s*(?:JPY|¥)/u],
 ] as const) {
   test('summary keeps the ledger scale for budget alerts in ' + nativeCurrency, async ({ page }) => {
     await routeBudgetLimits(page, nativeCurrency);

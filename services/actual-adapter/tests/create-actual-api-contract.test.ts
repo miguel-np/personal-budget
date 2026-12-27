@@ -142,3 +142,62 @@ describe('Actual API contract factory', () => {
   });
 
 });
+
+describe('bounded budget mode observation', () => {
+  const month = '2026-10';
+  function fixture(before: unknown, after: unknown) {
+    const order: string[] = [];
+    const query = { filter: vi.fn(), select: vi.fn(), limit: vi.fn() };
+    query.filter.mockReturnValue(query);
+    query.select.mockReturnValue(query);
+    query.limit.mockReturnValue(query);
+    const q = vi.fn(() => query);
+    const results = [before, after];
+    const aqlQuery = vi.fn(async () => {
+      order.push('mode');
+      const value = results.shift();
+      if (value instanceof Error) throw value;
+      return value;
+    });
+    const raw = { month, totalBudgeted: -8000, totalSpent: 2500, totalBalance: 12000, categoryGroups: [] };
+    const getBudgetMonth = vi.fn(async () => { order.push('month'); return raw; });
+    const contract = createActualApiContract({ q, aqlQuery, getBudgetMonth } as unknown as typeof ActualApiNamespace);
+    return { contract, raw, getBudgetMonth, q, query, order };
+  }
+  const envelope = { data: [{ id: 'budgetType', value: 'envelope' }] };
+  const tracking = { data: [{ id: 'budgetType', value: 'tracking' }] };
+  it.each([
+    [{ data: [] }, { data: [] }, 'envelope'],
+    [envelope, envelope, 'envelope'],
+    [tracking, tracking, 'tracking'],
+    [{ data: [] }, envelope, 'envelope'],
+    [envelope, tracking, 'unknown'],
+    [tracking, envelope, 'unknown'],
+    [{ data: [{ id: 'budgetType', value: 'new-mode' }] }, envelope, 'unknown'],
+    [{ data: [{ id: 'other', value: 'tracking' }] }, tracking, 'unknown'],
+    [{ data: [{ id: 'budgetType', value: 'tracking' }, { id: 'budgetType', value: 'tracking' }] }, tracking, 'unknown'],
+    [{ data: [{ id: 'budgetType', value: 'envelope', extra: 'unexpected' }] }, envelope, 'unknown'],
+    [{ data: [{ id: 'budgetType', value: null }] }, envelope, 'unknown'],
+    [{ data: null }, envelope, 'unknown'],
+    [{ data: [], error: 'failed' }, envelope, 'unknown'],
+    [{ data: [{ id: 'budgetType', value: 'tracking' }], dependencies: ['preferences'] }, tracking, 'tracking'],
+    [{}, envelope, 'unknown'],
+    [null, envelope, 'unknown'],
+    [new Error('read fails'), tracking, 'unknown'],
+    [tracking, new Error('read fails'), 'unknown'],
+  ])('binds mode to the exact monthly read without changing raw values %#', async (before, after, mode) => {
+    const { contract, raw, getBudgetMonth, q, query, order } = fixture(before, after);
+    await expect(contract.getBudgetMonth!(month)).resolves.toEqual({ ...raw, budgetMode: mode });
+    expect(order).toEqual(['mode', 'month', 'mode']);
+    expect(getBudgetMonth).toHaveBeenCalledExactlyOnceWith(month);
+    expect(q.mock.calls).toEqual([['preferences'], ['preferences']]);
+    expect(query.filter.mock.calls).toEqual([[{ id: 'budgetType' }], [{ id: 'budgetType' }]]);
+    expect(query.select.mock.calls).toEqual([[['id', 'value']], [['id', 'value']]]);
+    expect(query.limit.mock.calls).toEqual([[2], [2]]);
+    expect(raw).not.toHaveProperty('budgetMode');
+  });
+  it('does not expose monthly capability when the SDK lacks the read', () => {
+    const contract = createActualApiContract({} as typeof ActualApiNamespace);
+    expect(contract.getBudgetMonth).toBeUndefined();
+  });
+});

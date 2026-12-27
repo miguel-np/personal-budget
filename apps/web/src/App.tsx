@@ -26,7 +26,7 @@ import { FinancialDecisionCenter } from './FinancialDecisionCenter.js';
 import { createFindingNavigation } from './finding-navigation.js';
 import { PeriodPanel, type PeriodMode } from './PeriodPanel.js';
 import { createDashboardNavigation } from './small-expense-navigation.js';
-import { focusMovementRoute, movementCategoryFromLocation } from './movement-category-link.js';
+import { focusMovementRoute, movementCategoryFromLocation, statementImportHref } from './movement-category-link.js';
 import { setFinanceLocale, urlPeriod as p } from './finance-format.js';
 import { useReportHistorySync } from './use-report-history-sync.js';
 import type { AppPreferences } from './SettingsCenter.js';
@@ -167,8 +167,8 @@ export function App({ confirm, firstSummary, movementBudget }: { confirm: Confir
   function navigateTo(href: string): void {
     if (href !== '/movements') setFindingTransactionIds([]);
     if (window.location.pathname !== href) setRegisterNotice('');
-    if (window.location.pathname + window.location.search !== href) window.history.pushState(null, '', href);
-    setRoute(href.split('?')[0] ?? href);
+    if (window.location.pathname + window.location.search + window.location.hash !== href) window.history.pushState(null, '', href);
+    setRoute(href.split(/[?#]/)[0] ?? href);
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
@@ -180,6 +180,14 @@ export function App({ confirm, firstSummary, movementBudget }: { confirm: Confir
   const { openAccountMovements, openLedger, quickRegister, clearFinding } = createDashboardNavigation({
     setAccountFilter, setCategoryFilter, setSearchText, setUncategorizedOnly,
     setPage, setManualQuickRequest, setFindingTransactionIds, navigateTo });
+  function openStatementImport(event: MouseEvent<HTMLAnchorElement>): void {
+    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    setMode('month');
+    setAnchor(currentDate());
+    setManualQuickRequest(null);
+    openLedger('all', statementImportHref);
+  }
   const { title: headerTitle, subtitle: headerSubtitle, knownSection } = pageHeader(route);
   const period = useMemo(() => periodFor(mode, anchor, customStart, customEnd), [mode, anchor, customStart, customEnd]);
   const previous = useMemo(() => previousPeriod(mode, period), [mode, period]);
@@ -526,7 +534,7 @@ export function App({ confirm, firstSummary, movementBudget }: { confirm: Confir
                   accounts={accounts}
                   currency={currencyPreferences.displayCurrency}
                   activeAccountIds={accountScope?.activeAccountIds ?? accounts.filter((account) => !account.closed).map((account) => account.id)}
-                  onOpenMovements={openLedger} movementBudget={movementBudget}
+                  onOpenMovements={openLedger} onOpenImport={openStatementImport} movementBudget={movementBudget}
                   onAccountsRefresh={({ accounts: current, scope }) => { setAccounts(current); setAccountScope(scope); setRefreshKey(value => value + 1); }}
                 />
               </Suspense>

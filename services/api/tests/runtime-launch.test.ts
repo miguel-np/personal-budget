@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -37,6 +37,21 @@ describe('API launcher admission', () => {
       const marker = join(data, '.personal-budget-hardened-runtime');
       await writeFile(marker, 'personal-budget-actual:26.12.0-hardened\n', { mode: 0o600 });
       await expect(resolveRuntimeLaunchEnvironment(approved, root)).resolves.toEqual(approved);
+      const restoreJournal=join(hardened,'.full-restore-journal');
+      await writeFile(restoreJournal,'partial synthetic restore',{mode:0o600});
+      await expect(resolveRuntimeLaunchEnvironment(approved,root)).rejects.toThrow(/restauración sin confirmar/i);
+      await expect(resolveRuntimeLaunch(approved,root)).rejects.toThrow(/restauración sin confirmar/i);
+      expect(await readFile(restoreJournal,'utf8')).toBe('partial synthetic restore');
+      await rm(restoreJournal);
+      const preservedRoot=join(hardened,'.full-restore-preserved-synthetic');
+      await mkdir(preservedRoot,{mode:0o700});
+      await expect(resolveRuntimeLaunchEnvironment(approved,root)).rejects.toThrow(/restauración sin confirmar/i);
+      await rm(preservedRoot,{recursive:true});
+      const retainedStage=join(hardened,'.full-restore-review-c0d3d5c1-c734-41aa-b098-0f76e3888c01');
+      await mkdir(retainedStage,{mode:0o700});
+      await expect(resolveRuntimeLaunchEnvironment(approved,root)).rejects.toThrow(/restauración sin confirmar/i);
+      await rm(retainedStage,{recursive:true});
+      await expect(resolveRuntimeLaunchEnvironment(approved,root)).resolves.toEqual(approved);
       await mkdir(join(hardened, 'backups'), { mode: 0o700 });
       const launcher = await resolveRuntimeLaunch({ ...approved, BACKUP_DIR: '/untrusted-path' }, root);
       expect(launcher.backupInventory).toBeTypeOf('function');

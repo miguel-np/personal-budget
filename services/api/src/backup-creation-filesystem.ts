@@ -89,7 +89,7 @@ function canonicalArchive(name: string): boolean {
 function pendingNames(values: Set<string>, allowLiveLock = false): boolean {
   return [...values].some(name => (!allowLiveLock&&name === '.runtime-operation.lock') || name === '.runtime-owner-recovery.json' ||
     name.startsWith('.backup-stage-') || name.startsWith('.backup-work-') ||
-    name.startsWith('.personal-budget-restore-stage-') || name.startsWith('.full-restore-review-'));
+    name.startsWith('.personal-budget-restore-stage-') || name.startsWith('.full-restore-review-') || name.startsWith('.full-restore-journal') || name.startsWith('.full-restore-preserved-'));
 }
 function privateReadableFile(info: BigIntStats | null, max: bigint): info is BigIntStats {
   return info !== null && info.isFile() && owned(info, 0o077n) && (info.mode & 0o400n) !== 0n &&

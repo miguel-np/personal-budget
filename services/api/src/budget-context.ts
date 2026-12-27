@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { BudgetRepository } from '@personal-budget/finance-core';
 import { BudgetRepositoryError } from '@personal-budget/finance-core';
-import { ActualBudgetAdapter, createActualApiContract, FirstBudgetInputSchema, type FirstBudgetInput } from '@personal-budget/actual-adapter';
+import { ActualBudgetAdapter, createActualApiContract, inspectRestoreServerFileIds, FirstBudgetInputSchema, type FirstBudgetInput } from '@personal-budget/actual-adapter';
 import { ensureBudgetStatePartition } from './budget-state-migration.js';
 import { assertFirstBudgetDirectoriesEmpty, firstBudgetIntentState } from './first-budget-intent.js';
 import { createVerifiedFirstBudget } from './first-budget-service.js';
@@ -46,6 +46,8 @@ export class BudgetContextManager {
   private contextQueue: Promise<void> = Promise.resolve();
   private initialized = false;
   private firstBudgetCreationPoisoned = false;
+  private restoreInspectionOnly = false;
+  private initializationStarted = false;
   public readonly repository: BudgetRepository;
 
   public constructor(private readonly options: BudgetContextOptions) {
@@ -80,7 +82,9 @@ export class BudgetContextManager {
   }
 
   public async initialize(): Promise<void> {
+    if(this.restoreInspectionOnly)throw new BudgetRepositoryError('UPSTREAM_FAILURE','Restore inventory inspection cannot activate a budget.');
     if (this.initialized) return;
+    this.initializationStarted = true;
     const cachePath = resolve(this.options.cacheDirectory);
     const statePath = resolve(this.options.stateDirectory);
     const cacheToState = relative(cachePath, statePath);
@@ -143,6 +147,35 @@ export class BudgetContextManager {
       this.activationRevision += 1;
       this.localBudgets = [{ cloudFileId: verified.identity.cloudFileId, syncId: verified.identity.syncId, name: verified.identity.name }];
       return { key: verified.key, name: verified.identity.name, active: true };
+    });
+  }
+
+  /** A dedicated, one-use inspection instance, never an activating manager.
+   * No production restore caller exists: actual activation must later receive
+   * a verified installed-disk capability and a pristine separate SDK cache.
+   * Return only opaque keys and a proposed selection, not names or sync IDs. */
+  public inspectRestoredBudgetSelection(previousKey:string):Promise<{
+    readonly inventoryKeys:readonly string[];
+    readonly selection:{readonly kind:'require-previous';readonly key:string}|{readonly kind:'selection-required'};
+  }> {
+    return this.enqueueContextAction(async()=>{
+      const unavailable=()=>new BudgetRepositoryError('UPSTREAM_FAILURE','Restored budget selection could not be verified.');
+      if(process.platform!=='linux'||typeof process.getuid!=='function'||typeof process.getgid!=='function'||
+        this.initializationStarted||this.initialized||this.restoreInspectionOnly||this.adapter||this.activationRevision!==0||
+        !/^[a-f0-9]{64}$/u.test(previousKey))throw unavailable();
+      this.restoreInspectionOnly=true;
+      const cache=resolve(this.options.cacheDirectory),state=resolve(this.options.stateDirectory),legacy=resolve(this.options.legacyStateDirectory);
+      const includes=(a:string,b:string)=>{const path=relative(a,b);return path===''||(!isAbsolute(path)&&path!=='..'&&!path.startsWith('..'+sep));};
+      if([state,legacy].some(path=>includes(cache,path)||includes(path,cache))||
+        await realpath(cache)!==cache||await realpath(state)!==state||await realpath(legacy)!==legacy||
+        await this.firstBudgetCreationPending())throw unavailable();
+      if(!this.options.password||this.options.serverURL!=='http://127.0.0.1:5006')throw unavailable();
+      const ids=await inspectRestoreServerFileIds({serverURL:this.options.serverURL,dataDir:cache,password:this.options.password},createActualApiContract());
+      if(await this.firstBudgetCreationPending())throw unavailable();
+      const inventoryKeys=Object.freeze(ids.map(opaqueBudgetKey).sort());
+      if(new Set(inventoryKeys).size!==inventoryKeys.length)throw unavailable();
+      return Object.freeze({inventoryKeys,selection:inventoryKeys.includes(previousKey)?
+        Object.freeze({kind:'require-previous' as const,key:previousKey}):Object.freeze({kind:'selection-required' as const})});
     });
   }
 

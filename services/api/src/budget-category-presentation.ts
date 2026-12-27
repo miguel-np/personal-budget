@@ -1,4 +1,5 @@
-import type { BudgetCategory, BudgetRepository } from '@personal-budget/finance-core';
+import { budgetNetPercent } from '@personal-budget/finance-core';
+import type { BudgetAlertCategory, BudgetCategory, BudgetRepository } from '@personal-budget/finance-core';
 
 type BudgetMonth = Awaited<ReturnType<NonNullable<BudgetRepository['getBudgetMonth']>>>;
 type BudgetAllocations = Awaited<ReturnType<NonNullable<BudgetRepository['getBudgetAllocations']>>>;
@@ -20,23 +21,79 @@ interface CategoryRow {
   readonly carryover?: boolean | null;
 }
 
+export function effectiveBudgetCategoryHidden(category: Pick<CategoryRow, 'hidden'>, group: Pick<CategoryGroup, 'hidden'>): boolean {
+  return category.hidden === true || group.hidden === true;
+}
+
+export function netBudgetExpense(spent: number | null | undefined): number | null {
+  // Actual uses the signed sum of movements as category spend in both budget modes.
+  return typeof spent === 'number' && Number.isSafeInteger(spent) ? 0 - spent : null;
+}
+
+function knownMinor(value: unknown): number | null {
+  return typeof value === 'number' && Number.isSafeInteger(value) ? (value === 0 ? 0 : value) : null;
+}
+
+function negateMinor(value: number | null): number | null {
+  return value === null || value === 0 ? value : -value;
+}
+
+export function presentBudgetMonthTotals(budget: BudgetMonth) {
+  const totalBudgetedMinor = knownMinor(budget.totalBudgeted);
+  const signedSpend = knownMinor(budget.totalSpent);
+  const budgetMode = budget.budgetMode === 'envelope' || budget.budgetMode === 'tracking' ? budget.budgetMode : 'unknown';
+  return {
+    totals: {
+      totalBudgetedMinor,
+      totalSpentMinor: signedSpend === null ? null : Math.abs(signedSpend),
+      totalBalanceMinor: knownMinor(budget.totalBalance),
+      totalIncomeMinor: knownMinor(budget.totalIncome),
+      incomeAvailableMinor: knownMinor(budget.incomeAvailable),
+      toBudgetMinor: knownMinor(budget.toBudget),
+    },
+    presentation: {
+      budgetMode,
+      assignedMinor: budgetMode === 'envelope' ? negateMinor(totalBudgetedMinor) : budgetMode === 'tracking' ? totalBudgetedMinor : null,
+      netSpentMinor: negateMinor(signedSpend),
+    },
+  };
+}
+
 function budgetState(
   category: CategoryRow,
   explicitAllocation: number | undefined,
   allocationSourceAvailable: boolean,
-): { readonly budgetedMinor: number | null; readonly state: string } {
-  if (allocationSourceAvailable) {
-    return {
-      budgetedMinor: explicitAllocation ?? 0,
-      state: explicitAllocation === undefined ? 'unbudgeted'
-        : explicitAllocation === 0 ? 'zero' : 'budgeted',
-    };
-  }
-  if (category.budgeted === undefined) return { budgetedMinor: null, state: 'unbudgeted' };
-  if (category.budgeted === null) return { budgetedMinor: null, state: 'unknown' };
+): Pick<BudgetAlertCategory, 'budgetedMinor' | 'state'> {
+  if (allocationSourceAvailable && explicitAllocation === undefined) return { budgetedMinor: 0, state: 'unbudgeted' };
+  const raw = allocationSourceAvailable ? explicitAllocation : category.budgeted;
+  if (raw === undefined) return { budgetedMinor: null, state: 'unbudgeted' };
+  const budgetedMinor = knownMinor(raw);
+  return { budgetedMinor, state: budgetedMinor === null ? 'unknown' : budgetedMinor === 0 ? 'zero' : 'budgeted' };
+}
+
+function confirmedExpense(group: CategoryGroup, metadata: BudgetCategory | undefined): boolean {
+  const evidence = [group.is_income, metadata?.isIncome];
+  return evidence.some(value => value === false) && evidence.every(value => value === false || value === null || value === undefined);
+}
+
+export function presentBudgetCategoryAmounts(
+  group: CategoryGroup,
+  category: CategoryRow,
+  metadata: BudgetCategory | undefined,
+  explicitAllocation: number | undefined,
+  allocationSourceAvailable: boolean,
+) {
+  const budget = budgetState(category, explicitAllocation, allocationSourceAvailable);
+  const signedSpend = knownMinor(category.spent);
+  const isExpense = confirmedExpense(group, metadata);
+  const netSpentMinor = isExpense ? negateMinor(signedSpend) : null;
   return {
-    budgetedMinor: category.budgeted,
-    state: category.budgeted === 0 ? 'zero' : 'budgeted',
+    ...budget,
+    spentMinor: signedSpend === null ? null : Math.abs(signedSpend),
+    netSpentMinor,
+    netPercentUsed: budget.state === 'budgeted' ? budgetNetPercent(budget.budgetedMinor, netSpentMinor) : null,
+    availableMinor: knownMinor(category.balance),
+    isExpense,
   };
 }
 
@@ -47,25 +104,25 @@ function presentBudgetCategory(
   explicitAllocation: number | undefined,
   allocationSourceAvailable: boolean,
 ) {
-  const budget = budgetState(category, explicitAllocation, allocationSourceAvailable);
-  const spentMinor = category.spent === undefined || category.spent === null
-    ? null : Math.abs(category.spent);
-  const availableMinor = category.balance === undefined || category.balance === null
-    ? null : category.balance;
+  const { budgetedMinor, state, spentMinor, netSpentMinor, netPercentUsed, availableMinor, isExpense } =
+    presentBudgetCategoryAmounts(group, category, metadata, explicitAllocation, allocationSourceAvailable);
   return {
     categoryId: category.id,
     categoryName: metadata?.name ?? category.name,
     groupId: group.id,
     groupName: group.name,
     isIncome: group.is_income ?? metadata?.isIncome ?? false,
-    hidden: category.hidden ?? group.hidden ?? false,
-    budgetedMinor: budget.budgetedMinor,
+    isExpenseConfirmed: isExpense,
+    hidden: effectiveBudgetCategoryHidden(category, group),
+    budgetedMinor,
     spentMinor,
+    netSpentMinor,
+    netPercentUsed,
     availableMinor,
-    percentUsed: budget.budgetedMinor === null || budget.budgetedMinor === 0 || spentMinor === null
-      ? null : (spentMinor / budget.budgetedMinor) * 100,
+    percentUsed: budgetedMinor === null || budgetedMinor === 0 || spentMinor === null
+      ? null : (spentMinor / budgetedMinor) * 100,
     carryover: category.carryover ?? null,
-    state: budget.state,
+    state,
   };
 }
 

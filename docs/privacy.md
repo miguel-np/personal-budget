@@ -57,7 +57,7 @@ En Asistente, selecciona un modelo externo configurado. Abre **Compartir mis dat
 
 En el detalle se elige un intervalo de hasta 100 registros en orden cronológico. Los importes y fechas pueden identificarte incluso sin nombres. Revisa las notas y referencias de terceros. Los límites de contexto pueden obligarte a reducir la selección. Los totales siguen las reglas del informe y no equivalen a sumar todas las filas de detalle, que pueden incluir transferencias.
 
-**Revisar en local** prepara el mensaje, las instrucciones del sistema y la dirección del proveedor. Verifica también el modelo y las cantidades de registros. Puedes editar o descartar la revisión. Solo **Autorizar y enviar una vez** permite el envío. El servidor guarda en memoria una huella de la selección hasta cinco minutos y vuelve a comprobar el contenido al confirmar. Un cambio o una reutilización requiere otra revisión. Cancelar después de iniciar el envío no retira lo recibido. Si falla la conexión, comprueba el estado antes de decidir si repites la operación.
+**Revisar en local** prepara el mensaje, las instrucciones del sistema y la dirección del proveedor. Verifica también el modelo y las cantidades de registros. Puedes editar o descartar la revisión. Solo **Autorizar y enviar una vez** permite el envío. El servidor guarda en memoria una huella de la selección hasta cinco minutos y vuelve a comprobar el contenido al confirmar. Un cambio o una reutilización requiere otra revisión. Para selecciones del presupuesto, el servidor vuelve a comprobar el ámbito de cuentas tras preparar los registros y justo antes de autorizar el envío, aunque los importes seleccionados no hayan cambiado. La comprobación no se envía al proveedor. Cancelar después de iniciar el envío no retira lo recibido. Si falla la conexión, comprueba el estado antes de decidir si repites la operación.
 
 La detección de secretos también se aplica a esta ruta. No pegues claves ni contraseñas. Los proveedores pueden cobrar y conservar datos según sus condiciones. La aplicación no puede retirar información ya entregada.
 
@@ -154,7 +154,7 @@ En Asistente, elige Ollama y un modelo disponible, revisa las cuentas guardadas 
 
 El análisis libre comprueba que la comparación preceda al periodo actual antes de consultar datos. El permiso distingue ambas lecturas y se revoca al cancelar la ejecución.
 
-Antes de enviar cada turno de análisis a Ollama, incluso tras esperar en cola, se vuelven a comprobar la instalación local del modelo y el permiso vigente. Las ejecuciones privadas no comparten inferencias pendientes.
+Antes de enviar cada turno de análisis a Ollama, incluso tras esperar en cola, se vuelven a comprobar la instalación local del modelo y el permiso vigente. Las preferencias de divisa y ámbito se consultan después de las cuentas. Si el ámbito o la divisa observados ya no coinciden al enviar o devolver los cálculos, vuelve a iniciar el análisis. Las ejecuciones privadas no comparten inferencias pendientes.
 
 Las ocho operaciones de análisis usan un inventario interno versionado para validar los planes, describir las operaciones al modelo y comprobar cada resultado. La simulación del 10 % no guarda cambios. El inventario no amplía los permisos de MCP.
 

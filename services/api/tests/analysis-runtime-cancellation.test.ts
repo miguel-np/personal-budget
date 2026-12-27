@@ -39,7 +39,7 @@ function fixture() {
     reads.forEach(read => read.mockClear());
     return { plan, revision: preview.revision, reviewInstance };
   };
-  return { deps, reads, listAccounts, listCategories, transactionsForAccounts, resolveProvider, reviewed };
+  return { deps, reads, listAccounts, listCategories, transactionsForAccounts, accountScopePreference, currencyPreferences, resolveProvider, reviewed };
 }
 
 it.each([false, true])('does not acquire scope or a provider for an already cancelled calculation (reviewed: %s)', async reviewed => {
@@ -67,7 +67,33 @@ it('does not resolve the local model after cancellation while the initial scope 
     controller.abort();
     release.resolve();
     await rejected;
-    for (const read of f.reads) expect(read).toHaveBeenCalledOnce();
+    expect(f.listAccounts).toHaveBeenCalledOnce();
+    expect(f.currencyPreferences).not.toHaveBeenCalled();
+    expect(f.accountScopePreference).not.toHaveBeenCalled();
+    expect(f.resolveProvider).not.toHaveBeenCalled();
+    expect(f.listCategories).not.toHaveBeenCalled();
+    expect(f.transactionsForAccounts).not.toHaveBeenCalled();
+  } finally { release.resolve(); }
+});
+
+it.each(['currency', 'preference'] as const)('does not continue scope acquisition after cancellation during %s preference', async stage => {
+  const f = fixture();
+  const entered = deferredVoid();
+  const release = deferredVoid();
+  async function pause<T>(value: T) { entered.resolve(); await release.promise; return value; }
+  if (stage === 'currency') f.currencyPreferences.mockImplementationOnce(() => pause(defaultCurrencyPreferences('EUR')));
+  else f.accountScopePreference.mockImplementationOnce(() => pause(defaultAccountScope()));
+  const controller = new AbortController();
+  const running = runAnalysis(query, f.deps, controller.signal);
+  const rejected = expect(running).rejects.toBeInstanceOf(AiProviderCancelledError);
+  try {
+    await entered.promise;
+    const before = f.reads.map(read => read.mock.calls.length);
+    controller.abort();
+    release.resolve();
+    await rejected;
+    expect(f.reads.map(read => read.mock.calls.length)).toEqual(before);
+    if (stage === 'currency') expect(f.accountScopePreference).not.toHaveBeenCalled();
     expect(f.resolveProvider).not.toHaveBeenCalled();
     expect(f.listCategories).not.toHaveBeenCalled();
     expect(f.transactionsForAccounts).not.toHaveBeenCalled();

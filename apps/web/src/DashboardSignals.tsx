@@ -1,7 +1,7 @@
 import { expenseScopeKey } from './small-expense-display.js';
 import { useEffect, useMemo, useState } from 'react';
 import { EmptyState, FeedbackMessage, LoadingState } from './AsyncStates.js';
-import { comparePeriodValues, getBudgetAlerts, type BudgetAlert, type BudgetSignalCategory } from './financial-signals.js';
+import { comparePeriodValues, getBudgetAlerts, budgetSignalEvaluable, type BudgetAlert, type BudgetSignalCategory } from './financial-signals.js';
 import { formatMoney as sharedFormatMoney } from './finance-format.js';
 import { reportComparison } from './report-comparison.js';
 import { SmallExpensesPanel, type SmallExpenseNavigationGroup } from './SmallExpensesPanel.js';
@@ -128,13 +128,18 @@ function budgetCurrencyNote(currency: string | null): string {
 
 function BudgetLimitAlert({ alert, currency }: { alert: BudgetAlert; currency: string | null }) {
   const over = alert.kind === 'over-budget';
+  const net = currency !== null && alert.netSpentMinor !== null ? money(alert.netSpentMinor, currency) : null;
+  const ratio = alert.percentUsed === null ? null : new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(alert.percentUsed) + ' % usado';
   return (
     <li className={over ? 'signal-alert over' : 'signal-alert near'}>
-      <div><strong>{alert.categoryName}</strong><span>{over ? 'Presupuesto superado' : 'Alcanza o supera el 80 % del límite'}</span></div>
-      <div className="signal-alert-values">{currency ? <strong>{money(alert.spentMinor, currency)}</strong> : null}<span>{new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(alert.percentUsed)} % usado</span></div>
+      <div><strong>{alert.categoryName}</strong><span>{over ? 'Saldo de categoría negativo' : 'Alcanza o supera el 80 % de la asignación del mes'}</span></div>
+      {(net !== null || ratio !== null) && <div className="signal-alert-values">
+        {net !== null && <><strong>{net}</strong><span>Gasto neto</span></>}
+        {ratio !== null && <span>{ratio}</span>}
+      </div>}
       {currency ? (over
-        ? <p>Exceso registrado: {money(alert.overByMinor, currency)} sobre el importe asignado.</p>
-        : <p>Importe restante: {money(alert.availableMinor, currency)}. Se muestra para anticipar un posible exceso, no como gasto confirmado futuro.</p>) : null}
+        ? <p>Saldo de categoría: {money(alert.availableMinor, currency)}. Puede incluir arrastres de meses anteriores.</p>
+        : <p>Disponible: {money(alert.availableMinor, currency)}. Puede incluir arrastres. Se muestra para anticipar un posible exceso, no como gasto confirmado futuro.</p>) : null}
     </li>
   );
 }
@@ -182,9 +187,7 @@ export function DashboardSignals({
   const budgetReady = !budgetLoading && !budgetError;
   const budgetCurrency = budgetReady ? budgetCurrencyCode(budget?.currency) : null;
   const showAlerts = budgetReady && alerts.length > 0;
-  const evaluableCategoryCount = (budget?.categories ?? []).filter((category) =>
-    !category.isIncome && !category.hidden && category.budgetedMinor !== null &&
-    category.budgetedMinor > 0 && category.spentMinor !== null && category.availableMinor !== null).length;
+  const evaluableCategoryCount = (budget?.categories ?? []).filter(budgetSignalEvaluable).length;
 
   return (
     <section className="content-section dashboard-signals" aria-labelledby="dashboard-signals-heading">
@@ -215,7 +218,7 @@ export function DashboardSignals({
           {budgetLoading ? <LoadingState message="Comprobando límites del presupuesto…" compact /> : null}
           {budgetError ? <FeedbackMessage tone="error" title="Alertas no disponibles">{budgetError} No se interpretan datos ausentes como cero.</FeedbackMessage> : null}
           {showAlerts && !budgetCurrency ?
-            <FeedbackMessage tone="warning" title="Divisa del presupuesto no disponible">Se muestran los porcentajes, no los importes.</FeedbackMessage> : null}
+            <FeedbackMessage tone="warning" title="Divisa del presupuesto no disponible">No se muestran los importes. Los porcentajes solo aparecen si están comprobados.</FeedbackMessage> : null}
           {showAlerts ? <ul className="signal-alert-list">
             {alerts.map((alert) => <BudgetLimitAlert key={alert.categoryId} alert={alert} currency={budgetCurrency} />)}
           </ul> : null}
@@ -223,11 +226,11 @@ export function DashboardSignals({
             <EmptyState
               title={evaluableCategoryCount === 0 ? 'Datos insuficientes para evaluar límites' : 'Sin alertas de límite'}
               body={evaluableCategoryCount === 0
-                ? 'No hay categorías con presupuesto, gasto y disponible conocidos para determinar una alerta. No se rellenan los desconocidos con cero.'
-                : 'No hay categorías evaluables que superen el límite o alcancen el umbral del 80 % en este mes.'}
+                ? 'Faltan asignaciones positivas, importes de gasto neto o saldos comprobados para evaluar los límites. Los datos desconocidos no se rellenan con cero.'
+                : 'Ninguna categoría evaluable tiene saldo negativo ni alcanza el umbral del 80 % de la asignación del mes.'}
             />
           ) : null}
-          <p className="signal-note">Mes {budget?.month ?? budgetMonth}. {budgetCurrencyNote(budgetCurrency)}Estas asignaciones pertenecen al presupuesto completo, no a una cuenta seleccionada. Las alertas se ordenan primero por exceso y después por porcentaje de consumo.</p>
+          <p className="signal-note">Mes {budget?.month ?? budgetMonth}. {budgetCurrencyNote(budgetCurrency)}Estas asignaciones pertenecen al presupuesto completo, no a una cuenta seleccionada. Las alertas se ordenan primero por saldo negativo y después por porcentaje de consumo.</p>
         </article>
       </div>
 

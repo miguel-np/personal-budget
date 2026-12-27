@@ -457,3 +457,72 @@ test('budget list recovery distinguishes unknown from empty and retains focus an
   await expect(change).toBeDisabled();
   expect(writes).toBe(0);
 });
+
+for (const [width, theme] of [[320, 'dark'], [1280, 'light']] as const) {
+  test(`Settings distinguishes observed capabilities from declaration, expiry and refresh at ${width}px ${theme}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+    const now = new Date();
+    await page.clock.install({ time: now });
+    const verifiedAt = now.getTime() - 3_540_000;
+    const observation = { capability: 'streaming', verifiedAt, expiresAt: verifiedAt + 3_600_000 };
+    const capabilities = { textGeneration: true, streaming: true, structuredOutput: false, toolCalling: true };
+    const capabilitySupport = { streaming: 'supported', structuredOutput: 'unverified', toolCalling: 'supported' };
+    const evidence = { schemaVersion: 1, observation: 'none', advanced: { streaming: 'operator-declared', structuredOutput: 'unknown', toolCalling: 'operator-declared' } };
+    let reads = 0;
+    let releaseRefresh = () => {};
+    const heldRefresh = new Promise<void>(resolve => { releaseRefresh = resolve; });
+    const outbound: string[] = [];
+    page.on('request', request => {
+      if (/^https?:/u.test(request.url()) && (new URL(request.url()).hostname !== '127.0.0.1' || (request.url().includes('/api/v1/assistant/') && request.method() !== 'GET'))) outbound.push(request.url());
+    });
+    await page.route('**/api/v1/assistant/status', async route => {
+      reads++;
+      if (reads === 2) await heldRefresh;
+      const model = (id: string, observations: unknown[]) => ({ id, status: 'configured', capabilities, capabilitySupport, evidence, observations });
+      const renewed = { ...observation, verifiedAt: now.getTime() + 60_000, expiresAt: now.getTime() + 3_660_000 };
+      return route.fulfill({ json: { providers: [
+        { id: 'custom-demo', label: 'Proveedor sintético', status: 'configured', configured: true,
+          models: [model('a', reads === 1 ? [observation] : reads === 2 ? [renewed] : []), model('b', [])] },
+        { id: 'custom-other', label: 'Otra conexión sintética', status: 'configured', configured: true, models: [model('a', [])] },
+      ] } });
+    });
+    await page.goto('/settings');
+    await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+    const diagnostics = page.getByRole('article', { name: 'Estado de los servicios' });
+    const connection = diagnostics.locator('.settings-service-row').filter({ hasText: 'Proveedor sintético' });
+    const disclosure = connection.getByText('Estado de los modelos (2)', { exact: true });
+    await disclosure.press('Enter');
+    const rowA = connection.locator('dl > div').filter({ has: page.getByText('a', { exact: true }) });
+    const rowB = connection.locator('dl > div').filter({ has: page.getByText('b', { exact: true }) });
+    const observed = 'Funciones observadas en una respuesta válida durante la última hora: streaming.';
+    const declaredOnly = 'Funciones declaradas (sin comprobación vigente): herramientas.';
+    const bothDeclared = 'Funciones declaradas (sin comprobación vigente): streaming, herramientas.';
+    await expect(rowA.getByText(observed)).toBeVisible();
+    await expect(rowA.getByText(declaredOnly)).toBeVisible();
+    await expect(rowB.getByText(bothDeclared)).toBeVisible();
+    const other = diagnostics.locator('.settings-service-row').filter({ hasText: 'Otra conexión sintética' });
+    await other.getByText('Estado de los modelos (1)', { exact: true }).press('Enter');
+    await expect(other.getByText(bothDeclared)).toBeVisible();
+    await disclosure.focus();
+    await page.clock.fastForward(60_000);
+    await expect(rowA.getByText(bothDeclared)).toBeVisible();
+    await expect(rowA.getByText(observed)).toHaveCount(0);
+    await expect(disclosure).toBeFocused();
+    expect(reads).toBe(1);
+    const refresh = diagnostics.getByRole('button', { name: 'Actualizar diagnóstico' });
+    await refresh.press('Enter');
+    await expect.poll(() => reads).toBe(2);
+    await expect(rowA.getByText(observed)).toHaveCount(0);
+    releaseRefresh();
+    await expect(rowA.getByText(observed)).toBeVisible();
+    await expect(refresh).toBeFocused();
+    await refresh.press('Enter');
+    await expect.poll(() => reads).toBe(3);
+    await expect(rowA.getByText(bothDeclared)).toBeVisible();
+    await expect(rowA.getByText(observed)).toHaveCount(0);
+    await expect(refresh).toBeFocused();
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    expect(outbound).toEqual([]);
+  });
+}

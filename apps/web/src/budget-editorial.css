@@ -126,6 +126,7 @@
 .budget-consumption-progress.over { accent-color: var(--budget-shortfall); }
 @media (max-width: 620px) {
   .budget-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .budget-totals > div:nth-child(2) { grid-column: 1 / -1; }
 }
 
 .budget-page .budget-early-warnings {
@@ -153,3 +154,7 @@
 .budget-early-warnings li > div { display: grid; gap: .15rem; flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
 .budget-early-warnings li span { color: var(--budget-muted); font-variant-numeric: tabular-nums; font-size: .875rem; }
 .budget-early-warnings .button { min-height: var(--target-size); white-space: normal; }
+
+.budget-page .budget-alert-event > div { gap: .4rem .8rem; flex-wrap: wrap; font-size: .875rem; }
+.budget-page .budget-table .budget-net-refund { font-size: var(--text-xs); }
+.budget-page .budget-alert-event a { display: inline-flex; min-height: var(--target-size); align-items: center; }

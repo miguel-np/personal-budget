@@ -128,6 +128,21 @@ test('exact child FD4 survives parent descriptor loss and only an explicit recov
   assert.equal((await lstat(f.guard)).ino>0,true); // fixed guard inode preserved.
   await withActualRuntimeLock(f.root,async()=>{});
 });
+test('unresolved full-restore journal fences owned operations and abandoned-owner recovery', {skip:!linux,timeout:15000},async t=>{
+  const f=await fixture(t),b=await claim(f),marker=await readFile(f.marker);
+  const journal=join(f.hardened,'.full-restore-journal');
+  await mkdir(journal,{mode:0o700});
+  await writeFile(join(journal,'partial.json'),'partial synthetic restore',{mode:0o600});
+  let entered=false;
+  try{
+    await assert.rejects(withSyntheticKernelOwnedRuntimeLockLease(f.root,b.owner,b.parent,async()=>{entered=true;}),/unconfirmed full restore/i);
+    assert.equal(entered,false);
+  }finally{await abandonKernelRuntimeOwner(f.root,b.owner,b.parent);}
+  await assert.rejects(recover(f,b.ownerBootId));
+  assert.deepEqual(await readFile(f.marker),marker);
+  assert.equal(await readFile(join(journal,'partial.json'),'utf8'),'partial synthetic restore');
+  await absent(f.intent);await absent(f.lock);
+});
 test('independent FD of same inode and guard path replacement are rejected before child bind', {skip:!linux,timeout:15000},async t=>{
   const f=await fixture(t),b=await claim(f);
   const independent=await open(f.guard,constants.O_RDWR|constants.O_NOFOLLOW);

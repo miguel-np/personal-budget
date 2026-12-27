@@ -27,8 +27,10 @@ import { assertActualRuntimeLockHeld, withActualRuntimeLock, withActualRuntimeLo
 import type { ActualRuntimeLockLease } from './actual-runtime-lock.mjs';
 import { assertFirstBudgetSettledForBackup } from '../services/api/src/first-budget-intent.js';
 import { publishDurableBackupPair, retireDurableBackupStage } from './backup-durable-publication.js';
-import { assertBackupWorkspaceClear, assertStandaloneBackupClear, assertStandaloneKeyUnchanged, prepareCanonicalBackupStage, readOrInitializeStandaloneKey } from './actual-backup-work.js';
+import { assertStandaloneBackupClear, assertStandaloneKeyUnchanged, prepareCanonicalBackupStage, readOrInitializeStandaloneKey } from './actual-backup-work.js';
 import { supervisedBackupGuard, type SupervisedBackupRequest, type CanonicalArchivePublicationGuard, type BackupRestartGuard } from './actual-supervised-backup.js';
+import { assertVerifiedApprovedRestoreSafety,assertApprovedRestoreJournalAuthority,markApprovedRestoreSafetyUncertain } from './approved-restore-journal.js';
+import { approvedRestoreSafetyGuard } from './actual-restore-safety.js';
 import { waitForApprovedActual } from './actual-runtime-ready.js';
 import { backupExpiresAt } from '../packages/app-config/src/index.js';
 import type { BackupArchiveSelection } from '../services/api/src/backup-archive-selection.js';
@@ -166,7 +168,7 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
   async function publishArchive(lease: ActualRuntimeLockLease, supervised?:CanonicalArchivePublicationGuard): Promise<CanonicalPublishedArchive> {
     await assertActualRuntimeLockHeld(root, lease);
     const dataDir = configuredDataDir;
-    if(supervised)await assertBackupWorkspaceClear(root,lease,backupDir);
+    if(supervised)await supervised.assertWorkspace();
     else await assertStandaloneBackupClear(root, lease, backupDir);
     const runtime = await assertApprovedRuntime(root, dataDir);
     if(supervised)await supervised.assertIntent(runtime.identity);
@@ -180,41 +182,47 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
     const archive = join(backupDir, archiveName);
     if(supervised)await supervised.planArchive(runtime.identity,archiveName);
     const key = await readOrInitializeStandaloneKey(root, lease, backupDir, keyFile, supervised?.keyExpectation);
-    const prepared = await prepareCanonicalBackupStage(root, lease, backupDir, async (work, stage) => {
-      const plaintext = join(work, 'backup.tar.gz');
-      const stagedArchive = join(stage, archiveName);
-      await assertActualRuntimeLockHeld(root, lease);
-      await assertApiStopped();
+    try {
+      const prepared = await prepareCanonicalBackupStage(root, lease, backupDir, async (work, stage,stageProof) => {
+        const plaintext = join(work, 'backup.tar.gz');
+        const stagedArchive = join(stage, archiveName);
+        await assertActualRuntimeLockHeld(root, lease);
+        await assertApiStopped();
+        if(supervised)await supervised.assertPaused(runtime.identity,stageProof);
+        await assertStandaloneKeyUnchanged(root,lease,key);
+        if(supervised?.assertSourceContinuity)await supervised.assertSourceContinuity(runtime.identity,stageProof);
+        await command('docker', ['compose', 'stop', 'actual']);
+        await assertRuntimeContainer(root, runtime, dataDir, 'stopped');
+        const bundle = await buildBundle(work, runtime.identity, dataDir);
+        await command('tar', ['-czf', plaintext, '-C', work, archiveRoot]);
+        await archiveMembers(plaintext);
+        await encryptBackupFile(plaintext, stagedArchive, key.bytes);
+        const digest = await checksumFile(stagedArchive);
+        await writeFile(stagedArchive + '.sha256', checksumSidecarContents(archive, digest), { flag: 'wx', mode: 0o600 });
+        const manifestHash = await verifyPreparedArchive(stagedArchive, key.bytes, work, bundle, runtime.identity);
+        return { digest, manifestHash };
+      });
+      await assertStandaloneKeyUnchanged(root, lease, key);
+      if(supervised){
+        await supervised.recordPrepared(runtime.identity,prepared.value,key,prepared.stageProof);
+        await supervised.assertPaused(runtime.identity,prepared.stageProof);
+        await assertStandaloneKeyUnchanged(root,lease,key);
+      }
+      if(supervised?.assertSourceContinuity)await supervised.assertSourceContinuity(runtime.identity,prepared.stageProof);
+      const pair = await publishDurableBackupPair(root, lease, { stageName: prepared.stageName, archiveName, expectedDigest: prepared.value.digest });
+      await assertStandaloneKeyUnchanged(root, lease, key);
+      if(supervised){
+        await supervised.recordDurablePair(runtime.identity,pair,key,prepared.stageProof);
+        await supervised.assertPaused(runtime.identity,prepared.stageProof);
+        await assertStandaloneKeyUnchanged(root,lease,key);
+      }
+      if(supervised?.assertSourceContinuity)await supervised.assertSourceContinuity(runtime.identity,prepared.stageProof);
+      await retireDurableBackupStage(root, lease, pair);
       if(supervised)await supervised.assertPaused(runtime.identity);
-      await assertStandaloneKeyUnchanged(root,lease,key);
-      await command('docker', ['compose', 'stop', 'actual']);
-      await assertRuntimeContainer(root, runtime, dataDir, 'stopped');
-      const bundle = await buildBundle(work, runtime.identity, dataDir);
-      await command('tar', ['-czf', plaintext, '-C', work, archiveRoot]);
-      await archiveMembers(plaintext);
-      await encryptBackupFile(plaintext, stagedArchive, key.bytes);
-      const digest = await checksumFile(stagedArchive);
-      await writeFile(stagedArchive + '.sha256', checksumSidecarContents(archive, digest), { flag: 'wx', mode: 0o600 });
-      const manifestHash = await verifyPreparedArchive(stagedArchive, key.bytes, work, bundle, runtime.identity);
-      return { digest, manifestHash };
-    });
-    await assertStandaloneKeyUnchanged(root, lease, key);
-    if(supervised){
-      await supervised.recordPrepared(runtime.identity,prepared.value,key);
-      await supervised.assertPaused(runtime.identity);
-      await assertStandaloneKeyUnchanged(root,lease,key);
-    }
-    const pair = await publishDurableBackupPair(root, lease, { stageName: prepared.stageName, archiveName, expectedDigest: prepared.value.digest });
-    await assertStandaloneKeyUnchanged(root, lease, key);
-    if(supervised){
-      await supervised.recordDurablePair(runtime.identity,pair,key);
-      await supervised.assertPaused(runtime.identity);
-      await assertStandaloneKeyUnchanged(root,lease,key);
-    }
-    await retireDurableBackupStage(root, lease, pair);
-    if(supervised)await supervised.assertPaused(runtime.identity);
-    await assertStandaloneKeyUnchanged(root, lease, key);
-    return Object.freeze({ archive,archiveName,digest:prepared.value.digest,sizeBytes:pair.sizeBytes,runtime,manifestHash:prepared.value.manifestHash });
+      await assertStandaloneKeyUnchanged(root, lease, key);
+      if(supervised?.afterRetirement)await supervised.afterRetirement(runtime.identity,key);
+      return Object.freeze({ archive,archiveName,digest:prepared.value.digest,sizeBytes:pair.sizeBytes,runtime,manifestHash:prepared.value.manifestHash });
+    }finally{key.bytes.fill(0);}
   }
 
   async function restartVerifiedArchive(lease: ActualRuntimeLockLease, verified: VerifiedArchive): Promise<string> {
@@ -502,6 +510,37 @@ export async function publishApprovedSupervisedBackup(root:string,lease:ActualRu
   supervisedPublications.set(proof,{root,lease,restart:()=>operations.restartSupervisedBackup(lease,guard.restart,verified),
     restore:(selection,onRestore)=>operations.restoreAfterSafetyCopy(lease,guard.restart,verified,request,selection,onRestore)});
   return proof;
+}
+declare const restoreSafetyBrand:unique symbol;
+export interface PublishedRestoreSafety {readonly [restoreSafetyBrand]:true}
+const restoreSafetyPublications=new WeakMap<object,{root:string;lease:ActualRuntimeLockLease;journal:unknown;verified:CanonicalPublishedArchive}>();
+/** Authenticated distinct safety publication leaves the same approved Actual
+ * stopped. This token is deliberately incompatible with the backup restart
+ * capability; no restoration installation is exposed here. */
+export async function publishApprovedRestoreSafety(root:string,lease:ActualRuntimeLockLease,journal:unknown):Promise<PublishedRestoreSafety>{
+  const config=await validateBackupConfiguration(root);
+  await assertFreshInitializationComplete(root,config);
+  await assertFirstBudgetSettledForBackup(config.appState);
+  const guard=await approvedRestoreSafetyGuard(root,lease,journal);
+  const verified=await createBackupOperations(root,config).publishArchive(lease,guard);
+  try{await assertVerifiedApprovedRestoreSafety(root,lease,journal);}
+  catch(error){await markApprovedRestoreSafetyUncertain(root,lease,journal).catch(()=>undefined);throw error;}
+  const proof=Object.freeze(Object.create(null)) as PublishedRestoreSafety;
+  restoreSafetyPublications.set(proof,{root,lease,journal,verified});
+  return proof;
+}
+/** Read-only same-lease proof check for a future separate restore installer.
+ * It cannot restart Actual, and copied/foreign tokens never acquire authority. */
+export async function assertPublishedRestoreSafety(root:string,lease:ActualRuntimeLockLease,journal:unknown,proof:unknown,expectedPermit:unknown):Promise<void>{
+  const binding=proof&&typeof proof==='object'?restoreSafetyPublications.get(proof):undefined;
+  if(!binding||binding.root!==root||binding.lease!==lease||binding.journal!==journal)throw Error('Verified restore safety publication required.');
+  await assertApprovedRestoreJournalAuthority(root,lease,journal,expectedPermit);
+  try{
+    const record=await assertVerifiedApprovedRestoreSafety(root,lease,journal);
+    const verified=binding.verified;
+    if(record.safety?.name!==verified.archiveName||record.safety.digest!==verified.digest||record.safety.manifestHash!==verified.manifestHash||
+       record.safety.sizeBytes!==verified.sizeBytes)throw Error('Restore safety publication changed.');
+  }catch(error){restoreSafetyPublications.delete(proof as object);throw error;}
 }
 export async function restartApprovedSupervisedBackup(root:string,lease:ActualRuntimeLockLease,proof:unknown):Promise<VerifiedArchive> {
   return (await consumeSupervisedBackup(root,lease,proof)).restart();

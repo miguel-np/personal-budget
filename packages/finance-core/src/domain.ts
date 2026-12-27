@@ -235,8 +235,11 @@ export interface BudgetMonthGroup {
   readonly categories?: readonly BudgetMonthCategory[];
 }
 
+export type BudgetMode = 'envelope' | 'tracking' | 'unknown';
+
 export interface BudgetMonthRecord {
   readonly month: string;
+  readonly budgetMode?: BudgetMode;
   readonly categoryGroups: readonly BudgetMonthGroup[];
   readonly totalBudgeted?: number;
   readonly totalSpent?: number;

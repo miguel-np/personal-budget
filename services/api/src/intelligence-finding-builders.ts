@@ -17,6 +17,7 @@ import type {
 import type { AccountScopePreference } from './account-scope.js';
 import type { CurrencyPreferences } from './currency-preferences.js';
 import type { StoredPlanningCommitment, StoredPlanningGoal } from './planning-store.js';
+import { netBudgetExpense } from './budget-category-presentation.js';
 
 export interface IntelligenceFindingScope {
   readonly mode: AccountScopePreference['mode'];
@@ -259,6 +260,7 @@ function budgetOverspendMetrics(
   category: BudgetCategoryRow,
   group: BudgetCategoryGroup,
   categories: readonly BudgetCategory[],
+  budgetedMinor: number | null | undefined,
 ): {
   readonly categoryName: string;
   readonly budgetedMinor: number;
@@ -269,13 +271,11 @@ function budgetOverspendMetrics(
   const metadata = categories.find((item) => item.id === category.id);
   const income = group.is_income ?? metadata?.isIncome ?? false;
   if (income || category.hidden || group.hidden) return null;
-  const budgetedMinor = category.budgeted;
-  const spent = category.spent;
+  const spentMinor = netBudgetExpense(category.spent);
   if (budgetedMinor === undefined || budgetedMinor === null ||
-      spent === undefined || spent === null ||
-      !Number.isSafeInteger(budgetedMinor) || !Number.isSafeInteger(spent) ||
+      spentMinor === null || spentMinor <= 0 ||
+      !Number.isSafeInteger(budgetedMinor) ||
       budgetedMinor <= 0) return null;
-  const spentMinor = Math.abs(spent);
   const overByMinor = spentMinor - budgetedMinor;
   if (overByMinor <= 0) return null;
   return {
@@ -315,8 +315,9 @@ function buildBudgetFinding(
   findingScope: IntelligenceFindingScope,
   displayCurrency: string,
   month: string,
+  allocation: number | null | undefined,
 ): FinancialFinding | null {
-  const metrics = budgetOverspendMetrics(category, group, categories);
+  const metrics = budgetOverspendMetrics(category, group, categories, allocation);
   if (!metrics) return null;
   const priority = budgetOverspendPriority(metrics);
   return createFinancialFinding({
@@ -375,13 +376,19 @@ export async function buildBudgetOverspendFindings(input: {
   }
   const month = input.startDate.slice(0, 7);
   try {
-    const budget = await input.repository.getBudgetMonth(month);
+    const [budget, allocations] = await Promise.all([
+      input.repository.getBudgetMonth(month),
+      input.repository.getBudgetAllocations?.(month) ?? Promise.resolve(null),
+    ]);
+    if (budget.month !== month) throw new Error('Unexpected budget month.');
+    const explicit = new Map(allocations?.map(row => [row.categoryId, row.amountMinor]));
     const findings: FinancialFinding[] = [];
     for (const group of budget.categoryGroups) {
       for (const category of group.categories ?? []) {
         const finding = buildBudgetFinding(
           category, group, input.categories, input.calculatedAt, input.findingScope,
           input.preferences.displayCurrency, month,
+          allocations === null ? category.budgeted : explicit.get(category.id),
         );
         if (finding) findings.push(finding);
       }
