@@ -1,17 +1,17 @@
-import { useEffect, useRef, useState } from 'react';
-import { advancedCapabilityKeys, advancedCapabilityLabels, type AdvancedModelCapability, type ModelEvidenceV1 } from './provider-model-evidence.js';
-import type { ProviderStatus } from './assistant-provider-types.js';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { advancedCapabilityKeys, advancedCapabilityLabels, currentCapabilityObservation, type AdvancedModelCapability, type ModelEvidenceV1 } from './provider-model-evidence.js';
+import type { CapabilityObservation, ProviderStatus } from './assistant-provider-types.js';
 
 export function CompatibleProbe({ provider, model, evidence, onFailure, onObserved }: {
   provider: ProviderStatus; model: string; evidence: ModelEvidenceV1;
   onFailure: () => void;
-  onObserved: (value: { capability: AdvancedModelCapability; verifiedAt: number; expiresAt: number }) => void;
+  onObserved: (value: CapabilityObservation) => void;
 }) {
   const declared = advancedCapabilityKeys.filter(key => evidence.advanced[key] === 'operator-declared');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const active = useRef<AbortController | null>(null);
-  useEffect(() => () => active.current?.abort(), []);
+  useLayoutEffect(() => () => active.current?.abort(), []);
   async function check(capability: AdvancedModelCapability) {
     if (active.current) return;
     const controller = new AbortController();
@@ -25,7 +25,7 @@ export function CompatibleProbe({ provider, model, evidence, onFailure, onObserv
       });
       if (!response.ok) throw new Error();
       const { observation } = await response.json();
-      if (observation?.capability !== capability) throw new Error();
+      if (!currentCapabilityObservation(observation) || observation.capability !== capability) throw new Error();
       if (!controller.signal.aborted) {
         onObserved(observation);
         setNotice('Comprobación correcta de ' + advancedCapabilityLabels[capability] + '.');

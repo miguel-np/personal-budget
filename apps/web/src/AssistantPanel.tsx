@@ -3,7 +3,7 @@ import { PersonalSharing, type SharingAccount } from './PersonalSharing.js';
 import { AssistantQuestionIdeas } from './AssistantQuestionIdeas.js';
 import { AssistantTaskIndex } from './AssistantTaskIndex.js';
 import { AnalysisEvidenceDownload } from './AnalysisEvidenceDownload.js';
-import type { ProviderId, ProviderModel, ProviderStatus } from './assistant-provider-types.js';
+import type { CapabilityObservation, ObservationChange, ProviderId, ProviderModel, ProviderStatus } from './assistant-provider-types.js';
 import { ModelCapabilities } from './AssistantModelCapabilities.js';
 import { ReasoningOptions, type ReasoningChoice } from './ReasoningOptions.js';
 import { HybridAnalysis } from './HybridAnalysis.js';
@@ -198,6 +198,7 @@ function AssistantForm(props: {
   onMonthChange: (value: string) => void;
   onQuestionChange: (value: string) => void;
   onConfirm: (value: boolean) => void;
+  onObservationChange: ObservationChange;
 }) {
   const [localOnly, setLocalOnly] = useState(false);
   const [cancelled, setCancelled] = useState(false);
@@ -238,7 +239,7 @@ function AssistantForm(props: {
             <ModelSelector provider={props.provider} selectedProvider={props.selectedProvider} model={props.model} onChange={props.onModelChange} busy={props.busy} />
           </div>
           {external ? <p className="assistant-privacy-note">Consulta externa para preguntas públicas. El borrador local no se copia en este campo.</p> : null}
-          <ModelCapabilities provider={props.selectedProvider} model={props.selectedModel} />
+          <ModelCapabilities provider={props.selectedProvider} model={props.selectedModel} onObservationChange={props.onObservationChange} />
           {props.provider === 'openai' && <ReasoningOptions ready={props.ready} key={props.model} model={props.model} choice={props.reasoning} onChange={props.onReasoningChange} />}
           {props.provider === 'ollama' ? <OllamaGuidance month={props.month} today={props.today} periods={props.periods} scopeLabel={props.scopeLabel} onMonthChange={props.onMonthChange} /> : null}
           <AssistantQuestionIdeas provider={props.provider} ready={props.ready} question={props.question}
@@ -479,6 +480,21 @@ export function AssistantPanel({ accounts, currency, scopeRevision, scopeLabel, 
     if (model && !selectedModel) setModel('');
   }, [status, provider, selectedProvider, model, selectedModel]);
 
+  function changeObservation(providerId: ProviderId, modelId: string, observation?: CapabilityObservation) {
+    setStatus(current => current && {
+      ...current,
+      providers: current.providers.map(item => item.id !== providerId ? item : {
+        ...item,
+        models: item.models.map(candidate => candidate.id !== modelId ? candidate : {
+          ...candidate,
+          observations: observation
+            ? [...(Array.isArray(candidate.observations) ? candidate.observations : []).filter(old => old?.capability !== observation.capability), observation]
+            : [],
+        }),
+      }),
+    });
+  }
+
   function retryProviders() {
     if (busy || (!status && !statusError)) return;
     setStatus(null); setStatusError(''); setPublicDataConfirmed(false); setReasoning(null);
@@ -577,7 +593,7 @@ export function AssistantPanel({ accounts, currency, scopeRevision, scopeLabel, 
           setError('');
         }}
         onProviderChange={changeProvider} onModelChange={changeModel}
-        onMonthChange={changeMonth} onQuestionChange={changeQuestion} onConfirm={setPublicDataConfirmed}
+        onMonthChange={changeMonth} onQuestionChange={changeQuestion} onConfirm={setPublicDataConfirmed} onObservationChange={changeObservation}
       />
       {provider && provider !== 'ollama' && ready && <PersonalSharing
         key={JSON.stringify([scopeRevision, provider, model, accounts.map(item => item.id)])}

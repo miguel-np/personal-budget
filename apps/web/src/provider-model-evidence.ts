@@ -1,3 +1,5 @@
+import type { CapabilityObservation } from './assistant-provider-types.js';
+
 export type ModelEvidenceKind = 'ollama' | 'openai' | 'compatible';
 export const advancedCapabilityKeys = ['streaming', 'structuredOutput', 'toolCalling'] as const;
 export type AdvancedModelCapability = typeof advancedCapabilityKeys[number];
@@ -66,4 +68,13 @@ export function readModelEvidence(kind: ModelEvidenceKind, rawModel: unknown): M
 
 export function hasLocalModelDetection(provider: unknown, model: unknown): boolean {
   return evidenceProviderConfigured(provider) && readModelEvidence('ollama', model)?.observation === 'local-model-detected';
+}
+
+/** Only a current, exactly one-hour observation can support a positive claim. */
+export function currentCapabilityObservation(value: unknown, now = Date.now()): value is CapabilityObservation {
+  const item = record(value);
+  return Boolean(item && typeof item.capability === 'string' &&
+    typeof item.verifiedAt === 'number' && Number.isSafeInteger(item.verifiedAt) &&
+    typeof item.expiresAt === 'number' && Number.isSafeInteger(item.expiresAt) &&
+    item.expiresAt === item.verifiedAt + 3_600_000 && item.verifiedAt <= now && item.expiresAt > now);
 }
