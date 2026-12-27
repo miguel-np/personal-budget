@@ -40,7 +40,7 @@ function budgetMatches(data: BudgetData | undefined, month: string, currency: st
 }
 
 async function getBudget(month: string, currency: string, signal?: AbortSignal, cache: RequestCache = 'default'): Promise<BudgetData> {
-  const response = await fetch('/api/v1/budgets/' + encodeURIComponent(month), {
+  const response = await fetch('/api/v1/budgets/' + encodeURIComponent(month) + '?includeHidden=true', {
     headers: { Accept: 'application/json' }, cache, ...(signal ? { signal } : {}),
   });
   const payload = await response.json().catch(() => ({})) as ApiResponse<BudgetData>;
@@ -160,12 +160,14 @@ export function BudgetPanel({ currency, movementBudget, onCatalogRefresh, onBudg
 
   const expenseCategories = useMemo(() =>
     (budget?.categories ?? [])
-      .filter((category) => !category.isIncome && !category.hidden)
+      .filter((category) => !category.isIncome)
       .sort((left, right) => left.groupName.localeCompare(right.groupName, 'es') || left.categoryName.localeCompare(right.categoryName, 'es')),
   [budget]);
-  const editingCategory = expenseCategories.find((category) => category.categoryId === editingId);
-  const overCount = expenseCategories.filter((category) => (category.availableMinor ?? 0) < 0).length;
-  const shown = expenseCategories.filter((category) => {
+  const activeCategories = expenseCategories.filter(category => !category.hidden);
+  const historicalCategories = expenseCategories.filter(category => category.hidden);
+  const editingCategory = activeCategories.find((category) => category.categoryId === editingId);
+  const overCount = activeCategories.filter((category) => (category.availableMinor ?? 0) < 0).length;
+  const shown = activeCategories.filter((category) => {
     const matchesText = (category.categoryName + ' ' + category.groupName).toLocaleLowerCase('es').includes(search.trim().toLocaleLowerCase('es'));
     return matchesText && (!overOnly || (category.availableMinor ?? 0) < 0);
   });
@@ -374,24 +376,29 @@ export function BudgetPanel({ currency, movementBudget, onCatalogRefresh, onBudg
             <strong>Importes de la última consulta.</strong> Todavía no se han confirmado los importes actualizados de este mes.
           </p> : null}
           <BudgetMonthSummary totals={displayedBudget.totals} currency={currency} />
-          {!ledgerBusy ? <BudgetEarlyWarnings data={alertEvaluation} categories={expenseCategories} month={month}
+          {!ledgerBusy ? <BudgetEarlyWarnings data={alertEvaluation} categories={activeCategories} month={month}
             currency={currency} onCategory={showCategory} /> : null}
           <div className="panel budget-panel">
             <div className="panel-heading"><h3 id="budget-detail-heading" tabIndex={-1}>Categorías de gasto</h3><span className="budget-attention">{overCount === 1 ? '1 categoría en negativo' : overCount + ' categorías en negativo'}</span></div>
-            {expenseCategories.length > 0 ? <div className="budget-filter-bar">
+            {activeCategories.length > 0 ? <div className="budget-filter-bar">
               <SearchField label="Buscar categorías" inputRef={searchInput} placeholder="Nombre de la categoría" value={search} onChange={setSearch} />
               <label className="check-field"><input type="checkbox" checked={overOnly} onChange={(event) => setOverOnly(event.currentTarget.checked)} /> Solo con saldo negativo</label>
-              <span role="status">{shown.length} de {expenseCategories.length} categorías</span>
+              <span role="status">{shown.length} de {activeCategories.length} categorías activas</span>
             </div> : null}
             {editingCategory ? <BudgetAllocationEditor currency={currency} editingCategory={editingCategory} month={month} allocation={allocation} saving={saving}
               blocked={editorBlocked} unconfirmed={Boolean(unconfirmed)} checking={checkingAllocation} readbackNotice={readbackNotice} checkRef={checkAllocationButton}
               allocationError={allocationError} inputRef={allocationInput} onChange={setAllocation} onSave={() => { void saveAllocation(editingCategory); }}
               onCheck={() => { void checkUnconfirmedAllocation(); }} onLeave={() => { void leaveUnconfirmedAllocation(); }} onCancel={closeEditor} /> : null}
             {shown.length > 0 ? <BudgetLedger categories={shown} currency={currency} busy={ledgerBusy} onEdit={(category, trigger) => { void edit(category, trigger); }} /> : (
-              <EmptyState title={expenseCategories.length ? 'No hay categorías con estos filtros' : 'No hay categorías de gasto en este mes'}
-                body={expenseCategories.length ? 'Prueba otro nombre o desactiva el filtro de saldo negativo.' : 'Comprueba si hay categorías de gasto visibles este mes.'}
-                action={expenseCategories.length ? <button className="button secondary" type="button" onClick={() => { setSearch(''); setOverOnly(false); searchInput.current?.focus(); }}>Limpiar filtros</button> : undefined} />
+              <EmptyState title={activeCategories.length ? 'No hay categorías con estos filtros' : 'No hay categorías de gasto activas en este mes'}
+                body={activeCategories.length ? 'Prueba otro nombre o desactiva el filtro de saldo negativo.' : 'Las categorías ocultas se pueden consultar en el historial.'}
+                action={activeCategories.length ? <button className="button secondary" type="button" onClick={() => { setSearch(''); setOverOnly(false); searchInput.current?.focus(); }}>Limpiar filtros</button> : undefined} />
             )}
+            {historicalCategories.length ? <details className="budget-alert-help">
+              <summary>Categorías históricas ({historicalCategories.length})</summary>
+              <p>Estas categorías o sus grupos están ocultos. Puedes consultar sus asignaciones, gasto y saldo. Los totales proceden del motor y pueden incluir u omitir estas filas según el modo de presupuesto.</p>
+              <BudgetLedger categories={historicalCategories} currency={currency} busy={ledgerBusy} label="Presupuestos de categorías históricas" />
+            </details> : null}
           </div>
           <div className="panel budget-explainer">
             <p>Los cambios confirmados se guardan en el presupuesto.</p>

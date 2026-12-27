@@ -183,8 +183,8 @@ describe('wealth, local evidence and portable export contracts', () => {
     const budgetRepository = Object.assign(createRepository(), {
       getBudgetMonth: async (month: string) => ({
         month, totalBudgeted: 12_000, totalSpent: -4_000, totalBalance: 8_000,
-        categoryGroups: [{ id: 'living', name: 'Vida diaria', is_income: false, categories: [
-          { id: 'food', name: 'Alimentación', budgeted: 12_000, spent: -4_000, balance: 8_000 },
+        categoryGroups: [{ id: 'living', name: 'Vida diaria', is_income: false, hidden: true, categories: [
+          { id: 'food', name: 'Alimentación', hidden: false, budgeted: 12_000, spent: -4_000, balance: 8_000 },
         ] }],
       }),
       getBudgetAllocations: async () => [{ categoryId: 'food', amountMinor: 12_000 }],
@@ -196,7 +196,13 @@ describe('wealth, local evidence and portable export contracts', () => {
     expect(exported.format).toBe('personal-budget-portable-export');
     expect(exported.context.currency).toBe('EUR');
     expect(exported.manifest.find((item: { id: string }) => item.id === 'budgets')).toMatchObject({ included: true, source: 'actual-budget-api', recordCount: 1 });
-    expect(exported.data.budgets.months[0].month).toBe('2026-11');
+    expect(exported.data.budgets.months[0]).toMatchObject({
+      month: '2026-11',
+      totals: { totalBudgetedMinor: 12_000, totalSpentMinor: 4_000, totalBalanceMinor: 8_000 },
+      groups: [{ id: 'living', categories: [{
+        id: 'food', hidden: true, budgetedMinor: 12_000, spentMinor: 4_000, availableMinor: 8_000,
+      }] }],
+    });
     expect(JSON.stringify(exported)).not.toContain('backup-key');
     expect(exported.exclusions.join(' ')).toContain('not a restorable backup');
   });

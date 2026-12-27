@@ -20,11 +20,20 @@ interface CategoryRow {
   readonly carryover?: boolean | null;
 }
 
+export function effectiveBudgetCategoryHidden(category: Pick<CategoryRow, 'hidden'>, group: Pick<CategoryGroup, 'hidden'>): boolean {
+  return category.hidden === true || group.hidden === true;
+}
+
+export function netBudgetExpense(spent: number | null | undefined): number | null {
+  // Actual uses the signed sum of movements as category spend in both budget modes.
+  return typeof spent === 'number' && Number.isSafeInteger(spent) ? 0 - spent : null;
+}
+
 function budgetState(
   category: CategoryRow,
   explicitAllocation: number | undefined,
   allocationSourceAvailable: boolean,
-): { readonly budgetedMinor: number | null; readonly state: string } {
+): { readonly budgetedMinor: number | null; readonly state: 'unbudgeted' | 'zero' | 'budgeted' | 'unknown' } {
   if (allocationSourceAvailable) {
     return {
       budgetedMinor: explicitAllocation ?? 0,
@@ -58,7 +67,7 @@ function presentBudgetCategory(
     groupId: group.id,
     groupName: group.name,
     isIncome: group.is_income ?? metadata?.isIncome ?? false,
-    hidden: category.hidden ?? group.hidden ?? false,
+    hidden: effectiveBudgetCategoryHidden(category, group),
     budgetedMinor: budget.budgetedMinor,
     spentMinor,
     availableMinor,

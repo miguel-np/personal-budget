@@ -60,7 +60,7 @@ test('las señales tienen prioridad, límite de tres y enlace al mes del presupu
   const panel = page.getByRole('article', attention);
   await expect(panel.getByRole('heading', { level: 4 })).toHaveText(['Señal alta', 'Señal media', 'Otra señal media']);
   await expect(panel.getByRole('button', { name: 'Ver todos los hallazgos' })).toBeVisible();
-  const budgetRequest = page.waitForRequest((request) => request.url().endsWith('/api/v1/budgets/2025-03'));
+  const budgetRequest = page.waitForRequest((request) => new URL(request.url()).pathname === '/api/v1/budgets/2025-03');
   await panel.getByRole('button', { name: 'Abrir presupuesto' }).first().click();
   await expect(page).toHaveURL('/budgets?month=2025-03');
   await budgetRequest;

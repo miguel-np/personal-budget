@@ -1,4 +1,5 @@
 import type { BudgetCategory, BudgetRepository } from '@personal-budget/finance-core';
+import { effectiveBudgetCategoryHidden } from './budget-category-presentation.js';
 import { z } from 'zod';
 import { readAccountScope, resolveAccountScope } from './account-scope.js';
 import { readAppPreferences } from './app-preferences.js';
@@ -127,7 +128,7 @@ function snapshotBudgetMonth(
         budgetedMinor: allocations !== null ? (explicit ?? 0) : (category.budgeted ?? null),
         spentMinor: absoluteOrNull(category.spent),
         availableMinor: category.balance ?? null,
-        hidden: category.hidden ?? group.hidden ?? false,
+        hidden: effectiveBudgetCategoryHidden(category, group),
         categoryGroup: group.name, state: budgetCategoryState(explicit, allocations !== null),
       };
     }),

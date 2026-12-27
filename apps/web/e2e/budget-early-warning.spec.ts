@@ -130,7 +130,7 @@ for (const mismatch of ['currency', 'observed'] as const) {
     page.on('request', request => {
       if (new URL(request.url()).pathname.startsWith('/api/') && request.method() !== 'GET') writes.push(request.method());
     });
-    await page.route('**/api/v1/budgets/' + activeMonth, async route => {
+    await page.route(url => url.pathname === '/api/v1/budgets/' + activeMonth, async route => {
       const response = await route.fetch();
       const payload = await response.json();
       payload.data.categories = [transport];

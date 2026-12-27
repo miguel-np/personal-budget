@@ -656,11 +656,11 @@ describe('local API', () => {
     temporaryDirectories.push(directory);
     const listTransactions = vi.fn(async (_accountId: string, startDate: string, endDate: string) =>
       transactions.filter((transaction) => transaction.date >= startDate && transaction.date <= endDate));
-    const getBudgetMonth = vi.fn(async (month: string) => ({
+    const getBudgetMonth = vi.fn(async (month: string): Promise<BudgetMonthRecord> => ({
       month,
       categoryGroups: [{
         id: 'spending', name: 'Gastos', is_income: false,
-        categories: [{ id: 'food', name: 'Alimentación', budgeted: 10_000, spent: 50_000 }],
+        categories: [{ id: 'food', name: 'Alimentación', budgeted: 10_000, spent: -50_000 }],
       }],
     }));
     const repository = {
@@ -682,6 +682,23 @@ describe('local API', () => {
     expect(complete.statusCode).toBe(200);
     expect(complete.json().data.findings.some((item: { type: string }) => item.type === 'budget-overspend')).toBe(true);
     expect(getBudgetMonth).toHaveBeenCalledWith('2026-09');
+    const authentic = complete.json().data.findings.find((item: { type: string }) => item.type === 'budget-overspend');
+    const original = await getBudgetMonth('2026-09');
+    const group = original.categoryGroups[0]!;
+    const row = group.categories![0]!;
+    for (const spent of [50_000, 0, null]) {
+      getBudgetMonth.mockResolvedValueOnce({
+        ...original, categoryGroups: [{ ...group, categories: [{ ...row, spent }] }],
+      });
+      const evaluated = await app.inject({
+        method: 'GET', url: '/api/v1/intelligence/findings?startDate=2026-09-01&endDate=2026-09-30',
+      });
+      expect(evaluated.json().data.findings.some((item: { type: string }) => item.type === 'budget-overspend')).toBe(false);
+    }
+    const recovered = await app.inject({
+      method: 'GET', url: '/api/v1/intelligence/findings?startDate=2026-09-01&endDate=2026-09-30',
+    });
+    expect(recovered.json().data.findings.find((item: { type: string }) => item.type === 'budget-overspend').id).toBe(authentic.id);
   });
 
   it('filters transactions and bounds each page at the API boundary', async () => {
@@ -3021,12 +3038,13 @@ describe('phase 2 financial utility APIs', () => {
   it('evaluates budget rules once per month and supports dismissing the event', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'personal-budget-alerts-'));
     temporaryDirectories.push(directory);
+    let hidden = false;
     const repository = Object.assign(createRepository(), {
       getBudgetMonth: vi.fn(async (month: string) => ({
         month,
         categoryGroups: [{
-          id: 'spend', name: 'Gastos', is_income: false,
-          categories: [{ id: 'food', name: 'Alimentación', budgeted: 100_000, spent: -120_000, balance: -20_000 }],
+          id: 'spend', name: 'Gastos', is_income: false, hidden,
+          categories: [{ id: 'food', name: 'Alimentación', hidden: false, budgeted: 100_000, spent: -120_000, balance: -20_000 }],
         }],
         totalBudgeted: 100_000, totalSpent: -120_000, totalBalance: -20_000,
       })),
@@ -3063,6 +3081,19 @@ describe('phase 2 financial utility APIs', () => {
     expect(after.statusCode).toBe(200);
     expect(after.json().data.alerts).toHaveLength(1);
     expect(after.json().data.alerts[0].metric).toBe('overspend_percent');
+    hidden = true;
+    const hiddenAlerts = await app.inject({ method: 'GET', url: '/api/v1/budget-alerts?month=' + alertMonth });
+    expect(hiddenAlerts.json().data).toMatchObject({
+      alerts: [], rules: saved.json().data,
+      categories: [{ categoryId: 'food', hidden: true, budgetedMinor: 100_000, spentMinor: 120_000, availableMinor: -20_000 }],
+    });
+    const hiddenMonth = await app.inject({ method: 'GET', url: '/api/v1/budgets/' + alertMonth + '?includeHidden=true' });
+    expect(hiddenMonth.json().data.categories).toMatchObject([{ categoryId: 'food', hidden: true, availableMinor: -20_000 }]);
+    const activeOnly = await app.inject({ method: 'GET', url: '/api/v1/budgets/' + alertMonth });
+    expect(activeOnly.json().data.categories).toEqual([]);
+    hidden = false;
+    const visibleAgain = await app.inject({ method: 'GET', url: '/api/v1/budget-alerts?month=' + alertMonth });
+    expect(visibleAgain.json().data.alerts).toEqual(after.json().data.alerts);
 
     const invalidRule = await app.inject({
       method: 'PUT', url: '/api/v1/budget-alerts/rules',

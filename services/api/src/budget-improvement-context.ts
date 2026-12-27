@@ -24,6 +24,7 @@ import { resolveAccountScope } from './account-scope.js';
 import type { StoredPlanningCommitment, StoredPlanningGoal } from './planning-store.js';
 import { readPlanningData } from './planning-store.js';
 import { readFinancialActionState } from './financial-actions-store.js';
+import { netBudgetExpense } from './budget-category-presentation.js';
 
 type FinancialActionState = Awaited<ReturnType<typeof readFinancialActionState>>;
 type Summary = ReturnType<typeof calculateSummary>;
@@ -35,7 +36,7 @@ type BudgetRows = ReadonlyMap<string, {
 type Proposal = ReturnType<typeof buildBudgetImprovementProposals>[number];
 
 interface Dependencies {
-  readonly config: Pick<AppConfig, 'actualDataDir'>;
+  readonly config: Pick<AppConfig, 'actualDataDir' | 'budgetCurrency'>;
   readonly repository: BudgetRepository;
   readonly currencyPreferences: () => Promise<CurrencyPreferences>;
   readonly accountScopePreference: () => Promise<AccountScopePreference>;
@@ -63,8 +64,8 @@ interface CategoryObservation {
   readonly expenseMinor: number;
   readonly transactionCount: number;
   readonly monthsWithActivity: number;
-  readonly latestMonthExpenseMinor: number;
-  readonly priorMonthsAverageExpenseMinor: number;
+  readonly latestMonthExpenseMinor: number | null;
+  readonly priorMonthsAverageExpenseMinor: number | null;
   readonly budgetedMinor: number | null;
   readonly budgetSpentMinor: number | null;
   readonly budgetAvailableMinor: number | null;
@@ -119,12 +120,14 @@ async function loadBudgetRows(
       repository.getBudgetMonth(month),
       allocationsAvailable ? repository.getBudgetAllocations!(month) : Promise.resolve(null),
     ]);
+    if (budgetMonth.month !== month) throw new Error('Unexpected budget month.');
     const allocationByCategory = new Map((allocations ?? []).map((item) => [item.categoryId, item.amountMinor]));
     for (const group of budgetMonth.categoryGroups) {
       for (const row of group.categories ?? []) {
+        const allocation = allocationsAvailable ? allocationByCategory.get(row.id) : row.budgeted;
         rows.set(row.id, {
-          budgetedMinor: allocationsAvailable ? (allocationByCategory.get(row.id) ?? null) : (row.budgeted ?? null),
-          spentMinor: row.spent === undefined || row.spent === null ? null : Math.abs(row.spent),
+          budgetedMinor: typeof allocation === 'number' && Number.isSafeInteger(allocation) ? allocation : null,
+          spentMinor: netBudgetExpense(row.spent),
           availableMinor: row.balance ?? null,
         });
       }
@@ -136,58 +139,46 @@ async function loadBudgetRows(
 }
 
 function buildCategoryObservations(
+  categories: readonly BudgetCategory[],
   summary: Summary,
   monthlyMaps: MonthlyExpenseMaps,
   budgetRows: BudgetRows,
-  periodMonths: number,
   endMonth: string,
   referenceMonths: readonly string[],
+  coveredMonths: ReadonlySet<string>,
 ): CategoryObservation[] {
-  return summary.expensesByCategory
-    .filter((item) => item.categoryId !== null && item.amountMinor > 0)
-    .map((item) => {
-      const categoryId = item.categoryId as string;
+  const expensesByCategory = new Map(summary.expensesByCategory.map(item => [item.categoryId, item]));
+  const latestCovered = coveredMonths.has(endMonth);
+  const referenceCovered = referenceMonths.every(month => coveredMonths.has(month));
+  return categories.filter(category => !category.isIncome)
+    .map(({ id: categoryId, name }) => {
+      const expense = expensesByCategory.get(categoryId);
       const monthAmounts = monthlyMaps.expenseByCategoryMonth.get(categoryId) ?? new Map<string, number>();
       const priorTotal = referenceMonths.reduce((sum, month) => sum + (monthAmounts.get(month) ?? 0), 0);
       const budget = budgetRows.get(categoryId);
       return {
         categoryId,
-        categoryName: item.categoryName,
-        expenseMinor: item.amountMinor,
-        transactionCount: item.transactionCount,
+        categoryName: name,
+        expenseMinor: expense?.amountMinor ?? 0,
+        transactionCount: expense?.transactionCount ?? 0,
         monthsWithActivity: monthlyMaps.monthsByCategory.get(categoryId)?.size ?? 0,
-        latestMonthExpenseMinor: monthAmounts.get(endMonth) ?? 0,
-        priorMonthsAverageExpenseMinor: Math.round(priorTotal / Math.max(1, periodMonths - 1)),
+        latestMonthExpenseMinor: latestCovered ? (monthAmounts.get(endMonth) ?? 0) : null,
+        priorMonthsAverageExpenseMinor: referenceCovered ? Math.round(priorTotal / referenceMonths.length) : null,
         budgetedMinor: budget?.budgetedMinor ?? null,
         budgetSpentMinor: budget?.spentMinor ?? null,
         budgetAvailableMinor: budget?.availableMinor ?? null,
       };
-    });
+    }).filter(row => row.expenseMinor !== 0 || (row.latestMonthExpenseMinor ?? 0) !== 0 || row.budgetedMinor !== null);
 }
 
-function buildCategoryBreakdown(
-  categories: readonly BudgetCategory[],
-  observations: readonly CategoryObservation[],
-  budgetRows: BudgetRows,
-  periodMonths: number,
-) {
-  return categories.filter((category) => !category.isIncome).map((category) => {
-    const observation = observations.find((item) => item.categoryId === category.id);
-    const budget = budgetRows.get(category.id);
-    return {
-      categoryId: category.id,
-      categoryName: category.name,
-      observedExpenseMinor: observation?.expenseMinor ?? 0,
-      observedMonthlyExpenseMinor: observation ? Math.round(observation.expenseMinor / periodMonths) : 0,
-      transactionCount: observation?.transactionCount ?? 0,
-      monthsWithActivity: observation?.monthsWithActivity ?? 0,
-      latestMonthExpenseMinor: observation?.latestMonthExpenseMinor ?? 0,
-      priorMonthsAverageExpenseMinor: observation?.priorMonthsAverageExpenseMinor ?? 0,
-      budgetedMinor: budget?.budgetedMinor ?? null,
-      budgetSpentMinor: budget?.spentMinor ?? null,
-      budgetAvailableMinor: budget?.availableMinor ?? null,
-    };
-  }).filter((item) => item.observedExpenseMinor > 0 || item.budgetedMinor !== null);
+function countAnalysisMonths(entries: ReturnType<typeof normalizeTransactions>): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const entry of entries) {
+    if (entry.isTransfer) continue;
+    const month = entry.date.slice(0, 7);
+    counts.set(month, (counts.get(month) ?? 0) + 1);
+  }
+  return counts;
 }
 
 function mapRecurringCandidates(
@@ -243,14 +234,13 @@ function convertActiveCommitments(
 function buildBaseline(
   summary: Summary,
   entries: ReturnType<typeof normalizeTransactions>,
-  rawTransactions: readonly BudgetTransaction[],
+  rawEntryCount: number,
   observations: readonly CategoryObservation[],
   startDate: string,
   endDate: string,
   periodMonths: number,
   currency: string,
 ) {
-  const rawEntryCount = normalizeTransactions(rawTransactions).length;
   return {
     currency,
     startDate,
@@ -476,14 +466,25 @@ export async function loadBudgetImprovementContext(
     startDate, endDate, currency: preferences.displayCurrency, exchangeRates: preferences.exchangeRates,
   });
   const monthlyMaps = collectMonthlyExpenses(entries, categories);
-  const budget = await loadBudgetRows(dependencies.repository, endMonth);
+  const budget: Awaited<ReturnType<typeof loadBudgetRows>> =
+    accountPreference.mode === 'all' && preferences.displayCurrency === dependencies.config.budgetCurrency
+    ? await loadBudgetRows(dependencies.repository, endMonth)
+    : { rows: new Map(), warnings: ['Las asignaciones del motor solo se comparan con el ámbito de todas las cuentas y en la divisa del presupuesto.'] };
   const referenceMonths = Array.from(
     { length: periodMonths - 1 }, (_, index) => dependencies.shiftPlanningMonth(startMonth, index),
   );
+  const rawEntries = normalizeTransactions(rawTransactions);
+  const rawMonthCounts = countAnalysisMonths(rawEntries);
+  const convertedMonthCounts = countAnalysisMonths(entries);
+  const coveredMonths = new Set([...rawMonthCounts.keys()].filter(month =>
+    rawMonthCounts.get(month) === convertedMonthCounts.get(month)));
+  const covered = [endMonth, ...referenceMonths].every(month => coveredMonths.has(month));
   const observations = buildCategoryObservations(
-    summary, monthlyMaps, budget.rows, periodMonths, endMonth, referenceMonths,
+    categories, summary, monthlyMaps, budget.rows, endMonth, referenceMonths, coveredMonths,
   );
-  const categoryBreakdown = buildCategoryBreakdown(categories, observations, budget.rows, periodMonths);
+  const categoryBreakdown = observations.map(({ expenseMinor, ...observation }) => ({
+    ...observation, observedExpenseMinor: expenseMinor, observedMonthlyExpenseMinor: Math.round(expenseMinor / periodMonths),
+  }));
   const recurringCandidates = mapRecurringCandidates(rawTransactions, startDate, endDate);
   const activeCommitments = convertActiveCommitments(
     planningData.commitments, preferences, asOfDate, dependencies.planningScopeMatches, accountPreference,
@@ -492,11 +493,14 @@ export async function loadBudgetImprovementContext(
   if (activeCommitments.some((item) => !item.conversionAvailable)) {
     budgetWarnings.push('Hay compromisos activos cuyo importe no se puede convertir a la divisa de análisis; se muestran en su divisa original y no se suman a los escenarios.');
   }
-  const baseline = buildBaseline(summary, entries, rawTransactions, observations, startDate, endDate, periodMonths, preferences.displayCurrency);
+  const observedExpenses = observations.filter(row => row.expenseMinor > 0)
+    .sort((left, right) => right.expenseMinor - left.expenseMinor || left.categoryName.localeCompare(right.categoryName, 'es'));
+  const baseline = buildBaseline(summary, entries, rawEntries.length, observedExpenses,
+    startDate, endDate, periodMonths, preferences.displayCurrency);
   const corePreferences = mapCorePreferences(actionState);
-  const proposals = buildBudgetImprovementProposals(
+  const proposals = covered ? buildBudgetImprovementProposals(
     baseline, corePreferences, actionState.budgetImprovements.goal,
-  );
+  ) : [];
   const compatibleCommitments = planningData.commitments
     .filter((item) => item.status === 'active' && item.currency === preferences.displayCurrency &&
       dependencies.planningScopeMatches(item.scope, accountPreference))
@@ -523,6 +527,7 @@ export async function loadBudgetImprovementContext(
     ...summary.warnings,
     ...converted.warnings,
     ...budgetWarnings,
+    ...(covered ? [] : ['Las propuestas se omiten cuando algún mes carece de actividad registrada o hay movimientos sin conversión válida.']),
     'Se usan ' + periodMonths + ' meses naturales completos, hasta ' + endDate + '; el mes en curso se excluye para evitar extrapolar un periodo parcial.',
     'La comparación de tendencia usa el último mes completo frente a la media de los meses anteriores; un patrón recurrente detectado es un candidato, no una obligación.',
   ];

@@ -3,7 +3,7 @@ export type BudgetImprovementGoal = 'increase_monthly_margin' | 'reduce_variable
 export interface BudgetImprovementObservation {
   readonly categoryId: string; readonly categoryName: string; readonly expenseMinor: number;
   readonly transactionCount: number; readonly monthsWithActivity: number;
-  readonly latestMonthExpenseMinor?: number; readonly priorMonthsAverageExpenseMinor?: number;
+  readonly latestMonthExpenseMinor?: number | null; readonly priorMonthsAverageExpenseMinor?: number | null;
   readonly budgetedMinor?: number | null; readonly budgetSpentMinor?: number | null;
 }
 export interface BudgetImprovementCategoryPreference { readonly categoryId: string; readonly classification: BudgetCategoryClassification; }
@@ -68,10 +68,12 @@ export function buildBudgetImprovementProposals(
     const budgetSpentMinor = observation.budgetSpentMinor ?? null;
     const latestMonthExpenseMinor = observation.latestMonthExpenseMinor ?? null;
     const priorMonthsAverageExpenseMinor = observation.priorMonthsAverageExpenseMinor ?? null;
+    if ((latestMonthExpenseMinor !== null && latestMonthExpenseMinor <= 0) ||
+        (budgetSpentMinor !== null && budgetSpentMinor < 0)) continue;
     const hasBudgetOverrun = budgetedMinor !== null && budgetedMinor > 0 &&
       budgetSpentMinor !== null && budgetSpentMinor > budgetedMinor;
     const hasRecentIncrease = latestMonthExpenseMinor !== null && priorMonthsAverageExpenseMinor !== null &&
-      latestMonthExpenseMinor > priorMonthsAverageExpenseMinor && latestMonthExpenseMinor > 0;
+      priorMonthsAverageExpenseMinor > 0 && latestMonthExpenseMinor > priorMonthsAverageExpenseMinor;
     if (!hasBudgetOverrun && !hasRecentIncrease) continue;
     const suggestedReductionPercent = hasBudgetOverrun && budgetedMinor !== null && budgetSpentMinor !== null
       ? Math.min(100, Math.ceil(((budgetSpentMinor - budgetedMinor) / budgetSpentMinor) * 100))

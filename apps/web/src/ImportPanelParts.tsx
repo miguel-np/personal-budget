@@ -227,8 +227,8 @@ export function ImportOutcomeMessages({ result, message, error }: { result: Impo
   );
 }
 
-export function ImportPanelHeading() {
-  return <div className="panel-heading import-panel-heading"><div><p className="eyebrow">EXTRACTO LOCAL</p><h4>Importar CSV, OFX o QFX compatible</h4></div><span className="muted-label">Máx. 350 KB / 2.000 operaciones</span></div>;
+export function ImportPanelHeading({ id }: { id: string }) {
+  return <div className="panel-heading import-panel-heading"><div><p className="eyebrow">EXTRACTO LOCAL</p><h4 id={id} tabIndex={-1}>Importar CSV, OFX o QFX compatible</h4></div><span className="muted-label">Máx. 350 KB / 2.000 operaciones</span></div>;
 }
 
 export function ImportPanelGuidance() {

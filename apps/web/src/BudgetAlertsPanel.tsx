@@ -95,7 +95,10 @@ export function BudgetAlertsPanel({ month, currency, catalogRevision = 0, catalo
 
   function addRule(): void {
     if (catalogBusy) return;
-    if (!categoryId) { setError('Selecciona una categoría de gasto.'); return; }
+    if (!data?.categories.some(category => category.categoryId === categoryId && !category.hidden)) {
+      setError('Selecciona una categoría de gasto visible.');
+      return;
+    }
     let thresholdValue: number;
     try { thresholdValue = parseThreshold(threshold, metric); }
     catch (cause) { setError(cause instanceof Error ? cause.message : 'Introduce un umbral válido.'); return; }
@@ -152,7 +155,7 @@ export function BudgetAlertsPanel({ month, currency, catalogRevision = 0, catalo
       if (!response.ok) throw new Error(payload.error?.message ?? 'No se pudo actualizar la alerta.');
       if (signal.aborted) return;
       setNotice(status === 'snoozed' ? 'Aviso pospuesto siete días.' : 'Aviso silenciado para este periodo.');
-      await load(signal);
+      await load(signal, true);
     } catch (cause) { if (!signal.aborted) setError(cause instanceof Error ? cause.message : 'No se pudo actualizar la alerta.'); }
     finally { if (!signal.aborted) { setBusy(false); onWritePending(false); } }
   }
@@ -172,14 +175,16 @@ export function BudgetAlertsPanel({ month, currency, catalogRevision = 0, catalo
               const category = data.categories.find((item) => item.categoryId === rule.categoryId);
               return (
                 <div className="comparison-row" key={rule.id}>
-                  <div><strong>{category?.categoryName ?? rule.categoryId}</strong><span>{metricLabels[rule.metric]} · {thresholdLabel(rule, data.currency)}</span></div>
+                  <div><strong>{category?.categoryName ?? rule.categoryId}</strong><span>{metricLabels[rule.metric]} · {thresholdLabel(rule, data.currency)}</span>
+                    {category?.hidden ? <span>No se evalúa mientras la categoría o su grupo estén ocultos.</span> : null}
+                  </div>
                   <div className="comparison-meta">
                     <label className="field-label compact-label"><input type="checkbox" checked={rule.enabled} onChange={(event) => {
                       rulesDirty.current = true;
                       const enabled = event.currentTarget.checked;
                       setRules((current) => current.map((item) => item.id === rule.id ? { ...item, enabled } : item));
-                    }} /> Regla activa</label>
-                    <button className="button small" type="button" disabled={busy || catalogBusy} onClick={() => {
+                    }} /> {category?.hidden ? 'Regla habilitada' : 'Regla activa'}</label>
+                    <button className="button small" type="button" disabled={busy || catalogBusy || category?.hidden} onClick={() => {
                       setEditingRuleId(rule.id); setCategoryId(rule.categoryId); setMetric(rule.metric);
                       setThreshold(isPercentageMetric(rule.metric) ? String(rule.threshold) : ledgerAmountInput(rule.threshold));
                       setError('');
@@ -197,7 +202,7 @@ export function BudgetAlertsPanel({ month, currency, catalogRevision = 0, catalo
               <label className="field-label">Categoría
                 <select value={categoryId} onChange={(event) => setCategoryId(event.currentTarget.value)}>
                   <option value="">Seleccionar…</option>
-                  {data.categories.map((category) => <option value={category.categoryId} key={category.categoryId}>{category.categoryName}</option>)}
+                  {data.categories.filter(category => !category.hidden).map((category) => <option value={category.categoryId} key={category.categoryId}>{category.categoryName}</option>)}
                 </select>
               </label>
               <label className="field-label">Qué medir

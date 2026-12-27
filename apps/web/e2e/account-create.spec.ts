@@ -57,8 +57,14 @@ for (const [width, theme] of [[320, 'dark'], [320, 'light'], [768, 'dark'], [768
     const importLink = page.getByRole('link', { name: 'Importar un extracto' });
     if (width === 320) {
       await expect(importLink).toBeVisible();
-      await expect(page.getByText(`En Registro (Movimientos en el ordenador), pulsa Importar un extracto y elige ${details.name} como cuenta destino.`)).toBeVisible();
-      await expect(importLink).toHaveAttribute('href', '/movements');
+      await expect(importLink).toHaveAttribute('href', '/movements#import-statement');
+      await importLink.press('Enter');
+      await expect(page.getByRole('heading', { name: 'Importar CSV, OFX o QFX compatible' })).toBeFocused();
+      const tools = page.getByRole('region', { name: 'Registro e importación de movimientos' });
+      await expect(tools.getByLabel('Cuenta destino')).toHaveValue('');
+      await expect(tools.locator('input[type="file"]')).toHaveValue('');
+      await tools.getByRole('button', { name: 'Cerrar importación' }).press('Enter');
+      await expect(tools.getByRole('button', { name: 'Importar un extracto' })).toBeFocused();
     } else {
       await expect(page.getByText(/Inclúyela primero/)).toBeVisible();
       await expect(importLink).toHaveCount(0);

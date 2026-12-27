@@ -19,12 +19,13 @@ const labels = {
   budgeted: 'Asignado', zero: 'Asignación cero', unbudgeted: 'Sin asignación explícita', unknown: 'Desconocido',
 };
 
-export function BudgetLedger({ categories, currency, busy, onEdit }: {
+export function BudgetLedger({ categories, currency, busy, onEdit, label = 'Presupuestos por categoría' }: {
   categories: BudgetCategory[]; currency: string; busy: boolean;
-  onEdit: (category: BudgetCategory, trigger: HTMLButtonElement) => void;
+  onEdit?: (category: BudgetCategory, trigger: HTMLButtonElement) => void;
+  label?: string;
 }) {
   return (
-    <div className="budget-table-wrap" role="region" aria-label="Presupuestos por categoría; desplázate horizontalmente para ver todas las columnas" tabIndex={0}>
+    <div className="budget-table-wrap" role="region" aria-label={label + '; desplázate horizontalmente para ver todas las columnas'} tabIndex={0}>
       <table className="budget-table">
         <caption className="sr-only">Presupuesto del mes por categoría: asignado, gastado y disponible</caption>
         <thead><tr><th scope="col">Categoría</th><th scope="col">Disponible</th><th scope="col">Asignado</th><th scope="col">Gastado</th><th scope="col">Consumo</th><th scope="col">Estado</th></tr></thead>
@@ -33,7 +34,8 @@ export function BudgetLedger({ categories, currency, busy, onEdit }: {
           const negative = (category.availableMinor ?? 0) < 0;
           return (
             <tr id={'budget-category-' + category.categoryId} key={category.categoryId} tabIndex={-1}>
-              <th scope="row"><strong>{category.categoryName}</strong><small>{category.groupName}</small><button className="button secondary" type="button" disabled={busy} aria-label={'Editar asignación de ' + category.categoryName} onClick={(event) => onEdit(category, event.currentTarget)}>Editar asignación</button></th>
+              <th scope="row"><strong>{category.categoryName}</strong><small>{category.groupName}</small>{onEdit ?
+                <button className="button secondary" type="button" disabled={busy} aria-label={'Editar asignación de ' + category.categoryName} onClick={(event) => onEdit(category, event.currentTarget)}>Editar asignación</button> : null}</th>
               <td className={negative ? 'budget-negative' : undefined}><strong>{formatNullableMoney(category.availableMinor, currency)}</strong>{negative ? <small>Saldo negativo</small> : null}</td>
               <td>{formatNullableMoney(category.budgetedMinor, currency)}</td>
               <td>{formatNullableMoney(category.spentMinor, currency)}</td>
