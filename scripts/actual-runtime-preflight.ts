@@ -1,3 +1,4 @@
+import {recordRestoreProofMetric} from './restore-proof-diagnostics.mjs';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstat, readFile, realpath } from 'node:fs/promises';
@@ -275,17 +276,20 @@ async function assertLocalDocker(root: string): Promise<void> {
 }
 
 export async function runApprovedDocker(root: string, args: string[]): Promise<{ stdout: string; stderr: string }> {
-  await assertLocalDocker(root);
-  let commandArgs = args;
-  if (args[0] === 'compose') {
-    await assertApprovedComposeSource(root, await readPolicy(root));
-    if (args.slice(1).some((arg) => /^(--file(?:=|$)|-f$|--env-file(?:=|$)|--project-name(?:=|$)|-p$|--project-directory(?:=|$)|--profile(?:=|$))/u.test(arg))) {
-      throw new Error('Compose overrides are not allowed for Actual hardened.');
+  const started=performance.now();
+  try{
+    await assertLocalDocker(root);
+    let commandArgs = args;
+    if (args[0] === 'compose') {
+      await assertApprovedComposeSource(root, await readPolicy(root));
+      if (args.slice(1).some((arg) => /^(--file(?:=|$)|-f$|--env-file(?:=|$)|--project-name(?:=|$)|-p$|--project-directory(?:=|$)|--profile(?:=|$))/u.test(arg))) {
+        throw new Error('Compose overrides are not allowed for Actual hardened.');
+      }
+      commandArgs = ['compose', '--file', join(root, 'compose.yaml'), '--project-name', project,
+        '--env-file', join(root, '.env'), ...args.slice(1)];
     }
-    commandArgs = ['compose', '--file', join(root, 'compose.yaml'), '--project-name', project,
-      '--env-file', join(root, '.env'), ...args.slice(1)];
-  }
-  return exec('docker', ['--context', 'default', ...commandArgs], { cwd: root, encoding: 'utf8', maxBuffer: 2 * 1024 * 1024 });
+    return await exec('docker', ['--context', 'default', ...commandArgs], { cwd: root, encoding: 'utf8', maxBuffer: 2 * 1024 * 1024 });
+  }finally{recordRestoreProofMetric('docker-command',performance.now()-started);}
 }
 
 export function assertNativeDaemon(fields: string, platform: ApprovedPlatform): void {

@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import {restoreAcceptanceEvent,restoreProofErrorKind} from './restore-proof-diagnostics.mjs';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat, readFile, readdir, writeFile } from 'node:fs/promises';
@@ -16,7 +17,18 @@ import { decodeApprovedRestoreStartupRecord } from './approved-restore-startup-r
 import { seedSelectionRequiredFixture } from './owned-restore-selection-fixture.js';
 
 const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
-let phase='fixture';
+let phase='fixture',subphase='outer';
+let lastObservation:Record<string,unknown>|undefined,lastRepeated='';
+const fixturePhases=new Set(['capability','deny-stale-context-review','explicit-later-budget','explicit-restored-budget','fixture','fresh-explicit-later-budget','fresh-owner-policy-restart','initial-owned-start','outer','restore-with-former-budget-absent','restored-ledger-and-preservation','retained-archive-observation','retention-candidate-copy','retire-first-owner','retire-fourth-owner','retire-second-owner','retire-third-owner','retire-unused-review-owner','review-confirm-and-restore','seed-distinct-later-budget','selection-required-fresh-owner','selection-required-preservation','source-copy','subsequent-copy','synthetic-mutations']);
+
+function diagnostic(event:Record<string,unknown>){try{process.stderr.write('PB_RESTORE_ACCEPTANCE_TRACE '+JSON.stringify(event)+'\n');}catch{/* evidence output must not change actual fixture behavior */}}
+function observed(stage:string,response:{status:number;body?:{error?:{code:string};data?:unknown}},expectedOperationId?:string){
+  subphase=stage;const safe={...restoreAcceptanceEvent(stage,response),...(expectedOperationId?{expectedOperation:(response.body?.data as {operationId?:unknown}|null)?.operationId===expectedOperationId}:{})},encoded=JSON.stringify(safe);lastObservation=safe;
+  const repeat=stage==='poll'||stage==='capability';if(!repeat||encoded!==lastRepeated){diagnostic(safe);if(repeat)lastRepeated=encoded;}
+}
+async function tracedRequest<T extends {status:number;body?:{error?:{code:string};data?:unknown}}>(stage:string,action:()=>Promise<T>,expectedOperationId?:string){
+  subphase=stage;try{const result=await action();observed(stage,result,expectedOperationId);return result;}catch(error){diagnostic({stage,errorKind:restoreProofErrorKind(error)});throw error;}
+}
 const failure=()=>Error('Published synthetic supervised restore acceptance failed ['+phase+']; preserve the owned fixture and its archives.');
 const contextPattern=/^[a-f0-9]{64}$/u;
 const origin='http://127.0.0.1:4173';
@@ -84,7 +96,8 @@ interface Status{operationId?:string;kind?:string;phase?:string;archive?:string;
 async function waitForOperation(id:string,kind:'create'|'restore-full',restoreRuntime:'available'|'selection_required'='available'){
   const deadline=Date.now()+10*60_000;
   while(Date.now()<deadline){
-    const status=ok<Status|null>(await request('/api/v1/backups/maintenance-status'));
+    const response=kind==='restore-full'?await tracedRequest('poll',()=>request('/api/v1/backups/maintenance-status'),id):await request('/api/v1/backups/maintenance-status');
+    const status=ok<Status|null>(response);
     if(status?.operationId===id){
       if(status.phase==='failed')throw failure();
       if(status.phase==='complete'){
@@ -95,12 +108,13 @@ async function waitForOperation(id:string,kind:'create'|'restore-full',restoreRu
     }
     await wait(400);
   }
+  if(kind==='restore-full')diagnostic({stage:'poll',reason:'deadline-reached',last:lastObservation});
   throw failure();
 }
 interface Capability{creation?:{available:boolean};restoration?:{available:boolean;selections:{label:string;archiveSelectionId:string}[]}}
 async function waitForCapability(kind:'creation'|'restoration'){
   const deadline=Date.now()+15_000;
-  while(Date.now()<deadline){const status=ok<Capability>(await request('/api/v1/backups/status'));if(status[kind]?.available)return status;await wait(100);}
+  while(Date.now()<deadline){const response=kind==='restoration'?await tracedRequest('capability',()=>request('/api/v1/backups/status')):await request('/api/v1/backups/status');const status=ok<Capability>(response);if(status[kind]?.available)return status;await wait(100);}
   throw failure();
 }
 async function makeBackup(before:Map<string,string>,key:Buffer){
@@ -129,17 +143,17 @@ async function rootIdentities(directory:string){
   return Promise.all(rootNames.map(async name=>{const info=await lstat(join(directory,name),{bigint:true});if(!info.isDirectory()||info.isSymbolicLink())throw failure();return {name,dev:String(info.dev),ino:String(info.ino)};}));
 }
 async function confirmRestore(source:string,restoreRuntime:'available'|'selection_required'='available'){
-  const available=await waitForCapability('restoration'),selections=available.restoration!.selections.filter(row=>row.label===source);
+  subphase='capability';const available=await waitForCapability('restoration'),selections=available.restoration!.selections.filter(row=>row.label===source);
   if(selections.length!==1)throw failure();const expectedMovementContext=await movementContext();
-  const review=ok<{operationId:string;reviewToken:string;scope:string;source:{schemaVersion:number;verification:string};safetyBackup:string}>(await request('/api/v1/backups/restore/preview','POST',{expectedMovementContext,archiveSelectionId:selections[0]!.archiveSelectionId},210_000));
+  const review=ok<{operationId:string;reviewToken:string;scope:string;source:{schemaVersion:number;verification:string};safetyBackup:string}>(await tracedRequest('preview',()=>request('/api/v1/backups/restore/preview','POST',{expectedMovementContext,archiveSelectionId:selections[0]!.archiveSelectionId},210_000)));
   if(review.scope!=='replace_all_actual_and_personal_budget'||review.source.schemaVersion!==4||review.source.verification!=='authenticated_same_approved_runtime'||review.safetyBackup!=='required_verified_before_restore'||!review.reviewToken||!review.operationId)throw failure();
   const payload={expectedMovementContext,reviewToken:review.reviewToken};
-  if((await request('/api/v1/backups/restore/commit','POST',{...payload,confirmed:false})).status!==400)throw failure();
-  const commit=ok<{operationId:string;request:string}>(await request('/api/v1/backups/restore/commit','POST',{...payload,confirmed:true}),202);
+  if((await tracedRequest('declined-confirmation',()=>request('/api/v1/backups/restore/commit','POST',{...payload,confirmed:false}))).status!==400)throw failure();
+  const commit=ok<{operationId:string;request:string}>(await tracedRequest('commit',()=>request('/api/v1/backups/restore/commit','POST',{...payload,confirmed:true})),202);
   if(commit.operationId!==review.operationId||commit.request!=='submitted')throw failure();
-  if((await request('/api/v1/backups/maintenance-status','GET',undefined,15_000,false)).status!==401)throw failure();
+  if((await tracedRequest('unauth-status',()=>request('/api/v1/backups/maintenance-status','GET',undefined,15_000,false))).status!==401)throw failure();
   await waitForOperation(review.operationId,'restore-full',restoreRuntime);
-  const replay=await request('/api/v1/backups/restore/commit','POST',{...payload,confirmed:true});
+  const replay=await tracedRequest('replay',()=>request('/api/v1/backups/restore/commit','POST',{...payload,confirmed:true}));
   if(replay.status!==409||replay.body.error?.code!=='RESTORE_REVIEW_REQUIRED')throw failure();
   return review.operationId;
 }
@@ -178,17 +192,17 @@ async function selectSeededBudget(seed:{key:string;name:string},originalKey:stri
 }
 async function refuseStaleFixtureReview(source:string,oldKey:string,newKey:string){
   const before=await archives(),roots=await rootIdentities(join(root,'.local','hardened'));
-  const available=await waitForCapability('restoration'),selections=available.restoration!.selections.filter(row=>row.label===source);
+  subphase='capability';const available=await waitForCapability('restoration'),selections=available.restoration!.selections.filter(row=>row.label===source);
   if(selections.length!==1)throw failure();const expectedMovementContext=await movementContext();
-  const review=ok<{operationId:string;reviewToken:string}>(await request('/api/v1/backups/restore/preview','POST',{expectedMovementContext,archiveSelectionId:selections[0]!.archiveSelectionId},210_000));
+  const review=ok<{operationId:string;reviewToken:string}>(await tracedRequest('preview',()=>request('/api/v1/backups/restore/preview','POST',{expectedMovementContext,archiveSelectionId:selections[0]!.archiveSelectionId},210_000)));
   if(!review.operationId||!review.reviewToken)throw failure();
   const payload={expectedMovementContext,reviewToken:review.reviewToken,confirmed:true};
   ok(await request('/api/v1/budgets/active','POST',{key:newKey}));
   if(await movementContext()===expectedMovementContext)throw failure();
-  const denied=await request('/api/v1/backups/restore/commit','POST',payload);
+  const denied=await tracedRequest('commit',()=>request('/api/v1/backups/restore/commit','POST',payload));
   if(denied.status!==409||!['MOVEMENT_CONTEXT_CHANGED','RESTORE_REVIEW_REQUIRED'].includes(denied.body.error?.code??''))throw failure();
   ok(await request('/api/v1/budgets/active','POST',{key:oldKey}));
-  const replay=await request('/api/v1/backups/restore/commit','POST',payload);
+  const replay=await tracedRequest('replay',()=>request('/api/v1/backups/restore/commit','POST',payload));
   if(replay.status!==409||replay.body.error?.code!=='RESTORE_REVIEW_REQUIRED')throw failure();
   const status=ok<Status|null>(await request('/api/v1/backups/maintenance-status'));
   if(status?.operationId===review.operationId)throw failure();
@@ -250,9 +264,17 @@ async function nativeAcceptance(){
     if(await selectExpected(true)!==budgetKey)throw failure();assert.deepEqual(await snapshot(before.transaction.id),before);
     phase='retire-fourth-owner';await runtime.shutdown();runtime=undefined;await verifyStoppedOwner();
     assert.deepEqual(await archives(),secondAfter);
+  }catch(error){
+    // Emit only the fixed proof subphase and whitelisted response semantics
+    // before waiting for a potentially still-active, unsafe-to-interrupt owner.
+    diagnostic({stage:subphase,fixturePhase:fixturePhases.has(phase)?phase:'other',reason:'acceptance-failed',errorKind:restoreProofErrorKind(error),last:lastObservation});throw error;
   }finally{
     key.fill(0);
-    if(runtime)try{await runtime.shutdown();}catch{/* preserve unresolved ownership and all synthetic files */}
+    if(runtime){
+      diagnostic({stage:'shutdown',edge:'start'});
+      const pending=setTimeout(()=>diagnostic({stage:'shutdown',edge:'still-pending'}),30_000);pending.unref();
+      try{await runtime.shutdown();diagnostic({stage:'shutdown',edge:'done'});}catch{diagnostic({stage:'shutdown',edge:'unresolved'});/* preserve all synthetic files */}finally{clearTimeout(pending);}
+    }
     if(await inspectRuntimeOwnerPresence(root)==='absent')await writeFile(envPath,originalEnv,{mode:0o600});
   }
 }

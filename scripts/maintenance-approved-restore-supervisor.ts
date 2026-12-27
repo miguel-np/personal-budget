@@ -1,3 +1,4 @@
+import {observeRestoreProofStep as trace,withRestoreProofDiagnostics,recordRestoreProofStatus} from './restore-proof-diagnostics.mjs';
 import type {ChildProcess} from 'node:child_process';
 import {assertApprovedRuntimeOwnerLease,withApprovedOwnedRuntimeLockLease,type ActualRuntimeLockLease,type ApprovedRuntimeOwner} from './actual-runtime-lock.mjs';
 import type {OwnerKernelGuard} from './maintenance-owner-kernel-lease.mjs';
@@ -74,7 +75,7 @@ export function createApprovedRestoreSupervisor(options:Options,authority:unknow
     });
   }
   async function sendStatus(id:string,phase:Phase,runtime:Status['runtime']='unknown'){
-    status=statusFor(id,phase,status,runtime);await frontend.status(status);
+    status=statusFor(id,phase,status,runtime);recordRestoreProofStatus(status);await trace('frontend-status',()=>frontend.status(status!));
   }
   async function run(reservation:BackupRestorationReservation,review:RestoreIpcReview,proof:unknown,ledger:Ledger,api:OwnedApiController,claim:ApprovedMaintenanceClaim){
     const id=reservation.operationId;let success=false;
@@ -86,7 +87,7 @@ export function createApprovedRestoreSupervisor(options:Options,authority:unknow
       const handoff=await withLease(async lease=>{
         await verifiedOwner(lease);
         if(options.api()!==api||api.state!=='ready')throw unavailable();
-        const permit=await ledger.acceptUnderFreshLease(lease,reservation,review,proof);
+        const permit=await trace('restore-accept',()=>ledger.acceptUnderFreshLease(lease,reservation,review,proof));
         const exact=await finishApprovedRestoreUnderOriginalLease(root,lease,permit,guard,phase=>sendStatus(id,phase));
         retained.handoff=exact;return exact;
       });
@@ -98,12 +99,12 @@ export function createApprovedRestoreSupervisor(options:Options,authority:unknow
         return {...admitted,child};
       });
       const fresh=result.api;options.adopt(fresh,result.child);current(fresh,false);
-      await sendStatus(id,'resuming');await options.attachBackup(fresh);await attach(fresh);current(fresh,false);
-      await frontend.resume(fresh.capability);await sendStatus(id,'complete',result.runtime);success=true;
+      await sendStatus(id,'resuming');await trace('reattach-backup',()=>options.attachBackup(fresh));await trace('reattach-restore',()=>attach(fresh));current(fresh,false);
+      await trace('frontend-resume',()=>frontend.resume(fresh.capability));await sendStatus(id,'complete',result.runtime);success=true;
     }catch{
-      if(retained.api&&retained.controller)await fenceAdmittedRestoredApi(retained.controller,retained.api).catch(()=>undefined);
-      else if(retained.handoff)await discardFinishedApprovedRestore(root,retained.handoff).catch(()=>undefined);
-      await sendStatus(id,'failed').catch(()=>undefined);await options.onFailure(id).catch(()=>undefined);
+      if(retained.api&&retained.controller){const known=retained as Required<Pick<typeof retained,'api'|'controller'>>;await trace('failure-fence',()=>fenceAdmittedRestoredApi(known.controller,known.api)).catch(()=>undefined);}
+      else if(retained.handoff){const exact=retained.handoff;await trace('failure-fence',()=>discardFinishedApprovedRestore(root,exact)).catch(()=>undefined);}
+      await sendStatus(id,'failed').catch(()=>undefined);await trace('failure-preservation',()=>options.onFailure(id)).catch(()=>undefined);
     }finally{gate.finish(claim,success);}
   }
   function callbacks(api:OwnedApiController,ledger:Ledger):OwnedRestoreParentCallbacks{
@@ -117,7 +118,7 @@ export function createApprovedRestoreSupervisor(options:Options,authority:unknow
         const claim=gate.claim('restore-full',reservation.operationId);if(!claim)return;
         // Preserve the actual inherited IPC reservation, review and delivery
         // proof references; no parsed clone can redeem this owner operation.
-        operation=Promise.resolve().then(()=>run(reservation,review,proof,ledger,api,claim)).finally(()=>{operation=undefined;});
+        operation=Promise.resolve().then(()=>withRestoreProofDiagnostics(()=>trace('restore-operation',()=>run(reservation,review,proof,ledger,api,claim)))).finally(()=>{operation=undefined;});
       },
     };
   }
@@ -139,11 +140,11 @@ export function createApprovedRestoreSupervisor(options:Options,authority:unknow
     if(frontend.state!=='open')throw unavailable();
     const apiBootId=assertOwnedApiRestoreReviewIdentity(api,ownerBootId);
     const {observeApprovedRetentionForAcceptance}=await import('./approved-retention-acceptance.js');
-    const result=await readUnderLease(api,async lease=>{
+    const result=await withRestoreProofDiagnostics(()=>trace('retention-observation',()=>readUnderLease(api,async lease=>{
       if(frontend.state!=='open'||assertOwnedApiRestoreReviewIdentity(api,ownerBootId)!==apiBootId)throw unavailable();
       const verified=await observeApprovedRetentionForAcceptance(root,lease,ownerBootId,apiBootId,candidate,survivor);
       if(frontend.state!=='open'||assertOwnedApiRestoreReviewIdentity(api,ownerBootId)!==apiBootId)throw unavailable();return verified;
-    });
+    })));
     current(api,true);if(frontend.state!=='open'||assertOwnedApiRestoreReviewIdentity(api,ownerBootId)!==apiBootId)throw unavailable();return result;
   }
   function sealForShutdown(){sealed=true;gate.sealForShutdown();if(!operation)bridge?.close();}

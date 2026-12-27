@@ -1,3 +1,4 @@
+import {observeRestoreProofStep as trace} from './restore-proof-diagnostics.mjs';
 import {assertApprovedRestoreSwitchProgress,recordApprovedRestorePreservationOpen,beginApprovedRestoreRootMove,recordApprovedRestoreRootMove,recordApprovedRestoreInstalled} from './approved-restore-journal.js';
 import {assertApprovedRestoreMovementArchiveScope} from './approved-restore-retained-stage.js';
 import {assertApprovedRestoreOriginalStoppedContainer,assertApprovedRestorePreservationNativeHelper,prepareApprovedRestorePreservation,prepareApprovedRestoreRootMove,releaseApprovedRestoreRecordedMove,type InitialRestoreMoveScope,type RestoreMoveScope} from './approved-restore-move-intent.js';
@@ -63,19 +64,21 @@ export async function assertApprovedRestoreCompletedSwitch(...args:[...RestoreMo
  * caller names, commands, paths or an ordinary rename fallback. */
 export async function runApprovedRestorePhysicalSwitch(...args:[...InitialRestoreMoveScope,nativeHelper:unknown]){
   const initial=args.slice(0,6) as InitialRestoreMoveScope,nativeHelper=args[6],[root,lease,permit,journal,safety,stage]=initial;
-  const preservationProof=await prepareApprovedRestorePreservation(...initial,nativeHelper);
+  const preservationProof=await trace('switch-preservation',()=>prepareApprovedRestorePreservation(...initial,nativeHelper));
   const scope:RestoreMoveScope=[...initial,preservationProof],writer=[root,lease,journal,permit,safety,stage,preservationProof] as const;
-  await recordApprovedRestorePreservationOpen(...writer);
+  await trace('switch-preservation-record',()=>recordApprovedRestorePreservationOpen(...writer));
+  let ordinal=0;
   for(const _step of restoreMoveOrder){
-    const move=await prepareApprovedRestoreRootMove(...scope,nativeHelper);
-    await beginApprovedRestoreRootMove(...writer,move);
-    const result=await executeApprovedRestoreRootMove(...scope,nativeHelper,move);
-    await recordApprovedRestoreRootMove(...writer,move,result);
-    await releaseApprovedRestoreRecordedMove(...scope);
+    ordinal++;
+    const move=await trace('switch-move-prepare',()=>prepareApprovedRestoreRootMove(...scope,nativeHelper),ordinal);
+    await trace('switch-move-intent',()=>beginApprovedRestoreRootMove(...writer,move),ordinal);
+    const result=await trace('switch-move-execute',()=>executeApprovedRestoreRootMove(...scope,nativeHelper,move),ordinal);
+    await trace('switch-move-result',()=>recordApprovedRestoreRootMove(...writer,move,result),ordinal);
+    await trace('switch-move-release',()=>releaseApprovedRestoreRecordedMove(...scope),ordinal);
     void _step;
   }
-  const completionProof=await prepareApprovedRestoreCompletedSwitch(...scope,nativeHelper);
-  await recordApprovedRestoreInstalled(...writer,completionProof);
-  await assertApprovedRestoreCompletedSwitch(...scope,completionProof);
+  const completionProof=await trace('switch-completion-prepare',()=>prepareApprovedRestoreCompletedSwitch(...scope,nativeHelper));
+  await trace('switch-completion-record',()=>recordApprovedRestoreInstalled(...writer,completionProof));
+  await trace('switch-completion-readback',()=>assertApprovedRestoreCompletedSwitch(...scope,completionProof));
   return Object.freeze({preservationProof,completionProof});
 }

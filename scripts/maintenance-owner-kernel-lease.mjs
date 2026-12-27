@@ -5,6 +5,7 @@ import { basename, dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { promisify } from 'node:util';
 import { assertActualRuntimeLockHeld } from './actual-runtime-lock.mjs';
+import {recordRestoreProofMetric} from './restore-proof-diagnostics.mjs';
 
 const flock = '/usr/bin/flock';
 const dpkg = '/usr/bin/dpkg-query';
@@ -39,6 +40,7 @@ async function readonlyUsr() {
 }
 
 async function verifyFlock(synthetic) {
+  const started=performance.now();
   let check = 'flock-path';
   try {
     await trustedProgram(flock, synthetic);
@@ -60,6 +62,7 @@ async function verifyFlock(synthetic) {
     const version = await exec(flock, ['--version'], { env: childEnv, timeout: 3_000, maxBuffer: 4096, encoding: 'utf8' });
     if (!/^flock from util-linux \d+\.\d+(?:\.\d+)?\n$/u.test(version.stdout)) throw prerequisite();
   } catch { throw prerequisite(check); }
+  finally{recordRestoreProofMetric('kernel-prerequisite',performance.now()-started);}
 }
 
 /** Read-only production prerequisite; not a claim that any owner or guard is active. */

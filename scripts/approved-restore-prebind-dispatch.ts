@@ -1,3 +1,4 @@
+import {observeRestoreProofStep as trace} from './restore-proof-diagnostics.mjs';
 import type { ActualRuntimeLockLease } from './actual-runtime-lock.mjs';
 import { assertApprovedRestoreOperationAuthority } from './approved-restore-review.js';
 import { assertRestoreRenameCompilerPrerequisite, prepareApprovedRestoreRenameHelper } from './restore-rename-helper.mjs';
@@ -32,32 +33,32 @@ export interface ApprovedRestorePrebindDispatch {
 export async function prepareApprovedRestorePrebindDispatch(
   root: string, lease: ActualRuntimeLockLease, permit: unknown, report: (phase: RestorePrebindPhase) => Promise<void>,
 ): Promise<ApprovedRestorePrebindDispatch> {
-  await assertApprovedRestoreOperationAuthority(root, lease, permit);
-  await assertRestoreRenameCompilerPrerequisite();
-  const journal = await createApprovedRestoreJournal(root, lease, permit);
+  await trace('prebind-authority',()=>assertApprovedRestoreOperationAuthority(root, lease, permit));
+  await trace('prebind-compiler',()=>assertRestoreRenameCompilerPrerequisite());
+  const journal = await trace('prebind-journal',()=>createApprovedRestoreJournal(root, lease, permit));
   await report('safety-archiving');
-  const safety = await publishApprovedRestoreSafety(root, lease, journal);
+  const safety = await trace('prebind-safety',()=>publishApprovedRestoreSafety(root, lease, journal));
   await report('verifying-source');
-  const nativeHelper = await prepareApprovedRestoreRenameHelper(root, lease);
-  const plan = await prepareApprovedRestoreInstallPlan(root, lease, permit, journal, safety);
-  await planApprovedRestoreInstall(root, lease, journal, permit, safety, plan);
-  const stage = await prepareApprovedRestoreStagedPlan(root, lease, permit, journal, safety);
-  await recordApprovedRestoreStaged(root, lease, journal, permit, safety, stage);
+  const nativeHelper = await trace('prebind-native-helper',()=>prepareApprovedRestoreRenameHelper(root, lease));
+  const plan = await trace('prebind-plan',()=>prepareApprovedRestoreInstallPlan(root, lease, permit, journal, safety));
+  await trace('prebind-record-plan',()=>planApprovedRestoreInstall(root, lease, journal, permit, safety, plan));
+  const stage = await trace('prebind-stage',()=>prepareApprovedRestoreStagedPlan(root, lease, permit, journal, safety));
+  await trace('prebind-record-stage',()=>recordApprovedRestoreStaged(root, lease, journal, permit, safety, stage));
   await report('installing');
-  await beginApprovedRestoreSwitch(root, lease, journal, permit, safety, stage);
-  const { preservationProof, completionProof } = await runApprovedRestorePhysicalSwitch(root, lease, permit, journal, safety, stage, nativeHelper);
+  await trace('prebind-switch-intent',()=>beginApprovedRestoreSwitch(root, lease, journal, permit, safety, stage));
+  const { preservationProof, completionProof } = await trace('prebind-physical-switch',()=>runApprovedRestorePhysicalSwitch(root, lease, permit, journal, safety, stage, nativeHelper));
   await report('restarting');
   const cacheScope: CacheEnrollmentScope = [root, lease, permit, journal, safety, stage, preservationProof, completionProof];
-  const enrollment = await prepareApprovedRestoreCacheEnrollment(...cacheScope);
-  const transition = await prepareApprovedRestoreStartupTransition(...cacheScope, enrollment);
+  const enrollment = await trace('prebind-cache',()=>prepareApprovedRestoreCacheEnrollment(...cacheScope));
+  const transition = await trace('prebind-transition',()=>prepareApprovedRestoreStartupTransition(...cacheScope, enrollment));
   const startupScope: StartupMarkerScope = [...cacheScope, enrollment, transition];
-  const startupMarker = await prepareApprovedRestoreStartupMarker(...startupScope);
-  const admission = await prepareApprovedRestoreRestartAdmission(...startupScope, startupMarker);
-  const running = await executeApprovedRestoreContainerStart(...startupScope, startupMarker, admission);
-  const probe = await prepareApprovedRestoreInventoryProbe(...startupScope, startupMarker, admission, running);
-  const inventoryMarker = await prepareApprovedRestoreInventoryMarker(...startupScope, startupMarker, admission, running, probe);
+  const startupMarker = await trace('prebind-startup-marker',()=>prepareApprovedRestoreStartupMarker(...startupScope));
+  const admission = await trace('prebind-admission',()=>prepareApprovedRestoreRestartAdmission(...startupScope, startupMarker));
+  const running = await trace('prebind-actual-start',()=>executeApprovedRestoreContainerStart(...startupScope, startupMarker, admission));
+  const probe = await trace('prebind-inventory-probe',()=>prepareApprovedRestoreInventoryProbe(...startupScope, startupMarker, admission, running));
+  const inventoryMarker = await trace('prebind-inventory-marker',()=>prepareApprovedRestoreInventoryMarker(...startupScope, startupMarker, admission, running, probe));
   const scope: RestoreApiPrebindScope = [...startupScope, startupMarker, admission, running, probe, inventoryMarker];
   Object.freeze(scope);
-  const prebindProof = await prepareApprovedRestoreApiPrebind(...scope);
+  const prebindProof = await trace('prebind-api',()=>prepareApprovedRestoreApiPrebind(...scope));
   return Object.freeze({ scope, prebindProof, nativeHelper });
 }

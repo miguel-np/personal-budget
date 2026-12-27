@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { createConnection } from 'node:net';
 import { observeSyntheticOwnedChildren } from './maintenance-owner-exit-proof.mjs';
 import { acquireKernelRecoveryProbe, assertOwnerKernelGuard, assertSyntheticKernelRoot, releaseOwnerKernelGuard } from './maintenance-owner-kernel-lease.mjs';
+import {recordRestoreProofMetric} from './restore-proof-diagnostics.mjs';
 import { parseApprovedOwnerRecord, readApprovedOwnerMarkerSnapshot, recheckApprovedOwnerMarker } from './maintenance-approved-owner-marker.mjs';
 
 const liveLeases = new WeakMap();
@@ -126,6 +127,7 @@ function samePrivateMarker(original, current) {
 
 /** Internal same-process evidence, not an external permission or stale PID. */
 export async function assertActualRuntimeLockHeld(root, lease) {
+  const started=performance.now();
   const binding = lease && typeof lease === 'object' ? liveLeases.get(lease) : undefined;
   if (!binding || binding.root !== root) throw new Error('A live runtime lock lease for this root is required.');
   try {
@@ -142,7 +144,7 @@ export async function assertActualRuntimeLockHeld(root, lease) {
     }
   } catch {
     throw new Error('Runtime lock identity changed or owner unconfirmed; preserve the lock and existing files.');
-  }
+  }finally{recordRestoreProofMetric('owner-lock',performance.now()-started);}
 }
 
 async function metadata(path) {

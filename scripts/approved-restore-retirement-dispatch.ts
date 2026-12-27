@@ -1,3 +1,4 @@
+import {observeRestoreProofStep as trace} from './restore-proof-diagnostics.mjs';
 import type { ActualRuntimeLockLease } from './actual-runtime-lock.mjs';
 import type { OwnerKernelGuard } from './maintenance-owner-kernel-lease.mjs';
 import { prepareApprovedRestorePrebindDispatch, type RestorePrebindPhase } from './approved-restore-prebind-dispatch.js';
@@ -23,18 +24,18 @@ const unavailable=()=>Error('Unconfirmed approved restore retirement. Preserve a
 async function retire(scope:Awaited<ReturnType<typeof prepareApprovedRestorePrebindDispatch>>,controller:OwnedRestoredApiController) {
   const {scope:references,prebindProof,nativeHelper}=scope;
   const topology=readApprovedRestoredApiTopologyProof(references,prebindProof,controller);
-  const ready=await assertApprovedRestoredApiFenced(references,prebindProof,controller);
-  const markers=await prepareApprovedRestoreFencedReadyMarkers(references,prebindProof,controller,topology);
-  const history=await prepareApprovedRestoreHistoryRetirement(references,prebindProof,controller,topology,markers,nativeHelper);
+  const ready=await trace('retire-ready',()=>assertApprovedRestoredApiFenced(references,prebindProof,controller));
+  const markers=await trace('retire-markers',()=>prepareApprovedRestoreFencedReadyMarkers(references,prebindProof,controller,topology));
+  const history=await trace('retire-history',()=>prepareApprovedRestoreHistoryRetirement(references,prebindProof,controller,topology,markers,nativeHelper));
   const args:HistoryRetirementScope=[references,prebindProof,controller,topology,markers,history];
-  await relocateApprovedRestorePreservation(...args);
-  await retireApprovedRestoreHistory(...args);
-  const retiredProof=await prepareApprovedRestoreRetiredAdmission(...args);
+  await trace('retire-relocate',()=>relocateApprovedRestorePreservation(...args));
+  await trace('retire-record',()=>retireApprovedRestoreHistory(...args));
+  const retiredProof=await trace('retire-admission-proof',()=>prepareApprovedRestoreRetiredAdmission(...args));
   // Only release our own now-empty scratch and verified helper with the old lease live.
   // Keep the original retained mount handles for actual fresh-lease readback.
   const [root,lease,permit,journal,safety,stage,preserved,completed,enrollment,transition,startup,admission,running,probe]=references;
-  await releaseApprovedRestoreInventoryProbe(root,lease,permit,journal,safety,stage,preserved,completed,enrollment,transition,startup,admission,running,probe);
-  await releaseApprovedRestoreRenameHelper(root,lease,nativeHelper);
+  await trace('retire-probe-release',()=>releaseApprovedRestoreInventoryProbe(root,lease,permit,journal,safety,stage,preserved,completed,enrollment,transition,startup,admission,running,probe));
+  await trace('retire-helper-release',()=>releaseApprovedRestoreRenameHelper(root,lease,nativeHelper));
   const runtime:RuntimeSelection=ready.status==='budget_selection_required'?'selection_required':'available';
   return {args,retiredProof,runtime};
 }
@@ -44,7 +45,7 @@ async function retire(scope:Awaited<ReturnType<typeof prepareApprovedRestorePreb
 export async function finishApprovedRestoreUnderOriginalLease(root:string,lease:ActualRuntimeLockLease,permit:unknown,guard:OwnerKernelGuard,
   report:(phase:RestorePrebindPhase)=>Promise<void>):Promise<ApprovedRestoreRetirementHandoff>{
   const prepared=await prepareApprovedRestorePrebindDispatch(root,lease,permit,report);
-  const controller=await launchApprovedRestoredApiChild(prepared.scope,prepared.prebindProof,guard);
+  const controller=await trace('retire-launch-child',()=>launchApprovedRestoredApiChild(prepared.scope,prepared.prebindProof,guard));
   try{
     const result=await retire(prepared,controller);
     const handoff=Object.freeze(Object.create(null)) as ApprovedRestoreRetirementHandoff;
@@ -71,8 +72,8 @@ export async function admitFinishedApprovedRestore(root:string,freshLease:Actual
   handoffs.delete(handoff as object);
   let api:OwnedApiController|undefined;
   try{
-    api=await admitApprovedRestoredApi(root,freshLease,binding.retiredProof,binding.controller);
-    await releaseApprovedRestoreRetiredMount(binding.args);
+    api=await trace('admit-fresh-child',()=>admitApprovedRestoredApi(root,freshLease,binding.retiredProof,binding.controller));
+    await trace('admit-release-mount',()=>releaseApprovedRestoreRetiredMount(binding.args));
     return Object.freeze({api,controller:binding.controller,runtime:binding.runtime});
   }catch(error){
     if(api)await fenceAdmittedRestoredApi(binding.controller,api).catch(()=>undefined);
