@@ -104,7 +104,7 @@ function presentBudgetCategory(
   explicitAllocation: number | undefined,
   allocationSourceAvailable: boolean,
 ) {
-  const { budgetedMinor, state, spentMinor, netSpentMinor, netPercentUsed, availableMinor } =
+  const { budgetedMinor, state, spentMinor, netSpentMinor, netPercentUsed, availableMinor, isExpense } =
     presentBudgetCategoryAmounts(group, category, metadata, explicitAllocation, allocationSourceAvailable);
   return {
     categoryId: category.id,
@@ -112,6 +112,7 @@ function presentBudgetCategory(
     groupId: group.id,
     groupName: group.name,
     isIncome: group.is_income ?? metadata?.isIncome ?? false,
+    isExpenseConfirmed: isExpense,
     hidden: effectiveBudgetCategoryHidden(category, group),
     budgetedMinor,
     spentMinor,

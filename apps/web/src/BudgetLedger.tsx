@@ -7,6 +7,7 @@ export interface BudgetCategory {
   groupId: string;
   groupName: string;
   isIncome: boolean;
+  isExpenseConfirmed?: boolean;
   hidden: boolean;
   budgetedMinor: number | null;
   spentMinor: number | null;

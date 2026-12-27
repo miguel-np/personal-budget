@@ -3,14 +3,14 @@ import { expect, test, type Page } from '@playwright/test';
 const activeMonth = '2026-10';
 const monthly = /^\/api\/v1\/budgets\/\d{4}-\d{2}$/u;
 type Row = {
-  categoryId: string; categoryName: string; groupId: string; groupName: string; isIncome: boolean;
+  categoryId: string; categoryName: string; groupId: string; groupName: string; isIncome: boolean; isExpenseConfirmed?: boolean;
   hidden: boolean; budgetedMinor: number | null; spentMinor: number | null; availableMinor: number | null;
   percentUsed: number | null; netSpentMinor?: number | null; netPercentUsed?: number | null;
   carryover: boolean; state: 'budgeted' | 'zero' | 'unbudgeted' | 'unknown';
 };
 const refund: Row = {
   categoryId: 'refund-category', categoryName: 'Reembolso sintético', groupId: 'group', groupName: 'Gastos actuales',
-  isIncome: false, hidden: false, budgetedMinor: 8_000, spentMinor: 10_000, availableMinor: 18_000,
+  isIncome: false, isExpenseConfirmed: true, hidden: false, budgetedMinor: 8_000, spentMinor: 10_000, availableMinor: 18_000,
   percentUsed: 125, netSpentMinor: -10_000, netPercentUsed: null, carryover: false, state: 'budgeted',
 };
 const negativeRefund: Row = { ...refund, categoryId: 'negative-refund', categoryName: 'Reembolso con saldo negativo', availableMinor: -2_000, carryover: true };
@@ -25,7 +25,7 @@ delete legacy.netSpentMinor;
 delete legacy.netPercentUsed;
 const mismatch: Row = { ...refund, categoryId: 'mismatch', categoryName: 'Porcentaje incoherente', netSpentMinor: 1_000, netPercentUsed: 125 };
 const hidden: Row = { ...refund, categoryId: 'hidden-refund', categoryName: 'Reembolso histórico', groupId: 'hidden-group', groupName: 'Grupo oculto', hidden: true };
-const income: Row = { ...refund, categoryId: 'income', categoryName: 'Ingreso sintético', isIncome: true, netSpentMinor: null, netPercentUsed: null };
+const income: Row = { ...refund, categoryId: 'income', categoryName: 'Ingreso sintético', isIncome: true, isExpenseConfirmed: false, netSpentMinor: null, netPercentUsed: null };
 type Metric = 'percent_used' | 'remaining_minor' | 'overspend_minor' | 'overspend_percent';
 const rule = (row: Row, metric: Metric, threshold: number, enabled = true) => ({ id: 'rule-' + row.categoryId + '-' + metric, categoryId: row.categoryId, metric, threshold, enabled });
 type Rule = ReturnType<typeof rule>;
@@ -134,6 +134,17 @@ test('missing signed metadata cannot claim spending or an all-clear, but a known
   await expect(alert).toContainText('Saldo de categoría negativo');
   await expect(alert).toContainText(/[-−]5,00\s*€/u);
   await expect(alert).not.toContainText(/% usado|100,00|Exceso registrado/u);
+});
+
+test('an unconfirmed expense classification cannot trigger a negative balance warning', async ({ page }) => {
+  const contradictory: Row = { ...legacy, categoryId: 'kind-conflict', categoryName: 'Tipo contradictorio', isExpenseConfirmed: false, availableMinor: -500 };
+  const unknownKind: Row = { ...legacy, categoryId: 'kind-unconfirmed', categoryName: 'Tipo desconocido', availableMinor: -800 };
+  delete unknownKind.isExpenseConfirmed;
+  const { writes } = await prepare(page, [contradictory, unknownKind], { dashboard: true });
+  const panel = page.getByRole('article', { name: 'Límites que requieren atención' });
+  await expect(panel.getByRole('heading', { name: 'Datos insuficientes para evaluar límites' })).toBeVisible();
+  await expect(panel.locator('.signal-alert')).toHaveCount(0);
+  expect(writes).toEqual([]);
 });
 
 test('configured current events require genuine signed evidence and preserve a real remaining-amount rule for refunds', async ({ page }) => {

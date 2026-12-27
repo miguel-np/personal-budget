@@ -6,6 +6,7 @@ import { createServer } from 'node:net';
 async function assertCategoryNet(app, data, rawMonth, categoryId) {
   const category = data.categories.find(item => item.categoryId === categoryId);
   const rawCategory = rawMonth.categoryGroups.flatMap(group => group.categories).find(item => item.id === categoryId);
+  assert.equal(category.isExpenseConfirmed, true);
   assert.equal(category.spentMinor, Math.abs(rawCategory.spent));
   assert.equal(category.netSpentMinor, rawCategory.spent === 0 ? 0 : -rawCategory.spent);
   assert.equal(category.availableMinor, rawCategory.balance);

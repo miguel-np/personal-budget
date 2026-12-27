@@ -32,8 +32,8 @@ function record(mode: 'envelope' | 'tracking', refund = 10000): BudgetMonthRecor
     ] }, { id: 'hidden', name: 'Grupo oculto', is_income: false, hidden: true, categories: [
       { id: 'hidden-refund', name: 'Oculta', hidden: false, budgeted: 8000, spent: 10000, balance: 18000 },
     ] }, { id: 'income', name: 'Ingresos', is_income: true, categories: [{ id: 'income', name: 'Ingreso', spent: 10000 }] },
-    { id: 'conflict', name: 'Tipo contradictorio', is_income: false, categories: [{ id: 'conflict', name: 'Tipo contradictorio', spent: -10000 }] },
-    { id: 'unknown-kind', name: 'Sin tipo', categories: [{ id: 'unknown-kind', name: 'Sin tipo', spent: 10000 }] }],
+    { id: 'conflict', name: 'Tipo contradictorio', is_income: false, categories: [{ id: 'conflict', name: 'Tipo contradictorio', spent: -10000, balance: -500 }] },
+    { id: 'unknown-kind', name: 'Sin tipo', categories: [{ id: 'unknown-kind', name: 'Sin tipo', spent: 10000, balance: -500 }] }],
   };
 }
 async function fixture(mode: 'envelope' | 'tracking', explicit = true) {
@@ -66,7 +66,7 @@ describe('category signed net spending and rule presentation', () => {
     expect(data.totals).toMatchObject({ totalBudgetedMinor: mode === 'envelope' ? -8000 : 8000, totalSpentMinor: 2500, totalBalanceMinor: 3000 });
     expect(rows).toHaveLength(9);
     expect(rowById(rows, 'refund')).toMatchObject({ spentMinor: 10000, percentUsed: 125, netSpentMinor: -10000, netPercentUsed: null, availableMinor: -500 });
-    expect(rowById(rows, 'mixed')).toMatchObject({ spentMinor: 9500, netSpentMinor: 9500, netPercentUsed: 118.75, availableMinor: 5000 });
+    expect(rowById(rows, 'mixed')).toMatchObject({ isExpenseConfirmed: true, spentMinor: 9500, netSpentMinor: 9500, netPercentUsed: 118.75, availableMinor: 5000 });
     expect(rowById(rows, 'zero')).toMatchObject({ state: 'zero', budgetedMinor: 0, netSpentMinor: 3000, netPercentUsed: null });
     expect(rowById(rows, 'withdrawal')).toMatchObject({ budgetedMinor: -8000, netSpentMinor: 10000, netPercentUsed: null });
     expect(rowById(rows, 'unknown-amount')).toMatchObject({ spentMinor: null, netSpentMinor: null, netPercentUsed: null, availableMinor: null });
@@ -75,7 +75,8 @@ describe('category signed net spending and rule presentation', () => {
     const history = await app.inject({ method: 'GET', url: '/api/v1/budgets/' + month + '?includeHidden=true' });
     expect(history.statusCode).toBe(200);
     expect(rowById(history.json().data.categories, 'hidden-refund')).toMatchObject({ hidden: true, spentMinor: 10000, netSpentMinor: -10000, netPercentUsed: null });
-    for (const id of ['income', 'conflict', 'unknown-kind']) expect(rowById(rows, id)).toMatchObject({ netSpentMinor: null, netPercentUsed: null });
+    for (const id of ['income', 'conflict', 'unknown-kind']) expect(rowById(rows, id)).toMatchObject({ isExpenseConfirmed: false, netSpentMinor: null, netPercentUsed: null });
+    for (const id of ['conflict', 'unknown-kind']) expect(rowById(rows, id)).toMatchObject({ isIncome: false, availableMinor: -500 });
     const exported = await app.inject({ method: 'GET', url: '/api/v1/portable-export?datasets=budgets&budgetMonths=' + month });
     expect(exported.statusCode).toBe(200);
     const portable = exported.json().data.budgets.months[0];

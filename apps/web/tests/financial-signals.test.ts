@@ -6,6 +6,7 @@ function budgetCategory(overrides: Partial<BudgetSignalCategory> = {}): BudgetSi
     categoryId: 'food',
     categoryName: 'Alimentación',
     isIncome: false,
+    isExpenseConfirmed: true,
     hidden: false,
     budgetedMinor: 10_000,
     spentMinor: 8_500,
@@ -52,6 +53,18 @@ describe('financial dashboard signals', () => {
     expect(budgetSignalEvaluable(legacy)).toBe(false);
     expect(getBudgetAlerts([{ ...legacy, availableMinor: -200 }])[0]).toMatchObject({ availableMinor: -200, netSpentMinor: null, percentUsed: null });
     expect(getBudgetAlerts([budgetCategory({ netSpentMinor: 1_000, netPercentUsed: 125 })])).toEqual([]);
+  });
+
+  it('requires explicit expense classification before showing a negative category balance', () => {
+    const untyped = { ...budgetCategory({ netSpentMinor: null, netPercentUsed: null, availableMinor: -500 }), isExpenseConfirmed: false };
+    const { isExpenseConfirmed, ...legacy } = untyped;
+    expect(isExpenseConfirmed).toBe(false);
+    const confirmed = { ...untyped, isExpenseConfirmed: true };
+    expect(getBudgetAlerts([untyped, legacy])).toEqual([]);
+    expect(budgetSignalEvaluable(untyped)).toBe(false);
+    expect(budgetSignalEvaluable(legacy)).toBe(false);
+    expect(getBudgetAlerts([confirmed])[0]).toMatchObject({ kind: 'over-budget', availableMinor: -500, netSpentMinor: null, percentUsed: null });
+    expect(budgetSignalEvaluable(confirmed)).toBe(true);
   });
 
   it('does not claim a default limit was evaluable with absent, zero or negative assignment', () => {

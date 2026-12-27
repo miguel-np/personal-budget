@@ -4,6 +4,7 @@ export interface BudgetSignalCategory extends BudgetNetEvidence {
   readonly categoryId: string;
   readonly categoryName: string;
   readonly isIncome: boolean;
+  readonly isExpenseConfirmed?: boolean;
   readonly hidden: boolean;
   readonly budgetedMinor: number | null;
   readonly spentMinor: number | null;
@@ -41,7 +42,7 @@ export function comparePeriodValues(currentMinor: number, previousMinor: number)
 }
 
 function signalEvidence(category: BudgetSignalCategory) {
-  if (category.isIncome !== false || category.hidden !== false) return null;
+  if (category.isExpenseConfirmed !== true || category.isIncome !== false || category.hidden !== false) return null;
   const available = budgetKnownMinor(category.availableMinor);
   if (available === null) return null;
   const assigned = budgetKnownMinor(category.budgetedMinor);
