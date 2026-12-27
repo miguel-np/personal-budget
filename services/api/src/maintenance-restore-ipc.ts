@@ -103,6 +103,8 @@ export function createOwnedRestoreChildIpc(options:Identity){
   }
   function handleReview(value:unknown){
     if(state!=='reviewing'||!pending||!message(value,ids,'review-result',['requestId','reservation'])||value.requestId!==pending.requestId||performance.now()>=pending.expires)throw unavailable();
+    // A terminal negative response has no reservation or retry authority.
+    if(value.reservation===null)throw unavailable();
     const reservation=checkedReservation(value.reservation,ids,pending.review);
     const current=pending;pending=undefined;clearTimeout(current.timer);
     reviewed={requestId:current.requestId,review:current.review,reservation,expires:performance.now()+reviewTtlMs};
@@ -235,7 +237,15 @@ export function attachOwnedRestoreParentIpc(child:ChildProcess,options:ParentOpt
     requestProofs.set(proof,{child,ids,review,requestId,expires,live:()=>state==='reviewing'});
     let reservation:BackupRestorationReservation;
     try{reservation=checkedReservation(await options.prepareReview(review,proof),ids,review);}
-    finally{requestProofs.delete(proof);}
+    catch{
+      // A definite rejection of this exact still-live review must not leave
+      // the child waiting for its full authentication deadline. Close first:
+      // the matched negative reply cannot admit, replay, or re-enable.
+      const notify=state==='reviewing'&&active(child)&&performance.now()<expires;
+      close();
+      if(notify)await sendParent(child,envelope(ids,'review-result',{requestId,reservation:null}));
+      return;
+    }finally{requestProofs.delete(proof);}
     if(state!=='reviewing'||!active(child)||performance.now()>=expires)throw unavailable();
     clearTimeout(reviewTimer);reviewTimer=undefined;
     reviewed={requestId,review,reservation,expires:performance.now()+reviewTtlMs};state='reviewed';

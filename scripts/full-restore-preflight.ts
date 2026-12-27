@@ -1,3 +1,4 @@
+import {observeRestoreProofStep as trace} from './restore-proof-diagnostics.mjs';
 import type { FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import { assertApprovedRuntimeOwnerLease, type ActualRuntimeLockLease } from './actual-runtime-lock.mjs';
@@ -194,13 +195,13 @@ export async function recheckCompletedArchiveSources(root: string, lease: unknow
 async function recheckExactReadbackSources(root: string, lease: unknown, authority: ReviewAuthority, expectedReadback: Readback): Promise<void> {
   const handles: FileHandle[] = [];
   try {
-    const { parents, backups, archive, sidecar, key, archiveName, runtime } = await openReviewInputs(root, lease, authority, handles);
+    const { parents, backups, archive, sidecar, key, archiveName, runtime } = await trace('archive-describe-sources',()=>openReviewInputs(root, lease, authority, handles));
     const files=[archive,sidecar,key];
-    const observed=await observeFixedArchiveReadback(parents,backups,files,archiveName,runtime,expectedReadback.manifestHash);
+    const observed=await trace('archive-describe-readback',()=>observeFixedArchiveReadback(parents,backups,files,archiveName,runtime,expectedReadback.manifestHash));
     if (!sameReadback(expectedReadback, observed)) throw unavailable();
     await assertCompletedWorkspacesClear(parents, backups);
     for (const file of files) await verifyPrivateFile(file);
-    await verifyRotationScope(root, lease, parents, [backups]);
+    await trace('archive-describe-scope',()=>verifyRotationScope(root, lease, parents, [backups]));
   } catch (error) { throw reviewError(error); }
   finally { await closeRotationHandles(handles); }
 }
@@ -228,12 +229,12 @@ function sameApprovedOwner(expected: ApprovedOwnerEvidence, observed: ApprovedOw
   return expected.record === observed.record && expected.identity === observed.identity;
 }
 async function authenticateApprovedSelection(root: string, lease: unknown, ownerBootId: string, archiveName: string, expectedOwner?: ApprovedOwnerEvidence) {
-  const owner = await observeApprovedOwner(root, lease, ownerBootId);
+  const owner = await trace('review-archive-owner',()=>observeApprovedOwner(root, lease, ownerBootId));
   if (expectedOwner && !sameApprovedOwner(expectedOwner, owner)) throw unavailable();
   const authority: ReviewAuthority = { kind: 'selected-readback', archiveName, ownerBootId };
   const verified = await authenticate(root, lease, authority);
-  await verifyCompletedWorkspacesAfterCleanup(root, lease, verified.readback);
-  if (!sameApprovedOwner(owner, await observeApprovedOwner(root, lease, ownerBootId))) throw unavailable();
+  await trace('review-archive-cleanup-readback',()=>verifyCompletedWorkspacesAfterCleanup(root, lease, verified.readback));
+  if (!sameApprovedOwner(owner, await trace('review-archive-owner-readback',()=>observeApprovedOwner(root, lease, ownerBootId)))) throw unavailable();
   return { verified, owner };
 }
 

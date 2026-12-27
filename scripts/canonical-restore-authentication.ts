@@ -1,3 +1,4 @@
+import {observeRestoreProofStep as trace} from './restore-proof-diagnostics.mjs';
 import {createHash} from 'node:crypto';
 import {mkdtemp,rm,statfs,writeFile,type FileHandle} from 'node:fs/promises';
 import {basename,join} from 'node:path';
@@ -18,11 +19,11 @@ export async function authenticate(root: string, lease: unknown, authority: Revi
   let keyBytes: Buffer | undefined;
   try {
     const {completed, expected, archiveName, bounded, parents, review, runtime, backups, archive, sidecar, key} =
-      await openReviewInputs(root, lease, authority, handles);
+      await trace('archive-inputs',()=>openReviewInputs(root, lease, authority, handles));
     keyBytes = await readPrivateBytes(key);
     const sources = [...review.files, archive, sidecar, key];
     const directories = [...review.directories, backups];
-    await verifyRotationScope(root, lease, parents, directories);
+    await trace('archive-initial-scope',()=>verifyRotationScope(root, lease, parents, directories));
     // Conservative scratch allocation bound: ciphertext, authenticated compressed
     // plaintext, expanded tree and headroom. Never reserve or write to live data.
     const space = await statfs(fdPath(parents.hardened.handle), { bigint: true });
@@ -33,24 +34,24 @@ export async function authenticate(root: string, lease: unknown, authority: Revi
     const canonical = join(parents.hardened.canonical, basename(created));
     scratch = await privateDirectory(created, canonical, handles);
     const copy = join(scratch.canonical, archiveName);
-    const digest = await copyCiphertext(archive, copy);
+    const digest = await trace('archive-ciphertext-copy',()=>copyCiphertext(archive, copy));
     if (completed && digest !== expected?.digest) throw unavailable();
     const sidecarBytes = await readPrivateBytes(sidecar);
     exactSidecar(sidecarBytes, archiveName, digest);
     await writeFile(copy + '.sha256', sidecarBytes, { flag: 'wx', mode: 0o600 });
-    await verifyRotationScope(root, lease, parents, [...directories, scratch]);
+    await trace('archive-copy-scope',()=>verifyRotationScope(root, lease, parents, [...directories, scratch!]));
 
-    const { extracted, manifestHash } = await verifyExtracted(root, copy, keyBytes, scratch, runtime, bounded, expected?.manifestHash);
+    const { extracted, manifestHash } = await trace('archive-extract',()=>verifyExtracted(root, copy, keyBytes!, scratch!, runtime, bounded, expected?.manifestHash));
     if (bounded) {
       await assertCompletedWorkspacesClear(parents, backups, scratch);
-      await verifyReadbackAuthority(root, lease, authority);
+      await trace('archive-extract-authority',()=>verifyReadbackAuthority(root, lease, authority));
     }
     // Re-check the exact identities after authentication, not merely a name or
     // checksum label. The fixture context is synthetic, never live owner proof.
-    await recheckSourceBytes(archive, sidecar, key, archiveName, digest, keyBytes);
+    await trace('archive-source-readback',()=>recheckSourceBytes(archive, sidecar, key, archiveName, digest, keyBytes!));
     for (const source of sources) await verifyPrivateFile(source);
-    if (JSON.stringify(await resolveApprovedRuntimeForHost(root)) !== JSON.stringify(runtime)) throw unavailable();
-    await verifyRotationScope(root, lease, parents, [...directories, scratch]);
+    if (JSON.stringify(await trace('archive-runtime-readback',()=>resolveApprovedRuntimeForHost(root))) !== JSON.stringify(runtime)) throw unavailable();
+    await trace('archive-final-scope',()=>verifyRotationScope(root, lease, parents, [...directories, scratch!]));
     const preview: FullRestorePreview = Object.freeze({
       createdAt: new Date(extracted.manifest.createdAt).toISOString(),
       sizeBytes: Number(archive.info.size), appStatePartitions: extracted.manifest.personalBudgetState.budgets!.length,
@@ -69,8 +70,8 @@ export async function authenticate(root: string, lease: unknown, authority: Revi
     // unknown/replaced path instead of deleting it by prefix or guess.
     if (scratch) {
       try {
-        await verifyDirectory(scratch);
-        await rm(scratch.canonical, { recursive: true, force: false });
+        await trace('archive-scratch-cleanup',async()=>{await verifyDirectory(scratch!);
+          await rm(scratch!.canonical, { recursive: true, force: false });});
       } catch { retained = true; }
     }
     try { await closeRotationHandles(handles); }

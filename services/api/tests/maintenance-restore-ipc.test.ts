@@ -49,6 +49,7 @@ function childSource(f:ReturnType<typeof fixture>){
     let reviewed,offset=0;
     const now=performance.now.bind(performance);performance.now=()=>now()+offset;
     process.on('message',async message=>{
+      if(message.kind==='owned-api-restore-review-result'&&message.reservation===null)process.send({kind:'test-negative',value:message});
       if(message.kind==='test-review'){
         try{reviewed=await control.review(message.review??${JSON.stringify(f.review)});process.send({kind:'test-reviewed',value:reviewed});}
         catch{process.send({kind:'test-reviewed',value:null});}
@@ -76,6 +77,46 @@ describe('dormant distinct restore IPC with actual child processes',()=>{
       const done=waitMessage(child,'test-finished');child.send({kind:'test-accept'});await done;
       expect(accepted).toEqual([f.reservation]);
     }finally{parent.close();await finish(child);}
+  },20_000);
+  it.each(['callback rejection','malformed callback'])('delivers %s immediately without accepting or reopening the restore bridge',async scenario=>{
+    const f=fixture(),child=await childFor(childSource(f));const accepted:unknown[]=[];let reads=0;
+    const parent=attachOwnedRestoreParentIpc(child,{ownerBootId:f.ownerBootId,apiBootId:f.apiBootId,
+      prepareReview:async(review,proof)=>{
+        consumeOwnedRestoreReviewRequest(child,{ownerBootId:f.ownerBootId,apiBootId:f.apiBootId},review,proof);
+        reads++;if(scenario==='callback rejection')throw Error('private-source-failure');
+        return {...f.reservation,ownerBootId:randomUUID()};
+      },afterReservation:r=>accepted.push(r)});
+    try{
+      await parent.enable();let observed:unknown='pending';
+      const reply=waitMessage(child,'test-reviewed').then(value=>{observed=value.value;},()=>undefined);
+      const request=waitMessage(child,'owned-api-restore-review-request'),negative=waitMessage(child,'test-negative');
+      child.send({kind:'test-review'});await vi.waitFor(()=>expect(parent.state).toBe('closed'));
+      await vi.waitFor(()=>expect(observed).toBeNull(),{timeout:1000});await reply;
+      expect((await negative).value).toEqual({version:1,kind:'owned-api-restore-review-result',ownerBootId:f.ownerBootId,apiBootId:f.apiBootId,requestId:(await request).requestId,reservation:null});
+      const again=waitMessage(child,'test-reviewed');child.send({kind:'test-review',review:{...f.review,operationId:randomUUID(),archiveSelectionId:randomUUID()}});
+      expect((await again).value).toBeNull();
+      const done=waitMessage(child,'test-finished');child.send({kind:'test-accept'});await done;
+      expect(accepted).toEqual([]);expect(reads).toBe(1);
+    }finally{parent.close();await finish(child);}
+  },20_000);
+  it.each(['expired','disconnected','already closed'])('does not send a negative reply after the exact request is %s',async scenario=>{
+    const f=fixture(),child=await childFor(childSource(f));const accepted:unknown[]=[],negative:unknown[]=[];
+    let release!:()=>void,started!:()=>void,finished!:()=>void;
+    const entered=new Promise<void>(resolve=>{started=resolve;}),hold=new Promise<void>(resolve=>{release=resolve;}),settled=new Promise<void>(resolve=>{finished=resolve;});
+    const parent=attachOwnedRestoreParentIpc(child,{ownerBootId:f.ownerBootId,apiBootId:f.apiBootId,
+      prepareReview:async(review,proof)=>{consumeOwnedRestoreReviewRequest(child,{ownerBootId:f.ownerBootId,apiBootId:f.apiBootId},review,proof);started();await hold;finished();throw Error('private-source-failure');},afterReservation:r=>accepted.push(r)});
+    child.on('message',m=>{if(m&&typeof m==='object'&&'kind' in m&&m.kind==='test-negative')negative.push(m);});
+    const now=performance.now.bind(performance);let offset=0;
+    const clock=vi.spyOn(performance,'now').mockImplementation(()=>now()+offset);
+    try{
+      await parent.enable();child.send({kind:'test-review'});await entered;
+      if(scenario==='expired')offset=181_000;
+      else if(scenario==='already closed')parent.close();
+      else {const disconnected=once(child,'disconnect');child.send({kind:'test-close'});await disconnected;}
+      release();await settled;await vi.waitFor(()=>expect(parent.state).toBe('closed'));
+      if(child.connected){const drained=waitMessage(child,'test-finished');child.send({kind:'test-accept'});await drained;}
+      expect(negative).toEqual([]);expect(accepted).toEqual([]);
+    }finally{clock.mockRestore();release();parent.close();await finish(child);}
   },20_000);
   it('discards a late review result beyond the distinct authentication deadline even before timer callbacks',async()=>{
     const f=fixture(),child=await childFor(childSource(f));const accepted:unknown[]=[];let release!:()=>void,started!:()=>void;
@@ -313,6 +354,7 @@ describe('dormant owned restoration controller over actual child IPC',()=>{
       },prepareReview:async(review,proof)=>{
         stats.reviews++;
         consumeOwnedRestoreReviewRequest(child,{ownerBootId:f.ownerBootId,apiBootId:f.apiBootId},review,proof);
+        if(mode==='rejected-http')throw Error('private-source-failure');
         if(mode==='slow-http')await new Promise(resolve=>setTimeout(resolve,1_200));
         if(mode==='slow-authentication'||mode==='beyond-authentication'){
           const advanced=waitMessage(child,'test-owned-auth-advanced');child.send({kind:'test-owned-advance-auth',elapsed:mode==='slow-authentication'?130_000:181_000});await advanced;
@@ -357,6 +399,19 @@ describe('dormant owned restoration controller over actual child IPC',()=>{
       await x.parent.enable();expect(await x.call('http-list')).toMatchObject({status:200});
       const preview=await x.call('http-preview');expect(preview).toMatchObject({status:200,body:{data:{expiresInSeconds:120}}});
       expect(x.accepted).toEqual([]);expect(x.stats.reviews).toBe(1);
+    }finally{await x.close();}
+  },20_000);
+  it('returns the bounded public refusal for an exact parent rejection over the real HTTP entrypoint',async()=>{
+    const x=await start('rejected-http');
+    try{
+      await x.parent.enable();expect(await x.call('http-list')).toMatchObject({status:200,body:{data:{restoration:{available:true}}}});
+      let observed:unknown='pending';const reply=x.call('http-preview').then(value=>{observed=value;});
+      await vi.waitFor(()=>expect(observed).toMatchObject({status:422,body:{error:{code:'RESTORE_SOURCE_NOT_VERIFIED'}}}),{timeout:1000});await reply;
+      expect(JSON.stringify(observed)).not.toContain('private-source-failure');
+      expect(x.parent.state).toBe('closed');expect(x.stats.reviews).toBe(1);
+      expect(await x.call('http-commit',{token:randomUUID(),confirmed:true})).toMatchObject({status:409});
+      expect(await x.call('http-list')).toMatchObject({status:200,body:{data:{restoration:{available:false}}}});
+      expect(x.accepted).toEqual([]);
     }finally{await x.close();}
   },20_000);
   it('registers guarded owned restoration routes and dispatches only after an exact real HTTP 202 response',async()=>{

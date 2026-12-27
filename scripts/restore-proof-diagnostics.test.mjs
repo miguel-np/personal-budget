@@ -26,3 +26,15 @@ test('native HTTP evidence retains only known phase/status/error semantics',()=>
   assert.deepEqual(unknown,{stage:'poll',httpStatus:'other',errorCode:'other',maintenance:{}});
   assert(!JSON.stringify([redacted,unknown]).includes('private'));
 });
+
+test('guarded preview stages preserve exact failure identity and report nested owner costs without private material',async()=>{
+  const logs=[],failure=Error('Full restore review unavailable. Preserve the archive, checksum and original key; no restore was attempted.');
+  await assert.rejects(withRestoreProofDiagnostics(()=>observeRestoreProofStep('review-preview',()=>observeRestoreProofStep('review-archive',async()=>{
+    recordRestoreProofMetric('owner-lock',25);throw failure;
+  })),line=>logs.push(line)),error=>error===failure);
+  assert.deepEqual(logs.map(({step,edge})=>({step,edge})),[
+    {step:'review-preview',edge:'start'},{step:'review-archive',edge:'start'},
+    {step:'review-archive',edge:'failed'},{step:'review-preview',edge:'failed'}]);
+  assert.equal(logs[2].reason,'archive-readback');assert.deepEqual(logs[2].metrics,{'owner-lock':{count:1,elapsedMs:25}});
+  assert(!JSON.stringify(logs).includes(failure.message));
+});

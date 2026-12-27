@@ -50,18 +50,18 @@ async function candidates(root:string):Promise<readonly BackupInventoryEntry[]>{
   return inventory.entries.filter(eligible);
 }
 async function checkedReady(root:string,lease:ActualRuntimeLockLease,ownerBootId:string,apiBootId:string):Promise<Ready>{
-  const owner=await ownerEvidence(root,lease,ownerBootId);
-  const marker=owner.record,config=await readApprovedLocalConfig(root);
-  await assertRestoreInitialBudgetIntentCompatible(config.appState);
-  const runtime=await assertApprovedRuntime(root,config.dataDirectory);
+  const owner=await trace('review-ready-owner',()=>ownerEvidence(root,lease,ownerBootId));
+  const marker=owner.record,config=await trace('review-ready-config',()=>readApprovedLocalConfig(root));
+  await trace('review-ready-intent',()=>assertRestoreInitialBudgetIntentCompatible(config.appState));
+  const runtime=await trace('review-ready-runtime',()=>assertApprovedRuntime(root,config.dataDirectory));
   if(runtime.identity.imageId!==marker.imageId||runtime.identity.platform!==marker.platform)throw unavailable();
-  await assertRuntimeContainer(root,runtime,config.dataDirectory,'running');
-  if(!await inspectApprovedContainerHealth(root,runtime,config.dataDirectory))throw unavailable();
-  const clear=await inspectRetiredMaintenanceClear(root,lease);
+  await trace('review-ready-container',()=>assertRuntimeContainer(root,runtime,config.dataDirectory,'running'));
+  if(!await trace('review-ready-health',()=>inspectApprovedContainerHealth(root,runtime,config.dataDirectory)))throw unavailable();
+  const clear=await trace('review-ready-history',()=>inspectRetiredMaintenanceClear(root,lease));
   if(clear.kind!=='clear'||clear.history.length+1>=128)throw unavailable();
-  const filesystem=await readBackupCreationFilesystemUnderOwnerLease(root,lease,ownerBootId);
+  const filesystem=await trace('review-ready-filesystem',()=>readBackupCreationFilesystemUnderOwnerLease(root,lease,ownerBootId));
   if(!filesystem.available||filesystem.key!=='existing'||filesystem.keyExpectation.kind!=='existing')throw unavailable();
-  if(!sameOwner(owner,await ownerEvidence(root,lease,ownerBootId)))throw unavailable();
+  if(!sameOwner(owner,await trace('review-ready-owner-readback',()=>ownerEvidence(root,lease,ownerBootId))))throw unavailable();
   return {owner,filesystem,runtimeFingerprint:digest([ownerBootId,apiBootId,marker.guard,marker.ports,runtime.identity]),
     maintenanceFingerprint:digest(clear.history)};
 }
@@ -116,20 +116,20 @@ export function createApprovedRestoreReviewLedger(root:string,ownerBootId:string
     if(accepted||reviewed||preparing)throw unavailable();
     preparing=true;
     try{
-    const owner=await ownerEvidence(root,lease,ownerBootId);
-    await consumeOwnedApiRestoreReviewRequest(api,ownerBootId,review,requestProof);
+    const owner=await trace('review-owner',()=>ownerEvidence(root,lease,ownerBootId));
+    await trace('review-request-proof',()=>consumeOwnedApiRestoreReviewRequest(api,ownerBootId,review,requestProof));
     const selection=selections.get(review.archiveSelectionId);selections.clear();
     if(!selection||!sameOwner(owner,selection.owner)||performance.now()>=selection.expires)throw unavailable();
     const apiBootId=assertOwnedApiRestoreReviewIdentity(api,ownerBootId);
-    if(selection.apiBootId!==apiBootId||!(await candidates(root)).some(entry=>equal(entry,selection.entry)))throw unavailable();
-    const ready=await checkedReady(root,lease,ownerBootId,apiBootId);
-    const {receipt}=await prepareApprovedSelectedSourceReceipt(root,lease,ownerBootId,selection.entry.label);
-    const source=await describeApprovedSelectedSourceReceipt(root,lease,ownerBootId,receipt);
+    if(selection.apiBootId!==apiBootId||!(await trace('review-inventory',()=>candidates(root))).some(entry=>equal(entry,selection.entry)))throw unavailable();
+    const ready=await trace('review-ready-before',()=>checkedReady(root,lease,ownerBootId,apiBootId));
+    const {receipt}=await trace('review-archive',()=>prepareApprovedSelectedSourceReceipt(root,lease,ownerBootId,selection.entry.label));
+    const source=await trace('review-archive-describe',()=>describeApprovedSelectedSourceReceipt(root,lease,ownerBootId,receipt));
     const reservation=parseBackupRestorationReservation({kind:'restore-full',operationId:review.operationId,ownerBootId,apiBootId,
       contextKey:review.contextKey,expectedMovementContext:review.expectedMovementContext,runtimeFingerprint:ready.runtimeFingerprint,
       maintenanceFingerprint:ready.maintenanceFingerprint,keyExpectation:ready.filesystem.keyExpectation,directories:ready.filesystem.directories,
       source,safetyBackup:'required_verified_before_restore'});
-    if(!sameOwner(owner,ready.owner)||!matchesReady(reservation,await checkedReady(root,lease,ownerBootId,apiBootId))||
+    if(!sameOwner(owner,ready.owner)||!matchesReady(reservation,await trace('review-ready-after',()=>checkedReady(root,lease,ownerBootId,apiBootId)))||
       apiBootId!==assertOwnedApiRestoreReviewIdentity(api,ownerBootId)||performance.now()>=selection.expires||accepted)throw unavailable();
     reviewed={lease,owner,review,receipt,reservation,expires:performance.now()+reviewTtl};
     return reservation;

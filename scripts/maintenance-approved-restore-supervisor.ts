@@ -68,11 +68,11 @@ export function createApprovedRestoreSupervisor(options:Options,authority:unknow
   }
   async function readUnderLease<T>(api:OwnedApiController,read:(lease:ActualRuntimeLockLease)=>Promise<T>):Promise<T>{
     current(api,true);
-    return withLease(async lease=>{
-      const marker=await verifiedOwner(lease);current(api,true);
+    return trace('review-lease',()=>withLease(async lease=>{
+      const marker=await trace('review-lease-owner-before',()=>verifiedOwner(lease));current(api,true);
       const result=await read(lease);current(api,true);
-      if(await verifiedOwner(lease)!==marker)throw unavailable();current(api,true);return result;
-    });
+      if(await trace('review-lease-owner-after',()=>verifiedOwner(lease))!==marker)throw unavailable();current(api,true);return result;
+    }));
   }
   async function sendStatus(id:string,phase:Phase,runtime:Status['runtime']='unknown'){
     status=statusFor(id,phase,status,runtime);recordRestoreProofStatus(status);await trace('frontend-status',()=>frontend.status(status!));
@@ -110,7 +110,7 @@ export function createApprovedRestoreSupervisor(options:Options,authority:unknow
   function callbacks(api:OwnedApiController,ledger:Ledger):OwnedRestoreParentCallbacks{
     return {
       listSelections:()=>readUnderLease(api,lease=>ledger.listSelections(lease)),
-      prepareReview:(review,proof)=>readUnderLease(api,lease=>ledger.prepareReview(lease,review,proof)),
+      prepareReview:(review,proof)=>withRestoreProofDiagnostics(()=>trace('review-preview',()=>readUnderLease(api,lease=>ledger.prepareReview(lease,review,proof)))),
       afterReservation(reservation,review,proof){
         try{current(api,true);parseBackupRestorationReservation(reservation);}catch{return;}
         if(operation||status?.phase==='failed'||reservation.ownerBootId!==ownerBootId||reservation.apiBootId!==api.capability.bootId||
