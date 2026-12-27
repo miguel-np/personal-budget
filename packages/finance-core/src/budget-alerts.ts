@@ -11,6 +11,8 @@ export interface BudgetAlertCategory {
   readonly categoryName: string;
   readonly budgetedMinor: number | null;
   readonly spentMinor: number | null;
+  readonly netSpentMinor?: number | null;
+  readonly netPercentUsed?: number | null;
   readonly availableMinor: number | null;
   readonly state: 'budgeted' | 'zero' | 'unbudgeted' | 'unknown';
   readonly hidden?: boolean;
@@ -25,8 +27,39 @@ export interface BudgetAlertCandidate {
   readonly month: string;
   readonly message: string;
 }
-function validMinor(value: number | null): value is number {
-  return value !== null && Number.isSafeInteger(value);
+function validMinor(value: number | null | undefined): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value);
+}
+
+function safePercentRatio(assigned: number | null | undefined, netSpent: number | null | undefined) {
+  if (!validMinor(assigned) || assigned <= 0 || !validMinor(netSpent) || netSpent < 0) return null;
+  const numerator = BigInt(netSpent) * 100n;
+  const denominator = BigInt(assigned);
+  if (numerator > BigInt(Number.MAX_SAFE_INTEGER) * denominator) return null;
+  return { numerator, denominator };
+}
+
+/** Consumption of a positive monthly assignment by confirmed non-negative net spending. */
+export function budgetNetPercent(assigned: number | null | undefined, netSpent: number | null | undefined): number | null {
+  const ratio = safePercentRatio(assigned, netSpent);
+  return ratio ? Number(ratio.numerator / ratio.denominator) + Number(ratio.numerator % ratio.denominator) / Number(ratio.denominator) : null;
+}
+
+/** Integer threshold observation rounded exactly; no unsafe currency multiplication. */
+export function roundedBudgetNetPercent(assigned: number | null | undefined, netSpent: number | null | undefined): number | null {
+  const ratio = safePercentRatio(assigned, netSpent);
+  return ratio ? Number((ratio.numerator * 2n + ratio.denominator) / (ratio.denominator * 2n)) : null;
+}
+
+function observedMetric(metric: BudgetAlertMetric, assigned: number, netSpent: number): number | null {
+  if (metric === 'percent_used') return roundedBudgetNetPercent(assigned, netSpent);
+  if (metric === 'remaining_minor') {
+    const difference = assigned - netSpent;
+    return validMinor(difference) ? difference : null;
+  }
+  const overrun = netSpent > assigned ? netSpent - assigned : 0;
+  if (metric === 'overspend_minor') return overrun;
+  return netSpent < 0 ? null : roundedBudgetNetPercent(assigned, overrun);
 }
 /** Evaluate monthly thresholds using the exact budget values returned by Actual. */
 export function evaluateBudgetAlertRules(
@@ -45,32 +78,19 @@ export function evaluateBudgetAlertRules(
     if ((rule.metric === 'percent_used' || rule.metric === 'overspend_percent') && (rule.threshold < 1 || rule.threshold > 500)) throw new RangeError('Percentage threshold must be between 1 and 500.');
     if (rule.metric === 'overspend_minor' && rule.threshold < 1) throw new RangeError('Overspend threshold must be greater than zero.');
     const category = categoryById.get(rule.categoryId);
-    if (!category || category.hidden || category.state === 'unbudgeted' || category.state === 'unknown' ||
-        !validMinor(category.budgetedMinor) || !validMinor(category.spentMinor)) continue;
-    let observedValue: number | null = null;
-    let triggered = false;
-    if (rule.metric === 'percent_used') {
-      if (category.budgetedMinor > 0) {
-        observedValue = Math.round(category.spentMinor / category.budgetedMinor * 100);
-        triggered = observedValue >= rule.threshold;
-      }
-    } else if (rule.metric === 'remaining_minor') {
-      observedValue = category.budgetedMinor - category.spentMinor;
-      triggered = observedValue <= rule.threshold;
-    } else if (rule.metric === 'overspend_minor') {
-      observedValue = Math.max(0, category.spentMinor - category.budgetedMinor);
-      triggered = observedValue >= rule.threshold;
-    } else if (category.budgetedMinor > 0) {
-      observedValue = Math.round(Math.max(0, category.spentMinor - category.budgetedMinor) / category.budgetedMinor * 100);
-      triggered = observedValue >= rule.threshold;
-    }
-    if (!triggered || observedValue === null) continue;
+    if (!category || category.hidden || (category.state !== 'budgeted' && category.state !== 'zero') ||
+        !validMinor(category.budgetedMinor) || category.budgetedMinor < 0 || !validMinor(category.netSpentMinor)) continue;
+    if (category.state === 'zero' ? category.budgetedMinor !== 0 : category.budgetedMinor === 0) continue;
+    const observedValue = observedMetric(rule.metric, category.budgetedMinor, category.netSpentMinor);
+    if (observedValue === null) continue;
+    const triggered = rule.metric === 'remaining_minor' ? observedValue <= rule.threshold : observedValue >= rule.threshold;
+    if (!triggered) continue;
     const message = rule.metric === 'percent_used'
       ? 'Has consumido el ' + observedValue + ' % del presupuesto de ' + category.categoryName + '.'
       : rule.metric === 'overspend_percent'
         ? 'El gasto supera el presupuesto de ' + category.categoryName + ' en un ' + observedValue + ' %.'
         : rule.metric === 'remaining_minor'
-          ? 'El importe restante del presupuesto de ' + category.categoryName + ' es ' + observedValue + ' unidades menores.'
+          ? 'El importe restante de la asignación del mes de ' + category.categoryName + ' es ' + observedValue + ' unidades menores.'
           : 'El gasto supera el presupuesto de ' + category.categoryName + ' en ' + observedValue + ' unidades menores.';
     results.push({
       ruleId: rule.id, categoryId: category.categoryId, categoryName: category.categoryName,

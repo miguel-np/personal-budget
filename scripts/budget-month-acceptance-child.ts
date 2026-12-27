@@ -61,7 +61,8 @@ export async function runOfflineBudgetMonthChild(root: string, disposable: strin
     const output = (await readCapture(stdout)).split('\n');
     await readCapture(stderr); // Bound and verify the captured error without releasing any text.
     if (!output.includes(denialMarker)) throw new OfflineBudgetMonthChildError('network-denial');
-    if (!exited || !output.includes('PB_BUDGET_SIGN_OFFLINE_ENGINE_OK: ' + mode)) {
+    const proofMarkers = ['PB_BUDGET_SIGN_OFFLINE_ENGINE_OK: ', 'PB_BUDGET_CATEGORY_NET_OFFLINE_ENGINE_OK: '];
+    if (!exited || !proofMarkers.every(marker => output.includes(marker + mode))) {
       const stage = stageMarkers.findLast(value => output.includes('PB_BUDGET_MONTH_STAGE: ' + value)) ?? 'fixture-start';
       throw new OfflineBudgetMonthChildError(stage);
     }

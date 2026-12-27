@@ -21,6 +21,7 @@ async function verifyMode(mode: 'envelope' | 'tracking'): Promise<void> {
     await runOfflineBudgetMonthChild(root, disposable, mode, sdkUrl);
     process.stdout.write('OFFLINE_SECCOMP_SOCKET_DENIAL_OK: ' + mode + '\n');
     process.stdout.write('PB_BUDGET_SIGN_OFFLINE_ENGINE_OK: ' + mode + '\n');
+    process.stdout.write('PB_BUDGET_CATEGORY_NET_OFFLINE_ENGINE_OK: ' + mode + '\n');
   } finally {
     await rm(disposable, { recursive: true, force: true });
   }

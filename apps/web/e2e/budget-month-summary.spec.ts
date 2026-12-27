@@ -4,7 +4,7 @@ const budgetRoute = /^\/api\/v1\/budgets\/\d{4}-\d{2}$/u;
 const category = {
   categoryId: 'active-expense', categoryName: 'Gasto sintético', groupId: 'active-group', groupName: 'Gastos actuales',
   isIncome: false, hidden: false, budgetedMinor: 8_000, spentMinor: 10_000, availableMinor: 3_000,
-  percentUsed: 125, carryover: true, state: 'budgeted',
+  percentUsed: 125, netSpentMinor: 10_000, netPercentUsed: 125, carryover: true, state: 'budgeted',
 };
 const baseTotals = {
   totalBudgetedMinor: -8_000, totalSpentMinor: 10_000, totalBalanceMinor: -2_000,

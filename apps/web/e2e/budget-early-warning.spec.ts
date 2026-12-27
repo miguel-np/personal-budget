@@ -9,6 +9,7 @@ function category(categoryId: string, categoryName: string, percentUsed: number 
     categoryId, categoryName, groupId: 'early-warning-group', groupName: 'Gastos previstos',
     isIncome: false, hidden: false, budgetedMinor: 10_000,
     spentMinor: percentUsed === null ? null : percentUsed * 100,
+    netSpentMinor: percentUsed === null ? null : percentUsed * 100, netPercentUsed: percentUsed,
     availableMinor, percentUsed, carryover, state: 'budgeted',
   };
 }
@@ -143,7 +144,8 @@ for (const mismatch of ['currency', 'observed'] as const) {
       rules: [rule(transport, 65)], alerts: [warning], warnings: [],
     } } }));
     await page.goto('/budgets?month=' + activeMonth);
-    await expect(page.getByRole('heading', { name: 'Avisos del periodo (1)' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Avisos del periodo (0)' })).toBeVisible();
+    await expect(page.getByText(/Hay avisos que no se han podido comprobar/u)).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Categorías de gasto' })).toBeVisible();
     await expect(page.getByRole('region', { name: 'Avisos tempranos' })).toHaveCount(0);
     expect(writes).toEqual([]);

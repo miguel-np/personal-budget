@@ -1300,24 +1300,21 @@ test('budget alerts can create, edit, trigger, snooze and deduplicate an in-app 
         month, message: 'El gasto supera el presupuesto de Alimentación sintética en un 20 %.',
         status: 'active', currency: 'EUR',
       }));
-      return route.fulfill({
-        status: 200, contentType: 'application/json',
-        body: JSON.stringify({ data: {
+      return route.fulfill({ json: { data: {
           month, evaluatedAt: '2026-11-01T12:00:00.000Z', currency: 'EUR', rules, alerts,
-          categories: [{ categoryId: 'synthetic-food', categoryName: 'Alimentación sintética', budgetedMinor: 100_000, spentMinor: 120_000, state: 'budgeted', hidden: false }],
+          categories: [{ categoryId: 'synthetic-food', categoryName: 'Alimentación sintética', budgetedMinor: 100_000, spentMinor: 120_000, netSpentMinor: 120_000, netPercentUsed: 120, availableMinor: -20_000, state: 'budgeted', hidden: false }],
           warnings: [],
-        } }),
-      });
+      } } });
     }
     if (route.request().method() === 'PUT') {
       const body = route.request().postDataJSON() as { rules: typeof rules };
       rules = body.rules;
       snoozed = false;
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: rules }) });
+      return route.fulfill({ json: { data: rules } });
     }
     if (route.request().method() === 'PATCH') {
       snoozed = true;
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { status: 'snoozed' } }) });
+      return route.fulfill({ json: { data: { status: 'snoozed' } } });
     }
     return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ error: { message: 'Ruta E2E no disponible.' } }) });
   });
@@ -1333,7 +1330,7 @@ test('budget alerts can create, edit, trigger, snooze and deduplicate an in-app 
   await alertsPanel.getByRole('button', { name: 'Guardar reglas' }).click();
   await expect(alertsPanel.getByRole('heading', { name: 'Avisos del periodo (1)' })).toBeVisible();
   await expect(alertsPanel.getByText('Exceso relativo sobre presupuesto · 10 %', { exact: true })).toBeVisible();
-  await expect(alertsPanel.getByText(/Asignado:.*Gastado:.*Disponible:/)).toBeVisible();
+  await expect(alertsPanel.getByText(/Asignado:.*Gasto neto:.*Disponible:/)).toBeVisible();
   await alertsPanel.getByRole('link', { name: 'Ver detalle en Presupuestos' }).click();
   await expect(page).toHaveURL(/#budget-category-synthetic-food$/);
 

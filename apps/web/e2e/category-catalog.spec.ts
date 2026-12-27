@@ -15,12 +15,12 @@ async function catalogFixture(page: Page, options: { uncertain?: boolean; wrongR
   await page.route(url => /^\/api\/v1\/budgets\/\d{4}-\d{2}$/u.test(url.pathname), async route => {
     if (route.request().method() !== 'GET') return route.fallback();
     const month = new URL(route.request().url()).pathname.split('/').at(-1);
-    const rows = categories.filter(item => !item.isIncome && !item.hidden && !item.groupHidden).map(category => ({ categoryId: category.id, categoryName: category.name, groupId: category.groupId, groupName: groups.find(group => group.id === category.groupId)?.name, isIncome: false, hidden: false, budgetedMinor: category.id === 'synthetic-food' ? 50000 : 0, spentMinor: 0, availableMinor: category.id === 'synthetic-food' ? 50000 : 0, percentUsed: null, carryover: false, state: category.id === 'synthetic-food' ? 'budgeted' : 'zero' }));
+    const rows = categories.filter(item => !item.isIncome && !item.hidden && !item.groupHidden).map(category => ({ categoryId: category.id, categoryName: category.name, groupId: category.groupId, groupName: groups.find(group => group.id === category.groupId)?.name, isIncome: false, hidden: false, budgetedMinor: category.id === 'synthetic-food' ? 50000 : 0, spentMinor: 0, netSpentMinor: 0, netPercentUsed: category.id === 'synthetic-food' ? 0 : null, availableMinor: category.id === 'synthetic-food' ? 50000 : 0, percentUsed: null, carryover: false, state: category.id === 'synthetic-food' ? 'budgeted' : 'zero' }));
     return route.fulfill({ json: { data: { month, currency: 'EUR', totals: { totalBudgetedMinor: 50000, totalSpentMinor: 0, totalBalanceMinor: 50000, totalIncomeMinor: 0, incomeAvailableMinor: 0, toBudgetMinor: 0 }, presentation: { budgetMode: 'tracking', assignedMinor: 50000, netSpentMinor: 0 }, categories: rows, notes: [] } } });
   });
   await page.route(/\/api\/v1\/budget-alerts\?month=/, route => route.fulfill({ json: { data: {
     month: new URL(route.request().url()).searchParams.get('month'), currency: 'EUR', evaluatedAt: '2026-01-01T12:00:00Z', rules: [], alerts: [], warnings: [],
-    categories: categories.filter(item => !item.isIncome && !item.hidden && !item.groupHidden).map(item => ({ categoryId: item.id, categoryName: item.name, budgetedMinor: 50000, spentMinor: 0, availableMinor: 50000, state: 'budgeted' })),
+    categories: categories.filter(item => !item.isIncome && !item.hidden && !item.groupHidden).map(item => ({ categoryId: item.id, categoryName: item.name, budgetedMinor: 50000, spentMinor: 0, netSpentMinor: 0, netPercentUsed: 0, availableMinor: 50000, state: 'budgeted' })),
   } } }));
   await page.route('**/api/v1/categories/catalog', route => { reads++; return route.fulfill({ json: { data: { groups, categories } } }); });
   function details(body: Body) {
@@ -229,7 +229,7 @@ for (const initialRead of ['failed', 'held'] as const) {
       }
       return route.fulfill({ json: { data: {
         month: new URL(route.request().url()).searchParams.get('month'), currency: 'EUR', evaluatedAt: '2026-01-01T12:00:00Z',
-        rules: [savedRule], alerts: [], warnings: [], categories: [{ categoryId: 'synthetic-food', categoryName: 'Alimentación sintética', budgetedMinor: 50000, spentMinor: 0, availableMinor: 50000, state: 'budgeted' }],
+        rules: [savedRule], alerts: [], warnings: [], categories: [{ categoryId: 'synthetic-food', categoryName: 'Alimentación sintética', budgetedMinor: 50000, spentMinor: 0, netSpentMinor: 0, netPercentUsed: 0, availableMinor: 50000, state: 'budgeted' }],
       } } });
     });
     await page.route('**/api/v1/budget-alerts/rules', route => {

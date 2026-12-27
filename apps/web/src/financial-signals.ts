@@ -1,4 +1,6 @@
-export interface BudgetSignalCategory {
+import { budgetKnownMinor, verifiedBudgetRatio, type BudgetNetEvidence } from './budget-net-evidence.js';
+
+export interface BudgetSignalCategory extends BudgetNetEvidence {
   readonly categoryId: string;
   readonly categoryName: string;
   readonly isIncome: boolean;
@@ -13,10 +15,10 @@ export interface BudgetAlert {
   readonly categoryId: string;
   readonly categoryName: string;
   readonly kind: 'over-budget' | 'near-limit';
-  readonly budgetedMinor: number;
-  readonly spentMinor: number;
+  readonly budgetedMinor: number | null;
+  readonly netSpentMinor: number | null;
   readonly availableMinor: number;
-  readonly percentUsed: number;
+  readonly percentUsed: number | null;
   readonly overByMinor: number;
 }
 
@@ -38,7 +40,24 @@ export function comparePeriodValues(currentMinor: number, previousMinor: number)
   };
 }
 
-/** Only flags categories whose budget and actual spend are known. Unbudgeted and unknown are not zero. */
+function signalEvidence(category: BudgetSignalCategory) {
+  if (category.isIncome !== false || category.hidden !== false) return null;
+  const available = budgetKnownMinor(category.availableMinor);
+  if (available === null) return null;
+  const assigned = budgetKnownMinor(category.budgetedMinor);
+  const net = budgetKnownMinor(category.netSpentMinor);
+  const percent = verifiedBudgetRatio(category)?.percent ?? null;
+  return { available, assigned, net, percent };
+}
+
+export function budgetSignalEvaluable(category: BudgetSignalCategory): boolean {
+  const evidence = signalEvidence(category);
+  if (!evidence) return false;
+  return evidence.available < 0 || evidence.percent !== null ||
+    evidence.net !== null && evidence.net < 0 && evidence.assigned !== null && evidence.assigned > 0 && category.state === 'budgeted';
+}
+
+/** Negative category balances are independent of any current-month consumption claim. */
 export function getBudgetAlerts(
   categories: readonly BudgetSignalCategory[],
   thresholdPercent = 80,
@@ -51,34 +70,21 @@ export function getBudgetAlerts(
 
   const alerts: BudgetAlert[] = [];
   for (const category of categories) {
-    if (category.isIncome || category.hidden) continue;
-    if (category.budgetedMinor === null || category.budgetedMinor <= 0) continue;
-    if (category.spentMinor === null || category.availableMinor === null) continue;
-    const percentUsed = category.percentUsed !== null && Number.isFinite(category.percentUsed)
-      ? category.percentUsed
-      : (category.spentMinor / category.budgetedMinor) * 100;
-    if (!Number.isFinite(percentUsed)) continue;
-    const kind = category.availableMinor < 0
-      ? 'over-budget'
-      : percentUsed >= thresholdPercent ? 'near-limit' : null;
+    const evidence = signalEvidence(category);
+    if (!evidence) continue;
+    const { available, assigned, net, percent } = evidence;
+    const kind = available < 0 ? 'over-budget' : percent !== null && percent >= thresholdPercent ? 'near-limit' : null;
     if (!kind) continue;
     alerts.push({
-      categoryId: category.categoryId,
-      categoryName: category.categoryName,
-      kind,
-      budgetedMinor: category.budgetedMinor,
-      spentMinor: category.spentMinor,
-      availableMinor: category.availableMinor,
-      percentUsed,
-      overByMinor: Math.max(0, -category.availableMinor),
+      categoryId: category.categoryId, categoryName: category.categoryName, kind,
+      budgetedMinor: assigned, netSpentMinor: net, availableMinor: available,
+      percentUsed: percent, overByMinor: Math.max(0, -available),
     });
   }
   alerts.sort((left, right) => {
     if (left.kind !== right.kind) return left.kind === 'over-budget' ? -1 : 1;
-    if (left.kind === 'over-budget' && right.kind === 'over-budget') {
-      return right.overByMinor - left.overByMinor || right.percentUsed - left.percentUsed;
-    }
-    return right.percentUsed - left.percentUsed;
+    const percentOrder = (right.percentUsed ?? -1) - (left.percentUsed ?? -1);
+    return left.kind === 'over-budget' ? right.overByMinor - left.overByMinor || percentOrder : percentOrder;
   });
   return alerts.slice(0, limit);
 }
