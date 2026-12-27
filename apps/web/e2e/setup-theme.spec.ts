@@ -34,7 +34,7 @@ async function expectVisibleTheme(page: Page, theme: 'light' | 'dark') {
   expect(await root.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 }
 
-test('initial screens follow the system without consulting a budget before it is active', async ({ page, baseURL }) => {
+test('initial screens follow the system with discovery only and no financial reads before activation', async ({ page, baseURL }) => {
   await page.route('**/api/v1/budgets', (route) => route.fulfill({ json: { data: [] } }));
   let releaseReady!: () => void;
   const readiness = new Promise<void>((resolve) => { releaseReady = resolve; });
@@ -46,7 +46,7 @@ test('initial screens follow the system without consulting a budget before it is
   releaseReady();
 
   await expect(page.getByRole('heading', { name: 'Elige tu presupuesto' })).toBeVisible();
-  expect(reads).toEqual(['/ready', '/api/v1/budgets']);
+  expect(reads).toEqual(['/ready', '/api/v1/budgets', '/api/v1/budgets/existing']);
   await expectVisibleTheme(page, 'light');
   await page.emulateMedia({ colorScheme: 'dark' });
   await expectVisibleTheme(page, 'dark');

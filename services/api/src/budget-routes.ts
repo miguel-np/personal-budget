@@ -4,6 +4,7 @@ import type { BudgetContextManager } from './budget-context.js';
 import type { RequestAdmissionController } from './request-admission.js';
 import { createMovementContext, type MovementContext } from './movement-context.js';
 import { registerFirstBudgetRoutes } from './first-budget-routes.js';
+import { registerExistingBudgetRoutes } from './existing-budget-routes.js';
 
 interface SanitizedErrorResponse {
   readonly statusCode: number;
@@ -58,7 +59,7 @@ export async function registerBudgetRoutes(
     if (!budgetContext.hasActiveBudget &&
         pathname !== '/health' && pathname !== '/ready' &&
         pathname !== '/api/v1/budgets' && pathname !== '/api/v1/budgets/active' && pathname !== '/api/v1/budgets/preview' &&
-        pathname !== '/api/v1/setup') {
+        pathname !== '/api/v1/budgets/existing' && pathname !== '/api/v1/budgets/existing/preview' && pathname !== '/api/v1/setup') {
       return reply.code(503).send({
         error: {
           code: 'BUDGET_NOT_SELECTED',
@@ -131,6 +132,10 @@ export async function registerBudgetRoutes(
   await registerFirstBudgetRoutes(app, {
     budgetContext, requestAdmission, movementContext, budgetCurrency: dependencies.budgetCurrency,
     previewLimiter: listRateLimiter, commitLimiter: switchRateLimiter,
+    ...(dependencies.beforeBudgetSwitch ? { beforeBudgetSwitch: dependencies.beforeBudgetSwitch } : {}),
+  });
+  await registerExistingBudgetRoutes(app, {
+    budgetContext, requestAdmission, movementContext, previewLimiter: listRateLimiter, commitLimiter: switchRateLimiter,
     ...(dependencies.beforeBudgetSwitch ? { beforeBudgetSwitch: dependencies.beforeBudgetSwitch } : {}),
   });
   return movementContext;

@@ -45,13 +45,13 @@ No elimines `.local/hardened/actual-server-data` ni el contenedor con volúmenes
 
 ## 4. Personal Budget no encuentra el presupuesto
 
-En Personal Budget, pulsa **Actualizar lista** si esperas que aparezca un presupuesto. Si el servidor local ya está configurado con contraseña para un único usuario, está vacío y no hay datos anteriores, el asistente ofrece revisar y crear el primer presupuesto.
+En Personal Budget, pulsa **Actualizar lista** si esperas que aparezca un presupuesto. Con datos de aplicación y caché nuevos, el asistente permite revisar y abrir uno existente no cifrado en el mismo servidor local endurecido, con contraseña y usuario único. Si el servidor está vacío y no existen datos anteriores, permite revisar y crear el primero. No se admiten nombres repetidos que no se puedan distinguir ni se sustituyen datos anteriores.
 
-Si aparece «No se ha podido confirmar el resultado de la creación», no vuelvas a crear el presupuesto, aunque hayas reiniciado la aplicación. **Consultar estado** no repite la operación ni confirma una creación pendiente. Conserva la configuración privada, los datos y las copias; no borres archivos para desbloquear la creación. La creación y activación quedan bloqueadas hasta una recuperación específica. Tampoco se pueden crear copias ni restaurar datos mientras exista una creación pendiente o su estado no se pueda verificar.
+Si aparece «No se ha podido confirmar el resultado de la configuración», no repitas la creación o conexión inicial, aunque hayas reiniciado la aplicación. **Consultar estado** no repite la operación ni confirma una configuración pendiente. Conserva la configuración privada, los datos y las copias; no borres archivos para desbloquear la configuración. La creación, conexión inicial y activación quedan bloqueadas hasta una recuperación específica. Tampoco se pueden crear copias ni restaurar datos mientras exista una configuración pendiente o su estado no se pueda verificar.
 
 Si una copia iniciada desde Configuración no termina o muestra un resultado incierto, pulsa **Comprobar estado**. No vuelvas a confirmar la solicitud ni elimines archivos para desbloquear la operación. El aviso distingue una copia verificada de la disponibilidad de la aplicación; una copia puede estar creada aunque el servicio no haya vuelto. **Comprobar si se puede iniciar una nueva copia** solo comprueba la disponibilidad. Si no lo confirma, conserva la configuración y las copias, junto con su clave y los comprobantes, y consulta la [guía de copias de seguridad](backup-restore.md).
 
-Si no hay una creación pendiente y la conexión falla, comprueba en el archivo privado `.env`:
+Si no hay una configuración pendiente y la conexión falla, comprueba en el archivo privado `.env`:
 
 - `ACTUAL_SERVER_URL=http://127.0.0.1:5006`
 - `ACTUAL_SERVER_PASSWORD` coincide con la contraseña configurada en el servidor.
