@@ -19,7 +19,7 @@ vi.mock('../../../scripts/approved-restore-journal.js',()=>({readApprovedInstall
 vi.mock('../../../scripts/approved-restore-review.js',()=>({assertApprovedRestoreOperationAuthority:seam.authority}));
 vi.mock('../../../scripts/actual-runtime-preflight.js',()=>({readApprovedLocalConfig:seam.config}));
 vi.mock('@personal-budget/actual-adapter',async original=>({...await original<typeof Actual>(),createActualApiContract:seam.contract}));
-function controlledClock(){let offset=0;const wall=Date.now(),mono=performance.now(),a=vi.spyOn(Date,'now').mockImplementation(()=>wall+offset),b=vi.spyOn(performance,'now').mockImplementation(()=>mono+offset);return {advance:(ms:number)=>{offset+=ms;},restore:()=>{a.mockRestore();b.mockRestore();}};}
+function controlledClock(){let offset=0;const wall=Date.now(),mono=Math.floor(performance.now()),a=vi.spyOn(Date,'now').mockImplementation(()=>wall+offset),b=vi.spyOn(performance,'now').mockImplementation(()=>mono+offset);return {advance:(ms:number)=>{offset+=ms;},restore:()=>{a.mockRestore();b.mockRestore();}};}
 const roots:string[]=[];afterEach(async()=>{vi.resetAllMocks();await Promise.all(roots.splice(0).map(root=>rm(root,{recursive:true,force:true})));});
 const hash=(n:number)=>n.toString(16).padStart(64,'0'),uuid=(n:string)=>n.repeat(8)+'-0000-4000-8000-'+n.repeat(12),identity={dev:'1',ino:'2',uid:'1000',gid:'1000',mode:String(0o40700)};
 const row={fileId:uuid('7'),groupId:uuid('8'),name:'Synthetic',deleted:false,encryptKeyId:null};
