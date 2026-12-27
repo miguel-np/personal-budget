@@ -38,7 +38,8 @@ for (const [width, theme] of [[320, 'dark'], [320, 'light'], [768, 'dark'], [768
     await request.post(fixture + '/__test__/reset');
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-    const calls = await setup(page, width === 320, width !== 320);
+    const selected = width === 768;
+    const calls = await setup(page, width === 320, selected);
     await page.goto('/accounts');
     await page.getByRole('button', { name: 'Crear cuenta', exact: true }).press('Enter');
     const name = page.getByRole('textbox', { name: 'Nombre de la cuenta' });
@@ -55,7 +56,7 @@ for (const [width, theme] of [[320, 'dark'], [320, 'light'], [768, 'dark'], [768
     await expect(page.getByText('Cuenta creada: ' + details.name)).toBeVisible();
     expect(calls).toEqual([{ path: 'preview', body: details }, { path: 'commit', body: { ...details, reviewToken, confirmed: true } }]);
     const importLink = page.getByRole('link', { name: 'Importar un extracto' });
-    if (width === 320) {
+    if (!selected) {
       await expect(importLink).toBeVisible();
       await expect(importLink).toHaveAttribute('href', '/movements#import-statement');
       await importLink.press('Enter');
