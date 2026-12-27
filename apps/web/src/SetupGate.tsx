@@ -8,6 +8,7 @@ import './setup.css';
 import { useRootTheme } from './use-root-theme.js';
 import { trackReviewFocus, type ReviewFocus } from './review-focus.js';
 import { FirstBudgetCreation, PendingFirstBudget } from './FirstBudgetCreation.js';
+import { ExistingBudgetConnection, parseExistingBudgetOptions, type ExistingBudgetOption } from './ExistingBudgetConnection.js';
 import { SetupWizard } from './SetupWizard.js';
 import type {
   HistoryMonths, SetupAccount, SetupAppPreferences, SetupCurrencyPreferences,
@@ -87,6 +88,7 @@ export function SetupGate({ confirm, onMaintenance }: { readonly confirm: Confir
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const [budgets, setBudgets] = useState<LocalBudgetOption[]>([]);
+  const [existingBudgets, setExistingBudgets] = useState<readonly ExistingBudgetOption[]>([]);
   const [selectedBudgetKey, setSelectedBudgetKey] = useState('');
   const [budgetSelectionRequired, setBudgetSelectionRequired] = useState(false);
   const [budgetSelectionBusy, setBudgetSelectionBusy] = useState(false);
@@ -149,7 +151,10 @@ export function SetupGate({ confirm, onMaintenance }: { readonly confirm: Confir
         }
         const activeBudget = availableBudgets.find((budget) => budget.active);
         if (!activeBudget) {
+          const existing = availableBudgets.length === 0
+            ? parseExistingBudgetOptions(await readApi<unknown>('/api/v1/budgets/existing', controller.signal)) : [];
           if (!controller.signal.aborted) {
+            setExistingBudgets(existing);
             setBudgets(availableBudgets);
             setSelectedBudgetKey((current) => availableBudgets.some((budget) => budget.key === current)
               ? current : availableBudgets.length === 1 ? availableBudgets[0]?.key ?? '' : '');
@@ -282,6 +287,15 @@ export function SetupGate({ confirm, onMaintenance }: { readonly confirm: Confir
                   onClick={() => setRetry((value) => value + 1)}>Actualizar lista</button>
               </div>
             </>
+          ) : existingBudgets.length ? (
+            <ExistingBudgetConnection budgets={existingBudgets}
+              onConnected={snapshot => {
+                createdBudget.current = snapshot;
+                setRetry(value => value + 1);
+              }}
+              onUncertain={() => { blockedCreation.current = true; setCreationBlocked(true); }}
+              onRefresh={() => setRetry(value => value + 1)}
+            />
           ) : (
             <FirstBudgetCreation
               onCreated={snapshot => {
@@ -295,7 +309,7 @@ export function SetupGate({ confirm, onMaintenance }: { readonly confirm: Confir
           {budgetSelectionError ? <p className="form-alert error" role="alert">{budgetSelectionError}</p> : null}
           <details className="setup-details">
             <summary>Qué presupuestos aparecen y qué pasa con los datos anteriores</summary>
-            <p className="setting-hint">La lista muestra los presupuestos disponibles en este equipo. Si existen datos globales de una versión anterior, se asignan al primer presupuesto que actives y no se copian a los demás.</p>
+            <p className="setting-hint">La lista distingue los presupuestos disponibles en este equipo y los que puedes abrir por primera vez desde el servicio local. Al activar un presupuesto que ya está en este equipo, los datos globales de una versión anterior se asignan al primero y no se copian a los demás. La conexión inicial de un presupuesto existente requiere que no haya datos anteriores.</p>
           </details>
         </section>
       </main>

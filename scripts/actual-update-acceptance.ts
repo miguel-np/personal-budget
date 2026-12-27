@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertHardenedAcceptanceFixture } from './hardened-candidate-fixture.js';
 import { verifyFirstBudgetAcceptance } from './first-budget-acceptance.js';
+import { verifyExistingBudgetAcceptance } from './existing-budget-acceptance.js';
 
 interface AcceptanceSubtransaction {
   readonly id: string;
@@ -152,8 +153,10 @@ async function seed(): Promise<void> {
     await writeFile(fixturePath, JSON.stringify(expected, null, 2) + '\n', { mode: 0o600 });
     process.stdout.write('Synthetic acceptance budget seeded: 1 account, ' + transactionIds.length + ' transactions.\n');
   } finally {
-    await api.shutdown().catch(() => undefined);
+    await api.shutdown();
   }
+  const expected = JSON.parse(await readFile(fixturePath, 'utf8')) as AcceptanceFixture;
+  await verifyExistingBudgetAcceptance(root, budgetName, expected);
 }
 
 interface LinkedFixtureIds {

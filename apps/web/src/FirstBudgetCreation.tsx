@@ -118,8 +118,8 @@ export function PendingFirstBudget({ onRefresh }: Pick<Props, 'onRefresh'>) {
   const status = useRef<HTMLButtonElement>(null);
   useEffect(() => { status.current?.focus(); }, []);
   return <>
-    <p className="form-alert error" role="alert">No se ha podido confirmar el resultado de la creación. No vuelvas a crear el presupuesto.</p>
-    <p className="setup-intro">Puedes volver a consultar el estado, sin repetir la operación. No se abrirá automáticamente ningún presupuesto hasta que la creación esté confirmada.</p>
+    <p className="form-alert error" role="alert">No se ha podido confirmar el resultado de la configuración. No repitas la operación.</p>
+    <p className="setup-intro">Puedes volver a consultar el estado, sin repetir la operación. No se abrirá automáticamente ningún presupuesto hasta que la configuración esté confirmada.</p>
     <button ref={status} type="button" className="button secondary" onClick={onRefresh}>Consultar estado</button>
   </>;
 }

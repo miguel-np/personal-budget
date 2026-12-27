@@ -15,9 +15,15 @@ Para recorrer los menús, abrir los detalles y salir de un diálogo, consulta la
 
 ### Configuración guiada
 
-Si no hay un presupuesto activo y aparece uno disponible, selecciónalo y pulsa **Activar presupuesto**. Si el servidor local ya está configurado con contraseña para un único usuario y no contiene presupuestos ni existen datos anteriores, podrás crear el primero directamente en Personal Budget: escribe su nombre, pulsa **Revisar creación**, comprueba el nombre y la moneda configurada y pulsa **Crear presupuesto**. Espera a que se confirme el resultado antes de continuar. Si la conexión no está disponible, utiliza **Actualizar lista** cuando esté lista.
+Si no hay un presupuesto activo y aparece uno disponible en el equipo, selecciónalo y pulsa **Activar presupuesto**.
 
-Si la aplicación no puede confirmar la creación, no intentes crear otro presupuesto. **Consultar estado** es una consulta de solo lectura y no resuelve una creación pendiente. Conserva los datos y sigue [Resolución de problemas](troubleshooting.md#4-personal-budget-no-encuentra-el-presupuesto).
+En la primera configuración, con datos de Personal Budget y caché completamente nuevos, puedes abrir un presupuesto que ya exista en el mismo servidor local endurecido, configurado con contraseña y usuario único. En **Usa un presupuesto existente**, elige uno, pulsa **Revisar conexión** y comprueba su nombre antes de **Abrir este presupuesto**. No se crea otro ni se sustituyen datos anteriores. La aplicación comprueba la conexión y, al volver a iniciarla, te pide activar el presupuesto local. No necesitas introducir su identificador de sincronización.
+
+Esta conexión inicial no admite presupuestos cifrados ni nombres repetidos que no se puedan distinguir, no sirve para recuperar datos anteriores ni para abrir un segundo presupuesto que todavía no está disponible en el equipo.
+
+Si el servidor local ya está configurado con contraseña para un único usuario y no contiene presupuestos ni existen datos anteriores, podrás crear el primero directamente en Personal Budget: escribe su nombre, pulsa **Revisar creación**, comprueba el nombre y la moneda configurada y pulsa **Crear presupuesto**. Espera a que se confirme el resultado antes de continuar. Si la conexión no está disponible, utiliza **Actualizar lista** cuando esté lista.
+
+Si la aplicación no puede confirmar la creación o la conexión inicial, no repitas la operación. **Consultar estado** es una consulta de solo lectura y no resuelve una configuración pendiente. Conserva los datos y sigue [Resolución de problemas](troubleshooting.md#4-personal-budget-no-encuentra-el-presupuesto).
 
 Comprueba el nombre del presupuesto activo. Si eliges **Personalizar análisis**, selecciona las cuentas que quieras incluir y la divisa del resumen. La ventana histórica define el periodo inicial de los informes.
 

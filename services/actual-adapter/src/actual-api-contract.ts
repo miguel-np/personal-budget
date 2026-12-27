@@ -47,6 +47,7 @@ export interface ActualBudgetFileRecord {
   readonly groupId?: string;
   readonly state?: string;
   readonly id?: string;
+  readonly encryptKeyId?: string | null;
 }
 
 /** Narrow, normalized remote inventory from the pinned SDK session handle. */
@@ -70,6 +71,7 @@ export interface ActualServerVersionRecord {
 export interface ActualApiContract {
   init(config: { readonly dataDir: string; readonly serverURL: string; readonly password?: string }): Promise<void>;
   downloadBudget(budgetId: string): Promise<void>;
+  loadBudget?(localId: string): Promise<void>;
   sync(): Promise<void>;
   getBudgets?(): Promise<readonly ActualBudgetFileRecord[]>;
   verifySingleUserServer?(): Promise<void>;

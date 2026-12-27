@@ -21,6 +21,10 @@ export async function handleRequest(req, res, url, readBody, send) {
     send(res, 200, { data: [{ key: syntheticBudgetKey, name: 'Presupuesto sintético', active: activeBudgetKey === syntheticBudgetKey }], movementContext: syntheticMovementContext });
     return true;
   }
+  if (req.method === 'GET' && url.pathname === '/api/v1/budgets/existing') {
+    send(res, 200, { data: [] });
+    return true;
+  }
   if (req.method === 'POST' && url.pathname === '/api/v1/budgets/active') {
     const body = await readBody(req);
     if (body.key !== syntheticBudgetKey) {

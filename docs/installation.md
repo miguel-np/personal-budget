@@ -87,9 +87,10 @@ npm run start:local
 
 Si Actual no responde, revisa el diagnóstico; no inicies otro contenedor ni cambies los datos. Cuando Personal Budget esté listo, abre **http://127.0.0.1:4173** desde el navegador de Windows.
 
-- Si ya tienes un presupuesto disponible, elígelo y pulsa **Activar presupuesto**.
+- Si ya tienes un presupuesto disponible en el equipo, elígelo y pulsa **Activar presupuesto**.
+- Con datos de aplicación y caché completamente nuevos, si el mismo servidor local endurecido con contraseña y usuario único ya contiene un presupuesto no cifrado, elígelo en **Usa un presupuesto existente**, pulsa **Revisar conexión** y confirma **Abrir este presupuesto**. No se crea otro ni se sustituyen datos anteriores. Los nombres repetidos no se pueden distinguir con este método. Al reiniciar, activa el presupuesto local de forma explícita. Esta conexión inicial no es una migración ni permite recuperar un volumen anterior.
 - Si no hay presupuestos ni datos anteriores en el servidor local configurado con contraseña y usuario único, escribe un nombre y pulsa **Revisar creación**. Comprueba el nombre y la moneda configurada y pulsa **Crear presupuesto**. La aplicación comprueba el resultado antes de abrirlo. No se importan presupuestos o datos anteriores ni se crean cuentas en este paso.
-- Si no se puede confirmar la creación, no la repitas: **Consultar estado** solo vuelve a consultar el estado y no recupera ni confirma una operación pendiente. Conserva los archivos y consulta [Resolución de problemas](troubleshooting.md#4-personal-budget-no-encuentra-el-presupuesto).
+- Si no se puede confirmar la creación o la conexión inicial, no repitas la operación: **Consultar estado** solo vuelve a consultar el estado y no recupera ni confirma una operación pendiente. Conserva los archivos y consulta [Resolución de problemas](troubleshooting.md#4-personal-budget-no-encuentra-el-presupuesto).
 
 Una vez abierto el presupuesto, pulsa **Ver mi resumen** para empezar con las preferencias actuales o **Personalizar análisis** para elegir cuentas, divisa y periodo.
 

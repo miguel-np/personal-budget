@@ -105,5 +105,5 @@
   gap: var(--space-3);
   min-width: 0;
 }
-.setup-first-budget input { min-width: 0; width: 100%; }
+.setup-first-budget input, .setup-first-budget select { min-width: 0; width: 100%; }
 .setup-first-budget > .button { justify-self: start; }
