@@ -47,6 +47,7 @@ async function snapshot(query: Selection, deps: AssistantRoutesDependencies) {
     deps.repository.listCategories(),
   ]);
   const scope = resolveAccountScope(accounts, preference);
+  const scopeIdentity = [scope.metadata.mode, [...scope.metadata.accountIds].sort()] as const;
   const selectedIds = new Set(query.accountIds);
   const chosen = scope.accounts.filter((item) => selectedIds.has(item.id));
   if (!chosen.length || chosen.length !== query.accountIds.length) throw new RangeError();
@@ -80,6 +81,7 @@ async function snapshot(query: Selection, deps: AssistantRoutesDependencies) {
       content: JSON.stringify({ question: query.question, totals: data }),
       total: transactionCount,
       delivered: transactionCount,
+      scopeIdentity,
     };
   }
   const names = new Map(categories.map((item) => [item.id, item.name]));
@@ -106,6 +108,7 @@ async function snapshot(query: Selection, deps: AssistantRoutesDependencies) {
     total: rows.length,
     delivered: records.length,
     identity: selectedRows.map((row) => row.id),
+    scopeIdentity,
   };
 }
 
@@ -186,6 +189,7 @@ export function registerSharing(app: FastifyInstance, deps: AssistantRoutesDepen
         total,
         delivered,
         selectionData.identity,
+        selectionData.scopeIdentity,
         deps.config.actualBudgetId,
         deps.config.actualDataDir,
         deps.budgetActivationRevision(),
