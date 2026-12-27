@@ -1,7 +1,8 @@
-import { chmod, lstat, mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, lstat, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { assertBackupWorkspaceClear } from '../../../scripts/actual-backup-work.js';
 import { assertActualRuntimeLockHeld, withActualRuntimeLock, withActualRuntimeLockLease } from '../../../scripts/actual-runtime-lock.mjs';
 
 const roots: string[] = [];
@@ -42,6 +43,32 @@ describe.skipIf(process.platform === 'win32')('exclusive hardened runtime operat
       expect(args).toEqual([]);
       await expect(withActualRuntimeLockLease(root, async () => { throw new Error('must not execute'); }))
         .rejects.toThrow(/runtime operation lock already exists/i);
+    });
+  });
+  it.each(['directory','partial','dangling-symlink','preserved-root','retained-stage'])('fences unresolved full restore %s before any ordinary lock operation',async kind=>{
+    const {root,hardened,lock}=await fixture(),journal=join(hardened,kind==='preserved-root'?'.full-restore-preserved-c0d3d5c1-c734-41aa-b098-0f76e3888c01':kind==='retained-stage'?'.full-restore-review-c0d3d5c1-c734-41aa-b098-0f76e3888c01':'.full-restore-journal');
+    if(kind==='directory'||kind==='preserved-root'||kind==='retained-stage')await mkdir(journal,{mode:0o700});
+    else if(kind==='partial')await writeFile(journal,'partial synthetic journal',{mode:0o600});
+    else await symlink(join(hardened,'missing-target'),journal);
+    const before=await lstat(journal,{bigint:true});
+    let entered=0;
+    await expect(withActualRuntimeLock(root,async()=>{entered++;})).rejects.toThrow(/unconfirmed full restore/i);
+    await expect(withActualRuntimeLockLease(root,async()=>{entered++;})).rejects.toThrow(/unconfirmed full restore/i);
+    expect(entered).toBe(0);
+    expect(await lstat(journal,{bigint:true})).toMatchObject({ino:before.ino,dev:before.dev,mode:before.mode});
+    if(kind==='partial')expect(await readFile(journal,'utf8')).toBe('partial synthetic journal');
+    await expect(lstat(lock)).rejects.toThrow(/ENOENT/);
+  });
+  it.skipIf(process.platform!=='linux')('fences the ordinary backup workspace when restore evidence appears under an existing lease',async()=>{
+    const {root,hardened}=await fixture(),backups=join(hardened,'backups');
+    await mkdir(backups,{mode:0o700});
+    await withActualRuntimeLockLease(root,async lease=>{
+      await assertBackupWorkspaceClear(root,lease,backups);
+      const journal=join(hardened,'.full-restore-journal');
+      await mkdir(journal,{mode:0o700});
+      await writeFile(join(journal,'partial.json'),'partial synthetic restore',{mode:0o600});
+      await expect(assertBackupWorkspaceClear(root,lease,backups)).rejects.toThrow();
+      expect(await readFile(join(journal,'partial.json'),'utf8')).toBe('partial synthetic restore');
     });
   });
   it('does not mint a lease for a noncanonical root alias', async () => {

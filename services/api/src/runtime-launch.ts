@@ -1,9 +1,28 @@
 import { readBackupInventory, type BackupInventoryReader } from './backup-inventory.js';
-import { lstat, readFile, realpath } from 'node:fs/promises';
+import { lstat, opendir, readFile, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { parseEnv } from 'node:util';
 import { assertFreshInitializationState, readPrivateFreshFile } from './fresh-initialization-state.js';
+
+async function assertNoUnconfirmedRestore(root: string): Promise<void> {
+  const absent = await lstat(join(root, '.local', 'hardened', '.full-restore-journal')).then(
+    () => false,
+    (error: unknown) => (error as NodeJS.ErrnoException)?.code === 'ENOENT',
+  );
+  const unresolved=()=>Error('Hay una restauración sin confirmar. Conserva los archivos y no inicies la API hasta verificar el estado.');
+  if (!absent) throw unresolved();
+  const directory=await opendir(join(root,'.local','hardened'),{bufferSize:1});
+  try {
+    for(let count=0;count<=10_000;count++){
+      const entry=await directory.read();
+      if(!entry)return;
+      if(entry.name==='.full-restore-journal'||entry.name.startsWith('.full-restore-preserved-')||
+         /^\.full-restore-review-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/u.test(entry.name))throw unresolved();
+    }
+    throw unresolved();
+  }finally{await directory.close();}
+}
 
 async function approvedEnvironment(env: NodeJS.ProcessEnv, repositoryRoot: string): Promise<NodeJS.ProcessEnv> {
   const expected = {
@@ -26,6 +45,7 @@ async function approvedEnvironment(env: NodeJS.ProcessEnv, repositoryRoot: strin
     const source = await readPrivateFreshFile(join(repositoryRoot, '.env'));
     return source === null ? undefined : parseEnv(source).ACTUAL_SERVER_PASSWORD;
   }, env.ACTUAL_SERVER_PASSWORD);
+  await assertNoUnconfirmedRestore(repositoryRoot);
   return env;
 }
 

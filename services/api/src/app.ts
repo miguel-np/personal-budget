@@ -1,7 +1,7 @@
 import type { BackupInventoryReader } from './backup-inventory.js';
-import { registerBackupInventoryRoute } from './backup-inventory-route.js';
-import { BackupCreation, type BackupCreationRuntime } from './backup-creation.js';
-import { registerBackupCreationRoutes } from './backup-creation-routes.js';
+import type { BackupCreationRuntime } from './backup-creation.js';
+import type { SyntheticBackupRestorationRuntime } from './backup-restoration.js';
+import { registerBackupMaintenanceRoutes } from './backup-maintenance-routes.js';
 import type { MovementContext } from './movement-context.js';
 import Fastify, { LogController, type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
 import helmet from '@fastify/helmet';
@@ -53,6 +53,7 @@ export interface TrustedApiRuntime {
   readonly serverFactory?: FastifyServerOptions['serverFactory'];
   readonly installOuterAdmission: (app: FastifyInstance) => void;
   readonly backupCreation?: BackupCreationRuntime;
+  readonly syntheticBackupRestoration?: SyntheticBackupRestorationRuntime;
   readonly onMovementContext?: (read: MovementContext) => void;
 }
 
@@ -189,14 +190,7 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     sanitizedErrorResponse,
   });
 
-  dependencies.trustedRuntime?.onMovementContext?.(movementContext);
-  const activeBudgetReady = async () => movementContext() !== null && Boolean(dependencies.budgetContext) && !await dependencies.budgetContext!.firstBudgetCreationPending();
-  const creation = dependencies.trustedRuntime?.backupCreation && dependencies.backupInventory ? new BackupCreation(
-    dependencies.trustedRuntime.backupCreation, async () => await activeBudgetReady() ?
-      { key: dependencies.budgetContext!.getActiveBudgetKey(), movementContext: movementContext() } : null,
-  ) : undefined;
-  await registerBackupInventoryRoute(app, dependencies.backupInventory, activeBudgetReady, creation);
-  if (creation) await registerBackupCreationRoutes(app, creation);
+  await registerBackupMaintenanceRoutes(app, dependencies, movementContext);
 
   app.setErrorHandler((error, request, reply) => {
     const normalized = sanitizedErrorResponse(error);

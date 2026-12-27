@@ -66,6 +66,9 @@ npm ci --include=dev
 assert_fixture_root
 bash scripts/scan-approved-actual.sh
 node --import tsx scripts/setup-hardened-actual.ts
+if [[ "$mode" == acceptance ]]; then
+  node --import tsx scripts/actual-restore-native-helper-acceptance.mjs
+fi
 mkdir -m 700 .acceptance
 npm run actual:start
 approved_container running
