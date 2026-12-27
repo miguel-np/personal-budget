@@ -38,7 +38,8 @@ for (const [width, theme] of [[320, 'dark'], [320, 'light'], [768, 'dark'], [768
     await request.post(fixture + '/__test__/reset');
     await page.setViewportSize({ width, height: 900 });
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
-    const calls = await setup(page, width === 320, width !== 320);
+    const selected = width === 768;
+    const calls = await setup(page, width === 320, selected);
     await page.goto('/accounts');
     await page.getByRole('button', { name: 'Crear cuenta', exact: true }).press('Enter');
     const name = page.getByRole('textbox', { name: 'Nombre de la cuenta' });
@@ -55,10 +56,16 @@ for (const [width, theme] of [[320, 'dark'], [320, 'light'], [768, 'dark'], [768
     await expect(page.getByText('Cuenta creada: ' + details.name)).toBeVisible();
     expect(calls).toEqual([{ path: 'preview', body: details }, { path: 'commit', body: { ...details, reviewToken, confirmed: true } }]);
     const importLink = page.getByRole('link', { name: 'Importar un extracto' });
-    if (width === 320) {
+    if (!selected) {
       await expect(importLink).toBeVisible();
-      await expect(page.getByText(`En Registro (Movimientos en el ordenador), pulsa Importar un extracto y elige ${details.name} como cuenta destino.`)).toBeVisible();
-      await expect(importLink).toHaveAttribute('href', '/movements');
+      await expect(importLink).toHaveAttribute('href', '/movements#import-statement');
+      await importLink.press('Enter');
+      await expect(page.getByRole('heading', { name: 'Importar CSV, OFX o QFX compatible' })).toBeFocused();
+      const tools = page.getByRole('region', { name: 'Registro e importación de movimientos' });
+      await expect(tools.getByLabel('Cuenta destino')).toHaveValue('');
+      await expect(tools.locator('input[type="file"]')).toHaveValue('');
+      await tools.getByRole('button', { name: 'Cerrar importación' }).press('Enter');
+      await expect(tools.getByRole('button', { name: 'Importar un extracto' })).toBeFocused();
     } else {
       await expect(page.getByText(/Inclúyela primero/)).toBeVisible();
       await expect(importLink).toHaveCount(0);

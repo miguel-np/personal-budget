@@ -7,7 +7,7 @@ const nearName = 'Límite sintético próximo';
 test.beforeEach(async ({ request }) => { await request.post(fixture + '/__test__/reset'); });
 
 async function routeBudgetLimits(page: Page, nativeCurrency?: unknown) {
-  await page.route(/\/api\/v1\/budgets\/\d{4}-\d{2}$/u, async (route) => {
+  await page.route(url => /^\/api\/v1\/budgets\/\d{4}-\d{2}$/u.test(url.pathname), async (route) => {
     if (route.request().method() !== 'GET') return route.continue();
     const response = await route.fetch();
     const payload = await response.json();
