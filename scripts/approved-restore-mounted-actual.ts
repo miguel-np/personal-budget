@@ -54,9 +54,8 @@ type AfterBind={readonly scope:RestoreApiPrebindScope;readonly prebind:ApprovedR
 async function running(b:Binding,after?:AfterBind):Promise<State>{
   const [root]=b.scope,record=b.record;
   const readMarker=async()=>after?.history?{record:await (await import('./approved-restore-history-retirement.js')).readApprovedRestoreRetiredStartupIntent(after.history)}:after?readApprovedRestoreStartupMarkerAfterBind(after.scope,after.prebind,after.controller):readApprovedRestoreStartupMarkerAfterStart(...b.scope);
-  const marker=await readMarker();if(!equal(marker.record,record)||await existingActualContainer(root)!==record.containerId)throw unavailable();
-  await assertRuntimeContainer(root,b.runtime,b.root.canonical,'running');
-  if(!(await inspectApprovedContainerHealth(root,b.runtime,b.root.canonical)))throw unavailable();
+  const marker=await readMarker();if(!equal(marker.record,record))throw unavailable();
+  if(!(await inspectApprovedContainerHealth(root,b.runtime,b.root.canonical,record.containerId)))throw unavailable();
   const generation=await state(root,record.containerId);
   if(!generation.running||generation.restartCount!==b.stopped.restartCount||!Number.isFinite(Date.parse(generation.startedAt))||!Number.isFinite(Date.parse(b.stopped.startedAt))||Date.parse(generation.startedAt)<=Date.parse(b.stopped.startedAt)||b.running&&!equal(generation,b.running))throw unavailable();
   const expected=await verifyHost(b),result=await runApprovedDocker(root,['container','exec',record.containerId,'/usr/local/bin/node','-e',probe]);
@@ -114,8 +113,7 @@ export async function assertApprovedRestoreMountedAfterFreshLease(root:string,le
   if(root!==scope[0]||lease===scope[1]||!mountedProof||typeof mountedProof!=='object'||mounted.get(mountedProof)!==b||b.mounted!==mountedProof||!b.running||b.busy)throw unavailable();b.busy=true;
   try{
     const {assertApprovedRuntimeOwnerLease}=await import('./actual-runtime-lock.mjs');await assertApprovedRuntimeOwnerLease(root,lease,b.record.ownerBootId);
-    if(await existingActualContainer(root)!==b.record.containerId)throw unavailable();await assertRuntimeContainer(root,b.runtime,b.root.canonical,'running');
-    if(!await inspectApprovedContainerHealth(root,b.runtime,b.root.canonical)||!equal(await state(root,b.record.containerId),b.running))throw unavailable();
+    if(!await inspectApprovedContainerHealth(root,b.runtime,b.root.canonical,b.record.containerId)||!equal(await state(root,b.record.containerId),b.running))throw unavailable();
     await verifyDirectory(b.root);await verifyPrivateFile(b.marker);const bytes=await readPrivateBytes(b.marker);
     const expected={root:directoryIdentity(b.root.info),marker:stats(b.marker),digest:hash(bytes)},observed=await runApprovedDocker(root,['container','exec',b.record.containerId,'/usr/local/bin/node','-e',probe]);
     if(!equal(JSON.parse(observed.stdout),expected)||!equal(await state(root,b.record.containerId),b.running))throw unavailable();

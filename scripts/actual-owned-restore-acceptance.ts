@@ -1,5 +1,5 @@
 import { strict as assert } from 'node:assert';
-import {restoreAcceptanceEvent,restoreProofErrorKind} from './restore-proof-diagnostics.mjs';
+import {completedRestoreSteps,restoreAcceptanceEvent,restoreProofErrorKind} from './restore-proof-diagnostics.mjs';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat, readFile, readdir } from 'node:fs/promises';
@@ -98,11 +98,16 @@ function exactlyOneNew(before:Map<string,string>,after:Map<string,string>){
 }
 interface Status{operationId?:string;kind?:string;phase?:string;archive?:string;safetyArchive?:string;restoredData?:string;runtime?:string}
 async function waitForOperation(id:string,kind:'create'|'restore-full',restoreRuntime:'available'|'selection_required'='available'){
-  const deadline=Date.now()+10*60_000;
-  while(Date.now()<deadline){
+  const start=performance.now(),deadline=start+(kind==='restore-full'?40:10)*60_000;
+  let lastProgress=start,completed=0;
+  while(performance.now()<deadline&&performance.now()-lastProgress<10*60_000){
     const response=kind==='restore-full'?await tracedRequest('poll',()=>request('/api/v1/backups/maintenance-status'),id):await request('/api/v1/backups/maintenance-status');
     const status=ok<Status|null>(response);
     if(status?.operationId===id){
+      if(kind==='restore-full'&&status.kind===kind){
+        const steps=completedRestoreSteps(id);
+        if(steps>completed){completed=steps;lastProgress=performance.now();}
+      }
       if(status.phase==='failed')throw failure();
       if(status.phase==='complete'){
         if(kind==='create'&&status.archive==='verified'&&status.runtime==='available')return;
@@ -112,7 +117,7 @@ async function waitForOperation(id:string,kind:'create'|'restore-full',restoreRu
     }
     await wait(400);
   }
-  if(kind==='restore-full')diagnostic({stage:'poll',reason:'deadline-reached',last:lastObservation});
+  if(kind==='restore-full')diagnostic({stage:'poll',reason:'deadline-reached',completed,last:lastObservation});
   throw failure();
 }
 interface Capability{creation?:{available:boolean};restoration?:{available:boolean;selections:{label:string;archiveSelectionId:string}[]}}

@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { withRestoreProofDiagnostics, observeRestoreProofStep, recordRestoreProofMetric, restoreAcceptanceEvent } from './restore-proof-diagnostics.mjs';
+import { completedRestoreSteps, trackRestoreOperation, withRestoreProofDiagnostics, observeRestoreProofStep, recordRestoreProofMetric, restoreAcceptanceEvent } from './restore-proof-diagnostics.mjs';
 
 test('finite proof trace never emits arbitrary errors, source material, identifiers or metric labels', async()=>{
   const logs=[],secret='private-secret-raw-path';
@@ -37,4 +37,17 @@ test('guarded preview stages preserve exact failure identity and report nested o
     {step:'review-archive',edge:'failed'},{step:'review-preview',edge:'failed'}]);
   assert.equal(logs[2].reason,'archive-readback');assert.deepEqual(logs[2].metrics,{'owner-lock':{count:1,elapsedMs:25}});
   assert(!JSON.stringify(logs).includes(failure.message));
+});
+
+test('restore waiting only credits distinct completed steps for the same live operation',async()=>{
+  const move=n=>observeRestoreProofStep('switch-move-result',async()=>{},n);
+  await assert.rejects(trackRestoreOperation('one',async()=>{
+    await move(1);await move(1);await move(2);
+    assert.equal(completedRestoreSteps('one'),2);
+    assert.equal(completedRestoreSteps('two'),0);
+    await assert.rejects(observeRestoreProofStep('retire-history',async()=>{throw Error('failed');}));
+    assert.equal(completedRestoreSteps('one'),2);
+    throw Error('abort');
+  },()=>{}),/abort/);
+  assert.equal(completedRestoreSteps('one'),0);
 });

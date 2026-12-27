@@ -270,8 +270,11 @@ export function assertLocalDockerContext(current: string, endpoint: string): voi
 
 async function assertLocalDocker(root: string): Promise<void> {
   assertNoRuntimeEnvironmentOverrides(process.env);
-  const context = await exec('docker', ['context', 'show'], { cwd: root, encoding: 'utf8' });
-  const endpoint = await exec('docker', ['--context', 'default', 'context', 'inspect', 'default', '--format', '{{.Endpoints.docker.Host}}'], { cwd: root, encoding: 'utf8' });
+  const options = { cwd: root, encoding: 'utf8' as const };
+  const [context, endpoint] = await Promise.all([
+    exec('docker', ['context', 'show'], options),
+    exec('docker', ['--context', 'default', 'context', 'inspect', 'default', '--format', '{{.Endpoints.docker.Host}}'], options),
+  ]);
   assertLocalDockerContext(context.stdout, endpoint.stdout);
 }
 
@@ -473,16 +476,20 @@ export async function existingActualContainer(root: string): Promise<string | nu
   return id;
 }
 
-async function inspectVerifiedContainer(root: string, runtime: ValidatedActualRuntime, dataDirectory: string): Promise<{
+async function inspectVerifiedContainer(root: string, runtime: ValidatedActualRuntime, dataDirectory: string, expectedId?: string): Promise<{
   status: 'running' | 'stopped'; value: unknown;
 } | null> {
   const id = await existingActualContainer(root);
+  if (expectedId !== undefined && id !== expectedId) throw new Error('Actual container identity changed.');
   if (id === null) return null;
   const compose = await runApprovedDocker(root, ['compose', 'ps', '--all', '--quiet', '--no-trunc', 'actual']);
   if (compose.stdout.trim() !== id) throw new Error('An existing Actual container belongs to a different Compose project. Preserve it and its data.');
   const execution = await inspectApprovedImage(root, runtime);
   const inspected = await runApprovedDocker(root, ['container', 'inspect', id]);
   const value: unknown = JSON.parse(inspected.stdout);
+  if (expectedId !== undefined && (!Array.isArray(value) || object(value[0]).Id !== expectedId)) {
+    throw new Error('Unexpected inspected Actual container identity.');
+  }
   return { status: assertInspectedRuntimeContainer(value, runtime, dataDirectory, execution), value };
 }
 
@@ -500,8 +507,8 @@ export function readInspectedRuntimeHealth(value: unknown): boolean {
   throw new Error('Actual hardened healthcheck is unhealthy or unverified.');
 }
 
-export async function inspectApprovedContainerHealth(root: string, runtime: ValidatedActualRuntime, dataDirectory: string): Promise<boolean> {
-  const result = await inspectVerifiedContainer(root, runtime, dataDirectory);
+export async function inspectApprovedContainerHealth(root: string, runtime: ValidatedActualRuntime, dataDirectory: string, expectedId?: string): Promise<boolean> {
+  const result = await inspectVerifiedContainer(root, runtime, dataDirectory, expectedId);
   if (result?.status !== 'running') throw new Error('Actual hardened is not running.');
   return readInspectedRuntimeHealth(result.value);
 }

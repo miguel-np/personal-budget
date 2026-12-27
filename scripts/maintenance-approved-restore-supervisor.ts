@@ -1,4 +1,4 @@
-import {observeRestoreProofStep as trace,withRestoreProofDiagnostics,recordRestoreProofStatus} from './restore-proof-diagnostics.mjs';
+import {observeRestoreProofStep as trace,trackRestoreOperation,withRestoreProofDiagnostics,recordRestoreProofStatus} from './restore-proof-diagnostics.mjs';
 import type {ChildProcess} from 'node:child_process';
 import {assertApprovedRuntimeOwnerLease,withApprovedOwnedRuntimeLockLease,type ActualRuntimeLockLease,type ApprovedRuntimeOwner} from './actual-runtime-lock.mjs';
 import type {OwnerKernelGuard} from './maintenance-owner-kernel-lease.mjs';
@@ -118,7 +118,7 @@ export function createApprovedRestoreSupervisor(options:Options,authority:unknow
         const claim=gate.claim('restore-full',reservation.operationId);if(!claim)return;
         // Preserve the actual inherited IPC reservation, review and delivery
         // proof references; no parsed clone can redeem this owner operation.
-        operation=Promise.resolve().then(()=>withRestoreProofDiagnostics(()=>trace('restore-operation',()=>run(reservation,review,proof,ledger,api,claim)))).finally(()=>{operation=undefined;});
+        operation=Promise.resolve().then(()=>trackRestoreOperation(reservation.operationId,()=>trace('restore-operation',()=>run(reservation,review,proof,ledger,api,claim)))).finally(()=>{operation=undefined;});
       },
     };
   }

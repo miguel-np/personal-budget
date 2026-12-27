@@ -46,8 +46,18 @@ export const restoreProofErrorKind=error=>error instanceof Error&&errorKinds.has
 function emit(context,event){try{context.sink(Object.freeze(event));}catch{/* evidence output must not affect the genuine proof */}}
 function totals(context){return Object.fromEntries([...context.metrics].map(([key,value])=>[key,{...value}]));}
 function changes(context,before){return Object.fromEntries([...context.metrics].flatMap(([name,value])=>{const previous=before[name]??{count:0,elapsedMs:0},count=value.count-previous.count,elapsedMs=value.elapsedMs-previous.elapsedMs;return count?[[name,{count,elapsedMs}]]:[];}));}
-export function withRestoreProofDiagnostics(action,sink=event=>process.stderr.write('PB_RESTORE_PROOF_TRACE '+JSON.stringify(event)+'\n')){
-  return contexts.run({sink,metrics:new Map()},action);
+// Private to the acceptance process. Only distinct successful steps count,
+// never polling, repeated metrics, or steps from a different operation.
+const progress=new Map();
+export function completedRestoreSteps(id){return progress.get(id)?.size??0;}
+export async function trackRestoreOperation(id,action,sink){
+  const completed=new Set();
+  progress.set(id,completed);
+  try{return await withRestoreProofDiagnostics(action,sink,completed);}
+  finally{progress.delete(id);}
+}
+export function withRestoreProofDiagnostics(action,sink=event=>process.stderr.write('PB_RESTORE_PROOF_TRACE '+JSON.stringify(event)+'\n'),completed){
+  return contexts.run({sink,metrics:new Map(),completed},action);
 }
 export function recordRestoreProofMetric(name,elapsedMs){
   const context=contexts.getStore();if(!context||!metrics.has(name))return;
@@ -57,7 +67,7 @@ export async function observeRestoreProofStep(step,action,move){
   const context=contexts.getStore();if(!context||!steps.has(step))return action();
   const ordinal=Number.isInteger(move)&&move>=1&&move<=6?{move}:{};
   const started=performance.now(),before=totals(context);emit(context,{step,...ordinal,edge:'start'});
-  try{const result=await action();emit(context,{step,...ordinal,edge:'done',elapsedMs:boundedMs(performance.now()-started),metrics:changes(context,before)});return result;}
+  try{const result=await action();context.completed?.add(step+':'+(ordinal.move??0));emit(context,{step,...ordinal,edge:'done',elapsedMs:boundedMs(performance.now()-started),metrics:changes(context,before)});return result;}
   catch(error){emit(context,{step,...ordinal,edge:'failed',elapsedMs:boundedMs(performance.now()-started),metrics:changes(context,before),errorKind:restoreProofErrorKind(error),...(error instanceof Error&&knownFailures.has(error.message)?{reason:knownFailures.get(error.message)}:{})});throw error;}
 }
 export function restoreAcceptanceEvent(stage,response){

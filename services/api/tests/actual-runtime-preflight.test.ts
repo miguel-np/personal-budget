@@ -1,10 +1,11 @@
+import type * as FileSystem from 'node:fs/promises';
 import type * as ChildProcesses from 'node:child_process';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {createHash} from 'node:crypto';
 import {mkdir,mkdtemp,realpath,rm,writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import { assertInspectedRuntimeContainer, assertLoadedApprovedImage, assertRuntimeComposeDocument, readInspectedRuntimeHealth, assertExactStoppedRuntimeContainer } from '../../../scripts/actual-runtime-preflight.js';
+import { inspectApprovedContainerHealth, assertInspectedRuntimeContainer, assertLoadedApprovedImage, assertRuntimeComposeDocument, readInspectedRuntimeHealth, assertExactStoppedRuntimeContainer } from '../../../scripts/actual-runtime-preflight.js';
 import type { ValidatedActualRuntime } from '../../../scripts/actual-runtime-preflight.js';
 
 const runtime: ValidatedActualRuntime = {
@@ -181,6 +182,16 @@ describe('approved Actual effective Compose configuration', () => {
   });
 });
 
+// Windows reports group/other write bits even on a private temporary file.
+// Model Linux source modes only for this Docker command double.
+vi.mock('node:fs/promises',async original=>{
+  const fs=await original<typeof FileSystem>();
+  return {...fs,lstat:async(path:string)=>{
+    const info=await fs.lstat(path);
+    if(process.platform==='win32'&&/pb-stopped-command-/.test(path))info.mode &= ~0o022;
+    return info;
+  }};
+});
 const commandCalls=vi.hoisted(()=>vi.fn<(args:string[])=>string>());
 vi.mock('node:child_process',async original=>{
   const actual=await original<typeof ChildProcesses>();
@@ -230,6 +241,18 @@ describe('repeated exact stopped container read-only proof (command double)',()=
     expect(f.calls.map(command=>command.slice(0,2))).toEqual([['compose','--file'],['image','inspect'],['container','inspect'],['container','ls']]);
     // All four selected operations still individually verify local Docker context and endpoint.
     expect(commandCalls).toHaveBeenCalledTimes(12);
+  });
+  it('checks health and the captured running container in one full inspection',async()=>{
+    const f=await stoppedFixture();
+    const check=()=>inspectApprovedContainerHealth(f.root,runtime,f.path,originalId);
+    const running={...f.stopped,State:{Running:true,Health:{Status:'healthy'}}};
+    f.setInspected([running]);
+    await expect(check()).resolves.toBe(true);
+    expect(f.calls.map(command=>command.slice(0,2))).toEqual([['container','ls'],['compose','--file'],['image','inspect'],['container','inspect']]);
+    f.setInspected([{...running,Id:otherId}]);
+    await expect(check()).rejects.toThrow(/identity/);
+    f.setInspected([running]);f.setFinal(otherId);
+    await expect(check()).rejects.toThrow(/identity/);
   });
   it.each(['compose-different','compose-multiple','wrong-inspected-id','wrong-name','wrong-project','wrong-service','running','mount-drift','host-drift','malformed-inspect','multiple-inspect','image-drift','final-replacement','final-absent','final-malformed','compose-source','invalid-id'] as const)('rejects %s without avoiding exact proof',async failure=>{
     const f=await stoppedFixture(),item=f.stopped;
