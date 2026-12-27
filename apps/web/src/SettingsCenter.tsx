@@ -1,6 +1,6 @@
 import { InterfaceIcon } from './InterfaceIcon.js';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { hasModelObservation, settingsModelEvidence, type ModelEvidence } from './settings-model-evidence.js';
+import { hasModelObservation, settingsModelEvidence, settingsCapabilityRows, type ModelEvidence } from './settings-model-evidence.js';
 import { advancedCapabilityLabels } from './provider-model-evidence.js';
 import './settings-editorial.css';
 import { BackupInventory } from './BackupInventory.js';
@@ -316,14 +316,30 @@ function AppearanceSettings({ preferences, onSave, saving, blocked, saveError, s
   );
 }
 
-function ServiceModelEvidence({ models }: { models: readonly ModelEvidence[] }) {
+function ServiceModelEvidence({ models, checking }: { models: readonly ModelEvidence[]; checking: boolean }) {
+  const [expiryTick, setExpiryTick] = useState(0);
+  useEffect(() => {
+    if (checking) return;
+    const now = Date.now();
+    const expiries = models.flatMap(model => {
+      const expiry = settingsCapabilityRows(model, now).nextExpiry;
+      return expiry === null ? [] : [expiry];
+    });
+    if (!expiries.length) return;
+    const timer = setTimeout(() => setExpiryTick(tick => tick + 1), Math.min(...expiries) - now);
+    return () => clearTimeout(timer);
+  }, [models, checking, expiryTick]);
   if (!models.length) return null;
   return <details className="settings-model-evidence">
     <summary>Estado de los modelos ({models.length})</summary>
-    <dl>{models.map(({ name, evidence, declaredCapabilities }) => <div key={name}>
-      <dt><bdi>{name}</bdi></dt><dd>{evidence}</dd>
-      {declaredCapabilities?.length ? <dd>Funciones declaradas (no comprobadas): {declaredCapabilities.map(key => advancedCapabilityLabels[key]).join(', ')}.</dd> : null}
-    </div>)}</dl>
+    <dl>{models.map(model => {
+      const { observed, declaredOnly } = settingsCapabilityRows(checking ? { ...model, capabilityObservations: [] } : model);
+      return <div key={model.name}>
+        <dt><bdi>{model.name}</bdi></dt><dd>{model.evidence}</dd>
+        {observed.length ? <dd>Funciones observadas en una respuesta válida durante la última hora: {observed.map(key => advancedCapabilityLabels[key]).join(', ')}.</dd> : null}
+        {declaredOnly.length ? <dd>Funciones declaradas (sin comprobación vigente): {declaredOnly.map(key => advancedCapabilityLabels[key]).join(', ')}.</dd> : null}
+      </div>;
+    })}</dl>
   </details>;
 }
 
@@ -363,7 +379,7 @@ function ServiceDiagnostics() {
             <span className={'settings-service-dot ' + service.state} aria-hidden="true" />
             <div>
               <strong>{service.label}</strong><small>{service.detail}</small>
-              <ServiceModelEvidence models={service.models ?? []} />
+              <ServiceModelEvidence models={service.models ?? []} checking={checking} />
             </div>
             <span className={'settings-service-state ' + service.state}>{service.statusLabel ?? statusIcon(service.state)}</span>
           </li>

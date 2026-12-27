@@ -4,6 +4,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ## [Unreleased]
 
+- Ajustes distingue las funciones declaradas de las observadas recientemente para cada conexión y modelo de IA, sin iniciar consultas externas.
 - El registro manual permite elegir categorías frecuentes por navegador y presupuesto, mostrar todas y restablecer la lista sin alterar los movimientos ni el catálogo (#653).
 - Compartir mis datos exige revisar de nuevo una selección presupuestaria si cambia el ámbito efectivo de cuentas, sin perder el borrador cuando se rechaza la autorización (#337).
 - Presupuestos y avisos distinguen el gasto neto, los reembolsos, el saldo con arrastres y los importes desconocidos (#659).

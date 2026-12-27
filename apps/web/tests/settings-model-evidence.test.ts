@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hasModelObservation, settingsModelEvidence } from '../src/settings-model-evidence.js';
+import { hasModelObservation, settingsModelEvidence, settingsCapabilityRows } from '../src/settings-model-evidence.js';
 
 describe('settings model evidence', () => {
   it('distinguishes local detection from a verified remote response', () => {
@@ -105,5 +105,39 @@ describe('provider provenance fails closed on malformed v1 payloads', () => {
     }] };
     expect(hasModelObservation('compatible', provider)).toBe(true);
     expect(settingsModelEvidence('compatible', provider)[0]?.declaredCapabilities).toEqual(['toolCalling']);
+  });
+});
+
+describe('compatible capability observations in Settings', () => {
+  const now = 1_800_000_000_000;
+  const capabilities = { textGeneration: true, streaming: true, structuredOutput: false, toolCalling: true };
+  const capabilitySupport = { streaming: 'supported', structuredOutput: 'unverified', toolCalling: 'supported' };
+  const evidence = { schemaVersion: 1, observation: 'none', advanced: { streaming: 'operator-declared', structuredOutput: 'unknown', toolCalling: 'operator-declared' } };
+  const observation = (capability: string, verifiedAt = now - 60_000) => ({ capability, verifiedAt, expiresAt: verifiedAt + 3_600_000 });
+  const provider = (models: unknown[], configured = true) => ({ configured, status: 'configured', models });
+  const model = (id: string, observations: unknown[]) => ({ id, status: 'configured', capabilities, capabilitySupport, evidence, observations });
+
+  it('retains a valid observation only for its declared model and connection', () => {
+    const streaming = observation('streaming');
+    const result = settingsModelEvidence('compatible', provider([model('a', [streaming]), model('b', [])]), now);
+    expect(result[0]).toMatchObject({ name: 'a', declaredCapabilities: ['streaming', 'toolCalling'], capabilityObservations: [streaming] });
+    expect(result[1]).not.toHaveProperty('capabilityObservations');
+    expect(settingsModelEvidence('compatible', provider([model('a', [streaming])], false), now)[0]).not.toHaveProperty('capabilityObservations');
+  });
+
+  it('withdraws the observed label at the exact expiry without a new status read', () => {
+    const streaming = observation('streaming');
+    const [result] = settingsModelEvidence('compatible', provider([model('a', [streaming])]), now);
+    expect(settingsCapabilityRows(result!, now)).toEqual({ observed: ['streaming'], declaredOnly: ['toolCalling'], nextExpiry: streaming.expiresAt });
+    expect(settingsCapabilityRows(result!, streaming.expiresAt)).toEqual({ observed: [], declaredOnly: ['streaming', 'toolCalling'], nextExpiry: null });
+  });
+
+  it('rejects expired, future, malformed, undeclared and duplicate observations', () => {
+    const result = settingsModelEvidence('compatible', provider([model('a', [
+      observation('streaming', now - 3_600_000), observation('toolCalling', now + 1),
+      observation('structuredOutput'), { ...observation('streaming'), expiresAt: now + 1 },
+    ])]), now);
+    expect(result[0]).not.toHaveProperty('capabilityObservations');
+    expect(settingsModelEvidence('compatible', provider([model('a', [observation('streaming'), observation('streaming')])]), now)[0]).not.toHaveProperty('capabilityObservations');
   });
 });
