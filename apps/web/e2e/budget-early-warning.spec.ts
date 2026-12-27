@@ -51,7 +51,7 @@ test('active configured percentage warnings appear before the category ledger wi
     if (url.pathname === '/api/v1/budget-alerts') alertReads.push(url.search);
   });
   const { promise: waitForNextMonth, resolve: releaseNextMonth } = Promise.withResolvers<void>();
-  await page.route(/\/api\/v1\/budgets\/2026-(10|11)$/u, async (route) => {
+  await page.route(url => /^\/api\/v1\/budgets\/2026-(10|11)$/u.test(url.pathname), async (route) => {
     const month = new URL(route.request().url()).pathname.split('/').at(-1);
     if (month === nextMonth) await waitForNextMonth;
     const response = await route.fetch();

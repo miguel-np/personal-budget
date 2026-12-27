@@ -12,7 +12,7 @@ async function catalogFixture(page: Page, options: { uncertain?: boolean; wrongR
   const posts: { path: string; body: Body }[] = [];
   let reads = 0;
   await page.route('**/*', route => new URL(route.request().url()).hostname === '127.0.0.1' ? route.fallback() : route.abort());
-  await page.route(/\/api\/v1\/budgets\/\d{4}-\d{2}$/, async route => {
+  await page.route(url => /^\/api\/v1\/budgets\/\d{4}-\d{2}$/u.test(url.pathname), async route => {
     if (route.request().method() !== 'GET') return route.fallback();
     const month = new URL(route.request().url()).pathname.split('/').at(-1);
     const rows = categories.filter(item => !item.isIncome && !item.hidden && !item.groupHidden).map(category => ({ categoryId: category.id, categoryName: category.name, groupId: category.groupId, groupName: groups.find(group => group.id === category.groupId)?.name, isIncome: false, hidden: false, budgetedMinor: category.id === 'synthetic-food' ? 50000 : 0, spentMinor: 0, availableMinor: category.id === 'synthetic-food' ? 50000 : 0, percentUsed: null, carryover: false, state: category.id === 'synthetic-food' ? 'budgeted' : 'zero' }));
