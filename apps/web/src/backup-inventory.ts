@@ -1,3 +1,4 @@
+import { backupCreatedAt } from '@personal-budget/app-config';
 import { readMovementBudgetSnapshot, sameMovementBudgetSnapshot, type MovementBudgetSnapshot } from './movement-budget-snapshot.js';
 
 export interface BackupEntry {
@@ -8,6 +9,8 @@ export interface BackupInventory {
   availability: 'available' | 'unavailable'; complete: boolean;
   totalRecognized: number | null; otherCandidateCount: number | null; entries: BackupEntry[];
   key: 'present_structurally' | 'missing' | 'unsafe' | 'unknown'; operation: 'not_available_from_web' | 'create_available';
+  management?: true;
+  restoration?: true;
   creation?: { available: boolean; reason: CreationReason };
 }
 type CreationReason = 'ready' | 'owner_unverified' | 'budget_unavailable' | 'key_unavailable' | 'space_unavailable' | 'maintenance_pending' | 'unsupported';
@@ -37,19 +40,21 @@ function isoUtc(value: unknown): value is string {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/u.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value;
 }
 function canonicalLabel(value: unknown): value is string {
-  if (typeof value !== 'string') return false;
-  const match = /^personal-budget-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.tar\.gz\.enc$/u.exec(value);
-  return Boolean(match && isoUtc(`${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${match[6]}.000Z`));
+  return typeof value === 'string' && backupCreatedAt(value) !== null;
 }
 function validEntry(value: unknown): value is BackupEntry {
   const item = record(value);
   return Boolean(item && exactKeys(item, ['label', 'sizeBytes', 'modifiedAt', 'checksum', 'verification']) && canonicalLabel(item.label) && typeof item.sizeBytes === 'number' && Number.isSafeInteger(item.sizeBytes) && item.sizeBytes > 0 && isoUtc(item.modifiedAt) && (item.checksum === 'present' || item.checksum === 'missing' || item.checksum === 'unsafe') && item.verification === 'not_verified');
 }
 function validInventoryFields(value: Record<string, unknown>): value is Record<string, unknown> & BackupInventory {
-  return exactKeys(value, ['availability', 'complete', 'totalRecognized', 'otherCandidateCount', 'entries', 'key', 'operation', ...(Object.hasOwn(value,'creation') ? ['creation'] : [])]) &&
+  return exactKeys(value, ['availability', 'complete', 'totalRecognized', 'otherCandidateCount', 'entries', 'key', 'operation',
+    ...['creation','management','restoration'].filter(key=>Object.hasOwn(value,key))]) &&
     (value.availability === 'available' || value.availability === 'unavailable') && typeof value.complete === 'boolean' &&
     isCount(value.totalRecognized) && isCount(value.otherCandidateCount) && Array.isArray(value.entries) && value.entries.length <= 100 && value.entries.every(validEntry) &&
     (value.key === 'present_structurally' || value.key === 'missing' || value.key === 'unsafe' || value.key === 'unknown') && (value.operation === 'not_available_from_web' || value.operation === 'create_available') &&
+    (!Object.hasOwn(value, 'management') || (value.management === true && value.availability === 'available')) &&
+    (!Object.hasOwn(value, 'restoration') || (value.restoration === true && value.availability === 'available' &&
+      value.key === 'present_structurally' && value.operation === 'create_available')) &&
     (!Object.hasOwn(value,'creation') || validCreation(value.creation)) &&
     (value.operation === 'create_available') === (record(value.creation)?.available === true);
 }
@@ -80,4 +85,15 @@ export async function readBackupInventory(budget: MovementBudgetSnapshot | null,
   if (!inventory) throw new Error();
   await assertBudget(budget, signal);
   return inventory;
+}
+
+export async function deleteBackup(entry: BackupEntry, budget: MovementBudgetSnapshot, signal: AbortSignal): Promise<void> {
+  await assertBudget(budget, signal);
+  const response = await fetch('/api/v1/backups/delete', {
+    method: 'POST', cache: 'no-store', signal, headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ label: entry.label, modifiedAt: entry.modifiedAt, sizeBytes: entry.sizeBytes,
+      expectedMovementContext: budget.movementContext, confirmed: true }),
+  });
+  if (response.status === 409) throw new BackupBudgetChanged();
+  if (response.status !== 204) throw new Error();
 }

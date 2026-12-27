@@ -36,16 +36,20 @@ function hasStatusBody(request) {
 }
 
 function validStatus(value) {
-  if (value === null || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype ||
-      Reflect.ownKeys(value).length !== 4) return false;
+  if (value === null || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype) return false;
+  const restoring = Object.hasOwn(value, 'restore');
+  if (Reflect.ownKeys(value).length !== (restoring ? 5 : 4)) return false;
   const fields = Object.getOwnPropertyDescriptors(value);
   if (!['operationId', 'phase', 'archive', 'runtime'].every(key => fields[key] && Object.hasOwn(fields[key], 'value'))) return false;
   if (typeof value.operationId !== 'string' || !operationIdPattern.test(value.operationId)) return false;
+  if (restoring && (!Object.hasOwn(fields.restore, 'value') ||
+      !(value.phase === 'complete' ? ['verified', 'skipped'] : ['pending']).includes(value.restore))) return false;
   if (value.phase === 'complete') return value.archive === 'verified' && value.runtime === 'available';
   if (value.runtime !== 'unknown') return false;
   if (value.phase === 'failed') return ['not-started', 'unknown', 'verified'].includes(value.archive);
   if (['locking', 'pausing', 'draining', 'stopping'].includes(value.phase)) return value.archive === 'not-started';
   if (value.phase === 'archiving') return value.archive === 'unknown';
+  if (value.phase === 'restoring') return restoring && value.archive === 'verified';
   return ['restarting', 'resuming'].includes(value.phase) && value.archive === 'verified';
 }
 
@@ -57,6 +61,7 @@ function statusResponse(readStatus) {
   if (!isMaintenanceStatus(value)) return unavailable();
   return response(200, { data: {
     operationId: value.operationId, phase: value.phase, archive: value.archive, runtime: value.runtime,
+    ...(value.restore ? { restore: value.restore } : {}),
   } });
 }
 

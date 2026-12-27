@@ -1,3 +1,4 @@
+import { BackupArchiveSelectionSchema, type BackupArchiveSelection } from './backup-archive-selection.js';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { BackupCreationDirectories, BackupCreationFilesystem, BackupCreationReason, BackupKeyExpectation } from './backup-creation-filesystem.js';
@@ -25,8 +26,9 @@ const reservationSchema=z.object({
   runtimeFingerprint:contextSchema,maintenanceFingerprint:contextSchema,key:z.enum(['existing','will_create']),
   keyExpectation:z.union([z.object({kind:z.literal('existing'),identity:fileIdentity}).strict(),
     z.object({kind:z.literal('absent'),empty:z.literal(true),backupDirectory:directoryIdentity}).strict()]),directories,
+  restore:BackupArchiveSelectionSchema.optional(),
 }).strict().refine(value=>new Set([value.operationId,value.ownerBootId,value.apiBootId]).size===3&&
-  value.contextKey!==value.expectedMovementContext&&
+  value.contextKey!==value.expectedMovementContext&&(!value.restore||value.key==='existing')&&
   (value.key==='existing'?value.keyExpectation.kind==='existing':
     value.keyExpectation.kind==='absent'&&JSON.stringify(value.keyExpectation.backupDirectory)===JSON.stringify(value.directories.backups)));
 const budgetSchema=z.object({key:contextSchema,movementContext:contextSchema}).strict().refine(value=>value.key!==value.movementContext);
@@ -40,12 +42,15 @@ export interface BackupCreationReservation {
   readonly runtimeFingerprint:string; readonly maintenanceFingerprint:string;
   readonly key:'existing'|'will_create'; readonly keyExpectation:BackupKeyExpectation;
   readonly directories:BackupCreationDirectories;
+  readonly restore?:BackupArchiveSelection|undefined;
 }
 /** Internal owned-child integration only. Never parsed from API input or environment. */
 export interface BackupCreationRuntime {
   readonly ownerBootId:string; readonly apiBootId:string;
   readonly readAuthority:()=>Promise<BackupCreationAuthority>;
   readonly readFilesystem:()=>Promise<BackupCreationFilesystem>;
+  readonly restoreEnabled?:boolean;
+  readonly deleteBackup?:(selection:BackupArchiveSelection)=>Promise<boolean>;
   /** Queue exactly one trusted parent delivery; do not await the parent draining this API. */
   readonly afterResponse:(reservation:BackupCreationReservation)=>void;
 }
@@ -54,7 +59,7 @@ interface Ready {
   readonly authority:Extract<BackupCreationAuthority,{available:true}>;
   readonly filesystem:Extract<BackupCreationFilesystem,{available:true}>;
 }
-interface Review extends Ready {readonly operationId:string;readonly expires:number;}
+interface Review extends Ready {readonly operationId:string;readonly expires:number;readonly restore?:BackupArchiveSelection;}
 export interface BackupCreationPreview {
   readonly operationId:string; readonly reviewToken:string; readonly expiresInSeconds:120;
   readonly scope:'all_actual_and_personal_budget'; readonly key:'existing'|'will_create';
@@ -97,6 +102,7 @@ function freezeReservation(value:BackupCreationReservation):BackupCreationReserv
   Object.freeze(snapshot.directories);
   Object.freeze(snapshot.keyExpectation.kind==='existing'?snapshot.keyExpectation.identity:snapshot.keyExpectation.backupDirectory);
   Object.freeze(snapshot.keyExpectation);
+  if(snapshot.restore)Object.freeze(snapshot.restore);
   return Object.freeze(snapshot);
 }
 function sameReview(before:Review,after:Ready):boolean {
@@ -165,22 +171,23 @@ export class BackupCreation {
     }
     catch(error){return{available:false,reason:error instanceof BackupCreationError?error.reason??'budget_unavailable':'unsupported'};}
   }
-  async preview(expectedMovementContext:string):Promise<BackupCreationPreview>{
+  async preview(expectedMovementContext:string,restore?:BackupArchiveSelection):Promise<BackupCreationPreview>{
     if(this.pending())throw busy();
     const ready=await this.current(expectedMovementContext);
+    if(restore&&(!this.runtime.restoreEnabled||ready.filesystem.key!=='existing'))throw unavailable('unsupported');
     if(this.pending())throw busy();
     this.cleanReviews();
     if(this.reviews.size>=maxReviews)throw busy();
     const operationId=randomUUID(),reviewToken=randomUUID();
     if(operationId===reviewToken||this.reviews.has(reviewToken)||[...this.reviews.values()].some(review=>review.operationId===operationId))throw busy();
-    this.reviews.set(reviewToken,{...ready,operationId,expires:performance.now()+expiryMs});
+    this.reviews.set(reviewToken,{...ready,operationId,expires:performance.now()+expiryMs,...(restore?{restore}:{})});
     return {operationId,reviewToken,expiresInSeconds:120,scope:'all_actual_and_personal_budget',key:ready.filesystem.key,downtime:'local_api_and_actual'};
   }
-  async reserve(expectedMovementContext:string,reviewToken:string):Promise<BackupCreationReservation>{
+  async reserve(expectedMovementContext:string,reviewToken:string,restore=false):Promise<BackupCreationReservation>{
     const review=this.reviews.get(reviewToken);
     this.reviews.delete(reviewToken); // Consume every attempted confirmation; never replay a stale review.
     if(this.pending())throw busy();
-    if(!review||performance.now()>=review.expires)throw reviewRequired();
+    if(!review||Boolean(review.restore)!==restore||performance.now()>=review.expires)throw reviewRequired();
     if(review.context.movementContext!==expectedMovementContext)throw changed();
     this.reserving=true; // Acquired synchronously before any awaited readiness check.
     try{
@@ -189,7 +196,8 @@ export class BackupCreation {
       const reservation=parseBackupCreationReservation({operationId:review.operationId,ownerBootId:this.ownerBootId,apiBootId:this.apiBootId,
         contextKey:current.context.key,expectedMovementContext:current.context.movementContext,
         runtimeFingerprint:current.authority.runtimeFingerprint,maintenanceFingerprint:current.authority.maintenanceFingerprint,
-        key:current.filesystem.key,keyExpectation:current.filesystem.keyExpectation,directories:current.filesystem.directories});
+        key:current.filesystem.key,keyExpectation:current.filesystem.keyExpectation,directories:current.filesystem.directories,
+        ...(review.restore?{restore:review.restore}:{})});
       this.accepted=reservation;this.reviews.clear();
       return reservation;
     }finally{this.reserving=false;}

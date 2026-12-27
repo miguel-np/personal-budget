@@ -12,6 +12,7 @@ export interface OwnedBackupParentIpc {readonly state:string;enable():Promise<vo
 export interface BackupParentCallbacks extends Omit<BackupIpcIdentity,'ownerBootId'|'apiBootId'> {
   readonly readAuthority:()=>Promise<BackupCreationAuthority>;
   readonly afterReservation:(reservation:BackupCreationReservation)=>void;
+  readonly deleteBackup?:(selection:unknown)=>Promise<boolean>;
 }
-export function createOwnedBackupChildIpc(options:BackupIpcIdentity&{readFilesystem:()=>Promise<BackupCreationFilesystem>}):OwnedBackupChildIpc;
+export function createOwnedBackupChildIpc(options:BackupIpcIdentity&{readFilesystem:()=>Promise<BackupCreationFilesystem>;restoreEnabled?:boolean}):OwnedBackupChildIpc;
 export function attachOwnedBackupParentIpc(child:ChildProcess,options:BackupIpcIdentity&BackupParentCallbacks):OwnedBackupParentIpc;

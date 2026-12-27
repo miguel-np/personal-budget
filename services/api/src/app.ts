@@ -195,8 +195,10 @@ export async function buildApp(dependencies: AppDependencies): Promise<FastifyIn
     dependencies.trustedRuntime.backupCreation, async () => await activeBudgetReady() ?
       { key: dependencies.budgetContext!.getActiveBudgetKey(), movementContext: movementContext() } : null,
   ) : undefined;
-  await registerBackupInventoryRoute(app, dependencies.backupInventory, activeBudgetReady, creation);
-  if (creation) await registerBackupCreationRoutes(app, creation);
+  const restoreEnabled = dependencies.trustedRuntime?.backupCreation?.restoreEnabled === true;
+  await registerBackupInventoryRoute(app, dependencies.backupInventory, activeBudgetReady, creation,
+    dependencies.trustedRuntime?.backupCreation?.deleteBackup, movementContext, restoreEnabled);
+  if (creation) await registerBackupCreationRoutes(app, creation, restoreEnabled);
 
   app.setErrorHandler((error, request, reply) => {
     const normalized = sanitizedErrorResponse(error);

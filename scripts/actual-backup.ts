@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import {
-  cp, lstat, mkdir, rename, rm, writeFile,
+  cp, lstat, mkdir, open, rename, rm, writeFile, type FileHandle,
 } from 'node:fs/promises';
 import { createReadStream } from 'node:fs';
 import { createConnection } from 'node:net';
@@ -12,7 +12,7 @@ import {
   checksumSidecarContents, makeBackupFilename,
 } from './backup-restore.js';
 import type { BackupManifest } from './backup-restore.js';
-import { buildBudgetStateSnapshot } from './actual-backup-state-bundle.js';
+import { buildBudgetStateSnapshot, verifyInstalledBudgetState } from './actual-backup-state-bundle.js';
 import { archiveMembers as validateArchiveMembers, extractAndValidateBackup, type ExtractedBackupBundle as ExtractedBundle } from './backup-bundle-validation.js';
 import { createAppStateRestoreService, RestoreCacheUnsafeError } from './actual-backup-state-restore.js';
 import { encryptBackupFile, readBackupKey } from './backup-encryption.js';
@@ -30,6 +30,9 @@ import { publishDurableBackupPair, retireDurableBackupStage } from './backup-dur
 import { assertBackupWorkspaceClear, assertStandaloneBackupClear, assertStandaloneKeyUnchanged, prepareCanonicalBackupStage, readOrInitializeStandaloneKey } from './actual-backup-work.js';
 import { supervisedBackupGuard, type SupervisedBackupRequest, type CanonicalArchivePublicationGuard, type BackupRestartGuard } from './actual-supervised-backup.js';
 import { waitForApprovedActual } from './actual-runtime-ready.js';
+import { backupExpiresAt } from '../packages/app-config/src/index.js';
+import type { BackupArchiveSelection } from '../services/api/src/backup-archive-selection.js';
+import { closeRotationHandles, openPrivateFile, verifyPrivateFile } from './maintenance-rotation-files.js';
 
 type ApprovedBackupConfig = Awaited<ReturnType<typeof readApprovedLocalConfig>>;
 interface VerifiedArchive {
@@ -42,7 +45,13 @@ interface CanonicalPublishedArchive extends VerifiedArchive {
 }
 declare const publishedArchiveBrand:unique symbol;
 export interface PublishedSupervisedArchive {readonly [publishedArchiveBrand]:true}
-const supervisedPublications=new WeakMap<object,{readonly root:string;readonly lease:ActualRuntimeLockLease;readonly restart:()=>Promise<VerifiedArchive>}>();
+interface SupervisedPublication {
+  readonly root:string;
+  readonly lease:ActualRuntimeLockLease;
+  restart():Promise<VerifiedArchive>;
+  restore(selection:BackupArchiveSelection,onRestore:()=>Promise<void>):Promise<{verified:VerifiedArchive;restored:boolean}>;
+}
+const supervisedPublications=new WeakMap<object,SupervisedPublication>();
 
 function createBackupOperations(root: string, config: ApprovedBackupConfig) {
   const execFileAsync = promisify(execFile);
@@ -263,9 +272,9 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
     if (selectedBudgetKey !== undefined) await assertExistingBudgetPartition(appDataDir, selectedBudgetKey);
     await assertApiStopped();
     await assertFirstBudgetSettledForBackup(appDataDir);
-    const key = await readBackupKey(explicitKeyFile === undefined ? keyFile : resolve(root, explicitKeyFile), { preserveMode: true });
     const stagingParent = await selectRestoreStagingParent(archive, appDataDir, dataDir);
-    const extracted = await extractAndValidate(archive, key, stagingParent);
+    const key = await readBackupKey(explicitKeyFile === undefined ? keyFile : resolve(root, explicitKeyFile), { preserveMode: true });
+    const extracted = await extractAndValidate(archive, key, stagingParent).finally(() => key.fill(0));
 
     if (selectedBudgetKey !== undefined) return { kind: 'selected' as const, extracted, selectedBudgetKey };
 
@@ -300,10 +309,63 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
     }
   }
 
+  async function restoreAfterSafetyCopy(lease:ActualRuntimeLockLease, guard:BackupRestartGuard, safety:CanonicalPublishedArchive,
+    request:SupervisedBackupRequest, selection:BackupArchiveSelection, onRestore:()=>Promise<void>) {
+    const expires = backupExpiresAt(selection.label);
+    let prepared: Awaited<ReturnType<typeof prepareRecovery>> | undefined;
+    const handles:FileHandle[]=[];
+    try {
+      if(expires===null||expires<=Date.now()||selection.label===safety.archiveName)throw Error('Restore source expired or unavailable.');
+      const archive = join(backupDir, selection.label);
+      const source = await openPrivateFile(archive, BigInt(Number.MAX_SAFE_INTEGER), handles);
+      const sidecar = await openPrivateFile(archive+'.sha256', 4096n, handles);
+      const originalKey = await openPrivateFile(keyFile, 32n, handles);
+      if (originalKey.info.size !== 32n) throw Error('Restore key is unavailable.');
+      if(Number(source.info.size)!==selection.sizeBytes || (await source.handle.stat()).mtime.toISOString()!==selection.modifiedAt) {
+        throw Error('Restore source changed since review.');
+      }
+      prepared=await prepareRecovery(archive);
+      if(prepared.kind!=='full'||!prepared.extracted.manifest.personalBudgetState.budgets?.some(budget=>budget.key===request.contextKey)) {
+        throw Error('Restore source does not contain the active budget partition.');
+      }
+      await verifyPrivateFile(source);
+      await verifyPrivateFile(sidecar);
+      await verifyPrivateFile(originalKey);
+    } catch {
+      if(prepared)await rm(prepared.extracted.stage,{recursive:true});
+      prepared=undefined;
+    } finally { await closeRotationHandles(handles); }
+
+    if(!prepared||prepared.kind!=='full')return {verified:await restartSupervisedBackup(lease,guard,safety),restored:false};
+
+    try {
+      await guard.begin(prepared.runtime.identity);
+      await onRestore();
+      await assertApiStopped();
+      await assertRuntimeContainer(root,prepared.runtime,prepared.dataDir,'stopped');
+      // Move the entire old SDK cache aside, including anything the SDK
+      // cannot classify. The replacement API can only open a fresh cache.
+      const cacheSafety=legacyDataDir+'.pre-restore-'+request.operationId;
+      if(await pathExists(cacheSafety))throw Error('The previous Actual cache destination already exists.');
+      await assertDirectory(legacyDataDir,'Current Actual API cache directory is unsafe.');
+      await rename(legacyDataDir,cacheSafety);
+      await mkdir(legacyDataDir,{mode:0o700});
+      const parent=await open(dirname(legacyDataDir),'r');
+      try { await parent.sync(); } finally { await parent.close(); }
+      await restoreFullBundle(prepared.extracted,prepared.runtime,prepared.dataDir,true);
+      await stateRestore.assertRestoreCacheClear();
+      await hydrateRestoredActualCache(config,request.contextKey);
+      return {verified:safety,restored:true};
+    } finally {
+      await rm(prepared.extracted.stage,{recursive:true,force:true});
+    }
+  }
+
   async function restoreFullBundle(
     extracted: ExtractedBundle,
     runtime: ValidatedActualRuntime,
     dataDir: string,
+    verifyInstalled = false,
   ): Promise<{ actualSafetyCopy?: string; appStateSafetyCopy: string }> {
     const timestamp = new Date().toISOString().replace(/[-:.]/g, '') + '-' + randomUUID();
     const actualSafetyCopy = dataDir + '.pre-restore-' + timestamp;
@@ -337,6 +399,10 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
       await stateRestore.assertRestoreCacheClear();
       appStateInstallAttempted = true;
       await stateRestore.installAppState(extracted.bundle, extracted.manifest);
+      if (verifyInstalled) {
+        await verifyInstalledBudgetState(join(extracted.bundle, appStateRoot), appDataDir, legacyDataDir, extracted.manifest,
+          { assertDirectory, checksumFile });
+      }
       await assertApprovedRuntime(root, dataDir);
       await assertHardenedDataDirectory(dataDir, false);
       await assertRuntimeContainer(root, runtime, dataDir, 'stopped-or-absent');
@@ -388,7 +454,28 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
     };
   }
 
-  return { backup, verify, restore, publishArchive, restartSupervisedBackup };
+  return { backup, verify, restore, publishArchive, restartSupervisedBackup, restoreAfterSafetyCopy };
+}
+
+async function hydrateRestoredActualCache(config:ApprovedBackupConfig, activeKey:string):Promise<void> {
+  const {createActualApiContract}=await import('@personal-budget/actual-adapter');
+  const {opaqueBudgetKey}=await import('../services/api/src/budget-context.js');
+  const api=createActualApiContract();
+  const password=config.values.ACTUAL_SERVER_PASSWORD;
+  await api.init({dataDir:config.legacyData,serverURL:'http://127.0.0.1:5006',...(password?{password}:{})});
+  try {
+    const remote=(await api.getRemoteBudgets!()).filter(budget=>!budget.deleted&&!budget.encryptKeyId);
+    if(!remote.some(budget=>opaqueBudgetKey(budget.fileId)===activeKey)) {
+      throw Error('The active restored budget could not be verified in Actual.');
+    }
+    // The usual selector lists local files only. Download backed-up budgets
+    // from the recovered server without reopening the old SDK cache.
+    for (const budget of remote) await api.downloadBudget(budget.groupId);
+    const local=await api.getBudgets!();
+    if(!remote.every(budget=>local.some(item=>item.state!=='remote'&&item.id&&item.cloudFileId===budget.fileId&&item.groupId===budget.groupId))) {
+      throw Error('The restored budgets could not be verified in the fresh Actual cache.');
+    }
+  } finally { await api.shutdownWithoutBudgetSync!(); }
 }
 
 type ActualBackupResult =
@@ -412,15 +499,23 @@ export async function publishApprovedSupervisedBackup(root:string,lease:ActualRu
   const guard=supervisedBackupGuard(root,lease,request);
   const verified=await operations.publishArchive(lease,guard.publication);
   const proof=Object.freeze(Object.create(null)) as PublishedSupervisedArchive;
-  supervisedPublications.set(proof,{root,lease,restart:()=>operations.restartSupervisedBackup(lease,guard.restart,verified)});
+  supervisedPublications.set(proof,{root,lease,restart:()=>operations.restartSupervisedBackup(lease,guard.restart,verified),
+    restore:(selection,onRestore)=>operations.restoreAfterSafetyCopy(lease,guard.restart,verified,request,selection,onRestore)});
   return proof;
 }
 export async function restartApprovedSupervisedBackup(root:string,lease:ActualRuntimeLockLease,proof:unknown):Promise<VerifiedArchive> {
+  return (await consumeSupervisedBackup(root,lease,proof)).restart();
+}
+async function consumeSupervisedBackup(root:string,lease:ActualRuntimeLockLease,proof:unknown):Promise<SupervisedPublication> {
   await assertActualRuntimeLockHeld(root,lease);
   const published=proof&&typeof proof==='object'?supervisedPublications.get(proof):undefined;
   if(!published||published.root!==root||published.lease!==lease)throw Error('Verified supervised publication required.');
   supervisedPublications.delete(proof as object);
-  return published.restart();
+  return published;
+}
+export async function restoreApprovedSupervisedBackup(root:string,lease:ActualRuntimeLockLease,proof:unknown,selection:BackupArchiveSelection,
+  onRestore:()=>Promise<void>):Promise<{verified:VerifiedArchive;restored:boolean}> {
+  return (await consumeSupervisedBackup(root,lease,proof)).restore(selection,onRestore);
 }
 /** Internal complete canonical slice; the actual parent uses separate
  * publication and restart milestones to report honest durable progress. */

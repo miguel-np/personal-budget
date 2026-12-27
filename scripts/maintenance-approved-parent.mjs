@@ -139,6 +139,7 @@ export async function launchApprovedOwnedRuntime() {
   backupController=createApprovedBackupController({root,ownerBootId,owner,parent,ports,frontend,api:()=>api,replaceApi,
     assertLaunchConfiguration:sameLaunchConfiguration,onFailure:preserveFailedOperation});
   try{await backupController.attach(api);}catch{await fenceWithoutProof();throw unavailable();}
+  backupController.startRetention();
   let closure;
   async function stop() {
     shuttingDown=true;backupController.sealForShutdown();

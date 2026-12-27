@@ -27,7 +27,7 @@ export interface BudgetContextOptions {
   readonly initialBudgetId?: string;
   readonly createAdapter?: (budgetId?: string, cacheDirectory?: string) => ActualBudgetAdapter;
 }
-function opaqueBudgetKey(cloudFileId: string): string {
+export function opaqueBudgetKey(cloudFileId: string): string {
   return createHash('sha256').update('personal-budget:actual:').update(cloudFileId, 'utf8').digest('hex');
 }
 

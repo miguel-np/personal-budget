@@ -77,6 +77,15 @@ test('same-origin authenticated exact GET returns only bounded status and no-sto
     assert.doesNotMatch(malformed.body,/private|must-not-expose/u);
     f.setStatus({...state,phase:'complete',runtime:'available'});
     assert.equal((await f.call(statusPath)).status,503,'no optimistic complete without verified archive');
+    for (const restore of [
+      {phase:'restoring',runtime:'unknown',restore:'pending'},
+      {phase:'complete',runtime:'available',restore:'verified'},
+      {phase:'complete',runtime:'available',restore:'skipped'},
+    ]) {
+      const restored={...state,archive:'verified',...restore};
+      f.setStatus(restored);
+      assert.deepEqual(JSON.parse((await f.call(statusPath)).body),{data:restored});
+    }
   }finally{await f.close();}
 });
 

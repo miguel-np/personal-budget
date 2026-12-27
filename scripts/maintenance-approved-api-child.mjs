@@ -33,6 +33,7 @@ export async function serveApprovedOwnedApiChild() {
       phase='BACKUP_IPC';
       backupIpc=createOwnedBackupChildIpc({ownerBootId:ownership.ownerBootId,apiBootId:ownership.bootId,
         parseAuthority:parseBackupCreationAuthority,parseReservation:parseBackupCreationReservation,
+        restoreEnabled:true,
         readFilesystem:()=>readBackupCreationFilesystem(root)});
       phase='LOCAL_API_RUNTIME';
       runtime=await createLocalApiRuntime(root,approvedOwnedRuntimeEnvironment(config.values),Object.freeze({...trustedRuntime,backupCreation:backupIpc.runtime}));

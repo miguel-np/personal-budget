@@ -232,21 +232,16 @@ async function validateStateDirectory(
   if (documents) await validateDocumentInventory(directory, documents, dependencies);
 }
 
-async function validatePartitionedStateSnapshot(
-  stateDirectory: string,
+async function validatePartitionedState(
+  legacyDirectory: string,
+  budgetsDirectory: string,
   manifest: BackupManifest,
   dependencies: SnapshotValidationDependencies,
 ): Promise<void> {
-  const expectedRootEntries = ['budgets', 'legacy'];
-  const actualRootEntries = (await readdir(stateDirectory)).sort();
-  if (actualRootEntries.join('|') !== expectedRootEntries.join('|')) {
-    throw new Error('Backup partition root inventory does not match its manifest.');
-  }
   const legacy = manifest.personalBudgetState.legacy!;
-  await validateStateDirectory(join(stateDirectory, legacy.directory), legacy.files, legacy.documents, undefined, dependencies);
+  await validateStateDirectory(legacyDirectory, legacy.files, legacy.documents, undefined, dependencies);
   const partitions = manifest.personalBudgetState.budgets ?? [];
   const expectedBudgetKeys = new Set(partitions.map((partition) => partition.key));
-  const budgetsDirectory = join(stateDirectory, 'budgets');
   await dependencies.assertDirectory(budgetsDirectory, 'Backup budget partition directory is missing or unsafe.');
   const actualBudgetKeys = await readdir(budgetsDirectory);
   if (actualBudgetKeys.length !== expectedBudgetKeys.size ||
@@ -255,7 +250,7 @@ async function validatePartitionedStateSnapshot(
   }
   for (const partition of partitions) {
     await validateStateDirectory(
-      join(stateDirectory, partition.directory),
+      join(budgetsDirectory, partition.key),
       partition.files,
       partition.documents,
       partition.key,
@@ -277,5 +272,31 @@ export async function validateBudgetStateSnapshot(
     await validateStateDirectory(stateDirectory, files, documents, undefined, dependencies);
     return;
   }
-  await validatePartitionedStateSnapshot(stateDirectory, manifest, dependencies);
+  if ((await readdir(stateDirectory)).sort().join('|') !== 'budgets|legacy') {
+    throw new Error('Backup partition root inventory does not match its manifest.');
+  }
+  await validatePartitionedState(join(stateDirectory, 'legacy'), join(stateDirectory, 'budgets'), manifest, dependencies);
+}
+
+export async function verifyInstalledBudgetState(
+  source: string, appState: string, legacy: string, manifest: BackupManifest, dependencies: SnapshotValidationDependencies,
+): Promise<void> {
+  const state = manifest.personalBudgetState;
+  const budgets = await Promise.all((state.budgets ?? []).map(async partition => ({
+    ...partition,
+    files: await Promise.all(partition.files.map(async file => {
+      if (file.name !== 'statement-inbox.json') return file;
+      // The authenticated source undergoes the inbox review migration before
+      // install. Compare the installed bytes with that exact migrated state.
+      const path = join(source, partition.directory, file.name);
+      return { ...file, sizeBytes: (await lstat(path)).size, sha256: await dependencies.checksumFile(path) };
+    })),
+  })));
+  await validatePartitionedState(legacy, join(appState, 'budgets'), { ...manifest, personalBudgetState: { ...state, budgets } }, dependencies);
+  const owner = await readFile(join(appState, '.legacy-state-owner.json'), 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+  const expected = state.legacyOwnerBudgetKey ? JSON.stringify({ version: 1, budgetKey: state.legacyOwnerBudgetKey }) + '\n' : null;
+  if (owner !== expected) throw new Error('Installed legacy state owner differs from the restored archive.');
 }

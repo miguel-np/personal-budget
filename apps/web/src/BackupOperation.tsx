@@ -41,6 +41,7 @@ export function BackupOperationProvider({ children }: { children: ReactNode }) {
   const [id,setId] = useState(savedOperation);
   const [recovered,setRecovered] = useState(()=>id!==null);
   const current = useRef(id);
+  const submission = useRef<'pending' | 'accepted' | 'unknown'>('unknown');
   const [status,setStatus] = useState<BackupStatus|null>(null);
   const [checking,setChecking] = useState(false);
   const [uncertain,setUncertain] = useState(false);
@@ -62,11 +63,13 @@ export function BackupOperationProvider({ children }: { children: ReactNode }) {
         if (observed?.operationId===id) {
           setStatus(observed); setChecking(false); setUncertain(false); empty=0;
           if (observed.phase==='complete'||observed.phase==='failed') return;
-        } else if (observed===null && ++empty<=5) {
-          // A submitted request may finish its HTTP lease before the parent starts.
+        } else if ((observed===null || (observed?.phase==='complete' && submission.current!=='unknown')) &&
+          (submission.current==='pending' || ++empty<=5)) {
+          // The parent can still report the last completed operation while
+          // the new submission finishes its admission and reaches the parent.
           setStatus(null); setChecking(true);
         } else { throw new Error(); }
-        if (++attempts>=150) throw new Error();
+        if (++attempts>=300) throw new Error();
         timer=setTimeout(()=>{void poll();},2_000);
       } catch {
         if (!controller.signal.aborted) { setStatus(null); setChecking(false); setUncertain(true); }
@@ -82,7 +85,10 @@ export function BackupOperationProvider({ children }: { children: ReactNode }) {
     current.current=review.operationId; setId(review.operationId);
     // Never abort/replay this confirmed submission on navigation. Receipt is
     // admission only; the parent status is the sole source of operation outcome.
-    void commitBackup(budget,review).catch(()=>false);
+    submission.current='pending';
+    void commitBackup(budget,review).catch(()=>false).then(accepted=>{
+      submission.current=accepted?'accepted':'unknown';
+    });
     return true;
   }
   function observeMaintenance(observed: BackupStatus | null | undefined) {
@@ -126,10 +132,20 @@ export function BackupOperationProvider({ children }: { children: ReactNode }) {
 const phaseText = {
   locking:'Preparando la operación…',pausing:'Pausando el acceso a la aplicación…',draining:'Terminando las operaciones en curso…',
   stopping:'Deteniendo los servicios locales…',archiving:'Creando la copia cifrada…',restarting:'Reiniciando los servicios locales…',
+  restoring:'Restaurando los datos de la copia seleccionada…',
   resuming:'Comprobando que la aplicación vuelva a estar disponible…',complete:'Copia cifrada creada. La aplicación vuelve a estar disponible.',
 };
 function statusText(status: BackupStatus | null, uncertain: boolean): string {
   if (!status) return uncertain ? 'No se ha podido confirmar si se inició o terminó. Comprueba el estado antes de intentar otra copia.' : 'Comprobando el estado de la solicitud…';
+  if (status.restore === 'verified') return 'Copia restaurada. La copia cifrada previa está disponible en Ajustes.';
+  if (status.restore === 'skipped') return 'La copia seleccionada no se pudo validar para la restauración. Se ha conservado el estado anterior y se ha creado una copia cifrada.';
+  if (status.restore === 'pending') {
+    if (status.phase === 'failed') return status.archive === 'verified' ?
+      'No se pudo confirmar la restauración. La copia cifrada previa está verificada y se ha conservado.' :
+      'No se pudo confirmar la restauración ni la copia cifrada previa.';
+    if (status.phase === 'archiving') return 'Creando y verificando la copia cifrada previa…';
+    if (status.phase === 'restarting') return 'Comprobando la copia seleccionada…';
+  }
   if (status.phase!=='failed') return phaseText[status.phase];
   if (status.archive==='verified') return 'La copia está creada y verificada. No se ha podido confirmar la recuperación de la aplicación.';
   if (status.archive==='unknown') return 'No se ha podido comprobar el resultado. Conserva los archivos e inspecciona el estado.';
@@ -160,7 +176,8 @@ export function BackupRecoveryScreen() {
   useRootTheme('system');
   const headingRef=useRef<HTMLHeadingElement>(null);
   useEffect(()=>{if(document.activeElement===document.body)headingRef.current?.focus();},[]);
-  const heading=operation.status?.phase==='complete' ? 'Copia de seguridad completada' :
+  const heading=operation.status?.restore ? 'Estado de la restauración' :
+    operation.status?.phase==='complete' ? 'Copia de seguridad completada' :
     !operation.status || operation.uncertain || operation.status.phase==='failed' ? 'Estado de la copia de seguridad' : 'Copia de seguridad en curso';
   return <main className="app-shell setup-shell" id="main-content"><section className="content-section setup-wizard" aria-labelledby="backup-recovery-heading">
     <BrandMark /><h1 id="backup-recovery-heading" ref={headingRef} tabIndex={-1}>{heading}</h1>

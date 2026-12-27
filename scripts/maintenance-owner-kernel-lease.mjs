@@ -14,6 +14,7 @@ const guardName = '.runtime-owner-guard';
 const guardBytes = Buffer.from('personal-budget-runtime-owner-kernel-v2\n');
 const inheritedFd = 4;
 const guards = new WeakMap();
+let verifiedPackage;
 const unavailable = () => new Error('Runtime owner kernel guard is unconfirmed. Preserve existing files.');
 const prerequisite = (check) => new Error('The approved Linux util-linux flock prerequisite could not be verified. No owner operation was attempted.' + (check ? ' Check: ' + check + '.' : ''));
 
@@ -38,13 +39,30 @@ async function readonlyUsr() {
   });
 }
 
-async function verifyFlock(synthetic) {
+async function flockPackageWitness() {
+  // Cache package queries only while the protected binaries and the relevant
+  // package database entries still have the same identities.
+  const paths = [flock, dpkg, '/var/lib/dpkg/status', '/var/lib/dpkg/info', '/var/lib/dpkg/info/util-linux.list'];
+  try {
+    const identities = await Promise.all(paths.map(async path => {
+      const info = await lstat(path, { bigint: true });
+      if (info.uid !== 0n || (info.mode & 0o022n) !== 0n || await realpath(path) !== path) throw prerequisite();
+      return [info.dev, info.ino, info.mode, info.size, info.mtimeNs, info.ctimeNs].join(':');
+    }));
+    return identities.join('|');
+  } catch { return undefined; }
+}
+
+async function verifyFlock(synthetic, fresh=false) {
   let check = 'flock-path';
   try {
     await trustedProgram(flock, synthetic);
+    let witness;
     if (!synthetic) {
       check = 'package-query-path';
       await trustedProgram(dpkg, false);
+      witness = await flockPackageWitness();
+      if (!fresh && witness !== undefined && witness === verifiedPackage) return;
       const opts = { env: childEnv, timeout: 3_000, maxBuffer: 4096, encoding: 'utf8' };
       // A cold ownership lookup traverses the installed package database.
       // Keep that lookup separately bounded without changing proof criteria.
@@ -59,13 +77,17 @@ async function verifyFlock(synthetic) {
     check = 'flock-version';
     const version = await exec(flock, ['--version'], { env: childEnv, timeout: 3_000, maxBuffer: 4096, encoding: 'utf8' });
     if (!/^flock from util-linux \d+\.\d+(?:\.\d+)?\n$/u.test(version.stdout)) throw prerequisite();
-  } catch { throw prerequisite(check); }
+    if (!synthetic) verifiedPackage = witness === await flockPackageWitness() ? witness : undefined;
+  } catch {
+    if (!synthetic) verifiedPackage = undefined;
+    throw prerequisite(check);
+  }
 }
 
 /** Read-only production prerequisite; not a claim that any owner or guard is active. */
 export async function assertOwnerKernelPrerequisite() {
   if(process.platform!=='linux'||!process.getuid?.()||!process.getgid?.())throw prerequisite();
-  await verifyFlock(false);
+  await verifyFlock(false, true);
 }
 
 function tryFlock(fd) {
@@ -142,9 +164,9 @@ async function verifyFd(root, fd, identity, synthetic) {
   if (readSync(fd,bytes,0,bytes.length,0)!==bytes.length || !bytes.equals(guardBytes) ||
       !privateFile(fstatSync(fd,{bigint:true}),identity) || !privateFile(await metadata(path),identity)) throw unavailable();
 }
-async function probe(root, identity, synthetic) {
+async function probe(root, identity, synthetic, fresh=false) {
   await roots(root, synthetic);
-  await verifyFlock(synthetic);
+  await verifyFlock(synthetic, fresh);
   const handle = await open(guardPath(root),constants.O_RDWR|constants.O_NOFOLLOW|constants.O_NONBLOCK);
   let retained = false;
   try {
@@ -188,7 +210,7 @@ function mint(root, handle, identity, synthetic, lease) {
 async function create(root, lease, synthetic) {
   await assertActualRuntimeLockHeld(root,lease);
   await roots(root,synthetic);
-  await verifyFlock(synthetic); // prerequisite before any guard file creation.
+  await verifyFlock(synthetic, true); // prerequisite before any guard file creation.
   const path=guardPath(root);
   const before=await metadata(path);
   const handle=await open(path,constants.O_RDWR|constants.O_NOFOLLOW|constants.O_NONBLOCK|
@@ -236,6 +258,6 @@ export async function releaseOwnerKernelGuard(root,guard) {
 export const verifyInheritedOwnerKernelGuard = (root,identity) => verifyHeld(root,inheritedFd,identity,false);
 export const verifyInheritedSyntheticOwnerKernelGuard = (root,identity) => verifyHeld(root,inheritedFd,identity,true);
 export async function acquireKernelRecoveryProbe(root,identity,synthetic) {
-  const handle=await probe(root,identity,synthetic);
+  const handle=await probe(root,identity,synthetic,true);
   return handle?mint(root,handle,Object.freeze({...identity}),synthetic,undefined):null;
 }
