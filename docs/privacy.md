@@ -154,7 +154,7 @@ En Asistente, elige Ollama y un modelo disponible, revisa las cuentas guardadas 
 
 El análisis libre comprueba que la comparación preceda al periodo actual antes de consultar datos. El permiso distingue ambas lecturas y se revoca al cancelar la ejecución.
 
-Antes de enviar cada turno de análisis a Ollama, incluso tras esperar en cola, se vuelven a comprobar la instalación local del modelo y el permiso vigente. Las ejecuciones privadas no comparten inferencias pendientes.
+Antes de enviar cada turno de análisis a Ollama, incluso tras esperar en cola, se vuelven a comprobar la instalación local del modelo y el permiso vigente. Las preferencias de divisa y ámbito se consultan después de las cuentas. Si el ámbito o la divisa observados ya no coinciden al enviar o devolver los cálculos, vuelve a iniciar el análisis. Las ejecuciones privadas no comparten inferencias pendientes.
 
 Las ocho operaciones de análisis usan un inventario interno versionado para validar los planes, describir las operaciones al modelo y comprobar cada resultado. La simulación del 10 % no guarda cambios. El inventario no amplía los permisos de MCP.
 
