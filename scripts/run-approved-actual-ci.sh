@@ -237,6 +237,7 @@ PERSONAL_BUDGET_RUN_SYNTHETIC_ACTUAL_IMPORT_ACCEPTANCE=1 node --import tsx scrip
 npm run build:apps
 PERSONAL_BUDGET_RUN_SYNTHETIC_ACTUAL_BUDGET_MONTH=1 node --import tsx scripts/actual-budget-month-acceptance.ts
 node --import tsx scripts/actual-owned-runtime-acceptance.ts
+node --import tsx scripts/actual-owned-restore-acceptance.ts
 # Keep the original synthetic fixture intact. No overlapping container or ports.
 approved_container stop
 approved_container down

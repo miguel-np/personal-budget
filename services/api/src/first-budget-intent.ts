@@ -2,8 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstat, open, readFile, readdir, realpath, rename } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { z } from 'zod';
-import { BudgetRepositoryError } from '@personal-budget/finance-core';
-import type { FirstBudgetIdentity, FirstBudgetInput } from '@personal-budget/actual-adapter';
+import { BudgetRepositoryError, normalizeCurrencyCode } from '@personal-budget/finance-core';
+import type { FirstBudgetIdentity, FirstBudgetInput, ExistingBudgetIdentity } from '@personal-budget/actual-adapter';
 
 const filename = '.first-budget-creation.json';
 const MarkerSchema = z.object({
@@ -12,6 +12,18 @@ const MarkerSchema = z.object({
   verifiedRemote: z.object({ cloudFileId: z.uuid(), syncId: z.uuid(), categoryDigest: z.string().regex(/^[a-f0-9]{64}$/u) }).strict().optional(),
 }).strict().refine(value => value.status === 'completed' ? !!value.budgetKey && !!value.verifiedRemote : value.budgetKey === undefined);
 type Marker = z.infer<typeof MarkerSchema>;
+const ExistingBudgetMarkerSchema = z.object({
+  version: z.literal(2), kind: z.literal('existing-budget'), id: z.uuid(),
+  status: z.enum(['pending', 'completed']), budgetKey: z.string().regex(/^[a-f0-9]{64}$/u),
+  identity: z.object({ cloudFileId: z.uuid(), syncId: z.uuid(), name: z.string().min(1).max(100) }).strict(),
+  localId: z.uuid().optional(),
+  currency: z.string().refine(value => normalizeCurrencyCode(value) === value).nullable().optional(),
+}).strict().refine(value => value.status === 'completed'
+  ? value.localId !== undefined && value.currency !== undefined : value.localId === undefined && value.currency === undefined)
+  .refine(value => value.budgetKey === createHash('sha256').update('personal-budget:actual:').update(value.identity.cloudFileId, 'utf8').digest('hex'));
+const InitialBudgetMarkerSchema = z.union([MarkerSchema, ExistingBudgetMarkerSchema]);
+type ExistingBudgetMarker = z.infer<typeof ExistingBudgetMarkerSchema>;
+type InitialBudgetMarker = z.infer<typeof InitialBudgetMarkerSchema>;
 
 function missing(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 'ENOENT';
@@ -29,14 +41,14 @@ async function safeDirectoryEntries(path: string, allowAbsent: boolean): Promise
   return readdir(path);
 }
 
-async function loadMarker(stateDirectory: string): Promise<Marker | null> {
+async function loadMarker(stateDirectory: string): Promise<InitialBudgetMarker | null> {
   const path = join(stateDirectory, filename);
   const info = await lstat(path).catch(error => { if (missing(error)) return null; throw error; });
   if (!info) return null;
   const uid = process.getuid?.();
   if (!info.isFile() || info.isSymbolicLink() || info.size > 2048 ||
       (uid !== undefined && (info.uid !== uid || (info.mode & 0o077) !== 0))) throw new Error();
-  return MarkerSchema.parse(JSON.parse(await readFile(path, 'utf8')));
+  return InitialBudgetMarkerSchema.parse(JSON.parse(await readFile(path, 'utf8')));
 }
 
 /** Corrupt or incomplete markers fail closed, including across restart. */
@@ -53,9 +65,9 @@ export async function assertNewAppStateEmpty(stateDirectory: string, allowIntent
       (await safeDirectoryEntries(join(stateDirectory, '.unselected'), true)).length) throw new Error();
 }
 
-export async function assertFirstBudgetDirectoriesEmpty(stateDirectory: string, cacheDirectory: string, legacyDirectory: string): Promise<void> {
+export async function assertFirstBudgetDirectoriesEmpty(stateDirectory: string, cacheDirectory: string, legacyDirectory: string, allowIntent = false): Promise<void> {
   try {
-    await assertNewAppStateEmpty(stateDirectory, false);
+    await assertNewAppStateEmpty(stateDirectory, allowIntent);
     // SDK discovery ignores directories with malformed/missing metadata. Never
     // treat a nonempty cache as clean solely because getBudgets() returns [].
     if ((await safeDirectoryEntries(cacheDirectory, false)).length ||
@@ -65,7 +77,7 @@ export async function assertFirstBudgetDirectoriesEmpty(stateDirectory: string, 
   }
 }
 
-async function writeDurableExclusive(path: string, marker: Marker): Promise<void> {
+async function writeDurableExclusive(path: string, marker: InitialBudgetMarker): Promise<void> {
   const file = await open(path, 'wx', 0o600);
   try { await file.writeFile(JSON.stringify(marker) + '\n', 'utf8'); await file.sync(); }
   finally { await file.close(); }
@@ -90,14 +102,14 @@ export async function beginFirstBudgetIntent(stateDirectory: string, input: Firs
 
 async function matchingPendingMarker(stateDirectory: string, pending: Marker): Promise<Marker> {
   const recorded = await loadMarker(stateDirectory);
-  if (!recorded || recorded.status !== 'pending' || recorded.id !== pending.id ||
+  if (!recorded || recorded.version !== 1 || recorded.status !== 'pending' || recorded.id !== pending.id ||
       recorded.name !== pending.name || recorded.currency !== pending.currency) throw new Error();
   return recorded;
 }
 
-async function replaceMarker(stateDirectory: string, marker: Marker): Promise<void> {
+async function replaceMarker(stateDirectory: string, marker: InitialBudgetMarker): Promise<void> {
   const staged = join(stateDirectory, filename + '.' + randomUUID() + '.tmp');
-  await writeDurableExclusive(staged, MarkerSchema.parse(marker));
+  await writeDurableExclusive(staged, InitialBudgetMarkerSchema.parse(marker));
   await rename(staged, join(stateDirectory, filename));
   await syncDirectory(stateDirectory);
 }
@@ -124,11 +136,47 @@ export async function completeFirstBudgetIntent(stateDirectory: string, pending:
   await replaceMarker(stateDirectory, { ...recorded, status: 'completed', budgetKey });
 }
 
+/** Distinct attachment marker uses the same durable initialization exclusion
+ * as first creation. A crash before completion must not expose the new cache. */
+export async function beginExistingBudgetIntent(stateDirectory: string, identity: ExistingBudgetIdentity, budgetKey: string): Promise<ExistingBudgetMarker> {
+  const marker = ExistingBudgetMarkerSchema.parse({
+    version: 2, kind: 'existing-budget', id: randomUUID(), status: 'pending', identity, budgetKey,
+  });
+  await writeDurableExclusive(join(stateDirectory, filename), marker);
+  await syncDirectory(stateDirectory);
+  return marker;
+}
+export async function completeExistingBudgetIntent(stateDirectory: string, pending: ExistingBudgetMarker, localId: string, currency: string | null): Promise<void> {
+  const recorded = await loadMarker(stateDirectory);
+  if (!recorded || recorded.version !== 2 || recorded.status !== 'pending' ||
+      JSON.stringify(recorded) !== JSON.stringify(pending)) throw new Error('Attachment intent changed.');
+  await replaceMarker(stateDirectory, { ...recorded, status: 'completed', localId, currency });
+}
+export type AttachedBudgetIdentity = ExistingBudgetIdentity & { readonly localId: string; readonly currency: string | null };
+export async function completedExistingBudgetIdentity(stateDirectory: string): Promise<AttachedBudgetIdentity | null> {
+  const marker = await loadMarker(stateDirectory);
+  if (marker?.version !== 2 || marker.status !== 'completed') return null;
+  if (!marker.localId || marker.currency === undefined) throw new Error('Verified local attachment identity is missing.');
+  return { ...marker.identity, localId: marker.localId, currency: marker.currency };
+}
+
 /** Pending/corrupt operation journals are not portable backup state. Preserve
  * them in place and refuse both backup and restoration until verified recovery.
  */
 export async function assertFirstBudgetSettledForBackup(stateDirectory: string): Promise<void> {
   if (await firstBudgetIntentState(stateDirectory) === 'pending') {
     throw new Error('First budget creation is pending verification; preserve its state before backup or restore.');
+  }
+}
+
+/** Full restoration replaces the SDK cache with a fresh native identity. A
+ * completed attachment marker binds the old local UUID and cannot be carried
+ * into that cache until a restore-only verified rebinding protocol exists. */
+export async function assertRestoreInitialBudgetIntentCompatible(stateDirectory: string): Promise<void> {
+  try {
+    const marker = await loadMarker(stateDirectory);
+    if (marker?.status === 'pending' || marker?.version === 2) throw new Error();
+  } catch {
+    throw new Error('Unsupported initial budget intent for full restore. Preserve the existing attachment, data and copies.');
   }
 }

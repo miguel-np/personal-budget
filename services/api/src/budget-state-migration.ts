@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { chmod, copyFile, lstat, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, lstat, mkdir, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { readAccountScope } from './account-scope.js';
 import { readAppPreferences } from './app-preferences.js';
@@ -247,4 +247,29 @@ export async function ensureFreshBudgetStatePartition(stateDirectory: string, le
   const info = await lstat(budgetsRoot);
   if (!info.isDirectory() || info.isSymbolicLink() || (await readdir(budgetsRoot)).length) throw new Error('Existing budget partitions must be preserved.');
   await installLegacyPartition(legacyDirectory, join(budgetsRoot, key), key, false);
+}
+
+/** Read-only witness for a previously verified attachment. Never create,
+ * migrate or adopt another partition while reopening it. */
+export async function assertAttachedBudgetStatePartition(stateDirectory: string, key: string): Promise<void> {
+  const root = join(resolve(stateDirectory), 'budgets');
+  const target = join(root, key);
+  for (const path of [root, target]) {
+    const info = await lstat(path);
+    if (!info.isDirectory() || info.isSymbolicLink() || await realpath(path) !== path) throw new Error('Attached budget partition is not a safe directory.');
+  }
+  await validatePartitionMarker(join(target, PARTITION_MARKER), key);
+}
+
+/** Restoration startup is fenced: never repair, adopt or migrate archived PB state. */
+export async function assertExistingRestoredBudgetPartition(stateDirectory:string,key:string):Promise<void>{
+  if(!/^[a-f0-9]{64}$/u.test(key))throw new Error('Restored budget partition unavailable.');
+  const root=resolve(stateDirectory),budgets=join(root,'budgets'),target=join(budgets,key);
+  for(const path of [root,budgets,target]){
+    const info=await lstat(path);
+    if(!info.isDirectory()||info.isSymbolicLink()||await realpath(path)!==path)throw new Error('Restored budget partition unavailable.');
+  }
+  const marker=join(target,PARTITION_MARKER);
+  await assertRegularFile(marker,'Restored budget partition unavailable.',4_096);
+  if(await realpath(marker)!==marker||await readFile(marker,'utf8')!==JSON.stringify({version:1,budgetKey:key})+'\n')throw new Error('Restored budget partition unavailable.');
 }

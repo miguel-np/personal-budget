@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, mkdtemp, open, readFile, readlink, realpath, readdir, rmdir, unlink, writeFile } from 'node:fs/promises';
+import { lstat, mkdtemp, open, readFile, readlink, realpath, readdir, rmdir, statfs, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
@@ -10,13 +10,14 @@ import { assertSyntheticKernelRoot } from './maintenance-owner-kernel-lease.mjs'
 
 const projectRoot=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 const sourcePath=join(projectRoot,'scripts','native','restore-rename-noreplace.c');
-const sourceDigest='f36eb18ffd55be7b5117323b679d22f73f5247cb4006554d80fcdb6bb0341d97';
+const sourceDigest='1abd4c433dc6e05e72d62916bf7c81866d80774e3cf006dcab2823c81095df92';
 const binaryName='restore-rename-noreplace', sourceName=binaryName+'.c';
 const subprocess=promisify(execFile);
 const toolEnv=Object.freeze({PATH:'/usr/bin:/bin',LC_ALL:'C'});
-const bindings=new WeakMap();
+const bindings=new WeakMap(),approvedResults=new WeakMap();
 const unavailable=()=>Error('Native restore helper is unconfirmed. Preserve files; no directory move is authorized.');
 const prerequisite=()=>Error('The approved Linux compiler prerequisite could not be verified. No restore was attempted.');
+const unsupportedFilesystem=()=>Error('Supervised restore requires a verified local Linux ext4 filesystem. No restore move is authorized.');
 const hash=bytes=>createHash('sha256').update(bytes).digest('hex');
 const supported=()=>process.platform==='linux'&&['x64','arm64'].includes(process.arch)&&Boolean(process.getuid?.())&&Boolean(process.getgid?.());
 const sameIdentity=(a,b)=>a.dev===b.dev&&a.ino===b.ino&&a.uid===b.uid&&a.gid===b.gid&&a.mode===b.mode;
@@ -89,11 +90,42 @@ async function privateDir(path){
     (info.mode&0o7777n)!==0o700n||info.ino===0n||await realpath(path)!==path)throw unavailable();
   return info;
 }
+async function ext4Mount(anchor){
+  const info=await statfs('/proc/self/fd/'+anchor.handle.fd,{bigint:true});
+  if(info.type!==0xef53n)throw unsupportedFilesystem();
+  // ext2/3/4 share a magic value. Bind the actual opened descriptor to the
+  // mount record; neither a pathname nor magic alone proves local ext4.
+  const fdInfo=await readFile('/proc/self/fdinfo/'+anchor.handle.fd,'utf8');
+  const ids=[...fdInfo.matchAll(/^mnt_id:[ \t]+([1-9][0-9]*)$/gmu)];
+  if(ids.length!==1)throw unsupportedFilesystem();
+  const id=ids[0][1],mounts=await readFile('/proc/self/mountinfo','utf8');
+  const records=mounts.split('\n').filter(line=>line.startsWith(id+' '));
+  if(records.length!==1)throw unsupportedFilesystem();
+  const [before,after,...extra]=records[0].split(' - ');
+  if(extra.length||!after)throw unsupportedFilesystem();
+  const mounted=before.split(' ')[5]?.split(','),filesystem=after.split(' ');
+  if(filesystem[0]!=='ext4'||!mounted?.includes('rw')||!filesystem[2]?.split(',').includes('rw'))throw unsupportedFilesystem();
+  return id;
+}
+async function assertSupportedRestoreRoot(root,local){
+  const handles=[];
+  try{
+    const anchor=await anchorDirectory(join(root,'.local','hardened'),handles);
+    if(anchor.info.dev!==local.dev)throw unsupportedFilesystem();
+    await ext4Mount(anchor);
+    await verifyMoveAnchor(anchor);
+  }finally{
+    const closed=await Promise.allSettled(handles.reverse().map(handle=>handle.close()));
+    if(closed.some(result=>result.status==='rejected'))throw unavailable();
+  }
+}
 async function assertScope(root,lease,synthetic){
   if(!supported()||(!synthetic&&root!==projectRoot))throw unavailable();
   await assertActualRuntimeLockHeld(root,lease);
   if(synthetic)await assertSyntheticKernelRoot(root);
-  return privateDir(join(root,'.local'));
+  const local=await privateDir(join(root,'.local'));
+  if(!synthetic)await assertSupportedRestoreRoot(root,local);
+  return local;
 }
 async function readExact(handle,info,max){
   if(info.size<=0n||info.size>BigInt(max))throw unavailable();
@@ -205,13 +237,13 @@ async function verifyBinding(binding){
   await verifyArtifact(binding.binary,0o500n,4_194_304);
   await assertActualRuntimeLockHeld(binding.root,binding.lease);
 }
-function getBinding(root,lease,token,synthetic){
+function getBinding(root,lease,token,synthetic,allowBusy=false){
   const binding=bindings.get(token);
-  if(!binding||binding.root!==root||binding.lease!==lease||binding.synthetic!==synthetic||binding.executing)throw unavailable();
+  if(!binding||binding.root!==root||binding.lease!==lease||binding.synthetic!==synthetic||(!allowBusy&&binding.executing))throw unavailable();
   return binding;
 }
 async function verify(root,lease,token,synthetic){
-  await verifyBinding(getBinding(root,lease,token,synthetic));
+  await verifyBinding(getBinding(root,lease,token,synthetic,true));
 }
 async function removeArtifact(binding,artifact,mode,max,names){
   await verifyBuildDirectory(binding,names);
@@ -264,6 +296,35 @@ function moveRequest(raw){
     typeof source.ino!=='string'||source.ino==='0'||!decimalId.test(source.ino))throw unavailable();
   return {...value,source};
 }
+function fullProjectedIdentity(raw){
+  const value=exactData(raw,['dev','ino','uid','gid','mode']);
+  if(Object.values(value).some(field=>typeof field!=='string'||!decimalId.test(field))||value.ino==='0')throw unavailable();
+  return value;
+}
+/** Strict projection from the actual durable one-use intent. It is not
+ * itself authority; only the direct private consumer can authorize a move. */
+function projectedMove(raw){
+  const value=exactData(raw,['operationId','action','root','source','hardenedRootIdentity','stageRootIdentity','preservedRootIdentity']);
+  const request=moveRequest({operationId:value.operationId,kind:value.root,transition:value.action,source:value.source});
+  const parents=[value.hardenedRootIdentity,value.stageRootIdentity,value.preservedRootIdentity].map(fullProjectedIdentity);
+  return {...request,parents};
+}
+function projectedHistory(raw){
+  const value=exactData(raw,['operationId','action','source','hardenedRootIdentity','historyRootIdentity','historyOperationIdentity']);
+  if(value.action!=='retire-preservation'||typeof value.operationId!=='string'||!operationUuid.test(value.operationId))throw unavailable();
+  return {operationId:value.operationId,transition:value.action,source:fullProjectedIdentity(value.source),parents:[value.hardenedRootIdentity,value.historyRootIdentity,value.historyOperationIdentity].map(fullProjectedIdentity)};
+}
+function matchesProjectedIdentity(info,expected){
+  return ['dev','ino','uid','gid','mode'].every(key=>String(info[key])===expected[key]);
+}
+async function assertProjectedParents(binding,scope,request){
+  if(request.parents&&scope.some((anchor,index)=>!matchesProjectedIdentity(anchor.info,request.parents[index])))throw unavailable();
+  if(!binding.synthetic){
+    if(!request.parents)throw unavailable();
+    const mounts=await Promise.all(scope.map(ext4Mount));
+    if(new Set(mounts).size!==1)throw unsupportedFilesystem();
+  }
+}
 async function anchorDirectory(path,handles){
   const info=await privateDir(path);
   const handle=await open(path,constants.O_RDONLY|constants.O_DIRECTORY|constants.O_NOFOLLOW);
@@ -283,7 +344,7 @@ async function optionalMetadata(path){
 }
 function sameOptional(a,b){return a===null||b===null?a===b:sameFile(a,b);}
 function moveArgs(request,scope,source){
-  return [request.transition,request.operationId,moveNames[request.kind][0],
+  return [request.transition,request.operationId,request.transition==='retire-preservation'?'preserved':moveNames[request.kind][0],
     ...[...scope,source].flatMap(value=>[String(value.info.dev),String(value.info.ino)])];
 }
 async function executeDescriptor(binding,args,scope){
@@ -305,17 +366,19 @@ async function executeDescriptor(binding,args,scope){
 }
 async function moveScope(binding,request,handles){
   const hard=join(binding.root,'.local','hardened');
+  const history=request.transition==='retire-preservation';
   const scope=[
     await anchorDirectory(hard,handles),
-    await anchorDirectory(join(hard,'.full-restore-review-'+request.operationId),handles),
-    await anchorDirectory(join(hard,'.full-restore-preserved-'+request.operationId),handles)
+    await anchorDirectory(join(hard,history?'.full-restore-history':'.full-restore-review-'+request.operationId),handles),
+    await anchorDirectory(history?join(hard,'.full-restore-history',request.operationId):join(hard,'.full-restore-preserved-'+request.operationId),handles)
   ];
   if(scope.some(anchor=>anchor.info.dev!==scope[0].info.dev)||new Set(scope.map(anchor=>anchor.info.ino)).size!==3)throw unavailable();
-  const [live,staged]=moveNames[request.kind],preserving=request.transition==='preserve';
-  const from=join(scope[preserving?0:1].path,preserving?live:staged);
-  const to=join(scope[preserving?2:0].path,live);
+  await assertProjectedParents(binding,scope,request);
+  const [live,staged]=history?['preserved','preserved']:moveNames[request.kind],preserving=request.transition==='preserve';
+  const from=history?join(hard,'.full-restore-preserved-'+request.operationId):join(scope[preserving?0:1].path,preserving?live:staged);
+  const to=history?join(scope[2].path,'preserved'):join(scope[preserving?2:0].path,live);
   const info=await privateDir(from);
-  if(String(info.dev)!==request.source.dev||String(info.ino)!==request.source.ino||
+  if((history&&!matchesProjectedIdentity(info,request.source))||String(info.dev)!==request.source.dev||String(info.ino)!==request.source.ino||
     info.dev!==scope[0].info.dev||scope.some(anchor=>anchor.info.ino===info.ino))throw unavailable();
   return {scope,from,to,source:{info},destination:await optionalMetadata(to)};
 }
@@ -327,7 +390,7 @@ async function verifyMoveResult(move,code){
   if(code===10&&destination===null)return 13;
   return code;
 }
-async function executeHeldMove(binding,request){
+async function executeHeldMove(binding,request,execution){
   const handles=[];
   let attempted=false,outcome,preconditionFailure;
   try{
@@ -335,6 +398,7 @@ async function executeHeldMove(binding,request){
     const move=await moveScope(binding,request,handles);
     for(const anchor of move.scope)await verifyMoveAnchor(anchor);
     await verifyBinding(binding);
+    if(execution){if(request.transition==='retire-preservation')await recheckActualHistoryExecution(binding,request,execution);else await recheckActualExecution(binding,request,execution);}
     attempted=true;
     const result=await executeDescriptor(binding,moveArgs(request,move.scope,move.source),move.scope);
     await verifyBinding(binding);
@@ -351,11 +415,13 @@ async function executeHeldMove(binding,request){
   if(preconditionFailure)throw preconditionFailure;
   return outcome;
 }
-/** Synthetic-only native held descriptor witness. There is deliberately no
- * approved execution entry until the genuine journal issues per-root authority.
- * The caller supplies no filesystem path, executable path or parent descriptor. */
-export async function executeSyntheticRestoreRenameHelper(root,lease,token,raw){
-  const request=moveRequest(raw),binding=getBinding(root,lease,token,true);
+
+async function forgetHelper(binding,token){
+  bindings.delete(token);
+  await closeBuildHandles(binding);
+}
+async function executeSyntheticRequest(root,lease,token,request){
+  const binding=getBinding(root,lease,token,true);
   binding.executing=true;
   let result;
   try{
@@ -363,11 +429,95 @@ export async function executeSyntheticRestoreRenameHelper(root,lease,token,raw){
     return result;
   }finally{
     binding.executing=false;
-    if(result===13){
-      // Unknown completion: close the owned executable proof, preserve all
-      // artifacts and data; even another synthetic use must build a new proof.
-      bindings.delete(token);
-      await closeBuildHandles(binding);
-    }
+    // Unknown completion: retain all artifact and directory evidence.
+    if(result===13)await forgetHelper(binding,token);
   }
+}
+/** Synthetic-only native held descriptor witness. No filesystem path,
+ * executable path or parent descriptor is supplied by the caller. */
+export async function executeSyntheticRestoreRenameHelper(root,lease,token,raw){
+  return executeSyntheticRequest(root,lease,token,moveRequest(raw));
+}
+/** The marked disposable fixture can test the actual projection parser and
+ * exact held descriptor checks. This never issues an approved result. */
+export async function executeSyntheticRestoreRenameReceipt(root,lease,token,raw){
+  return executeSyntheticRequest(root,lease,token,projectedMove(raw));
+}
+
+/** Marked disposable fixture only, proves the separate fixed history action
+ * and exact projected parents through the retained helper descriptor. */
+export async function executeSyntheticRestoreHistoryReceipt(root,lease,token,raw){
+  return executeSyntheticRequest(root,lease,token,projectedHistory(raw));
+}
+
+async function actualExecutionAuthority(){
+  // Fixed import of the actual private issuer. No callback, runtime flag,
+  // user-supplied path, generic token parser, or test substitute is accepted.
+  const authority=await import('./approved-restore-root-move.ts');
+  if(typeof authority.consumeApprovedRestoreRootMoveExecution!=='function'||
+    typeof authority.recheckConsumedApprovedRestoreRootMoveExecution!=='function')throw unavailable();
+  return authority;
+}
+async function recheckActualExecution(binding,request,execution){
+  const authority=await actualExecutionAuthority();
+  const current=projectedMove(await authority.recheckConsumedApprovedRestoreRootMoveExecution(
+    binding.root,binding.lease,execution.artifactProof,execution.permit,execution.journal,execution.intentProof));
+  if(JSON.stringify(current)!==JSON.stringify(request))throw unavailable();
+}
+/** The actual one-use intent is already durably recorded and bound to the
+ * same genuine owner, held archives, stage, journal and helper proof.
+ * Only native status 0 after exact child closure can issue an opaque result;
+ * every other outcome leaves evidence in place and forbids another move. */
+export async function executeApprovedRestoreRenameHelper(root,lease,artifactProof,permit,journal,intentProof){
+  const binding=getBinding(root,lease,artifactProof,false);
+  binding.executing=true;
+  let consumed=false,completed=false;
+  try{
+    await verifyBinding(binding);
+    const authority=await actualExecutionAuthority();
+    consumed=true;
+    const request=projectedMove(await authority.consumeApprovedRestoreRootMoveExecution(root,lease,artifactProof,permit,journal,intentProof));
+    const execution={artifactProof,permit,journal,intentProof};
+    if(await executeHeldMove(binding,request,execution)!==0)throw unavailable();
+    const result=Object.freeze(Object.create(null));
+    approvedResults.set(result,{binding,...execution});
+    completed=true;
+    return result;
+  }finally{
+    binding.executing=false;
+    if(consumed&&!completed)await forgetHelper(binding,artifactProof);
+  }
+}
+/** Read-only repeatable check for the actual caller's retained descendant
+ * readback and durable result append. This is native identity/fsync evidence,
+ * not a substitute for the complete restored tree or ledger verification. */
+export async function assertApprovedRestoreRenameResult(root,lease,artifactProof,permit,journal,intentProof,result){
+  const binding=getBinding(root,lease,artifactProof,false),proof=approvedResults.get(result);
+  if(!proof||proof.binding!==binding||proof.artifactProof!==artifactProof||proof.permit!==permit||
+    proof.journal!==journal||proof.intentProof!==intentProof)throw unavailable();
+  await verifyBinding(binding);
+}
+
+const historyResults=new WeakMap();
+async function actualHistoryAuthority(){
+  const authority=await import('./approved-restore-history-retirement.ts');
+  if(typeof authority.consumeApprovedRestoreHistoryRelocation!=='function'||typeof authority.recheckConsumedApprovedRestoreHistoryRelocation!=='function')throw unavailable();return authority;
+}
+async function recheckActualHistoryExecution(binding,request,execution){
+  const authority=await actualHistoryAuthority(),current=projectedHistory(await authority.recheckConsumedApprovedRestoreHistoryRelocation(binding.root,binding.lease,execution.artifactProof,execution.args));
+  if(JSON.stringify(current)!==JSON.stringify(request))throw unavailable();
+}
+/** Actual native history action only after the distinct genuine durable
+ * retirement intent. Native0/closed child issues opaque result. */
+export async function executeApprovedRestoreHistoryRelocation(root,lease,artifactProof,args){
+  const binding=getBinding(root,lease,artifactProof,false);binding.executing=true;let consumed=false,completed=false;
+  try{await verifyBinding(binding);const authority=await actualHistoryAuthority();consumed=true;
+    const request=projectedHistory(await authority.consumeApprovedRestoreHistoryRelocation(root,lease,artifactProof,args));
+    const execution={artifactProof,args};if(await executeHeldMove(binding,request,execution)!==0)throw unavailable();
+    const result=Object.freeze(Object.create(null));historyResults.set(result,{binding,...execution});completed=true;return result;
+  }finally{binding.executing=false;if(consumed&&!completed)await forgetHelper(binding,artifactProof);}
+}
+export async function assertApprovedRestoreHistoryRenameResult(root,lease,artifactProof,args,result){
+  const binding=getBinding(root,lease,artifactProof,false),proof=historyResults.get(result);
+  if(!proof||proof.binding!==binding||proof.artifactProof!==artifactProof||proof.args!==args)throw unavailable();await verifyBinding(binding);
 }

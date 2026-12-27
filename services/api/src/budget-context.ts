@@ -1,12 +1,15 @@
-import { createHash } from 'node:crypto';
 import { mkdir, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { BudgetRepository } from '@personal-budget/finance-core';
 import { BudgetRepositoryError } from '@personal-budget/finance-core';
-import { ActualBudgetAdapter, createActualApiContract, inspectRestoreServerFileIds, FirstBudgetInputSchema, type FirstBudgetInput } from '@personal-budget/actual-adapter';
-import { ensureBudgetStatePartition } from './budget-state-migration.js';
-import { assertFirstBudgetDirectoriesEmpty, firstBudgetIntentState } from './first-budget-intent.js';
+import { ActualBudgetAdapter, createActualApiContract, assertVerifiedLocalCache, inspectRestoreServerFileIds, FirstBudgetInputSchema, type FirstBudgetInput, type ExistingBudgetCandidate, type ExistingBudgetIdentity } from '@personal-budget/actual-adapter';
+import { assertAttachedBudgetStatePartition, assertExistingRestoredBudgetPartition, ensureBudgetStatePartition } from './budget-state-migration.js';
+import { assertFirstBudgetDirectoriesEmpty, firstBudgetIntentState, completedExistingBudgetIdentity, type AttachedBudgetIdentity } from './first-budget-intent.js';
+import {assertRestoredSdkAdmissionAuthority,type RestoredSdkAdmissionIdentity} from './restored-sdk-admission-authority.js';
+import { prepareRestoredSdkContext } from './restored-sdk-startup.js';
 import { createVerifiedFirstBudget } from './first-budget-service.js';
+import { connectVerifiedExistingBudget } from './existing-budget-service.js';
+import { opaqueBudgetKey } from './budget-identity.js';
 
 export interface LocalBudgetOption {
   readonly key: string;
@@ -25,10 +28,9 @@ export interface BudgetContextOptions {
   readonly stateDirectory: string;
   readonly legacyStateDirectory: string;
   readonly initialBudgetId?: string;
+  /** Conservative internal policy, supplied only by verified restored-cache resolver. */
+  readonly explicitSelectionOnly?:boolean;
   readonly createAdapter?: (budgetId?: string, cacheDirectory?: string) => ActualBudgetAdapter;
-}
-export function opaqueBudgetKey(cloudFileId: string): string {
-  return createHash('sha256').update('personal-budget:actual:').update(cloudFileId, 'utf8').digest('hex');
 }
 
 const optionalRepositoryMethods = new Set<PropertyKey>([
@@ -36,6 +38,12 @@ const optionalRepositoryMethods = new Set<PropertyKey>([
   'getBudgetMonth', 'getBudgetAllocations', 'setBudgetAmount', 'listTransferPayees', 'importTransactions', 'createAccount',
   'reviewAccountRename', 'renameAccount', 'reviewAccountReopen', 'reopenAccount', 'listCategoryCatalog', 'commitCategoryCatalog',
 ]);
+
+function assertUniqueBudgetRecords(records: readonly LocalBudgetRecord[]): void {
+  if (new Set(records.map(budget => budget.cloudFileId)).size !== records.length) {
+    throw new BudgetRepositoryError('UPSTREAM_FAILURE', 'Actual Budget returned an ambiguous local budget inventory.');
+  }
+}
 
 export class BudgetContextManager {
   private adapter: ActualBudgetAdapter | null = null;
@@ -47,10 +55,13 @@ export class BudgetContextManager {
   private initialized = false;
   private firstBudgetCreationPoisoned = false;
   private restoreInspectionOnly = false;
+  private restoredAdmission:{identity:RestoredSdkAdmissionIdentity;assertCacheState:()=>Promise<void>;activateOrdinary:()=>void;attempted:boolean}|undefined;
+  private explicitSelectionOnly:boolean;
   private initializationStarted = false;
   public readonly repository: BudgetRepository;
 
   public constructor(private readonly options: BudgetContextOptions) {
+    this.explicitSelectionOnly=options.explicitSelectionOnly===true;
     this.repository = new Proxy({} as BudgetRepository, {
       get: (_target, property) => {
         if (property === 'isConfigured') return Boolean(this.adapter && this.activeBudgetId && this.adapter.isConfigured);
@@ -150,6 +161,65 @@ export class BudgetContextManager {
     });
   }
 
+  private async existingBudgetProbe(): Promise<{ readonly probe: ActualBudgetAdapter; readonly candidates: readonly ExistingBudgetCandidate[] }> {
+    if (!this.initialized) await this.initialize();
+    const status = await firstBudgetIntentState(this.options.stateDirectory);
+    if (this.firstBudgetCreationPoisoned || status === 'pending') throw new BudgetRepositoryError('BUDGET_CREATION_PENDING', 'An earlier budget initialization requires verification.');
+    if (status === 'completed' || this.hasActiveBudget || this.activationRevision > 0) throw new BudgetRepositoryError('BUDGET_CREATION_NOT_EMPTY', 'A budget is already initialized.');
+    if (this.options.initialBudgetId || this.options.serverURL !== 'http://127.0.0.1:5006' || !this.options.password) {
+      throw new BudgetRepositoryError('BUDGET_CREATION_UNAVAILABLE', 'Existing budget connection requires the configured local server and no selected budget.');
+    }
+    await assertFirstBudgetDirectoriesEmpty(this.options.stateDirectory, this.options.cacheDirectory, this.options.legacyStateDirectory);
+    const probe = this.adapter ?? this.createAdapter();
+    this.adapter = probe;
+    const candidates = await probe.inspectExistingBudgetCandidates();
+    return { probe, candidates };
+  }
+
+  public inspectExistingBudgetConnections(): Promise<readonly { readonly key: string; readonly name: string; readonly encrypted: boolean }[]> {
+    return this.enqueueContextAction(async () => {
+      const { candidates } = await this.existingBudgetProbe();
+      return candidates.map(item => ({ key: opaqueBudgetKey(item.cloudFileId), name: item.name, encrypted: item.encrypted }));
+    });
+  }
+
+  public inspectExistingBudgetConnection(key: string): Promise<ExistingBudgetIdentity> {
+    return this.enqueueContextAction(async () => {
+      const { candidates } = await this.existingBudgetProbe();
+      return this.selectExistingBudgetCandidate(candidates, key);
+    });
+  }
+
+  private selectExistingBudgetCandidate(candidates: readonly ExistingBudgetCandidate[], key: string): ExistingBudgetIdentity {
+    const matches = candidates.filter(item => opaqueBudgetKey(item.cloudFileId) === key);
+    const selected = matches[0];
+    if (matches.length !== 1 || !selected || selected.encrypted || candidates.filter(item => item.name === selected.name).length !== 1) throw new BudgetRepositoryError('INVALID_INPUT', 'The existing budget is not available for connection.');
+    return { cloudFileId: selected.cloudFileId, syncId: selected.syncId, name: selected.name };
+  }
+
+  public connectExistingBudget(key: string, expected: ExistingBudgetIdentity): Promise<LocalBudgetOption> {
+    return this.enqueueContextAction(async () => {
+      const { probe, candidates } = await this.existingBudgetProbe();
+      const identity = this.selectExistingBudgetCandidate(candidates, key);
+      if (identity.cloudFileId !== expected.cloudFileId || identity.syncId !== expected.syncId || identity.name !== expected.name) {
+        throw new BudgetRepositoryError('INVALID_INPUT', 'The reviewed budget identity changed.');
+      }
+      this.adapter = null;
+      const connected = await connectVerifiedExistingBudget(probe, identity, {
+        ...this.options, createAdapter: (id, directory) => this.createAdapter(id, directory),
+      }).catch((error: unknown) => {
+        this.firstBudgetCreationPoisoned = true;
+        throw error;
+      });
+      this.adapter = connected.adapter;
+      this.activeBudgetId = identity.cloudFileId;
+      this.activeBudgetKey = connected.key;
+      this.activationRevision += 1;
+      this.localBudgets = [identity];
+      return { key: connected.key, name: identity.name, active: true };
+    });
+  }
+
   /** A dedicated, one-use inspection instance, never an activating manager.
    * No production restore caller exists: actual activation must later receive
    * a verified installed-disk capability and a pristine separate SDK cache.
@@ -179,6 +249,44 @@ export class BudgetContextManager {
     });
   }
 
+  /** Fenced restored SDK startup; ordinary initialization remains unavailable. */
+  public prepareRestoredSdkStartup(permit:unknown):Promise<{readonly status:'configured'|'budget_selection_required';readonly contextKey:string|null;readonly inventoryDigest:string;readonly inventoryKeys:readonly string[];readonly cacheLocalId:string|null;readonly assertCacheState:()=>Promise<void>}>{
+    return this.enqueueContextAction(async()=>{
+      if(this.initializationStarted||this.initialized||this.restoreInspectionOnly||this.adapter||this.activationRevision!==0)throw Error('Restored SDK startup unavailable.');
+      this.restoreInspectionOnly=true;
+      if(await this.firstBudgetCreationPending())throw Error('Restored SDK startup unavailable.');
+      const prepared=await prepareRestoredSdkContext(this.options,permit);
+      try{
+        if(await this.firstBudgetCreationPending())throw Error('Restored SDK startup unavailable.');
+        if(prepared.selected){
+          const selectedKey=opaqueBudgetKey(prepared.selected.fileId);
+          await assertExistingRestoredBudgetPartition(this.options.stateDirectory,selectedKey);
+          if(!prepared.adapter)throw Error('Restored SDK startup unavailable.');
+          this.adapter=prepared.adapter;this.activeBudgetId=prepared.selected.fileId;this.activeBudgetKey=selectedKey;this.activationRevision++;
+        }
+        this.localBudgets=prepared.rows.map(row=>({cloudFileId:row.fileId,syncId:row.groupId,name:row.name})).sort((a,b)=>opaqueBudgetKey(a.cloudFileId).localeCompare(opaqueBudgetKey(b.cloudFileId)));
+        const identity:RestoredSdkAdmissionIdentity=Object.freeze({...prepared.startupIdentity,status:this.hasActiveBudget?'configured':'budget_selection_required',contextKey:this.getActiveBudgetKey(),inventoryDigest:prepared.inventoryDigest,cacheLocalId:prepared.cacheLocalId});
+        this.restoredAdmission={identity,assertCacheState:prepared.assertCacheState,activateOrdinary:prepared.activateOrdinary,attempted:false};
+        return Object.freeze({status:identity.status,contextKey:identity.contextKey,inventoryDigest:identity.inventoryDigest,inventoryKeys:Object.freeze(this.localBudgets.map(row=>opaqueBudgetKey(row.cloudFileId))),cacheLocalId:identity.cacheLocalId,assertCacheState:prepared.assertCacheState});
+      }catch(error){await prepared.adapter?.closeWithoutBudgetSync();throw error;}
+    });
+  }
+
+  /** Separate final retirement-bound child admission. A new boot cannot
+   * become operational merely because its cache or inventory looks valid. */
+  public admitRestoredSdkContext(permit:unknown):Promise<void>{
+    return this.enqueueContextAction(async()=>{
+      const restored=this.restoredAdmission;
+      if(!restored||restored.attempted||!this.restoreInspectionOnly||this.initialized||this.initializationStarted||this.getActiveBudgetKey()!==restored.identity.contextKey||
+        this.hasActiveBudget!==(restored.identity.status==='configured'))throw Error('Restored SDK admission unavailable.');
+      restored.attempted=true;
+      await assertRestoredSdkAdmissionAuthority(permit,restored.identity);
+      if(await this.firstBudgetCreationPending())throw Error('Restored SDK admission unavailable.');
+      await restored.assertCacheState();
+      restored.activateOrdinary();this.explicitSelectionOnly=true;this.initialized=true;this.initializationStarted=true;this.restoreInspectionOnly=false;this.restoredAdmission=undefined;
+    });
+  }
+
   public refreshBudgets(): Promise<readonly LocalBudgetOption[]> {
     return this.enqueueContextAction(async () => {
     if (!this.initialized) await this.initialize();
@@ -192,11 +300,11 @@ export class BudgetContextManager {
       this.localBudgets = [];
       return [];
     }
+    const attached = await this.assertAttachedCache();
     if (this.hasActiveBudget && this.adapter) {
-      const refreshed = [...await this.adapter.listLocalBudgets()];
-      if (new Set(refreshed.map((budget) => budget.cloudFileId)).size !== refreshed.length) {
-        throw new BudgetRepositoryError('UPSTREAM_FAILURE', 'Actual Budget returned an ambiguous local budget inventory.');
-      }
+      const refreshed = [...await this.adapter.listLocalBudgets(this.explicitSelectionOnly)];
+      assertUniqueBudgetRecords(refreshed);
+      await this.assertAttachedLocalInventory(refreshed, attached);
       this.localBudgets = refreshed;
       if (!refreshed.some((budget) => budget.cloudFileId === this.activeBudgetId)) {
         await this.adapter.close();
@@ -209,11 +317,15 @@ export class BudgetContextManager {
 
     const probe = this.adapter ?? this.createAdapter();
     this.adapter = probe;
-    const available = [...await probe.listLocalBudgets()];
-    if (new Set(available.map((budget) => budget.cloudFileId)).size !== available.length) {
-      throw new BudgetRepositoryError('UPSTREAM_FAILURE', 'Actual Budget returned an ambiguous local budget inventory.');
+    const available = [...await probe.listLocalBudgets(this.explicitSelectionOnly)];
+    assertUniqueBudgetRecords(available);
+    await this.assertAttachedLocalInventory(available, attached);
+    if (attached && (await probe.verifyExistingLocalCandidate(available[0]!)).localId !== attached.localId) {
+      throw new BudgetRepositoryError('UPSTREAM_FAILURE', 'The previously verified local cache identity changed.');
     }
     this.localBudgets = available;
+    // Both verified attachment and restored cache policies require explicit selection.
+    if (attached || this.explicitSelectionOnly) return this.listBudgets();
     const configuredMatches = this.options.initialBudgetId
       ? available.filter((budget) => budget.syncId === this.options.initialBudgetId)
       : [];
@@ -232,6 +344,19 @@ export class BudgetContextManager {
     }
     return this.listBudgets();
     });
+  }
+  private async assertAttachedCache(): Promise<AttachedBudgetIdentity | null> {
+    const attached = await completedExistingBudgetIdentity(this.options.stateDirectory);
+    if (attached) await assertVerifiedLocalCache(this.options.cacheDirectory, attached.localId);
+    return attached;
+  }
+  private async assertAttachedLocalInventory(available: readonly LocalBudgetRecord[], attached: AttachedBudgetIdentity | null): Promise<void> {
+    if (!attached) return;
+    const local = available[0];
+    if (available.length !== 1 || !local || local.cloudFileId !== attached.cloudFileId || local.syncId !== attached.syncId) {
+      throw new BudgetRepositoryError('UPSTREAM_FAILURE', 'The previously verified budget is not uniquely available locally.');
+    }
+    await assertAttachedBudgetStatePartition(this.options.stateDirectory, opaqueBudgetKey(attached.cloudFileId));
   }
   public get hasActiveBudget(): boolean { return this.activeBudgetId !== null && this.adapter !== null; }
   public getActiveBudgetKey(): string | null {
@@ -265,6 +390,7 @@ export class BudgetContextManager {
 
   public switchBudget(key: string): Promise<LocalBudgetOption> {
     return this.enqueueContextAction(async () => {
+      if(this.restoreInspectionOnly)throw new BudgetRepositoryError('UPSTREAM_FAILURE','Restored context remains fenced.');
       if (await this.firstBudgetCreationPending()) throw new BudgetRepositoryError('BUDGET_CREATION_PENDING', 'An earlier budget creation requires verification.');
       const matching = this.listBudgets().filter((budget) => budget.key === key);
       if (matching.length !== 1) throw new BudgetRepositoryError('INVALID_INPUT', 'The selected local budget is not available.');
@@ -272,12 +398,33 @@ export class BudgetContextManager {
       if (selected.cloudFileId === this.activeBudgetId) return matching[0]!;
       const previousId = this.activeBudgetId;
       const previousAdapter = this.adapter;
+      const attached = await this.assertAttachedCache();
+      let attachedLocalId: string | undefined;
+      if (attached) {
+        if (!previousAdapter) throw new BudgetRepositoryError('UPSTREAM_FAILURE', 'The attached budget must be reopened from its verified cache.');
+        const fresh = await previousAdapter.listLocalBudgets();
+        await this.assertAttachedLocalInventory(fresh, attached);
+        if (fresh[0]?.name !== selected.name) throw new BudgetRepositoryError('UPSTREAM_FAILURE', 'The attached local budget name changed. Refresh the selection.');
+        attachedLocalId = (await previousAdapter.verifyExistingLocalCandidate(selected)).localId;
+        if (attachedLocalId !== attached.localId) throw new BudgetRepositoryError('UPSTREAM_FAILURE', 'Verified local cache identity changed.');
+      }
       try {
-        if (previousAdapter) await previousAdapter.close();
+        if (previousAdapter) {
+          if (attached) {
+            try { await previousAdapter.closeWithoutBudgetSync(); }
+            catch (error) { this.firstBudgetCreationPoisoned = true; throw error; }
+          } else await previousAdapter.close();
+        }
         this.adapter = null;
-        await this.activate(selected);
+        await this.activate(selected, attachedLocalId);
         return this.listBudgets().find((budget) => budget.key === key)!;
       } catch (error) {
+        if (this.firstBudgetCreationPoisoned) {
+          this.adapter = null;
+          this.activeBudgetId = null;
+          this.activeBudgetKey = null;
+          throw error;
+        }
         if (this.adapter) await this.adapter.close().catch(() => undefined);
         this.adapter = null;
         if (previousId) {
@@ -285,7 +432,7 @@ export class BudgetContextManager {
           catch { this.adapter = null; this.activeBudgetId = null; this.activeBudgetKey = null;  }
         } else {
           const probe = this.createAdapter();
-          try { await probe.listLocalBudgets(); this.adapter = probe; }
+          try { await probe.listLocalBudgets(this.explicitSelectionOnly); this.adapter = probe; }
           catch { await probe.close().catch(() => undefined); }
         }
         throw error;
@@ -296,7 +443,7 @@ export class BudgetContextManager {
   public async close(): Promise<void> {
     await this.contextQueue;
     if (this.adapter) {
-      if (await this.firstBudgetCreationPending()) await this.adapter.closeWithoutBudgetSync();
+      if (this.restoreInspectionOnly||await this.firstBudgetCreationPending()) await this.adapter.closeWithoutBudgetSync();
       else await this.adapter.close();
       this.adapter = null;
     }
@@ -314,22 +461,35 @@ export class BudgetContextManager {
     if (matches.length !== 1) throw new BudgetRepositoryError('INVALID_INPUT', 'The selected local budget is not available.');
     return matches[0]!;
   }
-  private async activate(budget: LocalBudgetRecord): Promise<void> {
+  private async activate(budget: LocalBudgetRecord, attachedLocalId?: string): Promise<void> {
     const key = opaqueBudgetKey(budget.cloudFileId);
+    const attached = await completedExistingBudgetIdentity(this.options.stateDirectory);
     const candidate = this.createAdapter(budget.syncId);
     try {
-      const setup = await candidate.getSetupInfo();
-      if (!setup.budgetNameAvailable || !setup.activeBudgetName || setup.activeBudgetName !== budget.name.trim().slice(0, 120)) {
-        throw new BudgetRepositoryError('UPSTREAM_FAILURE', 'Actual Budget did not confirm the requested local budget.');
+      if (attached) {
+        if (attached.cloudFileId !== budget.cloudFileId || attached.syncId !== budget.syncId) throw new Error('Attached local budget identity changed.');
+        if (!attachedLocalId || attachedLocalId !== attached.localId) throw new Error('Attached local cache identity not verified.');
+        const proof = await candidate.verifyExistingBudgetReadback({ ...budget, localId: attachedLocalId, currency: attached.currency });
+        if (!attachedLocalId || proof.localId !== attachedLocalId || proof.localId !== attached.localId ||
+            proof.currency !== attached.currency) throw new Error('Attached local budget cache or currency identity changed.');
+        await assertAttachedBudgetStatePartition(this.options.stateDirectory, key);
+      } else {
+        const setup = await candidate.getSetupInfo();
+        if (!setup.budgetNameAvailable || !setup.activeBudgetName || setup.activeBudgetName !== budget.name.trim().slice(0, 120)) {
+          throw new BudgetRepositoryError('UPSTREAM_FAILURE', 'Actual Budget did not confirm the requested local budget.');
+        }
+        await ensureBudgetStatePartition(this.options.stateDirectory, this.options.legacyStateDirectory, key);
       }
-      await ensureBudgetStatePartition(this.options.stateDirectory, this.options.legacyStateDirectory, key);
       this.adapter = candidate;
       // A successful selection of a different budget revokes earlier reviews, even after returning.
       if (this.activeBudgetId !== budget.cloudFileId) this.activationRevision += 1;
       this.activeBudgetId = budget.cloudFileId;
       this.activeBudgetKey = key;
     } catch (error) {
-      await candidate.close().catch(() => undefined);
+      if (attached) {
+        try { await candidate.closeWithoutBudgetSync(); }
+        catch { this.firstBudgetCreationPoisoned = true; }
+      } else await candidate.close().catch(() => undefined);
       throw error;
     }
   }

@@ -1,4 +1,6 @@
 import { ChildProcess } from 'node:child_process';
+import {parseRestoredPolicyStartupGrant} from './maintenance-restored-retired-provenance.mjs';
+import {createOwnedRestoredLifecycle} from './maintenance-owned-restored-child.mjs';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { createConnection } from 'node:net';
 import { bindOwnedTransport, connectVerifiedOwner } from './maintenance-owner-transport.mjs';
@@ -17,6 +19,8 @@ const pausedForRestore = new WeakMap();
 const restoreEnrollment = new WeakMap();
 const readyForRotation = new WeakMap();
 const children = new WeakMap();
+const restoreBridges=new WeakMap(),restoreBridgeAttempts=new WeakSet();
+const closeRestoreBridge=api=>restoreBridges.get(api)?.close();
 const portValid = port => Number.isSafeInteger(port) && port > 0 && port <= 65535;
 const idValid = value => typeof value === 'string' && uuid.test(value);
 
@@ -131,21 +135,35 @@ export async function prepareOwnedApiChild(child,ownerBootId,directPort,recorded
   if(!active(child)||!idValid(ownerBootId)||!portValid(directPort))throw unavailable();
   const exit=observeExit(child),bootId=randomUUID(),key=randomBytes(32);
   const transport=await bindOwnedTransport(child,recordedPrivatePort);
+  return buildOwnedApiController(child,ownerBootId,directPort,exit,bootId,key,transport,'inert');
+}
+function checkedApiSelection(selection){
+  const observe=exact(selection,{kind:'observe-current'});
+  const requireExact=validContext(selection?.key)&&exact(selection,{kind:'require-exact',key:selection.key});
+  const fenced=typeof selection?.key==='string'&&context.test(selection.key)&&idValid(selection?.operationId)&&
+    exact(selection,{kind:'require-exact-fenced',key:selection.key,operationId:selection.operationId});
+  if(!observe&&!requireExact&&!fenced)throw unavailable();
+  return {observe,fenced};
+}
+function checkedApiPolicyReceipt(policyReceipt,ownerBootId,bootId,child){
+  const policyGrant=policyReceipt===undefined?undefined:parseRestoredPolicyStartupGrant(policyReceipt);
+  if(policyGrant&&(policyGrant.ownerBootId!==ownerBootId||policyGrant.apiBootId!==bootId||policyGrant.childPid!==child.pid||policyGrant.parentPid!==process.pid))throw unavailable();
+  return policyGrant;
+}
+function buildOwnedApiController(child,ownerBootId,directPort,exit,bootId,key,transport,initialState){
   const capability=Object.freeze({bootId,port:transport.port,key:key.toString('hex')});
-  let state='inert',operationId,directClosed=false,fencedSelection,verifying=false,backupIpc;
+  let state=initialState,operationId,directClosed=false,fencedSelection,verifying=false,backupIpc;
   const controller=Object.freeze({
     capability,
     get state(){return state;},
-    async start(selection={kind:'observe-current'}) {
-      const observe=exact(selection,{kind:'observe-current'});
-      const requireExact=validContext(selection?.key)&&exact(selection,{kind:'require-exact',key:selection.key});
-      const fenced=typeof selection?.key==='string'&&context.test(selection.key)&&idValid(selection?.operationId)&&
-        exact(selection,{kind:'require-exact-fenced',key:selection.key,operationId:selection.operationId});
-      if(state!=='inert'||(!observe&&!requireExact&&!fenced))throw unavailable();
+    async start(selection={kind:'observe-current'},policyReceipt) {
+      if(state!=='inert')throw unavailable();
+      const {observe,fenced}=checkedApiSelection(selection);
+      const policyGrant=checkedApiPolicyReceipt(policyReceipt,ownerBootId,bootId,child);
       fencedSelection=fenced?Object.freeze({...selection}):undefined;
       state='starting';
       try{
-        const ready=await exchange(child,{version:1,kind:'owned-api-start',ownerBootId,bootId,key:capability.key,privatePort:capability.port,selection},{
+        const ready=await exchange(child,{version:1,kind:policyGrant?'owned-api-start-restored-policy':'owned-api-start',ownerBootId,bootId,key:capability.key,privatePort:capability.port,selection,...(policyGrant?{policyGrant}:{})},{
           'owned-api-ready':message=>validContext(message.contextKey)&&(observe||message.contextKey===selection.key)&&
             exact(message,{version:1,kind:'owned-api-ready',bootId,port:directPort,contextKey:message.contextKey}),
         });
@@ -188,7 +206,7 @@ export async function prepareOwnedApiChild(child,ownerBootId,directPort,recorded
     },
     async drain(id) {
       if(state!=='ready'||!idValid(id))throw unavailable();
-      state='draining';operationId=id;backupIpc?.close();
+      state='draining';operationId=id;backupIpc?.close();closeRestoreBridge(controller);
       try{
         await transport.pause();
         const reply=await exchange(child,{version:1,kind:'owned-api-drain',bootId,operationId},{
@@ -217,11 +235,25 @@ export async function prepareOwnedApiChild(child,ownerBootId,directPort,recorded
         directClosed=true;state='closed';
       }catch{state='failed';throw unavailable();}
     },
-    async fence() {backupIpc?.close();await transport.pause();}, // never force-exit a child
-    async abandon() { backupIpc?.close();await transport.close(); }, // no positive child/owner proof
+    async fence() {backupIpc?.close();closeRestoreBridge(controller);await transport.pause();}, // never force-exit a child
+    async abandon() { backupIpc?.close();closeRestoreBridge(controller);await transport.close(); }, // no positive child/owner proof
   });
   children.set(controller,{kind:'api',child,ownerBootId,port:directPort,privatePort:capability.port,closed:()=>state==='closed'&&directClosed,operation:()=>operationId});
   return controller;
+}
+
+/** Actual normal owned startup policy receipt; parent calls under its live
+ * owner lease before the inert child gets any startup message. */
+export async function prepareOwnedRestoredPolicyStartup(root,lease,api,ownerBootId){
+  const binding=children.get(api);
+  if(!binding||binding.kind!=='api'||binding.ownerBootId!==ownerBootId||api.state!=='inert'||!active(binding.child))throw unavailable();
+  const marker=await assertApprovedRuntimeOwnerLease(root,lease,ownerBootId);
+  const {readVerifiedRetiredRestorePolicy}=await import('./approved-restore-active-policy.ts');
+  const policy=await readVerifiedRetiredRestorePolicy(root,lease);
+  if(children.get(api)!==binding||api.state!=='inert'||!active(binding.child)||await assertApprovedRuntimeOwnerLease(root,lease,ownerBootId)!==marker)throw unavailable();
+  if(policy.policy.kind==='ordinary-existing')return undefined;
+  const history=policy.history;if(policy.policy.kind!=='restored-split'||!history||history.record.imageId!==marker.imageId||history.record.platform!==marker.platform)throw unavailable();
+  return parseRestoredPolicyStartupGrant({version:1,kind:'restored-cache-policy',ownerBootId,apiBootId:api.capability.bootId,operationId:history.record.operationId,retiredHistoryHash:history.retiredHistoryHash,policyHash:policy.policyHash,imageId:history.record.imageId,platform:history.record.platform,parentPid:process.pid,childPid:binding.child.pid});
 }
 
 export function prepareOwnedFrontendChild(child,ownerBootId,frontendPort,configuration,initialApi) {
@@ -390,6 +422,20 @@ async function verifyRestorePause(binding) {
   verifyRestoreEnrollment(binding);checkDrainedRestoreContext(binding);
 }
 
+/** A generic unexpected-exit observer may defer to the already active
+ * restore close proof only for this exact old child. This is not a successful
+ * closure proof (the actual close still checks status and ports). */
+export function isOwnedApiExpectedRestoreExit(api,ownerBootId,child){
+  try{
+    const a=children.get(api),binding=restoreEnrollment.get(api);
+    if(!a||a.kind!=='api'||a.child!==child||a.ownerBootId!==ownerBootId||!binding||binding.api!==api||
+      binding.review.ownerBootId!==ownerBootId||binding.review.apiBootId!==api.capability.bootId||
+      a.operation()!==binding.review.operationId||!['closing','closed'].includes(api.state))return false;
+    checkDrainedRestoreContext(binding);verifyRestoreEnrollment(binding);
+    return true;
+  }catch{return false;}
+}
+
 /** Dedicated parent-only pause evidence. The common child closure protocol
  * conveys lifecycle acknowledgements, not authority to replace any data.
  * Enrollment precedes the first fenced action and cannot convert an already
@@ -459,6 +505,21 @@ function ownedRestoreReviewChild(api,ownerBootId) {
     api.state!=='ready'||!active(binding.child)||!idValid(api.capability.bootId))throw unavailable();
   return binding.child;
 }
+/** Dormant parent attachment to the exact normal ready child. The caller
+ * must configure the actual controller callbacks and explicitly enable the
+ * bridge only after the complete real restore continuation exists. */
+export async function attachOwnedApiRestoreIpc(api,ownerBootId,callbacks){
+  const child=ownedRestoreReviewChild(api,ownerBootId),apiBootId=api.capability.bootId;
+  if(restoreBridgeAttempts.has(api)||!callbacks||Object.getPrototypeOf(callbacks)!==Object.prototype||Reflect.ownKeys(callbacks).length!==3)throw unavailable();
+  const fields=Object.getOwnPropertyDescriptors(callbacks),keys=['listSelections','prepareReview','afterReservation'];
+  if(!keys.every(key=>Object.hasOwn(fields[key]??{},'value')&&typeof fields[key].value==='function'))throw unavailable();
+  const bound=Object.freeze(Object.fromEntries(keys.map(key=>[key,fields[key].value])));
+  restoreBridgeAttempts.add(api);
+  const {attachOwnedRestoreParentIpc}=await import('./maintenance-restore-ipc.ts');
+  if(ownedRestoreReviewChild(api,ownerBootId)!==child||api.capability.bootId!==apiBootId)throw unavailable();
+  const bridge=attachOwnedRestoreParentIpc(child,{...bound,ownerBootId,apiBootId});
+  restoreBridges.set(api,bridge);return bridge;
+}
 export function assertOwnedApiRestoreReviewIdentity(api,ownerBootId) {
   ownedRestoreReviewChild(api,ownerBootId);
   return api.capability.bootId;
@@ -475,3 +536,22 @@ export async function consumeOwnedApiRestoreReservationDelivery(api,ownerBootId,
   if(ownedRestoreReviewChild(api,ownerBootId)!==child)throw unavailable();
   consumeOwnedRestoreReservationDelivery(child,{ownerBootId,apiBootId:api.capability.bootId},reservation,review,proof);
 }
+
+function restoreLaunchPause(scope,view,pausedProof){
+  const binding=pausedForRestore.get(pausedProof);
+  if(!binding||binding.root!==scope[0]||binding.lease!==scope[1]||
+    binding.review.ownerBootId!==view.ownerBootId||binding.review.apiBootId!==view.previousApiBootId||
+    binding.review.operationId!==view.operationId||binding.review.contextKey!==view.previousContextKey||
+    binding.review.expectedMovementContext!==view.previousMovementContext||!exact(view.ports,binding.ports))throw unavailable();
+  verifyRestoreEnrollment(binding);checkDrainedRestoreContext(binding);
+  checkRetiredApiPause(binding.api,binding.frontend,view.ownerBootId,view.operationId,view.ports);
+  return binding;
+}
+// Private normal-controller adoption, called only after genuine distinct restored admission.
+function adoptRestoredApi(binding){
+  const {child,view,transport,capability}=binding;if(!active(child)||transport.port!==view.ports.private||capability.bootId!==view.freshApiBootId)throw unavailable();
+  return buildOwnedApiController(child,view.ownerBootId,view.ports.api,observeExit(child),capability.bootId,Buffer.from(capability.key,'hex'),transport,'ready');
+}
+function assertAdoptedRestoredApiChild(api,child,ownerBootId){const actual=children.get(api);if(!actual||actual.kind!=='api'||actual.child!==child||actual.ownerBootId!==ownerBootId||api.state!=='ready'||!active(child))throw unavailable();}
+const restoredLifecycle=createOwnedRestoredLifecycle({active,exact,idValid,context,observeExit,deadline,refused,emptyPeerHealth,exchange,verifyRestorePause,restoreLaunchPause,adoptRestoredApi,assertAdoptedRestoredApiChild,unavailable});
+export const {launchApprovedRestoredApiChild,assertApprovedRestoredApiFenced,readApprovedRestoredApiTopologyProof,assertApprovedRestoredApiFencedAfterRetirement,admitApprovedRestoredApi,readAdmittedRestoredApiChild,fenceAdmittedRestoredApi}=restoredLifecycle;

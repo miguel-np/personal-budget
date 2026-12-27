@@ -145,7 +145,9 @@ Incluye preferencias de divisa, ámbito de cuentas y otros ajustes locales que s
 
 ### Configuración inicial guiada
 
-Si no hay un presupuesto activo, la aplicación muestra los presupuestos disponibles en el equipo. Elige uno y pulsa «Activar presupuesto». En una instalación sin presupuestos ni datos anteriores, con el servidor local ya configurado con contraseña y en modo de usuario único, también puedes revisar y confirmar la creación del primero desde Personal Budget. Se comprueba el nombre y la moneda configurada antes de confirmar. Una creación cuyo resultado no se puede verificar queda bloqueada, incluso después de reiniciar; consultar el estado no vuelve a crear ni resuelve la operación. No se importan presupuestos anteriores ni se inicializa el servidor en este flujo.
+Si no hay un presupuesto activo, la aplicación muestra los presupuestos disponibles en el equipo. Elige uno y pulsa «Activar presupuesto». Si los datos de Personal Budget y la caché son nuevos, también puedes revisar y abrir uno existente no cifrado en el mismo servidor local endurecido, con contraseña y usuario único. No se crea otro ni se sustituyen datos anteriores; al volver a iniciar Personal Budget, se activa el presupuesto local de forma explícita. Los nombres repetidos no se distinguen con este método. Si además el servidor no contiene presupuestos, puedes revisar y crear el primero, comprobando el nombre y la moneda configurada.
+
+Una configuración inicial cuyo resultado no se puede verificar queda bloqueada, incluso después de reiniciar; consultar el estado no repite ni resuelve la operación. Este flujo no recupera datos anteriores, no conecta un segundo presupuesto que todavía no está disponible en el equipo y no inicializa el servidor.
 
 Si ya hay un presupuesto activo, la configuración guiada muestra cuál es y permite elegir las cuentas, la divisa de análisis y un historial de 3, 6, 12, 24 o 60 meses. Volver a abrir la guía desde Configuración permite revisar esas preferencias; no cambia el presupuesto activo.
 

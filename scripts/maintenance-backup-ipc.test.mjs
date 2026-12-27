@@ -25,11 +25,6 @@ test('exact child receives live parent authority only after explicit enable and 
   `;
   const child=spawn(process.execPath,['--input-type=module','-e',source],{stdio:['ignore','ignore','pipe','ipc'],env:{PATH:process.env.PATH}});
   t.after(()=>{if(child.connected)child.disconnect();});
-  const originalSend=child.send.bind(child);
-  const authorityCallbacks=[];
-  child.send=(message,...args)=>message.kind==='owned-api-backup-authority'
-    ? originalSend(message,error=>{authorityCallbacks.push(()=>args[0](error));})
-    : originalSend(message,...args);
   await waitMessage(child,'test-ready');
   let reads=0,accepted=[];
   const parent=attachOwnedBackupParentIpc(child,{ownerBootId,apiBootId,parseAuthority:fixtureParser,parseReservation:fixtureParser,
@@ -37,13 +32,11 @@ test('exact child receives live parent authority only after explicit enable and 
   const first=waitMessage(child,'test-authority-reply');child.send({kind:'test-authority'});assert.deepEqual((await first).value,{available:false,reason:'owner_unverified'});assert.equal(reads,0);
   await parent.enable();
   const live=waitMessage(child,'test-authority-reply');child.send({kind:'test-authority'});assert.deepEqual((await live).value,authority);assert.equal(reads,1);
-  const followup=waitMessage(child,'test-authority-reply');child.send({kind:'test-authority'});assert.deepEqual((await followup).value,authority);assert.equal(reads,2);
-  for(const callback of authorityCallbacks.splice(0))callback();
   // A stale generation cannot cause a second authority read.
   child.send({version:1,kind:'owned-api-backup-authority',apiBootId:randomUUID(),requestId:randomUUID(),authority});
   const done=waitMessage(child,'test-finished');child.send({kind:'test-accept'});await done;
   assert.deepEqual(accepted,[{ownerBootId,apiBootId,operationId}]);
-  const pending=waitMessage(child,'test-authority-reply');child.send({kind:'test-authority'});assert.deepEqual((await pending).value,{available:false,reason:'maintenance_pending'});assert.equal(reads,2);
+  const pending=waitMessage(child,'test-authority-reply');child.send({kind:'test-authority'});assert.deepEqual((await pending).value,{available:false,reason:'maintenance_pending'});assert.equal(reads,1);
   parent.close();const exit=once(child,'exit');child.send({kind:'test-close'});assert.deepEqual(await exit,[0,null]);
 });
 test('wrong boot, mismatched reservation and malformed duplicate cannot invoke parent action', {timeout:20_000},async t=>{

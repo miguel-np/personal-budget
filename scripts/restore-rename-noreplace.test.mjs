@@ -159,3 +159,45 @@ test('test-only fsync failure after actual rename returns uncertain and retains 
   assert.equal(await readFile(join(f.preserved,rootName,'sentinel'),'utf8'),'old synthetic');
   assert.equal(await readFile(join(f.review,stageName,'sentinel'),'utf8'),'new synthetic');
 });
+
+async function historyFixture(t){
+  const f=await fixture(t),history=join(f.hardened,'.full-restore-history'),operation=join(history,f.operation);
+  await mkdir(history,{mode:0o700});await mkdir(operation,{mode:0o700});await writeFile(join(f.preserved,'sentinel'),'old preserved synthetic',{mode:0o600});
+  return {...f,history,historyOperation:operation,destination:join(operation,'preserved')};
+}
+async function relocate(f,helper,options={}){
+  const parents=options.parents??[f.hardened,f.history,f.historyOperation],handles=[];
+  try{
+    for(const parent of parents)handles.push(await open(parent,constants.O_RDONLY|constants.O_DIRECTORY|constants.O_NOFOLLOW));
+    handles.push(await open(helper,constants.O_RDONLY|constants.O_NOFOLLOW));
+    const ids=(await Promise.all([...parents,f.preserved].map(identity))).flat();if(options.drift)ids[7]='1';
+    const args=['retire-preservation',options.operation??f.operation,options.rootName??'preserved',...ids];
+    return await new Promise((resolve,reject)=>{
+      const child=spawn('/proc/self/fd/6',args,{env,shell:false,stdio:['ignore','ignore','ignore',...handles.map(handle=>handle.fd)]});
+      const timer=setTimeout(()=>{child.kill('SIGKILL');reject(Error('Synthetic history helper timed out.'));},5_000);
+      child.once('error',error=>{clearTimeout(timer);reject(error);});child.once('close',(code,signal)=>{clearTimeout(timer);if(signal!==null)reject(Error('Synthetic history helper interrupted.'));else resolve(code);});
+    });
+  }finally{await Promise.all(handles.reverse().map(handle=>handle.close()));}
+}
+test('retains the exact old preserved directory under fixed operation history without replacement',{skip:!native,timeout:45_000},async t=>{
+  const f=await historyFixture(t),helper=await compile(f),before=await identity(f.preserved);
+  assert.equal(await relocate(f,helper),0);await absent(f.preserved);assert.deepEqual(await identity(f.destination),before);
+  assert.equal(await readFile(join(f.destination,'sentinel'),'utf8'),'old preserved synthetic');
+});
+test('history relocation rejects wrong operation, identity, root and parent without effect',{skip:!native,timeout:45_000},async t=>{
+  const f=await historyFixture(t),helper=await compile(f),before=await identity(f.preserved);
+  assert.equal(await relocate(f,helper,{operation:randomUUID()}),12);assert.equal(await relocate(f,helper,{drift:true}),12);
+  assert.equal(await relocate(f,helper,{rootName:'../outside'}),12);assert.equal(await relocate(f,helper,{parents:[f.hardened,f.historyOperation,f.history]}),12);
+  assert.deepEqual(await identity(f.preserved),before);await absent(f.destination);
+});
+test('history relocation refuses even empty destination and preserves both identities',{skip:!native,timeout:45_000},async t=>{
+  const f=await historyFixture(t),helper=await compile(f);await mkdir(f.destination,{mode:0o700});
+  const before=await identity(f.preserved),dest=await identity(f.destination);
+  assert.equal(await relocate(f,helper),10);assert.deepEqual(await identity(f.preserved),before);assert.deepEqual(await identity(f.destination),dest);
+});
+for(const fault of ['unsupported','post-sync'])test('history relocation fails closed on '+fault,{skip:!native,timeout:45_000},async t=>{
+  const f=await historyFixture(t),helper=await compile(f,fault),before=await identity(f.preserved);
+  assert.equal(await relocate(f,helper),fault==='unsupported'?11:13);
+  if(fault==='unsupported'){assert.deepEqual(await identity(f.preserved),before);await absent(f.destination);}
+  else{await absent(f.preserved);assert.deepEqual(await identity(f.destination),before);}
+});

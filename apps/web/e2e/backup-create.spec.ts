@@ -205,7 +205,7 @@ test('exact maintenance with unavailable status blocks setup and allows explicit
   await page.route('**/ready',route=>route.fulfill({status:503,json:{error:{code:'MAINTENANCE_PENDING',message:'Mantenimiento'}}}));
   await page.route('**/api/v1/backups/maintenance-status',route=>{reads++;return route.fulfill({json:{data:status}});});
   await page.goto('/settings');
-  await expect(page.getByRole('heading',{name:'Estado de la copia de seguridad'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Estado del mantenimiento local'})).toBeVisible();
   expect(await page.evaluate(()=>sessionStorage.getItem('pb-backup-operation'))).toBeNull();
   expect(reads).toBe(1);
   status={operationId,phase:'archiving',archive:'unknown',runtime:'unknown'};
@@ -275,56 +275,4 @@ test('explicit inventory check supersedes pending automatic refresh without a se
   release();
   await expect(page.getByText('Presupuesto ficticio',{exact:true}).first()).toBeVisible();
   expect(scans).toBe(1);
-});
-
-test('shows local expiry and confirms only the selected deletion', async ({page})=>{
-  const label='personal-budget-'+new Date().toISOString().replaceAll(/[-:]/gu,'').replace(/\.\d{3}Z$/u,'Z')+'-'+operationId+'.tar.gz.enc';
-  const entry={label,sizeBytes:123,modifiedAt:new Date().toISOString(),checksum:'present',verification:'not_verified'};
-  const managed={...inventory,key:'present_structurally',management:true,restoration:true,totalRecognized:1,entries:[entry]};
-  const f=await open(page,managed);
-  const deletions:unknown[]=[];
-  await page.route('**/api/v1/backups/delete',route=>{
-    deletions.push(route.request().postDataJSON());
-    f.reply({...managed,totalRecognized:0,entries:[]});
-    return route.fulfill({status:204});
-  });
-  const button=f.card.getByRole('button',{name:'Borrar copia '+label});
-  const dialog=page.getByRole('alertdialog');
-  await expect(f.card.getByText(/se borra al cumplir 15 días/u)).toBeVisible();
-  await expect(f.card.getByText('Borrado automático',{exact:true})).toBeVisible();
-  await button.click();
-  await expect(dialog.getByText(label,{exact:false})).toBeVisible();
-  await dialog.getByRole('button',{name:'Cancelar'}).click();
-  expect(deletions).toHaveLength(0);
-  await button.click();
-  await dialog.getByRole('button',{name:'Borrar copia',exact:true}).click();
-  await expect(f.card.getByText('Copia cifrada borrada.')).toBeVisible();
-  await expect(button).toHaveCount(0);
-  expect(deletions).toEqual([{label,sizeBytes:123,modifiedAt:entry.modifiedAt,confirmed:true,expectedMovementContext:context}]);
-});
-
-test('restore confirmation uses its own review and reports verified completion', async ({page})=>{
-  const label='personal-budget-'+new Date().toISOString().replaceAll(/[-:]/gu,'').replace(/\.\d{3}Z$/u,'Z')+'-'+operationId+'.tar.gz.enc';
-  const entry={label,sizeBytes:123,modifiedAt:new Date().toISOString(),checksum:'present',verification:'not_verified'};
-  const f=await open(page,{...inventory,key:'present_structurally',management:true,restoration:true,totalRecognized:1,entries:[entry]});
-  const restoreWrites:unknown[]=[];
-  await page.route('**/api/v1/backups/restore/*',async route=>{
-    const action=new URL(route.request().url()).pathname.split('/').at(-1);
-    restoreWrites.push([action,route.request().postDataJSON()]);
-    if(action==='preview')await route.fulfill({json:{data:{...review,key:'existing'}}});
-    else {
-      f.setStatus({operationId,phase:'complete',archive:'verified',runtime:'available',restore:'verified'});
-      await route.fulfill({status:202,json:{data:{operationId,request:'submitted'}}});
-    }
-  });
-  await f.card.getByRole('button',{name:'Restaurar copia '+label}).click();
-  const dialog=page.getByRole('alertdialog');
-  await expect(dialog.getByText(/copia cifrada de los datos actuales/u)).toBeVisible();
-  await dialog.getByRole('button',{name:'Confirmar y restaurar'}).click();
-  await expect(page.getByText('Copia restaurada. La copia cifrada previa está disponible en Ajustes.',{exact:true})).toBeVisible({timeout:15_000});
-  expect(f.writes).toEqual([]);
-  expect(restoreWrites).toEqual([
-    ['preview',{expectedMovementContext:context,archive:{label,sizeBytes:123,modifiedAt:entry.modifiedAt}}],
-    ['commit',{expectedMovementContext:context,reviewToken,confirmed:true}],
-  ]);
 });

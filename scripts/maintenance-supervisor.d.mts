@@ -39,8 +39,7 @@ export interface MaintenanceDependencies {
 
 export interface MaintenanceState {
   readonly operationId: string;
-  readonly phase: 'locking' | 'pausing' | 'draining' | 'stopping' | 'archiving' | 'restarting' | 'restoring' | 'resuming' | 'complete' | 'failed';
-  readonly restore?: 'pending' | 'verified' | 'skipped';
+  readonly phase: 'locking' | 'pausing' | 'draining' | 'stopping' | 'archiving' | 'restarting' | 'resuming' | 'complete' | 'failed';
   readonly archive: 'not-started' | 'unknown' | 'verified';
   readonly runtime: 'unknown' | 'available';
 }

@@ -1,4 +1,3 @@
-import { backupCreatedAt } from '../packages/app-config/src/index.js';
 import { createHash } from 'node:crypto';
 import { constants, type BigIntStats } from 'node:fs';
 import { link, lstat, open, readdir, realpath, rmdir, unlink, type FileHandle } from 'node:fs/promises';
@@ -6,6 +5,7 @@ import { join } from 'node:path';
 import { assertActualRuntimeLockHeld } from './actual-runtime-lock.mjs';
 import { checksumSidecarContents } from './backup-restore.js';
 
+const archivePattern = /^personal-budget-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.tar\.gz\.enc$/u;
 const stagePattern = /^\.backup-stage-[A-Za-z0-9]{6}$/u;
 const digestPattern = /^[0-9a-f]{64}$/u;
 const attemptedLeases = new WeakSet<object>();
@@ -49,7 +49,11 @@ const unconfirmed = () => new Error('Durable backup publication could not be con
 const fdPath = (handle: FileHandle) => '/proc/self/fd/' + handle.fd;
 
 export function isCanonicalBackupArchiveName(name: string): boolean {
-  return backupCreatedAt(name) !== null;
+  const match = archivePattern.exec(name);
+  if (!match) return false;
+  const stamp = match[1] + '-' + match[2] + '-' + match[3] + 'T' + match[4] + ':' + match[5] + ':' + match[6] + '.000Z';
+  const date = new Date(stamp);
+  return Number.isFinite(date.getTime()) && date.toISOString() === stamp;
 }
 
 function parseCandidate(value: unknown): PublicationCandidate {

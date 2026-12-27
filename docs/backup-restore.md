@@ -8,9 +8,7 @@ Si la creación del primer presupuesto está pendiente de comprobación o su est
 
 Con un presupuesto activo y una instalación Linux aprobada, **Comprobar copias locales** muestra los archivos cifrados que reconoce la aplicación en el directorio privado de copias. La lista muestra tamaños y fechas de modificación; indica si se encuentra un comprobante y si el archivo de clave cumple las condiciones básicas de presencia y permisos. Una lista parcial o no disponible no demuestra que no existan copias.
 
-La consulta solo lee metadatos. La autenticidad y la compatibilidad de una copia se comprueban al verificarla o restaurarla. Mantén la clave original por separado.
-
-En el modo local supervisado, cada copia reconocida caduca 15 días después de su creación, aunque hayas modificado su fecha en el sistema de archivos. Ajustes muestra la fecha prevista. El supervisor comprueba la caducidad al arrancar y cada minuto mientras está en marcha. El borrado elimina la copia y su comprobante, si existe. Para hacerlo antes de tiempo, pulsa **Borrar copia** en su fila y confirma. Si necesitas conservarla más de 15 días, guarda el archivo y su comprobante fuera del directorio local de copias. Conserva la clave de cifrado por separado.
+La consulta no abre los archivos cifrados, los comprobantes ni la clave. No valida su contenido, autenticidad o compatibilidad, ni demuestra que se puedan restaurar los datos. Mantén la clave original por separado. La restauración no se ejecuta desde la pantalla web.
 
 ## Crear una copia desde Configuración
 
@@ -81,7 +79,7 @@ La exclusión de los ficheros no inventariados evita incorporar accidentalmente 
 4. El script detiene el servicio Actual, copia el volumen, el estado legado y todas las particiones inventariadas, crea el manifiesto v4, empaqueta y valida rutas/tipos, cifra el paquete con AES-256-GCM y escribe un checksum SHA-256. Después vuelve a iniciar únicamente el mismo contenedor aprobado y comprueba que responde.
 5. El archivo se guarda en .local/hardened/backups/personal-budget-<fecha>-<identificador>.tar.gz.enc, acompañado de .sha256.
 
-Los datos aprobados, el estado de aplicación, las copias y su clave se mantienen en `.local/hardened`. El comando comprueba la configuración de la instalación y usa una operación exclusiva. El supervisor aplica la caducidad a los archivos reconocidos cuando se ejecuta la aplicación. No cambies rutas ni permisos para intentar copiar un volumen anterior.
+Los datos aprobados, el estado de aplicación, las copias y su clave se mantienen en `.local/hardened`. El comando comprueba la configuración de la instalación, usa una operación exclusiva y no elimina copias antiguas automáticamente. No cambies rutas ni permisos para intentar copiar un volumen anterior.
 
 El directorio `.local/hardened/actual-api` no sustituye al volumen de Actual: contienen datos distintos.
 
@@ -103,18 +101,7 @@ npm run verify:backup -- .local/hardened/backups/personal-budget-FECHA-ID.tar.gz
 
 El comando verifica el archivo cifrado, el manifiesto, el inventario y la compatibilidad de imagen y plataforma para una restauración completa. Extrae los datos en un directorio temporal privado y lo elimina al terminar. No detiene Actual ni sustituye los datos de la instalación. Si falla, conserva el archivo, su comprobante y la clave. Para comprobar que los saldos y documentos se recuperan correctamente hace falta un ensayo de restauración en un entorno aislado.
 
-## Restaurar desde Configuración
-
-1. Guarda tus cambios pendientes y abre **Configuración → Copias de seguridad y restauración**. Pulsa **Comprobar copias locales**.
-2. Pulsa **Restaurar copia** en la fila de la copia cifrada que quieras recuperar. La restauración completa requiere una copia v4 con comprobante y con el presupuesto activo, además de la misma imagen y plataforma aprobadas.
-3. Pulsa **Confirmar y restaurar**. El supervisor pausa la aplicación, crea y verifica una copia cifrada del estado actual, y comprueba la copia elegida antes de sustituir el volumen de Actual y el estado de Personal Budget.
-4. Cuando se confirme la restauración, pulsa **Volver a la aplicación** y comprueba los movimientos, saldos y justificantes. La copia cifrada previa aparecerá en el inventario con su propia fecha de caducidad de 15 días.
-
-La aplicación vuelve a descargar los presupuestos desde el volumen restaurado a una caché nueva. Conserva la caché anterior en una carpeta privada `actual-api.pre-restore-*`, junto con las carpetas de recuperación del volumen y del estado previo. Para completar la operación desde Configuración, el presupuesto activo debe poder descargarse con la configuración de Actual de la instalación. Si requiere una contraseña de cifrado adicional propia de Actual, utiliza el procedimiento local. La caducidad del inventario se aplica a los archivos cifrados y sus comprobantes.
-
-Si la copia elegida no supera la validación, se vuelve a iniciar la aplicación con los datos anteriores. Si se pierde la confirmación del resultado, consulta **Comprobar estado** y conserva los archivos de recuperación.
-
-## Restaurar mediante el comando local
+## Restaurar
 
 La restauración completa se realiza mediante el comando local, sustituye datos y requiere confirmación explícita. Antes de restaurar, conserva una copia cifrada reciente y verificada de los datos actuales junto con su clave; este comando no crea automáticamente esa copia cifrada previa. Solo admite una copia v4 con identidad de la misma imagen endurecida y plataforma aprobadas.
 

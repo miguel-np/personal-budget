@@ -4,6 +4,7 @@ import type { BackupCreationReservation } from '../src/backup-creation.js';
 import type { OwnedApiController, OwnedFrontendController } from '../../../scripts/maintenance-owned-children.mjs';
 import type { ApprovedRuntimeOwner } from '../../../scripts/actual-runtime-lock.mjs';
 import { createApprovedBackupController } from '../../../scripts/maintenance-approved-backup.js';
+import { createApprovedMaintenanceOperationGate,type ApprovedMaintenanceOperationGate } from '../../../scripts/approved-maintenance-operation-gate.js';
 
 const h=vi.hoisted(()=>{const id=()=>globalThis.crypto.randomUUID();return {events:[] as string[],op:undefined as string|undefined,drift:false,failRestart:false,failRetire:false,
   ownerBootId:id(),apiBootId:id(),
@@ -48,7 +49,7 @@ const dir={dev:'1',ino:'2',uid:'3',gid:'3',mode:'16832'};
 const filesystem={available:true as const,key:'will_create' as const,keyExpectation:{kind:'absent' as const,empty:true as const,backupDirectory:dir},
   directories:{root:dir,local:dir,hardened:dir,backups:dir,actual:dir,appState:dir,legacy:dir},requiredBytes:'128'};
 vi.mock('../src/backup-creation-filesystem.js',()=>({readBackupCreationFilesystemUnderOwnerLease:async()=>filesystem}));
-function fixture(){
+function fixture(maintenanceGate?:ApprovedMaintenanceOperationGate){
   h.events=[];h.lease=0;h.drift=false;h.failRestart=false;h.failRetire=false;
   const old={capability:{bootId:h.apiBootId,port:h.ports.private,key:'c'.repeat(64)},state:'ready',
     drain:async()=>{h.events.push('drain');return {contextKey:h.key,creationPending:false,movementContext:h.drift?'e'.repeat(64):h.movement};},
@@ -60,17 +61,18 @@ function fixture(){
   let current=old;
   const controller=createApprovedBackupController({root:'synthetic-only',ownerBootId:h.ownerBootId,owner:{} as ApprovedRuntimeOwner,parent:{},
     ports:h.ports,frontend,api:()=>current,replaceApi:async()=>{h.events.push('fresh-fenced');current=fresh;return fresh;},
-    onFailure:async()=>{h.events.push('fence-failed');}});
-  async function submit(){
+    onFailure:async()=>{h.events.push('fence-failed');},...(maintenanceGate?{maintenanceGate}:{})});
+  async function reviewed(){
     const authority=await controller.readAuthority();
     if(!authority.available)throw Error('Expected fixture authority');
     h.op=randomUUID();
     const reservation:BackupCreationReservation={operationId:h.op,ownerBootId:h.ownerBootId,apiBootId:h.apiBootId,contextKey:h.key,
       expectedMovementContext:h.movement,runtimeFingerprint:authority.runtimeFingerprint,maintenanceFingerprint:authority.maintenanceFingerprint,
       key:filesystem.key,keyExpectation:filesystem.keyExpectation,directories:filesystem.directories};
-    controller.afterReservation(reservation);await controller.settled();
+    return reservation;
   }
-  return {controller,submit};
+  async function submit(){controller.afterReservation(await reviewed());await controller.settled();}
+  return {controller,submit,reviewed};
 }
 describe('trusted parent backup orchestration synthetic dependencies',()=>{
   it('keeps new API and frontend fenced through both leases and authenticated history retirement',async()=>{
@@ -90,4 +92,16 @@ describe('trusted parent backup orchestration synthetic dependencies',()=>{
     const f=fixture();h.failRestart=fault==='restart';h.failRetire=fault==='retire';await f.submit();
     expect(h.events).toContain('publish');expect(h.events).not.toContain('admit');expect(h.events).not.toContain('resume-web');expect(h.events).toContain('status:failed');expect(h.events).toContain('fence-failed');
   });
+});
+
+it('shares the exact parent gate with restoration and never dispatches C1 while restore is claimed',async()=>{
+  const gate=createApprovedMaintenanceOperationGate(),f=fixture(gate),reservation=await f.reviewed();
+  const restore=gate.claim('restore-full',randomUUID());expect(restore).not.toBeNull();
+  expect(await f.controller.readAuthority()).toEqual({available:false,reason:'maintenance_pending'});
+  f.controller.afterReservation(reservation);await f.controller.settled();expect(h.events).not.toContain('publish');
+  gate.finish(restore,true);expect(gate.available()).toBe(true);
+});
+it('releases the exact shared claim on successful C1 and seals it on uncertain failure',async()=>{
+  const gate=createApprovedMaintenanceOperationGate(),f=fixture(gate);await f.submit();expect(gate.available()).toBe(true);
+  const failedGate=createApprovedMaintenanceOperationGate(),failed=fixture(failedGate);h.failRestart=true;await failed.submit();expect(failedGate.available()).toBe(false);
 });

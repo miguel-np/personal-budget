@@ -1,3 +1,4 @@
+import type {RestoreRootIdentity} from './restore-physical-roots.js';
 import { createHash } from 'node:crypto';
 import { constants, type BigIntStats } from 'node:fs';
 import { lstat, open, opendir, realpath, statfs } from 'node:fs/promises';
@@ -8,7 +9,7 @@ const unavailable=()=>Error('Authenticated restore tree integrity could not be e
 const fixtureEntries=10_000,fixtureBytes=128n*1024n*1024n,maxDepth=24;
 export interface TreeEntry {readonly type:'file'|'directory';readonly stat:BigIntStats;readonly digest?:string;readonly size:bigint}
 export type RestoreTree=ReadonlyMap<string,TreeEntry>;
-interface Scan {entries:Map<string,TreeEntry>;bytes:bigint;maxEntries:number;maxBytes:bigint}
+interface Scan {entries:Map<string,TreeEntry>;bytes:bigint;maxEntries:number;maxBytes:bigint;cacheIdentity?:RestoreRootIdentity}
 function owned(info:BigIntStats):boolean{
   return process.platform==='linux'&&info.uid===BigInt(process.getuid!())&&info.gid===BigInt(process.getgid!())&&
     info.ino>0n&&(info.mode&0o7022n)===0n;
@@ -32,6 +33,14 @@ async function scanFile(path:string,canonical:string,relative:string,scan:Scan,b
     scan.entries.set(relative,{type:'file',stat:before,digest:hash.digest('hex'),size:bytes});
   }finally{await file.close();}
 }
+async function scanChild(path:string,canonical:string,relative:string,depth:number,scan:Scan,info:BigIntStats):Promise<void>{
+  if(depth===0&&relative==='sdk-cache-v1'&&scan.cacheIdentity){
+    const expected=scan.cacheIdentity;
+    if(!info.isDirectory()||!owned(info)||(['dev','ino','uid','gid','mode'] as const).some(key=>String(info[key])!==expected[key]))throw unavailable();
+    scan.entries.set(relative,{type:'directory',stat:info,size:0n});
+  }else if(info.isDirectory())await scanDirectory(path,canonical,relative,depth+1,scan);
+  else await scanFile(path,canonical,relative,scan,info);
+}
 async function scanDirectory(path:string,canonical:string,relative:string,depth:number,scan:Scan):Promise<void>{
   const before=await lstat(path,{bigint:true});
   if(depth>maxDepth||!before.isDirectory()||!owned(before)||(before.mode&0o700n)!==0o700n||await realpath(path)!==canonical)throw unavailable();
@@ -48,18 +57,17 @@ async function scanDirectory(path:string,canonical:string,relative:string,depth:
         if(!safeName(name)||seen.has(name)||child.length>512||scan.entries.size>=scan.maxEntries)throw unavailable();
         seen.add(name);
         const info=await lstat(childPath,{bigint:true});
-        if(info.isDirectory())await scanDirectory(childPath,childCanonical,child,depth+1,scan);
-        else await scanFile(childPath,childCanonical,child,scan,info);
+        await scanChild(childPath,childCanonical,child,depth,scan,info);
       }
     }finally{await names.close();}
     if(!sameFile(before,await handle.stat({bigint:true}))||!sameFile(before,await lstat(path,{bigint:true})))throw unavailable();
   }finally{await handle.close();}
 }
-async function scanBoundedTree(anchor:PrivateDirectory,path:string,authenticated:boolean):Promise<RestoreTree>{
+async function scanBoundedTree(anchor:PrivateDirectory,path:string,authenticated:boolean,cacheIdentity?:RestoreRootIdentity):Promise<RestoreTree>{
   const space=authenticated?await statfs(fdPath(anchor.handle),{bigint:true}):null;
   const capacity=space?space.blocks*space.bsize:fixtureBytes;
   const maxBytes=capacity<BigInt(Number.MAX_SAFE_INTEGER)?capacity:BigInt(Number.MAX_SAFE_INTEGER);
-  const scan:Scan={entries:new Map(),bytes:0n,maxEntries:authenticated?20_000:fixtureEntries,maxBytes};
+  const scan:Scan={entries:new Map(),bytes:0n,maxEntries:authenticated?20_000:fixtureEntries,maxBytes,...(cacheIdentity?{cacheIdentity}:{})};
   await scanDirectory(path,path,'',0,scan);
   return scan.entries;
 }
@@ -103,4 +111,14 @@ export function assertRestoreTree(expected:RestoreTree,observed:RestoreTree,iden
     // descendant identities. Copied application-state files use bytes only.
     if(identity&&!(path===''?sameIdentity(before.stat,after.stat):sameFile(before.stat,after.stat)))throw unavailable();
   }
+}
+
+/** Read-only legacy tree observation excluding the contents of the single
+ * positively identified fresh SDK child. Child shape is independently
+ * validated by the pinned SDK cache verifier; no arbitrary skip path. */
+export async function captureRestoreLegacyWithSdkCache(anchor:PrivateDirectory,cacheIdentity:RestoreRootIdentity):Promise<RestoreTree>{
+  await verifyDirectory(anchor);const tree=await scanBoundedTree(anchor,anchor.canonical,true,cacheIdentity),child=tree.get('sdk-cache-v1'),root=tree.get('');
+  if(!root||!sameIdentity(anchor.info,root.stat)||!child||child.type!=='directory'||!sameIdentity(child.stat,await lstat(join(fdPath(anchor.handle),'sdk-cache-v1'),{bigint:true})))throw unavailable();
+  const identities=new Set<string>();for(const entry of tree.values()){const id=entry.stat.dev+':'+entry.stat.ino;if(entry.stat.dev!==anchor.info.dev||identities.has(id))throw unavailable();identities.add(id);}
+  await verifyDirectory(anchor);return tree;
 }

@@ -77,15 +77,6 @@ test('same-origin authenticated exact GET returns only bounded status and no-sto
     assert.doesNotMatch(malformed.body,/private|must-not-expose/u);
     f.setStatus({...state,phase:'complete',runtime:'available'});
     assert.equal((await f.call(statusPath)).status,503,'no optimistic complete without verified archive');
-    for (const restore of [
-      {phase:'restoring',runtime:'unknown',restore:'pending'},
-      {phase:'complete',runtime:'available',restore:'verified'},
-      {phase:'complete',runtime:'available',restore:'skipped'},
-    ]) {
-      const restored={...state,archive:'verified',...restore};
-      f.setStatus(restored);
-      assert.deepEqual(JSON.parse((await f.call(statusPath)).body),{data:restored});
-    }
   }finally{await f.close();}
 });
 
@@ -152,4 +143,29 @@ test('an externally reachable configured origin cannot omit the existing local c
   assert.throws(()=>createMaintenanceRequestGate(options),/Maintenance request boundary unavailable/u);
   assert.throws(()=>createMaintenanceRequestGate({...options,acceptsCredential:acceptsLocalCredential(token)}),/Maintenance request boundary unavailable/u);
   assert.throws(()=>createMaintenanceRequestGate({...options,allowedOrigins:['ftp://127.0.0.1']}),/Maintenance request boundary unavailable/u);
+});
+
+test('restore status is a strict separate projection and cannot claim completion without all evidence',async()=>{
+  const f=await fixture();
+  try{
+    const base={kind:'restore-full',operationId,runtime:'unknown'};
+    const phases=[
+      ['locking','not-started','not-started'],['pausing','not-started','not-started'],['draining','not-started','not-started'],['stopping','not-started','not-started'],
+      ['safety-archiving','unknown','not-started'],['verifying-source','verified','not-started'],['installing','verified','unknown'],
+      ['restarting','verified','installed_verified'],['resuming','verified','installed_verified'],
+      ['failed','not-started','not-started'],['failed','unknown','not-started'],['failed','verified','unknown'],['failed','verified','installed_verified'],
+    ];
+    for(const [phase,safetyArchive,restoredData] of phases){
+      const state={...base,phase,safetyArchive,restoredData};f.setStatus(state);
+      const reply=await f.call(statusPath);assert.equal(reply.status,200);assert.deepEqual(JSON.parse(reply.body),{data:state});
+    }
+    const complete={...base,phase:'complete',safetyArchive:'verified',restoredData:'installed_verified',runtime:'selection_required'};
+    for(const state of [complete,{...complete,runtime:'available'}]){f.setStatus(state);const reply=await f.call(statusPath);assert.equal(reply.status,200);assert.deepEqual(JSON.parse(reply.body),{data:state});}
+    for(const state of [{...complete,safetyArchive:'unknown'},{...complete,restoredData:'unknown'},{...complete,runtime:'unknown'},
+      {...complete,phase:'installing'},{...complete,phase:'failed',runtime:'unknown',safetyArchive:'unknown'},
+      {...complete,kind:'backup'},{...complete,archive:'verified'},{...complete,unexpected:'private'}]){
+      f.setStatus(state);const reply=await f.call(statusPath);assert.equal(reply.status,503);assert.doesNotMatch(reply.body,/private|operationId/u);
+    }
+    assert.equal(f.forwarded(),0);
+  }finally{await f.close();}
 });

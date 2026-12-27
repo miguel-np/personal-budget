@@ -9,7 +9,6 @@ const archiveName = z.string().refine(isCanonicalBackupArchiveName);
 
 const intentSchema = z.object({
   operationId: uuid, bootId: uuid, contextHash: hash, imageId: image, platform,
-  restoreSource: archiveName.optional(),
 }).strict();
 
 const archiveSchema = z.object({
@@ -112,7 +111,7 @@ export function parseStoredJournalRecord(bytes: string): JournalRecord {
 
 function sameOperation(a: JournalRecord, b: JournalRecord): boolean {
   return a.operationId === b.operationId && a.bootId === b.bootId && a.contextHash === b.contextHash &&
-    a.imageId === b.imageId && a.platform === b.platform && a.restoreSource === b.restoreSource;
+    a.imageId === b.imageId && a.platform === b.platform;
 }
 
 function sameArchive(a: JournalRecord, b: JournalRecord): boolean {

@@ -1,3 +1,4 @@
+import type {PostbindCacheTopology} from './restore-cache-enrollment-topology.js';
 import type { FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import { readBackupInventory } from '../services/api/src/backup-inventory.js';
@@ -8,8 +9,10 @@ import { resolveApprovedRuntimeForHost,type ValidatedActualRuntime } from './act
 import { closeRotationHandles,fdPath,openMaintenanceParents,privateDirectory,sameIdentity,verifyPrivateFile,verifyRotationScope,type PrivateFile,type PrivateDirectory } from './maintenance-rotation-files.js';
 import type { ApprovedRestoreMovementScope } from './approved-restore-stage-scope.js';
 import type { RestoreSwitchProgress } from './approved-restore-journal-record.js';
-import { verifyHeldMoveTopologyAndPairFiles,type RestoreMoveReadback } from './restore-root-move-readback.js';
-import { directoryIdentity } from './restore-physical-roots.js';
+import { verifyHeldMoveTopologyAndPairFiles,verifyHeldMoveResultTopologyAndPairFiles,type RestoreMoveReadback } from './restore-root-move-readback.js';
+import { directoryIdentity,type RestorePhysicalTree } from './restore-physical-roots.js';
+import type {RestoreMoveIntentEvidence} from './approved-restore-journal-record.js';
+import type {RestoreMoveObservation} from './restore-root-move-observation.js';
 import type { PhysicalStageWitness } from './physical-restore-stage.js';
 import type { assertApprovedRestoreOperationAuthority } from './approved-restore-review.js';
 
@@ -96,12 +99,20 @@ function movementReadback(scope:ApprovedRestoreMovementScope,topology:RestoreMov
   if(!scope.progressRecorded)throw unavailable();
   return Object.freeze({phase:scope.phase,progress:scope.progress,...topology});
 }
+export interface RestoreMovementResultArchiveReadback{readonly readback:RestoreMovementArchiveReadback;readonly destination:RestorePhysicalTree}
+type MovementMode={readonly kind:'topology'}|{readonly kind:'result';readonly moveProof:unknown};
+function assertPendingResultScope(scope:ApprovedRestoreMovementScope,intent:RestoreMoveIntentEvidence):void{
+  const last=scope.progress.moves.at(-1);
+  if(scope.phase!=='install-moving'||!scope.progressRecorded||scope.topology.state!=='pending_after_unverified'||
+    !last||last.result!==null||last.action!==intent.action||last.root!==intent.root||!equal(last.source,intent.source)||
+    !equal(scope.progress.hardenedRootIdentity,intent.hardenedRootIdentity)||!equal(scope.progress.preservedRootIdentity,intent.preservedRootIdentity))throw unavailable();
+}
 /** Separate post-preservation path. Both original archive descriptor sets
  * and the exact operation-owned stage/preserved anchors remain held until
  * the final fixed journal topology and subsequent archive metadata checks
  * finish. No generic workspace waiver or physical move authority. */
-export async function verifyApprovedHeldMovementArchivePair(root:string,lease:ActualRuntimeLockLease,permit:unknown,authority:Authority,owner:OwnerEvidence,
-  selected:NamedReadback,safety:NamedReadback,movement:MovementArchiveScopeRequest):Promise<RestoreMovementArchiveReadback>{
+async function verifyMovementPair(root:string,lease:ActualRuntimeLockLease,permit:unknown,authority:Authority,owner:OwnerEvidence,
+  selected:NamedReadback,safety:NamedReadback,movement:MovementArchiveScopeRequest,mode:MovementMode):Promise<{readback:RestoreMovementArchiveReadback;destination?:RestorePhysicalTree}>{
   const {assertApprovedRestoreStageScopeForMovement}=await import('./approved-restore-stage-scope.js');
   const handles:FileHandle[]=[];
   try{
@@ -117,9 +128,72 @@ export async function verifyApprovedHeldMovementArchivePair(root:string,lease:Ac
     await checkAuthority();
     const checked=await checkScope();
     if(!sameMovementScope(before,checked))throw unavailable();
+    let observation:RestoreMoveObservation|undefined;
+    if(mode.kind==='result'){
+      const {assertApprovedRestorePendingMove}=await import('./approved-restore-root-move.js');
+      const pending=await assertApprovedRestorePendingMove(root,lease,permit,movement.journal,movement.safetyProof,movement.stageProof,movement.preservationProof,mode.moveProof);
+      assertPendingResultScope(checked,pending.intent);observation=pending.observation;
+    }
     await verifyHeldArchivePair(parents,backups,pair,await resolveApprovedRuntimeForHost(root));
     await verifyRotationScope(root,lease,parents,[backups,before.stage,before.preserved,checked.stage,checked.preserved]);
+    if(observation){const result=await verifyHeldMoveResultTopologyAndPairFiles(root,lease,checked.operationId,checked.install,checked.progress,pair,observation);
+      return {readback:movementReadback(checked,result.topology),destination:result.destination};}
     const topology=await verifyHeldMoveTopologyAndPairFiles(root,lease,checked.operationId,checked.install,checked.progress,pair);
-    return movementReadback(checked,topology);
+    return {readback:movementReadback(checked,topology)};
+  }finally{await closeRotationHandles(handles);}
+}
+
+export async function verifyApprovedHeldMovementArchivePair(root:string,lease:ActualRuntimeLockLease,permit:unknown,authority:Authority,owner:OwnerEvidence,
+  selected:NamedReadback,safety:NamedReadback,movement:MovementArchiveScopeRequest):Promise<RestoreMovementArchiveReadback>{
+  return (await verifyMovementPair(root,lease,permit,authority,owner,selected,safety,movement,{kind:'topology'})).readback;
+}
+/** Actual result-specific pair recheck with the genuine consumed move's own
+ * original observation, never a caller-provided destination witness. */
+export async function verifyApprovedHeldMovementResultArchivePair(root:string,lease:ActualRuntimeLockLease,permit:unknown,authority:Authority,owner:OwnerEvidence,
+  selected:NamedReadback,safety:NamedReadback,movement:MovementArchiveScopeRequest,moveProof:unknown):Promise<RestoreMovementResultArchiveReadback>{
+  const value=await verifyMovementPair(root,lease,permit,authority,owner,selected,safety,movement,{kind:'result',moveProof});
+  if(!value.destination||value.readback.phase!=='install-moving'||value.readback.state!=='pending_after_unverified')throw unavailable();
+  return {readback:value.readback,destination:value.destination};
+}
+
+async function assertPostbindPairAuthority(root:string,lease:unknown,authority:Authority,owner:OwnerEvidence,postbind:PostbindCacheTopology):Promise<void>{
+  const {assertApprovedRestoreOperationAfterBind}=await import('./approved-restore-review.js');
+  const current=await assertApprovedRestoreOperationAfterBind(postbind.scope,postbind.prebind,postbind.controller);
+  const observed=await assertApprovedRuntimeOwnerLease(root,lease,authority.reservation.ownerBootId);
+  if(current.selectedContinuity!==authority.selectedContinuity||current.reservation!==authority.reservation||current.pausedProof!==authority.pausedProof||
+    observed!==owner.record||JSON.stringify(observed)!==owner.identity||current.readiness.inventoryDigest!==postbind.baseline.view.inventoryDigest||current.readiness.cacheLocalId!==postbind.cacheLocalId)throw unavailable();
+}
+
+/** Actual enrollment-only pair after the exact installed aggregate. Original
+ * held source/safety/key descriptors survive final cache topology checks. */
+export async function verifyApprovedHeldCacheArchivePair(root:string,lease:ActualRuntimeLockLease,permit:unknown,authority:Authority,owner:OwnerEvidence,
+  selected:NamedReadback,safety:NamedReadback,movement:MovementArchiveScopeRequest,completionProof:unknown,continuationProof:unknown):Promise<void>{
+  const {assertApprovedRestoreStageScopeForCache}=await import('./approved-restore-stage-scope.js');
+  const {verifyHeldCacheTopologyAndPairFiles}=await import('./restore-cache-enrollment-topology.js');
+  const handles:FileHandle[]=[];
+  try{
+    const {readApprovedRestoreCacheContinuationScope}=await import('./approved-restore-cache-continuation.js');
+    const request=readApprovedRestoreCacheContinuationScope(root,lease,permit,movement.journal,movement.safetyProof,movement.stageProof,movement.preservationProof,completionProof,continuationProof);
+    const checkAuthority=()=>request.postbind?assertPostbindPairAuthority(root,lease,authority,owner,request.postbind):assertPairAuthority(root,lease,permit,authority,owner);
+    if(request.postbind?.history?.activeRetired){
+      await checkAuthority();const {assertApprovedRestoreRetiredStageScope}=await import('./approved-restore-stage-scope.js');
+      const checkRetired=()=>assertApprovedRestoreRetiredStageScope(root,lease,permit,movement.journal,movement.safetyProof,movement.scope,request);
+      await checkRetired();const parents=await openMaintenanceParents(root,lease,handles),backups=await privateDirectory(join(fdPath(parents.hardened.handle),'backups'),join(parents.hardened.canonical,'backups'),handles);
+      const pair=await openHeldArchivePair(parents,backups,selected,safety,handles);await verifyHeldArchivePair(parents,backups,pair,await resolveApprovedRuntimeForHost(root));
+      await checkAuthority();await checkRetired();await verifyHeldArchivePair(parents,backups,pair,await resolveApprovedRuntimeForHost(root));await verifyRotationScope(root,lease,parents,[backups]);
+      await checkRetired();await verifyHeldArchivePairFiles(pair);return;
+    }
+    const check=()=>assertApprovedRestoreStageScopeForCache(root,lease,permit,movement.journal,movement.safetyProof,movement.scope,movement.stageProof,movement.preservationProof,completionProof,continuationProof,handles);
+    await checkAuthority();
+    const first=await check(),parents=await openMaintenanceParents(root,lease,handles);
+    if(first.operationId!==authority.reservation.operationId||!equal(directoryIdentity(parents.hardened.info),first.progress.hardenedRootIdentity))throw unavailable();
+    const backups=await privateDirectory(join(fdPath(parents.hardened.handle),'backups'),join(parents.hardened.canonical,'backups'),handles);
+    const pair=await openHeldArchivePair(parents,backups,selected,safety,handles);
+    await verifyHeldArchivePair(parents,backups,pair,await resolveApprovedRuntimeForHost(root));
+    await checkAuthority();
+    const checked=await check();if(first.request!==checked.request||!sameIdentity(first.stage.info,checked.stage.info)||!sameIdentity(first.preserved.info,checked.preserved.info))throw unavailable();
+    await verifyHeldArchivePair(parents,backups,pair,await resolveApprovedRuntimeForHost(root));
+    await verifyRotationScope(root,lease,parents,[backups,first.stage,first.preserved,checked.stage,checked.preserved]);
+    await verifyHeldCacheTopologyAndPairFiles(root,lease,checked.request,pair);
   }finally{await closeRotationHandles(handles);}
 }

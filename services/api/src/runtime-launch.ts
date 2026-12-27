@@ -3,6 +3,8 @@ import { lstat, opendir, readFile, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { parseEnv } from 'node:util';
+import {assertRestoredPolicyStartupAuthority} from './restored-sdk-admission-authority.js';
+import { assertRestoredSdkStartupScope } from './restored-sdk-startup-authority.js';
 import { assertFreshInitializationState, readPrivateFreshFile } from './fresh-initialization-state.js';
 
 async function assertNoUnconfirmedRestore(root: string): Promise<void> {
@@ -24,6 +26,13 @@ async function assertNoUnconfirmedRestore(root: string): Promise<void> {
   }finally{await directory.close();}
 }
 
+async function assertNoRestoredPolicyWithoutReceipt(root:string):Promise<void>{
+  const hard=join(root,'.local','hardened');
+  for(const path of [join(hard,'actual-api','.personal-budget-restored-sdk-cache.json'),join(hard,'actual-api','sdk-cache-v1'),join(hard,'.full-restore-history')]){
+    const absent=await lstat(path).then(()=>false,(error:unknown)=>(error as NodeJS.ErrnoException)?.code==='ENOENT');
+    if(!absent)throw Error('Use the verified owned launcher for a restored SDK cache. Preserve all roots.');
+  }
+}
 async function approvedEnvironment(env: NodeJS.ProcessEnv, repositoryRoot: string): Promise<NodeJS.ProcessEnv> {
   const expected = {
     ACTUAL_SERVER_URL: 'http://127.0.0.1:5006',
@@ -45,7 +54,6 @@ async function approvedEnvironment(env: NodeJS.ProcessEnv, repositoryRoot: strin
     const source = await readPrivateFreshFile(join(repositoryRoot, '.env'));
     return source === null ? undefined : parseEnv(source).ACTUAL_SERVER_PASSWORD;
   }, env.ACTUAL_SERVER_PASSWORD);
-  await assertNoUnconfirmedRestore(repositoryRoot);
   return env;
 }
 
@@ -119,18 +127,32 @@ async function isolatedEnvironment(env: NodeJS.ProcessEnv): Promise<NodeJS.Proce
 }
 
 export async function resolveRuntimeLaunchEnvironment(env: NodeJS.ProcessEnv, repositoryRoot: string): Promise<NodeJS.ProcessEnv> {
-  if (env.PERSONAL_BUDGET_RUNTIME_MODE === 'approved') return approvedEnvironment(env, repositoryRoot);
+  if (env.PERSONAL_BUDGET_RUNTIME_MODE === 'approved') {const result=await approvedEnvironment(env, repositoryRoot);await assertNoUnconfirmedRestore(repositoryRoot);await assertNoRestoredPolicyWithoutReceipt(repositoryRoot);return result;}
   if (env.PERSONAL_BUDGET_RUNTIME_MODE === 'isolated') return isolatedEnvironment(env);
   throw new Error('Start the API through the approved local or development launcher.');
 }
 
 /** Only a successfully resolved approved launcher can inject the fixed-root capability. */
 export async function resolveRuntimeLaunch(env: NodeJS.ProcessEnv, repositoryRoot: string): Promise<{
-  environment: NodeJS.ProcessEnv; backupInventory?: BackupInventoryReader;
+  environment: NodeJS.ProcessEnv; backupInventory?: BackupInventoryReader; restoredCachePolicy?:true;
 }> {
   const environment = await resolveRuntimeLaunchEnvironment(env, repositoryRoot);
   return {
     environment,
     ...(environment.PERSONAL_BUDGET_RUNTIME_MODE === 'approved' ? { backupInventory: () => readBackupInventory(repositoryRoot) } : {}),
   };
+}
+
+/** Separate fixed inherited child permit only; ordinary launch stays fenced. */
+export async function resolveRestoredRuntimeLaunch(env:NodeJS.ProcessEnv,repositoryRoot:string,permit:unknown){
+  if(env.PERSONAL_BUDGET_RUNTIME_MODE!=='approved')throw Error('Restored runtime unavailable.');
+  await assertRestoredSdkStartupScope(repositoryRoot,permit);const environment=await approvedEnvironment(env,repositoryRoot);await assertRestoredSdkStartupScope(repositoryRoot,permit);
+  return {environment,backupInventory:()=>readBackupInventory(repositoryRoot)};
+}
+
+/** Later ordinary owned startup of verified retired split cache; no fallback. */
+export async function resolveRestoredPolicyRuntimeLaunch(env:NodeJS.ProcessEnv,repositoryRoot:string,permit:unknown){
+  if(env.PERSONAL_BUDGET_RUNTIME_MODE!=='approved')throw Error('Restored policy startup unavailable.');
+  await assertRestoredPolicyStartupAuthority(repositoryRoot,permit);const environment=await approvedEnvironment(env,repositoryRoot);await assertNoUnconfirmedRestore(repositoryRoot);await assertRestoredPolicyStartupAuthority(repositoryRoot,permit);
+  return {environment,backupInventory:()=>readBackupInventory(repositoryRoot),restoredCachePolicy:true as const};
 }

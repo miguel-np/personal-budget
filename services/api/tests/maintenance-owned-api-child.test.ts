@@ -1,33 +1,17 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { randomBytes, randomUUID, createHash } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createConnection, createServer } from 'node:net';
 import { chmod, mkdir, mkdtemp, rm, symlink, writeFile, lstat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { describe, expect, it, vi } from 'vitest';
-import { prepareOwnedApiChild, prepareOwnedFrontendChild, proveOwnedChildrenClosed, assertOwnedChildrenClosed, proveOwnedApiPausedForBackup, assertOwnedApiPausedForBackup, proveOwnedApiReadyForRotation, assertOwnedApiReadyForRotation, pauseOwnedApiForRestore, assertOwnedApiPausedForRestore, type OwnedApiController } from '../../../scripts/maintenance-owned-children.mjs';
+import { describe, expect, it } from 'vitest';
+import { prepareOwnedApiChild, prepareOwnedFrontendChild, proveOwnedChildrenClosed, assertOwnedChildrenClosed, proveOwnedApiPausedForBackup, assertOwnedApiPausedForBackup, proveOwnedApiReadyForRotation, assertOwnedApiReadyForRotation, type OwnedApiController } from '../../../scripts/maintenance-owned-children.mjs';
 import { assertApprovedOwnerMarker, readApprovedOwnerMarkerSnapshot } from '../../../scripts/maintenance-approved-owner-marker.mjs';
 import { assertApprovedOwnedApiMarker } from '../../../scripts/maintenance-approved-api-child.mjs';
 import { parseBackupCreationAuthority,parseBackupCreationReservation,type BackupCreationReservation } from '../src/backup-creation.js';
 import { bindOwnedTransport, connectVerifiedOwner } from '../../../scripts/maintenance-owner-transport.mjs';
-import type * as RuntimeLock from '../../../scripts/actual-runtime-lock.mjs';
-import { withActualRuntimeLockLease, assertActualRuntimeLockHeld } from '../../../scripts/actual-runtime-lock.mjs';
-const restoreOwner=vi.hoisted(()=>({verify:vi.fn()}));
-vi.mock('../../../scripts/actual-runtime-lock.mjs',async importOriginal=>{
-  const real=await importOriginal<typeof RuntimeLock>();
-  return {...real,assertApprovedRuntimeOwnerLease:(root:string,lease:unknown,ownerBootId:string)=>
-    restoreOwner.verify.getMockImplementation()?restoreOwner.verify(root,lease,ownerBootId):real.assertApprovedRuntimeOwnerLease(root,lease,ownerBootId)};
-});
-
-
-const token = 'a'.repeat(64), origin = 'http://127.0.0.1:4173';
-const bearer = 'Bearer ' + token, basic = 'Basic ' + Buffer.from('budget:' + token).toString('base64');
-const uri = (path: string) => pathToFileURL(resolve(path)).href;
-const contextFor = (id: string) => createHash('sha256').update('personal-budget:actual:').update(id).digest('hex');
-const budgetAKey = contextFor('synthetic-child-a'), budgetBKey = contextFor('synthetic-child-b');
-
+import { token, origin, bearer, basic, uri, budgetAKey, budgetBKey, childSource, reserveFixturePort } from './maintenance-owned-api-fixture.js';
 type Message = Record<string, unknown>;
 function waitMessage(child: ChildProcess, kind: string): Promise<Message> {
   return new Promise((resolve, reject) => {
@@ -53,57 +37,6 @@ function refused(port: number): Promise<boolean> {
     socket.setTimeout(1000, () => finish(false));
   });
 }
-function childSource(root: string, delayedStart = false, allowedOrigin = origin, listenPort = 0, preselected = false) {
-  return `
-    import {buildApp} from ${JSON.stringify(uri('services/api/src/app.ts'))};
-    import {BudgetContextManager} from ${JSON.stringify(uri('services/api/src/budget-context.ts'))};
-    import {StatementDirectory} from ${JSON.stringify(uri('services/api/src/statement-files.ts'))};
-    import {createOwnedBackupChildIpc} from ${JSON.stringify(uri('scripts/maintenance-backup-ipc.mjs'))};
-    import {parseBackupCreationAuthority,parseBackupCreationReservation} from ${JSON.stringify(uri('services/api/src/backup-creation.ts'))};
-    import {readBackupCreationFilesystem} from ${JSON.stringify(uri('services/api/src/backup-creation-filesystem.ts'))};
-    import {readBackupInventory} from ${JSON.stringify(uri('services/api/src/backup-inventory.ts'))};
-    import {serveOwnedApiChild} from ${JSON.stringify(uri('scripts/maintenance-owned-api-lifecycle.mjs'))};
-    const root=${JSON.stringify(root)};
-    const {join}=await import('node:path');
-    const budgets=[
-      {cloudFileId:'synthetic-child-a',syncId:'synthetic-syn-a',name:'Synthetic A'},
-      {cloudFileId:'synthetic-child-b',syncId:'synthetic-syn-b',name:'Synthetic B'}
-    ];
-    let hold=null;
-    process.on('message',message=>{
-      if(message.kind==='fixture-hold') hold=Promise.withResolvers();
-      if(message.kind==='fixture-release') hold?.resolve();
-    });
-    const originalClose=StatementDirectory.prototype.close;
-    StatementDirectory.prototype.close=async function(){await originalClose.call(this);if(process.connected)process.send({kind:'fixture-inbox-closed'});};
-    function createAdapter(id){
-      return {isConfigured:Boolean(id),
-        async listLocalBudgets(){return budgets;},
-        async getSetupInfo(){const budget=budgets.find(item=>item.syncId===id);return {activeBudgetName:budget?.name??null,budgetNameAvailable:Boolean(budget),actualDefaultCurrencyCode:'EUR',serverVersion:'26.12.0',lastSuccessfulSyncAt:null};},
-        async close(){if(process.connected)process.send({kind:'fixture-sdk-closed',id:id??null});},
-        async listAccounts(){if(hold){if(process.connected)process.send({kind:'fixture-held'});await hold.promise;hold=null;}return [{id:'synthetic-account',name:'Synthetic',currencyCode:'EUR',closed:false,offBudget:false,currentBalanceMinor:42}];}
-      };
-    }
-    serveOwnedApiChild(async (trustedRuntime,ownership)=>{
-      const backupIpc=createOwnedBackupChildIpc({ownerBootId:ownership.ownerBootId,apiBootId:ownership.bootId,
-        parseAuthority:parseBackupCreationAuthority,parseReservation:parseBackupCreationReservation,readFilesystem:()=>readBackupCreationFilesystem(root)});
-      const context=new BudgetContextManager({serverURL:'http://127.0.0.1:9',cacheDirectory:join(root,'cache'),stateDirectory:join(root,'state'),legacyStateDirectory:join(root,'cache'),createAdapter});
-      await context.initialize();
-      if(${preselected}){await context.refreshBudgets();await context.switchBudget(context.listBudgets()[0].key);}
-      if(${delayedStart}) { if(process.connected)process.send({kind:'fixture-start-held'}); await new Promise(resolve=>setTimeout(resolve,150)); }
-      const paths={environment:'production',host:'127.0.0.1',port:3000,apiMaxInFlightRequests:96,logLevel:'silent',actualServerURL:'http://127.0.0.1:9',
-        appStateDir:join(root,'state'),actualCacheDir:join(root,'cache'),actualDataDir:join(root,'state'),localAccessToken:${JSON.stringify(token)},allowedOrigins:[${JSON.stringify(allowedOrigin)}],
-        statementInboxFolders:[join(root,'inbox')],budgetCurrency:'EUR',ollamaBaseURL:'http://127.0.0.1:9',aiEnabled:false,aiCategoryClassificationEnabled:false,aiCategoryClassificationIncludePayee:false,
-        ollamaTimeoutMs:1000,aiMaxContextChars:4096,openAiMaxRequestsPerMinute:10,webSearchEnabled:false,webSearchBaseURL:'http://127.0.0.1:9',
-        webSearchTimeoutMs:1000,webSearchMaxResults:3,webSearchMaxQueryChars:300,webSearchMaxResponseBytes:131072};
-      const config=Object.create(paths,{actualDataDir:{enumerable:true,get:()=>context.getStateDirectory()}});
-      const app=await buildApp({repository:context.repository,config,budgetContext:context,trustedRuntime:{...trustedRuntime,backupCreation:backupIpc.runtime},backupInventory:()=>readBackupInventory(root),activeBudgetMetadata:async()=>{await context.refreshBudgets();return context.getSetupInfo();}});
-      let closing;
-      return {app,config,budgetContext:context,close(){backupIpc.close();closing??=app.close().then(()=>context.close());return closing;}};
-    },${listenPort});
-  `;
-}
-
 type Selection = { kind: 'observe-current' } | { kind: 'require-exact'; key: string | null };
 async function startFixture(selection: Selection, delayedStart = false, preselected = false) {
   const root = await mkdtemp(join(tmpdir(), 'pb-owned-api-child-'));
@@ -322,14 +255,6 @@ describe.skipIf(process.platform !== 'linux')('actual owned API child and parent
   }, 30000);
 });
 
-async function reserveFixturePort(): Promise<number> {
-  const listener=createServer();
-  listener.listen({host:'127.0.0.1',port:0});await once(listener,'listening');
-  const port=(listener.address() as {port:number}).port;
-  await new Promise<void>(resolve=>listener.close(()=>resolve()));
-  return port;
-}
-
 describe.skipIf(process.platform!=='linux')('real parent orchestration of owned API and Vite frontend',()=>{
   it('starts both exact children, keeps authenticated status while API is absent, rebinds stable private port to new boot, and proves both stopped',async()=>{
     const root=await mkdtemp(join(tmpdir(),'pb-parent-owned-children-'));
@@ -451,109 +376,6 @@ describe.skipIf(process.platform!=='linux')('real parent orchestration of owned 
         if(!done){child.kill('SIGTERM');await exited;} // own disposable fixture cleanup only
       }
       await Promise.all(ending);await rm(root,{recursive:true,force:true});
-    }
-  },60000);
-});
-
-
-describe.skipIf(process.platform!=='linux')('distinct restore-purpose owned pause (real disposable children, owner authority mocked only after actual lease rejection)',()=>{
-  it.each(['valid','stale'] as const)('checks the actual drained context and rejects wrong-purpose reuse: %s',async mode=>{
-    const root=await mkdtemp(join(tmpdir(),'pb-parent-owned-restore-pause-'));
-    const frontendPort=await reserveFixturePort(),apiPort=await reserveFixturePort();
-    const browserOrigin='http://127.0.0.1:'+frontendPort,ownerBootId=randomUUID(),operationId=randomUUID();
-    for(const dir of ['cache','state','inbox','.local/hardened/backups','.local/hardened/actual-server-data','.local/hardened/app-state','.local/hardened/actual-api'])
-      await mkdir(join(root,dir),{recursive:true,mode:0o700});
-    const webRoot=join(root,'web');await mkdir(join(webRoot,'dist'),{recursive:true,mode:0o700});
-    await writeFile(join(webRoot,'dist','index.html'),'<!doctype html><title>Synthetic restore pause</title>');
-    const refs:ChildProcess[]=[],controllers:OwnedApiController[]=[];
-    const spawnApi=()=>{const child=spawn(process.execPath,['--import','tsx','--input-type=module','-e',childSource(root,false,browserOrigin,apiPort,true)],{
-      cwd:resolve('.'),stdio:['ignore','ignore','ignore','ipc'],env:{PATH:process.env.PATH}});refs.push(child);return child;};
-    const frontendSource=`
-      import {serveOwnedFrontendChild} from ${JSON.stringify(uri('scripts/maintenance-frontend-ipc.mjs'))};
-      import {startOwnedFrontend} from ${JSON.stringify(uri('scripts/maintenance-owned-frontend.mjs'))};
-      serveOwnedFrontendChild(options=>startOwnedFrontend({...options,webRoot:${JSON.stringify(webRoot)}}),${frontendPort});
-    `;
-    const get=async(path:string)=>fetch(browserOrigin+path,{headers:{authorization:basic,origin:browserOrigin}});
-    try{
-      const api=await prepareOwnedApiChild(spawnApi(),ownerBootId,apiPort);controllers.push(api);
-      expect(await api.start({kind:'require-exact',key:budgetAKey})).toBe(budgetAKey);
-      const child=spawn(process.execPath,['--import','tsx','--input-type=module','-e',frontendSource],{
-        cwd:resolve('.'),stdio:['ignore','ignore','ignore','ipc'],env:{PATH:process.env.PATH}});
-      refs.push(child);
-      const frontend=prepareOwnedFrontendChild(child,ownerBootId,frontendPort,{frontendPort,magicDnsOrigin:null,localAccessToken:token,allowedOrigins:[browserOrigin]},api.capability);
-      await frontend.start();
-      const response=await get('/api/v1/budgets');expect(response.status).toBe(200);
-      const {movementContext}=await response.json() as {movementContext:string};
-      expect(movementContext).toMatch(/^[a-f0-9]{64}$/u);
-      const review={ownerBootId,apiBootId:api.capability.bootId,operationId,contextKey:budgetAKey,expectedMovementContext:mode==='stale'?'e'.repeat(64):movementContext};
-      const ports={api:apiPort,frontend:frontendPort,private:api.capability.port};
-      await withActualRuntimeLockLease(root,async lease=>{
-        // Ordinary lease is never a production owner authorization.
-        await expect(pauseOwnedApiForRestore(root,lease,api,frontend,review)).rejects.toThrow();
-        expect(api.state).toBe('ready');expect(frontend.state).toBe('open');
-        // Fixture authority only: actual lease still verified, real children,
-        // context and network fencing below are not mocked.
-        let marker=Object.freeze({version:2,ownerBootId,imageId:'sha256:'+'1'.repeat(64),platform:'linux/amd64',guard:{dev:'1',ino:'2'},ports});
-        restoreOwner.verify.mockImplementation(async(r:string,l:unknown,b:string)=>{
-          expect(r).toBe(root);expect(l).toBe(lease);expect(b).toBe(ownerBootId);
-          await assertActualRuntimeLockHeld(r,l);
-          return marker;
-        });
-        if(mode==='stale'){
-          await expect(pauseOwnedApiForRestore(root,lease,api,frontend,review)).rejects.toThrow();
-          expect(api.state).toBe('drained');expect(frontend.state).toBe('paused');
-          await expect(proveOwnedApiPausedForBackup(api,frontend,ownerBootId,operationId,ports)).rejects.toThrow();
-          return;
-        }
-        const proof=await pauseOwnedApiForRestore(root,lease,api,frontend,review);
-        expect(JSON.stringify(proof)).toBe('{}');
-        expect(api.state).toBe('closed');expect(frontend.state).toBe('paused');
-        await assertOwnedApiPausedForRestore(root,lease,proof,review);
-        await expect(assertOwnedApiPausedForRestore(root,lease,{...proof},review)).rejects.toThrow();
-        await expect(assertOwnedApiPausedForRestore(root,lease,proof,{...review,operationId:randomUUID()})).rejects.toThrow();
-        await expect(assertOwnedApiPausedForRestore(root,lease,proof,{...review,expectedMovementContext:'f'.repeat(64)})).rejects.toThrow();
-        await expect(assertOwnedApiPausedForRestore(root,lease,proof,{...review,apiBootId:randomUUID()})).rejects.toThrow();
-        await expect(assertOwnedApiPausedForRestore(root,lease,proof,{...review,ownerBootId:randomUUID()})).rejects.toThrow();
-        await expect(assertOwnedApiPausedForRestore(root,{} as RuntimeLock.ActualRuntimeLockLease,proof,review)).rejects.toThrow();
-        await expect(pauseOwnedApiForRestore(root,lease,api,frontend,review)).rejects.toThrow();
-        await expect(proveOwnedApiPausedForBackup(api,frontend,ownerBootId,operationId,ports)).rejects.toThrow();
-        await expect(assertOwnedApiPausedForBackup(proof,ownerBootId,operationId,ports,api.capability.bootId)).rejects.toThrow();
-        const original=marker;marker=Object.freeze({...marker});
-        await expect(assertOwnedApiPausedForRestore(root,lease,proof,review)).rejects.toThrow();
-        marker=original;
-        let foreignBytes=0;
-        const foreign=createServer(socket=>{socket.on('data',data=>{foreignBytes+=data.length;});socket.destroy();});
-        foreign.listen({host:'127.0.0.1',port:ports.private,exclusive:true});await once(foreign,'listening');
-        try{await expect(assertOwnedApiPausedForRestore(root,lease,proof,review)).rejects.toThrow();expect(foreignBytes).toBe(0);}
-        finally{await new Promise<void>(resolve=>foreign.close(()=>resolve()));}
-        expect((await get('/api/v1/accounts')).status).toBe(503);
-        const fresh=await prepareOwnedApiChild(spawnApi(),ownerBootId,apiPort,ports.private);controllers.push(fresh);
-        expect(await fresh.start({kind:'require-exact-fenced',key:budgetAKey,operationId})).toBe(budgetAKey);
-        // A restored operation cannot masquerade as a verified C1 rotation.
-        await expect(proveOwnedApiReadyForRotation(fresh,frontend,ownerBootId,operationId,ports,budgetAKey)).rejects.toThrow();
-        await fresh.admit(operationId,budgetAKey); // fixture cleanup only
-        await frontend.resume(fresh.capability);
-        await expect(assertOwnedApiPausedForRestore(root,lease,proof,review)).rejects.toThrow();
-        expect((await get('/api/v1/accounts')).status).toBe(200);
-        // A later independent backup retains its ordinary proof path.
-        const later=randomUUID();
-        await frontend.pause(later);await fresh.drain(later);await fresh.close();
-        const laterProof=await proveOwnedApiPausedForBackup(fresh,frontend,ownerBootId,later,ports);
-        await assertOwnedApiPausedForBackup(laterProof,ownerBootId,later,ports,fresh.capability.bootId);
-        await expect(assertOwnedApiPausedForRestore(root,lease,laterProof,{...review,operationId:later,apiBootId:fresh.capability.bootId})).rejects.toThrow();
-        await frontend.close();
-        await assertOwnedChildrenClosed(await proveOwnedChildrenClosed(fresh,frontend,ownerBootId,ports),ownerBootId,ports);
-      });
-    }finally{
-      restoreOwner.verify.mockReset();
-      const closing=controllers.filter(controller=>controller.state!=='closed').map(controller=>controller.abandon().catch(()=>undefined));
-      for(const child of refs){
-        if(child.exitCode!==null||child.signalCode!==null)continue;
-        const exited=once(child,'exit');if(child.connected)child.disconnect();
-        const done=await Promise.race([exited.then(()=>true),new Promise<false>(resolve=>setTimeout(()=>resolve(false),1500))]);
-        if(!done){child.kill('SIGTERM');await exited;}
-      }
-      await Promise.all(closing);await rm(root,{recursive:true,force:true});
     }
   },60000);
 });

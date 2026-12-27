@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { expect,vi } from 'vitest';
 import type { ActualRuntimeLockLease } from '../../../scripts/actual-runtime-lock.mjs';
 import { recordApprovedRestorePreservationOpen,beginApprovedRestoreRootMove,assertApprovedRestoreRootMoveIntentJournal,
-  recordApprovedRestoreRootMove,recordApprovedRestoreInstalled,assertApprovedRestoreSwitchProgress,inspectApprovedRestoreJournal } from '../../../scripts/approved-restore-journal.js';
+  recordApprovedRestoreRootMove,recordApprovedRestoreInstalled,assertApprovedRestoreSwitchProgress,inspectApprovedRestoreJournal,readApprovedInstalledRestoreTranscript } from '../../../scripts/approved-restore-journal.js';
 import { restoreMoveOrder,type RestorePreservedRoots,type RestoreStagedRoots } from '../../../scripts/approved-restore-journal-record.js';
 import { inspectRestoreMoveProgress } from '../../../scripts/restore-root-move-readback.js';
 import { directoryIdentity,physicalTreeWitness,restoreRootNames,restoreOperationNames } from '../../../scripts/restore-physical-roots.js';
@@ -120,4 +120,10 @@ export async function rehearseRootMoveJournal(options:FixtureOptions):Promise<vo
   await recordApprovedRestoreInstalled(...writer,completionProof);
   expect((await progress()).completion?.sdkCache).toBe('pristine-confirmed');
   expect(await inspectApprovedRestoreJournal(root,lease,journal)).toMatchObject({phase:'install-verified',installedData:'verified-under-lock',runtime:'not-started'});
+  const transcript=await readApprovedInstalledRestoreTranscript(...scope,completionProof);
+  expect(transcript.records).toHaveLength(22);
+  expect(transcript.record).toEqual(transcript.records.at(-1));
+  expect(transcript.installedRecordHash).toMatch(/^[a-f0-9]{64}$/u);
+  expect(transcript.transcriptHash).toMatch(/^[a-f0-9]{64}$/u);
+  await expect(readApprovedInstalledRestoreTranscript(...scope,{})).rejects.toThrow();
 }

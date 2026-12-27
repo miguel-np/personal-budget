@@ -1,10 +1,10 @@
-import { backupCreatedAt } from '@personal-budget/app-config';
 import { constants, type Stats } from 'node:fs';
 import { lstat, open, opendir, realpath, type FileHandle } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
 
 const MAX_SCAN = 2_000;
 const MAX_DISPLAY = 100;
+const ARCHIVE = /^personal-budget-(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.tar\.gz\.enc$/u;
 
 export interface BackupInventoryEntry {
   readonly label: string;
@@ -26,6 +26,14 @@ export type BackupInventoryReader = () => Promise<BackupInventory>;
 
 export function unavailableBackupInventory(): BackupInventory {
   return { availability: 'unavailable', complete: false, totalRecognized: null, otherCandidateCount: null, entries: [], key: 'unknown', operation: 'not_available_from_web' };
+}
+
+function canonicalArchive(name: string): boolean {
+  const match = ARCHIVE.exec(name);
+  if (!match) return false;
+  const stamp = match[1] + '-' + match[2] + '-' + match[3] + 'T' + match[4] + ':' + match[5] + ':' + match[6] + '.000Z';
+  const date = new Date(stamp);
+  return Number.isFinite(date.getTime()) && date.toISOString() === stamp;
 }
 
 function own(info: Stats, mask: number): boolean {
@@ -121,12 +129,12 @@ async function scanDirectory(directory: string, keyPath: string, checked: Checke
   let other = 0;
   let incompleteCount = !scannedAll;
   for (const name of names) {
-    if (backupCreatedAt(name) !== null) {
+    if (canonicalArchive(name)) {
       const entry = await archiveEntry(directory, name, checked);
       if (entry) entries.push(entry);
       else incompleteCount = true;
     } else if (name.endsWith('.tar.gz.enc')) other++;
-    else if (name.endsWith('.sha256') && backupCreatedAt(name.slice(0, -7)) !== null && !names.has(name.slice(0, -7))) incompleteCount = true;
+    else if (name.endsWith('.sha256') && canonicalArchive(name.slice(0, -7)) && !names.has(name.slice(0, -7))) incompleteCount = true;
   }
   const key = keyState(await checkedStat(keyPath, checked));
   const complete = !incompleteCount && entries.length <= MAX_DISPLAY && key !== 'unsafe' && entries.every(entry => entry.checksum !== 'unsafe');

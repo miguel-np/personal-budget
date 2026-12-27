@@ -1,3 +1,4 @@
+import type {RestoreApiPrebindScope,ApprovedRestoreApiPrebind} from './approved-restore-api-prebind.js';
 import { createHash } from 'node:crypto';
 import type { ActualRuntimeLockLease } from './actual-runtime-lock.mjs';
 import type { BigIntStats } from 'node:fs';
@@ -6,7 +7,7 @@ import { join } from 'node:path';
 import { parseBackupRestorationReservation } from '../services/api/src/backup-restoration.js';
 import { assertApprovedRestoreInstallPlanEvidence } from './approved-restore-install-plan.js';
 import { restoreOperationNames } from './restore-physical-roots.js';
-import { assertApprovedRestoreOperationAuthority } from './approved-restore-review.js';
+import { assertApprovedRestoreOperationAuthority,assertApprovedRestoreOperationAfterBind } from './approved-restore-review.js';
 import { recheckApprovedSelectedSourceBytes,recheckApprovedSelectedSourceDuringSafety,recheckApprovedRestoreSourceAndSafety,prepareApprovedSelectedSourceReceipt,describeApprovedSelectedSourceReceipt } from './full-restore-preflight.js';
 import { assertBackupWorkspaceClear,assertPreparedCanonicalBackupStage,assertStandaloneKeyUnchanged,type StandaloneBackupKey } from './actual-backup-work.js';
 import { assertDurableBackupPair } from './backup-durable-publication.js';
@@ -26,7 +27,7 @@ interface Binding {
   chain:RecordIdentity[];busy:boolean;poisoned:boolean;
   installPlan?:{readonly planProof:unknown;readonly safetyProof:unknown};
   stagedProof?:unknown;
-  moveState?:{readonly preservationProof:unknown;pendingMoveProof?:unknown};
+  moveState?:{readonly preservationProof:unknown;pendingMoveProof?:unknown;completionProof?:unknown};
 }
 declare const journalBrand:unique symbol;
 export interface ApprovedRestoreJournalHandle {readonly [journalBrand]:true}
@@ -517,7 +518,7 @@ export async function recordApprovedRestoreRootMove(...args:[...MoveWriterScope,
 }
 /** Installed is not runtime ready. Only a genuine aggregate physical proof
  * may establish all six roots, retained old data, empty stage, pristine SDK
- * cache and synced parents. The dormant atomic mover cannot issue it yet. */
+ * cache and synced parents. */
 export async function recordApprovedRestoreInstalled(...args:[...MoveWriterScope,completionProof:unknown]):Promise<void>{
   const [root,lease,handle,permit,safetyProof,stageProof,preservationProof,completionProof]=args,writer=commonMoveScope(args);
   const binding=exactMoveBinding(writer,true),before=binding.chain.at(-1)!.record;
@@ -526,5 +527,50 @@ export async function recordApprovedRestoreInstalled(...args:[...MoveWriterScope
   const proof=unusedEvidence(completionProof,writer);
   const {assertApprovedRestoreCompletedSwitch}=await import('./approved-restore-root-move.js');
   await appendMoveEvidence(writer,binding,before,proof,async()=>({kind:'verify-install',
-    completion:await assertApprovedRestoreCompletedSwitch(root,lease,permit,handle,safetyProof,stageProof,preservationProof,completionProof)}),()=>undefined);
+    completion:await assertApprovedRestoreCompletedSwitch(root,lease,permit,handle,safetyProof,stageProof,preservationProof,completionProof)}),current=>{current.moveState!.completionProof=completionProof;});
+}
+
+/** Immutable install transcript only for the exact actual same operation and
+ * its recorded aggregate proof. This does not reassert pristine cache after
+ * enrollment and cannot authorize starting a container, binding a child or
+ * retirement; those require their own positive physical continuation. */
+export async function readApprovedInstalledRestoreTranscript(root:string,lease:ActualRuntimeLockLease,permit:unknown,handle:unknown,safetyProof:unknown,stageProof:unknown,preservationProof:unknown,completionProof:unknown){
+  const writer=[root,lease,handle,permit,safetyProof,stageProof,preservationProof] as const,binding=exactMoveBinding(writer,false);
+  if(!completionProof||binding.moveState?.completionProof!==completionProof||binding.moveState.pendingMoveProof||binding.busy||binding.chain.length!==22)throw unavailable();
+  const handles:FileHandle[]=[];
+  try{
+    const fixed=await scope(root,lease,handles);
+    await assertApprovedRestoreJournalAuthority(root,lease,handle,permit);
+    await verifyBinding(root,lease,fixed,binding);
+    const record=binding.chain.at(-1)!.record;
+    if(record.phase!=='install-verified'||record.sequence!==21||record.installedData!=='verified-under-lock'||!record.switchProgress?.completion)throw unavailable();
+    const records=binding.chain.map(entry=>structuredClone(entry.record));
+    const transcriptHash=createHash('sha256');
+    for(const entry of records)transcriptHash.update(encodeApprovedRestoreRecord(entry));
+    return Object.freeze({records:Object.freeze(records),record:structuredClone(record),
+      installedRecordHash:createHash('sha256').update(encodeApprovedRestoreRecord(record)).digest('hex'),transcriptHash:transcriptHash.digest('hex')});
+  }finally{await closeRotationHandles(handles);}
+}
+
+/** Same installed transcript after the distinct restored child binds. No
+ * ordinary stopped proof, new journal record, or disk-switch authority. */
+export async function readApprovedInstalledRestoreTranscriptAfterBind(input:RestoreApiPrebindScope,prebind:ApprovedRestoreApiPrebind,controller:unknown):Promise<readonly string[]>{
+  const scopeInput=Object.freeze([...input]) as RestoreApiPrebindScope;
+  const [root,lease,permit,handle,safety,stage,preservation,completion]=scopeInput;
+  const writer:MoveWriterScope=[root,lease,handle,permit,safety,stage,preservation];
+  const binding=exactMoveBinding(writer,true);
+  if(!completion||binding.moveState?.completionProof!==completion||binding.chain.length!==22||binding.chain.at(-1)?.record.phase!=='install-verified')throw unavailable();
+  const authority=await assertApprovedRestoreOperationAfterBind(scopeInput,prebind,controller);
+  if(projectIntent(authority).reservationHash!==binding.reservationHash)throw unavailable();
+  const handles:FileHandle[]=[];
+  try{
+    const fixed=await scope(root,lease,handles);
+    await verifyBinding(root,lease,fixed,binding);
+    const again=await assertApprovedRestoreOperationAfterBind(scopeInput,prebind,controller);
+    if(again.reservation!==authority.reservation||again.pausedProof!==authority.pausedProof||again.selectedContinuity!==authority.selectedContinuity||
+      projectIntent(again).reservationHash!==binding.reservationHash||exactMoveBinding(writer,true)!==binding)throw unavailable();
+    await verifyBinding(root,lease,fixed,binding);
+    return Object.freeze(binding.chain.map(entry=>encodeApprovedRestoreRecord(entry.record)));
+  }catch(error){binding.poisoned=true;throw error;}
+  finally{try{await closeRotationHandles(handles);}catch(error){binding.poisoned=true;throw error;}}
 }

@@ -24,15 +24,14 @@ function boundIds(options) {
   if(!id(options.ownerBootId)||!id(options.apiBootId)||options.ownerBootId===options.apiBootId)throw unavailable();
 }
 const waitMs=5_000;
-const maintenanceRequestMs=15_000;
 
 /** Runs only inside the exact inherited API child. An absent parent or an
  * uncertain dispatch never grants local authority or retries a reservation. */
 export function createOwnedBackupChildIpc(options) {
   boundIds(options);
   if(!process.connected||typeof process.send!=='function')throw unavailable();
-  const {ownerBootId,apiBootId,parseAuthority,parseReservation,readFilesystem,restoreEnabled=false}=options;
-  let enabled=false,closed=false,accepted=false,pending,deletion;
+  const {ownerBootId,apiBootId,parseAuthority,parseReservation,readFilesystem}=options;
+  let enabled=false,closed=false,accepted=false,pending;
   const envelope=(kind,fields={})=>({version:1,kind,apiBootId,...fields});
   function settle(value,requestId) {
     if(!pending||(requestId!==undefined&&pending.requestId!==requestId))return;
@@ -40,7 +39,6 @@ export function createOwnedBackupChildIpc(options) {
   }
   function close() {
     closed=true;enabled=false;settle(ownerUnavailable());
-    deletion?.finish(false);
     process.off('message',onMessage);process.off('disconnect',close);
   }
   function onMessage(value,socket) {
@@ -48,10 +46,6 @@ export function createOwnedBackupChildIpc(options) {
     if(sameBoot(value,apiBootId,'owned-api-backup-enable',['ownerBootId'])&&value.ownerBootId===ownerBootId&&!enabled&&!accepted) {
       enabled=true;
       void send(process,envelope('owned-api-backup-enabled',{ownerBootId})).catch(close);
-      return;
-    }
-    if(deletion&&sameBoot(value,apiBootId,'owned-api-backup-deleted',['requestId','deleted'])&&value.requestId===deletion.requestId) {
-      deletion.finish(value.deleted===true);
       return;
     }
     if(!pending||!sameBoot(value,apiBootId,'owned-api-backup-authority',['requestId','authority'])||value.requestId!==pending.requestId)return;
@@ -64,7 +58,7 @@ export function createOwnedBackupChildIpc(options) {
     const requestId=randomUUID();
     let resolve;
     const promise=new Promise(done=>{resolve=done;});
-    const timer=setTimeout(()=>settle(ownerUnavailable(),requestId),maintenanceRequestMs);
+    const timer=setTimeout(()=>settle(ownerUnavailable(),requestId),waitMs);
     pending={requestId,promise,resolve,timer};
     void send(process,envelope('owned-api-backup-authority-request',{requestId})).catch(()=>settle(ownerUnavailable(),requestId));
     return promise;
@@ -78,21 +72,8 @@ export function createOwnedBackupChildIpc(options) {
       void send(process,envelope('owned-api-backup-reservation',{reservation})).catch(close);
     }catch{close();}
   }
-  function deleteBackup(selection) {
-    if(!enabled||closed||accepted||deletion)return Promise.resolve(false);
-    const requestId=randomUUID();
-    return new Promise(resolve=>{
-      function finish(result) {
-        if(deletion?.requestId!==requestId)return;
-        clearTimeout(timer);deletion=undefined;resolve(result);
-      }
-      const timer=setTimeout(()=>finish(false),maintenanceRequestMs);
-      deletion={requestId,finish};
-      void send(process,envelope('owned-api-backup-delete',{requestId,selection})).catch(()=>finish(false));
-    });
-  }
   process.on('message',onMessage);process.once('disconnect',close);
-  return Object.freeze({runtime:Object.freeze({ownerBootId,apiBootId,readAuthority,readFilesystem,afterResponse,deleteBackup,restoreEnabled}),close});
+  return Object.freeze({runtime:Object.freeze({ownerBootId,apiBootId,readAuthority,readFilesystem,afterResponse}),close});
 }
 
 /** Parent receiver bound to a single actual ChildProcess. Capability only after
@@ -100,7 +81,7 @@ export function createOwnedBackupChildIpc(options) {
 export function attachOwnedBackupParentIpc(child,options) {
   boundIds(options);
   if(!active(child))throw unavailable();
-  const {ownerBootId,apiBootId,parseAuthority,parseReservation,readAuthority,afterReservation,deleteBackup}=options;
+  const {ownerBootId,apiBootId,parseAuthority,parseReservation,readAuthority,afterReservation}=options;
   let state='inert',enabling,reading=false;
   const envelope=(kind,fields={})=>({version:1,kind,apiBootId,...fields});
   function close() {
@@ -110,18 +91,12 @@ export function attachOwnedBackupParentIpc(child,options) {
   async function answer(requestId) {
     if(reading||state!=='enabled')return;
     reading=true;
-    let authority;
     try{
-      authority=parseAuthority(await readAuthority());
-    }catch{authority=ownerUnavailable();}
-    finally{reading=false;}
-    // The child can receive this reply and ask again before the send callback
-    // runs. Release the read slot before delivering the response.
-    if(state==='enabled'&&active(child))await send(child,envelope('owned-api-backup-authority',{requestId,authority})).catch(close);
-  }
-  async function remove(requestId,selection) {
-    const deleted=await deleteBackup?.(selection).catch(()=>false)??false;
-    if(state==='enabled'&&active(child))await send(child,envelope('owned-api-backup-deleted',{requestId,deleted})).catch(close);
+      const authority=parseAuthority(await readAuthority());
+      if(state==='enabled'&&active(child))await send(child,envelope('owned-api-backup-authority',{requestId,authority}));
+    }catch{
+      if(state==='enabled'&&active(child))await send(child,envelope('owned-api-backup-authority',{requestId,authority:ownerUnavailable()})).catch(close);
+    }finally{reading=false;}
   }
   function onMessage(value,socket) {
     if(socket||state==='closed'||!active(child))return;
@@ -130,7 +105,6 @@ export function attachOwnedBackupParentIpc(child,options) {
     }
     if(state!=='enabled')return;
     if(sameBoot(value,apiBootId,'owned-api-backup-authority-request',['requestId'])&&id(value.requestId)){void answer(value.requestId);return;}
-    if(sameBoot(value,apiBootId,'owned-api-backup-delete',['requestId','selection'])&&id(value.requestId)){void remove(value.requestId,value.selection);return;}
     if(!sameBoot(value,apiBootId,'owned-api-backup-reservation',['reservation']))return;
     // Disarm authority before dispatch. Invalid or uncertain delivery stays
     // disarmed for this child boot and cannot cause an automatic retry.

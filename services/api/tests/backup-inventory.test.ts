@@ -187,21 +187,3 @@ test.skipIf(inventorySupported)('unsupported operating systems and root users re
   const { root } = await fixture();
   expect(await readBackupInventory(root)).toEqual(unavailableBackupInventory());
 });
-
-test('deletion requires an exact recognized selection, confirmation and current budget', async () => {
-  const app = Fastify();
-  const remove = vi.fn(async () => true);
-  const context = 'd'.repeat(64);
-  const selection = { label: fileName(1), modifiedAt: '2026-12-26T12:34:56.000Z', sizeBytes: 123 };
-  try {
-    await registerBackupInventoryRoute(app, async () => unavailableBackupInventory(), async () => true, undefined, remove, () => context);
-    const deleteCopy = (body: object) => app.inject({ method: 'POST', url: '/api/v1/backups/delete', payload: body });
-    const payload = { ...selection, confirmed: true, expectedMovementContext: context };
-    expect((await deleteCopy({ ...payload, label: '/tmp/' + selection.label })).statusCode).toBe(400);
-    expect((await deleteCopy({ ...payload, confirmed: false })).statusCode).toBe(400);
-    expect((await deleteCopy({ ...payload, expectedMovementContext: 'e'.repeat(64) })).statusCode).toBe(409);
-    expect(remove).not.toHaveBeenCalled();
-    expect((await deleteCopy(payload)).statusCode).toBe(204);
-    expect(remove).toHaveBeenCalledExactlyOnceWith(selection);
-  } finally { await app.close(); }
-});

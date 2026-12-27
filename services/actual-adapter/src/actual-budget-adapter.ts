@@ -1,3 +1,4 @@
+import {listBudgetInventory} from './budget-inventory.js';
 import { readReopenReview, writeAccountReopen } from './account-reopen.js';
 import type { AccountReopenReceipt, AccountReopenReview } from '@personal-budget/finance-core';
 import { readAccountRenameReview, writeAccountRename } from './account-rename.js';
@@ -17,6 +18,8 @@ import { applyImportedUpdates, planImportedRecords, transactionMatchesUpdate } f
 import { ActualAdapterError } from './actual-adapter-error.js';
 import { assertAccountCreationSupported, createVerifiedAccount } from './account-creation.js';
 import { assertEmptyBudgetInventory, createBudgetWithSdk, FirstBudgetInputSchema, verifyDownloadedBudget, type FirstBudgetInput, type FirstBudgetIdentity } from './first-budget-creation.js';
+
+import { assertExistingBudgetSession, downloadExistingBudget, inspectExistingBudgets, listLocalBudgetRecords, openVerifiedLocalBudget, verifyExistingLocalCandidate, type ExistingBudgetIdentity, type ExistingBudgetCandidate, type ExistingBudgetDownload, type ExistingBudgetLocalIdentity } from './existing-budget-download.js';
 
 export { ActualAdapterError } from './actual-adapter-error.js';
 
@@ -109,22 +112,26 @@ export class ActualBudgetAdapter implements BudgetRepository {
   }
 
   /** Read-only metadata for setup; provider identifiers never cross this boundary. */
-  public async listLocalBudgets(): Promise<readonly { readonly cloudFileId: string; readonly syncId: string; readonly name: string }[]> {
-    return this.enqueueSession(async () => {
-      if (!this.api.getBudgets) throw new ActualAdapterError('UPSTREAM_FAILURE', 'The configured Actual API client cannot enumerate local budgets.');
-      const budgets = await this.api.getBudgets();
-      return budgets
-        .filter((budget) =>
-          budget.state !== 'remote' &&
-          typeof budget.id === 'string' && budget.id.trim().length > 0 &&
-          typeof budget.groupId === 'string' && budget.groupId.trim().length > 0 &&
-          typeof budget.cloudFileId === 'string' && budget.cloudFileId.trim().length > 0,
-        )
-        .map((budget) => ({ cloudFileId: budget.cloudFileId!.trim(), syncId: budget.groupId!.trim(), name: budget.name.trim().slice(0, 120) }))
-        .filter((budget) => budget.name.length > 0);
-    });
+  public async listLocalBudgets(verifiedRemote = false): Promise<readonly { readonly cloudFileId: string; readonly syncId: string; readonly name: string }[]> {
+    return this.enqueueSession(() => verifiedRemote ? listBudgetInventory(this.api, true) : listLocalBudgetRecords(this.api), verifiedRemote);
   }
 
+  public async inspectExistingBudgetCandidates(): Promise<readonly ExistingBudgetCandidate[]> {
+    return this.existingBudgetOperation(() => inspectExistingBudgets(this.api));
+  }
+  public async downloadExistingBudget(identity: ExistingBudgetIdentity): Promise<ExistingBudgetDownload> {
+    return this.existingBudgetOperation(() => downloadExistingBudget(this.api, this.dataDir, identity));
+  }
+  public async verifyExistingLocalCandidate(identity: ExistingBudgetIdentity): Promise<ExistingBudgetLocalIdentity> {
+    return this.existingBudgetOperation(() => verifyExistingLocalCandidate(this.api, this.dataDir, identity));
+  }
+  public async verifyExistingBudgetReadback(identity: ExistingBudgetDownload): Promise<ExistingBudgetDownload> {
+    return this.existingBudgetOperation(() => openVerifiedLocalBudget(this.api, this.dataDir, identity), identity.syncId);
+  }
+  private existingBudgetOperation<T>(operation: () => Promise<T>, syncId?: string): Promise<T> {
+    assertExistingBudgetSession(this.config, this.api, syncId);
+    return this.enqueueSession(operation, true, syncId !== undefined);
+  }
   public async inspectFirstBudgetInventory(): Promise<void> {
     this.assertUnselectedForCreation();
     return this.enqueueSession(() => assertEmptyBudgetInventory(this.api), true);
@@ -591,10 +598,10 @@ export class ActualBudgetAdapter implements BudgetRepository {
     this.closed = true;
   }
 
-  private enqueueSession<T>(operation: () => Promise<T>, skipBudgetSync = false): Promise<T> {
+  private enqueueSession<T>(operation: () => Promise<T>, skipBudgetSync = false, deferBudgetLoad = false): Promise<T> {
     const result = this.operationQueue.then(async () => {
       if (this.closing || this.closed) throw new ActualAdapterError('CLOSED', 'Actual Budget adapter is closed.');
-      await this.ensureInitialized(skipBudgetSync);
+      await this.ensureInitialized(skipBudgetSync, deferBudgetLoad);
       return operation();
     });
     this.operationQueue = result.then(() => undefined, () => undefined);
@@ -631,7 +638,7 @@ export class ActualBudgetAdapter implements BudgetRepository {
     this.lastSuccessfulSyncAt = new Date().toISOString();
   }
 
-  private async ensureInitialized(skipBudgetSync = false): Promise<void> {
+  private async ensureInitialized(skipBudgetSync = false, deferBudgetLoad = false): Promise<void> {
     if (this.initialized) return;
     if (!this.config.serverURL) {
       throw new ActualAdapterError('NOT_CONFIGURED', 'Set ACTUAL_SERVER_URL before connecting to Actual Budget.');
@@ -643,7 +650,7 @@ export class ActualBudgetAdapter implements BudgetRepository {
         serverURL: this.config.serverURL,
         ...(this.config.password === undefined ? {} : { password: this.config.password }),
       });
-      if (this.config.budgetId?.trim()) await this.api.downloadBudget(this.config.budgetId);
+      if (!deferBudgetLoad && this.config.budgetId?.trim()) await this.api.downloadBudget(this.config.budgetId);
       this.initialized = true;
     } catch {
       try { await this.shutdownApi(skipBudgetSync); }
