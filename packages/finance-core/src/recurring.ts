@@ -74,9 +74,6 @@ export function recurringGroupKey(candidate: { readonly payee: string; readonly 
 function meanOf(values: readonly number[]): number {
   return values.length === 0 ? 0 : values.reduce((total, value) => total + value, 0) / values.length;
 }
-function dayDifference(later: string, earlier: string): number {
-  return Math.round((Date.parse(later + 'T00:00:00.000Z') - Date.parse(earlier + 'T00:00:00.000Z')) / 86_400_000);
-}
 function frequencyLabel(intervalDays: number): string | null {
   if (intervalDays <= 9) return 'semanal';
   if (intervalDays <= 18) return 'quincenal';
@@ -117,11 +114,17 @@ function collectCandidateGroups(
   options: RecurringCandidateOptions,
 ): Map<string, CandidateAccumulator> {
   const groups = new Map<string, CandidateAccumulator>();
+  const normalizedLabels = new Map<string, string>();
   for (const entry of entries) {
-    const payee = normalizedPayee(entry.payeeLabel);
-    if (entry.isTransfer || !payee || entry.date < options.startDate || entry.date > options.endDate) continue;
+    if (entry.isTransfer || !entry.payeeLabel || entry.date < options.startDate || entry.date > options.endDate) continue;
+    let payee = normalizedLabels.get(entry.payeeLabel);
+    if (payee === undefined) {
+      payee = normalizedPayee(entry.payeeLabel);
+      normalizedLabels.set(entry.payeeLabel, payee);
+    }
+    if (!payee) continue;
     const currencyCode = normalizeCurrencyCode(entry.currencyCode);
-    const key = recurringGroupKey({ payee, accountId: entry.accountId, categoryId: entry.categoryId, currencyCode });
+    const key = JSON.stringify([payee, entry.accountId, entry.categoryId, currencyCode]);
     const group = groups.get(key) ?? {
       payee, accountId: entry.accountId, categoryId: entry.categoryId, currencyCode,
       variants: new Set<string>(), occurrences: [], refunds: 0,
@@ -133,8 +136,18 @@ function collectCandidateGroups(
   }
   return groups;
 }
-function analyzeCadence(dates: readonly string[]): CadenceMetrics {
-  const gaps = dates.slice(1).map((date, index) => dayDifference(date, dates[index]!));
+function analyzeCadence(dates: readonly string[], dayByDate: Map<string, number>): CadenceMetrics {
+  const gaps: number[] = [];
+  let previousDay: number | undefined;
+  for (const date of dates) {
+    let day = dayByDate.get(date);
+    if (day === undefined) {
+      day = Date.parse(date + 'T00:00:00.000Z') / 86_400_000;
+      dayByDate.set(date, day);
+    }
+    if (previousDay !== undefined) gaps.push(day - previousDay);
+    previousDay = day;
+  }
   let estimatedIntervalDays: number | null = null;
   if (gaps.length >= 2) {
     const average = meanOf(gaps);
@@ -152,6 +165,7 @@ function analyzeCadence(dates: readonly string[]): CadenceMetrics {
 function buildCandidate(
   group: CandidateAccumulator,
   limits: ReturnType<typeof validateRecurringOptions>,
+  dayByDate: Map<string, number>,
 ): RecurringCandidate | null {
   if (group.occurrences.length < limits.minOccurrences) return null;
   const sorted = [...group.occurrences].sort((left, right) => left.date.localeCompare(right.date));
@@ -161,7 +175,7 @@ function buildCandidate(
   const maxAmount = Math.max(...amounts);
   const deviation = meanAmount > 0 ? Math.max(...amounts.map((amount) => Math.abs(amount - meanAmount))) / meanAmount * 100 : 0;
   const dates = [...new Set(sorted.map((item) => item.date))].sort();
-  const cadence = analyzeCadence(dates);
+  const cadence = analyzeCadence(dates, dayByDate);
   const interval = cadence.estimatedIntervalDays;
   if (interval !== null && (interval < limits.windowStart || interval > limits.windowEnd)) return null;
 
@@ -213,8 +227,9 @@ export function detectRecurringCandidates(
   const rawPayees = collectRawPayees(transactions);
   const groups = collectCandidateGroups(normalizeTransactions(transactions), rawPayees, options);
   const candidates: RecurringCandidate[] = [];
+  const dayByDate = new Map<string, number>();
   for (const group of groups.values()) {
-    const candidate = buildCandidate(group, limits);
+    const candidate = buildCandidate(group, limits, dayByDate);
     if (candidate) candidates.push(candidate);
   }
   return candidates.sort(compareCandidates);

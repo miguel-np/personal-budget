@@ -3,6 +3,11 @@ import { isIsoDate, InvalidPeriodError, monthlyPeriod, validatePeriod, yearlyPer
 
 describe('date helpers', () => {
   it('accepts valid dates and rejects impossible dates', () => {
+    expect(isIsoDate('0000-02-29')).toBe(true);
+    expect(isIsoDate('1900-02-29')).toBe(false);
+    expect(isIsoDate('2000-02-29')).toBe(true);
+    expect(isIsoDate('2026-04-31')).toBe(false);
+    expect(isIsoDate('2026-01-00')).toBe(false);
     expect(isIsoDate('2024-02-29')).toBe(true);
     expect(isIsoDate('2026-02-29')).toBe(false);
     expect(isIsoDate('2026-13-01')).toBe(false);

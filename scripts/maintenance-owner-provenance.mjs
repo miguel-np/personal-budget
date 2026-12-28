@@ -13,7 +13,9 @@ function unchanged(a,b,full){
   return identity(a,b)&&(!full||(a.nlink===b.nlink&&a.size===b.size&&a.mtimeNs===b.mtimeNs&&a.ctimeNs===b.ctimeNs));
 }
 function trusted(info,uid,directory){
-  return info.uid===uid&&info.ino>0n&&(info.mode&0o022n)===0n&&(directory?info.isDirectory():info.isFile()&&info.nlink>0n);
+  // Linux ino_t is unsigned. Node can report high-bit overlayfs inodes as
+  // signed BigInts. Compare the original bits unchanged in identity().
+  return info.uid===uid&&BigInt.asUintN(64, info.ino)>0n&&(info.mode&0o022n)===0n&&(directory?info.isDirectory():info.isFile()&&info.nlink>0n);
 }
 function observe(path,uid,{directory=false,optional=false,full=true,program=false}={}){
   let info;
@@ -28,10 +30,24 @@ function layout(root){
   return {ancestors:[root,join(root,'usr'),join(root,'usr','bin'),join(root,'var'),join(root,'var','lib')],db,info,updates,
     programs:[join(root,'usr','bin','flock'),join(root,'usr','bin','dpkg-query')]};
 }
-function packageLists(info,uid){
-  const names=readdirSync(info);if(names.length>maxEntries)throw unavailable();
-  const lists=names.filter(name=>name.endsWith('.list')).sort();if(lists.length>maxLists)throw unavailable();
-  return lists.map(name=>observe(join(info,name),uid));
+function packageLists(info, uid, baseline) {
+  const names = readdirSync(info);
+  if (names.length > maxEntries) throw unavailable();
+  const lists = names.filter(name => name.endsWith('.list')).sort();
+  if (lists.length > maxLists) throw unavailable();
+  if (!baseline) {
+    return lists.map(name => ({ name, ...observe(join(info, name), uid) }));
+  }
+
+  // Reuse only the immutable path strings. Re-enumerate the directory and
+  // check every file against the original full identity on every proof.
+  if (lists.length !== baseline.length) throw unavailable();
+  for (const [index, expected] of baseline.entries()) {
+    if (lists[index] !== expected.name) throw unavailable();
+    const current = lstatSync(expected.path, { bigint: true });
+    if (!trusted(current, uid, false) || !unchanged(expected.info, current, true)) throw unavailable();
+  }
+  return baseline;
 }
 function triggerRecords(db,uid){
   const directory=observe(join(db,'triggers'),uid,{directory:true,optional:true});
@@ -41,7 +57,7 @@ function triggerRecords(db,uid){
   if(!sameRecords([directory],[observe(directory.path,uid,{directory:true})]))throw unavailable();
   return [directory,...files];
 }
-function capture(paths,uid){
+function capture(paths,uid,baselineLists){
   const ancestors=paths.ancestors.map(path=>observe(path,uid,{directory:true,full:false}));
   const dbDirectories=[paths.db,paths.info,paths.updates].map(path=>observe(path,uid,{directory:true}));
   const programs=paths.programs.map(path=>observe(path,uid,{program:true}));
@@ -51,11 +67,11 @@ function capture(paths,uid){
   // inputs, including their absence. An interrupted format update is unsafe.
   const database=[observe(join(paths.db,'status'),uid),observe(join(paths.db,'diversions'),uid,{optional:true}),observe(join(paths.db,'arch'),uid,{optional:true}),
     observe(join(paths.info,'format'),uid,{optional:true}),formatUpdate,...triggerRecords(paths.db,uid)];
-  const lists=packageLists(paths.info,uid);
+  const lists=packageLists(paths.info,uid,baselineLists);
   // Detect a concurrent directory/index transition during the observation.
   if(!sameRecords(dbDirectories,dbDirectories.map(({path})=>observe(path,uid,{directory:true})))||readdirSync(paths.updates).length!==0)throw unavailable();
   if(!sameRecords(ancestors,ancestors.map(({path})=>observe(path,uid,{directory:true,full:false}))))throw unavailable();
-  return {ancestors,programs,records:[...ancestors,...dbDirectories,...database,...lists,...programs]};
+  return {ancestors,programs,lists,records:[...ancestors,...dbDirectories,...database,...programs]};
 }
 function hashExactProgram(program,fd){
   const before=fstatSync(fd,{bigint:true});
@@ -83,7 +99,7 @@ export function openOwnerPackageProvenance(root,ownerUid){
     baseline=capture(paths,uid);
     for(const program of baseline.programs)fds.push(openSync(program.path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK));
     hashes=baseline.programs.map((program,index)=>hashExactProgram(program,fds[index]));
-    if(!sameRecords(baseline.records,capture(paths,uid).records))throw unavailable();
+    if(!sameRecords(baseline.records,capture(paths,uid,baseline.lists).records))throw unavailable();
   }catch{closeAll(fds);throw unavailable();}
   function assertUsable(){if(poisoned)throw unavailable();}
   function verifyPrograms(){
@@ -96,7 +112,7 @@ export function openOwnerPackageProvenance(root,ownerUid){
   function verify(){
     assertUsable();
     try{
-      if(!sameRecords(baseline.records,capture(paths,uid).records))throw unavailable();
+      if(!sameRecords(baseline.records,capture(paths,uid,baseline.lists).records))throw unavailable();
       verifyPrograms();
     }catch{poisoned=true;throw unavailable();}
   }
