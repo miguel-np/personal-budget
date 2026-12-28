@@ -1,3 +1,4 @@
+import {recordRestoreProofMetric} from './restore-proof-diagnostics.mjs';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { lstat, readFile, realpath } from 'node:fs/promises';
@@ -269,23 +270,29 @@ export function assertLocalDockerContext(current: string, endpoint: string): voi
 
 async function assertLocalDocker(root: string): Promise<void> {
   assertNoRuntimeEnvironmentOverrides(process.env);
-  const context = await exec('docker', ['context', 'show'], { cwd: root, encoding: 'utf8' });
-  const endpoint = await exec('docker', ['--context', 'default', 'context', 'inspect', 'default', '--format', '{{.Endpoints.docker.Host}}'], { cwd: root, encoding: 'utf8' });
+  const options = { cwd: root, encoding: 'utf8' as const };
+  const [context, endpoint] = await Promise.all([
+    exec('docker', ['context', 'show'], options),
+    exec('docker', ['--context', 'default', 'context', 'inspect', 'default', '--format', '{{.Endpoints.docker.Host}}'], options),
+  ]);
   assertLocalDockerContext(context.stdout, endpoint.stdout);
 }
 
 export async function runApprovedDocker(root: string, args: string[]): Promise<{ stdout: string; stderr: string }> {
-  await assertLocalDocker(root);
-  let commandArgs = args;
-  if (args[0] === 'compose') {
-    await assertApprovedComposeSource(root, await readPolicy(root));
-    if (args.slice(1).some((arg) => /^(--file(?:=|$)|-f$|--env-file(?:=|$)|--project-name(?:=|$)|-p$|--project-directory(?:=|$)|--profile(?:=|$))/u.test(arg))) {
-      throw new Error('Compose overrides are not allowed for Actual hardened.');
+  const started=performance.now();
+  try{
+    await assertLocalDocker(root);
+    let commandArgs = args;
+    if (args[0] === 'compose') {
+      await assertApprovedComposeSource(root, await readPolicy(root));
+      if (args.slice(1).some((arg) => /^(--file(?:=|$)|-f$|--env-file(?:=|$)|--project-name(?:=|$)|-p$|--project-directory(?:=|$)|--profile(?:=|$))/u.test(arg))) {
+        throw new Error('Compose overrides are not allowed for Actual hardened.');
+      }
+      commandArgs = ['compose', '--file', join(root, 'compose.yaml'), '--project-name', project,
+        '--env-file', join(root, '.env'), ...args.slice(1)];
     }
-    commandArgs = ['compose', '--file', join(root, 'compose.yaml'), '--project-name', project,
-      '--env-file', join(root, '.env'), ...args.slice(1)];
-  }
-  return exec('docker', ['--context', 'default', ...commandArgs], { cwd: root, encoding: 'utf8', maxBuffer: 2 * 1024 * 1024 });
+    return await exec('docker', ['--context', 'default', ...commandArgs], { cwd: root, encoding: 'utf8', maxBuffer: 2 * 1024 * 1024 });
+  }finally{recordRestoreProofMetric('docker-command',performance.now()-started);}
 }
 
 export function assertNativeDaemon(fields: string, platform: ApprovedPlatform): void {
@@ -469,16 +476,20 @@ export async function existingActualContainer(root: string): Promise<string | nu
   return id;
 }
 
-async function inspectVerifiedContainer(root: string, runtime: ValidatedActualRuntime, dataDirectory: string): Promise<{
+async function inspectVerifiedContainer(root: string, runtime: ValidatedActualRuntime, dataDirectory: string, expectedId?: string): Promise<{
   status: 'running' | 'stopped'; value: unknown;
 } | null> {
   const id = await existingActualContainer(root);
+  if (expectedId !== undefined && id !== expectedId) throw new Error('Actual container identity changed.');
   if (id === null) return null;
   const compose = await runApprovedDocker(root, ['compose', 'ps', '--all', '--quiet', '--no-trunc', 'actual']);
   if (compose.stdout.trim() !== id) throw new Error('An existing Actual container belongs to a different Compose project. Preserve it and its data.');
   const execution = await inspectApprovedImage(root, runtime);
   const inspected = await runApprovedDocker(root, ['container', 'inspect', id]);
   const value: unknown = JSON.parse(inspected.stdout);
+  if (expectedId !== undefined && (!Array.isArray(value) || object(value[0]).Id !== expectedId)) {
+    throw new Error('Unexpected inspected Actual container identity.');
+  }
   return { status: assertInspectedRuntimeContainer(value, runtime, dataDirectory, execution), value };
 }
 
@@ -496,8 +507,8 @@ export function readInspectedRuntimeHealth(value: unknown): boolean {
   throw new Error('Actual hardened healthcheck is unhealthy or unverified.');
 }
 
-export async function inspectApprovedContainerHealth(root: string, runtime: ValidatedActualRuntime, dataDirectory: string): Promise<boolean> {
-  const result = await inspectVerifiedContainer(root, runtime, dataDirectory);
+export async function inspectApprovedContainerHealth(root: string, runtime: ValidatedActualRuntime, dataDirectory: string, expectedId?: string): Promise<boolean> {
+  const result = await inspectVerifiedContainer(root, runtime, dataDirectory, expectedId);
   if (result?.status !== 'running') throw new Error('Actual hardened is not running.');
   return readInspectedRuntimeHealth(result.value);
 }
@@ -510,5 +521,22 @@ export async function assertRuntimeContainer(
   if ((required === 'running' && status !== 'running') || (required === 'stopped' && status !== 'stopped') ||
       (required === 'stopped-or-absent' && status === 'running')) {
     throw new Error('Actual hardened is not in the required running or stopped state.');
+  }
+}
+
+/** Read-only repeated observation of an already privately captured full
+ * stopped container ID. Compose membership establishes the first exact ID;
+ * the full inspect and final name lookup independently agree. This neither
+ * captures a new owner nor grants movement/start authority, and does not
+ * promise continuous absence of unrelated Docker writers. */
+export async function assertExactStoppedRuntimeContainer(root:string,runtime:ValidatedActualRuntime,dataDirectory:string,id:string):Promise<void>{
+  if(!/^[a-f0-9]{64}$/u.test(id)||dataDirectory!==join(root,'.local','hardened','actual-server-data'))throw new Error('Cannot identify the existing Actual container safely.');
+  const compose=await runApprovedDocker(root,['compose','ps','--all','--quiet','--no-trunc','actual']);
+  if(compose.stdout.trim()!==id)throw new Error('An existing Actual container belongs to a different Compose project. Preserve it and its data.');
+  const execution=await inspectApprovedImage(root,runtime),inspected=await runApprovedDocker(root,['container','inspect',id]),value:unknown=JSON.parse(inspected.stdout);
+  const item=object(Array.isArray(value)&&value.length===1?value[0]:null),labels=object(object(item.Config).Labels);
+  if(item.Id!==id||labels['com.docker.compose.project']!==project||labels['com.docker.compose.service']!=='actual'||
+    assertInspectedRuntimeContainer(value,runtime,dataDirectory,execution)!=='stopped'||await existingActualContainer(root)!==id){
+    throw new Error('The exact approved stopped Actual container is unconfirmed. Preserve it and its data.');
   }
 }

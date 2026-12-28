@@ -1,4 +1,5 @@
 import { writeFileSync } from 'node:fs';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir,readFile,rm,writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { FileHandle } from 'node:fs/promises';
@@ -19,7 +20,7 @@ const operation='c0d3d5c1-c734-41aa-b098-0f76e3888c11';
 const cachedBudget='stale-local-budget',cachedMetadata=JSON.stringify({groupId:'same-restored-group',cloudFileId:'same-restored-file',budgetName:'Synthetic stale budget'});
 beforeEach(()=>{vi.stubEnv('DOCKER_HTTP_PROXY',undefined);vi.stubEnv('DOCKER_HTTPS_PROXY',undefined);});
 afterEach(async()=>{vi.restoreAllMocks();vi.unstubAllEnvs();await Promise.all(roots.splice(0).map(root=>rm(root,{recursive:true,force:true})));});
-async function fixtureStage(test:(args:{f:Awaited<ReturnType<typeof fixture>>;lease:unknown;scratch:Awaited<ReturnType<typeof privateDirectory>>;extracted:Awaited<ReturnType<typeof extractAndValidateBackup>>;prior:Awaited<ReturnType<typeof observeFixedRestoreRoots>>})=>Promise<void>){
+async function fixtureStage(test:(args:{f:Awaited<ReturnType<typeof fixture>>;lease:unknown;scratch:Awaited<ReturnType<typeof privateDirectory>>;extracted:Awaited<ReturnType<typeof extractAndValidateBackup>>;prior:Awaited<ReturnType<typeof observeFixedRestoreRoots>>})=>Promise<void>, attachment?:'v1'|'v2'|'pending'|'corrupt'){
   const f=await fixture('installation-legacy');
   const actual=join(f.hardened,'actual-server-data'),app=join(f.hardened,'app-state'),legacy=join(f.hardened,'actual-api');
   for(const path of [actual,app,legacy])await mkdir(path,{mode:0o700});
@@ -36,6 +37,15 @@ async function fixtureStage(test:(args:{f:Awaited<ReturnType<typeof fixture>>;le
   await writeFile(join(legacy,cachedBudget,'db.sqlite-wal'),Buffer.from('synthetic post-backup writes'),{mode:0o600});
   await writeFile(join(legacy,'app-preferences.json'),'old preferences',{mode:0o600});
   await writeFile(join(legacy,'documents','old.pdf'),'old documents',{mode:0o600});
+  if(attachment){
+    const cloudFileId=randomUUID(),syncId=randomUUID(),budgetKey=createHash('sha256').update('personal-budget:actual:').update(cloudFileId).digest('hex');
+    const common={id:randomUUID(),status:'completed',budgetKey};
+    const marker=attachment==='v1'?{...common,version:1,name:'Synthetic first',currency:'EUR',verifiedRemote:{cloudFileId,syncId,categoryDigest:'a'.repeat(64)}}:
+      attachment==='v2'?{...common,version:2,kind:'existing-budget',identity:{cloudFileId,syncId,name:'Synthetic existing'},localId:randomUUID(),currency:'EUR'}:
+      attachment==='pending'?{version:2,kind:'existing-budget',id:randomUUID(),status:'pending',budgetKey,identity:{cloudFileId,syncId,name:'Synthetic existing'}}:null;
+    await writeFile(join(app,'.first-budget-creation.json'),attachment==='corrupt'?'broken marker':JSON.stringify(marker)+'\n',{mode:0o600});
+  }
+
   await withActualRuntimeLockLease(f.root,async lease=>{
     const handles:FileHandle[]=[];
     try{
@@ -51,6 +61,26 @@ async function fixtureStage(test:(args:{f:Awaited<ReturnType<typeof fixture>>;le
   });
 }
 describe.skipIf(process.platform!=='linux')('physically preserved private full restore stage',()=>{
+  it.each(['v2','pending','corrupt'] as const)('refuses unsupported %s initial-budget marker before staging or replacing roots',async attachment=>{
+    await fixtureStage(async({f,lease,scratch,extracted,prior})=>{
+      const marker=join(f.hardened,'app-state','.first-budget-creation.json');const old=await readFile(marker);const before=await evidence(f);
+      const {buildPhysicalRestoreStage}=await import('../../../scripts/physical-restore-stage.js');
+      await expect(buildPhysicalRestoreStage(f.root,lease,operation,scratch,extracted,f.manifestHash,prior)).rejects.toThrow(/initial budget intent/iu);
+      await expect(readFile(join(scratch.canonical,'staged-app','.first-budget-creation.json'))).rejects.toThrow();
+      expect(await readFile(marker)).toEqual(old);expect(await evidence(f)).toEqual(before);
+      expect(await readFile(join(f.hardened,'actual-server-data','old-actual'),'utf8')).toBe('preserve live');
+    },attachment);
+  });
+  it('preserves exactly the compatible completed v1 initial-budget marker during the private stage',async()=>{
+    await fixtureStage(async({f,lease,scratch,extracted,prior})=>{
+      const marker=join(f.hardened,'app-state','.first-budget-creation.json');const old=await readFile(marker);
+      const {buildPhysicalRestoreStage}=await import('../../../scripts/physical-restore-stage.js');
+      await buildPhysicalRestoreStage(f.root,lease,operation,scratch,extracted,f.manifestHash,prior);
+      expect(await readFile(join(scratch.canonical,'staged-app','.first-budget-creation.json'))).toEqual(old);
+      expect(await readFile(marker)).toEqual(old);
+    },'v1');
+  });
+
   it('stages only selected legacy state, never reuses prior SDK cache, preserves entire originals',async()=>{
     await fixtureStage(async({f,lease,scratch,extracted,prior})=>{
       const before=await evidence(f);

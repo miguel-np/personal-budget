@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import type { BackupRestoration } from './backup-restoration.js';
+import type { BackupRestoration, OwnedBackupRestoration } from './backup-restoration.js';
 import type { BackupCreation } from './backup-creation.js';
 import { unavailableBackupInventory, type BackupInventoryReader, type BackupInventory } from './backup-inventory.js';
 
@@ -8,7 +8,7 @@ function creationKey(data:BackupInventory):'existing'|'will_create'|null{
   return data.key==='missing'&&data.complete&&data.totalRecognized===0&&data.otherCandidateCount===0?'will_create':null;
 }
 
-export async function registerBackupInventoryRoute(app: FastifyInstance, reader: BackupInventoryReader | undefined, active: () => Promise<boolean>, creation?: BackupCreation, restoration?: BackupRestoration): Promise<void> {
+export async function registerBackupInventoryRoute(app: FastifyInstance, reader: BackupInventoryReader | undefined, active: () => Promise<boolean>, creation?: BackupCreation, restoration?: BackupRestoration | OwnedBackupRestoration): Promise<void> {
   app.get('/api/v1/backups/status', {
     onRequest: async (_request, reply) => { reply.header('cache-control', 'no-store'); },
   }, async (request, reply) => {

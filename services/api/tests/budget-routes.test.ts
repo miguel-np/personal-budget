@@ -80,6 +80,10 @@ describe('local budget selection routes', () => {
       const financial = await app.inject({ method: 'GET', url: '/api/v1/accounts' });
       expect(financial.statusCode).toBe(503);
       expect(financial.json().error.code).toBe('BUDGET_NOT_SELECTED');
+      const replay = await app.inject({ method: 'POST', url: '/api/v1/backups/restore/commit',
+        payload: { expectedMovementContext: key, reviewToken: '11111111-1111-4111-8111-111111111111', confirmed: true } });
+      expect(replay.statusCode).toBe(503);
+      expect(replay.json().error.code).toBe('BUDGET_NOT_SELECTED');
 
       for (let index = 0; index < 5; index += 1) {
         const response = await app.inject({

@@ -9,6 +9,31 @@ export interface BackupInventory {
   totalRecognized: number | null; otherCandidateCount: number | null; entries: BackupEntry[];
   key: 'present_structurally' | 'missing' | 'unsafe' | 'unknown'; operation: 'not_available_from_web' | 'create_available';
   creation?: { available: boolean; reason: CreationReason };
+  restoration?: RestoreCapability;
+}
+export interface RestoreSelection { label: string; archiveSelectionId: string }
+interface RestoreCapability { available: boolean; reason: string; selections: RestoreSelection[] }
+const restoreReasons = new Set<unknown>(['ready','owner_unverified','budget_unavailable','key_unavailable','space_unavailable','maintenance_pending','inventory_unavailable','no_eligible_archive','unsupported']);
+const restoreId=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;
+function validRestoration(value: unknown): boolean {
+  const item=record(value);
+  if(!item||!exactKeys(item,['available','reason','selections'])||typeof item.available!=='boolean'||!restoreReasons.has(item.reason)||
+    !Array.isArray(item.selections)||item.selections.length>100||item.available!==(item.reason==='ready')||
+    item.available!==(item.selections.length>0))return false;
+  const labels=new Set<string>(),ids=new Set<string>();
+  for(const raw of item.selections){
+    const row=record(raw);
+    if(!row||!exactKeys(row,['label','archiveSelectionId'])||!canonicalLabel(row.label)||typeof row.archiveSelectionId!=='string'||
+      !restoreId.test(row.archiveSelectionId)||labels.has(row.label)||ids.has(row.archiveSelectionId))return false;
+    labels.add(row.label);ids.add(row.archiveSelectionId);
+  }
+  return true;
+}
+export function restoreSelections(value: BackupInventory | null): RestoreSelection[] {
+  if(value?.availability!=='available'||!value.complete||value.totalRecognized!==value.entries.length||
+    value.otherCandidateCount!==0||value.key!=='present_structurally'||value.restoration?.available!==true)return [];
+  const labels=new Set(value.entries.filter(entry=>entry.checksum==='present').map(entry=>entry.label));
+  return value.restoration.selections.every(row=>labels.has(row.label))?value.restoration.selections:[];
 }
 type CreationReason = 'ready' | 'owner_unverified' | 'budget_unavailable' | 'key_unavailable' | 'space_unavailable' | 'maintenance_pending' | 'unsupported';
 const creationReasons = new Set<unknown>(['ready','owner_unverified','budget_unavailable','key_unavailable','space_unavailable','maintenance_pending','unsupported']);
@@ -45,13 +70,20 @@ function validEntry(value: unknown): value is BackupEntry {
   const item = record(value);
   return Boolean(item && exactKeys(item, ['label', 'sizeBytes', 'modifiedAt', 'checksum', 'verification']) && canonicalLabel(item.label) && typeof item.sizeBytes === 'number' && Number.isSafeInteger(item.sizeBytes) && item.sizeBytes > 0 && isoUtc(item.modifiedAt) && (item.checksum === 'present' || item.checksum === 'missing' || item.checksum === 'unsafe') && item.verification === 'not_verified');
 }
-function validInventoryFields(value: Record<string, unknown>): value is Record<string, unknown> & BackupInventory {
-  return exactKeys(value, ['availability', 'complete', 'totalRecognized', 'otherCandidateCount', 'entries', 'key', 'operation', ...(Object.hasOwn(value,'creation') ? ['creation'] : [])]) &&
+function validInventoryStructure(value: Record<string, unknown>): boolean {
+  return exactKeys(value, ['availability','complete','totalRecognized','otherCandidateCount','entries','key','operation', ...(Object.hasOwn(value,'creation') ? ['creation'] : []), ...(Object.hasOwn(value,'restoration') ? ['restoration'] : [])]) &&
     (value.availability === 'available' || value.availability === 'unavailable') && typeof value.complete === 'boolean' &&
-    isCount(value.totalRecognized) && isCount(value.otherCandidateCount) && Array.isArray(value.entries) && value.entries.length <= 100 && value.entries.every(validEntry) &&
-    (value.key === 'present_structurally' || value.key === 'missing' || value.key === 'unsafe' || value.key === 'unknown') && (value.operation === 'not_available_from_web' || value.operation === 'create_available') &&
+    isCount(value.totalRecognized) && isCount(value.otherCandidateCount) && Array.isArray(value.entries) && value.entries.length <= 100 && value.entries.every(validEntry);
+}
+function validInventoryCapabilities(value: Record<string, unknown>): boolean {
+  return (value.key === 'present_structurally' || value.key === 'missing' || value.key === 'unsafe' || value.key === 'unknown') &&
+    (value.operation === 'not_available_from_web' || value.operation === 'create_available') &&
     (!Object.hasOwn(value,'creation') || validCreation(value.creation)) &&
+    (!Object.hasOwn(value,'restoration') || validRestoration(value.restoration)) &&
     (value.operation === 'create_available') === (record(value.creation)?.available === true);
+}
+function validInventoryFields(value: Record<string, unknown>): value is Record<string, unknown> & BackupInventory {
+  return validInventoryStructure(value) && validInventoryCapabilities(value);
 }
 function consistentInventory(value: BackupInventory): boolean {
   const { availability, complete, totalRecognized, otherCandidateCount, entries, key } = value;

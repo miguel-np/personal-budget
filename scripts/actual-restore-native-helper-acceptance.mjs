@@ -39,7 +39,7 @@ async function nativeProofs(){
   ],{cwd:root,env:{PATH:'/usr/bin:/bin',LC_ALL:'C',NODE_ENV:'test',TMPDIR:process.env.RUNNER_TEMP},timeout:120_000,maxBuffer:131_072});
   // Both suites must actually run on this native nonroot host. Never treat a
   // skipped or incomplete test run as proof of the required primitive.
-  if(count(stdout,'tests')!==22||count(stdout,'pass')!==22||
+  if(count(stdout,'tests')!==30||count(stdout,'pass')!==30||
     ['fail','cancelled','skipped','todo'].some(key=>count(stdout,key)!==0))throw unavailable();
 }
 try{

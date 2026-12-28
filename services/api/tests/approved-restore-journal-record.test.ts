@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { initialApprovedRestoreRecord, nextApprovedRestoreRecord, encodeApprovedRestoreRecord, decodeApprovedRestoreRecord, validApprovedRestoreTransition,canonicalApprovedRestoreSwitchProgress,restoreMoveOrder } from '../../../scripts/approved-restore-journal-record.js';
+import { initialApprovedRestoreRecord, nextApprovedRestoreRecord, encodeApprovedRestoreRecord, decodeApprovedRestoreRecord, validApprovedRestoreTransition,canonicalApprovedRestoreSwitchProgress,restoreMoveOrder,type ApprovedRestoreRecord } from '../../../scripts/approved-restore-journal-record.js';
+
+import { projectRestoreArchiveReferences } from '../../../scripts/backup-retention-restore-references.js';
 
 const sourceName='personal-budget-20261226T120000Z-c0d3d5c1-c734-41aa-b098-0f76e3888c01.tar.gz.enc';
 const safetyName='personal-budget-20261226T130000Z-c0d3d5c1-c734-41aa-b098-0f76e3888c02.tar.gz.enc';
@@ -125,6 +127,26 @@ describe('approved restore journal record grammar (not mutation authority)',()=>
     expect(verified.runtime).toBe('not-started');
     expect(verified.switchProgress?.completion).toEqual(completion);
     expect(()=>nextApprovedRestoreRecord(verified,{kind:'restart'})).toThrow();
+  });
+  it('projects both protected archive references only from a complete replayed transcript',()=>{
+    const records:ApprovedRestoreRecord[]=[initialApprovedRestoreRecord(intent)];
+    const append=(event:unknown)=>records.push(nextApprovedRestoreRecord(records.at(-1),event));
+    append({kind:'plan',name:safetyName});append({kind:'prepare',...prepared});append({kind:'publish',name:safetyName,digest:prepared.digest,sizeBytes:4321});append({kind:'verify'});
+    append({kind:'plan-install',preserved});append({kind:'record-staged',stage});append({kind:'begin-switch'});append({kind:'open-preservation',...anchorEvidence});
+    for(const [action,root] of order){append({kind:'begin-root-move',...anchorEvidence,action,root,source:sourceFor(action,root)});append({kind:'record-root-move',result:{destination:moved(action,root),sourceAbsent:true,parentsSynced:true}});}
+    append({kind:'verify-install',completion:{live:{actual:moved('install','actual'),appState:moved('install','appState'),legacy:moved('install','legacy')},
+      preserved:{actual:moved('preserve','actual'),appState:moved('preserve','appState'),legacy:moved('preserve','legacy')},stageEmpty:true,parentsSynced:true,sdkCache:'pristine-confirmed'}});
+    const bytes=records.map(record=>encodeApprovedRestoreRecord(record));
+    expect(bytes).toHaveLength(22);
+    expect(projectRestoreArchiveReferences(bytes)).toMatchObject({operationId:intent.operationId,references:[
+      {kind:'selected',archiveName:sourceName,digest:intent.selected.digest,manifestHash:intent.selected.manifestHash,sizeBytes:intent.selected.sizeBytes},
+      {kind:'mandatory-safety',archiveName:safetyName,digest:prepared.digest,manifestHash:prepared.manifestHash,sizeBytes:4321}]});
+    expect(()=>projectRestoreArchiveReferences(bytes.slice(0,-1))).toThrow();
+    const swapped=[...bytes];[swapped[4],swapped[5]]=[swapped[5]!,swapped[4]!];expect(()=>projectRestoreArchiveReferences(swapped)).toThrow();
+    const changedSource=[...bytes];changedSource[2]=encodeApprovedRestoreRecord({...records[2]!,selected:{...records[2]!.selected,name:'personal-budget-20261226T120000Z-c0d3d5c1-c734-41aa-b098-0f76e3888c09.tar.gz.enc'}});
+    expect(()=>projectRestoreArchiveReferences(changedSource)).toThrow();
+    const changedSafety=[...bytes];changedSafety[4]=encodeApprovedRestoreRecord({...records[4]!,safety:{...records[4]!.safety!,name:'personal-budget-20261226T130000Z-c0d3d5c1-c734-41aa-b098-0f76e3888c10.tar.gz.enc'}});
+    expect(()=>projectRestoreArchiveReferences(changedSafety)).toThrow();
   });
   it('rejects aliases, out-of-order moves, pending replay, forged result or optimistic completion',()=>{
     const switching=switchStart();

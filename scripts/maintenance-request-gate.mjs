@@ -49,12 +49,41 @@ function validStatus(value) {
   return ['restarting', 'resuming'].includes(value.phase) && value.archive === 'verified';
 }
 
-export function isMaintenanceStatus(value) { return value === null || validStatus(value); }
+function validRestoreStatus(value) {
+  if (value === null || typeof value !== 'object' || Object.getPrototypeOf(value) !== Object.prototype ||
+      Reflect.ownKeys(value).length !== 6) return false;
+  const fields = Object.getOwnPropertyDescriptors(value);
+  if (!['kind', 'operationId', 'phase', 'safetyArchive', 'restoredData', 'runtime'].every(key =>
+    fields[key] && Object.hasOwn(fields[key], 'value'))) return false;
+  const { kind, operationId } = value;
+  if (kind !== 'restore-full' || typeof operationId !== 'string' || !operationIdPattern.test(operationId)) return false;
+  return validRestoreTuple(value);
+}
+
+function validRestoreTuple({ phase, safetyArchive, restoredData, runtime }) {
+  if (phase === 'complete') return safetyArchive === 'verified' && restoredData === 'installed_verified' &&
+    (runtime === 'available' || runtime === 'selection_required');
+  if (runtime !== 'unknown') return false;
+  if (phase === 'failed') return safetyArchive === 'verified'
+    ? ['not-started', 'unknown', 'installed_verified'].includes(restoredData)
+    : ['not-started', 'unknown'].includes(safetyArchive) && restoredData === 'not-started';
+  if (['locking', 'pausing', 'draining', 'stopping'].includes(phase)) return safetyArchive === 'not-started' && restoredData === 'not-started';
+  if (phase === 'safety-archiving') return safetyArchive === 'unknown' && restoredData === 'not-started';
+  if (phase === 'verifying-source') return safetyArchive === 'verified' && restoredData === 'not-started';
+  if (phase === 'installing') return safetyArchive === 'verified' && restoredData === 'unknown';
+  return ['restarting', 'resuming'].includes(phase) && safetyArchive === 'verified' && restoredData === 'installed_verified';
+}
+
+export function isMaintenanceStatus(value) { return value === null || validStatus(value) || validRestoreStatus(value); }
 
 function statusResponse(readStatus) {
   const value = readStatus();
   if (value === null) return response(200, { data: null });
-  if (!isMaintenanceStatus(value)) return unavailable();
+  if (validRestoreStatus(value)) return response(200, { data: {
+    kind: value.kind, operationId: value.operationId, phase: value.phase,
+    safetyArchive: value.safetyArchive, restoredData: value.restoredData, runtime: value.runtime,
+  } });
+  if (!validStatus(value)) return unavailable();
   return response(200, { data: {
     operationId: value.operationId, phase: value.phase, archive: value.archive, runtime: value.runtime,
   } });

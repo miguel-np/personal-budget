@@ -205,7 +205,7 @@ test('exact maintenance with unavailable status blocks setup and allows explicit
   await page.route('**/ready',route=>route.fulfill({status:503,json:{error:{code:'MAINTENANCE_PENDING',message:'Mantenimiento'}}}));
   await page.route('**/api/v1/backups/maintenance-status',route=>{reads++;return route.fulfill({json:{data:status}});});
   await page.goto('/settings');
-  await expect(page.getByRole('heading',{name:'Estado de la copia de seguridad'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Estado del mantenimiento local'})).toBeVisible();
   expect(await page.evaluate(()=>sessionStorage.getItem('pb-backup-operation'))).toBeNull();
   expect(reads).toBe(1);
   status={operationId,phase:'archiving',archive:'unknown',runtime:'unknown'};

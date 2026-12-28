@@ -56,6 +56,16 @@ const archived = new WeakMap<object, ArchivedBinding>();
 const retired = new WeakMap<object, RetiredBinding>();
 
 export interface HistoryEntry { readonly operationId: string; readonly chainDigest: string }
+export interface MaintenanceArchiveReference extends HistoryEntry {
+  readonly archiveName: string;
+  readonly digest: string;
+  readonly manifestHash: string;
+  readonly imageId: string;
+  readonly platform: JournalRecord['platform'];
+}
+export type MaintenanceArchiveReferenceObservation =
+  | { readonly kind: 'blocked' }
+  | { readonly kind: 'observed'; readonly references: readonly MaintenanceArchiveReference[] };
 export type HistoryInspection =
   | { kind: 'absent' }
   | { kind: 'blocked' }
@@ -126,17 +136,20 @@ async function readCompleteChain(directory: PrivateDirectory, mode: Mode): Promi
   } finally { await closeRotationHandles(handles); }
 }
 
-async function scanHistory(history: PrivateDirectory): Promise<HistoryEntry[]> {
+async function scanHistory(history: PrivateDirectory): Promise<MaintenanceArchiveReference[]> {
   const names = await listBoundedNames(history, maxHistory);
   if (names.length === 0 || names.some(name => !uuidPattern.test(name))) throw rotationUnavailable();
-  const entries: HistoryEntry[] = [];
+  const entries: MaintenanceArchiveReference[] = [];
   for (const name of names) {
     const handles: FileHandle[] = [];
     try {
       const operation = await anchoredChild(history, name, handles);
       const chain = await readCompleteChain(operation, 'retired');
       if (chain.record.operationId !== name) throw rotationUnavailable();
-      entries.push({ operationId: name, chainDigest: chain.digest });
+      const archive = chain.record.archive;
+      if (!archive || archive.digest === null || archive.manifestHash === null) throw rotationUnavailable();
+      entries.push(Object.freeze({ operationId: name, chainDigest: chain.digest, archiveName: archive.name,
+        digest: archive.digest, manifestHash: archive.manifestHash, imageId: chain.record.imageId, platform: chain.record.platform }));
     } finally { await closeRotationHandles(handles); }
   }
   await verifyDirectory(history);
@@ -157,9 +170,34 @@ export async function inspectMaintenanceHistory(root: string, lease: unknown): P
       const history = await anchoredChild(parents.hardened, historyName, handles);
       const entries = await scanHistory(history);
       await verifyRotationScope(root, lease, parents, [history]);
-      return { kind: 'valid', entries };
+      return { kind: 'valid', entries: entries.map(({ operationId, chainDigest }) => ({ operationId, chainDigest })) };
     } finally { await closeRotationHandles(handles); }
   } catch { return { kind: 'blocked' }; }
+}
+
+function completeHistoryScope(names: readonly string[]): boolean {
+  const pending = [activeName, '.full-restore-journal', '.full-restore-preserved-', '.full-restore-review-', '.backup-stage-', '.backup-work-', '.personal-budget-restore-stage-'];
+  return !names.some(name => pending.some(prefix => name.startsWith(prefix)) || (name.startsWith(historyName) && name !== historyName));
+}
+
+/** Read-only C1 reference observation under the real central lease. Every
+ * completed history reference is preserved, even if its archive is missing.
+ * This does not inspect restore history, authenticate archive bytes or grant
+ * deletion authority; callers must separately establish those facts. */
+export async function observeRetiredMaintenanceArchiveReferences(root: string, lease: unknown): Promise<MaintenanceArchiveReferenceObservation> {
+  const handles: FileHandle[] = [];
+  try {
+    const parents = await openMaintenanceParents(root, lease, handles);
+    const names = await listBoundedNames(parents.hardened, 2_000);
+    if (!completeHistoryScope(names)) throw rotationUnavailable();
+    const history = names.includes(historyName) ? await anchoredChild(parents.hardened, historyName, handles) : undefined;
+    const references = history ? await scanHistory(history) : [];
+    if (history && JSON.stringify(references) !== JSON.stringify(await scanHistory(history))) throw rotationUnavailable();
+    await verifyRotationScope(root, lease, parents, history ? [history] : []);
+    if (JSON.stringify(names) !== JSON.stringify(await listBoundedNames(parents.hardened, 2_000))) throw rotationUnavailable();
+    return Object.freeze({ kind: 'observed', references: Object.freeze(references) });
+  } catch { return { kind: 'blocked' }; }
+  finally { await closeRotationHandles(handles); }
 }
 
 export function eligibleHistory(inspection: HistoryInspection, oldId: string, newId: string): readonly HistoryEntry[] {

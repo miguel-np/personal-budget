@@ -1,3 +1,4 @@
+import {listBudgetInventory} from './budget-inventory.js';
 import { readReopenReview, writeAccountReopen } from './account-reopen.js';
 import type { AccountReopenReceipt, AccountReopenReview } from '@personal-budget/finance-core';
 import { readAccountRenameReview, writeAccountRename } from './account-rename.js';
@@ -111,8 +112,8 @@ export class ActualBudgetAdapter implements BudgetRepository {
   }
 
   /** Read-only metadata for setup; provider identifiers never cross this boundary. */
-  public async listLocalBudgets(): Promise<readonly { readonly cloudFileId: string; readonly syncId: string; readonly name: string }[]> {
-    return this.enqueueSession(() => listLocalBudgetRecords(this.api));
+  public async listLocalBudgets(verifiedRemote = false): Promise<readonly { readonly cloudFileId: string; readonly syncId: string; readonly name: string }[]> {
+    return this.enqueueSession(() => verifiedRemote ? listBudgetInventory(this.api, true) : listLocalBudgetRecords(this.api), verifiedRemote);
   }
 
   public async inspectExistingBudgetCandidates(): Promise<readonly ExistingBudgetCandidate[]> {
