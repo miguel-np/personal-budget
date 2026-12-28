@@ -65,14 +65,33 @@ def successful_main_run(run, sha, workflow_id):
 
 
 REQUIRED_JOBS = {
-    "ci.yml": {"quality", "browser-e2e", "windows-quality", "actual-container-smoke", "actual-update-acceptance"},
+    "ci.yml": {"quality", "browser-e2e", "windows-quality", "actual-container-smoke",
+               "actual-container-smoke-arm64", "native-applicability", "actual-update-acceptance",
+               "actual-update-acceptance-arm64", "actual-update-acceptance-full",
+               "actual-update-acceptance-full-arm64"},
     "security.yml": {"npm-audit (audit)", "npm-audit (audit:production)", "secret-scan",
                      "actual-image-scan", "dependency-and-secret-scan", "codeql"},
 }
 
 
+
+def verify_exact_jobs(name, jobs):
+    required = REQUIRED_JOBS[name]
+    names = [job["name"] for job in jobs]
+    require(len(names) <= 100 and len(names) == len(set(names)) and required <= set(names) and
+            all(job["status"] == "completed" and job["conclusion"] == "success" for job in jobs),
+            f"Required {name} jobs are missing, skipped or failed.")
+    if name == "ci.yml":
+        for arch in ("actual-update-acceptance-full", "actual-update-acceptance-full-arm64"):
+            job = next(item for item in jobs if item["name"] == arch)
+            steps = [step for step in job["steps"] if step["name"] ==
+                     "Verify the exact published hardened runtime through canonical local commands"]
+            require(len(steps) == 1 and steps[0]["status"] == "completed" and steps[0]["conclusion"] == "success",
+                    "Release requires freshly executed full native acceptance on both platforms.")
+
+
 def exact_checks(sha):
-    for name, required in REQUIRED_JOBS.items():
+    for name in REQUIRED_JOBS:
         workflow = api(f"repos/{REPO}/actions/workflows/{name}")
         runs = api(f"repos/{REPO}/actions/workflows/{name}/runs?branch=main&head_sha={sha}&per_page=100")
         require(runs["total_count"] <= 100, "Too many exact-source workflow runs.")
@@ -81,9 +100,8 @@ def exact_checks(sha):
         latest = max(eligible, key=lambda r: (r["created_at"], r["id"]))
         successful_main_run(latest, sha, workflow["id"])
         jobs = api(f"repos/{REPO}/actions/runs/{latest['id']}/attempts/{latest['run_attempt']}/jobs?per_page=100")
-        require(jobs["total_count"] <= 100 and required <= {job["name"] for job in jobs["jobs"]} and
-                all(job["status"] == "completed" and job["conclusion"] == "success" for job in jobs["jobs"]),
-                f"Required {name} jobs are missing, skipped or failed.")
+        require(jobs["total_count"] == len(jobs["jobs"]), "Incomplete exact-source workflow jobs.")
+        verify_exact_jobs(name, jobs["jobs"])
 
 
 def select_job(jobs, arch):
