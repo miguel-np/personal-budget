@@ -34,7 +34,13 @@ npm run setup:e2e
 npm run validate
 ~~~
 
-`npm run setup:e2e` prepara Chromium una vez por entorno. Usa `npm run check` durante el desarrollo y `npm run validate` antes de abrir una PR. Valida integraciones externas únicamente en entornos aislados, sin credenciales ni datos financieros reales.
+`npm run setup:e2e` prepara Chromium una vez por entorno.
+
+Para repetir el lint en local, `npm run lint:fast` reutiliza resultados por contenido. Ejecuta `npm run lint` al cambiar tipos compartidos o dependencias.
+
+Si tienes Bun 1.5.0, puedes ejecutar `npm run check:fast` después de `npm run build:libs` para revisar el lint y los tipos de la web. Recompila las bibliotecas al cambiar sus interfaces. Esta comprobación opcional usa un analizador de tipos distinto y puede dar diagnósticos diferentes.
+
+Usa `npm run check` durante el desarrollo y `npm run validate` antes de abrir una PR. Valida integraciones externas únicamente en entornos aislados, sin credenciales ni datos financieros reales.
 
 ## Identidad de commits
 

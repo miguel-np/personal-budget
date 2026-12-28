@@ -42,10 +42,10 @@ jobs:
       - name: Require a committed lockfile
         run: test -f package-lock.json
       - name: Install exact dependency graph
-        run: npm ci
+        run: npm ci --no-audit
       # Dependency audits run only in security.yml (single source, avoids triple execution).
-      - name: Repository architecture and documentation tests
-        run: npm run quality:repo:test && npm run quality:repo
+      - name: Repository architecture and documentation checks
+        run: npm run quality:repo
       - name: Validate immutable Actual publication policy
         run: python3 -B scripts/quality/prepare-hardened-promotion.test.py
       - name: Lint (zero warnings)
@@ -53,7 +53,7 @@ jobs:
       - name: Test Node.js utility scripts
         run: npm run test:scripts
       - name: Typecheck and build
-        run: npm run typecheck && npm run build:apps
+        run: npm run build:checked
       - name: Smoke synthetic API load harness
         run: node scripts/api-load-benchmark.mjs --smoke
       - name: Smoke synthetic debt planner benchmark
@@ -113,7 +113,12 @@ jobs:
             actual-approved-policy-identity.json
           retention-days: 7
 
-  browser-e2e:
+  browser-shard:
+    # Each runner owns its stateful fixture server. Keep one worker per shard.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -131,7 +136,7 @@ jobs:
       - name: Verify pinned npm CLI
         run: test "$(npm --version)" = "12.2.3"
       - name: Install exact dependency graph
-        run: npm ci
+        run: npm ci --no-audit
       - name: Build production frontend
         run: npm run build
       - name: Cache Playwright browsers
@@ -142,9 +147,10 @@ jobs:
       - name: Install Chromium browser (runner system libraries are preinstalled)
         run: npx playwright install chromium
       - name: Test React components in Chromium with coverage
+        if: matrix.shard == 1
         run: npm run test:coverage:web
       - name: Upload React component coverage
-        if: always() && hashFiles('coverage/react/coverage-summary.json') != ''
+        if: always() && matrix.shard == 1 && hashFiles('coverage/react/coverage-summary.json') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: personal-budget-react-coverage
@@ -152,17 +158,27 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Run synthetic production-browser acceptance
-        run: npm run test:e2e
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
       - name: Upload sanitized browser diagnostics on failure
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: personal-budget-playwright-report
+          name: personal-budget-playwright-report-${{ matrix.shard }}
           path: |
             playwright-report/
             test-results/
           if-no-files-found: ignore
           retention-days: 7
+
+  # Keep the required check stable for branch protection and promotion.
+  browser-e2e:
+    needs: browser-shard
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every browser shard to pass
+        run: test "${{ needs.browser-shard.result }}" = success
 
   windows-quality:
     runs-on: windows-2025
@@ -192,13 +208,13 @@ jobs:
         run: |
           if (-not (Test-Path package-lock.json)) { throw "package-lock.json is required for reproducible Windows installs." }
       - name: Install exact dependency graph on Windows
-        run: npm ci
+        run: npm ci --no-audit
       - name: Repository architecture and documentation checks
         run: npm run quality:repo:test && npm run quality:repo
       - name: Lint (zero warnings)
         run: npm run lint
       - name: Typecheck and build
-        run: npm run typecheck && npm run build:apps
+        run: npm run build:checked
       - name: Unit and integration tests with coverage
         run: npm run test:coverage
 

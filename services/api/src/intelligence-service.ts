@@ -55,6 +55,7 @@ interface IntelligenceDependencies {
 }
 
 interface IntelligenceContext {
+  readonly transactionsBetween: (start: string, end: string) => Promise<readonly BudgetTransaction[]>;
   readonly accounts: readonly BudgetAccount[];
   readonly categories: readonly BudgetCategory[];
   readonly preferences: CurrencyPreferences;
@@ -87,7 +88,7 @@ function monthsBefore(date: string, months: number): string {
   return shifted.toISOString().slice(0, 10);
 }
 
-async function loadContext(dependencies: IntelligenceDependencies): Promise<IntelligenceContext> {
+async function loadContext(dependencies: IntelligenceDependencies, historyStart: string, asOfDate: string): Promise<IntelligenceContext> {
   const [accounts, categories, preferences, accountPreference, stored] = await Promise.all([
     dependencies.repository.listAccounts(),
     dependencies.repository.listCategories(),
@@ -100,8 +101,18 @@ async function loadContext(dependencies: IntelligenceDependencies): Promise<Inte
   const scopedAccounts = resolvedScope.accounts.map((account) => accountsById.get(account.id))
     .filter((account): account is BudgetAccount => account !== undefined);
   const scope = { accounts: scopedAccounts, metadata: resolvedScope.metadata };
+  // Recurrence and goals always need this window. Reuse its inclusive dates
+  // only within this request, with the same account scope and preferences.
+  const history = await dependencies.transactionsForAccounts(scopedAccounts, historyStart, asOfDate, preferences);
+  async function transactionsBetween(start: string, end: string) {
+    if (start === historyStart && end === asOfDate) return history;
+    if (start >= historyStart && end <= asOfDate && isIsoDate(start) && isIsoDate(end) && start <= end) {
+      return history.filter(row => row.date >= start && row.date <= end);
+    }
+    return dependencies.transactionsForAccounts(scopedAccounts, start, end, preferences);
+  }
   return {
-    accounts, categories, preferences, accountPreference, stored, scope,
+    accounts, categories, preferences, accountPreference, stored, scope, transactionsBetween,
     actualDataDir: dependencies.config.actualDataDir,
     findingScope: {
       mode: accountPreference.mode,
@@ -117,9 +128,7 @@ async function buildCurrentSummary(
   context: IntelligenceContext,
   dependencies: IntelligenceDependencies,
 ) {
-  const transactions = await dependencies.transactionsForAccounts(
-    context.scope.accounts, startDate, endDate, context.preferences,
-  );
+  const transactions = await context.transactionsBetween(startDate, endDate);
   const summary = calculateSummary(normalizeTransactions(transactions, { includeOpeningBalances: true }), context.categories, {
     startDate, endDate,
     currency: context.preferences.displayCurrency,
@@ -146,14 +155,13 @@ async function buildAnomalyAndComparisonFindings(
   const anomalyHistoryDays = Math.min(730, Math.max(90, anomalyDurationDays * anomalyOptions.referenceWindows));
   const anomalyHistoryStartDate = addIntelligenceDays(startDate, -anomalyHistoryDays);
   const anomalyHistoryEndDate = addIntelligenceDays(startDate, -1);
-  const rawHistory = await dependencies.transactionsForAccounts(
-    context.scope.accounts, anomalyHistoryStartDate, anomalyHistoryEndDate, context.preferences,
-  );
+  const rawHistory = await context.transactionsBetween(anomalyHistoryStartDate, anomalyHistoryEndDate);
   const convertedHistory = dependencies.convertTransactionsForAnalysis(rawHistory, context.preferences);
   warnings.push(...convertedHistory.warnings);
+  const currentEntries = normalizeTransactions(convertedCurrent.transactions);
   const anomalyResult = buildFinancialAnomalyFindings([
     ...normalizeTransactions(convertedHistory.transactions),
-    ...normalizeTransactions(convertedCurrent.transactions),
+    ...currentEntries,
   ], {
     period: { startDate, endDate },
     accountScope: context.findingScope,
@@ -180,7 +188,7 @@ async function buildAnomalyAndComparisonFindings(
   );
   findings.push(...comparison.findings);
   warnings.push(...comparison.warnings);
-  const uncategorized = buildUncategorizedFinding(normalizeTransactions(convertedCurrent.transactions), {
+  const uncategorized = buildUncategorizedFinding(currentEntries, {
     period: { startDate, endDate },
     accountScope: context.findingScope,
     currency: context.preferences.displayCurrency,
@@ -210,9 +218,7 @@ async function buildPeriodComparison(
   const previousEndDate = addIntelligenceDays(startDate, -1);
   const previousStartDate = addIntelligenceDays(startDate, -durationDays);
   dependencies.assertPeriod(previousStartDate, previousEndDate);
-  const previousTransactions = await dependencies.transactionsForAccounts(
-    context.scope.accounts, previousStartDate, previousEndDate, context.preferences,
-  );
+  const previousTransactions = await context.transactionsBetween(previousStartDate, previousEndDate);
   const previousSummary = calculateSummary(normalizeTransactions(previousTransactions, { includeOpeningBalances: true }), context.categories, {
     startDate: previousStartDate, endDate: previousEndDate,
     currency: context.preferences.displayCurrency, exchangeRates: context.preferences.exchangeRates,
@@ -222,9 +228,7 @@ async function buildPeriodComparison(
     const priorEndDate = addIntelligenceDays(previousStartDate, -1);
     const priorStartDate = addIntelligenceDays(previousStartDate, -durationDays);
     dependencies.assertPeriod(priorStartDate, priorEndDate);
-    const priorTransactions = await dependencies.transactionsForAccounts(
-      context.scope.accounts, priorStartDate, priorEndDate, context.preferences,
-    );
+    const priorTransactions = await context.transactionsBetween(priorStartDate, priorEndDate);
     priorSummary = calculateSummary(normalizeTransactions(priorTransactions, { includeOpeningBalances: true }), context.categories, {
       startDate: priorStartDate, endDate: priorEndDate,
       currency: context.preferences.displayCurrency, exchangeRates: context.preferences.exchangeRates,
@@ -303,7 +307,8 @@ export async function generateIntelligenceData(
   const calculatedAt = new Date().toISOString();
   const asOfDate = asOfDateOverride ?? calculatedAt.slice(0, 10);
   if (!isIsoDate(asOfDate)) throw new RangeError('asOfDate must be a valid ISO calendar date.');
-  const context = await loadContext(dependencies);
+  const historyStartDate = monthsBefore(asOfDate, 12);
+  const context = await loadContext(dependencies, historyStartDate, asOfDate);
   const current = await buildCurrentSummary(startDate, endDate, context, dependencies);
   const primary = await buildAnomalyAndComparisonFindings(
     startDate, endDate, asOfDate, calculatedAt, anomalyOptions, context,
@@ -313,10 +318,7 @@ export async function generateIntelligenceData(
     context.stored.commitments, context.accountPreference, context.preferences.displayCurrency,
     asOfDate, calculatedAt, context.findingScope,
   )];
-  const historyStartDate = monthsBefore(asOfDate, 12);
-  const historyTransactions = await dependencies.transactionsForAccounts(
-    context.scope.accounts, historyStartDate, asOfDate, context.preferences,
-  );
+  const historyTransactions = await context.transactionsBetween(historyStartDate, asOfDate);
   const historyConverted = dependencies.convertTransactionsForAnalysis(historyTransactions, context.preferences);
   const recurringCandidates = detectRecurringCandidates(historyTransactions, {
     startDate: historyStartDate, endDate: asOfDate,
