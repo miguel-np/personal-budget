@@ -1,5 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {execFileSync,spawnSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {mkdirSync,mkdtempSync,readFileSync,realpathSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {dirname,join} from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 import {parseNativeMarkers, buildNativeReceipt} from './native-ci-receipt.mjs';
 
 const A='a'.repeat(40),B='b'.repeat(40),C='c'.repeat(40),D='d'.repeat(40),E='e'.repeat(40);
@@ -67,4 +73,73 @@ test('manual full acceptance on branch or tag is observed without authorizing re
     const bad=input();bad.run.event='workflow_dispatch';bad.run.ref=ref;bad.run.workflowRef=repo+'/.github/workflows/ci.yml@'+ref;bad.event={repository:event.repository,ref:eventRef};
     assert.throws(()=>buildNativeReceipt(bad));
   }
+});
+
+function gitFixture(cwd,args){
+  return execFileSync('/usr/bin/git',args,{cwd,encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim();
+}
+function fixtureFile(root,path,content){
+  const destination=join(root,path);
+  mkdirSync(dirname(destination),{recursive:true});
+  writeFileSync(destination,content);
+}
+function mergeFixture(root){
+  const source=join(root,'source');
+  mkdirSync(source);
+  const git=(...args)=>gitFixture(source,args);
+  git('init','-b','main');
+  git('config','user.email','synthetic@example.invalid');
+  git('config','user.name','Synthetic');
+  git('config','commit.gpgsign','false');
+  for(const path of ['.github/workflows/ci.yml','scripts/run-approved-actual-ci.sh','scripts/actual-owned-restore-acceptance.ts','package-lock.json','scripts/quality/native-ci-receipt.mjs']){
+    fixtureFile(source,path,'synthetic');
+  }
+  const fixture=input();
+  fixture.approved.platforms['linux/amd64']=fixture.approved.platforms['linux/arm64'];
+  fixtureFile(source,'infrastructure/actual/approved-runtime.json',JSON.stringify(fixture.approved));
+  git('add','.');git('commit','-m','base');
+  const base=git('rev-parse','HEAD');
+  git('checkout','-b','topic');fixtureFile(source,'topic.txt','topic');git('add','.');git('commit','-m','topic');
+  const head=git('rev-parse','HEAD');
+  git('checkout','main');git('merge','--no-ff','-m','synthetic review','topic');
+  return {source,base,head,checkout:git('rev-parse','HEAD'),tree:git('rev-parse','HEAD^{tree}')};
+}
+function receiptCliFixture(root,checkout,merge,shallow){
+  const fixture=input(), platform=process.arch==='x64'?'linux/amd64':'linux/arm64';
+  fixture.approved.platforms[platform]=fixture.approved.platforms['linux/arm64'];
+  fixture.image.architecture=platform.split('/')[1];fixture.scan.platform=platform;
+  const bytes='synthetic scan',hash=createHash('sha256').update(bytes).digest('hex');
+  fixture.scan.reportSha256=hash;fixture.scan.dbMetadataSha256=hash;
+  fixtureFile(checkout,'actual-hardened-trivy.json',bytes);
+  fixtureFile(checkout,'actual-hardened-trivy-db.json',bytes);
+  fixtureFile(checkout,'actual-hardened-identity.json',JSON.stringify(fixture.scan));
+  fixtureFile(checkout,'actual-approved-policy-identity.json',JSON.stringify(fixture.image));
+  fixture.event.pull_request.base.sha=merge.base;fixture.event.pull_request.head.sha=merge.head;
+  const eventPath=join(root,'event.json'),logPath=join(root,'acceptance.log'),output=join(root,'receipt.json');
+  writeFileSync(eventPath,JSON.stringify(fixture.event));
+  writeFileSync(logPath,log.replace('linux/arm64',platform));
+  const result=spawnSync(process.execPath,[fileURLToPath(new URL('./native-ci-receipt.mjs',import.meta.url)),logPath,output],{
+    cwd:checkout,encoding:'utf8',env:{...process.env,CI:'true',GITHUB_ACTIONS:'true',GITHUB_WORKSPACE:checkout,
+      GITHUB_REPOSITORY:repo,GITHUB_REPOSITORY_ID:'42',GITHUB_EVENT_NAME:'pull_request',GITHUB_REF:fixture.run.ref,
+      GITHUB_SHA:merge.checkout,GITHUB_WORKFLOW_SHA:merge.checkout,GITHUB_WORKFLOW_REF:fixture.run.workflowRef,
+      GITHUB_RUN_ID:'1234',GITHUB_RUN_ATTEMPT:'1',GITHUB_JOB:platform==='linux/amd64'?'actual-update-acceptance-full':'actual-update-acceptance-full-arm64',
+      GITHUB_EVENT_PATH:eventPath,RUNNER_OS:'Linux',RUNNER_ARCH:platform==='linux/amd64'?'X64':'ARM64'},
+  });
+  assert.equal(result.status,0,shallow?'Depth-one actual checkout must retain raw ordered merge parents: '+result.stderr:result.stderr);
+  const receipt=JSON.parse(readFileSync(output,'utf8'));
+  assert.deepEqual(receipt.source.parents,[merge.base,merge.head]);assert.equal(receipt.source.tree,merge.tree);assert.equal(receipt.reuseAuthorized,false);
+}
+test('real receipt CLI retains raw ordered parents in both full and shallow PR checkout',{skip:process.platform!=='linux'},()=>{
+  const root=realpathSync(mkdtempSync(join(tmpdir(),'pb-native-parent-receipt-')));
+  try{
+    const merge=mergeFixture(root);
+    for(const shallow of [false,true]){
+      const checkout=join(root,shallow?'shallow':'full');
+      gitFixture(root,['clone',...(shallow?['--depth','1']:[]),pathToFileURL(merge.source).href,checkout]);
+      assert.equal(gitFixture(checkout,['rev-parse','--is-shallow-repository']),String(shallow));
+      assert.equal(gitFixture(checkout,['rev-list','--parents','-n','1','HEAD']).split(' ').length,shallow?1:3);
+      receiptCliFixture(root,checkout,merge,shallow);
+      rmSync(join(root,'receipt.json'));
+    }
+  }finally{rmSync(root,{recursive:true,force:true});}
 });

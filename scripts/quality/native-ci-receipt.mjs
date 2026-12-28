@@ -110,8 +110,15 @@ const json=bytes=>JSON.parse(bytes.toString('utf8'));
 function git(args){return execFileSync('/usr/bin/git',args,{encoding:'utf8',timeout:10_000,maxBuffer:128*1024,env:{PATH:'/usr/bin:/bin',LC_ALL:'C',GIT_NO_REPLACE_OBJECTS:'1',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null'}}).trim();}
 function sourceData(){
   check(git(['status','--porcelain','--untracked-files=no'])==='');
-  const [checkout,...parents]=git(['rev-list','--parents','-n','1','HEAD']).split(' ');
-  return {checkout,parents,tree:git(['rev-parse','HEAD^{tree}']),
+  const checkout=git(['rev-parse','HEAD']),tree=git(['rev-parse','HEAD^{tree}']);
+  // rev-list hides parent edges at shallow checkout boundaries. The verified
+  // commit object still contains its actual ordered parents.
+  const header=git(['cat-file','commit',checkout]).split('\n\n',1)[0].split('\n');
+  check(header[0]==='tree '+tree);
+  const parents=header.slice(1).filter(line=>line.startsWith('parent ')).map(line=>line.slice(7));
+  check(parents.length<=2&&parents.every((parent,index)=>sha.test(parent)&&header[index+1]==='parent '+parent));
+  check(new Set(parents).size===parents.length&&header[parents.length+1]?.startsWith('author '));
+  return {checkout,parents,tree,
     blobs:Object.fromEntries(Object.entries(exactBlobPaths).map(([key,path])=>[key,git(['rev-parse','HEAD:'+path])]))};
 }
 function readScanFiles(root){
