@@ -2,7 +2,7 @@ import { OPENAI_RESPONSES_URL } from './openai-provider.js';
 import { calculateSummary, isIsoDate, normalizeTransactions } from '@personal-budget/finance-core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { resolveAccountScope, type AccountScopeMetadata } from './account-scope.js';
+import { accountScopeRevision, resolveAccountScope, type AccountScopeMetadata } from './account-scope.js';
 import type { AssistantRoutesDependencies } from './assistant-routes.js';
 import type { ProviderGenerationRequest } from './ai-provider.js';
 import { FixedWindowRateLimiter } from './budget-routes.js';
@@ -160,6 +160,30 @@ function assertNoConfiguredSecrets(content: string, config: AssistantRoutesDepen
   }
 }
 
+class SharingScopeChangedError extends Error {}
+
+function captureSharingContext(query: Selection, deps: AssistantRoutesDependencies) {
+  const scopeRevision = query.mode === 'manual' ? undefined : accountScopeRevision(deps.config.actualDataDir);
+  const activationRevision = deps.budgetActivationRevision();
+  function assertCurrent() {
+    if (query.mode === 'manual') return;
+    if (activationRevision !== deps.budgetActivationRevision() || scopeRevision === null ||
+        scopeRevision !== accountScopeRevision(deps.config.actualDataDir)) throw new SharingScopeChangedError();
+  }
+  assertCurrent();
+  return { scopeRevision, activationRevision, assertCurrent };
+}
+
+function sharingFailure(error: unknown, confirmed: boolean | undefined) {
+  if (error instanceof SharingScopeChangedError)
+    return { status: 409, error: 'El ámbito cambió. Vuelve a revisar la selección.' };
+  if (error instanceof PrivacyPolicyViolationError)
+    return { status: 422, error: 'Retira credenciales o secretos antes de continuar.' };
+  if (error instanceof RangeError)
+    return { status: 400, error: 'Comprueba las cuentas, el periodo y los registros disponibles.' };
+  return { status: 503, error: confirmed ? 'Entrega incierta. No se reintentó el envío.' : 'No se pudo preparar la selección local.' };
+}
+
 export function registerSharing(app: FastifyInstance, deps: AssistantRoutesDependencies) {
   const approvals = createPreviewConfirmations();
   app.post('/api/v1/assistant/sharing/discard', async (request, reply) => {
@@ -192,6 +216,7 @@ export function registerSharing(app: FastifyInstance, deps: AssistantRoutesDepen
     };
     reply.raw.once('close', abort);
     try {
+      const context = captureSharingContext(query, deps);
       const provider = deps.aiProviderRegistry.getForTask('reviewed-selection', query.provider);
       const destination =
         query.provider === 'openai'
@@ -199,6 +224,7 @@ export function registerSharing(app: FastifyInstance, deps: AssistantRoutesDepen
           : deps.config.compatibleProviders?.find((item) => item.id === query.provider)?.endpoint;
       if (!destination) throw new RangeError();
       const selectionData = await snapshot(query, deps);
+      context.assertCurrent();
       const { content, total, delivered } = selectionData;
       assertNoConfiguredSecrets(content, deps.config);
       const generationRequest = generation(query, content);
@@ -214,7 +240,8 @@ export function registerSharing(app: FastifyInstance, deps: AssistantRoutesDepen
         selectionData.scopeIdentity,
         deps.config.actualBudgetId,
         deps.config.actualDataDir,
-        deps.budgetActivationRevision(),
+        context.activationRevision,
+        context.scopeRevision,
       ];
       if (!confirmed) {
         privacyGateway.authorize({
@@ -236,6 +263,7 @@ export function registerSharing(app: FastifyInstance, deps: AssistantRoutesDepen
       controller.signal.throwIfAborted();
       // No asynchronous work between this final observed scope check, the
       // one-use authorization, remote admission and starting the transport.
+      context.assertCurrent();
       if (!scopeMatches || !approvals.consume(confirmationId, binding)) {
         return reply.code(409).send({ error: 'La autorización caducó, ya se usó o cambiaron los datos. Vuelve a revisar.' });
       }
@@ -255,15 +283,8 @@ export function registerSharing(app: FastifyInstance, deps: AssistantRoutesDepen
         admission.release();
       }
     } catch (error) {
-      if (error instanceof PrivacyPolicyViolationError)
-        return reply.code(422).send({ error: 'Retira credenciales o secretos antes de continuar.' });
-      if (error instanceof RangeError)
-        return reply.code(400).send({ error: 'Comprueba las cuentas, el periodo y los registros disponibles.' });
-      return reply
-        .code(503)
-        .send({
-          error: confirmed ? 'Entrega incierta. No se reintentó el envío.' : 'No se pudo preparar la selección local.',
-        });
+      const failure = sharingFailure(error, confirmed);
+      return reply.code(failure.status).send({ error: failure.error });
     } finally {
       discardConfirmation();
       reply.raw.removeListener('close', abort);
