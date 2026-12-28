@@ -52,7 +52,7 @@ Consulta la [guía de instalación](docs/installation.md) y el [procedimiento de
 
 ## Uso diario
 
-Desde WSL y la carpeta del proyecto ya preparado:
+En Windows puedes hacer doble clic en `Personal-Budget.cmd` dentro de la carpeta de WSL y elegir **Abrir Personal Budget**. También puedes iniciar desde WSL en la carpeta del proyecto ya preparado.
 
 ```bash
 npm run actual:start

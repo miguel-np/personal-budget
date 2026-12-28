@@ -1,3 +1,4 @@
+import { LedgerManagement } from './LedgerManagement.js';
 import { CategoryCatalog } from './CategoryCatalog.js';
 import type { CatalogCategory } from './category-catalog.js';
 import type { MovementBudgetSnapshot } from './movement-budget-snapshot.js';
@@ -407,6 +408,7 @@ export function BudgetPanel({ currency, movementBudget, onCatalogRefresh, onBudg
           </div>
         </>
       ) : null}
+      <LedgerManagement key={month + movementBudget?.movementContext} budget={movementBudget} month={month} disabled={catalogBlocked || catalogBusy} />
       <CategoryCatalog budget={movementBudget} disabled={catalogBlocked} onBusy={setCatalogBusy}
         onRefresh={current => { onCatalogRefresh(current); setReloadKey(value => value + 1); setCatalogRevision(value => value + 1); }} />
       <BudgetAlertsPanel key={month} month={month} currency={currency} catalogRevision={catalogRevision} catalogBusy={catalogBusy} onCategoryLink={showCategory} onWritePending={setAlertWritePending} onEvaluation={setAlertEvaluation} />

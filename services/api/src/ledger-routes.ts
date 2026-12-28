@@ -1,3 +1,4 @@
+import { registerManagementRoutes } from './management-routes.js';
 import { registerCategoryCatalogRoutes } from './category-catalog-routes.js';
 import { convertAmountMinor, isIsoDate, normalizeCurrencyCode } from '@personal-budget/finance-core';
 import type { BudgetRepository, BudgetTransaction } from '@personal-budget/finance-core';
@@ -112,6 +113,7 @@ export async function registerAccountRoutes(
     repository, config, movementContext,
     ...(budgetContext ? { actualDefaultCurrency: async () => (await budgetContext.getSetupInfo()).actualDefaultCurrencyCode } : {}),
   });
+  registerManagementRoutes(app, dependencies, movementContext);
   await registerAccountRenameRoutes(app, repository, movementContext);
   await registerAccountReopenRoutes(app, repository, movementContext, dependencies.accountScopePreference);
   await registerCategoryCatalogRoutes(app, repository, movementContext);

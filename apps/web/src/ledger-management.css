@@ -1,0 +1,7 @@
+.ledger-management { margin-block: 1rem; min-width: 0; overflow-wrap: anywhere; }
+.ledger-management summary { cursor: pointer; font-weight: 650; }
+.ledger-management fieldset { border: 0; margin: 1rem 0 0; padding: 0; min-width: 0; }
+.ledger-management fieldset, .ledger-fields, .ledger-parts { display: grid; gap: .85rem; grid-template-columns: minmax(0, 1fr); }
+.ledger-management .field-label, .ledger-management select, .ledger-management input:not([type="checkbox"]) { width: 100%; max-width: 100%; min-width: 0; }
+.ledger-management button { justify-self: start; margin: .25rem .5rem .25rem 0; }
+.ledger-parts > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .75rem; }

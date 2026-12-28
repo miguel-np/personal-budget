@@ -87,3 +87,42 @@ export async function verifyDownloadedBudget(api: ActualApiContract, expected: F
   if (identity.cloudFileId !== expected.cloudFileId || identity.syncId !== expected.syncId ||
       await verifiedContents(api, expected) !== expected.categorySignature) throw new Error();
 }
+
+/** Reconstruct the verified signature from the exact downloaded budget, never from a name alone. */
+export async function inspectFirstDownload(api: ActualApiContract, expected: Omit<FirstBudgetIdentity, 'categorySignature'>) {
+  const actual = oneConfirmedBudget(await inventory(api), expected.name);
+  if (actual.cloudFileId !== expected.cloudFileId || actual.syncId !== expected.syncId) throw new Error();
+  return verifiedContents(api, { name: expected.name, currency: expected.currency });
+}
+
+/** In an isolated cache, require one new identity and an unchanged authenticated
+ * inventory for every previously existing file. Never infer upload from runImport. */
+export async function createAdditionalBudget(api: ActualApiContract, input: FirstBudgetInput, previous: readonly ActualRemoteBudgetRecord[]) {
+  const before = await inventory(api);
+  const ordered = (rows: readonly ActualRemoteBudgetRecord[]) => JSON.stringify([...rows].sort((a,b) => a.fileId.localeCompare(b.fileId)).map(row => [row.fileId, row.groupId, row.name, row.deleted, row.encryptKeyId]));
+  if (!previous.length || previous.length >= 998 || before.all.some(row => row.state !== 'remote') ||
+      ordered(before.remote) !== ordered(previous) || previous.some(row => row.name.trim().toLowerCase() === input.name.toLowerCase())) throw new Error();
+  await api.runImport!(input.name, async () => { await api.setPreference!('defaultCurrencyCode', input.currency); });
+  async function inspect() {
+    const { remote, all } = await inventory(api);
+    const fresh = remote.filter(row => !previous.some(old => old.fileId === row.fileId));
+    if (ordered(remote.filter(row => !fresh.includes(row))) !== ordered(previous) ||
+        fresh.length !== 1 || previous.some(old => old.groupId === fresh[0]?.groupId)) throw new Error();
+    return oneConfirmedBudget({ remote: fresh, all: all.filter(row => row.state !== 'remote' || row.cloudFileId === fresh[0]?.fileId) }, input.name);
+  }
+  const created = await inspect();
+  await api.sync();
+  const after = await inspect();
+  if (created.cloudFileId !== after.cloudFileId || created.syncId !== after.syncId) throw new Error();
+  return { ...input, ...created, categorySignature: await verifiedContents(api, input) };
+}
+
+export async function verifyAdditionalBudget(api: ActualApiContract, expected: FirstBudgetIdentity) {
+  const { remote, all } = await inventory(api);
+  const selected = oneConfirmedBudget({
+    remote: remote.filter(row => row.fileId === expected.cloudFileId),
+    all: all.filter(row => row.cloudFileId === expected.cloudFileId || row.groupId === expected.syncId),
+  }, expected.name);
+  if (selected.cloudFileId !== expected.cloudFileId || selected.syncId !== expected.syncId ||
+      await verifiedContents(api, expected) !== expected.categorySignature) throw new Error();
+}

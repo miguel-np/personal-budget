@@ -2,7 +2,10 @@
 
 ## Formatos admitidos
 
-Personal Budget admite CSV, OFX y el perfil QFX compatible descrito abajo. Si tu banco ofrece varias exportaciones, elige OFX o CSV cuando su QFX contenga extensiones no admitidas. La compatibilidad real depende de cómo esté construido el archivo. Actual Budget documenta otros formatos, como QIF y CAMT, que aún no forman parte del flujo propio de Personal Budget ([referencia de Actual](https://actualbudget.org/docs/transactions/importing/)).
+Personal Budget admite CSV, OFX, QFX compatible y dos perfiles manuales de una sola cuenta en UTF-8. QIF y CAMT.053 se convierten en el navegador a una tabla para revisión con el flujo CSV. No están disponibles en la bandeja vigilada.
+
+- **QIF** admite Bank, Cash o CCard, año de cuatro cifras e importes con punto decimal. Comprueba el orden de día y mes. El concepto combina beneficiario y nota. No se trasladan categorías, números de cheque ni marcas de conciliación. Se rechazan desgloses y traspasos explícitos.
+- **CAMT.053** admite XML con un único extracto, divisa de cuenta coincidente, fecha contable sin hora, apuntes BOOK sin agrupaciones múltiples y concepto de remesa o información adicional. Se rechazan otras divisas, apuntes pendientes y estructuras incompatibles. Revisa los signos y la cuenta de destino antes de confirmar.
 
 ## Flujo recomendado
 
@@ -28,7 +31,7 @@ No existe garantía de compatibilidad universal con todos los formatos propietar
 
 ## Importación de datos en `personal-budget`
 
-El flujo propio admite CSV, OFX y QFX compatibles con un perfil OFX bancario o de tarjeta estricto. QFX propietario, QIF y CAMT no se admiten. En la selección manual, los ficheros se leen y analizan en el navegador. El contenido original no se envía al API: únicamente se transmiten los registros normalizados cuando se solicita una previsualización o una confirmación local. Actual Budget sigue siendo la única fuente de verdad y la conciliación se realiza mediante `@actual-app/api`; no se modifican archivos internos, SQLite ni ficheros de sincronización.
+El flujo propio admite CSV, OFX y QFX compatibles con un perfil OFX bancario o de tarjeta estricto. El perfil OFX no admite QFX propietario. En la selección manual, los ficheros se leen y analizan en el navegador. El contenido original no se envía al API: únicamente se transmiten los registros normalizados cuando se solicita una previsualización o una confirmación local. Actual Budget sigue siendo la única fuente de verdad y la conciliación se realiza mediante `@actual-app/api`; no se modifican archivos internos, SQLite ni ficheros de sincronización.
 
 Puedes crear la cuenta destino sin salir de Personal Budget. Si no había saldo previo, escribe 0; no se registra un movimiento de apertura para saldo cero. No se importan filas al crear la cuenta. Si no se puede verificar el resultado o su divisa, comprueba el listado y el saldo antes de continuar; no repitas automáticamente la creación. La cuenta nueva utiliza la divisa del presupuesto local.
 

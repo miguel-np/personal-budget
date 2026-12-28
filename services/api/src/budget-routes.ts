@@ -59,7 +59,7 @@ export async function registerBudgetRoutes(
     if (!budgetContext.hasActiveBudget &&
         pathname !== '/health' && pathname !== '/ready' &&
         pathname !== '/api/v1/budgets' && pathname !== '/api/v1/budgets/active' && pathname !== '/api/v1/budgets/preview' &&
-        pathname !== '/api/v1/budgets/existing' && pathname !== '/api/v1/budgets/existing/preview' && pathname !== '/api/v1/setup') {
+        pathname !== '/api/v1/budgets/recovery' && pathname !== '/api/v1/budgets/existing' && pathname !== '/api/v1/budgets/existing/preview' && pathname !== '/api/v1/setup') {
       return reply.code(503).send({
         error: {
           code: 'BUDGET_NOT_SELECTED',

@@ -1,0 +1,199 @@
+import { useState, type FormEvent } from 'react';
+import { readCatalog, type CatalogSnapshot } from './category-catalog.js';
+import { formatMoney } from './finance-format.js';
+import { parseLedgerAmount } from './ledger-amount.js';
+import type { MovementBudgetSnapshot } from './movement-budget-snapshot.js';
+import { transactionDescription, type MovementTransaction } from './movement-data.js';
+import './ledger-management.css';
+
+type Item = { id: string; name: string };
+type Directory = { rules: Item[]; schedules: Item[]; payees: Item[]; accountGroups: Item[] };
+type Props = {
+  budget: MovementBudgetSnapshot | null;
+  accounts?: readonly (Item & { closed: boolean })[];
+  transactions?: readonly MovementTransaction[];
+  categories?: readonly (Item & { isIncome: boolean })[];
+  month?: string;
+  disabled?: boolean;
+  onSaved?: () => void;
+};
+const accountActions = {
+  'bank-sync': 'Sincronizar cuenta bancaria vinculada', balance: 'Comparar saldo con un extracto', 'close-account': 'Cerrar cuenta', 'remove-empty-account': 'Eliminar cuenta vacía',
+  'create-account-group': 'Crear grupo de cuentas', 'rename-account-group': 'Renombrar grupo de cuentas', 'assign-account-group': 'Asignar cuenta a un grupo',
+};
+const entryActions = {
+  'split-entry': 'Dividir movimiento', 'move-entry': 'Cambiar de cuenta', 'merge-entries': 'Fusionar duplicados', 'delete-entry': 'Eliminar movimiento',
+  'create-rule': 'Crear regla de categorización', 'delete-rule': 'Eliminar regla de categorización',
+  'create-schedule': 'Programar movimiento mensual', 'delete-schedule': 'Eliminar programación mensual',
+  'create-payee': 'Crear beneficiario', 'rename-payee': 'Renombrar beneficiario', 'merge-payees': 'Fusionar beneficiarios',
+};
+const categoryActions = {
+  reserve: 'Reservar fondos para el mes siguiente', template: 'Aplicar plantilla existente',
+  'hide-category': 'Ocultar categoría', 'show-category': 'Recuperar categoría', 'move-category': 'Mover categoría',
+  'hide-group': 'Ocultar grupo', 'show-group': 'Recuperar grupo', carryover: 'Configurar arrastre mensual',
+};
+function amount(text: string) {
+  const value = parseLedgerAmount(text.trim().replace(/^[+-]/, ''));
+  if (value === null) throw new Error('Introduce un importe con un máximo de dos decimales.');
+  return text.trim().startsWith('-') ? -value : value;
+}
+function options(items: readonly Item[]) {
+  return items.map(item => <option key={item.id} value={item.id}>{item.name}</option>);
+}
+type Review = { input: object; summary: string; reviewToken: string };
+
+export function LedgerManagement({ budget, accounts = [], transactions, categories = [], month, disabled, onSaved }: Props) {
+  const [action, setAction] = useState('');
+  const [id, setId] = useState('');
+  const [directory, setDirectory] = useState<Directory>({ payees: [], accountGroups: [], rules: [], schedules: [] });
+  const [catalog, setCatalog] = useState<CatalogSnapshot>({ groups: [], categories: [] });
+  const [count, setCount] = useState(2);
+  const [review, setReview] = useState<Review | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [reload, setReload] = useState(false);
+  if (!budget) return null;
+  const expectedMovementContext = budget.movementContext;
+  const actions = month ? categoryActions : transactions ? entryActions : accountActions;
+  const open = accounts.filter(item => !item.closed);
+  const simple = transactions?.filter(item => !item.is_parent && !item.is_child && !item.parent_id && !item.transfer_id && !item.is_split_child && !item.subtransactions?.length) ?? [];
+  const selected = simple.find(item => item.id === id);
+  const category = catalog.categories.find(item => item.id === id);
+  const entryOptions = (items: MovementTransaction[]) => items.map((item, index) => <option key={item.id} value={item.id}>
+    {index + 1} · {item.date} · {transactionDescription(item)} · {open.find(account => account.id === item.account)?.name} · {formatMoney(item.amount, item.currencyCode ?? item.currency_code ?? '')}
+  </option>);
+  const isEntry = action.endsWith('entry') || action === 'merge-entries';
+  const isPayee = action.includes('payee');
+  const isGroup = action === 'show-group' || action === 'hide-group';
+  const needsName = action.startsWith('create-') || action.startsWith('rename-');
+  const title = month ? 'Organizar categorías y arrastres' : transactions ? 'Corregir movimientos y gestionar beneficiarios' : 'Comparar saldos y gestionar cuentas';
+  const targets = action === 'delete-rule' ? directory.rules : action === 'delete-schedule' ? directory.schedules : isPayee ? directory.payees : action === 'rename-account-group' ? directory.accountGroups :
+    isGroup ? catalog.groups.filter(item => item.hidden === (action === 'show-group')) :
+    month ? catalog.categories.filter(item => !item.groupHidden && item.hidden === (action === 'show-category') && (!['carryover','template'].includes(action) || !item.isIncome)) : open;
+
+  async function post(path: string, data: object) {
+    const response = await fetch('/api/v1/management/' + path, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ expectedMovementContext, ...data }) });
+    const body = await response.json();
+    if (!response.ok || !body?.data) throw new Error(response.status < 500 && body?.error?.message || 'No se pudo verificar la operación. Comprueba el servicio local.');
+    return body.data;
+  }
+  function reset() { setReview(null); setNotice(''); setError(''); }
+  async function choose(value: string) {
+    reset(); setId(''); setAction(value); setCount(2);
+    if (!value) return;
+    setBusy(true);
+    try {
+      if (month) setCatalog(await readCatalog(budget));
+      if (value.includes('payee') || value.includes('account-group') || value.includes('schedule') || value === 'delete-rule') {
+        const data = await post('directory', {});
+        if (!Array.isArray(data.payees) || !Array.isArray(data.accountGroups) || !Array.isArray(data.schedules) || !Array.isArray(data.rules)) throw new Error('No se pudo verificar el listado.');
+        setDirectory(data);
+      }
+    } catch { setAction(''); setError('No se pudo consultar la lista. Vuelve a elegir la operación.'); }
+    finally { setBusy(false); }
+  }
+  async function preview(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy || review || !action || reload) return;
+    reset();
+    const data = new FormData(event.currentTarget);
+    const field = (name: string) => String(data.get(name) ?? '').trim();
+    setBusy(true);
+    try {
+      if (action === 'balance') {
+        const expected = amount(field('amount'));
+        const result = await post('balance', { account: id, date: field('date') });
+        const difference = expected - result.amount;
+        if (!Number.isSafeInteger(result.amount) || !Number.isSafeInteger(difference) || !/^[A-Z]{3}$/.test(result.currency)) throw new Error('No se pudo verificar el saldo.');
+        setNotice('Saldo registrado ' + formatMoney(result.amount, result.currency) + '. ' + (difference === 0 ? 'Coincide con el extracto.' :
+          'Diferencia del extracto menos el registro ' + formatMoney(difference, result.currency) + '. Revisa los movimientos pendientes, omitidos o duplicados.'));
+        return;
+      }
+      const input = {
+        action, ...(id ? { id } : {}), ...(needsName ? { name: field('name') } : {}),
+        ...(field('destination') ? { destination: field('destination') } : {}),
+        ...(selected && isEntry ? { account: selected.account, date: selected.date, amount: selected.amount } : {}),
+        ...(action === 'reserve' ? { month, amount: amount(field('amount')) } : {}),
+        ...(action === 'template' ? { month } : {}),
+        ...(action === 'create-schedule' ? { date: field('date'), amount: amount(field('amount')), automatic: field('automatic') === 'on' } : {}),
+        ...(action === 'carryover' ? { month, enabled: field('enabled') === 'yes' } : {}),
+        ...(action === 'split-entry' && selected ? { parts: Array.from({ length: count }, (_, index) => ({
+          category: field('category' + index), amount: Math.sign(selected.amount) * Math.abs(amount(field('amount' + index))),
+        })) } : {}),
+      };
+      const result = await post('preview', { input });
+      if (typeof result.summary !== 'string' || !result.summary.trim() || typeof result.reviewToken !== 'string' || !result.reviewToken) throw new Error('No se pudo verificar la revisión.');
+      setReview({ ...result, input });
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Revisa los datos.'); }
+    finally { setBusy(false); }
+  }
+  async function commit() {
+    if (!review || busy || reload) return;
+    setBusy(true); setReview(null);
+    try {
+      const result = await post('commit', { input: review.input, reviewToken: review.reviewToken, confirmed: true });
+      if (result.verified !== true) throw new Error();
+      setAction(''); setId(''); setNotice('Cambio guardado y comprobado.');
+      if (onSaved) onSaved(); else setReload(true);
+    } catch {
+      setError('No se pudo confirmar el resultado. Actualiza los datos y comprueba el historial antes de repetir la operación.');
+      setReload(true);
+    } finally { setBusy(false); }
+  }
+  return <details className="panel ledger-management">
+    <summary>{title}</summary>
+    <form onSubmit={preview} onChange={reset}>
+      <fieldset disabled={disabled || busy || reload || Boolean(review)}>
+        <label className="field-label">Operación<select value={action} onChange={event => void choose(event.target.value)} required>
+          <option value="">Elige una operación</option>{Object.entries(actions).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select></label>
+        {action && <div key={action} className="ledger-fields">
+          {isEntry && <p>Selecciona un movimiento simple de esta página. Las transferencias, los saldos de apertura y los desgloses están protegidos.</p>}
+          {action === 'reserve' && <label className="field-label">Importe adicional en {month} (0 libera toda la reserva)<input name="amount" inputMode="decimal" required /></label>}
+          {action === 'create-schedule' && <>
+            <label className="field-label">Beneficiario<select name="destination" required><option value="">Elige un beneficiario</option>{options(directory.payees)}</select></label>
+            <label className="field-label">Primera fecha futura<input name="date" type="date" required /></label>
+            <label className="field-label">Importe mensual (negativo para gastos)<input name="amount" inputMode="decimal" required /></label>
+            <label className="check-field"><input type="checkbox" name="automatic" /> Registrar automáticamente los apuntes en el presupuesto</label>
+          </>}
+          {action === 'create-rule' && <label className="field-label">Asignar categoría<select name="destination" required><option value="">Elige una categoría</option>{options(categories)}</select></label>}
+          {(action === 'create-schedule' || (!action.startsWith('create-') && action !== 'reserve')) && <label className="field-label">{action === 'delete-rule' ? 'Regla de concepto' : action === 'delete-schedule' ? 'Programación mensual' : isEntry ? 'Movimiento' : isPayee ? 'Beneficiario' : isGroup || action === 'rename-account-group' ? 'Grupo' : month ? 'Categoría' : 'Cuenta'}
+            <select required value={id} onChange={event => setId(event.target.value)}><option value="">Selecciona un elemento</option>
+              {isEntry ? entryOptions(simple) : options(targets)}</select></label>}
+          {needsName && <label className="field-label">{action === 'create-rule' ? 'El concepto importado contiene' : 'Nombre'}<input name="name" required maxLength={100} /></label>}
+          {action === 'balance' && <>
+            <label className="field-label">Fecha de corte<input name="date" type="date" required /></label>
+            <label className="field-label">Saldo final del extracto en la divisa de la cuenta<input name="amount" inputMode="decimal" required /></label>
+            <p>Se incluyen todos los apuntes hasta esa fecha. La comparación no cambia su estado.</p></>}
+          {(action === 'close-account' || action === 'move-entry') && <label className="field-label">Cuenta de destino
+            <select key={id} name="destination" required={action === 'move-entry'}><option value="">{action === 'close-account' ? 'Sin traspaso (saldo cero)' : 'Elige una cuenta'}</option>
+              {options(open.filter(item => item.id !== (selected?.account ?? id)))}</select></label>}
+          {action === 'merge-entries' && selected && <label className="field-label">Duplicado de la misma fecha, cuenta e importe
+            <select name="destination" required key={id}><option value="">Elige el duplicado</option>{entryOptions(simple.filter(item => item.id !== id && item.account === selected.account && item.date === selected.date && item.amount === selected.amount))}</select></label>}
+          {action === 'split-entry' && selected && <div key={id} className="ledger-parts">
+            <p>Escribe los importes sin signo. La suma debe coincidir con el original.</p>
+            {Array.from({ length: count }, (_, i) => <div key={i}>
+              <label className="field-label">Parte {i + 1}<input required name={'amount' + i} inputMode="decimal" /></label>
+              <label className="field-label">Categoría {i + 1}<select required name={'category' + i}><option value="">Elige una categoría</option>{options(categories.filter(item => item.isIncome === (selected.amount > 0)))}</select></label>
+            </div>)}
+            <button type="button" className="button secondary" disabled={count >= 20} onClick={() => setCount(count + 1)}>Añadir parte</button>
+            <button type="button" className="button secondary" disabled={count <= 2} onClick={() => setCount(count - 1)}>Quitar última parte</button></div>}
+          {['move-category','assign-account-group','merge-payees'].includes(action) && <label className="field-label">{isPayee ? 'Beneficiario que se conserva' : 'Grupo de destino'}
+            <select name="destination" required key={id}><option value="">Elige un destino</option>
+              {options(isPayee ? directory.payees.filter(item => item.id !== id) : month ? catalog.groups.filter(item => !item.hidden && item.isIncome === category?.isIncome && item.id !== category?.groupId) : directory.accountGroups)}</select></label>}
+          {action === 'carryover' && <label className="field-label">Arrastre de saldo negativo desde {month}<select name="enabled"><option value="yes">Activar</option><option value="no">Desactivar</option></select></label>}
+        </div>}
+        {action && !review && <button className="button secondary" type="submit">{action === 'balance' ? 'Comparar saldo' : 'Revisar operación'}</button>}
+      </fieldset>
+      {review && <section className="confirmation-panel"><p role="status">{review.summary}</p>
+        <button className="button primary" type="button" disabled={busy || disabled} onClick={() => void commit()}>Confirmar cambio</button>
+        <button className="button secondary" type="button" onClick={reset}>Cancelar</button></section>}
+    </form>
+    {busy && <p role="status">Comprobando datos…</p>}
+    {notice && <p role="status">{notice}</p>}
+    {error && <p role="alert">{error}</p>}
+    {reload && <button className="button secondary" type="button" onClick={() => window.location.reload()}>Actualizar datos</button>}
+  </details>;
+}

@@ -1,3 +1,4 @@
+import { readCamt, readQif } from './bank-statement.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { decodeCsvBytes, MAX_CSV_FILE_BYTES, parseCsv, type DateFormat, type Delimiter } from './csv-import.js';
 import { decodeOfxBytes, MAX_OFX_FILE_BYTES, parseOfx, parseQfxBytes, type OfxParseResult } from './ofx-import.js';
@@ -32,7 +33,7 @@ interface ImportPanelProps {
 
 function classifyFile(file: File): FileFormat | null {
   const hasExtension = /\.[^.]+$/i.test(file.name);
-  if (/\.csv$/i.test(file.name) || (!hasExtension && (file.type === 'text/csv' || file.type === 'application/vnd.ms-excel'))) return 'csv';
+  if (/\.(csv|qif|camt|xml)$/i.test(file.name) || (!hasExtension && (file.type === 'text/csv' || file.type === 'application/vnd.ms-excel'))) return 'csv';
   if (/\.(?:ofx|qfx)$/i.test(file.name) || (!hasExtension && (file.type === 'application/x-ofx' || file.type === 'application/ofx'))) return 'ofx';
   return null;
 }
@@ -44,6 +45,7 @@ function readTable(text: string, delimiter: Delimiter, failure: string): { heade
 export function ImportPanel({ open, resetKey, openAccounts, categories, onImported, reviewRevision = 0, movementContext, onContextChanged }: ImportPanelProps) {
   const [accountId, setAccountId] = useState('');
   const [fileName, setFileName] = useState('');
+  const [statementCurrency, setStatementCurrency] = useState<string | null>(null);
   const [csvText, setCsvText] = useState('');
   const [delimiter, setDelimiter] = useState<Delimiter>(';');
   const [decimalSeparator, setDecimalSeparator] = useState<',' | '.'>(',');
@@ -114,6 +116,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     setResult(null);
     setCsvRows([]);
     setHeaders([]);
+    setStatementCurrency(null);
     setCsvText('');
     setFileName('');
     setFileFormat(null);
@@ -143,17 +146,24 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     );
   }
   async function loadCsv(file: File, readVersion: number, fromInbox = false) {
-    const text = decodeCsvBytes(new Uint8Array(await file.arrayBuffer()));
+    const original = decodeCsvBytes(new Uint8Array(await file.arrayBuffer()));
     if (readVersion !== fileReadVersion.current) return;
-    const table = readTable(text, delimiter, 'El archivo debe contener una cabecera y al menos una fila de datos.');
+    const converted = !fromInbox && /\.qif$/iu.test(file.name) ? readQif(original) :
+      !fromInbox && /\.(camt|xml)$/iu.test(file.name) ? readCamt(original) : null;
+    const text = converted?.text ?? original;
+    const table = readTable(text, converted ? ';' : delimiter, 'El archivo debe contener una cabecera y al menos una fila de datos.');
     if (readVersion !== fileReadVersion.current) return;
+    if (converted) {
+      setStatementCurrency(converted.currency);
+      setDelimiter(';'); setDecimalSeparator('.'); setDateFormat(converted.dateFormat); setInvertSign(false);
+    }
     setFileFormat('csv');
     setFileName(file.name);
     setCsvText(text);
     setHeaders(table.headerRow);
     setCsvRows(table.rows);
     setColumns(detectColumns(table.headerRow));
-    setMessage(fromInbox
+    setMessage(converted ? converted.hint : fromInbox
       ? table.rows.length + ' filas detectadas. El servidor local ha leído el archivo autorizado y lo ha entregado al navegador para analizarlo; al previsualizar o confirmar se envían los registros normalizados a la API local.'
       : table.rows.length + ' filas detectadas. El archivo original se procesa en el navegador y no se envía al servidor; al previsualizar o confirmar se envían los registros normalizados a la API local.');
   }
@@ -166,7 +176,7 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     if (!file) return;
     const format = classifyFile(file);
     if (!format) {
-      setError('Selecciona CSV, OFX o QFX compatible. QIF y CAMT no se admiten todavía.');
+      setError('Selecciona CSV, OFX, QFX, QIF o CAMT.053 compatible.');
       input.value = '';
       return;
     }
@@ -299,6 +309,9 @@ export function ImportPanel({ open, resetKey, openAccounts, categories, onImport
     throw new Error('Selecciona de nuevo el extracto de la bandeja antes de previsualizar.');
   }
   function requireOpenAccount(failure: string): void {
+    if (statementCurrency && statementCurrency !== (selectedNativeCurrency || selectedAccount?.currencyCode)) {
+      throw new Error('Elige una cuenta cuya divisa coincida con el extracto CAMT.053 en ' + statementCurrency + '.');
+    }
     if (!accountId || !openAccounts.some((account) => account.id === accountId)) throw new Error(failure);
   }
 

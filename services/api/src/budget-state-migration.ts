@@ -273,3 +273,12 @@ export async function assertExistingRestoredBudgetPartition(stateDirectory:strin
   await assertRegularFile(marker,'Restored budget partition unavailable.',4_096);
   if(await realpath(marker)!==marker||await readFile(marker,'utf8')!==JSON.stringify({version:1,budgetKey:key})+'\n')throw new Error('Restored budget partition unavailable.');
 }
+
+/** A second, empty ledger must never adopt the previous ledger's files. */
+export async function installAdditionalPartition(state: string, key: string) {
+  if (!/^[a-f0-9]{64}$/u.test(key)) throw new Error();
+  const root = join(resolve(state), 'budgets');
+  const target = join(root, key);
+  if (await realpath(root) !== root || await exists(target)) throw new Error();
+  await installLegacyPartition(root, target, key, false);
+}

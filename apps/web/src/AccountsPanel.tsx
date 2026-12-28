@@ -1,3 +1,4 @@
+import { LedgerManagement } from './LedgerManagement.js';
 import { AccountCreation } from './AccountCreation.js';
 import { AccountRename } from './AccountRename.js';
 import { AccountReopen } from './AccountReopen.js';
@@ -100,6 +101,7 @@ export function AccountsPanel({ accounts, currency, activeAccountIds, onOpenMove
       </div>
 
       <AccountCreation empty={openCount === 0} budget={movementBudget} accounts={accounts} activeAccountIds={activeAccountIds} unverifiedAccounts={unverifiedAccounts} disabled={creationBlocked} onBusy={setCreationBusy} onRefresh={refreshAccounts} onOpenImport={onOpenImport} />
+      <LedgerManagement key={movementBudget?.movementContext} budget={movementBudget} accounts={accounts} disabled={creationBlocked || creationBusy} />
       <section className="panel accounts-ledger" aria-labelledby="accounts-ledger-heading">
         <div className="panel-heading"><h3 id="accounts-ledger-heading" tabIndex={-1}>Listado de cuentas</h3><span>{openCount} abiertas · {accounts.length - openCount} cerradas</span></div>
         <nav className="accounts-jump-links" aria-label="En esta página">

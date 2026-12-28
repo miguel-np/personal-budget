@@ -180,3 +180,16 @@ export async function assertRestoreInitialBudgetIntentCompatible(stateDirectory:
     throw new Error('Unsupported initial budget intent for full restore. Preserve the existing attachment, data and copies.');
   }
 }
+
+/** Only a durable positive identity can authorise readback after a restart. */
+export async function recoverableIntent(state: string, legacy: string) {
+  const marker = await loadMarker(state);
+  if (!marker || marker.status !== 'pending' || (marker.version === 1 && !marker.verifiedRemote)) throw new Error();
+  if ((await safeDirectoryEntries(legacy, true)).length ||
+      (await safeDirectoryEntries(state, false)).some(name => ![filename, 'budgets', '.unselected'].includes(name)) ||
+      (await safeDirectoryEntries(join(state, '.unselected'), true)).length) throw new Error();
+  const identity = marker.version === 1 ? {
+    name: marker.name, cloudFileId: marker.verifiedRemote!.cloudFileId, syncId: marker.verifiedRemote!.syncId,
+  } : marker.identity;
+  return { marker, identity };
+}

@@ -1,3 +1,4 @@
+import { LedgerManagement } from './LedgerManagement.js';
 import { DateField } from './DateField.js';
 import { MovementSelectionTarget } from './MovementSelectionTarget.js';
 import { useMovementBatch } from './use-movement-batch.js';
@@ -265,6 +266,7 @@ export function MovementManager(props: MovementManagerProps) {
 
   return (
     <section className="movement-manager" aria-label="Gestión de movimientos" ref={managerRegion} tabIndex={-1}>
+      <LedgerManagement key={props.filterKey + props.movementBudget?.movementContext} budget={props.movementBudget ?? null} accounts={accounts} transactions={transactions} categories={categories} onSaved={() => onUpdated("Cambio guardado y comprobado.")} />
       <div className="movement-actions-toolbar panel">
         <MovementHistoryActions selectedCount={selectedTransactions.length} hasEligibleExpenses={selectableTransactions.length > 0}
           expenseCategories={expenseCategories} categoryId={batchCategoryId} previewReady={batchPreview} batchBusy={batchBusy}

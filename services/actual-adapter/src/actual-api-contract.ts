@@ -1,3 +1,4 @@
+import type * as ActualSdk from '@actual-app/api';
 import type { reopenAccount, updateAccount, createCategoryGroup, updateCategoryGroup, createCategory, updateCategory, getCategoryGroups } from '@actual-app/api';
 import type {
   BudgetAccount, BudgetAllocation, BudgetCategory, BudgetMonthRecord,
@@ -68,7 +69,15 @@ export interface ActualServerVersionRecord {
   readonly error?: string;
 }
 
-export interface ActualApiContract {
+type ManagementApi = Partial<Pick<typeof ActualSdk,
+  'runBankSync' | 'createRule' | 'getRules' | 'deleteRule' | 'createSchedule' | 'getSchedules' | 'deleteSchedule' |
+  'holdBudgetForNextMonth' | 'resetBudgetHold' | 'applyCategoryTemplate' | 'getCategoryTemplateAmount' |
+  'closeAccount' | 'mergeTransactions' | 'createPayee' | 'updatePayee' | 'mergePayees' |
+  'getAccountGroups' | 'createAccountGroup' | 'updateAccountGroup' | 'setBudgetCarryover'>>;
+export interface ActualApiContract extends ManagementApi {
+  deleteTransaction?(id: string): Promise<unknown>;
+  bankConnection?(id: string): Promise<{ source: string; account: string; lastSync: string | null; status: string | null } | null>;
+  moveEntry?(id: string, account: string): Promise<unknown>;
   init(config: { readonly dataDir: string; readonly serverURL: string; readonly password?: string }): Promise<void>;
   downloadBudget(budgetId: string): Promise<void>;
   loadBudget?(localId: string): Promise<void>;

@@ -57,6 +57,21 @@ export function createActualApiContract(
   // object before adding adapter capabilities, rather than inheriting their
   // descriptors through Object.create (which makes collisions non-writable).
   const api = { ...namespace } as unknown as ActualApiContract;
+  // The public account projection drops the link. Inspect the same pinned
+  // session's read-only handler and fail closed on partial connection data.
+  api.bankConnection = async id => {
+    if (!session) throw new Error('SDK session unavailable.');
+    const rows = await session.send('accounts-get', undefined);
+    const [row] = z.array(z.object({
+      id: z.literal(id), bank: z.string().nullable(), bankId: z.string().nullable(),
+      account_id: z.string().nullable(), account_sync_source: z.string().nullable(),
+      last_sync: z.string().nullable(), bank_sync_status: z.string().nullable(),
+    })).length(1).parse(rows.filter(item => item.id === id));
+    if (row && row.bank === null && row.bankId === null && row.account_id === null && row.account_sync_source === null) return null;
+    if (!row?.bank || !row.bankId || !row.account_id || !row.account_sync_source) throw new Error('Incomplete bank connection.');
+    return { source: row.account_sync_source, account: JSON.stringify([row.bank, row.bankId, row.account_id]), lastSync: row.last_sync, status: row.bank_sync_status };
+  };
+  api.moveEntry = (id, account) => namespace.updateTransaction(id, { account });
   let session: Awaited<ReturnType<typeof namespace.init>> | undefined;
   let localPasswordSession = false;
   api.init = async config => {

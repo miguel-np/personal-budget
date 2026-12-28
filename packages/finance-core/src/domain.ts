@@ -1,3 +1,4 @@
+import type { LedgerAction, LedgerDirectory, LedgerReview } from './management.js';
 import type { BudgetCatalogSnapshot, CategoryCatalogMutation } from './category-catalog.js';
 import type { ExchangeRateUsage } from './currency.js';
 
@@ -238,6 +239,7 @@ export interface BudgetMonthGroup {
 export type BudgetMode = 'envelope' | 'tracking' | 'unknown';
 
 export interface BudgetMonthRecord {
+  readonly forNextMonth?: number;
   readonly month: string;
   readonly budgetMode?: BudgetMode;
   readonly categoryGroups: readonly BudgetMonthGroup[];
@@ -315,6 +317,10 @@ export interface ImportResult {
  * and its backup/restore lifecycle remain provider-specific.
  */
 export interface BudgetRepository {
+  ledgerDirectory?(): Promise<LedgerDirectory>;
+  reviewLedgerAction?(input: LedgerAction): Promise<LedgerReview>;
+  commitLedgerAction?(input: LedgerAction, snapshot: string): Promise<void>;
+  balanceAt?(account: string, date: string): Promise<number>;
   readonly isConfigured: boolean;
   listAccounts(): Promise<readonly BudgetAccount[]>;
   createAccount?(input: AccountCreationInput): Promise<AccountCreationResult>;

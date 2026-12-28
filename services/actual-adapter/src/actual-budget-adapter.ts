@@ -1,3 +1,5 @@
+import type { LedgerAction } from '@personal-budget/finance-core';
+import { balanceAt, directory, prepareAction } from './management.js';
 import {listBudgetInventory} from './budget-inventory.js';
 import { readReopenReview, writeAccountReopen } from './account-reopen.js';
 import type { AccountReopenReceipt, AccountReopenReview } from '@personal-budget/finance-core';
@@ -17,7 +19,9 @@ import { applyImportedUpdates, planImportedRecords, transactionMatchesUpdate } f
 
 import { ActualAdapterError } from './actual-adapter-error.js';
 import { assertAccountCreationSupported, createVerifiedAccount } from './account-creation.js';
-import { assertEmptyBudgetInventory, createBudgetWithSdk, FirstBudgetInputSchema, verifyDownloadedBudget, type FirstBudgetInput, type FirstBudgetIdentity } from './first-budget-creation.js';
+import { readVerifiedRestoreInventory } from './restore-server-inventory.js';
+import type { ActualRemoteBudgetRecord } from './actual-api-contract.js';
+import { createAdditionalBudget, verifyAdditionalBudget, inspectFirstDownload, assertEmptyBudgetInventory, createBudgetWithSdk, FirstBudgetInputSchema, verifyDownloadedBudget, type FirstBudgetInput, type FirstBudgetIdentity } from './first-budget-creation.js';
 
 import { assertExistingBudgetSession, downloadExistingBudget, inspectExistingBudgets, listLocalBudgetRecords, openVerifiedLocalBudget, verifyExistingLocalCandidate, type ExistingBudgetIdentity, type ExistingBudgetCandidate, type ExistingBudgetDownload, type ExistingBudgetLocalIdentity } from './existing-budget-download.js';
 
@@ -132,6 +136,34 @@ export class ActualBudgetAdapter implements BudgetRepository {
     assertExistingBudgetSession(this.config, this.api, syncId);
     return this.enqueueSession(operation, true, syncId !== undefined);
   }
+  public additionalInventory() {
+    return this.enqueue(async () => {
+      const remote = await readVerifiedRestoreInventory(this.api);
+      const local = (await this.api.getBudgets!()).filter(row => row.state !== 'remote');
+      if (!local.length || local.some(row => !row.id || !remote.some(item => item.fileId === row.cloudFileId &&
+          item.groupId === row.groupId && item.name === row.name && !item.encryptKeyId)) ||
+          new Set(local.map(row => row.groupId)).size !== local.length) throw new Error();
+      return remote;
+    });
+  }
+
+  public createAdditional(input: FirstBudgetInput, previous: readonly ActualRemoteBudgetRecord[]) {
+    this.assertUnselectedForCreation();
+    return this.enqueueSession(() => createAdditionalBudget(this.api, FirstBudgetInputSchema.parse(input), previous), true);
+  }
+
+  public verifyAdditional(expected: FirstBudgetIdentity) {
+    if (this.config.budgetId !== expected.syncId) throw new Error();
+    return this.enqueueSession(async () => {
+      const remote = await readVerifiedRestoreInventory(this.api);
+      if (!remote.some(row => row.fileId === expected.cloudFileId && row.groupId === expected.syncId &&
+          row.name === expected.name && !row.encryptKeyId) || (await this.api.getBudgets!()).some(row =>
+          row.state !== 'remote' && (row.cloudFileId === expected.cloudFileId || row.groupId === expected.syncId))) throw new Error();
+      await this.api.downloadBudget(expected.syncId);
+      await verifyAdditionalBudget(this.api, expected);
+    }, true, true);
+  }
+
   public async inspectFirstBudgetInventory(): Promise<void> {
     this.assertUnselectedForCreation();
     return this.enqueueSession(() => assertEmptyBudgetInventory(this.api), true);
@@ -141,6 +173,13 @@ export class ActualBudgetAdapter implements BudgetRepository {
     const parsed = FirstBudgetInputSchema.safeParse(input);
     if (!parsed.success) throw new ActualAdapterError('INVALID_INPUT', 'Invalid first budget details.');
     return this.enqueueSession(() => createBudgetWithSdk(this.api, parsed.data), true);
+  }
+  public inspectFirstDownload(expected: Omit<FirstBudgetIdentity, 'categorySignature'>, localId?: string) {
+    if (expected.syncId !== this.config.budgetId) throw new Error();
+    return this.enqueueSession(async () => {
+      if (localId) await this.api.loadBudget!(localId);
+      return inspectFirstDownload(this.api, expected);
+    }, true, Boolean(localId));
   }
   public async verifyFirstBudgetDownload(expected: FirstBudgetIdentity): Promise<void> {
     if (this.config.budgetId !== expected.syncId) throw new ActualAdapterError('BUDGET_CREATION_UNCERTAIN', 'Downloaded budget identity differs.');
@@ -213,6 +252,29 @@ export class ActualBudgetAdapter implements BudgetRepository {
 
   public reopenAccount(accountId: string, reviewed: string): Promise<AccountReopenReceipt> {
     return this.enqueue(() => writeAccountReopen(this.api, accountId, reviewed, () => this.sync()));
+  }
+
+  public ledgerDirectory() { return this.enqueue(() => directory(this.api)); }
+
+  public balanceAt(account: string, date: string) {
+    return this.enqueue(() => balanceAt(this.api, account, date));
+  }
+
+  public reviewLedgerAction(input: LedgerAction) {
+    return this.enqueue(async () => {
+      const { summary, snapshot, currency } = await prepareAction(this.api, input);
+      return { summary, snapshot, ...(currency ? { currency } : {}) };
+    });
+  }
+
+  public commitLedgerAction(input: LedgerAction, snapshot: string) {
+    return this.enqueue(async () => {
+      const plan = await prepareAction(this.api, input);
+      if (snapshot !== plan.snapshot) throw new ActualAdapterError('INVALID_INPUT', 'Han cambiado los datos. Vuelve a revisar la operación.');
+      await plan.write();
+      await this.sync();
+      if (!await plan.verify()) throw new Error('Ledger change could not be verified.');
+    });
   }
 
   public listCategoryCatalog(): Promise<BudgetCatalogSnapshot> {
