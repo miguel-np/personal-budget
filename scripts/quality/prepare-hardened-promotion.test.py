@@ -37,6 +37,26 @@ class PromotionValidationTests(unittest.TestCase):
             with self.subTest(override=override), self.assertRaises(ValueError):
                 PROMOTION.successful_main_run({**RUN, **override}, SHA, 10)
 
+    def test_release_requires_actual_full_acceptance_on_both_architectures(self):
+        names = {"quality", "browser-e2e", "windows-quality", "actual-container-smoke",
+                 "actual-container-smoke-arm64", "native-applicability", "actual-update-acceptance",
+                 "actual-update-acceptance-arm64", "actual-update-acceptance-full",
+                 "actual-update-acceptance-full-arm64"}
+        step = {"name": "Verify the exact published hardened runtime through canonical local commands",
+                "status": "completed", "conclusion": "success"}
+        jobs = [{"name": name, "status": "completed", "conclusion": "success",
+                 "steps": [step] if name.startswith("actual-update-acceptance-full") else []}
+                for name in sorted(names)]
+        PROMOTION.verify_exact_jobs("ci.yml", jobs)
+        for invalid in (
+            [job for job in jobs if job["name"] != "actual-update-acceptance-full-arm64"],
+            [{**job, "conclusion": "skipped"} if job["name"] == "actual-update-acceptance-full" else job for job in jobs],
+            [{**job, "steps": []} if job["name"] == "actual-update-acceptance-full-arm64" else job for job in jobs],
+            [{**job, "steps": [{**step, "conclusion": "skipped"}]} if job["name"] == "actual-update-acceptance-full" else job for job in jobs],
+        ):
+            with self.assertRaises(ValueError):
+                PROMOTION.verify_exact_jobs("ci.yml", invalid)
+
     def test_missing_native_job_and_failed_retention_rejected(self):
         self.assertEqual(PROMOTION.select_job([JOB], "amd64"), JOB)
         for jobs, arch in (([JOB], "arm64"), ([{**JOB, "steps": []}], "amd64"),

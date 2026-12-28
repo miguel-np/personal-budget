@@ -113,6 +113,40 @@ jobs:
             actual-approved-policy-identity.json
           retention-days: 7
 
+  actual-container-smoke-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    env:
+      NODE_ENV: test
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js LTS
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Pin npm CLI
+        run: |
+          npm install --global npm@12.2.3
+          test "$(npm --version)" = "12.2.3"
+      - name: Verify the exact published hardened runtime through canonical local commands
+        run: bash scripts/run-approved-actual-ci.sh smoke
+      - name: Upload exact hardened scan and identity
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: actual-hardened-smoke-arm64-report
+          path: |
+            actual-hardened-trivy.json
+            actual-hardened-trivy-db.json
+            actual-hardened-identity.json
+            actual-approved-policy-identity.json
+          retention-days: 7
+
   browser-shard:
     # Each runner owns its stateful fixture server. Keep one worker per shard.
     strategy:
@@ -218,7 +252,48 @@ jobs:
       - name: Unit and integration tests with coverage
         run: npm run test:coverage
 
-  actual-update-acceptance:
+  native-applicability:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      mode: ${{ steps.scope.outputs.mode }}
+    steps:
+      - name: Checkout exact complete source graph
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Node.js LTS
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.1
+      - name: Classify from the reviewed base policy; uncertainty requires full native acceptance
+        id: scope
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          mode=full
+          base=''
+          case "$GITHUB_EVENT_NAME" in
+            pull_request) base="$PR_BASE" ;;
+            push) base="$PUSH_BEFORE" ;;
+          esac
+          if [[ "$GITHUB_REPOSITORY" == miguel-np/personal-budget && "$base" =~ ^[0-9a-f]{40}$ && "$base" != 0000000000000000000000000000000000000000 ]]; then
+            private="$(mktemp -d "$RUNNER_TEMP/pb-native-policy.XXXXXX")"
+            if env -i PATH=/usr/bin:/bin LC_ALL=C GIT_NO_REPLACE_OBJECTS=1 GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null /usr/bin/git show "$base:scripts/quality/native-ci-applicability.mjs" > "$private/policy.mjs" 2>/dev/null && [[ -s "$private/policy.mjs" && "$(wc -c < "$private/policy.mjs")" -le 20000 ]]; then
+              node_path="$(command -v node)"
+              if classified="$(env -i PATH=/usr/bin:/bin HOME="$private" PB_NATIVE_EVENT_PATH="$GITHUB_EVENT_PATH" "$node_path" "$private/policy.mjs" classify "$PWD" "$GITHUB_EVENT_NAME" "$GITHUB_REPOSITORY" "$GITHUB_REF" "$GITHUB_SHA")"; then
+                if [[ "$classified" == docs-only ]]; then mode=docs-only; fi
+              fi
+            fi
+          fi
+          printf 'mode=%s\n' "$mode" >> "$GITHUB_OUTPUT"
+
+  actual-update-acceptance-full:
+    needs: native-applicability
+    if: needs.native-applicability.result == 'success' && needs.native-applicability.outputs.mode == 'full'
     runs-on: ubuntu-24.04
     # Two sequential restores on the same installation, including retained history.
     timeout-minutes: 90
@@ -240,7 +315,19 @@ jobs:
           npm install --global npm@12.2.3
           test "$(npm --version)" = "12.2.3"
       - name: Verify the exact published hardened runtime through canonical local commands
-        run: bash scripts/run-approved-actual-ci.sh acceptance
+        run: |
+          set -euo pipefail
+          log="$(mktemp "$RUNNER_TEMP/pb-native-acceptance.XXXXXX")"
+          trap 'rm -f -- "$log"' EXIT
+          bash scripts/run-approved-actual-ci.sh acceptance 2>&1 | tee "$log"
+          node scripts/quality/native-ci-receipt.mjs "$log" "$RUNNER_TEMP/pb-native-acceptance-receipt.json"
+      - name: Retain sanitized full native acceptance observation
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-acceptance-receipt-amd64
+          path: ${{ runner.temp }}/pb-native-acceptance-receipt.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload exact hardened scan and identity
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -253,7 +340,9 @@ jobs:
             actual-approved-policy-identity.json
           retention-days: 7
 
-  actual-update-acceptance-arm64:
+  actual-update-acceptance-full-arm64:
+    needs: native-applicability
+    if: needs.native-applicability.result == 'success' && needs.native-applicability.outputs.mode == 'full'
     runs-on: ubuntu-24.04-arm
     # Two sequential restores on the same installation, including retained history.
     timeout-minutes: 90
@@ -275,7 +364,19 @@ jobs:
           npm install --global npm@12.2.3
           test "$(npm --version)" = "12.2.3"
       - name: Verify the exact published hardened runtime through canonical local commands
-        run: bash scripts/run-approved-actual-ci.sh acceptance
+        run: |
+          set -euo pipefail
+          log="$(mktemp "$RUNNER_TEMP/pb-native-acceptance.XXXXXX")"
+          trap 'rm -f -- "$log"' EXIT
+          bash scripts/run-approved-actual-ci.sh acceptance 2>&1 | tee "$log"
+          node scripts/quality/native-ci-receipt.mjs "$log" "$RUNNER_TEMP/pb-native-acceptance-receipt.json"
+      - name: Retain sanitized full native acceptance observation
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-acceptance-receipt-arm64
+          path: ${{ runner.temp }}/pb-native-acceptance-receipt.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload exact hardened scan and identity
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -287,3 +388,47 @@ jobs:
             actual-hardened-identity.json
             actual-approved-policy-identity.json
           retention-days: 7
+
+  actual-update-acceptance:
+    needs: [native-applicability, actual-container-smoke, actual-update-acceptance-full]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout exact gate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js LTS
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.1
+      - name: Require exact amd64 applicability and fresh native scan
+        env:
+          NATIVE_MODE: ${{ needs.native-applicability.outputs.mode }}
+          SCOPE_RESULT: ${{ needs.native-applicability.result }}
+          SMOKE_RESULT: ${{ needs.actual-container-smoke.result }}
+          FULL_RESULT: ${{ needs.actual-update-acceptance-full.result }}
+        run: node scripts/quality/native-ci-applicability.mjs gate "$NATIVE_MODE" "$SCOPE_RESULT" "$SMOKE_RESULT" "$FULL_RESULT"
+
+  actual-update-acceptance-arm64:
+    needs: [native-applicability, actual-container-smoke-arm64, actual-update-acceptance-full-arm64]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout exact gate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node.js LTS
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.15.1
+      - name: Require exact arm64 applicability and fresh native scan
+        env:
+          NATIVE_MODE: ${{ needs.native-applicability.outputs.mode }}
+          SCOPE_RESULT: ${{ needs.native-applicability.result }}
+          SMOKE_RESULT: ${{ needs.actual-container-smoke-arm64.result }}
+          FULL_RESULT: ${{ needs.actual-update-acceptance-full-arm64.result }}
+        run: node scripts/quality/native-ci-applicability.mjs gate "$NATIVE_MODE" "$SCOPE_RESULT" "$SMOKE_RESULT" "$FULL_RESULT"
