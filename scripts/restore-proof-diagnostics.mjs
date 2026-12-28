@@ -39,7 +39,7 @@ const knownFailures=new Map([
 ]);
 const stages=new Set(['capability','preview','declined-confirmation','commit','unauth-status','poll','replay','shutdown','outer']);
 const statuses=new Set([200,202,400,401,403,404,409,422,423,429,500,502,503,504]);
-const codes=new Set(['RESTORE_UNAVAILABLE','RESTORE_REVIEW_REQUIRED','RESTORE_SOURCE_NOT_VERIFIED','MOVEMENT_CONTEXT_CHANGED','INVALID_REQUEST','NOT_CONFIGURED','MAINTENANCE_PENDING','UNAUTHORIZED','BACKUP_UNAVAILABLE']);
+const codes=new Set(['RESTORE_UNAVAILABLE','RESTORE_REVIEW_REQUIRED','RESTORE_SOURCE_NOT_VERIFIED','MOVEMENT_CONTEXT_CHANGED','INVALID_REQUEST','NOT_CONFIGURED','BUDGET_NOT_SELECTED','MAINTENANCE_PENDING','UNAUTHORIZED','BACKUP_UNAVAILABLE']);
 const maintenanceValues={phase:new Set(['locking','safety-archiving','verifying-source','installing','restarting','resuming','complete','failed','stopping','archiving','starting']),safetyArchive:new Set(['not-started','unknown','verified']),archive:new Set(['not-started','unknown','verified']),restoredData:new Set(['not-started','unknown','installed_verified']),runtime:new Set(['unknown','available','selection_required'])};
 const boundedMs=value=>Number.isFinite(value)&&value>=0?Math.min(1_000_000_000,Math.round(value)):0;
 export const restoreProofErrorKind=error=>error instanceof Error&&errorKinds.has(error.name)?error.name:'other';

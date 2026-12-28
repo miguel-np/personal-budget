@@ -163,9 +163,17 @@ async function confirmRestore(source:string,restoreRuntime:'available'|'selectio
   if(commit.operationId!==review.operationId||commit.request!=='submitted')throw failure();
   if((await tracedRequest('unauth-status',()=>request('/api/v1/backups/maintenance-status','GET',undefined,15_000,false))).status!==401)throw failure();
   await waitForOperation(review.operationId,'restore-full',restoreRuntime);
-  const replay=await tracedRequest('replay',()=>request('/api/v1/backups/restore/commit','POST',{...payload,confirmed:true}));
-  if(replay.status!==409||replay.body.error?.code!=='RESTORE_REVIEW_REQUIRED')throw failure();
-  return review.operationId;
+  const replay=()=>tracedRequest('replay',()=>request('/api/v1/backups/restore/commit','POST',{...payload,confirmed:true}));
+  // Without an active budget the global selection guard runs before the
+  // review ledger. Also exercise the ledger once selection is explicit.
+  if(restoreRuntime==='selection_required')assertBudgetNotSelected(await replay());
+  return {operationId:review.operationId,async verifyReplay(){
+    const denied=await replay();
+    if(denied.status!==409||denied.body.error?.code!=='RESTORE_REVIEW_REQUIRED')throw failure();
+  }};
+}
+function assertBudgetNotSelected(response:Awaited<ReturnType<typeof request>>){
+  if(response.status!==503||response.body.error?.code!=='BUDGET_NOT_SELECTED')throw failure();
 }
 async function verifyRetiredRoots(operationId:string,before:Awaited<ReturnType<typeof rootIdentities>>){
   const hardened=join(root,'.local','hardened'),history=join(hardened,'.full-restore-history',operationId);
@@ -190,7 +198,7 @@ async function assertSelectionRequired(operationId:string,oldKey:string,original
   if(budgets.body.movementContext!==null||choices.length!==1||choices[0]?.key!==originalKey||choices[0].active||(await readdir(cache)).length!==0)throw failure();
   const refused=await request('/api/v1/budgets/active','POST',{key:oldKey});
   if(refused.status!==400||(await readdir(cache)).length!==0)throw failure();
-  const absent=await request('/api/v1/accounts');if(absent.status!==503||absent.body.error?.code!=='NOT_CONFIGURED')throw failure();
+  assertBudgetNotSelected(await request('/api/v1/accounts'));
   const refreshed=await request('/api/v1/budgets');if(refreshed.body.movementContext!==null||ok<Choice[]>(refreshed).some(choice=>choice.active))throw failure();
 }
 async function selectSeededBudget(seed:{key:string;name:string},originalKey:string){
@@ -246,7 +254,7 @@ async function nativeAcceptance(){
     phase='retention-candidate-copy';const before=await snapshot(),expiry=await makeBackup(await archives(),key);
     phase='source-copy';const source=await makeBackup(expiry.after,key);
     phase='synthetic-mutations';await mutateAfterCopy(before);const roots=await rootIdentities(join(root,'.local','hardened'));
-    phase='review-confirm-and-restore';const operationId=await confirmRestore(source.added);
+    phase='review-confirm-and-restore';const {operationId,verifyReplay}=await confirmRestore(source.added);await verifyReplay();
     phase='restored-ledger-and-preservation';
     assert.deepEqual(await snapshot(before.transaction.id),before);
     await verifyRetiredRoots(operationId,roots);
@@ -269,7 +277,7 @@ async function nativeAcceptance(){
     phase='retire-unused-review-owner';await runtime.shutdown();runtime=undefined;await verifyStoppedOwner();
     phase='fresh-explicit-later-budget';runtime=await launchApprovedRestoreAcceptanceRuntime();await selectSeededBudget(seed,budgetKey);
     const beforeSelection=await archives(),laterRoots=await rootIdentities(join(root,'.local','hardened'));
-    phase='restore-with-former-budget-absent';const secondOperation=await confirmRestore(source.added,'selection_required');
+    phase='restore-with-former-budget-absent';const {operationId:secondOperation,verifyReplay:verifySecondReplay}=await confirmRestore(source.added,'selection_required');
     if(secondOperation===operationId)throw failure();
     phase='selection-required-preservation';await verifyRetiredRoots(secondOperation,laterRoots);
     await assertSelectionRequired(secondOperation,seed.key,budgetKey);
@@ -277,6 +285,7 @@ async function nativeAcceptance(){
     const priorHistory=join(root,'.local','hardened','.full-restore-history',operationId);
     assert.deepEqual(await rootIdentities(join(priorHistory,'preserved')),roots);
     phase='explicit-restored-budget';if(await selectExpected(true)!==budgetKey)throw failure();assert.deepEqual(await snapshot(before.transaction.id),before);
+    await verifySecondReplay();
     phase='retire-third-owner';await runtime.shutdown();runtime=undefined;await verifyStoppedOwner();
     phase='selection-required-fresh-owner';runtime=await launchApprovedRestoreAcceptanceRuntime();
     if(await selectExpected(true)!==budgetKey)throw failure();assert.deepEqual(await snapshot(before.transaction.id),before);
