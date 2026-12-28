@@ -100,7 +100,14 @@ jobs:
           npm install --global npm@12.2.3
           test "$(npm --version)" = "12.2.3"
       - name: Verify the exact published hardened runtime through canonical local commands
-        run: bash scripts/run-approved-actual-ci.sh smoke
+        run: bash scripts/run-native-ci-observation.sh smoke
+      - name: Retain sanitized fresh native smoke observation
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-smoke-observation-amd64
+          path: ${{ runner.temp }}/pb-native-smoke-observation.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload exact hardened scan and identity
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -134,7 +141,14 @@ jobs:
           npm install --global npm@12.2.3
           test "$(npm --version)" = "12.2.3"
       - name: Verify the exact published hardened runtime through canonical local commands
-        run: bash scripts/run-approved-actual-ci.sh smoke
+        run: bash scripts/run-native-ci-observation.sh smoke
+      - name: Retain sanitized fresh native smoke observation
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-smoke-observation-arm64
+          path: ${{ runner.temp }}/pb-native-smoke-observation.json
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload exact hardened scan and identity
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -315,12 +329,7 @@ jobs:
           npm install --global npm@12.2.3
           test "$(npm --version)" = "12.2.3"
       - name: Verify the exact published hardened runtime through canonical local commands
-        run: |
-          set -euo pipefail
-          log="$(mktemp "$RUNNER_TEMP/pb-native-acceptance.XXXXXX")"
-          trap 'rm -f -- "$log"' EXIT
-          bash scripts/run-approved-actual-ci.sh acceptance 2>&1 | tee "$log"
-          node scripts/quality/native-ci-receipt.mjs "$log" "$RUNNER_TEMP/pb-native-acceptance-receipt.json"
+        run: bash scripts/run-native-ci-observation.sh full
       - name: Retain sanitized full native acceptance observation
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -364,12 +373,7 @@ jobs:
           npm install --global npm@12.2.3
           test "$(npm --version)" = "12.2.3"
       - name: Verify the exact published hardened runtime through canonical local commands
-        run: |
-          set -euo pipefail
-          log="$(mktemp "$RUNNER_TEMP/pb-native-acceptance.XXXXXX")"
-          trap 'rm -f -- "$log"' EXIT
-          bash scripts/run-approved-actual-ci.sh acceptance 2>&1 | tee "$log"
-          node scripts/quality/native-ci-receipt.mjs "$log" "$RUNNER_TEMP/pb-native-acceptance-receipt.json"
+        run: bash scripts/run-native-ci-observation.sh full
       - name: Retain sanitized full native acceptance observation
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
