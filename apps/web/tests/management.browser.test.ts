@@ -44,3 +44,33 @@ test('manual bank formats preserve signs, quotes and currency and reject unsuppo
   expect(parseCsv(readCamt(xml).text, ';')[1]).toEqual(['2026-03-02','Café','-123.45','']);
   for (const bad of [xml.replace('BOOK','PDNG'), xml.replace('Ccy="EUR"', 'Ccy="GBP"'), '<!DOCTYPE test>' + xml]) expect(() => readCamt(bad)).toThrow();
 });
+
+test('a repeated imported concept proposes an editable exact rule and requires confirmation', async () => {
+  const container = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(container);
+  const reviewToken = crypto.randomUUID();
+  const request = vi.fn().mockResolvedValueOnce(Response.json({ data: { summary: 'Asignar Comida a Café.', reviewToken } }))
+    .mockResolvedValueOnce(Response.json({ data: { verified: true } }));
+  vi.stubGlobal('fetch', request);
+  try {
+    flushSync(() => root.render(createElement(LedgerManagement, {
+      budget: { key: 'a'.repeat(64), movementContext: 'b'.repeat(64) },
+      categories: [{ id: 'food', name: 'Comida', isIncome: false }],
+      transactions: ['one', 'two'].map(id => ({
+        id, account: 'a', amount: -300, date: '2026-01-02', imported_payee: 'Café', category: 'food',
+      })),
+    })));
+    await page.getByText(/Corregir movimientos y gestionar beneficiarios/).click();
+    await page.getByRole('combobox', { name: 'Operación' }).selectOptions('create-rule');
+    await page.getByRole('combobox', { name: /Sugerencias/ }).selectOptions('Café');
+    expect(request).not.toHaveBeenCalled();
+    await page.getByRole('button', { name: 'Revisar operación' }).click();
+    await expect.element(page.getByText('Asignar Comida a Café.')).toBeVisible();
+    expect(request).toHaveBeenCalledOnce();
+    await page.getByRole('button', { name: 'Confirmar cambio' }).click();
+    await expect.element(page.getByText('Cambio guardado y comprobado.')).toBeVisible();
+    expect(JSON.parse(request.mock.calls[1]![1].body)).toMatchObject({
+      input: { action: 'create-rule', name: 'Café', destination: 'food', exact: true }, confirmed: true, reviewToken,
+    });
+  } finally { root.unmount(); container.remove(); vi.unstubAllGlobals(); }
+});

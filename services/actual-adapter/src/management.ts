@@ -197,11 +197,11 @@ async function automations(api: ActualApiContract) {
   const categories = await api.getCategories();
   const rules = (await api.getRules!()).flatMap(rule => {
     const condition = rule.conditions[0], action = rule.actions[0];
-    if (rule.stage !== null || rule.conditions.length !== 1 || rule.actions.length !== 1 || condition?.op !== 'contains' ||
+    if (rule.stage !== null || rule.conditions.length !== 1 || rule.actions.length !== 1 || (condition?.op !== 'contains' && condition?.op !== 'is') ||
         condition.field !== 'imported_payee' || condition.options || action?.op !== 'set' || action.field !== 'category' ||
         typeof action.value !== 'string' || typeof condition.value !== 'string') return [];
     const category = categories.find(item => item.id === action.value);
-    return category ? [{ id: rule.id, name: condition.value + ' → ' + category.name, text: condition.value, category: category.id }] : [];
+    return category ? [{ id: rule.id, op: condition.op, name: (condition.op === 'is' ? 'Es ' : 'Contiene ') + condition.value + ' → ' + category.name, text: condition.value, category: category.id }] : [];
   });
   return { rules, schedules };
 }
@@ -210,14 +210,21 @@ async function automationPlan(api: ActualApiContract, input: Extract<LedgerActio
   const { rules, schedules } = await automations(api);
   if (input.action === 'create-rule') {
     const category = find((await readCategoryCatalog(api)).categories, input.destination);
-    if (category.hidden || category.groupHidden || rules.some(rule => rule.text.toLowerCase() === input.name.toLowerCase())) reject('Comprueba la categoría o si ya hay una regla para ese texto.');
+    const op = input.exact ? 'is' : 'contains';
+    const text = input.name.toLowerCase();
+    const overlap = rules.some(rule => {
+      const existing = rule.text.toLowerCase();
+      return existing === text || (rule.op === 'contains' && text.includes(existing)) ||
+        (op === 'contains' && existing.includes(text));
+    });
+    if (category.hidden || category.groupHidden || overlap) reject('Comprueba la categoría y las reglas que ya coinciden con ese concepto.');
     let created: string;
-    return plan(category, 'Asignar «' + category.name + '» cuando el concepto importado contenga «' + input.name + '». Se aplicará a futuras importaciones que ejecuten reglas.',
+    return plan(category, 'Asignar «' + category.name + '» cuando el concepto importado ' + (input.exact ? 'sea exactamente' : 'contenga') + ' «' + input.name + '». Se aplicará a futuras importaciones que ejecuten reglas.',
       async () => {
         created = (await api.createRule!({ stage: 'default', conditionsOp: 'and',
-          conditions: [{ field: 'imported_payee', op: 'contains', value: input.name }],
+          conditions: [{ field: 'imported_payee', op, value: input.name }],
           actions: [{ op: 'set', field: 'category', value: category.id }] })).id;
-      }, async () => (await automations(api)).rules.some(rule => rule.id === created && rule.text === input.name && rule.category === category.id));
+      }, async () => (await automations(api)).rules.some(rule => rule.id === created && rule.op === op && rule.text === input.name && rule.category === category.id));
   }
   if (input.action === 'create-schedule') {
     const source = open(await api.getAccounts(), input.id);

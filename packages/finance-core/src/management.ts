@@ -5,7 +5,7 @@ export type LedgerAction =
   | { action: 'bank-sync'; id: string; destination?: never }
   | { action: 'reserve'; month: string; amount: number }
   | { action: 'template'; month: string; id: string }
-  | { action: 'create-rule'; name: string; destination: string }
+  | { action: 'create-rule'; name: string; destination: string; exact?: boolean | undefined }
   | { action: 'create-schedule'; name: string; id: string; destination: string; amount: number; date: string; automatic: boolean }
   | { action: 'delete-rule' | 'delete-schedule'; id: string }
   | { action: 'close-account' | 'remove-empty-account'; id: string; destination?: string | undefined }

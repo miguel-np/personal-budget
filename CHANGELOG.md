@@ -4,6 +4,8 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ## [Unreleased]
 
+- Movimientos propone reglas editables a partir de conceptos importados repetidos. Puedes elegir coincidencia exacta o parcial y revisar la regla antes de guardarla en Actual desde Personal Budget.
+
 - El lanzador permite restaurar una copia completa compatible sin abrir un presupuesto, con verificación y confirmación de la selección.
 - Personal Budget añade lanzador de Windows, revisión del alta pendiente, presupuestos adicionales, gestión de cuentas y beneficiarios, corrección de movimientos simples, traspasos y desgloses compatibles, programaciones mensuales y reglas de categorización (#633).
 - Se pueden revisar extractos manuales QIF y CAMT.053 compatibles y sincronizar una cuenta bancaria previamente vinculada con confirmación explícita.

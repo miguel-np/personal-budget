@@ -26,6 +26,10 @@ test('strict ledger review is bound to the exact snapshot and cannot be replayed
     expect((await post('preview', { input: { ...input, force: true } })).statusCode).toBe(400);
     expect((await post('preview', { input, expectedMovementContext: '0'.repeat(64) })).statusCode).toBe(409);
     expect((await post('balance', { account: 'account-1', date: input.date })).json().data).toEqual({ currency: 'EUR', amount: 1200 });
+    const exact = { action: 'create-rule', name: 'Coffee House', destination: 'food', exact: true };
+    const token = (await post('preview', { input: exact })).json().data.reviewToken;
+    expect((await post('commit', { input: { ...exact, exact: false }, reviewToken: token, confirmed: true })).statusCode).toBe(400);
+    expect(write).not.toHaveBeenCalled();
     const review = async () => ({ input, reviewToken: (await post('preview', { input })).json().data.reviewToken, confirmed: true });
     const stale = await review();
     snapshot = 'changed';

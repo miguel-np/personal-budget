@@ -19,7 +19,7 @@ const Action = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('bank-sync'), id }),
   z.strictObject({ action: z.literal('reserve'), month, amount: z.int().nonnegative() }),
   z.strictObject({ action: z.literal('template'), month, id }),
-  z.strictObject({ action: z.literal('create-rule'), name, destination: id }),
+  z.strictObject({ action: z.literal('create-rule'), name, destination: id, exact: z.boolean().optional() }),
   z.strictObject({ action: z.literal('create-schedule'), id, date, name, amount: entry.amount, destination: id, automatic: z.boolean() }),
   z.strictObject({ action: z.enum(['delete-rule','delete-schedule']), id }),
   z.strictObject({ action: z.literal('close-account'), id, destination: id.optional() }),

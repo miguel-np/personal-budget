@@ -4,6 +4,7 @@ import { formatMoney } from './finance-format.js';
 import { parseLedgerAmount } from './ledger-amount.js';
 import type { MovementBudgetSnapshot } from './movement-budget-snapshot.js';
 import { transactionDescription, type MovementTransaction } from './movement-data.js';
+import { ruleSuggestions } from './rule-suggestions.js';
 import './ledger-management.css';
 
 type Item = { id: string; name: string };
@@ -47,6 +48,7 @@ function options(items: readonly Item[]) {
 type Review = { input: object; summary: string; reviewToken: string };
 
 export function LedgerManagement({ budget, accounts = [], transactions, categories = [], month, disabled, onSaved }: Props) {
+  const [suggestion, setSuggestion] = useState('');
   const [action, setAction] = useState('');
   const [id, setId] = useState('');
   const [directory, setDirectory] = useState<Directory>({ payees: [], accountGroups: [], rules: [], schedules: [] });
@@ -66,6 +68,8 @@ export function LedgerManagement({ budget, accounts = [], transactions, categori
   const choices = transfer ? (transactions ?? []).filter(row => row.transfer_id && !row.is_split_child) :
     action === 'undo-split' ? (transactions ?? []).filter(row => row.is_split_child && row.parent_transaction_id) : simple;
   const selected = choices.find(item => item.id === id);
+  const suggestions = action === 'create-rule' ? ruleSuggestions(transactions ?? [], categories) : [];
+  const proposed = suggestions.find(item => item.name === suggestion);
   const category = catalog.categories.find(item => item.id === id);
   const entryOptions = (items: MovementTransaction[]) => items.map((item, index) => <option key={item.id} value={item.id}>
     {index + 1} · {item.date} · {transactionDescription(item)} · {open.find(account => account.id === item.account)?.name} · {formatMoney(item.amount, item.currencyCode ?? item.currency_code ?? '')}
@@ -88,7 +92,7 @@ export function LedgerManagement({ budget, accounts = [], transactions, categori
   }
   function reset() { setReview(null); setNotice(''); setError(''); }
   async function choose(value: string) {
-    reset(); setId(''); setAction(value); setCount(2);
+    reset(); setSuggestion(''); setId(''); setAction(value); setCount(2);
     if (!value) return;
     setBusy(true);
     try {
@@ -123,6 +127,7 @@ export function LedgerManagement({ budget, accounts = [], transactions, categori
         ...(field('destination') ? { destination: field('destination') } : {}),
         ...(selected && isEntry ? { account: selected.account, date: selected.date, amount: selected.amount } : {}),
         ...(action === 'undo-split' ? { parent: selected?.parent_transaction_id } : {}),
+        ...(action === 'create-rule' ? { exact: field('match') === 'exact' } : {}),
         ...(action === 'reserve' ? { month, amount: amount(field('amount')) } : {}),
         ...(action === 'template' ? { month } : {}),
         ...(action === 'create-schedule' ? { date: field('date'), amount: amount(field('amount')), automatic: field('automatic') === 'on' } : {}),
@@ -171,11 +176,30 @@ export function LedgerManagement({ budget, accounts = [], transactions, categori
             <label className="field-label">Importe mensual (negativo para gastos)<input name="amount" inputMode="decimal" required /></label>
             <label className="check-field"><input type="checkbox" name="automatic" /> Registrar automáticamente los apuntes en el presupuesto</label>
           </>}
-          {action === 'create-rule' && <label className="field-label">Asignar categoría<select name="destination" required><option value="">Elige una categoría</option>{options(categories)}</select></label>}
+          {action === 'create-rule' && <>
+            {suggestions.length > 0 && <label className="field-label">Sugerencias según los movimientos de esta página
+              <select value={suggestion} onChange={event => setSuggestion(event.target.value)}>
+                <option value="">Escribir mi propia regla</option>
+                {suggestions.map(item => <option key={item.name} value={item.name}>{item.name} → {item.category.name} ({item.count} movimientos)</option>)}
+              </select>
+            </label>}
+            <div className="ledger-fields" key={suggestion}>
+              <label className="field-label">El concepto importado
+                <select name="match" defaultValue={proposed ? 'exact' : 'contains'}>
+                  <option value="exact">Es exactamente</option><option value="contains">Contiene</option>
+                </select>
+              </label>
+              <label className="field-label">Texto del concepto<input name="name" required maxLength={100} defaultValue={proposed?.name ?? ''} /></label>
+              <label className="field-label">Asignar categoría<select name="destination" required defaultValue={proposed?.category.id ?? ''}>
+                <option value="">Elige una categoría</option>{options(categories)}
+              </select></label>
+            </div>
+            <p>La regla se aplicará a futuras importaciones que ejecuten reglas en todo el presupuesto. Los movimientos anteriores se conservarán.</p>
+          </>}
           {(action === 'create-schedule' || (!action.startsWith('create-') && action !== 'reserve')) && <label className="field-label">{action === 'delete-rule' ? 'Regla de concepto' : action === 'delete-schedule' ? 'Programación mensual' : isEntry ? 'Movimiento' : isPayee ? 'Beneficiario' : isGroup || ['rename-account-group','delete-account-group'].includes(action) ? 'Grupo' : month ? 'Categoría' : 'Cuenta'}
             <select required value={id} onChange={event => setId(event.target.value)}><option value="">Selecciona un elemento</option>
               {isEntry ? entryOptions(choices) : options(targets)}</select></label>}
-          {needsName && <label className="field-label">{action === 'create-rule' ? 'El concepto importado contiene' : 'Nombre'}<input name="name" required maxLength={100} /></label>}
+          {needsName && action !== 'create-rule' && <label className="field-label">Nombre<input name="name" required maxLength={100} /></label>}
           {action === 'balance' && <>
             <label className="field-label">Fecha de corte<input name="date" type="date" required /></label>
             <label className="field-label">Saldo final del extracto en la divisa de la cuenta<input name="amount" inputMode="decimal" required /></label>

@@ -74,7 +74,21 @@ test('SDK ledger actions preserve balances and verify writes in an isolated budg
     await run({ action: 'assign-account-group', id: destination, destination: (await sdk.getAccountGroups())[0]!.id });
     await run({ action: 'create-rule', name: 'coffee', destination: category });
     const rule = (await sdk.getRules()).find(item => item.conditions[0]?.value === 'coffee')!;
+    const exact = { action: 'create-rule', name: 'Coffee House', destination: category, exact: true } as const;
+    await expect(prepareAction(api, exact)).rejects.toThrow('reglas');
     await run({ action: 'delete-rule', id: rule.id });
+    await run(exact);
+    const saved = (await sdk.getRules()).find(item => item.conditions[0]?.value === exact.name)!;
+    expect(saved.conditions[0]?.op).toBe('is');
+    const imported = await sdk.importTransactions(destination, [
+      { date, amount: -101, imported_payee: exact.name, imported_id: 'exact' },
+      { date, amount: -102, imported_payee: exact.name + ' Extra', imported_id: 'longer' },
+    ], { payeeNameNormalization: 'original' });
+    expect(imported.errors).toHaveLength(0);
+    const entries = await sdk.getTransactions(destination, date, date);
+    expect(entries.find(row => row.imported_id === 'exact')?.category).toBe(category);
+    expect(entries.find(row => row.imported_id === 'longer')!.category).toBeFalsy();
+    await run({ action: 'delete-rule', id: saved.id });
     await run({ action: 'create-schedule', name: 'Monthly', id: destination, date: (Number(date.slice(0,4)) + 1) + '-01-03',
       destination: (await sdk.getPayees()).find(row => row.name === 'Café')!.id, amount: -300, automatic: false });
     await run({ action: 'delete-schedule', id: (await sdk.getSchedules())[0]!.id });
