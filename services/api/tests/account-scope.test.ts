@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
-  AccountScopePreferenceSchema, defaultAccountScope, readAccountScope, resolveAccountScope, writeAccountScope,
+  accountScopeRevision, AccountScopePreferenceSchema, defaultAccountScope, readAccountScope, resolveAccountScope, writeAccountScope,
 } from '../src/account-scope.js';
 
 const directories: string[] = [];
@@ -55,5 +55,27 @@ describe('persistent account scope', () => {
     await writeAccountScope(directory, preference);
     await expect(readAccountScope(directory)).resolves.toEqual(preference);
     expect(await readFile(join(directory, 'account-scope-preferences.json'), 'utf8')).toContain('"mode": "selected"');
+  });
+});
+
+describe('process-local semantic account scope revision',()=>{
+  it('serializes overlapping writes, fences pending state, and tracks actual changes per directory',async()=>{
+    const directory=await fixture(),other=await fixture();
+    const first={mode:'selected' as const,accountIds:['checking','savings']};
+    expect(accountScopeRevision(directory)).toBe('0');
+    const one=writeAccountScope(directory,first);
+    expect(accountScopeRevision(directory)).toBeNull();
+    const two=writeAccountScope(directory,defaultAccountScope());
+    expect(accountScopeRevision(directory)).toBeNull();
+    expect(accountScopeRevision(other)).toBe('0');
+    await Promise.all([one,two]);
+    expect(await readAccountScope(directory)).toEqual(defaultAccountScope());
+    expect(accountScopeRevision(directory)).toBe('2');
+    await writeAccountScope(directory,first);
+    await writeAccountScope(directory,{...first,accountIds:[...first.accountIds].reverse()});
+    expect(accountScopeRevision(directory)).toBe('3');
+    await writeAccountScope(directory,await readAccountScope(directory));
+    expect(accountScopeRevision(directory)).toBe('3');
+    expect(accountScopeRevision(other)).toBe('0');
   });
 });

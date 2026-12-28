@@ -65,8 +65,43 @@ export async function readAccountScope(dataDirectory: string): Promise<AccountSc
   return AccountScopePreferenceSchema.parse(JSON.parse(contents) as unknown);
 }
 
+interface ScopeMutation { revision: bigint; pending: number; tail: Promise<void> }
+const scopeMutations = new Map<string, ScopeMutation>();
+const scopeIdentity = (scope: AccountScopePreference) => JSON.stringify([scope.mode, [...scope.accountIds].sort()]);
+
+/** Process-local observation; pending writes cannot authorize an outgoing
+ * financial selection. Preview tokens are also memory-only. External file
+ * edits are still checked by actual scope readback, not a global ABA claim. */
+export function accountScopeRevision(dataDirectory: string): string | null {
+  const selected = scopeMutations.get(resolve(dataDirectory));
+  return selected?.pending ? null : (selected?.revision ?? 0n).toString();
+}
+
+/** Serialize all application-owned scope writes (including reset). Revoke
+ * prior observations before a semantic change; if the write fails after that,
+ * require a new review rather than assuming old authority can be recovered. */
 export async function writeAccountScope(dataDirectory: string, scope: AccountScopePreference): Promise<void> {
   const parsed = AccountScopePreferenceSchema.parse(scope);
+  const directory = resolve(dataDirectory);
+  let mutation = scopeMutations.get(directory);
+  if (!mutation) {
+    mutation = { revision: 0n, pending: 0, tail: Promise.resolve() };
+    scopeMutations.set(directory, mutation);
+  }
+  const current = mutation;
+  current.pending++;
+  const action = current.tail.then(async () => {
+    // An explicit valid preference can repair malformed stored state, but it
+    // must not preserve the previous review's revision in that case.
+    const prior = await readAccountScope(directory).catch(() => null);
+    if (!prior || scopeIdentity(prior) !== scopeIdentity(parsed)) current.revision++;
+    await persistAccountScope(directory, parsed);
+  });
+  current.tail = action.catch(() => undefined);
+  try { await action; } finally { current.pending--; }
+}
+
+async function persistAccountScope(dataDirectory: string, parsed: AccountScopePreference): Promise<void> {
   const path = resolve(dataDirectory, 'account-scope-preferences.json');
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const temporaryPath = path + '.' + randomUUID() + '.tmp';

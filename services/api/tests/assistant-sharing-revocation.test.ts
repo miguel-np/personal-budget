@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rmdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AiProviderRegistry } from '../src/ai-provider-registry.js';
@@ -70,6 +70,11 @@ async function fixture(phase: Phase, query = payload, initialScope?: string[]) {
   return {
     app, wire, began, gate, review, confirmation, listAccounts, listTransactions, post, selectScope,
     invalidateScope: () => writeFile(join(root, 'account-scope-preferences.json'), '{'),
+    obstructScopeWrite: async () => {
+      const file=join(root,'account-scope-preferences.json');
+      await mkdir(file);
+      return ()=>rmdir(file);
+    },
     providerSignal: () => providerSignal,
     send: () => post(confirmation),
     discard: () => app.inject({
@@ -216,4 +221,87 @@ it('discarding one waiting authorization does not revoke a separate independent 
     expect((await f.post(approved)).statusCode).toBe(409);
     expect(f.wire).toHaveBeenCalledOnce();
   } finally { f.gate.resolve(); await sending; }
+});
+
+it('requires a new review after account scope is revoked then restored while a confirmed send waits', async () => {
+  const f = await fixture('provider-status');
+  const sending = f.send();
+  try {
+    expect(await Promise.race([f.began.promise.then(() => 'waiting'), sending.then(() => 'sent')])).toBe('waiting');
+    expect((await f.selectScope(['account-2'])).statusCode).toBe(200);
+    expect((await f.app.inject({ method:'PUT', url:'/api/v1/preferences/accounts', payload:{mode:'all',accountIds:[]} })).statusCode).toBe(200);
+    expect(f.wire).not.toHaveBeenCalled();
+    f.gate.resolve();
+    const response=await sending;
+    expect({status:response.statusCode,wireCalls:f.wire.mock.calls.length}).toEqual({status:409,wireCalls:0});
+  } finally {f.gate.resolve();await sending;}
+});
+
+it('rejects a reviewed token when the scope was restricted and restored before confirmation; a new review can send',async()=>{
+  const f=await fixture('provider-status');
+  try{
+    expect((await f.selectScope(['account-2'])).statusCode).toBe(200);
+    expect((await f.app.inject({method:'PUT',url:'/api/v1/preferences/accounts',payload:{mode:'all',accountIds:[]}})).statusCode).toBe(200);
+    f.gate.resolve();expect((await f.send()).statusCode).toBe(409);expect(f.wire).not.toHaveBeenCalled();
+    const reviewed=await f.post(payload);expect(reviewed.statusCode).toBe(200);
+    expect((await f.post({...payload,confirmed:true,confirmationId:reviewed.json().confirmationId})).statusCode).toBe(200);
+    expect(f.wire).toHaveBeenCalledOnce();
+  }finally{f.gate.resolve();}
+});
+
+it('rejects scope ABA while collecting reviewed records before any provider transport',async()=>{
+  const f=await fixture('transactions');
+  const sending=f.send();
+  try{
+    await f.began.promise;
+    expect((await f.selectScope(['account-2'])).statusCode).toBe(200);
+    expect((await f.app.inject({method:'PUT',url:'/api/v1/preferences/accounts',payload:{mode:'all',accountIds:[]}})).statusCode).toBe(200);
+    f.gate.resolve();expect((await sending).statusCode).toBe(409);expect(f.wire).not.toHaveBeenCalled();expect(f.providerSignal()).toBeUndefined();
+  }finally{f.gate.resolve();await sending;}
+});
+
+it('resetting scope then restoring it does not revive an existing review',async()=>{
+  const f=await fixture('provider-status',payload,['account-1','account-2']);
+  const sending=f.send();
+  try{
+    await f.began.promise;
+    expect((await f.app.inject({method:'POST',url:'/api/v1/preferences/reset',payload:{confirmation:'RESET_APP_PREFERENCES'}})).statusCode).toBe(200);
+    expect((await f.selectScope(['account-1','account-2'])).statusCode).toBe(200);
+    f.gate.resolve();expect((await sending).statusCode).toBe(409);expect(f.wire).not.toHaveBeenCalled();
+  }finally{f.gate.resolve();await sending;}
+});
+
+it('rejected scope PUT does not revoke a valid review when no mutation begins',async()=>{
+  const f=await fixture('provider-status');
+  const sending=f.send();
+  try{
+    await f.began.promise;
+    expect((await f.selectScope(['nonexistent-synthetic-account'])).statusCode).toBe(400);
+    f.gate.resolve();expect((await sending).statusCode).toBe(200);expect(f.wire).toHaveBeenCalledOnce();
+  }finally{f.gate.resolve();await sending;}
+});
+
+it('manual sharing remains independent of account scope ABA and ledger reads',async()=>{
+  const f=await fixture('provider-status',{...payload,mode:'manual',question:'Texto sintético únicamente'});
+  const sending=f.send();
+  try{
+    await f.began.promise;
+    expect((await f.selectScope(['account-2'])).statusCode).toBe(200);
+    expect((await f.app.inject({method:'PUT',url:'/api/v1/preferences/accounts',payload:{mode:'all',accountIds:[]}})).statusCode).toBe(200);
+    f.listAccounts.mockClear();f.listTransactions.mockClear();f.gate.resolve();
+    expect((await sending).statusCode).toBe(200);expect(f.wire).toHaveBeenCalledOnce();expect(f.listAccounts).not.toHaveBeenCalled();expect(f.listTransactions).not.toHaveBeenCalled();
+  }finally{f.gate.resolve();await sending;}
+});
+
+it('an attempted scope change with uncertain failed write invalidates the review even after exact default scope returns',async()=>{
+  const f=await fixture('provider-status');
+  const sending=f.send();
+  try{
+    await f.began.promise;
+    // The test owns this empty obstruction. The real atomic preference writer
+    // fails instead of replacing it; then the original absent default returns.
+    const clear=await f.obstructScopeWrite();
+    try{expect((await f.selectScope(['account-2'])).statusCode).toBeGreaterThanOrEqual(400);}finally{await clear();}
+    f.gate.resolve();expect((await sending).statusCode).toBe(409);expect(f.wire).not.toHaveBeenCalled();
+  }finally{f.gate.resolve();await sending;}
 });
