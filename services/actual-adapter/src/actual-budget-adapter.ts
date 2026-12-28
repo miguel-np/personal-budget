@@ -262,8 +262,8 @@ export class ActualBudgetAdapter implements BudgetRepository {
 
   public reviewLedgerAction(input: LedgerAction) {
     return this.enqueue(async () => {
-      const { summary, snapshot, currency } = await prepareAction(this.api, input);
-      return { summary, snapshot, ...(currency ? { currency } : {}) };
+      const { summary, snapshot, currency, affectedIds, relatedAccount } = await prepareAction(this.api, input);
+      return { summary, snapshot, ...(affectedIds ? { affectedIds } : {}), ...(relatedAccount ? { relatedAccount } : {}), ...(currency ? { currency } : {}) };
     });
   }
 

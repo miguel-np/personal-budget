@@ -4,7 +4,7 @@ Este documento conserva el historial de cambios del producto. El estado de issue
 
 ## [Unreleased]
 
-- Personal Budget añade lanzador de Windows, revisión del alta pendiente, presupuestos adicionales, gestión de cuentas y beneficiarios, corrección de movimientos simples, programaciones mensuales y reglas de categorización (#633).
+- Personal Budget añade lanzador de Windows, revisión del alta pendiente, presupuestos adicionales, gestión de cuentas y beneficiarios, corrección de movimientos simples, traspasos y desgloses compatibles, programaciones mensuales y reglas de categorización (#633).
 - Se pueden revisar extractos manuales QIF y CAMT.053 compatibles y sincronizar una cuenta bancaria previamente vinculada con confirmación explícita.
 
 - Compartir mis datos exige otra revisión si cambias el ámbito de cuentas, incluso si después vuelves a la selección inicial.

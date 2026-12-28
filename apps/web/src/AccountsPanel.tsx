@@ -2,7 +2,7 @@ import { LedgerManagement } from './LedgerManagement.js';
 import { AccountCreation } from './AccountCreation.js';
 import { AccountRename } from './AccountRename.js';
 import { AccountReopen } from './AccountReopen.js';
-import type { AccountsRefresh } from './account-creation.js';
+import { refreshCreatedAccounts, type AccountsRefresh } from './account-creation.js';
 import type { MovementBudgetSnapshot } from './movement-budget-snapshot.js';
 import { SearchField } from './SearchField.js';
 import { useMemo, useRef, useState, type MouseEvent } from 'react';
@@ -101,7 +101,8 @@ export function AccountsPanel({ accounts, currency, activeAccountIds, onOpenMove
       </div>
 
       <AccountCreation empty={openCount === 0} budget={movementBudget} accounts={accounts} activeAccountIds={activeAccountIds} unverifiedAccounts={unverifiedAccounts} disabled={creationBlocked} onBusy={setCreationBusy} onRefresh={refreshAccounts} onOpenImport={onOpenImport} />
-      <LedgerManagement key={movementBudget?.movementContext} budget={movementBudget} accounts={accounts} disabled={creationBlocked || creationBusy} />
+      <LedgerManagement key={movementBudget?.movementContext} budget={movementBudget} accounts={accounts} disabled={creationBlocked || creationBusy}
+        onSaved={async () => refreshAccounts(await refreshCreatedAccounts(movementBudget))} />
       <section className="panel accounts-ledger" aria-labelledby="accounts-ledger-heading">
         <div className="panel-heading"><h3 id="accounts-ledger-heading" tabIndex={-1}>Listado de cuentas</h3><span>{openCount} abiertas · {accounts.length - openCount} cerradas</span></div>
         <nav className="accounts-jump-links" aria-label="En esta página">

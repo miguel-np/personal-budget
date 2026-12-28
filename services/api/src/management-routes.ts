@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { accountScopeRevision, resolveAccountScope } from './account-scope.js';
 import { sanitizedErrorResponse } from './api-errors.js';
+import { readFinancialActionState } from './financial-actions-store.js';
 import { readDocumentIndex } from './documents-store.js';
 import type { LedgerRoutesDependencies } from './ledger-routes.js';
 import { assertExpectedMovementContext, MovementContextSchema, type MovementContext } from './movement-context.js';
@@ -14,6 +15,7 @@ const date = z.string().refine(isIsoDate);
 const entry = { id, account: id, date, amount: z.int().refine(value => value !== 0) };
 const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/);
 const Action = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.enum(['delete-payee','delete-category','delete-account-group','delete-group']), id }),
   z.strictObject({ action: z.literal('bank-sync'), id }),
   z.strictObject({ action: z.literal('reserve'), month, amount: z.int().nonnegative() }),
   z.strictObject({ action: z.literal('template'), month, id }),
@@ -22,6 +24,9 @@ const Action = z.discriminatedUnion('action', [
   z.strictObject({ action: z.enum(['delete-rule','delete-schedule']), id }),
   z.strictObject({ action: z.literal('close-account'), id, destination: id.optional() }),
   z.strictObject({ action: z.literal('remove-empty-account'), id }),
+  z.strictObject({ action: z.literal('undo-split'), ...entry, parent: id }),
+  z.strictObject({ action: z.literal('reverse-transfer'), ...entry }),
+  z.strictObject({ action: z.literal('redirect-transfer'), ...entry, destination: id }),
   z.strictObject({ action: z.literal('delete-entry'), ...entry }),
   z.strictObject({ action: z.enum(['merge-entries','move-entry']), ...entry, destination: id }),
   z.strictObject({ action: z.literal('split-entry'), ...entry, parts: z.array(z.strictObject({ amount: z.int(), category: id })).min(2).max(20) }),
@@ -42,6 +47,12 @@ export function registerManagementRoutes(app: FastifyInstance, deps: LedgerRoute
   const path = '/api/v1/management/';
   async function checkAccounts(input: LedgerAction) {
     const scope = await deps.accountScopePreference();
+    if (input.action === 'delete-category') {
+      const { budgetAlerts, budgetImprovements } = await readFinancialActionState(deps.config.actualDataDir);
+      const uses = [...budgetAlerts.rules, ...budgetAlerts.events, ...budgetImprovements.categories,
+        ...budgetImprovements.scenarios.flatMap(item => item.reductions)];
+      if (uses.some(item => item.categoryId === input.id)) invalid('Esta categoría tiene alertas o preferencias guardadas. Puedes ocultarla para conservar su historial.');
+    }
     if ('account' in input || (input.action === 'create-schedule' || input.action === 'bank-sync') || input.action === 'close-account' || input.action === 'remove-empty-account') {
       const accounts = await repo.listAccounts();
       const prefs = await deps.currencyPreferences();
@@ -53,7 +64,7 @@ export function registerManagementRoutes(app: FastifyInstance, deps: LedgerRoute
       };
       if ('account' in input) {
         resolveAccountScope(accounts, scope, source);
-        if (input.action === 'move-entry') resolveAccountScope(accounts, scope, input.destination);
+        if (input.action === 'move-entry' || input.action === 'redirect-transfer') resolveAccountScope(accounts, scope, input.destination);
         const docs = await readDocumentIndex(deps.config.actualDataDir);
         const affected = input.action === 'merge-entries' ? [input.id, input.destination] : [input.id];
         if (docs.documents.some(doc => doc.links.some(link => affected.includes(link.transactionId)))) {
@@ -65,7 +76,7 @@ export function registerManagementRoutes(app: FastifyInstance, deps: LedgerRoute
         invalid('Quita primero esta cuenta de la selección guardada en Configuración para conservar un ámbito válido.');
       }
       const code = currency(source);
-      if (input.destination && (input.action === 'move-entry' || input.action === 'close-account') && currency(input.destination) !== code) {
+      if (input.destination && (input.action === 'move-entry' || input.action === 'redirect-transfer' || input.action === 'close-account') && currency(input.destination) !== code) {
         invalid('Las cuentas tienen divisas distintas.');
       }
       return { scope, code };
@@ -100,7 +111,17 @@ export function registerManagementRoutes(app: FastifyInstance, deps: LedgerRoute
         const revision = accountScopeRevision(deps.config.actualDataDir);
         if (revision === null) invalid('Espera a que termine el cambio de ámbito.');
         const accounts = await checkAccounts(input);
-        const { summary, snapshot, currency } = await repo.reviewLedgerAction!(input);
+        const { summary, snapshot, currency, affectedIds, relatedAccount } = await repo.reviewLedgerAction!(input);
+        if (relatedAccount) {
+          const inventory = await repo.listAccounts();
+          resolveAccountScope(inventory, accounts.scope, relatedAccount);
+          const related = inventory.find(row => row.id === relatedAccount);
+          if (!related || (deps.accountNativeCurrency(related, await deps.currencyPreferences()) ?? deps.config.budgetCurrency) !== currency) invalid('Revisa la divisa del traspaso.');
+        }
+        if (affectedIds) {
+          const docs = await readDocumentIndex(deps.config.actualDataDir);
+          if (docs.documents.some(doc => doc.links.some(link => affectedIds.includes(link.transactionId)))) invalid('Desvincula primero los justificantes de todos los apuntes relacionados.');
+        }
         if (accounts.code && currency !== accounts.code) invalid('Revisa la divisa del presupuesto y de la cuenta en Configuración.');
         check();
         if (revision !== accountScopeRevision(deps.config.actualDataDir)) invalid('El ámbito ha cambiado. Vuelve a revisar.');

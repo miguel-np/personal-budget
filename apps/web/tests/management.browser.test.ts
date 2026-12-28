@@ -18,7 +18,7 @@ test('movement deletion requires a separate review and explicit confirmation', a
       budget, accounts: [{ id: 'a', name: 'Banco', closed: false }],
       transactions: [{ id: 't', account: 'a', amount: -300, currencyCode: 'EUR', date: '2026-01-02', notes: 'Gasto' }], onSaved,
     })));
-    await page.getByText('Corregir movimientos y gestionar beneficiarios').click();
+    await page.getByText(/Corregir movimientos y gestionar beneficiarios/).click();
     await page.getByRole('combobox', { name: 'Operación' }).selectOptions('delete-entry');
     await page.getByRole('combobox', { name: 'Movimiento' }).selectOptions('t');
     await page.getByRole('button', { name: 'Revisar operación' }).click();

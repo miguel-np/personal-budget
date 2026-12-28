@@ -70,13 +70,16 @@ export interface ActualServerVersionRecord {
 }
 
 type ManagementApi = Partial<Pick<typeof ActualSdk,
+  'deletePayee' | 'deleteCategory' | 'deleteCategoryGroup' | 'deleteAccountGroup' | 'getNote' |
   'runBankSync' | 'createRule' | 'getRules' | 'deleteRule' | 'createSchedule' | 'getSchedules' | 'deleteSchedule' |
   'holdBudgetForNextMonth' | 'resetBudgetHold' | 'applyCategoryTemplate' | 'getCategoryTemplateAmount' |
   'closeAccount' | 'mergeTransactions' | 'createPayee' | 'updatePayee' | 'mergePayees' |
   'getAccountGroups' | 'createAccountGroup' | 'updateAccountGroup' | 'setBudgetCarryover'>>;
 export interface ActualApiContract extends ManagementApi {
   deleteTransaction?(id: string): Promise<unknown>;
+  hasReferences?(kind: 'payee' | 'category', id: string): Promise<boolean>;
   bankConnection?(id: string): Promise<{ source: string; account: string; lastSync: string | null; status: string | null } | null>;
+  changeTransferPayee?(id: string, payee: string): Promise<unknown>;
   moveEntry?(id: string, account: string): Promise<unknown>;
   init(config: { readonly dataDir: string; readonly serverURL: string; readonly password?: string }): Promise<void>;
   downloadBudget(budgetId: string): Promise<void>;

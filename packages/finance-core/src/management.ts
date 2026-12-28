@@ -1,4 +1,7 @@
 export type LedgerAction =
+  | { action: 'undo-split'; account: string; date: string; id: string; parent: string; amount: number; destination?: never }
+  | { action: 'reverse-transfer' | 'redirect-transfer'; account: string; date: string; id: string; amount: number; destination?: string }
+  | { action: 'delete-payee' | 'delete-category' | 'delete-account-group' | 'delete-group'; id: string }
   | { action: 'bank-sync'; id: string; destination?: never }
   | { action: 'reserve'; month: string; amount: number }
   | { action: 'template'; month: string; id: string }
@@ -14,7 +17,7 @@ export type LedgerAction =
   | { action: 'rename-payee' | 'rename-account-group'; id: string; name: string }
   | { action: 'merge-payees' | 'assign-account-group'; id: string; destination: string };
 
-export interface LedgerReview { snapshot: string; summary: string; currency?: string }
+export interface LedgerReview { affectedIds?: string[]; relatedAccount?: string; snapshot: string; summary: string; currency?: string }
 export interface LedgerDirectory {
   rules: { id: string; name: string }[];
   schedules: { id: string; name: string }[];

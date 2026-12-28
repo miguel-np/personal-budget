@@ -15,20 +15,24 @@ type Props = {
   categories?: readonly (Item & { isIncome: boolean })[];
   month?: string;
   disabled?: boolean;
-  onSaved?: () => void;
+  onSaved?: () => void | Promise<void>;
 };
 const accountActions = {
   'bank-sync': 'Sincronizar cuenta bancaria vinculada', balance: 'Comparar saldo con un extracto', 'close-account': 'Cerrar cuenta', 'remove-empty-account': 'Eliminar cuenta vacía',
+  'delete-account-group': 'Eliminar grupo de cuentas vacío',
   'create-account-group': 'Crear grupo de cuentas', 'rename-account-group': 'Renombrar grupo de cuentas', 'assign-account-group': 'Asignar cuenta a un grupo',
 };
 const entryActions = {
+  'undo-split': 'Deshacer desglose', 'reverse-transfer': 'Invertir traspaso', 'redirect-transfer': 'Cambiar la otra cuenta de un traspaso',
   'split-entry': 'Dividir movimiento', 'move-entry': 'Cambiar de cuenta', 'merge-entries': 'Fusionar duplicados', 'delete-entry': 'Eliminar movimiento',
   'create-rule': 'Crear regla de categorización', 'delete-rule': 'Eliminar regla de categorización',
   'create-schedule': 'Programar movimiento mensual', 'delete-schedule': 'Eliminar programación mensual',
+  'delete-payee': 'Eliminar beneficiario sin uso',
   'create-payee': 'Crear beneficiario', 'rename-payee': 'Renombrar beneficiario', 'merge-payees': 'Fusionar beneficiarios',
 };
 const categoryActions = {
   reserve: 'Reservar fondos para el mes siguiente', template: 'Aplicar plantilla existente',
+  'delete-category': 'Eliminar categoría de gasto sin uso', 'delete-group': 'Eliminar grupo de gastos vacío',
   'hide-category': 'Ocultar categoría', 'show-category': 'Recuperar categoría', 'move-category': 'Mover categoría',
   'hide-group': 'Ocultar grupo', 'show-group': 'Recuperar grupo', carryover: 'Configurar arrastre mensual',
 };
@@ -58,19 +62,22 @@ export function LedgerManagement({ budget, accounts = [], transactions, categori
   const actions = month ? categoryActions : transactions ? entryActions : accountActions;
   const open = accounts.filter(item => !item.closed);
   const simple = transactions?.filter(item => !item.is_parent && !item.is_child && !item.parent_id && !item.transfer_id && !item.is_split_child && !item.subtransactions?.length) ?? [];
-  const selected = simple.find(item => item.id === id);
+  const transfer = action.endsWith('-transfer');
+  const choices = transfer ? (transactions ?? []).filter(row => row.transfer_id && !row.is_split_child) :
+    action === 'undo-split' ? (transactions ?? []).filter(row => row.is_split_child && row.parent_transaction_id) : simple;
+  const selected = choices.find(item => item.id === id);
   const category = catalog.categories.find(item => item.id === id);
   const entryOptions = (items: MovementTransaction[]) => items.map((item, index) => <option key={item.id} value={item.id}>
     {index + 1} · {item.date} · {transactionDescription(item)} · {open.find(account => account.id === item.account)?.name} · {formatMoney(item.amount, item.currencyCode ?? item.currency_code ?? '')}
   </option>);
-  const isEntry = action.endsWith('entry') || action === 'merge-entries';
+  const isEntry = transfer || action === 'undo-split' || action.endsWith('entry') || action === 'merge-entries';
   const isPayee = action.includes('payee');
-  const isGroup = action === 'show-group' || action === 'hide-group';
+  const isGroup = action === 'delete-group' || action === 'show-group' || action === 'hide-group';
   const needsName = action.startsWith('create-') || action.startsWith('rename-');
-  const title = month ? 'Organizar categorías y arrastres' : transactions ? 'Corregir movimientos y gestionar beneficiarios' : 'Comparar saldos y gestionar cuentas';
-  const targets = action === 'delete-rule' ? directory.rules : action === 'delete-schedule' ? directory.schedules : isPayee ? directory.payees : action === 'rename-account-group' ? directory.accountGroups :
-    isGroup ? catalog.groups.filter(item => item.hidden === (action === 'show-group')) :
-    month ? catalog.categories.filter(item => !item.groupHidden && item.hidden === (action === 'show-category') && (!['carryover','template'].includes(action) || !item.isIncome)) : open;
+  const title = month ? 'Organizar categorías y arrastres' : transactions ? 'Corregir movimientos y gestionar beneficiarios, reglas y programaciones' : 'Comparar saldos y gestionar cuentas';
+  const targets = action === 'delete-rule' ? directory.rules : action === 'delete-schedule' ? directory.schedules : isPayee ? directory.payees : ['rename-account-group','delete-account-group'].includes(action) ? directory.accountGroups :
+    isGroup ? catalog.groups.filter(item => item.hidden === (action === 'show-group') && (action !== 'delete-group' || !item.isIncome)) :
+    month ? catalog.categories.filter(item => !item.groupHidden && item.hidden === (action === 'show-category') && (!['carryover','template','delete-category'].includes(action) || !item.isIncome)) : open;
 
   async function post(path: string, data: object) {
     const response = await fetch('/api/v1/management/' + path, { method: 'POST', headers: { 'content-type': 'application/json' },
@@ -115,6 +122,7 @@ export function LedgerManagement({ budget, accounts = [], transactions, categori
         action, ...(id ? { id } : {}), ...(needsName ? { name: field('name') } : {}),
         ...(field('destination') ? { destination: field('destination') } : {}),
         ...(selected && isEntry ? { account: selected.account, date: selected.date, amount: selected.amount } : {}),
+        ...(action === 'undo-split' ? { parent: selected?.parent_transaction_id } : {}),
         ...(action === 'reserve' ? { month, amount: amount(field('amount')) } : {}),
         ...(action === 'template' ? { month } : {}),
         ...(action === 'create-schedule' ? { date: field('date'), amount: amount(field('amount')), automatic: field('automatic') === 'on' } : {}),
@@ -136,7 +144,10 @@ export function LedgerManagement({ budget, accounts = [], transactions, categori
       const result = await post('commit', { input: review.input, reviewToken: review.reviewToken, confirmed: true });
       if (result.verified !== true) throw new Error();
       setAction(''); setId(''); setNotice('Cambio guardado y comprobado.');
-      if (onSaved) onSaved(); else setReload(true);
+      if (onSaved) {
+        try { await onSaved(); }
+        catch { setNotice('Cambio guardado. No se pudo actualizar la lista. Guarda tus borradores y recarga para comprobar los datos.'); setReload(true); }
+      } else setReload(true);
     } catch {
       setError('No se pudo confirmar el resultado. Actualiza los datos y comprueba el historial antes de repetir la operación.');
       setReload(true);
@@ -150,7 +161,9 @@ export function LedgerManagement({ budget, accounts = [], transactions, categori
           <option value="">Elige una operación</option>{Object.entries(actions).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
         </select></label>
         {action && <div key={action} className="ledger-fields">
-          {isEntry && <p>Selecciona un movimiento simple de esta página. Las transferencias, los saldos de apertura y los desgloses están protegidos.</p>}
+          {transfer && <p>Selecciona el apunte de la cuenta que deseas conservar. Las dos partes deben tener la misma fecha y divisa.</p>}
+          {action === 'undo-split' && <p>Elige una parte para revisar el movimiento completo, incluidas las partes que no aparecen en esta página.</p>}
+          {isEntry && !transfer && action !== 'undo-split' && <p>Selecciona un movimiento simple de esta página. Las transferencias, los saldos de apertura y los desgloses están protegidos.</p>}
           {action === 'reserve' && <label className="field-label">Importe adicional en {month} (0 libera toda la reserva)<input name="amount" inputMode="decimal" required /></label>}
           {action === 'create-schedule' && <>
             <label className="field-label">Beneficiario<select name="destination" required><option value="">Elige un beneficiario</option>{options(directory.payees)}</select></label>
@@ -159,16 +172,16 @@ export function LedgerManagement({ budget, accounts = [], transactions, categori
             <label className="check-field"><input type="checkbox" name="automatic" /> Registrar automáticamente los apuntes en el presupuesto</label>
           </>}
           {action === 'create-rule' && <label className="field-label">Asignar categoría<select name="destination" required><option value="">Elige una categoría</option>{options(categories)}</select></label>}
-          {(action === 'create-schedule' || (!action.startsWith('create-') && action !== 'reserve')) && <label className="field-label">{action === 'delete-rule' ? 'Regla de concepto' : action === 'delete-schedule' ? 'Programación mensual' : isEntry ? 'Movimiento' : isPayee ? 'Beneficiario' : isGroup || action === 'rename-account-group' ? 'Grupo' : month ? 'Categoría' : 'Cuenta'}
+          {(action === 'create-schedule' || (!action.startsWith('create-') && action !== 'reserve')) && <label className="field-label">{action === 'delete-rule' ? 'Regla de concepto' : action === 'delete-schedule' ? 'Programación mensual' : isEntry ? 'Movimiento' : isPayee ? 'Beneficiario' : isGroup || ['rename-account-group','delete-account-group'].includes(action) ? 'Grupo' : month ? 'Categoría' : 'Cuenta'}
             <select required value={id} onChange={event => setId(event.target.value)}><option value="">Selecciona un elemento</option>
-              {isEntry ? entryOptions(simple) : options(targets)}</select></label>}
+              {isEntry ? entryOptions(choices) : options(targets)}</select></label>}
           {needsName && <label className="field-label">{action === 'create-rule' ? 'El concepto importado contiene' : 'Nombre'}<input name="name" required maxLength={100} /></label>}
           {action === 'balance' && <>
             <label className="field-label">Fecha de corte<input name="date" type="date" required /></label>
             <label className="field-label">Saldo final del extracto en la divisa de la cuenta<input name="amount" inputMode="decimal" required /></label>
             <p>Se incluyen todos los apuntes hasta esa fecha. La comparación no cambia su estado.</p></>}
-          {(action === 'close-account' || action === 'move-entry') && <label className="field-label">Cuenta de destino
-            <select key={id} name="destination" required={action === 'move-entry'}><option value="">{action === 'close-account' ? 'Sin traspaso (saldo cero)' : 'Elige una cuenta'}</option>
+          {(action === 'close-account' || action === 'move-entry' || action === 'redirect-transfer') && <label className="field-label">{transfer ? 'Nueva cuenta vinculada' : 'Cuenta de destino'}
+            <select key={id} name="destination" required={action !== 'close-account'}><option value="">{action === 'close-account' ? 'Sin traspaso (saldo cero)' : 'Elige una cuenta'}</option>
               {options(open.filter(item => item.id !== (selected?.account ?? id)))}</select></label>}
           {action === 'merge-entries' && selected && <label className="field-label">Duplicado de la misma fecha, cuenta e importe
             <select name="destination" required key={id}><option value="">Elige el duplicado</option>{entryOptions(simple.filter(item => item.id !== id && item.account === selected.account && item.date === selected.date && item.amount === selected.amount))}</select></label>}
