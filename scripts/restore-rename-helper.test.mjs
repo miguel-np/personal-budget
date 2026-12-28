@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { lstat, mkdir, mkdtemp, readdir, realpath, rm, writeFile, chmod, symlink, unlink, readFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import fsPromises from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -158,5 +158,73 @@ test('release preserves an unexpected replacement appearing between two verified
     assert.equal(await readFile(binary,'utf8'),'foreign synthetic artifact');
     assert.ok((await lstat(dir)).isDirectory());
     await assert.rejects(api.verifySyntheticRestoreRenameHelper(f.root,lease,token));
+  });
+});
+
+async function fullDirectoryIdentity(path){
+  const info=await lstat(path,{bigint:true});
+  return {dev:String(info.dev),ino:String(info.ino),uid:String(info.uid),gid:String(info.gid),mode:String(info.mode)};
+}
+async function fixtureReceipt(f,dirs,action){
+  return Object.freeze({operationId:dirs.operationId,action,root:'actual',
+    source:await identity(action==='preserve'?dirs.old:dirs.staged),
+    hardenedRootIdentity:await fullDirectoryIdentity(f.hardened),
+    stageRootIdentity:await fullDirectoryIdentity(dirname(dirs.staged)),
+    preservedRootIdentity:await fullDirectoryIdentity(dirname(dirs.retained))});
+}
+test('approved native execution accepts neither synthetic artifact nor invented result authority',{skip:!native,timeout:45_000},async t=>{
+  const api=await helper(),f=await fixture(t);
+  assert.equal(typeof api.executeApprovedRestoreRenameHelper,'function','Approved native execution boundary is not implemented.');
+  assert.equal(typeof api.assertApprovedRestoreRenameResult,'function');
+  await withActualRuntimeLockLease(f.root,async lease=>{
+    const token=await api.prepareSyntheticRestoreRenameHelper(f.root,lease),dirs=await moveFixture(f);
+    const receipt=await fixtureReceipt(f,dirs,'preserve'),old=await identity(dirs.old);
+    const permit=Object.freeze({}),journal=Object.freeze({}),intent=Object.freeze({});
+    await assert.rejects(api.executeApprovedRestoreRenameHelper(f.root,lease,token,permit,journal,intent));
+    await assert.rejects(api.executeApprovedRestoreRenameHelper(f.root,lease,{},permit,journal,receipt));
+    await assert.rejects(api.assertApprovedRestoreRenameResult(f.root,lease,token,permit,journal,intent,{}));
+    assert.deepEqual(await identity(dirs.old),old);
+    await assert.rejects(lstat(dirs.retained),{code:'ENOENT'});
+    await api.releaseSyntheticRestoreRenameHelper(f.root,lease,token);
+  });
+});
+test('synthetic receipt exercises exact projected parent identities and native staged mapping without production authority',{skip:!native,timeout:45_000},async t=>{
+  const api=await helper(),f=await fixture(t);
+  assert.equal(typeof api.executeSyntheticRestoreRenameReceipt,'function','Synthetic projected receipt seam is not implemented.');
+  await withActualRuntimeLockLease(f.root,async lease=>{
+    const token=await api.prepareSyntheticRestoreRenameHelper(f.root,lease),dirs=await moveFixture(f);
+    const old=await identity(dirs.old),fresh=await identity(dirs.staged),receipt=await fixtureReceipt(f,dirs,'preserve');
+    // Explicit fixture-only mock of the immutable journal projection, not
+    // a production issuer or permission to write an installed budget.
+    await assert.rejects(api.executeSyntheticRestoreRenameReceipt(f.root,lease,token,{...receipt,path:'other'}));
+    await assert.rejects(api.executeSyntheticRestoreRenameReceipt(f.root,lease,token,{...receipt,
+      preservedRootIdentity:{...receipt.preservedRootIdentity,ino:'1'}}));
+    assert.deepEqual(await identity(dirs.old),old);
+    await assert.rejects(lstat(dirs.retained),{code:'ENOENT'});
+    assert.equal(await api.executeSyntheticRestoreRenameReceipt(f.root,lease,token,receipt),0);
+    assert.deepEqual(await identity(dirs.retained),old);
+    assert.equal(await api.executeSyntheticRestoreRenameReceipt(f.root,lease,token,await fixtureReceipt(f,dirs,'install')),0);
+    assert.deepEqual(await identity(dirs.old),fresh);
+    await assert.rejects(lstat(dirs.staged),{code:'ENOENT'});
+    assert.equal(await readFile(join(dirs.retained,'sentinel'),'utf8'),'old synthetic');
+    assert.equal(await readFile(join(dirs.old,'sentinel'),'utf8'),'new synthetic');
+    await api.releaseSyntheticRestoreRenameHelper(f.root,lease,token);
+  });
+});
+
+test('held synthetic history receipt uses fixed private operation and exact parent/source identities',{skip:!native,timeout:45_000},async t=>{
+  const api=await helper(),f=await fixture(t);
+  await withActualRuntimeLockLease(f.root,async lease=>{
+    const token=await api.prepareSyntheticRestoreRenameHelper(f.root,lease),operationId=randomUUID();
+    const old=join(f.hardened,'.full-restore-preserved-'+operationId),history=join(f.hardened,'.full-restore-history'),op=join(history,operationId);
+    for(const dir of [old,history,op])await mkdir(dir,{mode:0o700});await writeFile(join(old,'sentinel'),'old private synthetic',{mode:0o600});
+    async function full(path){const info=await lstat(path,{bigint:true});return Object.fromEntries(['dev','ino','uid','gid','mode'].map(k=>[k,String(info[k])]));}
+    const request={operationId,action:'retire-preservation',source:await full(old),hardenedRootIdentity:await full(f.hardened),historyRootIdentity:await full(history),historyOperationIdentity:await full(op)};
+    await assert.rejects(api.executeSyntheticRestoreHistoryReceipt(f.root,lease,token,{...request,action:'install'}));
+    await assert.rejects(api.executeSyntheticRestoreHistoryReceipt(f.root,lease,token,{...request,historyRootIdentity:request.historyOperationIdentity}));
+    await mkdir(join(op,'preserved'),{mode:0o700});assert.equal(await api.executeSyntheticRestoreHistoryReceipt(f.root,lease,token,request),10);await rm(join(op,'preserved'),{recursive:true});
+    assert.equal(await api.executeSyntheticRestoreHistoryReceipt(f.root,lease,token,request),0);
+    await assert.rejects(lstat(old),{code:'ENOENT'});assert.deepEqual(await full(join(op,'preserved')),request.source);
+    assert.equal(await readFile(join(op,'preserved','sentinel'),'utf8'),'old private synthetic');await api.releaseSyntheticRestoreRenameHelper(f.root,lease,token);
   });
 });

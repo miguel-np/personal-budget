@@ -168,3 +168,15 @@ export async function assertFirstBudgetSettledForBackup(stateDirectory: string):
     throw new Error('First budget creation is pending verification; preserve its state before backup or restore.');
   }
 }
+
+/** Full restoration replaces the SDK cache with a fresh native identity. A
+ * completed attachment marker binds the old local UUID and cannot be carried
+ * into that cache until a restore-only verified rebinding protocol exists. */
+export async function assertRestoreInitialBudgetIntentCompatible(stateDirectory: string): Promise<void> {
+  try {
+    const marker = await loadMarker(stateDirectory);
+    if (marker?.status === 'pending' || marker?.version === 2) throw new Error();
+  } catch {
+    throw new Error('Unsupported initial budget intent for full restore. Preserve the existing attachment, data and copies.');
+  }
+}

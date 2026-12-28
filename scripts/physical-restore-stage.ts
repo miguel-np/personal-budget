@@ -3,6 +3,7 @@ import { cp,lstat,open,realpath,statfs,type FileHandle } from 'node:fs/promises'
 import { basename,dirname,join } from 'node:path';
 import type { ExtractedBackupBundle } from './backup-bundle-validation.js';
 import { assertPristineRestoreSdkCache } from './restore-sdk-cache-policy.js';
+import { assertRestoreInitialBudgetIntentCompatible } from '../services/api/src/first-budget-intent.js';
 import { verifyHeldArchivePairFiles,type HeldArchivePair } from './canonical-archive-source.js';
 import { verifyCanonicalRestoreStage } from './canonical-restore-stage.js';
 import { assertCompletedWorkspacesClear } from './canonical-archive-workspace.js';
@@ -79,6 +80,7 @@ export async function buildPhysicalRestoreStage(root:string,lease:unknown,operat
     const {parents,live,check}=await openScope(root,lease,operationId,scratch,handles);
     const before=await captureFixedRestoreRoots(live,parents.hardened.info.dev);
     if(!equal(before.witness,expectedPreserved))throw unavailable();
+    await assertRestoreInitialBudgetIntentCompatible(live.appState.canonical);
     assertScratchDistinct(scratch,before.trees);
     const appUnknown=unlisted(before.trees.appState,appManaged);
     await verifyCanonicalRestoreStage(root,lease,scratch,extracted,true,manifestHash,operationId);
@@ -116,6 +118,8 @@ export async function recheckPhysicalRestoreStage(root:string,lease:unknown,oper
     const original=await captureFixedRestoreRoots(live,parents.hardened.info.dev);
     const observed=await captureFixedRestoreRoots(staged,scratch.info.dev);
     assertPristineRestoreSdkCache(observed.trees.legacy);
+    await assertRestoreInitialBudgetIntentCompatible(live.appState.canonical);
+    await assertRestoreInitialBudgetIntentCompatible(staged.appState.canonical);
     if(!equal(original.witness,expectedPreserved)||!equal({...observed.witness,rootIdentity:directoryIdentity(scratch.info)},expectedStage))throw unavailable();
     assertDistinctRootTrees(original.trees,scratch.info.dev,observed.trees);
     assertScratchDistinct(scratch,original.trees);assertScratchDistinct(scratch,observed.trees);

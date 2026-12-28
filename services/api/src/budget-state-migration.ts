@@ -260,3 +260,16 @@ export async function assertAttachedBudgetStatePartition(stateDirectory: string,
   }
   await validatePartitionMarker(join(target, PARTITION_MARKER), key);
 }
+
+/** Restoration startup is fenced: never repair, adopt or migrate archived PB state. */
+export async function assertExistingRestoredBudgetPartition(stateDirectory:string,key:string):Promise<void>{
+  if(!/^[a-f0-9]{64}$/u.test(key))throw new Error('Restored budget partition unavailable.');
+  const root=resolve(stateDirectory),budgets=join(root,'budgets'),target=join(budgets,key);
+  for(const path of [root,budgets,target]){
+    const info=await lstat(path);
+    if(!info.isDirectory()||info.isSymbolicLink()||await realpath(path)!==path)throw new Error('Restored budget partition unavailable.');
+  }
+  const marker=join(target,PARTITION_MARKER);
+  await assertRegularFile(marker,'Restored budget partition unavailable.',4_096);
+  if(await realpath(marker)!==marker||await readFile(marker,'utf8')!==JSON.stringify({version:1,budgetKey:key})+'\n')throw new Error('Restored budget partition unavailable.');
+}

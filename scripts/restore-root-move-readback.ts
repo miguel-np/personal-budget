@@ -160,3 +160,15 @@ export async function verifyHeldMoveTopologyAndPairFiles(root:string,lease:unkno
   await verifyHeldArchivePairFiles(pair);
   return observed;
 }
+
+/** The native result is separately authenticated by the actual caller. Keep
+ * the exact original observed source descriptor and every descendant through
+ * final pending-after topology and both held archive file checks. */
+export async function verifyHeldMoveResultTopologyAndPairFiles(root:string,lease:unknown,operationId:string,plan:unknown,progress:unknown,pair:HeldArchivePair,observation:unknown):Promise<{topology:RestoreMoveReadback;destination:RestorePhysicalTree}>{
+  const topology=await inspectRestoreMoveProgress(root,lease,operationId,plan,progress);
+  if(topology.state!=='pending_after_unverified')throw unavailable();
+  const {recheckObservedRestoreMoveAfter}=await import('./restore-root-move-observation.js');
+  const destination=await recheckObservedRestoreMoveAfter(root,lease,observation,progress);
+  await verifyHeldArchivePairFiles(pair);
+  return {topology,destination};
+}

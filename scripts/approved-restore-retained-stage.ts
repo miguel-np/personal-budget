@@ -5,11 +5,11 @@ import type { ActualRuntimeLockLease } from './actual-runtime-lock.mjs';
 import { observeApprovedRestorePreservedRoots } from './approved-restore-install-plan.js';
 import { assertApprovedRestoreOperationAuthority } from './approved-restore-review.js';
 import { assertApprovedRestoreInstallJournal,assertApprovedRestoreInstallPlan } from './approved-restore-journal.js';
-import type { RestoreMovementArchiveReadback } from './approved-restore-pair-readback.js';
+import type { RestoreMovementArchiveReadback,RestoreMovementResultArchiveReadback } from './approved-restore-pair-readback.js';
 import type { RestoreInstallPlan } from './approved-restore-journal-record.js';
 import { assertApprovedRuntime,assertRuntimeContainer,hardenedPaths } from './actual-runtime-preflight.js';
 import { createApprovedRestoreStageScope,assertApprovedRestoreStageScope,discardOwnRestoreStage,sealApprovedRestoreStageScope,type ApprovedRestoreStageScope } from './approved-restore-stage-scope.js';
-import { prepareApprovedRestoreStageArchivePair,recheckApprovedRestoreStageArchivePair,recheckApprovedRestoreMovementArchivePair,type ApprovedRestoreStageArchivePair } from './full-restore-preflight.js';
+import { prepareApprovedRestoreStageArchivePair,recheckApprovedRestoreStageArchivePair,recheckApprovedRestoreMovementArchivePair,recheckApprovedRestoreMovementResultArchivePair,recheckApprovedRestoreCacheArchivePair,type ApprovedRestoreStageArchivePair } from './full-restore-preflight.js';
 import { buildPhysicalRestoreStage,recheckPhysicalRestoreStage,syncPhysicalRestoreStage,type PhysicalStageWitness } from './physical-restore-stage.js';
 import type { RestorePreservedRoots,RestoreStagedRoots } from './restore-physical-roots.js';
 import { assertCompletedWorkspacesClear,RetainedReviewScratchError,verifyExtracted } from './canonical-archive-workspace.js';
@@ -137,4 +137,21 @@ export async function assertApprovedRestoreMovementArchiveScope(root:string,leas
   try{
     return await recheckApprovedRestoreMovementArchivePair(root,lease,permit,journal,safetyProof,binding.pair,binding.scope,stageProof,preservationProof);
   }catch(error){stages.delete(stageProof as object);throw error;}
+}
+
+/** Original same sealed stage/pair plus genuine consumed move observation.
+ * No raw destination witness can receive the actual result readback. */
+export async function assertApprovedRestoreMovementResultArchiveScope(root:string,lease:ActualRuntimeLockLease,permit:unknown,journal:unknown,safetyProof:unknown,
+  stageProof:unknown,preservationProof:unknown,moveProof:unknown):Promise<RestoreMovementResultArchiveReadback>{
+  const binding=stageProof&&typeof stageProof==='object'?stages.get(stageProof):undefined;
+  if(!binding||binding.root!==root||binding.lease!==lease||binding.permit!==permit||binding.journal!==journal||binding.safetyProof!==safetyProof)throw unavailable();
+  try{return await recheckApprovedRestoreMovementResultArchivePair(root,lease,permit,journal,safetyProof,binding.pair,binding.scope,stageProof,preservationProof,moveProof);}
+  catch(error){stages.delete(stageProof as object);throw error;}
+}
+
+/** Exact original stage and pair under the actual active cache continuation. */
+export async function assertApprovedRestoreCacheArchiveScope(root:string,lease:ActualRuntimeLockLease,permit:unknown,journal:unknown,safetyProof:unknown,stageProof:unknown,preservationProof:unknown,completionProof:unknown,continuationProof:unknown):Promise<void>{
+  const binding=stageProof&&typeof stageProof==='object'?stages.get(stageProof):undefined;
+  if(!binding||binding.root!==root||binding.lease!==lease||binding.permit!==permit||binding.journal!==journal||binding.safetyProof!==safetyProof)throw unavailable();
+  try{await recheckApprovedRestoreCacheArchivePair(root,lease,permit,journal,safetyProof,binding.pair,binding.scope,stageProof,preservationProof,completionProof,continuationProof);}catch(error){stages.delete(stageProof as object);throw error;}
 }

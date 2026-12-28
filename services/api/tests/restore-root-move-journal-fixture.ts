@@ -1,11 +1,11 @@
-import { lstat,mkdir,open,readFile,realpath,readdir,rename,type FileHandle } from 'node:fs/promises';
+import { lstat,mkdir,open,readFile,realpath,readdir,rename,writeFile,type FileHandle } from 'node:fs/promises';
 import { basename,dirname,join } from 'node:path';
 import type * as FsPromises from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { expect,vi } from 'vitest';
 import type { ActualRuntimeLockLease } from '../../../scripts/actual-runtime-lock.mjs';
 import { recordApprovedRestorePreservationOpen,beginApprovedRestoreRootMove,assertApprovedRestoreRootMoveIntentJournal,
-  recordApprovedRestoreRootMove,recordApprovedRestoreInstalled,assertApprovedRestoreSwitchProgress,inspectApprovedRestoreJournal } from '../../../scripts/approved-restore-journal.js';
+  recordApprovedRestoreRootMove,recordApprovedRestoreInstalled,assertApprovedRestoreSwitchProgress,inspectApprovedRestoreJournal,readApprovedInstalledRestoreTranscript } from '../../../scripts/approved-restore-journal.js';
 import { restoreMoveOrder,type RestorePreservedRoots,type RestoreStagedRoots } from '../../../scripts/approved-restore-journal-record.js';
 import { inspectRestoreMoveProgress } from '../../../scripts/restore-root-move-readback.js';
 import { directoryIdentity,physicalTreeWitness,restoreRootNames,restoreOperationNames } from '../../../scripts/restore-physical-roots.js';
@@ -17,7 +17,42 @@ type Mock=ReturnType<typeof vi.fn>;
 interface FixtureOptions {
   root:string;lease:ActualRuntimeLockLease;operationId:string;permit:unknown;journal:unknown;safetyProof:unknown;stageProof:unknown;
   preserved:RestorePreservedRoots;staged:RestoreStagedRoots;partialResult:boolean;
-  mocks:{preservationOpen:Mock;moveIntent:Mock;moveResult:Mock;completed:Mock};
+  mocks:{authority:Mock;preservationOpen:Mock;moveIntent:Mock;moveResult:Mock;completed:Mock};
+}
+type Writer=Readonly<Parameters<typeof assertApprovedRestoreSwitchProgress>>;
+function journalReads(start:number):number{
+  return vi.mocked(open).mock.calls.slice(start).filter(([path])=>/\/\d{2}-[^/]+\.json$/u.test(String(path))).length;
+}
+async function checkCompoundPending(writer:Writer,proof:unknown,expected:unknown):Promise<void>{
+  const journal=await import('../../../scripts/approved-restore-journal.js');
+  const start=vi.mocked(open).mock.calls.length;
+  const progress=await assertApprovedRestoreSwitchProgress(...writer);
+  expect(await assertApprovedRestoreRootMoveIntentJournal(...writer,proof)).toEqual(expected);
+  const oldReads=journalReads(start),next=vi.mocked(open).mock.calls.length;
+  const read=await journal.assertApprovedRestorePendingMoveJournal(...writer,proof);
+  expect(read).toEqual({intent:expected,install:progress.install,progress:progress.progress});
+  expect(oldReads).toBe(20);expect(journalReads(next)).toBe(10);
+}
+async function checkMovementProjection(writer:Writer,preOpen:boolean):Promise<void>{
+  const journal=await import('../../../scripts/approved-restore-journal.js');
+  const scoped:Writer=preOpen?[writer[0],writer[1],writer[2],writer[3],writer[4],writer[5],undefined]:writer;
+  const expected=await assertApprovedRestoreSwitchProgress(...scoped);
+  const start=vi.mocked(open).mock.calls.length;
+  const read=await journal.assertApprovedRestoreMovementJournal(...writer);
+  expect(read).toEqual(expected);expect(journalReads(start)).toBe(preOpen?8:9);
+}
+async function rejectLateJournalDrift(writer:Writer,authority:Mock,hardened:string):Promise<void>{
+  const journal=await import('../../../scripts/approved-restore-journal.js'),path=join(hardened,'.full-restore-journal');
+  const [first]=await readdir(path),record=join(path,first!),bytes=await readFile(record),original=authority.getMockImplementation();
+  if(!original||typeof original!=='function')throw Error('Missing synthetic authority');
+  const check=(...args:unknown[])=>Reflect.apply(original,undefined,args);
+  authority.mockImplementationOnce(check).mockRejectedValueOnce(Error('late synthetic owner refusal'));
+  await expect(journal.assertApprovedRestoreMovementJournal(...writer)).rejects.toThrow('late synthetic owner refusal');
+  authority.mockImplementationOnce(check).mockImplementationOnce(async(...args)=>{
+    await writeFile(record,bytes);return check(...args);
+  });
+  await expect(journal.assertApprovedRestoreMovementJournal(...writer)).rejects.toThrow();
+  expect(await readFile(record)).toEqual(bytes);
 }
 const stagedNames={actual:'staged-actual',appState:'staged-app',legacy:'staged-legacy'} as const;
 async function syncDirectory(path:string):Promise<void>{const handle=await open(path,'r');try{await handle.sync();}finally{await handle.close();}}
@@ -43,7 +78,9 @@ export async function rehearseRootMoveJournal(options:FixtureOptions):Promise<vo
     if(!scope.every((value,index)=>value===args[index]))throw Error('Wrong synthetic move scope');
   }
   mocks.preservationOpen.mockImplementation(async(...args)=>{exactScope(args);expect(await readdir(old)).toEqual([]);return anchors;});
+  await checkMovementProjection(writer,true);
   await recordApprovedRestorePreservationOpen(...writer);
+  await checkMovementProjection(writer,false);
   const plan={preserved,stage:staged};
   async function progress(){
     const read=await assertApprovedRestoreSwitchProgress(...writer);
@@ -61,6 +98,7 @@ export async function rehearseRootMoveJournal(options:FixtureOptions):Promise<vo
     });
     await beginApprovedRestoreRootMove(...writer,moveProof);
     expect(await assertApprovedRestoreRootMoveIntentJournal(...writer,moveProof)).toEqual(intent);
+    if(index===0)await checkCompoundPending(writer,moveProof,intent);
     await expect(assertApprovedRestoreRootMoveIntentJournal(...writer,{})).rejects.toThrow();
     expect((await inspectRestoreMoveProgress(root,lease,operationId,plan,await progress())).state).toBe('pending_before');
     const fromParent=step.action==='preserve'?hardened:stage,toParent=step.action==='preserve'?old:hardened;
@@ -120,4 +158,11 @@ export async function rehearseRootMoveJournal(options:FixtureOptions):Promise<vo
   await recordApprovedRestoreInstalled(...writer,completionProof);
   expect((await progress()).completion?.sdkCache).toBe('pristine-confirmed');
   expect(await inspectApprovedRestoreJournal(root,lease,journal)).toMatchObject({phase:'install-verified',installedData:'verified-under-lock',runtime:'not-started'});
+  const transcript=await readApprovedInstalledRestoreTranscript(...scope,completionProof);
+  expect(transcript.records).toHaveLength(22);
+  expect(transcript.record).toEqual(transcript.records.at(-1));
+  expect(transcript.installedRecordHash).toMatch(/^[a-f0-9]{64}$/u);
+  expect(transcript.transcriptHash).toMatch(/^[a-f0-9]{64}$/u);
+  await expect(readApprovedInstalledRestoreTranscript(...scope,{})).rejects.toThrow();
+  await rejectLateJournalDrift(writer,mocks.authority,hardened);
 }

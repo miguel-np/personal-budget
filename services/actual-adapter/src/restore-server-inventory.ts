@@ -36,7 +36,7 @@ export async function inspectEmptyRestoreCache(path:string):Promise<()=>Promise<
   return recheck;
 }
 
-function readListing(value:unknown){
+export function normalizeRestoreInventory(value:unknown){
   const result=listing.safeParse(value);
   if(!result.success)throw restoreInventoryUnavailable();
   const files=result.data;
@@ -46,16 +46,20 @@ function readListing(value:unknown){
 }
 /** Only the positive authenticated server inventory. Never use merged
  * getBudgets() (it may mask remote errors or expose stale local files). */
-export async function readRestoreServerFileIds(api:ActualApiContract):Promise<readonly string[]>{
+export async function readVerifiedRestoreInventory(api:ActualApiContract){
   if(!api.verifySingleUserServer||!api.getRemoteBudgets)throw restoreInventoryUnavailable();
   try{
     await api.verifySingleUserServer();
-    const before=readListing(await api.getRemoteBudgets());
+    const before=normalizeRestoreInventory(await api.getRemoteBudgets());
     await api.verifySingleUserServer();
-    const after=readListing(await api.getRemoteBudgets());
+    const after=normalizeRestoreInventory(await api.getRemoteBudgets());
     if(JSON.stringify(before)!==JSON.stringify(after))throw restoreInventoryUnavailable();
-    return Object.freeze(after.map(item=>item.fileId));
+    return Object.freeze(after);
   }catch{throw restoreInventoryUnavailable();}
+}
+
+export async function readRestoreServerFileIds(api:ActualApiContract):Promise<readonly string[]>{
+  return Object.freeze((await readVerifiedRestoreInventory(api)).map(item=>item.fileId));
 }
 
 /** One isolated, unselected SDK session. The caller must be a dedicated fresh

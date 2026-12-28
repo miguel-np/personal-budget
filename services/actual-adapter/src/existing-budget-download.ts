@@ -57,6 +57,12 @@ export async function assertPristineDownloadCache(directory: string): Promise<vo
  * verified local ID. Reject extra/staged entries even if SDK listing omits them. */
 export async function assertVerifiedLocalCache(directory: string, localId: string): Promise<void> {
   if (!z.uuid().safeParse(localId).success) throw unavailable();
+  await assertSingleBudgetDirectory(directory, localId);
+}
+
+/** Check the physical cache after the caller validates the SDK-specific ID. */
+export async function assertSingleBudgetDirectory(directory: string, localId: string): Promise<void> {
+  if (!/^[a-zA-Z0-9-]{1,128}$/u.test(localId)) throw unavailable();
   await assertPrivateCache(directory);
   const names = await readdir(directory);
   if (names.length !== 1 || names[0] !== localId) throw unavailable();

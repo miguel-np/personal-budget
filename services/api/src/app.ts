@@ -1,6 +1,7 @@
 import type { BackupInventoryReader } from './backup-inventory.js';
 import type { BackupCreationRuntime } from './backup-creation.js';
 import type { SyntheticBackupRestorationRuntime } from './backup-restoration.js';
+import type { OwnedRestoreChildIpc } from './maintenance-restore-ipc.js';
 import { registerBackupMaintenanceRoutes } from './backup-maintenance-routes.js';
 import type { MovementContext } from './movement-context.js';
 import Fastify, { LogController, type FastifyInstance, type FastifyReply, type FastifyRequest, type FastifyServerOptions } from 'fastify';
@@ -54,6 +55,7 @@ export interface TrustedApiRuntime {
   readonly installOuterAdmission: (app: FastifyInstance) => void;
   readonly backupCreation?: BackupCreationRuntime;
   readonly syntheticBackupRestoration?: SyntheticBackupRestorationRuntime;
+  readonly ownedBackupRestoration?: OwnedRestoreChildIpc;
   readonly onMovementContext?: (read: MovementContext) => void;
 }
 

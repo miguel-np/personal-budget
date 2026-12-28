@@ -18,6 +18,9 @@ await assertPublishedAcceptanceRoot(root);
 // runner fixture. This separate genuinely fresh installation uses the private
 // generated credential in its existing .env, never the older fixture secret.
 delete process.env.ACTUAL_SERVER_PASSWORD;
+// This fresh, creation-only launcher must not opt its production SDK child
+// into the separate test-only restore transport.
+delete process.env.PB_PUBLISHED_ACCEPTANCE;
 const config=await readApprovedLocalConfig(root);
 await assertFreshInitializationComplete(root,config);
 const actual=await assertApprovedRuntime(root,config.dataDirectory);

@@ -14,21 +14,49 @@ export interface BackupReview {
   scope: 'all_actual_and_personal_budget'; key: 'existing' | 'will_create'; downtime: 'local_api_and_actual';
 }
 export type BackupPhase = 'locking'|'pausing'|'draining'|'stopping'|'archiving'|'restarting'|'resuming'|'complete'|'failed';
-export interface BackupStatus {
+export interface LegacyBackupStatus {
   operationId: string; phase: BackupPhase; archive: 'not-started'|'unknown'|'verified'; runtime: 'unknown'|'available';
+}
+export interface RestoreStatus {
+  kind: 'restore-full'; operationId: string;
+  phase: 'locking'|'pausing'|'draining'|'stopping'|'safety-archiving'|'verifying-source'|'installing'|'restarting'|'resuming'|'complete'|'failed';
+  safetyArchive: 'not-started'|'unknown'|'verified'; restoredData: 'not-started'|'unknown'|'installed_verified';
+  runtime:'unknown'|'available'|'selection_required';
+}
+export type BackupStatus = LegacyBackupStatus | RestoreStatus;
+function validRestoreFailure(safetyArchive: string, restoredData: string): boolean {
+  return safetyArchive === 'verified' ? ['not-started','unknown','installed_verified'].includes(restoredData) :
+    ['not-started','unknown'].includes(safetyArchive) && restoredData === 'not-started';
+}
+function validRestorePhase(phase: string, safetyArchive: string, restoredData: string, runtime: unknown): boolean {
+  if (phase === 'complete') return safetyArchive === 'verified' && restoredData === 'installed_verified' && (runtime === 'available' || runtime === 'selection_required');
+  if (runtime !== 'unknown') return false;
+  if (phase === 'failed') return validRestoreFailure(safetyArchive, restoredData);
+  if (['locking','pausing','draining','stopping'].includes(phase)) return safetyArchive === 'not-started' && restoredData === 'not-started';
+  if (phase === 'safety-archiving') return safetyArchive === 'unknown' && restoredData === 'not-started';
+  if (phase === 'verifying-source') return safetyArchive === 'verified' && restoredData === 'not-started';
+  if (phase === 'installing') return safetyArchive === 'verified' && restoredData === 'unknown';
+  return ['restarting','resuming'].includes(phase) && safetyArchive === 'verified' && restoredData === 'installed_verified';
+}
+function parseRestoreStatus(value: unknown): RestoreStatus | undefined {
+  const item=fields(value,['kind','operationId','phase','safetyArchive','restoredData','runtime']);
+  if(!item||item.kind!=='restore-full'||!isBackupOperationId(item.operationId)||typeof item.phase!=='string'||
+    typeof item.restoredData!=='string'||typeof item.safetyArchive!=='string')return undefined;
+  return validRestorePhase(item.phase, item.safetyArchive, item.restoredData, item.runtime) ? item as unknown as RestoreStatus : undefined;
 }
 export function parseBackupStatus(payload: unknown): BackupStatus | null | undefined {
   const value = envelope(payload);
   if (value === null) return null;
+  if(fields(value,['kind','operationId','phase','safetyArchive','restoredData','runtime']))return parseRestoreStatus(value);
   const item = fields(value,['operationId','phase','archive','runtime']);
   if (!item || !isBackupOperationId(item.operationId) || typeof item.phase !== 'string' || typeof item.archive !== 'string') return undefined;
-  if (item.phase === 'complete') return item.archive === 'verified' && item.runtime === 'available' ? item as unknown as BackupStatus : undefined;
+  if (item.phase === 'complete') return item.archive === 'verified' && item.runtime === 'available' ? item as unknown as LegacyBackupStatus : undefined;
   if (item.runtime !== 'unknown') return undefined;
   const valid = item.phase === 'failed' ? ['not-started','unknown','verified'].includes(item.archive) :
     item.phase === 'archiving' ? item.archive === 'unknown' :
       item.phase === 'restarting' || item.phase === 'resuming' ? item.archive === 'verified' :
         ['locking','pausing','draining','stopping'].includes(item.phase) && item.archive === 'not-started';
-  return valid ? item as unknown as BackupStatus : undefined;
+  return valid ? item as unknown as LegacyBackupStatus : undefined;
 }
 export async function isMaintenancePending(response: Response): Promise<boolean> {
   if (response.status !== 503) return false;

@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
+#include <stdint.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -109,9 +110,77 @@ static int present(int parent, const char *name) {
     return fstatat(parent, name, &info, AT_SYMLINK_NOFOLLOW) == 0;
 }
 
+/* History has one fixed operation-owned destination, not a generic path.
+ * Hold source and all three parent descriptors across no-replace and fsync. */
+static int same_named_mount(int parent, const char *name, int fd) {
+    struct statx named, held;
+    return statx(parent, name, AT_SYMLINK_NOFOLLOW, STATX_MNT_ID, &named) == 0 &&
+        statx(fd, "", AT_EMPTY_PATH | AT_SYMLINK_NOFOLLOW, STATX_MNT_ID, &held) == 0 &&
+        (named.stx_mask & STATX_MNT_ID) && (held.stx_mask & STATX_MNT_ID) && named.stx_mnt_id == held.stx_mnt_id;
+}
+
+static int history_anchors(const struct identity *ids, const char *operation) {
+    return same_device_distinct(&ids[0], &ids[1]) &&
+        same_device_distinct(&ids[0], &ids[2]) &&
+        same_device_distinct(&ids[1], &ids[2]) &&
+        fd_directory(hardened_fd, &ids[0]) && fd_directory(review_fd, &ids[1]) &&
+        fd_directory(preserved_fd, &ids[2]) &&
+        named_directory(hardened_fd, ".full-restore-history", &ids[1]) &&
+        named_directory(review_fd, operation, &ids[2]) &&
+        same_named_mount(hardened_fd, ".full-restore-history", review_fd) &&
+        same_named_mount(review_fd, operation, preserved_fd);
+}
+
+static int same_mount(int source_fd) {
+    struct statx info;
+    int descriptors[] = { hardened_fd, review_fd, preserved_fd, source_fd };
+    uint64_t mount = 0;
+    for (size_t i = 0; i < sizeof descriptors / sizeof descriptors[0]; ++i) {
+        if (statx(descriptors[i], "", AT_EMPTY_PATH | AT_SYMLINK_NOFOLLOW, STATX_MNT_ID, &info) != 0 ||
+            !(info.stx_mask & STATX_MNT_ID)) return 0;
+        if (i == 0) mount = info.stx_mnt_id;
+        else if (mount != info.stx_mnt_id) return 0;
+    }
+    return 1;
+}
+
+static int relocate_history(char **argv) {
+    if (strcmp(argv[3], "preserved")) return rejected;
+    struct identity ids[4];
+    for (size_t i = 0; i < 4; ++i) if (!parse_identity(&argv[4 + 2 * i], &ids[i])) return rejected;
+    char source[64];
+    int length = snprintf(source, sizeof source, ".full-restore-preserved-%s", argv[2]);
+    if (length < 0 || (size_t)length >= sizeof source || !history_anchors(ids, argv[2]) ||
+        !same_device_distinct(&ids[0], &ids[3]) || !same_device_distinct(&ids[1], &ids[3]) ||
+        !same_device_distinct(&ids[2], &ids[3]) || !named_directory(hardened_fd, source, &ids[3])) return rejected;
+    int fd = openat(hardened_fd, source, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (fd < 0) return rejected;
+    int status = rejected;
+    if (!fd_directory(fd, &ids[3]) || !history_anchors(ids, argv[2]) || !named_directory(hardened_fd, source, &ids[3])) goto done;
+    if (!same_mount(fd) || !same_named_mount(hardened_fd, source, fd)) { status = unsupported; goto done; }
+    if (syscall(SYS_renameat2, hardened_fd, source, preserved_fd, "preserved", RENAME_NOREPLACE) == -1) {
+        int failure = errno;
+        status = uncertain;
+        if (!history_anchors(ids, argv[2]) || !fd_directory(fd, &ids[3]) || !same_mount(fd) || !same_named_mount(hardened_fd, source, fd) || !named_directory(hardened_fd, source, &ids[3])) goto done;
+        if (failure == EEXIST && present(preserved_fd, "preserved")) status = collision;
+        else if (failure == ENOSYS || failure == EINVAL || failure == EOPNOTSUPP || failure == EXDEV) status = unsupported;
+        goto done;
+    }
+    int synced_from = fsync(hardened_fd), synced_to = fsync(preserved_fd);
+    status = uncertain;
+    if (synced_from == 0 && synced_to == 0 && history_anchors(ids, argv[2]) && fd_directory(fd, &ids[3]) &&
+        same_mount(fd) && same_named_mount(preserved_fd, "preserved", fd) && absent(hardened_fd, source) &&
+        named_directory(preserved_fd, "preserved", &ids[3])) status = verified;
+ done:
+    if (close(fd) != 0) return uncertain;
+    return status;
+}
+
 int main(int argc, char **argv) {
     if (argc != 12 || !getuid() || !getgid() || geteuid() != getuid() ||
-        getegid() != getgid() || !uuid_v4(argv[2]) || !staged_root(argv[3])) return rejected;
+        getegid() != getgid() || !uuid_v4(argv[2])) return rejected;
+    if (!strcmp(argv[1], "retire-preservation")) return relocate_history(argv);
+    if (!staged_root(argv[3])) return rejected;
     int from, to;
     if (!strcmp(argv[1], "preserve")) {
         from = hardened_fd;

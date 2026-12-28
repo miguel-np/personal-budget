@@ -4,3 +4,8 @@ export function launchApprovedOwnedRuntime():Promise<{
   readonly childExit:Promise<void>;
   shutdown():Promise<void>;
 }>;
+
+/** Guarded disposable published acceptance, not ordinary runtime startup. */
+export function launchApprovedRestoreAcceptanceRuntime():Promise<Awaited<ReturnType<typeof launchApprovedOwnedRuntime>>&{
+  observeRetentionForAcceptance(candidate:string,survivor:string):ReturnType<typeof import('./approved-retention-acceptance.js').observeApprovedRetentionForAcceptance>;
+}>;

@@ -95,6 +95,28 @@ describe.skipIf(process.platform!=='linux')('held archive pair and fixed movemen
       expect(await readFile(join(preserved.canonical,restoreRootNames.actual,'prior'),'utf8')).toBe('old private actual-server-data');
     });
   });
+  it.each(['exact','descendant','archive'])('final result pairs exact consumed observation with held archives: %s',async drift=>{
+    await withHeldFixture(async({f,lease,plan,progress,pair,parents,preserved})=>{
+      const {observeRestoreMoveBefore,observeRestoreMoveAfter,releaseRestoreMoveObservation}=await import('../../../scripts/restore-root-move-observation.js');
+      const {verifyHeldMoveResultTopologyAndPairFiles,verifyHeldMoveTopologyAndPairFiles}=await import('../../../scripts/restore-root-move-readback.js');
+      const observation=await observeRestoreMoveBefore(f.root,lease,operation,plan,progress);
+      try{
+        progress.moves.push({action:'preserve',root:'actual',source:plan.preserved.actual,result:null});
+        // Disposable cooperating fixture only, not the native authority.
+        await rename(join(fdPath(parents.hardened.handle),restoreRootNames.actual),join(fdPath(preserved.handle),restoreRootNames.actual));
+        await parents.hardened.handle.sync();await preserved.handle.sync();
+        const destination=await observeRestoreMoveAfter(f.root,lease,observation,progress);
+        if(drift==='exact'){
+          expect(await verifyHeldMoveResultTopologyAndPairFiles(f.root,lease,operation,plan,progress,pair,observation)).toEqual({topology:{state:'pending_after_unverified',next:null},destination});
+        }else{
+          const changed=drift==='descendant'?join(preserved.canonical,restoreRootNames.actual,'prior'):f.archive;
+          await writeFile(changed,await readFile(changed));
+          if(drift==='descendant')expect((await verifyHeldMoveTopologyAndPairFiles(f.root,lease,operation,plan,progress,pair)).state).toBe('pending_after_unverified');
+          await expect(verifyHeldMoveResultTopologyAndPairFiles(f.root,lease,operation,plan,progress,pair,observation)).rejects.toThrow();
+        }
+      }finally{await releaseRestoreMoveObservation(f.root,lease,observation);}
+    });
+  });
   it.each(['physical','archive','unknown-backups','unknown-hardened'])('rejects late %s drift with both archive descriptor sets held',async kind=>{
     await withHeldFixture(async({f,lease,plan,progress,pair,parents,backups,runtime})=>{
       const {verifyHeldMoveTopologyAndPairFiles}=await import('../../../scripts/restore-root-move-readback.js');

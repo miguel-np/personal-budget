@@ -89,6 +89,17 @@ export async function openFixedArchivePair(parents:MaintenanceParents,backups:Pr
   return {archive,sidecar,key};
 }
 
+/** Match the public inventory's normal-Stats Date projection from the
+ * exact held descriptor. BigIntStats.mtimeMs truncates fractional milliseconds
+ * while Stats.mtime may round them; this display value is not file identity. */
+export async function matchesHeldArchiveInventoryMetadata(archive:PrivateFile,entry:{readonly sizeBytes:number;readonly modifiedAt:string}):Promise<boolean>{
+  if(entry.sizeBytes!==Number(archive.info.size))return false;
+  await verifyPrivateFile(archive);
+  const observed=await archive.handle.stat();
+  await verifyPrivateFile(archive);
+  return Number.isFinite(observed.mtime.getTime())&&entry.modifiedAt===observed.mtime.toISOString();
+}
+
 /** Observe bytes from held private descriptors, not paths or a generic stage
  * waiver. The digest/identity comparison and operation fence remain mandatory
  * in the calling authorization scope. Raw key bytes never leave this helper. */

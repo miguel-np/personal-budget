@@ -9,15 +9,19 @@ import type {OwnedBackupParentIpc} from './maintenance-backup-ipc.mjs';
 import { proveOwnedApiPausedForBackup,proveOwnedApiReadyForRotation,type OwnedApiController,type OwnedFrontendController,type OwnedRuntimePorts } from './maintenance-owned-children.mjs';
 import { parseBackupCreationAuthority,parseBackupCreationReservation,type BackupCreationAuthority,type BackupCreationReservation } from '../services/api/src/backup-creation.js';
 import { readBackupCreationFilesystemUnderOwnerLease } from '../services/api/src/backup-creation-filesystem.js';
+import {assertApprovedMaintenanceOperationGate,type ApprovedMaintenanceOperationGate} from './approved-maintenance-operation-gate.js';
 
 interface ApprovedBackupControllerOptions {
   readonly root:string;readonly ownerBootId:string;readonly owner:ApprovedRuntimeOwner;readonly parent:object;
   readonly ports:OwnedRuntimePorts;readonly frontend:OwnedFrontendController;
   readonly api:()=>OwnedApiController;
   /** Fixed launcher child factory, same inherited guard and recorded private port. */
-  readonly replaceApi:(contextKey:string,operationId:string)=>Promise<OwnedApiController>;
+  readonly replaceApi:(lease:ActualRuntimeLockLease,contextKey:string,operationId:string)=>Promise<OwnedApiController>;
+  readonly attachRestorationAfterBackup?:(api:OwnedApiController)=>Promise<void>;
   readonly onFailure:(operationId:string)=>Promise<void>;
   readonly assertLaunchConfiguration?:()=>Promise<unknown>;
+  /** Optional only while the native guarded restore supervisor is dormant. */
+  readonly maintenanceGate?:ApprovedMaintenanceOperationGate;
 }
 type Phase='locking'|'pausing'|'draining'|'stopping'|'archiving'|'restarting'|'resuming'|'complete'|'failed';
 type ArchiveStatus='not-started'|'unknown'|'verified';
@@ -29,7 +33,8 @@ type ReadyAuthority=Extract<BackupCreationAuthority,{available:true}>;
 
 /** No path, command, secret or operation control is accepted from a browser. */
 export function createApprovedBackupController(options:ApprovedBackupControllerOptions) {
-  const {root,ownerBootId,owner,parent,ports,frontend}=options;
+  const {root,ownerBootId,owner,parent,ports,frontend,maintenanceGate}=options;
+  if(maintenanceGate)assertApprovedMaintenanceOperationGate(maintenanceGate);
   let operation:Promise<void>|undefined;
   let status:Status|null=null;
   let sealed=false,bridge:OwnedBackupParentIpc|undefined;
@@ -54,10 +59,10 @@ export function createApprovedBackupController(options:ApprovedBackupControllerO
       maintenanceFingerprint:digest(clear.history)};
   }
   async function readAuthority():Promise<BackupCreationAuthority> {
-    if(sealed||operation||status?.phase==='failed')return {available:false,reason:'maintenance_pending'};
+    if(sealed||operation||status?.phase==='failed'||maintenanceGate&&!maintenanceGate.available())return {available:false,reason:'maintenance_pending'};
     const api=options.api();
     if(api.state!=='ready')return {available:false,reason:'owner_unverified'};
-    try{const authority=await withLease(lease=>authorityUnderLease(lease,api.capability.bootId));return sealed?{available:false,reason:'maintenance_pending'}:authority;}
+    try{const authority=await withLease(lease=>authorityUnderLease(lease,api.capability.bootId));return sealed||maintenanceGate&&!maintenanceGate.available()?{available:false,reason:'maintenance_pending'}:authority;}
     catch{return {available:false,reason:'owner_unverified'};}
   }
   async function verifyReview(lease:ActualRuntimeLockLease,reservation:BackupCreationReservation):Promise<void>{
@@ -101,7 +106,7 @@ export function createApprovedBackupController(options:ApprovedBackupControllerO
       const publication=await publishApprovedSupervisedBackup(root,lease,request);
       await sendStatus(operationId,'restarting','verified');
       const verified=await restartApprovedSupervisedBackup(root,lease,publication);
-      const fresh=await options.replaceApi(reservation.contextKey,operationId);
+      const fresh=await options.replaceApi(lease,reservation.contextKey,operationId);
       const proof=await proveOwnedApiReadyForRotation(fresh,frontend,ownerBootId,operationId,ports,reservation.contextKey);
       await advanceMaintenanceJournal(root,lease,journal,{kind:'complete',imageId:verified.runtime.identity.imageId,
         platform:verified.runtime.identity.platform,contextHash:reservation.contextKey,resultBootId:fresh.capability.bootId});
@@ -126,8 +131,12 @@ export function createApprovedBackupController(options:ApprovedBackupControllerO
       await withLease(lease=>retireCompleted(lease,result.proof));
       await sendStatus(id,'resuming','verified');
       await result.fresh.admit(id,reservation.contextKey);
-      await frontend.resume(result.fresh.capability);
-      await attach(result.fresh);
+      if(options.attachRestorationAfterBackup){
+        await attach(result.fresh);await options.attachRestorationAfterBackup(result.fresh);
+        await frontend.resume(result.fresh.capability);
+      }else{
+        await frontend.resume(result.fresh.capability);await attach(result.fresh);
+      }
       await sendStatus(id,'complete','verified');
     }catch{
       await sendStatus(id,'failed',status?.archive??'not-started').catch(()=>undefined);
@@ -140,14 +149,19 @@ export function createApprovedBackupController(options:ApprovedBackupControllerO
     try{reservation=parseBackupCreationReservation(input);}catch{return;}
     if(sealed||operation||status?.phase==='failed'||seen.size>=128||seen.has(reservation.operationId)||
       reservation.ownerBootId!==ownerBootId||reservation.apiBootId!==api.capability.bootId||api.state!=='ready')return;
+    const claim=maintenanceGate?.claim('create',reservation.operationId);
+    if(maintenanceGate&&!claim)return;
     seen.add(reservation.operationId);
-    operation=Promise.resolve().then(()=>run(reservation,api)).finally(()=>{operation=undefined;});
+    operation=Promise.resolve().then(()=>run(reservation,api)).finally(()=>{
+      if(claim)maintenanceGate!.finish(claim,status?.phase==='complete');
+      operation=undefined;
+    });
   }
   async function attach(api:OwnedApiController):Promise<void> {
     if(sealed)return;
     bridge=api.attachBackupCreation({parseAuthority:parseBackupCreationAuthority,parseReservation:parseBackupCreationReservation,readAuthority,afterReservation});
     try{await bridge.enable();}catch(error){if(!sealed)throw error;}
   }
-  function sealForShutdown():void{sealed=true;bridge?.close();}
+  function sealForShutdown():void{sealed=true;maintenanceGate?.sealForShutdown();bridge?.close();}
   return Object.freeze({attach,readAuthority,afterReservation,sealForShutdown,settled:async()=>{await operation;},status:()=>status});
 }
