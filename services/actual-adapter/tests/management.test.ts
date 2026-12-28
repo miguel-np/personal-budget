@@ -81,8 +81,8 @@ test('SDK ledger actions preserve balances and verify writes in an isolated budg
     const saved = (await sdk.getRules()).find(item => item.conditions[0]?.value === exact.name)!;
     expect(saved.conditions[0]?.op).toBe('is');
     const imported = await sdk.importTransactions(destination, [
-      { date, amount: -101, imported_payee: exact.name, imported_id: 'exact' },
-      { date, amount: -102, imported_payee: exact.name + ' Extra', imported_id: 'longer' },
+      { account: destination, date, amount: -101, imported_payee: exact.name, imported_id: 'exact' },
+      { account: destination, date, amount: -102, imported_payee: exact.name + ' Extra', imported_id: 'longer' },
     ], { payeeNameNormalization: 'original' });
     expect(imported.errors).toHaveLength(0);
     const entries = await sdk.getTransactions(destination, date, date);
