@@ -1,3 +1,5 @@
+import { chooseRecovery } from './guided-restore.js';
+import { readBackupInventory } from '../services/api/src/backup-inventory.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import {
@@ -297,11 +299,14 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
     await rm(extracted.stage, { recursive: true, force: true });
   }
 
-  async function restore(archive: string, selectedBudgetKey?: string, explicitKeyFile?: string) {
+  async function restore(archive: string, selectedBudgetKey?: string, explicitKeyFile?: string, confirm?: (createdAt: string) => Promise<void>) {
     if (selectedBudgetKey === undefined) await stateRestore.assertRestoreCacheClear();
     const prepared = await prepareRecovery(archive, selectedBudgetKey, explicitKeyFile);
-    if (prepared.kind === 'full') return restoreFullBundle(prepared.extracted, prepared.runtime, prepared.dataDir);
     try {
+      if (prepared.kind === 'full') {
+        await confirm?.(prepared.extracted.manifest.createdAt);
+        return await restoreFullBundle(prepared.extracted, prepared.runtime, prepared.dataDir);
+      }
       return await stateRestore.restoreSelectedBudgetPartition(prepared.extracted, prepared.selectedBudgetKey);
     } finally {
       await rm(prepared.extracted.stage, { recursive: true, force: true }).catch(() => undefined);
@@ -387,8 +392,6 @@ function createBackupOperations(root: string, config: ApprovedBackupConfig) {
       if (!stopAttempted) throw new Error(reason + '; no Actual runtime change was attempted.');
       if (!oldActualMoved && !newActualMoved && !appStateInstallAttempted) throw new Error(reason + '; Actual permanece detenido y no se reemplazaron los datos.');
       throw new Error(reason + '; previous Actual and application state were restored to disk; Actual remains stopped.');
-    } finally {
-      await rm(extracted.stage, { recursive: true, force: true }).catch(() => undefined);
     }
     return {
       ...(oldActualMoved ? { actualSafetyCopy } : {}),
@@ -499,9 +502,25 @@ export async function runActualBackupCommand(root: string, args: readonly string
   });
 }
 
+export async function guidedRestore(root: string): Promise<ActualBackupResult> {
+  await validateBackupConfiguration(root);
+  const selection = await chooseRecovery(await readBackupInventory(root));
+  return withActualRuntimeLock<ActualBackupResult>(root, async () => {
+    const config = await validateBackupConfiguration(root);
+    await assertFreshInitializationComplete(root, config);
+    await assertFirstBudgetSettledForBackup(config.appState);
+    const operations = createBackupOperations(root, config);
+    const result = await operations.restore(selection.archive, undefined, undefined, selection.confirm);
+    return { kind: 'full-restore', ...result };
+  });
+}
+
 async function main(): Promise<void> {
   const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-  const result = await runActualBackupCommand(root, process.argv.slice(2));
+  const args = process.argv.slice(2);
+  const result = args.length === 1 && args[0] === 'guided-restore'
+    ? await guidedRestore(root)
+    : await runActualBackupCommand(root, args);
   if (result.kind === 'verify') {
     process.stdout.write('Backup integrity and runtime compatibility verified. No data was restored.\n');
     return;

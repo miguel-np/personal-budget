@@ -19,6 +19,16 @@ import type { SummaryEmptyScope } from './summary-response.js';
 import { isMaintenancePending, readBackupStatus, type BackupStatus } from './backup-creation.js';
 import { parseMovementBudgetSnapshot, type MovementBudgetSnapshot } from './movement-budget-snapshot.js';
 
+function RecoveryHelp() {
+  return (
+    <details className="setup-details">
+      <summary>Cómo recuperar una copia si no puedo abrir mi presupuesto</summary>
+      <p className="setting-hint">Prueba primero el diagnóstico de Personal Budget. Si necesitas restaurar, conserva la clave original y una copia verificada de los datos actuales. Cierra la aplicación y elige «Restaurar copia completa» en Personal-Budget.cmd. En Linux usa <code>bash scripts/personal-budget.sh restaurar</code>.</p>
+      <p className="setting-hint">Comprueba la fecha antes de confirmar. Se reemplazarán todos los presupuestos y el estado local. Si la recuperación se bloquea, conserva la caché y los archivos originales.</p>
+    </details>
+  );
+}
+
 interface LocalBudgetOption {
   readonly key: string;
   readonly name: string;
@@ -311,6 +321,7 @@ export function SetupGate({ confirm, onMaintenance }: { readonly confirm: Confir
             <summary>Qué presupuestos aparecen y qué pasa con los datos anteriores</summary>
             <p className="setting-hint">La lista distingue los presupuestos disponibles en este equipo y los que puedes abrir por primera vez desde el servicio local. Al activar un presupuesto que ya está en este equipo, los datos globales de una versión anterior se asignan al primero y no se copian a los demás. La conexión inicial de un presupuesto existente requiere que no haya datos anteriores.</p>
           </details>
+          <RecoveryHelp />
         </section>
       </main>
     );
@@ -329,6 +340,7 @@ export function SetupGate({ confirm, onMaintenance }: { readonly confirm: Confir
             recoveryFocus.current = trackReviewFocus(event.currentTarget);
             setRetry((value) => value + 1);
           }}>Reintentar</button>
+          <RecoveryHelp />
         </section>
       </main>
     );

@@ -103,6 +103,8 @@ El comando verifica el archivo cifrado, el manifiesto, el inventario y la compat
 
 ## Restaurar
 
+Con Personal Budget cerrado, abre **Personal-Budget.cmd → Restaurar copia completa** o ejecuta `bash scripts/personal-budget.sh restaurar` en Linux. Elige por número una de las copias locales con comprobante. El lanzador verifica la copia y muestra la fecha de creación en UTC antes de pedir confirmación. Pulsa Intro para cancelar o escribe `RESTAURAR` seguido de un espacio y el número elegido para sustituir **todos los presupuestos y el estado local**. Cada pregunta caduca tras dos minutos. Puedes hacerlo sin abrir un presupuesto.
+
 La restauración completa se realiza mediante el comando local, sustituye datos y requiere confirmación explícita. Antes de restaurar, conserva una copia cifrada reciente y verificada de los datos actuales junto con su clave; este comando no crea automáticamente esa copia cifrada previa. Solo admite una copia v4 con identidad de la misma imagen endurecida y plataforma aprobadas.
 
 **La restauración completa no está disponible sobre una instalación cuya caché local de Actual contiene archivos no inventariados o no verificables.** Una copia antigua de la base de datos del cliente podría sincronizar cambios posteriores a la copia restaurada. El comando comprueba esta condición antes de detener Actual o sustituir los datos. Si la detecta, conserva la instalación, la copia cifrada y la clave: no borres la caché ni fuerces el arranque. Utiliza una instalación aislada con caché vacía para restaurar el volumen completo. La verificación del archivo y la recuperación selectiva del estado de Personal Budget no sustituyen los movimientos de Actual.

@@ -12,7 +12,9 @@ Una vez instalados WSL2, Docker y nvm y descargado el repositorio en la distribu
 - **Diagnóstico** ejecuta las comprobaciones locales sin inicializar servidores.
 - **Primera instalación** solo sirve para una copia completamente nueva. Pide confirmación, prepara el entorno y realiza la inicialización de los pasos 2 y 3. No la repitas ante un error. Conserva los archivos y revisa el diagnóstico.
 
-En Linux o desde WSL puedes ejecutar `bash scripts/personal-budget.sh abrir`. Las opciones `diagnostico` e `instalar` corresponden al mismo menú. Los pasos manuales siguen disponibles a continuación.
+- **Restaurar copia completa** permite [recuperar todos los presupuestos](backup-restore.md#restaurar) con la aplicación cerrada y la clave original disponible. Comprueba la fecha antes de confirmar.
+
+En Linux o desde WSL puedes ejecutar `bash scripts/personal-budget.sh abrir`. Las opciones `diagnostico`, `instalar` y `restaurar` corresponden al mismo menú. Los pasos manuales siguen disponibles a continuación.
 
 ## Antes de empezar
 

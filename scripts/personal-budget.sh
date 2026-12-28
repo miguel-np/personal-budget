@@ -9,8 +9,8 @@ case "${1:-}" in
     [[ "$answer" == s || "$answer" == S ]] || exit 1
     bash scripts/setup-local.sh --new-first-install
     ;;
-  abrir|diagnostico) ;;
-  *) echo 'Usa abrir, instalar o diagnostico.' >&2; exit 2 ;;
+  abrir|diagnostico|restaurar) ;;
+  *) echo 'Usa abrir, instalar, restaurar o diagnostico.' >&2; exit 2 ;;
 esac
 if [[ "$(node --version 2>/dev/null)" != "v$(<.nvmrc)" ]]; then
   export NVM_DIR="${NVM_DIR:-$HOME/.nvm}"
@@ -18,6 +18,7 @@ if [[ "$(node --version 2>/dev/null)" != "v$(<.nvmrc)" ]]; then
   . "$NVM_DIR/nvm.sh" --no-use
   nvm use
 fi
+if [[ "$1" == restaurar ]]; then exec node --import tsx scripts/actual-backup.ts guided-restore; fi
 if [[ "$1" == diagnostico ]]; then exec npm run doctor; fi
 if [[ "$1" == instalar ]]; then
   npm run actual:start -- --initialize-fresh
