@@ -24,10 +24,10 @@ function report(architecture = 'amd64', profile = 'candidate') {
     Results: [
       { Class: 'os-pkgs', Type: 'alpine', Packages: [{ Name: 'musl', Version: '1.2.6-r0' }] },
       { Class: 'lang-pkgs', Type: 'node-pkg', Packages: [
-        ['axios', '1.23.0'], ['cross-spawn', '7.1.2'], ['glob', '14.0.9'],
-        ['minimatch', '11.0.27'], ['semver', '7.8.6'], ['tar', '8.2.1'],
+        ['axios', '1.23.0'], ['cross-spawn', '7.1.2'], ['glob', approved ? '14.0.9' : '15.0.21'],
+        ['minimatch', approved ? '11.0.27' : '11.0.33'], ['semver', '7.8.6'], ['tar', approved ? '8.2.1' : '8.2.2'],
       ].map(([Name, Version]) => ({ Name, Version, FilePath: 'app/node_modules/' + Name + '/package.json' })).concat({
-        Name: '@isaacs/nonrecursive-glob-match', Version: '1.1.13', FilePath: matcherPath,
+        Name: '@isaacs/nonrecursive-glob-match', Version: approved ? '1.1.13' : '1.1.15', FilePath: matcherPath,
       }) },
     ],
   };
@@ -79,7 +79,8 @@ test('rejects a missing, outdated, misleadingly nested, or duplicated patched pa
   const cases = [
     (packages) => { packages.shift(); },
     (packages) => { packages[0].Version = '1.21.0'; },
-    (packages) => { packages.find((pkg) => pkg.Name === 'tar').Version = '8.1.10'; },
+    (packages) => { packages.find((pkg) => pkg.Name === 'tar').Version = '8.2.1'; },
+    (packages) => { packages.find((pkg) => pkg.Name === 'glob').Version = '14.0.9'; },
     (packages) => { packages.find((pkg) => pkg.Name === 'minimatch').Version = '11.0.18'; },
     (packages) => { packages.find((pkg) => pkg.Name === '@isaacs/nonrecursive-glob-match').Version = '1.1.9'; },
     (packages) => { packages.find((pkg) => pkg.Name === '@isaacs/nonrecursive-glob-match').FilePath = 'app/node_modules/@isaacs/nonrecursive-glob-match/package.json'; },
@@ -171,11 +172,19 @@ test('both scan profiles reject extra copies of the patched matchers, even outsi
 
 test('candidate package expectations cannot silently diverge from the exact patch lock', () => {
   assert.doesNotThrow(() => assertCandidatePackageLock(candidateLock));
-  for (const path of ['node_modules/minimatch', 'node_modules/minimatch/node_modules/@isaacs/nonrecursive-glob-match']) {
+  for (const path of ['node_modules/glob', 'node_modules/tar', 'node_modules/minimatch', 'node_modules/minimatch/node_modules/@isaacs/nonrecursive-glob-match']) {
     const wrong = structuredClone(candidateLock);
     wrong.packages[path].version = '0.0.0';
     assert.throws(() => assertCandidatePackageLock(wrong), /Candidate hardened Actual package identity differs from lock/u);
     delete wrong.packages[path];
     assert.throws(() => assertCandidatePackageLock(wrong), /Candidate hardened Actual package identity differs from lock/u);
+  }
+});
+
+test('new candidate versions are not proof of a change to the approved image', () => {
+  for (const [name, version] of [['glob', '15.0.21'], ['tar', '8.2.2'], ['minimatch', '11.0.33'], ['@isaacs/nonrecursive-glob-match', '1.1.15']]) {
+    const item = report('amd64', 'approved');
+    item.Results[1].Packages.find((pkg) => pkg.Name === name).Version = version;
+    assert.throws(() => verifyHardenedActualReport(item, approvedImages.amd64, 'amd64', approvedSource, 'approved'), /Unverified hardened Actual patch/u);
   }
 });
