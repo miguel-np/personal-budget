@@ -1,4 +1,4 @@
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, realpath, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expect, test, vi } from 'vitest';
@@ -43,7 +43,8 @@ test('strict ledger review is bound to the exact snapshot and cannot be replayed
 });
 
 test.each([true, false])('explicit first budget recovery requires exact signature match (%s)', async match => {
-  const root = await mkdtemp(join(tmpdir(), 'recover-'));
+  // Match the canonical directory contract on Windows (junctions and path casing).
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'recover-')));
   const stateDirectory = join(root, 'state'), cacheDirectory = join(root, 'cache');
   const input = { name: 'Ejemplo', currency: 'EUR' };
   const id = { ...input, cloudFileId: '00000000-0000-4000-8000-000000000001', syncId: '00000000-0000-4000-8000-000000000002', categorySignature: 'exact' };
@@ -63,7 +64,7 @@ test.each([true, false])('explicit first budget recovery requires exact signatur
   try {
     const post = (payload: object) => app.inject({ method: 'POST', url: '/api/v1/budgets/recovery', payload });
     const response = await post({ preview: true });
-    expect(response.statusCode).toBe(200);
+    expect(response.statusCode, response.body).toBe(200);
     expect(inspectFirstDownload).not.toHaveBeenCalled();
     const commit = { confirmed: true, reviewToken: response.json().data.reviewToken };
     expect((await post(commit)).statusCode).toBe(match ? 200 : 409);
@@ -74,7 +75,7 @@ test.each([true, false])('explicit first budget recovery requires exact signatur
 });
 
 test('additional budget is reviewed once, independently loaded and receives its own empty partition', async () => {
-  const root = await mkdtemp(join(tmpdir(), 'additional-'));
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'additional-')));
   const stateDirectory = join(root, 'state'), cacheDirectory = join(root, 'cache');
   const first = { name: 'Primero', cloudFileId: 'one', syncId: 'first' };
   const second = { name: 'Segundo', cloudFileId: 'two', syncId: 'second', currency: 'EUR', categorySignature: 'digest' };
@@ -102,7 +103,7 @@ test('additional budget is reviewed once, independently loaded and receives its 
     expect(createAdditional).not.toHaveBeenCalled();
     const body = { reviewToken: preview.json().data.reviewToken, confirmed: true };
     const result = await post(body);
-    expect(result.statusCode).toBe(201);
+    expect(result.statusCode, result.body).toBe(201);
     expect(result.json().movementContext).not.toBe(expectedMovementContext);
     expect(manager.getStateDirectory()).not.toBe(original);
     expect(verifyAdditional).toHaveBeenCalledWith(second);

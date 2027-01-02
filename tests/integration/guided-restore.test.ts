@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { expect, it, vi } from 'vitest';
 import { chooseRecovery } from '../../scripts/guided-restore.js';
 import { unavailableBackupInventory, type BackupInventory } from '../../services/api/src/backup-inventory.js';
@@ -12,7 +13,7 @@ const inventory: BackupInventory = {
 it('limits recovery to numbered local pairs and requires confirmation after authentication', async () => {
   const ask = vi.fn<(question: string) => Promise<string>>().mockResolvedValueOnce('1').mockResolvedValueOnce('RESTAURAR 1');
   const selected = await chooseRecovery(inventory, ask);
-  expect(selected.archive).toBe('.local/hardened/backups/' + label);
+  expect(selected.archive).toBe(join('.local', 'hardened', 'backups', label));
   expect(ask).toHaveBeenCalledTimes(1);
   expect(ask.mock.calls[0]?.[0]).not.toContain('missing');
   await selected.confirm('2026-05-01T11:59:59Z');
