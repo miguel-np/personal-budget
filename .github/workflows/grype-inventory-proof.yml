@@ -1,0 +1,122 @@
+name: Grype inventory proof (isolated; no gate)
+on:
+  push:
+    branches: [audit/grype-inventory-proof-20270102]
+    paths: ['.github/workflows/grype-inventory-proof.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: grype-inventory-proof-20270102
+  cancel-in-progress: false
+jobs:
+  compare-inventories:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GRYPE_DB_CACHE_DIR: ${{ runner.temp }}/grype-proof/db
+      GRYPE_DB_VALIDATE_AGE: 'true'
+      GRYPE_DB_MAX_ALLOWED_BUILT_AGE: '24h'
+      GRYPE_DB_VALIDATE_BY_HASH_ON_START: 'true'
+      GRYPE_DB_REQUIRE_UPDATE_CHECK: 'true'
+      GRYPE_DB_UPDATE_DOWNLOAD_TIMEOUT: '5m'
+      GRYPE_CHECK_FOR_APP_UPDATE: 'false'
+      GRYPE_EXTERNAL_SOURCES_ENABLE: 'false'
+      GRYPE_ONLY_FIXED: 'false'
+    steps:
+      - name: Acquire immutable scan-report inventories from the same repo
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = "miguel-np/personal-budget"
+          test "$GITHUB_REF" = "refs/heads/audit/grype-inventory-proof-20270102"
+          work="$RUNNER_TEMP/grype-proof"
+          mkdir -p "$work/out"
+          cd "$work"
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18429842173/zip" > published.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18430655999/zip" > candidate-amd64.zip
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18430511987/zip" > candidate-arm64.zip
+          printf '%s\n' \
+            '49975642379770ebff1fbea351525189dee25a8b9040898e1e959da5638dfa58  published.zip' \
+            'c8bbabe05bae9652e200913bace2b02cf5102547731664ccbe0b7d955d5f8f28  candidate-amd64.zip' \
+            'e8ef704fa9f5c9a64cb3bbbca2545d16a627860c92e9efd9eceecfc33d9bebf6  candidate-arm64.zip' | sha256sum --check --strict
+          python - <<'PY'
+          import hashlib, json, zipfile
+          from pathlib import Path
+          expected = {
+              "published": (None, None),
+              "candidate-amd64": ("1ab742bacc0acb8e6b8871a71d115506f0f0687a4a19f1eed0693b86182fb0ae", "sha256:cb281eb08fe957291afae7074cee850ea8ce2f39a77ca0ffb18f9ba4e7dafdd8"),
+              "candidate-arm64": ("50cfe56bc594599868cb17e86d8b8094d2a9a75309492da41f6590883c221398", "sha256:dca6a1a16ab7644c9cccb738ec5c38b2f0ec2b47698c45ee5cea789905d79445"),
+          }
+          for name, (digest, image_id) in expected.items():
+              with zipfile.ZipFile(name + ".zip") as archive:
+                  files = [x for x in archive.infolist() if x.filename.split("/")[-1] == "actual-hardened-trivy.json"]
+                  assert len(files) == 1 and files[0].file_size < 5_000_000
+                  raw = archive.read(files[0])
+              assert digest is None or hashlib.sha256(raw).hexdigest() == digest
+              report = json.loads(raw)
+              os = report["Metadata"]["OS"]
+              assert os["Family"] == "alpine" and os["Name"]
+              assert image_id is None or report["Metadata"]["ImageID"] == image_id
+              components, seen = [], set()
+              for result in report["Results"]:
+                  for package in result.get("Packages", []):
+                      purl = package["Identifier"]["PURL"]
+                      uid = package["Identifier"]["UID"]
+                      assert purl.startswith(("pkg:apk/", "pkg:npm/")) and uid and uid not in seen
+                      seen.add(uid)
+                      components.append({"type": "library", "bom-ref": uid, "name": package["Name"],
+                                         "version": package["Version"], "purl": purl})
+              assert components and any(x["purl"].startswith("pkg:apk/") for x in components)
+              assert any(x["purl"].startswith("pkg:npm/") for x in components)
+              if image_id is not None:
+                  assert len(components) == 307
+              Path(name + ".cdx.json").write_text(json.dumps({"bomFormat": "CycloneDX", "specVersion": "1.5",
+                  "version": 1, "components": components}, separators=(",", ":")))
+              Path(name + ".distro").write_text("alpine:" + os["Name"])
+              print(name, "inventory entries:", len(components), "distro:", os["Name"], "image:", report["Metadata"]["ImageID"])
+          PY
+      - name: Download verified Grype release and fresh DB
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/grype-proof"
+          curl --fail --silent --show-error --location --proto '=https' --max-time 120 \
+            https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_linux_amd64.tar.gz -o grype.tar.gz
+          echo 'eac3d7bfde660dcf286c32da3e470e1dd957fe5fe31bf4b32967587b35fb28fe  grype.tar.gz' | sha256sum --check --strict
+          tar -xzf grype.tar.gz grype
+          ./grype version
+          ./grype db update
+          ./grype db status -o json > out/db-status.json
+          cat out/db-status.json
+      - name: Compare vulnerability matches without replacing any required gate
+        shell: bash
+        env:
+          GRYPE_DB_AUTO_UPDATE: 'false'
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/grype-proof"
+          for name in published candidate-amd64 candidate-arm64; do
+            ./grype "sbom:$name.cdx.json" --distro "$(cat "$name.distro")" -o json > "out/$name-grype.json"
+          done
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          for name in ("published", "candidate-amd64", "candidate-arm64"):
+              result = json.loads(Path("out/" + name + "-grype.json").read_text())
+              matches = result["matches"]
+              print(name, "matches:", len(matches), "distro:", result.get("distro"))
+              for m in matches:
+                  v, p = m["vulnerability"], m["artifact"]
+                  print(v["id"], v["severity"], p["name"], p["version"])
+          PY
+      - name: Retain diagnostic results privately in repository Actions
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: grype-inventory-diagnostic
+          path: ${{ runner.temp }}/grype-proof/out/*.json
+          retention-days: 7
+          if-no-files-found: warn
