@@ -1,0 +1,47 @@
+name: Independent Grype runtime comparison (audit only)
+'on':
+  push:
+    branches:
+    - audit/grype-runtime-proof-20270102
+permissions:
+  contents: read
+jobs:
+  compare-runtime:
+    name: Audit Actual published and candidate (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - arch: amd64
+          runner: ubuntu-24.04
+        - arch: arm64
+          runner: ubuntu-24.04-arm
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      with:
+        persist-credentials: false
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+      with:
+        node-version-file: .nvmrc
+    - name: Prepare exact candidate runtime and validate approved local image identity
+      env:
+        ARCH: ${{ matrix.arch }}
+      run: "set -euo pipefail\ncase \"$(uname -m):$ARCH\" in x86_64:amd64|aarch64:arm64) ;; *) exit 1 ;; esac\nnpm install --global npm@12.2.3\ntest \"$(npm --version)\" = 12.2.3\nnpm ci --prefix infrastructure/actual --install-strategy=nested --ignore-scripts --omit=dev --no-audit\ndocker --context default build --load --tag personal-budget-actual:26.12.0-hardened \\\n  --label org.opencontainers.image.source=https://github.com/miguel-np/personal-budget \\\n  --label org.opencontainers.image.revision=fd28627d0039064fcedcc404b4ebbcf45dfa50c6 infrastructure/actual\nref=\"$(jq -er .reference infrastructure/actual/approved-runtime.json)\"\nexpected=\"$(jq -er --arg p \"linux/$ARCH\" '.platforms[$p].imageId' infrastructure/actual/approved-runtime.json)\"\ndocker pull --platform \"linux/$ARCH\" \"$ref\"\ntest \"$(docker image inspect --format '{{.Id}}' \"$ref\")\" = \"$expected\"\nprintf '%s\n' \"APPROVED_REF=$ref\" >> \"$GITHUB_ENV\"\n"
+    - name: Install and verify isolated comparison tools
+      run: bash .github/ci/audit-grype-compare.sh install
+    - name: Compare published image (findings are expected)
+      run: bash .github/ci/audit-grype-compare.sh scan "$APPROVED_REF" zero approved
+      continue-on-error: true
+      id: published
+    - name: Compare exact candidate image
+      run: bash .github/ci/audit-grype-compare.sh scan personal-budget-actual:26.12.0-hardened zero candidate
+      if: ${{ always() }}
+      id: candidate
+    - name: Record both outcomes; this is not a PR security gate
+      if: ${{ always() }}
+      env:
+        APPROVED: ${{ steps.published.outcome }}
+        CANDIDATE: ${{ steps.candidate.outcome }}
+      run: 'printf ''Published outcome: %s\nCandidate outcome: %s\n'' "$APPROVED" "$CANDIDATE"; test "$APPROVED/$CANDIDATE" = success/success'
