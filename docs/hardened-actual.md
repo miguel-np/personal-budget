@@ -17,6 +17,8 @@ El reemplazo de tar 8.2.1 incorpora la corrección del [aviso GHSA-q375-c72j-q2h
 
 La imagen aprobada fija minimatch 11.0.27 y su dependencia @isaacs/nonrecursive-glob-match 1.1.13 para incorporar las correcciones de [GHSA-p9q2-3w37-w9wr](https://github.com/isaacs/minimatch/security/advisories/GHSA-p9q2-3w37-w9wr) y [GHSA-69rp-mmxg-f33g](https://github.com/isaacs/minimatch/security/advisories/GHSA-69rp-mmxg-f33g). El digest del 25 de diciembre permanece afectado y ya no se admite. El [inventario de identidad aprobado](../infrastructure/actual/approved-scan-packages.json) fija las versiones del nuevo artefacto publicado, por separado de la receta candidata. Ambos escaneos mantienen el rechazo de cualquier vulnerabilidad reportada. Cambiar el runtime requiere una nueva publicación y revisión de su digest, identidades y recuperación.
 
+La receta candidata del laboratorio (#707) fija `glob` 15.0.21, `minimatch` 11.0.33, `@isaacs/nonrecursive-glob-match` 1.1.15 y `tar` 8.2.2 para abordar [GHSA-ph72-6qx5-m2gq](https://github.com/advisories/GHSA-ph72-6qx5-m2gq), [GHSA-w4g8-mp59-hhc3](https://github.com/advisories/GHSA-w4g8-mp59-hhc3) y [GHSA-h4px-73qx-fmc4](https://github.com/advisories/GHSA-h4px-73qx-fmc4). La resolución compartida del matcher evita copias duplicadas. Estos cambios no modifican las versiones de la imagen aprobada de la tabla: requieren los controles nativos, escaneo y una promoción independiente antes de ser aplicables a instalaciones.
+
 ## Construcción y aceptación
 
 Desde la raíz del repositorio, con el Node.js y npm que exige el proyecto:

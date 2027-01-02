@@ -22,11 +22,11 @@ const uniqueMatcherNames = new Set(['minimatch', '@isaacs/nonrecursive-glob-matc
 const candidatePackages = {
   axios: '1.23.0',
   'cross-spawn': '7.1.2',
-  glob: '14.0.9',
-  minimatch: '11.0.27',
-  '@isaacs/nonrecursive-glob-match': '1.1.13',
+  glob: '15.0.21',
+  minimatch: '11.0.33',
+  '@isaacs/nonrecursive-glob-match': '1.1.15',
   semver: '7.8.6',
-  tar: '8.2.1',
+  tar: '8.2.2',
 };
 
 function requireIdentity(report, imageId, architecture, sourceCommit) {
