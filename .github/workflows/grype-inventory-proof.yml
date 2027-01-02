@@ -14,7 +14,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      GRYPE_DB_CACHE_DIR: ${{ runner.temp }}/grype-proof/db
       GRYPE_DB_VALIDATE_AGE: 'true'
       GRYPE_DB_MAX_ALLOWED_BUILT_AGE: '24h'
       GRYPE_DB_VALIDATE_BY_HASH_ON_START: 'true'
@@ -34,6 +33,7 @@ jobs:
           test "$GITHUB_REF" = "refs/heads/audit/grype-inventory-proof-20270102"
           work="$RUNNER_TEMP/grype-proof"
           mkdir -p "$work/out"
+          printf 'GRYPE_DB_CACHE_DIR=%s/db\n' "$work" >> "$GITHUB_ENV"
           cd "$work"
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18429842173/zip" > published.zip
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18430655999/zip" > candidate-amd64.zip
