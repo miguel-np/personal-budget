@@ -41,18 +41,26 @@ const Preview = Context.extend({ input: Action });
 const Commit = Preview.extend({ reviewToken: z.uuid(), confirmed: z.literal(true) });
 function invalid(message: string): never { throw new BudgetRepositoryError('INVALID_INPUT', message); }
 
+async function assertCategoryNotUsedByFinancialActions(input: LedgerAction, dataDir: string): Promise<void> {
+  if (input.action !== 'delete-category') return;
+  const { budgetAlerts, budgetImprovements } = await readFinancialActionState(dataDir);
+  const uses = [...budgetAlerts.rules, ...budgetAlerts.events, ...budgetImprovements.categories,
+    ...budgetImprovements.scenarios.flatMap(item => item.reductions)];
+  if (uses.some(item => item.categoryId === input.id)) invalid('Esta categoría tiene alertas o preferencias guardadas. Puedes ocultarla para conservar su historial.');
+}
+
+async function assertNoLinkedDocuments(dataDir: string, affectedIds: readonly (string | undefined)[], message: string): Promise<void> {
+  const docs = await readDocumentIndex(dataDir);
+  if (docs.documents.some(doc => doc.links.some(link => affectedIds.includes(link.transactionId)))) invalid(message);
+}
+
 export function registerManagementRoutes(app: FastifyInstance, deps: LedgerRoutesDependencies, context: MovementContext) {
   const tokens = createPreviewConfirmations();
   const repo = deps.repository;
   const path = '/api/v1/management/';
   async function checkAccounts(input: LedgerAction) {
     const scope = await deps.accountScopePreference();
-    if (input.action === 'delete-category') {
-      const { budgetAlerts, budgetImprovements } = await readFinancialActionState(deps.config.actualDataDir);
-      const uses = [...budgetAlerts.rules, ...budgetAlerts.events, ...budgetImprovements.categories,
-        ...budgetImprovements.scenarios.flatMap(item => item.reductions)];
-      if (uses.some(item => item.categoryId === input.id)) invalid('Esta categoría tiene alertas o preferencias guardadas. Puedes ocultarla para conservar su historial.');
-    }
+    await assertCategoryNotUsedByFinancialActions(input, deps.config.actualDataDir);
     if ('account' in input || (input.action === 'create-schedule' || input.action === 'bank-sync') || input.action === 'close-account' || input.action === 'remove-empty-account') {
       const accounts = await repo.listAccounts();
       const prefs = await deps.currencyPreferences();
@@ -65,11 +73,8 @@ export function registerManagementRoutes(app: FastifyInstance, deps: LedgerRoute
       if ('account' in input) {
         resolveAccountScope(accounts, scope, source);
         if (input.action === 'move-entry' || input.action === 'redirect-transfer') resolveAccountScope(accounts, scope, input.destination);
-        const docs = await readDocumentIndex(deps.config.actualDataDir);
         const affected = input.action === 'merge-entries' ? [input.id, input.destination] : [input.id];
-        if (docs.documents.some(doc => doc.links.some(link => affected.includes(link.transactionId)))) {
-          invalid('Desvincula primero los justificantes asociados al movimiento.');
-        }
+        await assertNoLinkedDocuments(deps.config.actualDataDir, affected, 'Desvincula primero los justificantes asociados al movimiento.');
       } else if ((input.action === 'create-schedule' || input.action === 'bank-sync')) {
         resolveAccountScope(accounts, scope, source);
       } else if (scope.mode === 'selected' && scope.accountIds.includes(source)) {
@@ -82,6 +87,12 @@ export function registerManagementRoutes(app: FastifyInstance, deps: LedgerRoute
       return { scope, code };
     }
     return { scope };
+  }
+  async function checkRelatedAccount(relatedAccount: string, currency: string | undefined, scope: Awaited<ReturnType<LedgerRoutesDependencies['accountScopePreference']>>) {
+    const inventory = await repo.listAccounts();
+    resolveAccountScope(inventory, scope, relatedAccount);
+    const related = inventory.find(row => row.id === relatedAccount);
+    if (!related || (deps.accountNativeCurrency(related, await deps.currencyPreferences()) ?? deps.config.budgetCurrency) !== currency) invalid('Revisa la divisa del traspaso.');
   }
   for (const operation of ['directory', 'balance', 'preview', 'commit'] as const) {
     app.post(path + operation, async (request, reply) => {
@@ -112,16 +123,8 @@ export function registerManagementRoutes(app: FastifyInstance, deps: LedgerRoute
         if (revision === null) invalid('Espera a que termine el cambio de ámbito.');
         const accounts = await checkAccounts(input);
         const { summary, snapshot, currency, affectedIds, relatedAccount } = await repo.reviewLedgerAction!(input);
-        if (relatedAccount) {
-          const inventory = await repo.listAccounts();
-          resolveAccountScope(inventory, accounts.scope, relatedAccount);
-          const related = inventory.find(row => row.id === relatedAccount);
-          if (!related || (deps.accountNativeCurrency(related, await deps.currencyPreferences()) ?? deps.config.budgetCurrency) !== currency) invalid('Revisa la divisa del traspaso.');
-        }
-        if (affectedIds) {
-          const docs = await readDocumentIndex(deps.config.actualDataDir);
-          if (docs.documents.some(doc => doc.links.some(link => affectedIds.includes(link.transactionId)))) invalid('Desvincula primero los justificantes de todos los apuntes relacionados.');
-        }
+        if (relatedAccount) await checkRelatedAccount(relatedAccount, currency, accounts.scope);
+        if (affectedIds) await assertNoLinkedDocuments(deps.config.actualDataDir, affectedIds, 'Desvincula primero los justificantes de todos los apuntes relacionados.');
         if (accounts.code && currency !== accounts.code) invalid('Revisa la divisa del presupuesto y de la cuenta en Configuración.');
         check();
         if (revision !== accountScopeRevision(deps.config.actualDataDir)) invalid('El ámbito ha cambiado. Vuelve a revisar.');

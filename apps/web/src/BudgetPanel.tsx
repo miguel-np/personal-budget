@@ -114,6 +114,21 @@ function BudgetMonthPicker({ month, saving, alertWritePending, onChange }: {
   </>;
 }
 
+function BudgetCatalogManagement({ budget, month, blocked, busy, onBusy, onRefresh }: {
+  budget: MovementBudgetSnapshot | null;
+  month: string;
+  blocked: boolean;
+  busy: boolean;
+  onBusy: (busy: boolean) => void;
+  onRefresh: (categories: CatalogCategory[]) => void;
+}) {
+  return <>
+    <LedgerManagement key={month + budget?.movementContext} budget={budget} month={month} disabled={blocked || busy}
+      onSaved={async () => { const latest = await readCatalog(budget); onRefresh(latest.categories); }} />
+    <CategoryCatalog budget={budget} disabled={blocked} onBusy={onBusy} onRefresh={onRefresh} />
+  </>;
+}
+
 export function BudgetPanel({ currency, movementBudget, onCatalogRefresh, onBudgetUpdated }: { currency: string; movementBudget: MovementBudgetSnapshot | null; onCatalogRefresh: (categories: CatalogCategory[]) => void; onBudgetUpdated: () => void }) {
   const { confirm } = useConfirm();
   const [month, setMonth] = useState(() => monthInLocation(window.location.search) ?? localMonth());
@@ -409,14 +424,7 @@ export function BudgetPanel({ currency, movementBudget, onCatalogRefresh, onBudg
           </div>
         </>
       ) : null}
-      <LedgerManagement key={month + movementBudget?.movementContext} budget={movementBudget} month={month} disabled={catalogBlocked || catalogBusy}
-        onSaved={async () => {
-          const latest = await readCatalog(movementBudget);
-          onCatalogRefresh(latest.categories);
-          setReloadKey(value => value + 1);
-          setCatalogRevision(value => value + 1);
-        }} />
-      <CategoryCatalog budget={movementBudget} disabled={catalogBlocked} onBusy={setCatalogBusy}
+      <BudgetCatalogManagement budget={movementBudget} month={month} blocked={catalogBlocked} busy={catalogBusy} onBusy={setCatalogBusy}
         onRefresh={current => { onCatalogRefresh(current); setReloadKey(value => value + 1); setCatalogRevision(value => value + 1); }} />
       <BudgetAlertsPanel key={month} month={month} currency={currency} catalogRevision={catalogRevision} catalogBusy={catalogBusy} onCategoryLink={showCategory} onWritePending={setAlertWritePending} onEvaluation={setAlertEvaluation} />
     </section>

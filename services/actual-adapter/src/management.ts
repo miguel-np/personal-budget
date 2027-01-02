@@ -76,70 +76,85 @@ async function closing(api: ActualApiContract, input: Closing) {
 }
 
 type Entry = Extract<LedgerAction, {account: string}>;
-async function entry(api: ActualApiContract, input: Entry) {
-  const accounts = await api.getAccounts();
-  const source = open(accounts, input.account);
-  const currency = await currencyFor(api, source);
-  const financialPlan = (...args: Parameters<typeof plan>) => ({ ...plan(...args), currency });
-  const read = (account = source.id) => api.getTransactions(account, input.date, input.date);
-  const rows = await read();
-  if (input.action === 'undo-split') {
-    const parent = find(rows, input.parent);
-    const children = parent.subtransactions ?? [];
-    const child = find(children, input.id);
-    if (!parent.is_parent || parent.transfer_id || parent.starting_balance_flag || parent.account !== source.id ||
-        parent.date !== input.date || !Number.isSafeInteger(parent.amount) || child.amount !== input.amount ||
-        ('reconciled' in parent && parent.reconciled) || ('schedule' in parent && parent.schedule) ||
-        children.length < 2 || children.reduce((sum, part) => sum + part.amount, 0) !== parent.amount ||
-        children.some(part => part.transfer_id || part.notes || part.imported_id || part.starting_balance_flag ||
-          ('schedule' in part && part.schedule) || ('reconciled' in part && part.reconciled) ||
-          ('payee' in part && part.payee !== ('payee' in parent ? parent.payee : null)))) {
-      reject('Solo se puede deshacer un desglose sin vínculos, notas propias ni beneficiarios distintos.');
-    }
-    const affectedIds = [parent.id, ...children.map(item => item.id)];
-    const summary = 'Unir las ' + children.length + ' partes del ' + parent.date + ' en «' + source.name + '» en un solo apunte de ' +
-      (parent.amount / 100).toFixed(2) + ' ' + currency + '. Se quitarán las categorías de todas las partes. El importe total se conserva.';
-    return { affectedIds, ...financialPlan([parent, source], summary,
-      () => api.updateTransaction!(parent.id, { is_parent: false, category: null, subtransactions: [] }), async () => {
-        const saved = find(await read(), parent.id);
-        return !saved.is_parent && !saved.subtransactions?.length && !saved.category && saved.amount === parent.amount;
-      }) };
+type EntryContext = {
+  accounts: readonly ActualAccountRecord[];
+  source: ActualAccountRecord;
+  currency: string;
+  financialPlan: (...args: Parameters<typeof plan>) => Plan & { currency: string };
+  read: (account?: string) => ReturnType<ActualApiContract['getTransactions']>;
+  rows: Awaited<ReturnType<ActualApiContract['getTransactions']>>;
+};
+type UndoSplit = Extract<Entry, { action: 'undo-split' }>;
+type TransferEntry = Extract<Entry, { action: 'reverse-transfer' | 'redirect-transfer' }>;
+type SimpleEntry = Exclude<Entry, UndoSplit | TransferEntry>;
+function isTransferEntry(input: Entry): input is TransferEntry {
+  return input.action === 'reverse-transfer' || input.action === 'redirect-transfer';
+}
+
+
+async function undoSplitPlan(api: ActualApiContract, input: UndoSplit, context: EntryContext): Promise<Plan> {
+  const { source, currency, financialPlan, read, rows } = context;
+  const parent = find(rows, input.parent);
+  const children = parent.subtransactions ?? [];
+  const child = find(children, input.id);
+  if (!parent.is_parent || parent.transfer_id || parent.starting_balance_flag || parent.account !== source.id ||
+      parent.date !== input.date || !Number.isSafeInteger(parent.amount) || child.amount !== input.amount ||
+      ('reconciled' in parent && parent.reconciled) || ('schedule' in parent && parent.schedule) ||
+      children.length < 2 || children.reduce((sum, part) => sum + part.amount, 0) !== parent.amount ||
+      children.some(part => part.transfer_id || part.notes || part.imported_id || part.starting_balance_flag ||
+        ('schedule' in part && part.schedule) || ('reconciled' in part && part.reconciled) ||
+        ('payee' in part && part.payee !== ('payee' in parent ? parent.payee : null)))) {
+    reject('Solo se puede deshacer un desglose sin vínculos, notas propias ni beneficiarios distintos.');
   }
-  if (input.action === 'reverse-transfer' || input.action === 'redirect-transfer') {
-    const row = find(rows, input.id);
-    const payees = await api.getPayees!();
-    const linked = (item: typeof row) => {
-      if (!item.transfer_id || item.is_child || item.is_parent || item.parent_id || item.subtransactions?.length ||
-          item.category || item.starting_balance_flag || item.date !== input.date || ('reconciled' in item && item.reconciled) ||
-          ('schedule' in item && item.schedule) || !('payee' in item) || typeof item.payee !== 'string') reject('El traspaso no se puede modificar con seguridad.');
-      const id = item.payee;
-      const payee = payees.filter(candidate => candidate.id === id);
-      return payee.length === 1 && payee[0]?.transfer_acct || reject();
-    };
-    if (row.account !== source.id || row.amount !== input.amount || !row.transfer_id) reject();
-    const other = await destinationAccount(api, accounts, source, linked(row), currency);
-    const pair = find(await read(other.id), row.transfer_id);
-    if (pair.account !== other.id || linked(pair) !== source.id || pair.transfer_id !== row.id || pair.amount !== -row.amount) reject();
-    const redirect = input.action === 'redirect-transfer';
-    const target = redirect ? await destinationAccount(api, accounts, source, input.destination!, currency) : other;
-    if (redirect && target.id === other.id) reject('Elige una cuenta distinta de la actual.');
-    const candidates = payees.filter(item => item.transfer_acct === target.id);
-    const payee = candidates[0]?.id;
-    if (candidates.length !== 1 || !payee) reject();
-    const next = redirect ? row.amount : -row.amount;
-    const direction = (amount: number, name: string) => amount < 0 ? source.name + ' → ' + name : name + ' → ' + source.name;
-    const summary = 'Corregir el traspaso del ' + input.date + ' por ' + (Math.abs(next) / 100).toFixed(2) + ' ' + currency +
-      '. Antes «' + direction(row.amount, other.name) + '». Después «' + direction(next, target.name) + '». Se actualizarán ambos apuntes.';
-    return { affectedIds: [row.id, pair.id], relatedAccount: other.id, ...financialPlan([source, row, other, pair, target, payee], summary,
-      () => redirect ? api.changeTransferPayee!(row.id, payee) : api.updateTransaction!(row.id, { amount: next }),
-      async () => {
-        const left = find(await read(), row.id);
-        const right = find(await read(target.id), pair.id);
-        return left.amount === next && right.amount === -next && left.account === source.id && right.account === target.id &&
-          left.transfer_id === right.id && right.transfer_id === left.id && linked(left) === target.id && linked(right) === source.id &&
-          (!redirect || !(await read(other.id)).some(item => item.id === pair.id));
-      }) };
-  }
+  const affectedIds = [parent.id, ...children.map(item => item.id)];
+  const summary = 'Unir las ' + children.length + ' partes del ' + parent.date + ' en «' + source.name + '» en un solo apunte de ' +
+    (parent.amount / 100).toFixed(2) + ' ' + currency + '. Se quitarán las categorías de todas las partes. El importe total se conserva.';
+  return { affectedIds, ...financialPlan([parent, source], summary,
+    () => api.updateTransaction!(parent.id, { is_parent: false, category: null, subtransactions: [] }), async () => {
+      const saved = find(await read(), parent.id);
+      return !saved.is_parent && !saved.subtransactions?.length && !saved.category && saved.amount === parent.amount;
+    }) };
+}
+
+async function transferPlan(api: ActualApiContract, input: TransferEntry, context: EntryContext): Promise<Plan> {
+  const { accounts, source, currency, financialPlan, read, rows } = context;
+  const row = find(rows, input.id);
+  const payees = await api.getPayees!();
+  const linked = (item: typeof row) => {
+    if (!item.transfer_id || item.is_child || item.is_parent || item.parent_id || item.subtransactions?.length ||
+        item.category || item.starting_balance_flag || item.date !== input.date || ('reconciled' in item && item.reconciled) ||
+        ('schedule' in item && item.schedule) || !('payee' in item) || typeof item.payee !== 'string') reject('El traspaso no se puede modificar con seguridad.');
+    const id = item.payee;
+    const payee = payees.filter(candidate => candidate.id === id);
+    return payee.length === 1 && payee[0]?.transfer_acct || reject();
+  };
+  if (row.account !== source.id || row.amount !== input.amount || !row.transfer_id) reject();
+  const other = await destinationAccount(api, accounts, source, linked(row), currency);
+  const pair = find(await read(other.id), row.transfer_id);
+  if (pair.account !== other.id || linked(pair) !== source.id || pair.transfer_id !== row.id || pair.amount !== -row.amount) reject();
+  const redirect = input.action === 'redirect-transfer';
+  const target = redirect ? await destinationAccount(api, accounts, source, input.destination!, currency) : other;
+  if (redirect && target.id === other.id) reject('Elige una cuenta distinta de la actual.');
+  const candidates = payees.filter(item => item.transfer_acct === target.id);
+  const payee = candidates[0]?.id;
+  if (candidates.length !== 1 || !payee) reject();
+  const next = redirect ? row.amount : -row.amount;
+  const direction = (amount: number, name: string) => amount < 0 ? source.name + ' → ' + name : name + ' → ' + source.name;
+  const summary = 'Corregir el traspaso del ' + input.date + ' por ' + (Math.abs(next) / 100).toFixed(2) + ' ' + currency +
+    '. Antes «' + direction(row.amount, other.name) + '». Después «' + direction(next, target.name) + '». Se actualizarán ambos apuntes.';
+  return { affectedIds: [row.id, pair.id], relatedAccount: other.id, ...financialPlan([source, row, other, pair, target, payee], summary,
+    () => redirect ? api.changeTransferPayee!(row.id, payee) : api.updateTransaction!(row.id, { amount: next }),
+    async () => {
+      const left = find(await read(), row.id);
+      const right = find(await read(target.id), pair.id);
+      return left.amount === next && right.amount === -next && left.account === source.id && right.account === target.id &&
+        left.transfer_id === right.id && right.transfer_id === left.id && linked(left) === target.id && linked(right) === source.id &&
+        (!redirect || !(await read(other.id)).some(item => item.id === pair.id));
+    }) };
+}
+
+async function simpleEntryPlan(api: ActualApiContract, input: SimpleEntry, context: EntryContext): Promise<Plan> {
+  const { accounts, source, currency, financialPlan, read, rows } = context;
   function simple(id: string) {
     const row = find(rows, id);
     if (row.account !== source.id || row.date !== input.date || row.amount !== input.amount || row.is_parent || row.parent_id ||
@@ -189,6 +204,19 @@ async function entry(api: ActualApiContract, input: Entry) {
       const after = (await read()).filter(item => item.id === row.id || item.id === other.id);
       return after.length === 1 && after[0]?.id === kept && after[0].amount === row.amount;
     });
+}
+
+async function entry(api: ActualApiContract, input: Entry) {
+  const accounts = await api.getAccounts();
+  const source = open(accounts, input.account);
+  const currency = await currencyFor(api, source);
+  const financialPlan = (...args: Parameters<typeof plan>) => ({ ...plan(...args), currency });
+  const read = (account = source.id) => api.getTransactions(account, input.date, input.date);
+  const rows = await read();
+  const context = { accounts, source, currency, financialPlan, read, rows };
+  if (input.action === 'undo-split') return undoSplitPlan(api, input, context);
+  if (isTransferEntry(input)) return transferPlan(api, input, context);
+  return simpleEntryPlan(api, input, context);
 }
 
 async function automations(api: ActualApiContract) {
@@ -279,86 +307,104 @@ async function allocationPlan(api: ActualApiContract, input: Extract<LedgerActio
     () => api.applyCategoryTemplate!(input.month, cat.id), async () => find((await read()).categoryGroups.flatMap(group => group.categories ?? []), cat.id).budgeted === target);
 }
 
-export async function prepareAction(api: ActualApiContract, input: LedgerAction): Promise<Plan> {
-  if (input.action === 'delete-payee' || input.action === 'delete-category' || input.action === 'delete-account-group' || input.action === 'delete-group') {
-    const id = input.id;
-    const unused = 'Solo se pueden eliminar elementos sin uso. Revisa las referencias o conserva el historial.';
-    if (await api.getNote!(id)) reject(unused);
-    if (input.action === 'delete-account-group') {
-      const group = find((await directory(api)).accountGroups, id);
-      if ((await api.getAccounts()).some(account => account.account_group_id === id)) reject(unused);
-      return plan(group, 'Eliminar definitivamente el grupo de cuentas vacío «' + group.name + '».',
-        () => api.deleteAccountGroup!(id), async () => !(await directory(api)).accountGroups.some(item => item.id === id));
-    }
-    if (input.action === 'delete-payee') {
-      const payee = find((await directory(api)).payees, id);
-      if (await api.hasReferences!('payee', id)) reject(unused);
-      return plan(payee, 'Eliminar definitivamente el beneficiario sin uso «' + payee.name + '».',
-        () => api.deletePayee!(id), async () => !(await directory(api)).payees.some(item => item.id === id));
-    }
-    const before = await readCategoryCatalog(api);
-    if (input.action === 'delete-group') {
-      const group = find(before.groups, id);
-      if (group.isIncome || group.hidden || before.categories.some(item => item.groupId === id) || JSON.stringify(await api.getRules!()).includes(id)) reject(unused);
-      return plan(group, 'Eliminar definitivamente el grupo de gastos vacío «' + group.name + '».',
-        () => api.deleteCategoryGroup!(id), async () => !(await readCategoryCatalog(api)).groups.some(item => item.id === id));
-    }
-    const category = find(before.categories, id);
-    if (category.isIncome || category.hidden || category.groupHidden || await api.hasReferences!('category', id)) reject(unused);
-    return plan(category, 'Eliminar definitivamente la categoría de gasto sin uso «' + category.name + '».',
-      () => api.deleteCategory!(id), async () => !(await readCategoryCatalog(api)).categories.some(item => item.id === id));
+type RemovalAction = Extract<LedgerAction, { action: 'delete-payee' | 'delete-category' | 'delete-account-group' | 'delete-group' }>;
+type DirectoryAction = Extract<LedgerAction, { action: 'create-payee' | 'create-account-group' | 'rename-payee' | 'rename-account-group' | 'merge-payees' | 'assign-account-group' }>;
+type CatalogAction = Extract<LedgerAction, { action: 'hide-category' | 'show-category' | 'move-category' | 'hide-group' | 'show-group' | 'carryover' }>;
+type AutomationAction = Extract<LedgerAction, { action: 'create-rule' | 'create-schedule' | 'delete-rule' | 'delete-schedule' }>;
+function isRemovalAction(input: LedgerAction): input is RemovalAction {
+  return input.action === 'delete-payee' || input.action === 'delete-category' || input.action === 'delete-account-group' || input.action === 'delete-group';
+}
+function isAutomationAction(input: LedgerAction): input is AutomationAction {
+  return input.action === 'create-rule' || input.action === 'create-schedule' || input.action === 'delete-rule' || input.action === 'delete-schedule';
+}
+function isClosingAction(input: LedgerAction): input is Closing {
+  return input.action === 'close-account' || input.action === 'remove-empty-account';
+}
+function isDirectoryAction(input: LedgerAction): input is DirectoryAction {
+  return input.action === 'create-payee' || input.action === 'create-account-group' || input.action === 'rename-payee' ||
+    input.action === 'rename-account-group' || input.action === 'merge-payees' || input.action === 'assign-account-group';
+}
+
+
+async function removeUnusedPlan(api: ActualApiContract, input: RemovalAction): Promise<Plan> {
+  const id = input.id;
+  const unused = 'Solo se pueden eliminar elementos sin uso. Revisa las referencias o conserva el historial.';
+  if (await api.getNote!(id)) reject(unused);
+  if (input.action === 'delete-account-group') {
+    const group = find((await directory(api)).accountGroups, id);
+    if ((await api.getAccounts()).some(account => account.account_group_id === id)) reject(unused);
+    return plan(group, 'Eliminar definitivamente el grupo de cuentas vacío «' + group.name + '».',
+      () => api.deleteAccountGroup!(id), async () => !(await directory(api)).accountGroups.some(item => item.id === id));
   }
-  if (input.action === 'bank-sync') {
-    const source = open(await api.getAccounts(), input.id);
-    const connection = await api.bankConnection!(source.id);
-    if (!connection || !['simpleFin','goCardless','pluggyai','akahu','enableBanking'].includes(connection.source)) {
-      reject('Esta cuenta no tiene una conexión bancaria compatible. Puedes importar un extracto en Movimientos.');
-    }
-    const currency = await currencyFor(api, source);
-    return { currency, ...plan([source, connection], 'Sincronizar «' + source.name + '» con ' + connection.source +
-      '. El proveedor bancario configurado recibirá la consulta. Se importarán y conciliarán apuntes en esta cuenta.',
-      () => api.runBankSync!({ accountId: source.id }), async () => {
-        const after = await api.bankConnection!(source.id);
-        return after?.source === connection.source && after.account === connection.account && after.status === 'ok' &&
-          Boolean(after.lastSync) && after.lastSync !== connection.lastSync;
-      }) };
+  if (input.action === 'delete-payee') {
+    const payee = find((await directory(api)).payees, id);
+    if (await api.hasReferences!('payee', id)) reject(unused);
+    return plan(payee, 'Eliminar definitivamente el beneficiario sin uso «' + payee.name + '».',
+      () => api.deletePayee!(id), async () => !(await directory(api)).payees.some(item => item.id === id));
   }
-  if (input.action === 'reserve' || input.action === 'template') return allocationPlan(api, input);
-  if (input.action === 'create-rule' || input.action === 'create-schedule' || input.action === 'delete-rule' || input.action === 'delete-schedule') return automationPlan(api, input);
-  if ('account' in input) return entry(api, input);
-  if (input.action === 'close-account' || input.action === 'remove-empty-account') return closing(api, input);
-  if ('name' in input || input.action === 'merge-payees' || input.action === 'assign-account-group') {
-    const data = await directory(api);
-    const group = input.action.endsWith('account-group');
-    const list = (items: LedgerDirectory) => group ? items.accountGroups : items.payees;
-    if (input.action === 'assign-account-group') {
-      const account = open(await api.getAccounts(), input.id);
-      const target = find(data.accountGroups, input.destination);
-      return plan([account, target], 'Asignar «' + account.name + '» al grupo «' + target.name + '».',
-        () => api.updateAccount!(account.id, { account_group_id: target.id }),
-        async () => open(await api.getAccounts(), account.id).account_group_id === target.id);
-    }
-    if (input.action === 'merge-payees') {
-      const from = find(data.payees, input.id);
-      const target = find(data.payees, input.destination);
-      if (from.id === target.id) reject();
-      return plan([from, target], 'Fusionar «' + from.name + '» en «' + target.name + '» en todo el historial. Esta acción es irreversible.',
-        () => api.mergePayees!(target.id, [from.id]), async () => {
-          const after = (await directory(api)).payees;
-          return find(after, target.id).name === target.name && !after.some(item => item.id === from.id);
-        });
-    }
-    if (!('name' in input)) reject();
-    if (list(data).some(item => item.name.trim().toLowerCase() === input.name.toLowerCase())) reject('Ese nombre ya existe.');
-    const current = 'id' in input ? find(list(data), input.id) : null;
-    let id = current?.id;
-    const fields = { name: input.name };
-    return plan(current, (current ? 'Renombrar «' + current.name + '» como ' : group ? 'Crear grupo de cuentas ' : 'Crear beneficiario ') + '«' + input.name + '».',
-      async () => {
-        if (id) await (group ? api.updateAccountGroup! : api.updatePayee!)(id, fields);
-        else id = await (group ? api.createAccountGroup! : api.createPayee!)(fields);
-      }, async () => Boolean(id && find(list(await directory(api)), id).name === input.name));
+  const before = await readCategoryCatalog(api);
+  if (input.action === 'delete-group') {
+    const group = find(before.groups, id);
+    if (group.isIncome || group.hidden || before.categories.some(item => item.groupId === id) || JSON.stringify(await api.getRules!()).includes(id)) reject(unused);
+    return plan(group, 'Eliminar definitivamente el grupo de gastos vacío «' + group.name + '».',
+      () => api.deleteCategoryGroup!(id), async () => !(await readCategoryCatalog(api)).groups.some(item => item.id === id));
   }
+  const category = find(before.categories, id);
+  if (category.isIncome || category.hidden || category.groupHidden || await api.hasReferences!('category', id)) reject(unused);
+  return plan(category, 'Eliminar definitivamente la categoría de gasto sin uso «' + category.name + '».',
+    () => api.deleteCategory!(id), async () => !(await readCategoryCatalog(api)).categories.some(item => item.id === id));
+}
+
+async function bankSyncPlan(api: ActualApiContract, input: Extract<LedgerAction, { action: 'bank-sync' }>): Promise<Plan> {
+  const source = open(await api.getAccounts(), input.id);
+  const connection = await api.bankConnection!(source.id);
+  if (!connection || !['simpleFin','goCardless','pluggyai','akahu','enableBanking'].includes(connection.source)) {
+    reject('Esta cuenta no tiene una conexión bancaria compatible. Puedes importar un extracto en Movimientos.');
+  }
+  const currency = await currencyFor(api, source);
+  return { currency, ...plan([source, connection], 'Sincronizar «' + source.name + '» con ' + connection.source +
+    '. El proveedor bancario configurado recibirá la consulta. Se importarán y conciliarán apuntes en esta cuenta.',
+    () => api.runBankSync!({ accountId: source.id }), async () => {
+      const after = await api.bankConnection!(source.id);
+      return after?.source === connection.source && after.account === connection.account && after.status === 'ok' &&
+        Boolean(after.lastSync) && after.lastSync !== connection.lastSync;
+    }) };
+}
+
+async function directoryEditPlan(api: ActualApiContract, input: DirectoryAction): Promise<Plan> {
+  const data = await directory(api);
+  const group = input.action.endsWith('account-group');
+  const list = (items: LedgerDirectory) => group ? items.accountGroups : items.payees;
+  if (input.action === 'assign-account-group') {
+    const account = open(await api.getAccounts(), input.id);
+    const target = find(data.accountGroups, input.destination);
+    return plan([account, target], 'Asignar «' + account.name + '» al grupo «' + target.name + '».',
+      () => api.updateAccount!(account.id, { account_group_id: target.id }),
+      async () => open(await api.getAccounts(), account.id).account_group_id === target.id);
+  }
+  if (input.action === 'merge-payees') {
+    const from = find(data.payees, input.id);
+    const target = find(data.payees, input.destination);
+    if (from.id === target.id) reject();
+    return plan([from, target], 'Fusionar «' + from.name + '» en «' + target.name + '» en todo el historial. Esta acción es irreversible.',
+      () => api.mergePayees!(target.id, [from.id]), async () => {
+        const after = (await directory(api)).payees;
+        return find(after, target.id).name === target.name && !after.some(item => item.id === from.id);
+      });
+  }
+  if (!('name' in input)) reject();
+  if (list(data).some(item => item.name.trim().toLowerCase() === input.name.toLowerCase())) reject('Ese nombre ya existe.');
+  const current = 'id' in input ? find(list(data), input.id) : null;
+  let id = current?.id;
+  const fields = { name: input.name };
+  return plan(current, (current ? 'Renombrar «' + current.name + '» como ' : group ? 'Crear grupo de cuentas ' : 'Crear beneficiario ') + '«' + input.name + '».',
+    async () => {
+      if (id) await (group ? api.updateAccountGroup! : api.updatePayee!)(id, fields);
+      else id = await (group ? api.createAccountGroup! : api.createPayee!)(fields);
+    }, async () => Boolean(id && find(list(await directory(api)), id).name === input.name));
+}
+
+async function catalogEditPlan(api: ActualApiContract, input: CatalogAction): Promise<Plan> {
   const catalog = await readCategoryCatalog(api);
   if (input.action === 'hide-group' || input.action === 'show-group') {
     const group = find(catalog.groups, input.id);
@@ -394,4 +440,15 @@ export async function prepareAction(api: ActualApiContract, input: LedgerAction)
   if (hidden === category.hidden) reject();
   return plan(category, (hidden ? 'Ocultar' : 'Mostrar') + ' la categoría «' + category.name + '».',
     () => api.updateCategory!(category.id, { hidden }), async () => (await read()).hidden === hidden);
+}
+
+export async function prepareAction(api: ActualApiContract, input: LedgerAction): Promise<Plan> {
+  if (isRemovalAction(input)) return removeUnusedPlan(api, input);
+  if (input.action === 'bank-sync') return bankSyncPlan(api, input);
+  if (input.action === 'reserve' || input.action === 'template') return allocationPlan(api, input);
+  if (isAutomationAction(input)) return automationPlan(api, input);
+  if ('account' in input) return entry(api, input);
+  if (isClosingAction(input)) return closing(api, input);
+  if (isDirectoryAction(input)) return directoryEditPlan(api, input);
+  return catalogEditPlan(api, input);
 }

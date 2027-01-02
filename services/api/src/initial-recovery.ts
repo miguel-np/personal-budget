@@ -9,12 +9,7 @@ import { completeExistingBudgetIntent, completeFirstBudgetIntent, recoverableInt
 type Pending = Awaited<ReturnType<typeof recoverableIntent>>;
 type Create = (id?: string, directory?: string) => ActualBudgetAdapter;
 
-export async function recoverInitialBudget(pending: Pending, state: string, legacy: string, cache: string, create: Create) {
-  const { identity, marker } = pending;
-  const key = opaqueBudgetKey(identity.cloudFileId);
-  const local = (await readdir(cache))[0];
-  if (!local) throw new Error();
-  await assertSingleBudgetDirectory(cache, local);
+async function verifyExistingPartition(state: string, key: string): Promise<boolean> {
   const partitions = await readdir(join(state, 'budgets')).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return [];
     throw error;
@@ -25,6 +20,16 @@ export async function recoverInitialBudget(pending: Pending, state: string, lega
     const files = await readdir(join(state, 'budgets', key));
     if (files.length !== 1 || files[0] !== '.personal-budget-context.json') throw new Error();
   }
+  return partitions.length > 0;
+}
+
+export async function recoverInitialBudget(pending: Pending, state: string, legacy: string, cache: string, create: Create) {
+  const { identity, marker } = pending;
+  const key = opaqueBudgetKey(identity.cloudFileId);
+  const local = (await readdir(cache))[0];
+  if (!local) throw new Error();
+  await assertSingleBudgetDirectory(cache, local);
+  const hasPartition = await verifyExistingPartition(state, key);
   // The verifier runs independently. No runImport, deletion of old caches or automatic retry.
   const path = await mkdtemp(join(cache, '.recovery-'));
   const verifier = create(marker.version === 1 ? identity.syncId : undefined, path);
@@ -53,7 +58,7 @@ export async function recoverInitialBudget(pending: Pending, state: string, lega
   } finally { await reader.closeWithoutBudgetSync(); }
   const current = await recoverableIntent(state, legacy);
   if (JSON.stringify(current) !== JSON.stringify(pending)) throw new Error();
-  if (!partitions.length) await ensureFreshBudgetStatePartition(state, legacy, key);
+  if (!hasPartition) await ensureFreshBudgetStatePartition(state, legacy, key);
   if (marker.version === 1) await completeFirstBudgetIntent(state, marker, key);
   else await completeExistingBudgetIntent(state, marker, local, currency);
 }
