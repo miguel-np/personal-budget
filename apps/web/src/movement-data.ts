@@ -1,3 +1,4 @@
+import type { MovementBudgetSnapshot } from './movement-budget-snapshot.js';
 import type { ConfirmFunction } from './movement-confirmations.js';
 export type SortKey = 'date' | 'amount' | 'description';
 export interface MovementTransaction {
@@ -36,6 +37,7 @@ interface MovementCategory {
   isIncome: boolean;
 }
 export interface MovementManagerProps {
+  movementBudget?: MovementBudgetSnapshot | null;
   transactions: readonly MovementTransaction[];
   total: number;
   accounts: readonly MovementAccount[];

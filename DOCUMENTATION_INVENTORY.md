@@ -8,6 +8,7 @@ Este inventario facilita encontrar la documentación versionada. La ruta de entr
 - docs/index.md — índice por tipo de lector y tema.
 - docs/product-experience.md — visión del acompañante financiero, recorridos, arquitectura de información, modelo de hallazgos, privacidad y validación.
 - docs/installation.md — instalación paso a paso en Windows + WSL2.
+- docs/auditoria-autonomia.md — diagnóstico inicial de dependencias y referencia a las mejoras de autonomía.
 - docs/usage.md — guía práctica de uso.
 - docs/features.md — catálogo de las doce secciones y funciones transversales.
 - docs/glossary.md — vocabulario explicado para principiantes.

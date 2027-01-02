@@ -4,6 +4,18 @@
 
 Personal Budget y Actual funcionan en tu equipo: Actual guarda el presupuesto y Personal Budget te ayuda a entenderlo.
 
+## Lanzador para Windows
+
+Una vez instalados WSL2, Docker y nvm y descargado el repositorio en la distribución predeterminada de WSL, abre la carpeta desde el Explorador de Windows y ejecuta **Personal-Budget.cmd**. Mantén abierta la ventana mientras usas la aplicación.
+
+- **Abrir Personal Budget** arranca los servicios locales y compila la interfaz. Cuando esté lista, abre http://127.0.0.1:4173.
+- **Diagnóstico** ejecuta las comprobaciones locales sin inicializar servidores.
+- **Primera instalación** solo sirve para una copia completamente nueva. Pide confirmación, prepara el entorno y realiza la inicialización de los pasos 2 y 3. No la repitas ante un error. Conserva los archivos y revisa el diagnóstico.
+
+- **Restaurar copia completa** permite [recuperar todos los presupuestos](backup-restore.md#restaurar) con la aplicación cerrada y la clave original disponible. Comprueba la fecha antes de confirmar.
+
+En Linux o desde WSL puedes ejecutar `bash scripts/personal-budget.sh abrir`. Las opciones `diagnostico`, `instalar` y `restaurar` corresponden al mismo menú. Los pasos manuales siguen disponibles a continuación.
+
 ## Antes de empezar
 
 - Necesitas Windows 11 con WSL2 (recomendamos Ubuntu), Docker con Compose y conexión a Internet para la descarga inicial.

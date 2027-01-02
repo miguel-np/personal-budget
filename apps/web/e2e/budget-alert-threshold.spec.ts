@@ -32,7 +32,8 @@ test('adds and edits a monetary rule in the same scale as the budget amounts', a
     const payload = await response.json(); payload.data.currency = 'JPY';
     await route.fulfill({ response, json: payload });
   });
-  await page.goto('/budgets');
+  await page.goto('/budgets?month=2026-12');
+  await expect(page.getByLabel('Mes del presupuesto')).toHaveValue('2026-12');
   const panel = page.locator('article.planning-panel').filter({ has: page.getByRole('heading', { name: 'Alertas presupuestarias locales' }) });
   await panel.getByLabel('Categoría').selectOption('synthetic-food');
   await panel.getByLabel('Qué medir').selectOption('remaining_minor');

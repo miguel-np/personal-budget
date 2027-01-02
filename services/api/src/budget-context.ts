@@ -1,10 +1,11 @@
-import { mkdir, realpath } from 'node:fs/promises';
+import { mkdtemp, rm, mkdir, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import type { BudgetRepository } from '@personal-budget/finance-core';
 import { BudgetRepositoryError } from '@personal-budget/finance-core';
 import { ActualBudgetAdapter, createActualApiContract, assertVerifiedLocalCache, inspectRestoreServerFileIds, FirstBudgetInputSchema, type FirstBudgetInput, type ExistingBudgetCandidate, type ExistingBudgetIdentity } from '@personal-budget/actual-adapter';
-import { assertAttachedBudgetStatePartition, assertExistingRestoredBudgetPartition, ensureBudgetStatePartition } from './budget-state-migration.js';
-import { assertFirstBudgetDirectoriesEmpty, firstBudgetIntentState, completedExistingBudgetIdentity, type AttachedBudgetIdentity } from './first-budget-intent.js';
+import { installAdditionalPartition, assertAttachedBudgetStatePartition, assertExistingRestoredBudgetPartition, ensureBudgetStatePartition } from './budget-state-migration.js';
+import { recoverInitialBudget } from './initial-recovery.js';
+import { recoverableIntent, assertFirstBudgetDirectoriesEmpty, firstBudgetIntentState, completedExistingBudgetIdentity, type AttachedBudgetIdentity } from './first-budget-intent.js';
 import {assertRestoredSdkAdmissionAuthority,type RestoredSdkAdmissionIdentity} from './restored-sdk-admission-authority.js';
 import { prepareRestoredSdkContext } from './restored-sdk-startup.js';
 import { createVerifiedFirstBudget } from './first-budget-service.js';
@@ -36,7 +37,7 @@ export interface BudgetContextOptions {
 const optionalRepositoryMethods = new Set<PropertyKey>([
   'updateTransactionSafely', 'updateTransactionCategoriesBatch', 'updateTransactionCategory', 'updateTransaction',
   'getBudgetMonth', 'getBudgetAllocations', 'setBudgetAmount', 'listTransferPayees', 'importTransactions', 'createAccount',
-  'reviewAccountRename', 'renameAccount', 'reviewAccountReopen', 'reopenAccount', 'listCategoryCatalog', 'commitCategoryCatalog',
+  'ledgerDirectory', 'reviewLedgerAction', 'commitLedgerAction', 'balanceAt', 'reviewAccountRename', 'renameAccount', 'reviewAccountReopen', 'reopenAccount', 'listCategoryCatalog', 'commitCategoryCatalog',
 ]);
 
 function assertUniqueBudgetRecords(records: readonly LocalBudgetRecord[]): void {
@@ -114,6 +115,74 @@ export class BudgetContextManager {
 
   public async firstBudgetCreationPending(): Promise<boolean> {
     return this.firstBudgetCreationPoisoned || await firstBudgetIntentState(this.options.stateDirectory) === 'pending';
+  }
+
+  public additionalBudget(input: FirstBudgetInput, reviewed?: string) {
+    return this.enqueueContextAction(async () => {
+      const current = this.adapter;
+      const { stateDirectory, cacheDirectory } = this.options;
+      const parsed = FirstBudgetInputSchema.parse(input);
+      if (!current || !this.hasActiveBudget || this.explicitSelectionOnly || this.restoreInspectionOnly ||
+          this.options.initialBudgetId || this.options.serverURL !== 'http://127.0.0.1:5006' || !this.options.password ||
+          await this.firstBudgetCreationPending() || await completedExistingBudgetIdentity(stateDirectory)) throw new Error();
+      const inventory = await current.additionalInventory();
+      if (!inventory.some(row => row.fileId === this.activeBudgetId) || inventory.length >= 998 ||
+          inventory.some(row => row.name.trim().toLowerCase() === parsed.name.toLowerCase())) throw new Error();
+      const snapshot = JSON.stringify([parsed, this.activeBudgetKey, this.activationRevision, inventory]);
+      if (reviewed === undefined) return { snapshot };
+      if (reviewed !== snapshot) throw new Error();
+      const stage = await mkdtemp(join(cacheDirectory, '.additional-'));
+      this.adapter = null;
+      this.activeBudgetId = null;
+      this.activeBudgetKey = null;
+      this.activationRevision++;
+      try {
+        await current.close();
+        const creator = this.createAdapter(undefined, stage);
+        const identity = await creator.createAdditional(parsed, inventory).finally(() => creator.closeWithoutBudgetSync());
+        const key = opaqueBudgetKey(identity.cloudFileId);
+        await installAdditionalPartition(stateDirectory, key);
+        const selected = this.createAdapter(identity.syncId);
+        try {
+          await selected.verifyAdditional(identity);
+          const local = [...await selected.listLocalBudgets()];
+          assertUniqueBudgetRecords(local);
+          if (!local.some(item => item.cloudFileId === identity.cloudFileId && item.syncId === identity.syncId && item.name === parsed.name)) throw new Error();
+          await rm(stage, { recursive: true, force: true });
+          this.localBudgets = local;
+          this.activeBudgetId = identity.cloudFileId;
+          this.activeBudgetKey = key;
+          this.adapter = selected;
+          return { snapshot, key };
+        } catch (error) {
+          await selected.closeWithoutBudgetSync();
+          throw error;
+        }
+      } catch (error) {
+        // Never start another SDK singleton after an uncertain shutdown.
+        this.firstBudgetCreationPoisoned = true;
+        throw error;
+      }
+    });
+  }
+
+  public initialRecovery(reviewed?: string) {
+    return this.enqueueContextAction(async () => {
+      if (!this.initialized) await this.initialize();
+      const { stateDirectory, legacyStateDirectory, cacheDirectory } = this.options;
+      if (this.firstBudgetCreationPoisoned || this.adapter || this.hasActiveBudget || this.activationRevision ||
+          this.explicitSelectionOnly || this.restoreInspectionOnly || this.options.initialBudgetId ||
+          this.options.serverURL !== 'http://127.0.0.1:5006' || !this.options.password) throw new Error();
+      const pending = await recoverableIntent(stateDirectory, legacyStateDirectory);
+      const review = { name: pending.identity.name, snapshot: JSON.stringify(pending) };
+      if (reviewed !== undefined) {
+        if (reviewed !== review.snapshot) throw new Error();
+        try {
+          await recoverInitialBudget(pending, stateDirectory, legacyStateDirectory, cacheDirectory, (id, dir) => this.createAdapter(id, dir));
+        } catch (error) { this.firstBudgetCreationPoisoned = true; throw error; }
+      }
+      return review;
+    });
   }
 
   private async firstBudgetProbe(): Promise<ActualBudgetAdapter> {

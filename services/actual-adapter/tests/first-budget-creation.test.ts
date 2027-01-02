@@ -92,3 +92,19 @@ describe('verified first-budget SDK creation', () => {
   });
 
 });
+
+it('additional creation must preserve all existing server identities and reject duplicate names', async () => {
+  const { adapter, api, setRemote, setLocal } = fixture();
+  const previous = [{ fileId: 'original', groupId: 'original-group', name: 'Anterior', deleted: false, encryptKeyId: null }];
+  setRemote(previous);
+  await expect(adapter.createAdditional({ ...input, name: 'anterior' }, previous)).rejects.toThrow();
+  expect(api.runImport).not.toHaveBeenCalled();
+  api.runImport.mockImplementationOnce(async (name, create) => {
+    await create();
+    setRemote([...previous, { fileId: file, groupId: group, name, deleted: false }]);
+    setLocal([{ id: 'new-local', name, cloudFileId: file, groupId: group }]);
+  });
+  await expect(adapter.createAdditional(input, previous)).resolves.toMatchObject({ name: input.name, cloudFileId: file });
+  expect(api.runImport).toHaveBeenCalledOnce();
+  await adapter.closeWithoutBudgetSync();
+});

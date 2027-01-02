@@ -1,3 +1,5 @@
+import { readCatalog } from './category-catalog.js';
+import { LedgerManagement } from './LedgerManagement.js';
 import { CategoryCatalog } from './CategoryCatalog.js';
 import type { CatalogCategory } from './category-catalog.js';
 import type { MovementBudgetSnapshot } from './movement-budget-snapshot.js';
@@ -109,6 +111,21 @@ function BudgetMonthPicker({ month, saving, alertWritePending, onChange }: {
         }} /></label>
     </div>
     {alertWritePending ? <p id="budget-alert-write-status" role="status">Espera a que termine el cambio en los avisos antes de elegir otro mes.</p> : null}
+  </>;
+}
+
+function BudgetCatalogManagement({ budget, month, blocked, busy, onBusy, onRefresh }: {
+  budget: MovementBudgetSnapshot | null;
+  month: string;
+  blocked: boolean;
+  busy: boolean;
+  onBusy: (busy: boolean) => void;
+  onRefresh: (categories: CatalogCategory[]) => void;
+}) {
+  return <>
+    <LedgerManagement key={month + budget?.movementContext} budget={budget} month={month} disabled={blocked || busy}
+      onSaved={async () => { const latest = await readCatalog(budget); onRefresh(latest.categories); }} />
+    <CategoryCatalog budget={budget} disabled={blocked} onBusy={onBusy} onRefresh={onRefresh} />
   </>;
 }
 
@@ -407,7 +424,7 @@ export function BudgetPanel({ currency, movementBudget, onCatalogRefresh, onBudg
           </div>
         </>
       ) : null}
-      <CategoryCatalog budget={movementBudget} disabled={catalogBlocked} onBusy={setCatalogBusy}
+      <BudgetCatalogManagement budget={movementBudget} month={month} blocked={catalogBlocked} busy={catalogBusy} onBusy={setCatalogBusy}
         onRefresh={current => { onCatalogRefresh(current); setReloadKey(value => value + 1); setCatalogRevision(value => value + 1); }} />
       <BudgetAlertsPanel key={month} month={month} currency={currency} catalogRevision={catalogRevision} catalogBusy={catalogBusy} onCategoryLink={showCategory} onWritePending={setAlertWritePending} onEvaluation={setAlertEvaluation} />
     </section>

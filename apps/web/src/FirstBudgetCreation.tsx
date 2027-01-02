@@ -115,11 +115,32 @@ export function FirstBudgetCreation({ onCreated, onUncertain, onRefresh }: Props
 }
 
 export function PendingFirstBudget({ onRefresh }: Pick<Props, 'onRefresh'>) {
+  const [recovery, setRecovery] = useState<{ name: string; reviewToken: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  async function recover() {
+    setBusy(true);
+    try {
+      const { response, result } = await postCreation('/api/v1/budgets/recovery', recovery ?
+        { confirmed: true, reviewToken: recovery.reviewToken } : { preview: true });
+      if (!response.ok) throw new Error();
+      if (recovery && result?.data?.recovered === true) { window.location.reload(); return; }
+      if (recovery || typeof result?.data?.name !== 'string' || typeof result.data.reviewToken !== 'string') throw new Error();
+      setRecovery(result.data);
+    } catch {
+      setRecovery(null);
+      setMessage('No se pudo verificar la configuración. Conserva los datos y consulta la guía de diagnóstico antes de continuar.');
+    } finally { setBusy(false); }
+  }
   const status = useRef<HTMLButtonElement>(null);
   useEffect(() => { status.current?.focus(); }, []);
   return <>
     <p className="form-alert error" role="alert">No se ha podido confirmar el resultado de la configuración. No repitas la operación.</p>
     <p className="setup-intro">Puedes volver a consultar el estado, sin repetir la operación. No se abrirá automáticamente ningún presupuesto hasta que la configuración esté confirmada.</p>
-    <button ref={status} type="button" className="button secondary" onClick={onRefresh}>Consultar estado</button>
+    <p>Después de reiniciar Personal Budget puedes revisar una configuración pendiente con identidad registrada. Se comprobarán los datos locales y del servidor sin repetir el alta.</p>
+    {recovery && <p role="status">Comprobar y completar la configuración de «{recovery.name}».</p>}
+    {message && <p role="alert">{message}</p>}
+    <button type="button" className="button primary" disabled={busy || Boolean(message)} onClick={() => void recover()}>{busy ? 'Comprobando…' : recovery ? 'Confirmar recuperación' : 'Revisar recuperación'}</button>
+    <button disabled={busy} ref={status} type="button" className="button secondary" onClick={onRefresh}>Consultar estado</button>
   </>;
 }

@@ -1,3 +1,5 @@
+import type { LedgerAction } from '@personal-budget/finance-core';
+import { balanceAt, directory, prepareAction } from './management.js';
 import {listBudgetInventory} from './budget-inventory.js';
 import { readReopenReview, writeAccountReopen } from './account-reopen.js';
 import type { AccountReopenReceipt, AccountReopenReview } from '@personal-budget/finance-core';
@@ -17,83 +19,15 @@ import { applyImportedUpdates, planImportedRecords, transactionMatchesUpdate } f
 
 import { ActualAdapterError } from './actual-adapter-error.js';
 import { assertAccountCreationSupported, createVerifiedAccount } from './account-creation.js';
-import { assertEmptyBudgetInventory, createBudgetWithSdk, FirstBudgetInputSchema, verifyDownloadedBudget, type FirstBudgetInput, type FirstBudgetIdentity } from './first-budget-creation.js';
+import { readVerifiedRestoreInventory } from './restore-server-inventory.js';
+import type { ActualRemoteBudgetRecord } from './actual-api-contract.js';
+import { createAdditionalBudget, verifyAdditionalBudget, inspectFirstDownload, assertEmptyBudgetInventory, createBudgetWithSdk, FirstBudgetInputSchema, verifyDownloadedBudget, type FirstBudgetInput, type FirstBudgetIdentity } from './first-budget-creation.js';
 
 import { assertExistingBudgetSession, downloadExistingBudget, inspectExistingBudgets, listLocalBudgetRecords, openVerifiedLocalBudget, verifyExistingLocalCandidate, type ExistingBudgetIdentity, type ExistingBudgetCandidate, type ExistingBudgetDownload, type ExistingBudgetLocalIdentity } from './existing-budget-download.js';
 
 export { ActualAdapterError } from './actual-adapter-error.js';
 
-const IdentifierSchema = z.string().trim().min(1).max(128);
-const TransactionUpdateSchema = z.object({
-  date: z.string().refine(isIsoDate, 'date must be a valid YYYY-MM-DD date').optional(),
-  amount: z.number().int().refine(Number.isSafeInteger, 'amount must be a safe integer').refine((value) => value !== 0, 'amount cannot be zero').optional(),
-  imported_payee: z.string().max(500).transform((value) => value.trim()).optional(),
-  category: IdentifierSchema.nullable().optional(),
-  notes: z.string().max(2_000).optional(),
-  cleared: z.boolean().optional(),
-}).strict().refine((value) => Object.keys(value).length > 0, 'At least one supported transaction field is required');
-
-const TransactionStructureUpdateSchema = z.object({
-  date: z.string().refine(isIsoDate, 'date must be a valid YYYY-MM-DD date').optional(),
-  amount: z.number().int().refine(Number.isSafeInteger, 'amount must be a safe integer').refine((value) => value !== 0, 'amount cannot be zero').optional(),
-  imported_payee: z.string().max(500).transform((value) => value.trim()).optional(),
-  category: IdentifierSchema.nullable().optional(),
-  notes: z.string().max(2_000).optional(),
-  cleared: z.boolean().optional(),
-  is_parent: z.boolean().optional(),
-  subtransactions: z.array(z.object({
-    id: IdentifierSchema,
-    account: IdentifierSchema,
-    date: z.string().refine(isIsoDate, 'date must be a valid YYYY-MM-DD date'),
-    amount: z.number().int().refine(Number.isSafeInteger, 'amount must be a safe integer'),
-    parent_id: IdentifierSchema.nullable().optional(),
-    is_child: z.boolean().optional(),
-    is_parent: z.boolean().optional(),
-    category: IdentifierSchema.nullable().optional(),
-    notes: z.string().max(2_000).optional(),
-  }).passthrough()).min(1).optional(),
-}).strict().refine((value) => Object.keys(value).length > 0, 'At least one supported transaction field is required');
-
-
-const CategoryBatchSchema = z.array(z.object({
-  transactionId: IdentifierSchema,
-  categoryId: IdentifierSchema,
-  accountId: IdentifierSchema,
-  date: z.string().refine(isIsoDate, 'date must be a valid YYYY-MM-DD date'),
-  expectedCategoryId: IdentifierSchema.nullable(),
-}).strict()).min(1).max(200).superRefine((changes, context) => {
-  const seen = new Set<string>();
-  for (const [index, change] of changes.entries()) {
-    if (seen.has(change.transactionId)) context.addIssue({ code: 'custom', path: [index, 'transactionId'], message: 'Transaction ids must be unique within a batch.' });
-    seen.add(change.transactionId);
-  }
-});
-const ImportRecordSchema = z.object({
-  date: z.string().refine(isIsoDate, 'date must be a valid YYYY-MM-DD date'),
-  amount: z.number().int().safe(),
-  payee_name: z.string().trim().max(500).optional(),
-  imported_payee: z.string().trim().max(500).optional(),
-  category: IdentifierSchema.optional(),
-  notes: z.string().max(2_000).optional(),
-  imported_id: z.string().trim().max(500).optional(),
-  cleared: z.boolean().optional(),
-}).strict();
-
-function omitUndefinedImportFields(
-  record: z.infer<typeof ImportRecordSchema>,
-): ImportRecord {
-  return {
-    date: record.date,
-    amount: record.amount,
-    ...(record.payee_name === undefined ? {} : { payee_name: record.payee_name }),
-    ...(record.imported_payee === undefined ? {} : { imported_payee: record.imported_payee }),
-    ...(record.category === undefined ? {} : { category: record.category }),
-    ...(record.notes === undefined ? {} : { notes: record.notes }),
-    ...(record.imported_id === undefined ? {} : { imported_id: record.imported_id }),
-    ...(record.cleared === undefined ? {} : { cleared: record.cleared }),
-  };
-}
-
+import { IdentifierSchema, TransactionUpdateSchema, TransactionStructureUpdateSchema, CategoryBatchSchema, ImportRecordSchema, omitUndefinedImportFields } from './transaction-input-validation.js';
 
 export class ActualBudgetAdapter implements BudgetRepository {
   private lastSuccessfulSyncAt: string | null = null;
@@ -132,6 +66,34 @@ export class ActualBudgetAdapter implements BudgetRepository {
     assertExistingBudgetSession(this.config, this.api, syncId);
     return this.enqueueSession(operation, true, syncId !== undefined);
   }
+  public additionalInventory() {
+    return this.enqueue(async () => {
+      const remote = await readVerifiedRestoreInventory(this.api);
+      const local = (await this.api.getBudgets!()).filter(row => row.state !== 'remote');
+      if (!local.length || local.some(row => !row.id || !remote.some(item => item.fileId === row.cloudFileId &&
+          item.groupId === row.groupId && item.name === row.name && !item.encryptKeyId)) ||
+          new Set(local.map(row => row.groupId)).size !== local.length) throw new Error();
+      return remote;
+    });
+  }
+
+  public createAdditional(input: FirstBudgetInput, previous: readonly ActualRemoteBudgetRecord[]) {
+    this.assertUnselectedForCreation();
+    return this.enqueueSession(() => createAdditionalBudget(this.api, FirstBudgetInputSchema.parse(input), previous), true);
+  }
+
+  public verifyAdditional(expected: FirstBudgetIdentity) {
+    if (this.config.budgetId !== expected.syncId) throw new Error();
+    return this.enqueueSession(async () => {
+      const remote = await readVerifiedRestoreInventory(this.api);
+      if (!remote.some(row => row.fileId === expected.cloudFileId && row.groupId === expected.syncId &&
+          row.name === expected.name && !row.encryptKeyId) || (await this.api.getBudgets!()).some(row =>
+          row.state !== 'remote' && (row.cloudFileId === expected.cloudFileId || row.groupId === expected.syncId))) throw new Error();
+      await this.api.downloadBudget(expected.syncId);
+      await verifyAdditionalBudget(this.api, expected);
+    }, true, true);
+  }
+
   public async inspectFirstBudgetInventory(): Promise<void> {
     this.assertUnselectedForCreation();
     return this.enqueueSession(() => assertEmptyBudgetInventory(this.api), true);
@@ -141,6 +103,13 @@ export class ActualBudgetAdapter implements BudgetRepository {
     const parsed = FirstBudgetInputSchema.safeParse(input);
     if (!parsed.success) throw new ActualAdapterError('INVALID_INPUT', 'Invalid first budget details.');
     return this.enqueueSession(() => createBudgetWithSdk(this.api, parsed.data), true);
+  }
+  public inspectFirstDownload(expected: Omit<FirstBudgetIdentity, 'categorySignature'>, localId?: string) {
+    if (expected.syncId !== this.config.budgetId) throw new Error();
+    return this.enqueueSession(async () => {
+      if (localId) await this.api.loadBudget!(localId);
+      return inspectFirstDownload(this.api, expected);
+    }, true, Boolean(localId));
   }
   public async verifyFirstBudgetDownload(expected: FirstBudgetIdentity): Promise<void> {
     if (this.config.budgetId !== expected.syncId) throw new ActualAdapterError('BUDGET_CREATION_UNCERTAIN', 'Downloaded budget identity differs.');
@@ -213,6 +182,29 @@ export class ActualBudgetAdapter implements BudgetRepository {
 
   public reopenAccount(accountId: string, reviewed: string): Promise<AccountReopenReceipt> {
     return this.enqueue(() => writeAccountReopen(this.api, accountId, reviewed, () => this.sync()));
+  }
+
+  public ledgerDirectory() { return this.enqueue(() => directory(this.api)); }
+
+  public balanceAt(account: string, date: string) {
+    return this.enqueue(() => balanceAt(this.api, account, date));
+  }
+
+  public reviewLedgerAction(input: LedgerAction) {
+    return this.enqueue(async () => {
+      const { summary, snapshot, currency, affectedIds, relatedAccount } = await prepareAction(this.api, input);
+      return { summary, snapshot, ...(affectedIds ? { affectedIds } : {}), ...(relatedAccount ? { relatedAccount } : {}), ...(currency ? { currency } : {}) };
+    });
+  }
+
+  public commitLedgerAction(input: LedgerAction, snapshot: string) {
+    return this.enqueue(async () => {
+      const plan = await prepareAction(this.api, input);
+      if (snapshot !== plan.snapshot) throw new ActualAdapterError('INVALID_INPUT', 'Han cambiado los datos. Vuelve a revisar la operación.');
+      await plan.write();
+      await this.sync();
+      if (!await plan.verify()) throw new Error('Ledger change could not be verified.');
+    });
   }
 
   public listCategoryCatalog(): Promise<BudgetCatalogSnapshot> {

@@ -18,3 +18,4 @@ export * from './repository-conformance.js';
 export * from './category-catalog.js';
 export * from './category-cpi.js';
 export * from './mortgage-review.js';
+export * from './management.js';

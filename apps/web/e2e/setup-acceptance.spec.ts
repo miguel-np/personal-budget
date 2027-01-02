@@ -412,6 +412,9 @@ test('retry does not steal focus after the person moves it during the readiness 
   try {
     await page.getByRole('button', { name: 'Reintentar', exact: true }).press('Enter');
     await expect.poll(() => readiness).toBe(2);
+    // The request can start before React unmounts the recovery panel. Wait for
+    // the actual loading surface so Tab models the user's next available control.
+    await expect(page.getByRole('button', { name: 'Reintentar', exact: true })).toHaveCount(0);
     await page.keyboard.press('Tab');
     await expect(otherControl).toBeFocused();
   } finally { held.resolve(); }

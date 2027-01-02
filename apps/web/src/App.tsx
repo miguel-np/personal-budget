@@ -558,6 +558,7 @@ export function App({ confirm, firstSummary, movementBudget }: { confirm: Confir
                 },
               }}
               manager={{
+                movementBudget,
                 transactions, total: transactionTotal, accounts, categories, currency, locale: appPreferences.locale,
                 startDate: period.startDate, endDate: period.endDate, accountFilter, categoryFilter, searchText,
                 uncategorizedOnly, sortKey, sortAscending,

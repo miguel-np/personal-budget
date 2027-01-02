@@ -9,7 +9,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encryptBackupFile } from '../../../scripts/backup-encryption.js';
 import { checksumSidecarContents } from '../../../scripts/backup-restore.js';
 import { HARDENED_IMAGE, HARDENED_MARKER, type HardenedRuntimeIdentity } from '../../../scripts/actual-runtime-provenance.js';
-import { runActualBackupCommand } from '../../../scripts/actual-backup.js';
+import * as recoveryMenu from '../../../scripts/guided-restore.js';
+import { guidedRestore, runActualBackupCommand } from '../../../scripts/actual-backup.js';
 
 const preflight = vi.hoisted(() => ({
   readApprovedLocalConfig: vi.fn(),
@@ -175,6 +176,18 @@ describe.skipIf(process.platform === 'win32')('full restore legacy SDK cache gua
     expect(await readFile(join(f.target, 'app-preferences.json'), 'utf8')).toBe(preference('light'));
     expect((await readdir(f.hardened)).some(name => name.includes('.pre-restore-'))).toBe(false);
   }
+
+  it('cancels the launcher after authentication without stopping the server or leaving temporary data', async () => {
+    const f = await fullFixture();
+    const before = await readdir(f.hardened);
+    const confirm = vi.fn(async () => { throw new Error('Cancelada'); });
+    vi.spyOn(recoveryMenu, 'chooseRecovery').mockResolvedValue({ archive: f.archive, confirm });
+    await expect(guidedRestore(f.root)).rejects.toThrow('Cancelada');
+    expect(confirm).toHaveBeenCalledWith('2026-12-24T00:00:00Z');
+    expect(preflight.runApprovedDocker).not.toHaveBeenCalled();
+    await expectOriginalState(f);
+    expect(await readdir(f.hardened)).toEqual(before);
+  });
 
   it('refuses a stale SDK budget before stopping Actual or modifying any store', async () => {
     const f = await fullFixture();

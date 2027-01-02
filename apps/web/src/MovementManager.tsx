@@ -1,10 +1,11 @@
+import { LedgerManagement } from './LedgerManagement.js';
 import { DateField } from './DateField.js';
 import { MovementSelectionTarget } from './MovementSelectionTarget.js';
 import { useMovementBatch } from './use-movement-batch.js';
 import { useMovementExport } from './use-movement-export.js';
 import { canBulkCategorize, canEdit, requestJson, transactionDescription, type MovementTransaction, type MovementManagerProps } from './movement-data.js';
 import { movementEditSuccessNotice } from './movement-edit-notice.js';
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type Ref } from 'react';
 import { EmptyState } from './AsyncStates.js';
 import { FormAlert } from './MovementFormAlert.js';
 import { MovementHistoryActions } from './MovementHistoryActions.js';
@@ -55,10 +56,197 @@ function SortDirectionIcon({ ascending }: { ascending: boolean }) {
   );
 }
 
+function MovementToolbar({ batch, exportState }: { batch: ReturnType<typeof useMovementBatch>; exportState: ReturnType<typeof useMovementExport> }) {
+  const { selectedTransactions, selectableTransactions, expenseCategories, batchCategoryId, batchPreview, batchBusy, batchError, batchNotice,
+    selectCategory, previewBatch, commitBatch } = batch;
+  const { exportBusy, exportMessage, exportError, exportPreview, prepareExport, downloadExport, cancelExport } = exportState;
+  return (
+    <div className="movement-actions-toolbar panel">
+    <MovementHistoryActions selectedCount={selectedTransactions.length} hasEligibleExpenses={selectableTransactions.length > 0}
+      expenseCategories={expenseCategories} categoryId={batchCategoryId} previewReady={batchPreview} batchBusy={batchBusy}
+      exportBusy={exportBusy} onExport={() => { void prepareExport(); }}
+      onSelectCategory={selectCategory}
+      onReview={() => { void previewBatch(); }} onConfirm={(trigger) => { void commitBatch(trigger); }} />
+    {batchError ? <FormAlert error>{batchError}</FormAlert> : null}
+    {batchNotice ? <FormAlert>{batchNotice}</FormAlert> : null}
+    {exportError ? <FormAlert error>{exportError}</FormAlert> : null}
+    {exportMessage ? <FormAlert>{exportMessage}</FormAlert> : null}
+    {exportPreview ? (
+      <section className="confirmation-panel export-preview" aria-label="Previsualización de exportación de movimientos">
+        <h4>Previsualización — todavía no se ha creado ningún archivo</h4>
+        <dl className="export-preview-metadata">
+          <div><dt>Periodo</dt><dd>{exportPreview.filters.startDate} — {exportPreview.filters.endDate}</dd></div>
+          <div><dt>Cuenta</dt><dd>{exportPreview.filters.account}</dd></div>
+          <div><dt>Categoría</dt><dd>{exportPreview.filters.category}</dd></div>
+          <div><dt>Búsqueda</dt><dd>{exportPreview.filters.search || 'Sin búsqueda textual'}</dd></div>
+          <div><dt>Sin categoría</dt><dd>{exportPreview.filters.uncategorizedOnly ? 'Sí' : 'No'}</dd></div>
+          <div><dt>Resultados</dt><dd>{exportPreview.rows.length} {exportPreview.rows.length === 1 ? 'movimiento' : 'movimientos'}</dd></div>
+          <div><dt>Ámbito guardado</dt><dd>{exportPreview.filters.accountScope}</dd></div>
+        </dl>
+        <p className="setting-hint">CSV: UTF-8 con BOM, separador punto y coma, fechas ISO y cantidades enteras en unidades menores. JSON conserva identificadores, relaciones e información de conversión disponible. La exportación es local y no sustituye a una copia de seguridad completa. XLSX conserva fechas y cantidades en celdas tipadas y añade una hoja de criterios; el PDF imprimible está limitado a 1.000 movimientos. Texto y notas nunca se interpretan como fórmulas.</p>
+        <div className="button-row">
+          <button className="button primary" type="button" aria-disabled={exportBusy} onClick={() => { void downloadExport('xlsx'); }}>Descargar Excel (XLSX)</button>
+          <button className="button secondary" type="button" aria-disabled={exportBusy} onClick={() => { void downloadExport('pdf'); }}>Imprimir / Guardar como PDF</button>
+          <button className="button secondary" type="button" aria-disabled={exportBusy} onClick={() => { void downloadExport('csv'); }}>Descargar CSV</button>
+          <button className="button secondary" type="button" aria-disabled={exportBusy} onClick={() => { void downloadExport('json'); }}>Descargar JSON</button>
+          <button className="button secondary" type="button" onClick={cancelExport}>Cancelar</button>
+        </div>
+      </section>
+    ) : null}
+      </div>
+  );
+}
+
+
+function MovementTable({ props, batch, accountNames, openEditor }: {
+  props: MovementManagerProps; batch: ReturnType<typeof useMovementBatch>; accountNames: Map<string, string>; openEditor: (transaction: MovementTransaction) => void;
+}) {
+  const { transactions, categories, currency, locale, sortKey, sortAscending, onSort } = props;
+  const { selectedIds, selectAll, selectRow, batchBusy, allSelectableSelected } = batch;
+  return transactions.length === 0 ? <EmptyState title="No se han encontrado movimientos" body="Prueba con otro periodo o ajusta los filtros."
+    action={<a className="button secondary" href="#movement-filters">Revisar filtros</a>} /> : (
+    <div className="table-wrap" role="region" aria-label="Movimientos paginados" tabIndex={0}>
+      <table className="transactions-table"><caption className="sr-only">Movimientos de la página actual</caption>
+        <thead><tr>
+          <th scope="col"><MovementSelectionTarget name="Seleccionar todos los gastos ordinarios de esta página" checked={allSelectableSelected}
+            disabled={batchBusy} onChange={event => selectAll(event.currentTarget.checked)} /></th>
+          <th scope="col" aria-sort={sortKey === 'date' ? (sortAscending ? 'ascending' : 'descending') : undefined}>
+            <button type="button" className="sort-button" onClick={() => onSort('date')}>
+              Fecha{sortKey === 'date' ? <SortDirectionIcon ascending={sortAscending} /> : null}
+            </button>
+          </th>
+          <th scope="col" aria-sort={sortKey === 'description' ? (sortAscending ? 'ascending' : 'descending') : undefined}>
+            <button type="button" className="sort-button" onClick={() => onSort('description')}>
+              Descripción{sortKey === 'description' ? <SortDirectionIcon ascending={sortAscending} /> : null}
+            </button>
+          </th>
+          <th scope="col">Cuenta</th><th scope="col">Categoría</th>
+          <th className="ledger-amount-heading" scope="col" aria-sort={sortKey === 'amount' ? (sortAscending ? 'ascending' : 'descending') : undefined}>
+            <button type="button" className="sort-button" onClick={() => onSort('amount')}>
+              Importe{sortKey === 'amount' ? <SortDirectionIcon ascending={sortAscending} /> : null}
+            </button>
+          </th>
+          <th scope="col">Estado</th><th scope="col">Acción</th>
+        </tr></thead>
+        <tbody>{transactions.map((transaction) => {
+          const category = categories.find((item) => item.id === transaction.category);
+          const editable = canEdit(transaction);
+          const bulkSelectable = canBulkCategorize(transaction);
+          const description = transactionDescription(transaction);
+          const reason = transaction.transfer_id ? 'Edita las dos partes de la transferencia juntas.' : 'Los movimientos divididos se protegen para evitar perder o duplicar apuntes.';
+          return <tr key={transaction.id}>
+            <td><MovementSelectionTarget name={'Seleccionar ' + description} checked={selectedIds.includes(transaction.id)} disabled={!bulkSelectable || batchBusy} title={!bulkSelectable ? (editable ? 'La categorización en lote está limitada a gastos.' : reason) : undefined}
+              onChange={event => selectRow(transaction.id, event.currentTarget.checked)} /></td>
+            <td>{formatCivilDate(transaction.date, locale)}</td>
+            <td><strong className="transaction-name">{description}</strong>{transaction.notes ? <small className="transaction-note">{transaction.notes}</small> : null}</td>
+            <td>{accountNames.get(transaction.account) ?? 'Cuenta desconocida'}</td>
+            <td>{category?.name ?? <span className="uncategorized">Sin categoría</span>}</td>
+            <td className={'amount-cell ' + (transaction.amount < 0 ? 'expense' : 'income')}>{transaction.displayAmountMinor !== null && transaction.displayAmountMinor !== undefined
+              ? formatMoney(transaction.displayAmountMinor, transaction.displayCurrency ?? currency, locale)
+              : <MissingConversion amount={transaction.amount} source={transaction} locale={locale} />}</td>
+            <td><span className={'cleared-badge ' + (transaction.cleared ? 'cleared' : '')}>{transaction.cleared ? 'Conciliado' : 'Pendiente'}</span></td>
+            <td><button className="button small secondary" type="button" data-transaction-edit={transaction.id} disabled={!editable} title={!editable ? reason : 'Editar movimiento'} onClick={() => openEditor(transaction)}>Editar</button></td>
+          </tr>;
+        })}</tbody>
+      </table>
+    </div>
+      );
+}
+
+
+function MovementEditPreview({ editing, draft, locale, categoryNames, syncTransferDate, editPreviewHeading }: {
+  editing: MovementTransaction; draft: EditDraft; locale: MovementManagerProps['locale']; categoryNames: Map<string, string>;
+  syncTransferDate: boolean; editPreviewHeading: Ref<HTMLHeadingElement>;
+}) {
+  return (
+    <section className="confirmation-panel" aria-label="Previsualización de cambios">
+      <h3 ref={editPreviewHeading} tabIndex={-1}>Previsualización — todavía sin guardar</h3>
+      <p><strong>{transactionDescription(editing)}</strong> · {formatCivilDate(editing.date, locale)} · {nativeLedgerAmount(editing.amount, editing, locale)}</p>
+      <p>Nuevo valor: <strong>{draft.concept.trim() || 'Sin concepto'}</strong> · {formatCivilDate(draft.date, locale)} · {nativeLedgerAmount(parseAmountInput(draft.amount), editing, locale)}</p>
+      {editing.transfer_id && draft.date !== editing.date ? <p>{syncTransferDate
+        ? 'La nueva fecha se aplicará a ambas cuentas.'
+        : 'La nueva fecha solo se aplicará a esta cuenta; la otra conservará su fecha.'}</p> : null}
+      <p>Categoría: {categoryNames.get(editing.category ?? '') ?? 'Sin categoría'} → {categoryNames.get(draft.categoryId) ?? 'Sin categoría'}; estado: {editing.cleared ? 'Conciliado' : 'Pendiente'} → {draft.cleared ? 'Conciliado' : 'Pendiente'}.</p>
+      <p>Notas: <strong>{editing.notes?.trim() || 'Sin notas'}</strong> → <strong>{draft.notes.trim() || 'Sin notas'}</strong>.</p>
+    </section>
+  );
+}
+
+
+interface MovementEditorDialogProps {
+  editing: MovementTransaction;
+  draft: EditDraft;
+  props: MovementManagerProps;
+  accountNames: Map<string, string>;
+  categoryNames: Map<string, string>;
+  editPreview: boolean;
+  editBusy: boolean;
+  editError: string;
+  editNotice: string;
+  syncTransferDate: boolean;
+  dateInput: Ref<HTMLInputElement>;
+  editPreviewHeading: Ref<HTMLHeadingElement>;
+  changeDraft: <K extends keyof EditDraft>(field: K, value: EditDraft[K]) => void;
+  setSyncTransferDate: (value: boolean) => void;
+  setEditPreview: (value: boolean) => void;
+  setEditError: (value: string) => void;
+  setEditNotice: (value: string) => void;
+  onDialogKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
+  closeEditor: () => void;
+  handleEditSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  confirmEdit: () => Promise<void>;
+}
+function MovementEditorDialog({ editing, draft, props, accountNames, categoryNames, editPreview, editBusy, editError, editNotice,
+  syncTransferDate, dateInput, editPreviewHeading, changeDraft, setSyncTransferDate, setEditPreview, setEditError, setEditNotice,
+  onDialogKeyDown, closeEditor, handleEditSubmit, confirmEdit }: MovementEditorDialogProps) {
+  const { locale, categories } = props;
+  return (
+    <div className="transaction-edit-backdrop">
+      <div className="transaction-edit-dialog panel" role="dialog" aria-modal="true" aria-labelledby="transaction-edit-title" onKeyDown={onDialogKeyDown}>
+        <div className="section-heading"><div><p className="eyebrow">EDICIÓN DE MOVIMIENTO</p><h2 id="transaction-edit-title">Revisar cambios</h2></div><button className="button secondary" type="button" disabled={editBusy} onClick={closeEditor}>Cerrar</button></div>
+        <p className="setting-hint">{editing.transfer_id
+          ? 'La transferencia está enlazada: el importe y las notas se aplican a las dos patas; la fecha solo cambia en esta cuenta salvo que elijas sincronizarla. La conciliación es independiente por cuenta. No se puede cambiar su dirección ni su categoría desde aquí.'
+          : editing.is_split_child
+            ? 'Esta parte se guarda reenviando el desglose completo con todos sus IDs. Categoría y notas pertenecen a esta parte; fecha, concepto y conciliación afectan al movimiento padre. Cambiar el importe recalcula el total del padre.'
+            : 'La edición conserva la cuenta de origen. El servicio local valida los campos antes de guardar.'}</p>
+        <form onSubmit={(event) => { void handleEditSubmit(event); }}>
+          <fieldset disabled={editBusy} className="edit-fields-grid form-section"><legend>Datos del movimiento</legend>
+            <label className="field-label">Fecha<DateField ref={dateInput} autoFocus type="date" required value={draft.date} onValueChange={nextDate => {
+              changeDraft('date', nextDate);
+              if (editing.transfer_id && nextDate === editing.date) setSyncTransferDate(false);
+            }} /></label>
+            {editing.transfer_id ? <label className="check-field edit-full-width"><input type="checkbox" checked={syncTransferDate} disabled={editBusy || draft.date === editing.date} onChange={(event) => {
+              setSyncTransferDate(event.currentTarget.checked);
+              setEditPreview(false);
+              setEditError('');
+              setEditNotice('');
+            }} /> Sincronizar también la fecha con la otra cuenta <small>Por defecto, cada cuenta conserva su propia fecha.</small></label> : null}
+            <MovementEditAmount source={editing} value={draft.amount} onChange={(amount) => changeDraft('amount', amount)} />
+            <label className="field-label edit-full-width">Concepto importado<input maxLength={500} disabled={Boolean(editing.transfer_id)} value={draft.concept} onChange={(event) => changeDraft('concept', event.currentTarget.value)} /></label>
+            {editing.transfer_id ? <p className="setting-hint">El enlace y el beneficiario de transferencia están protegidos.</p> : <label className="field-label">Categoría<select value={draft.categoryId} onChange={(event) => changeDraft('categoryId', event.currentTarget.value)}><option value="">Sin categoría</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}{category.isIncome ? ' · Ingreso' : ' · Gasto'}</option>)}</select></label>}
+            <label className="field-label">Cuenta<input value={accountNames.get(editing.account) ?? 'Cuenta desconocida'} disabled readOnly /></label>
+            <label className="field-label edit-full-width">Notas<textarea rows={3} maxLength={2000} value={draft.notes} onChange={(event) => changeDraft('notes', event.currentTarget.value)} /></label>
+            <label className="check-field edit-full-width"><input type="checkbox" checked={draft.cleared} onChange={(event) => changeDraft('cleared', event.currentTarget.checked)} /> Movimiento conciliado</label>
+          </fieldset>
+          {editPreview ? (
+            <MovementEditPreview editing={editing} draft={draft} locale={locale} categoryNames={categoryNames} syncTransferDate={syncTransferDate} editPreviewHeading={editPreviewHeading} />
+          ) : null}
+          {editError ? <FormAlert error>{editError}</FormAlert> : null}
+          {editNotice ? <FormAlert>{editNotice}</FormAlert> : null}
+          <div className="button-row">
+            <button className="button secondary" type="button" disabled={editBusy} onClick={closeEditor}>Cancelar</button>
+            {editPreview ? <button className="button primary" type="button" disabled={editBusy} onClick={() => { void confirmEdit(); }}>{editBusy ? 'Guardando…' : 'Confirmar y guardar'}</button> : <button className="button primary" type="submit" disabled={editBusy}>Previsualizar cambios</button>}
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
+
+
 export function MovementManager(props: MovementManagerProps) {
   const {
-    transactions, accounts, categories, currency, locale, startDate, endDate, sortKey, sortAscending,
-    onSort, onUpdated,
+    transactions, accounts, categories, locale, startDate, endDate, onUpdated,
   } = props;
   const [editing, setEditing] = useState<MovementTransaction | null>(null);
   const [draft, setDraft] = useState<EditDraft | null>(null);
@@ -77,11 +265,9 @@ export function MovementManager(props: MovementManagerProps) {
   const dateInput = useRef<HTMLInputElement>(null);
   const accountNames = useMemo(() => new Map(accounts.map((item) => [item.id, item.name])), [accounts]);
   const categoryNames = useMemo(() => new Map(categories.map((item) => [item.id, item.name])), [categories]);
-  const { selectedIds, selectAll, selectRow, selectCategory, batchCategoryId, batchBusy, batchPreview,
-    batchError, batchNotice, selectedTransactions, allSelectableSelected, expenseCategories, selectableTransactions,
-    previewBatch, commitBatch } = useMovementBatch(props, categoryNames);
-  const { exportBusy, exportMessage, exportError, exportPreview, prepareExport, downloadExport,
-    cancelExport } = useMovementExport(props, accountNames, categoryNames);
+  const batch = useMovementBatch(props, categoryNames);
+  const { selectAll } = batch;
+  const exportState = useMovementExport(props, accountNames, categoryNames);
   useEffect(() => {
     if (editing || !lastEditId.current) return;
     const id = lastEditId.current;
@@ -265,139 +451,16 @@ export function MovementManager(props: MovementManagerProps) {
 
   return (
     <section className="movement-manager" aria-label="Gestión de movimientos" ref={managerRegion} tabIndex={-1}>
-      <div className="movement-actions-toolbar panel">
-        <MovementHistoryActions selectedCount={selectedTransactions.length} hasEligibleExpenses={selectableTransactions.length > 0}
-          expenseCategories={expenseCategories} categoryId={batchCategoryId} previewReady={batchPreview} batchBusy={batchBusy}
-          exportBusy={exportBusy} onExport={() => { void prepareExport(); }}
-          onSelectCategory={selectCategory}
-          onReview={() => { void previewBatch(); }} onConfirm={(trigger) => { void commitBatch(trigger); }} />
-        {batchError ? <FormAlert error>{batchError}</FormAlert> : null}
-        {batchNotice ? <FormAlert>{batchNotice}</FormAlert> : null}
-        {exportError ? <FormAlert error>{exportError}</FormAlert> : null}
-        {exportMessage ? <FormAlert>{exportMessage}</FormAlert> : null}
-        {exportPreview ? (
-          <section className="confirmation-panel export-preview" aria-label="Previsualización de exportación de movimientos">
-            <h4>Previsualización — todavía no se ha creado ningún archivo</h4>
-            <dl className="export-preview-metadata">
-              <div><dt>Periodo</dt><dd>{exportPreview.filters.startDate} — {exportPreview.filters.endDate}</dd></div>
-              <div><dt>Cuenta</dt><dd>{exportPreview.filters.account}</dd></div>
-              <div><dt>Categoría</dt><dd>{exportPreview.filters.category}</dd></div>
-              <div><dt>Búsqueda</dt><dd>{exportPreview.filters.search || 'Sin búsqueda textual'}</dd></div>
-              <div><dt>Sin categoría</dt><dd>{exportPreview.filters.uncategorizedOnly ? 'Sí' : 'No'}</dd></div>
-              <div><dt>Resultados</dt><dd>{exportPreview.rows.length} {exportPreview.rows.length === 1 ? 'movimiento' : 'movimientos'}</dd></div>
-              <div><dt>Ámbito guardado</dt><dd>{exportPreview.filters.accountScope}</dd></div>
-            </dl>
-            <p className="setting-hint">CSV: UTF-8 con BOM, separador punto y coma, fechas ISO y cantidades enteras en unidades menores. JSON conserva identificadores, relaciones e información de conversión disponible. La exportación es local y no sustituye a una copia de seguridad completa. XLSX conserva fechas y cantidades en celdas tipadas y añade una hoja de criterios; el PDF imprimible está limitado a 1.000 movimientos. Texto y notas nunca se interpretan como fórmulas.</p>
-            <div className="button-row">
-              <button className="button primary" type="button" aria-disabled={exportBusy} onClick={() => { void downloadExport('xlsx'); }}>Descargar Excel (XLSX)</button>
-              <button className="button secondary" type="button" aria-disabled={exportBusy} onClick={() => { void downloadExport('pdf'); }}>Imprimir / Guardar como PDF</button>
-              <button className="button secondary" type="button" aria-disabled={exportBusy} onClick={() => { void downloadExport('csv'); }}>Descargar CSV</button>
-              <button className="button secondary" type="button" aria-disabled={exportBusy} onClick={() => { void downloadExport('json'); }}>Descargar JSON</button>
-              <button className="button secondary" type="button" onClick={cancelExport}>Cancelar</button>
-            </div>
-          </section>
-        ) : null}
-      </div>
+      <LedgerManagement key={props.filterKey + props.movementBudget?.movementContext} budget={props.movementBudget ?? null} accounts={accounts} transactions={transactions} categories={categories} onSaved={() => onUpdated("Cambio guardado y comprobado.")} />
+      <MovementToolbar batch={batch} exportState={exportState} />
       {editNotice ? <FormAlert>{editNotice}</FormAlert> : null}
-      {transactions.length === 0 ? <EmptyState title="No se han encontrado movimientos" body="Prueba con otro periodo o ajusta los filtros."
-        action={<a className="button secondary" href="#movement-filters">Revisar filtros</a>} /> : (
-        <div className="table-wrap" role="region" aria-label="Movimientos paginados" tabIndex={0}>
-          <table className="transactions-table"><caption className="sr-only">Movimientos de la página actual</caption>
-            <thead><tr>
-              <th scope="col"><MovementSelectionTarget name="Seleccionar todos los gastos ordinarios de esta página" checked={allSelectableSelected}
-                disabled={batchBusy} onChange={event => selectAll(event.currentTarget.checked)} /></th>
-              <th scope="col" aria-sort={sortKey === 'date' ? (sortAscending ? 'ascending' : 'descending') : undefined}>
-                <button type="button" className="sort-button" onClick={() => onSort('date')}>
-                  Fecha{sortKey === 'date' ? <SortDirectionIcon ascending={sortAscending} /> : null}
-                </button>
-              </th>
-              <th scope="col" aria-sort={sortKey === 'description' ? (sortAscending ? 'ascending' : 'descending') : undefined}>
-                <button type="button" className="sort-button" onClick={() => onSort('description')}>
-                  Descripción{sortKey === 'description' ? <SortDirectionIcon ascending={sortAscending} /> : null}
-                </button>
-              </th>
-              <th scope="col">Cuenta</th><th scope="col">Categoría</th>
-              <th className="ledger-amount-heading" scope="col" aria-sort={sortKey === 'amount' ? (sortAscending ? 'ascending' : 'descending') : undefined}>
-                <button type="button" className="sort-button" onClick={() => onSort('amount')}>
-                  Importe{sortKey === 'amount' ? <SortDirectionIcon ascending={sortAscending} /> : null}
-                </button>
-              </th>
-              <th scope="col">Estado</th><th scope="col">Acción</th>
-            </tr></thead>
-            <tbody>{transactions.map((transaction) => {
-              const category = categories.find((item) => item.id === transaction.category);
-              const editable = canEdit(transaction);
-              const bulkSelectable = canBulkCategorize(transaction);
-              const description = transactionDescription(transaction);
-              const reason = transaction.transfer_id ? 'Edita las dos partes de la transferencia juntas.' : 'Los movimientos divididos se protegen para evitar perder o duplicar apuntes.';
-              return <tr key={transaction.id}>
-                <td><MovementSelectionTarget name={'Seleccionar ' + description} checked={selectedIds.includes(transaction.id)} disabled={!bulkSelectable || batchBusy} title={!bulkSelectable ? (editable ? 'La categorización en lote está limitada a gastos.' : reason) : undefined}
-                  onChange={event => selectRow(transaction.id, event.currentTarget.checked)} /></td>
-                <td>{formatCivilDate(transaction.date, locale)}</td>
-                <td><strong className="transaction-name">{description}</strong>{transaction.notes ? <small className="transaction-note">{transaction.notes}</small> : null}</td>
-                <td>{accountNames.get(transaction.account) ?? 'Cuenta desconocida'}</td>
-                <td>{category?.name ?? <span className="uncategorized">Sin categoría</span>}</td>
-                <td className={'amount-cell ' + (transaction.amount < 0 ? 'expense' : 'income')}>{transaction.displayAmountMinor !== null && transaction.displayAmountMinor !== undefined
-                  ? formatMoney(transaction.displayAmountMinor, transaction.displayCurrency ?? currency, locale)
-                  : <MissingConversion amount={transaction.amount} source={transaction} locale={locale} />}</td>
-                <td><span className={'cleared-badge ' + (transaction.cleared ? 'cleared' : '')}>{transaction.cleared ? 'Conciliado' : 'Pendiente'}</span></td>
-                <td><button className="button small secondary" type="button" data-transaction-edit={transaction.id} disabled={!editable} title={!editable ? reason : 'Editar movimiento'} onClick={() => openEditor(transaction)}>Editar</button></td>
-              </tr>;
-            })}</tbody>
-          </table>
-        </div>
-      )}
+      <MovementTable props={props} batch={batch} accountNames={accountNames} openEditor={openEditor} />
       <p className="setting-hint movement-export-note">La exportación consulta todas las páginas del conjunto filtrado, no solo la página visible. Conserva importes originales en unidades menores, informa de la divisa nativa y añade el importe de análisis únicamente cuando la API dispone de conversión válida.</p>
-      {editing && draft ? (
-        <div className="transaction-edit-backdrop">
-          <div className="transaction-edit-dialog panel" role="dialog" aria-modal="true" aria-labelledby="transaction-edit-title" onKeyDown={onDialogKeyDown}>
-            <div className="section-heading"><div><p className="eyebrow">EDICIÓN DE MOVIMIENTO</p><h2 id="transaction-edit-title">Revisar cambios</h2></div><button className="button secondary" type="button" disabled={editBusy} onClick={closeEditor}>Cerrar</button></div>
-            <p className="setting-hint">{editing.transfer_id
-              ? 'La transferencia está enlazada: el importe y las notas se aplican a las dos patas; la fecha solo cambia en esta cuenta salvo que elijas sincronizarla. La conciliación es independiente por cuenta. No se puede cambiar su dirección ni su categoría desde aquí.'
-              : editing.is_split_child
-                ? 'Esta parte se guarda reenviando el desglose completo con todos sus IDs. Categoría y notas pertenecen a esta parte; fecha, concepto y conciliación afectan al movimiento padre. Cambiar el importe recalcula el total del padre.'
-                : 'La edición conserva la cuenta de origen. El servicio local valida los campos antes de guardar.'}</p>
-            <form onSubmit={(event) => { void handleEditSubmit(event); }}>
-              <fieldset disabled={editBusy} className="edit-fields-grid form-section"><legend>Datos del movimiento</legend>
-                <label className="field-label">Fecha<DateField ref={dateInput} autoFocus type="date" required value={draft.date} onValueChange={nextDate => {
-                  changeDraft('date', nextDate);
-                  if (editing.transfer_id && nextDate === editing.date) setSyncTransferDate(false);
-                }} /></label>
-                {editing.transfer_id ? <label className="check-field edit-full-width"><input type="checkbox" checked={syncTransferDate} disabled={editBusy || draft.date === editing.date} onChange={(event) => {
-                  setSyncTransferDate(event.currentTarget.checked);
-                  setEditPreview(false);
-                  setEditError('');
-                  setEditNotice('');
-                }} /> Sincronizar también la fecha con la otra cuenta <small>Por defecto, cada cuenta conserva su propia fecha.</small></label> : null}
-                <MovementEditAmount source={editing} value={draft.amount} onChange={(amount) => changeDraft('amount', amount)} />
-                <label className="field-label edit-full-width">Concepto importado<input maxLength={500} disabled={Boolean(editing.transfer_id)} value={draft.concept} onChange={(event) => changeDraft('concept', event.currentTarget.value)} /></label>
-                {editing.transfer_id ? <p className="setting-hint">El enlace y el beneficiario de transferencia están protegidos.</p> : <label className="field-label">Categoría<select value={draft.categoryId} onChange={(event) => changeDraft('categoryId', event.currentTarget.value)}><option value="">Sin categoría</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}{category.isIncome ? ' · Ingreso' : ' · Gasto'}</option>)}</select></label>}
-                <label className="field-label">Cuenta<input value={accountNames.get(editing.account) ?? 'Cuenta desconocida'} disabled readOnly /></label>
-                <label className="field-label edit-full-width">Notas<textarea rows={3} maxLength={2000} value={draft.notes} onChange={(event) => changeDraft('notes', event.currentTarget.value)} /></label>
-                <label className="check-field edit-full-width"><input type="checkbox" checked={draft.cleared} onChange={(event) => changeDraft('cleared', event.currentTarget.checked)} /> Movimiento conciliado</label>
-              </fieldset>
-              {editPreview ? (
-                <section className="confirmation-panel" aria-label="Previsualización de cambios">
-                  <h3 ref={editPreviewHeading} tabIndex={-1}>Previsualización — todavía sin guardar</h3>
-                  <p><strong>{transactionDescription(editing)}</strong> · {formatCivilDate(editing.date, locale)} · {nativeLedgerAmount(editing.amount, editing, locale)}</p>
-                  <p>Nuevo valor: <strong>{draft.concept.trim() || 'Sin concepto'}</strong> · {formatCivilDate(draft.date, locale)} · {nativeLedgerAmount(parseAmountInput(draft.amount), editing, locale)}</p>
-                  {editing.transfer_id && draft.date !== editing.date ? <p>{syncTransferDate
-                    ? 'La nueva fecha se aplicará a ambas cuentas.'
-                    : 'La nueva fecha solo se aplicará a esta cuenta; la otra conservará su fecha.'}</p> : null}
-                  <p>Categoría: {categoryNames.get(editing.category ?? '') ?? 'Sin categoría'} → {categoryNames.get(draft.categoryId) ?? 'Sin categoría'}; estado: {editing.cleared ? 'Conciliado' : 'Pendiente'} → {draft.cleared ? 'Conciliado' : 'Pendiente'}.</p>
-                  <p>Notas: <strong>{editing.notes?.trim() || 'Sin notas'}</strong> → <strong>{draft.notes.trim() || 'Sin notas'}</strong>.</p>
-                </section>
-              ) : null}
-              {editError ? <FormAlert error>{editError}</FormAlert> : null}
-              {editNotice ? <FormAlert>{editNotice}</FormAlert> : null}
-              <div className="button-row">
-                <button className="button secondary" type="button" disabled={editBusy} onClick={closeEditor}>Cancelar</button>
-                {editPreview ? <button className="button primary" type="button" disabled={editBusy} onClick={() => { void confirmEdit(); }}>{editBusy ? 'Guardando…' : 'Confirmar y guardar'}</button> : <button className="button primary" type="submit" disabled={editBusy}>Previsualizar cambios</button>}
-              </div>
-            </form>
-          </div>
-        </div>
-      ) : null}
+      {editing && draft ? <MovementEditorDialog editing={editing} draft={draft} props={props} accountNames={accountNames} categoryNames={categoryNames}
+        editPreview={editPreview} editBusy={editBusy} editError={editError} editNotice={editNotice} syncTransferDate={syncTransferDate}
+        dateInput={dateInput} editPreviewHeading={editPreviewHeading} changeDraft={changeDraft} setSyncTransferDate={setSyncTransferDate}
+        setEditPreview={setEditPreview} setEditError={setEditError} setEditNotice={setEditNotice}
+        onDialogKeyDown={onDialogKeyDown} closeEditor={closeEditor} handleEditSubmit={handleEditSubmit} confirmEdit={confirmEdit} /> : null}
     </section>
   );
 }

@@ -6,3 +6,4 @@ export { FirstBudgetInputSchema, type FirstBudgetInput, type FirstBudgetIdentity
 export { inspectRestoreServerFileIds, inspectEmptyRestoreCache, normalizeRestoreInventory, readVerifiedRestoreInventory } from './restore-server-inventory.js';
 
 export { assertVerifiedLocalCache, type ExistingBudgetIdentity, type ExistingBudgetCandidate, type ExistingBudgetDownload, type ExistingBudgetLocalIdentity } from './existing-budget-download.js';
+export { assertSingleBudgetDirectory } from './existing-budget-download.js';

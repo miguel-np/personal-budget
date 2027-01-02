@@ -1,3 +1,4 @@
+import { AdditionalBudget } from './AdditionalBudget.js';
 import { InterfaceIcon } from './InterfaceIcon.js';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { hasModelObservation, settingsModelEvidence, settingsCapabilityRows, type ModelEvidence } from './settings-model-evidence.js';
@@ -183,7 +184,7 @@ function BudgetListStatus({ loading, listFailed, active }: {
   </>;
 }
 
-function BudgetSwitcher({onListSettled}: {onListSettled:(settled:boolean)=>void}) {
+function BudgetSwitcher({onListSettled, budget}: {budget: MovementBudgetSnapshot | null; onListSettled:(settled:boolean)=>void}) {
   const [budgets, setBudgets] = useState<LocalBudgetOption[]>([]);
   const [selectedKey, setSelectedKey] = useState('');
   const [loading, setLoading] = useState(true);
@@ -253,6 +254,7 @@ function BudgetSwitcher({onListSettled}: {onListSettled:(settled:boolean)=>void}
         <p className="setting-hint">La aplicación se recarga tras confirmar el cambio de presupuesto. Si hay estado local de una versión anterior, se asigna una sola vez al primer presupuesto activado y no se replica.</p>
       </details>
       <BudgetListStatus loading={loading} listFailed={listFailed} active={active} />
+      {listCurrent && !switching && budget && active?.key === budget.key ? <AdditionalBudget key={budget.movementContext} budget={budget} /> : null}
       {budgets.length > 0 ? (
           <label className="field-label">Presupuesto disponible
             <select value={selectedKey} onChange={(event) => setSelectedKey(event.currentTarget.value)} disabled={selectionDisabled}>
@@ -422,7 +424,7 @@ export function SettingsCenter(props: SettingsCenterProps) {
       <div className="settings-grid">
         <AppearanceSettings preferences={props.preferences} onSave={props.onSave} saving={saving} blocked={resetting}
           saveError={props.saveError} saveNotice={props.saveNotice} />
-        <BudgetSwitcher onListSettled={setBudgetListSettled} />
+        <BudgetSwitcher budget={props.movementBudget} onListSettled={setBudgetListSettled} />
       </div>
       {scopePanel}
       {currencyPanel}

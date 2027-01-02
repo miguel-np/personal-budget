@@ -8,7 +8,7 @@ Si la creación del primer presupuesto está pendiente de comprobación o su est
 
 Con un presupuesto activo y una instalación Linux aprobada, **Comprobar copias locales** muestra los archivos cifrados que reconoce la aplicación en el directorio privado de copias. La lista muestra tamaños y fechas de modificación; indica si se encuentra un comprobante y si el archivo de clave cumple las condiciones básicas de presencia y permisos. Una lista parcial o no disponible no demuestra que no existan copias.
 
-La consulta no abre los archivos cifrados, los comprobantes ni la clave. No valida su contenido, autenticidad o compatibilidad, ni demuestra que se puedan restaurar los datos. Mantén la clave original por separado. La restauración no se ejecuta desde la pantalla web.
+La consulta no abre los archivos cifrados, los comprobantes ni la clave. No valida su contenido, autenticidad o compatibilidad, ni demuestra que se puedan restaurar los datos. Mantén la clave original por separado. En instalaciones compatibles con un presupuesto activo, la opción **Revisar restauración** permite revisar una copia v4 de la misma imagen y plataforma antes de **Confirmar y restaurar**. La restauración sustituye todos los presupuestos y el estado local. Si la opción no está disponible, consulta el procedimiento local de esta guía.
 
 ## Crear una copia desde Configuración
 
@@ -102,6 +102,8 @@ npm run verify:backup -- .local/hardened/backups/personal-budget-FECHA-ID.tar.gz
 El comando verifica el archivo cifrado, el manifiesto, el inventario y la compatibilidad de imagen y plataforma para una restauración completa. Extrae los datos en un directorio temporal privado y lo elimina al terminar. No detiene Actual ni sustituye los datos de la instalación. Si falla, conserva el archivo, su comprobante y la clave. Para comprobar que los saldos y documentos se recuperan correctamente hace falta un ensayo de restauración en un entorno aislado.
 
 ## Restaurar
+
+Con Personal Budget cerrado, abre **Personal-Budget.cmd → Restaurar copia completa** o ejecuta `bash scripts/personal-budget.sh restaurar` en Linux. Elige por número una de las copias locales con comprobante. El lanzador verifica la copia y muestra la fecha de creación en UTC antes de pedir confirmación. Pulsa Intro para cancelar o escribe `RESTAURAR` seguido de un espacio y el número elegido para sustituir **todos los presupuestos y el estado local**. Cada pregunta caduca tras dos minutos. Puedes hacerlo sin abrir un presupuesto.
 
 La restauración completa se realiza mediante el comando local, sustituye datos y requiere confirmación explícita. Antes de restaurar, conserva una copia cifrada reciente y verificada de los datos actuales junto con su clave; este comando no crea automáticamente esa copia cifrada previa. Solo admite una copia v4 con identidad de la misma imagen endurecida y plataforma aprobadas.
 
